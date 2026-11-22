@@ -1,0 +1,34 @@
+# Datos y secretos; revisar antes de añadir excepciones
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+node_modules/
+__pycache__/
+.venv/
+.envrc
+coverage/
+dist/
+*.onnx
+*.pt
+*.pth
+ml/datasets/raw/
+ml/datasets/processed/
+ml/artifacts/
+*.wav
+*.mp3
+*.m4a
+*.sqlite*
+.terraform/
+*.tfstate*
+
+# Terraform: state/plans may contain secrets; keep provider lockfile versioned
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
