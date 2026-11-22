@@ -1,0 +1,14 @@
+services:
+  verify:
+    build:
+      context: .
+    network_mode: none
+    environment:
+      XDG_DATA_HOME: /tmp
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
