@@ -32,3 +32,9 @@ La instrumentación V8 incluye archivos fuente bajo `apps/` y `packages/`, inclu
 La imagen de verificación `linux/arm64` se construyó desde la rama integrada `432ca451221b91d5782079d2d94dd9b656817a57` y ejecutó la migración y seis pruebas de integración con cobertura contra PostgreSQL ficticio local: PASS. El proceso ARM64 se ejecutó bajo emulación y PostgreSQL en el host x64, compartiendo una red temporal; ambos contenedores se retiraron al terminar. Los reportes V8 se escribieron en `/tmp/agenda-coverage` mediante `--coverage.reportsDirectory=/tmp/agenda-coverage` porque el sistema de archivos del contenedor es de solo lectura.
 
 Prisma mostró un aviso de detección de OpenSSL en la imagen slim pese a pasar las pruebas. Esta evidencia no demuestra compatibilidad ni rendimiento en hardware ARM64 nativo, ni cierra AP652 o G10.
+
+## Biblioteca OpenSSL en la imagen de verificación
+
+La imagen Node slim no incluía `libssl3` del sistema. Se evaluó `libssl3=3.0.22-1~deb12u2` desde repositorios firmados de Debian en contenedores descartables x64 y ARM64 emulado: `prisma validate` pasó sin el aviso de detección. SHA-256 de los paquetes consultados: x64 `cb4784740daa9b3b0eaea2b444bbefa686794afbbf3d678d238c1fd9875f2efd`; ARM64 `3d04ecd8d0f57fed50d205abaeedfcc84c1960073ea085719c00add44b0ccd7f`. La versión queda fijada; la disponibilidad del paquete en los repositorios de Debian debe revalidarse en futuras construcciones. No prueba rendimiento ni hardware ARM64 nativo.
+
+Con la biblioteca fijada integrada en la imagen de verificación x64, la migración y las seis pruebas de integración pasaron en contenedores sintéticos de solo lectura sin el aviso de OpenSSL. En ARM64 emulado se validó el esquema tras instalar esa biblioteca en un contenedor descartable; aún no se ha probado la imagen final completa en hardware ARM64 nativo.
