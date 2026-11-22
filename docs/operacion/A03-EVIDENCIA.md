@@ -7,7 +7,7 @@ Estado: PARCIAL. La cuenta con identificador UUID y la agenda única por propiet
 - Node 24.22.3; Prisma y cliente 7.10.1; PostgreSQL 18.7 local, imagen `postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a`. Solo datos ficticios, puerto ligado a localhost y credenciales efímeras externas a Git.
 - `prisma validate`, `prisma migrate dev`, `prisma generate`: PASS sobre la base local aislada.
 - `prisma migrate deploy` en una segunda base vacía: PASS; segunda ejecución: ninguna migración pendiente.
-- `pnpm test:integration`: cinco pruebas PASS con PostgreSQL real: unicidad concurrente, filtro de dueño, FK de dueño inexistente, prohibición de borrado de dueño referenciado y rollback transaccional.
+- `pnpm test:integration`: seis pruebas PASS con PostgreSQL real: unicidad concurrente, plan de índice, filtro de dueño, FK de dueño inexistente, prohibición de borrado de dueño referenciado y rollback transaccional. El plan fuerza la consideración del índice por el tamaño mínimo de fixtures; no es un benchmark.
 - `pg_dump -Fc` y `pg_restore --exit-on-error`: PASS local para un propietario y una agenda ficticios. No prueba RPO/RTO ni restauración en producción.
 - `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test` y `docker compose run --build --rm verify`: PASS locales. La imagen de verificación ejecutó `prisma migrate deploy` y las cinco pruebas de integración contra PostgreSQL sintético en una red Docker temporal: PASS, como usuario sin privilegios y con sistema de archivos de solo lectura. Prisma advirtió falta de detección de OpenSSL en la imagen slim; la compatibilidad completa de esa imagen como runtime sigue pendiente de revisión.
 
