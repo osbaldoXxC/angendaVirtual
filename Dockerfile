@@ -3,6 +3,8 @@ WORKDIR /workspace
 # Local verification image; no application or production deployment is configured.
 RUN npm install --global pnpm@11.25.0 --ignore-scripts
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY apps ./apps
+COPY packages ./packages
 RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY tsconfig.json eslint.config.mjs ./
 COPY tests ./tests

@@ -14,3 +14,5 @@ docker compose run --build --rm verify
 Los scripts de instalación de dependencias están deshabilitados; cualquier excepción requiere revisión. Docker usa una imagen de Node identificada por digest y el contenedor de verificación no tiene red ni acceso de escritura al sistema de archivos, salvo `/tmp`. No hay aplicación ni despliegue configurados.
 
 Las pruebas actuales comprueban exclusivamente los invariantes iniciales del monorepo. No representan cobertura del producto ni validan la matriz de escenarios críticos. La agregación de cobertura web, móvil y backend, los gates de seguridad correspondientes requieren evidencia posterior. La imagen de verificación se construyó y sus dos pruebas se ejecutaron en Linux ARM64 emulado; esto no sustituye pruebas en hardware ARM64 nativo.
+
+Los workspaces privados iniciales reservan las fronteras `apps/web`, `apps/mobile`, `apps/backend` y `packages/shared`; no contienen aplicaciones ni dependencias de producto.
