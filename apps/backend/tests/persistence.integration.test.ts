@@ -60,6 +60,18 @@ describe("PostgreSQL persistence constraints", () => {
     );
   });
 
+  it("uses the unique owner index for scoped calendar lookup", async () => {
+    await prisma.$transaction(async (tx) => {
+      // Force index consideration in this tiny synthetic dataset; this is not a benchmark.
+      await tx.$executeRaw`SET LOCAL enable_seqscan = off`;
+      const plan = await tx.$queryRaw`
+        EXPLAIN (FORMAT JSON)
+        SELECT id FROM calendars WHERE owner_id = ${owners[0]}::uuid
+      `;
+      expect(JSON.stringify(plan)).toContain("calendars_owner_id_key");
+    });
+  });
+
   it("filters calendar lookup by the trusted owner scope", async () => {
     await prisma.calendar.create({
       data: { id: calendars[3], ownerId: owners[2] },
