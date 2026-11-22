@@ -12,6 +12,12 @@ Estado: PROPUESTA; no habilita migraciones ni implica que las decisiones pendien
 - No permitir cascadas físicas que eliminen datos de otros propietarios. Operaciones dinámicas requieren autorización y transacción; las constraints no sustituyen la autorización.
 - No introducir tablas de citas, vínculos, sesiones u otros módulos con semántica o contratos aún sin aprobar. Este primer corte no implementa el registro ni crea agenda automáticamente.
 
+## Primer esquema físico propuesto para revisión
+
+- `users.id`: UUID como clave primaria, generado en el backend; sin identidad personal ni credenciales en este primer corte.
+- `calendars.id`: UUID como clave primaria; `owner_id` UUID obligatorio, único y FK a `users.id`, con eliminación restringida. Cada cuenta puede tener como máximo una agenda; la existencia de una agenda para toda cuenta verificada requiere el flujo transaccional de A04.
+- La consulta de agenda deberá recibir la identidad autenticada del servidor y filtrar por ella. La tabla por sí sola no demuestra aislamiento; se probará la capa autorizadora al existir autenticación real.
+
 ## Pruebas mínimas propuestas
 
 1. Dos inserciones concurrentes para un mismo propietario no crean dos agendas (AP1083/AP1084).
