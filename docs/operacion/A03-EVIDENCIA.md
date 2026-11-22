@@ -26,3 +26,9 @@ Ninguna migración ha sido aplicada a datos reales ni a infraestructura remota. 
 ## Alcance de cobertura actual
 
 La instrumentación V8 incluye archivos fuente bajo `apps/` y `packages/`, incluso si ninguna prueba los importa; excluye dependencias instaladas, pruebas, configuraciones y declaraciones de tipos. En el corte actual, la suite de integración cubrió una línea y una función de un único archivo; no existen ramas instrumentadas. Este resultado no demuestra G05: faltan código y suites de web y móvil, agregación V8/Istanbul y escenarios críticos de identidad. Las pruebas unitarias solas muestran cero cobertura del repositorio de agendas, sin contar el manifiesto JSON como aplicación.
+
+## Ensayo ARM64 emulado
+
+La imagen de verificación `linux/arm64` se construyó desde la rama integrada `432ca451221b91d5782079d2d94dd9b656817a57` y ejecutó la migración y seis pruebas de integración con cobertura contra PostgreSQL ficticio local: PASS. El proceso ARM64 se ejecutó bajo emulación y PostgreSQL en el host x64, compartiendo una red temporal; ambos contenedores se retiraron al terminar. Los reportes V8 se escribieron en `/tmp/agenda-coverage` mediante `--coverage.reportsDirectory=/tmp/agenda-coverage` porque el sistema de archivos del contenedor es de solo lectura.
+
+Prisma mostró un aviso de detección de OpenSSL en la imagen slim pese a pasar las pruebas. Esta evidencia no demuestra compatibilidad ni rendimiento en hardware ARM64 nativo, ni cierra AP652 o G10.
