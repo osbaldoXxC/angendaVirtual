@@ -1,0 +1,22 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id       String    @id @db.Uuid
+  calendar Calendar?
+
+  @@map("users")
+}
+
+model Calendar {
+  id      String @id @db.Uuid
+  ownerId String @unique @map("owner_id") @db.Uuid
+  owner   User   @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("calendars")
+}

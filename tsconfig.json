@@ -9,5 +9,5 @@
     "resolveJsonModule": true,
     "types": []
   },
-  "include": ["tests/**/*.ts"]
+  "include": ["tests/**/*.ts", "apps/backend/src/**/*.ts"]
 }
