@@ -1,0 +1,24 @@
+# A03 — Evidencia del primer corte de persistencia
+
+Estado: PARCIAL. La cuenta con identificador UUID y la agenda única por propietario son infraestructura mínima. No existen registro, autenticación ni API de agenda; este corte no demuestra autorización de usuario final ni cierre completo de A03.
+
+## Entorno de prueba
+
+- Node 24.22.3; Prisma y cliente 7.10.1; PostgreSQL 18.7 local, imagen `postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a`. Solo datos ficticios, puerto ligado a localhost y credenciales efímeras externas a Git.
+- `prisma validate`, `prisma migrate dev`, `prisma generate`: PASS sobre la base local aislada.
+- `prisma migrate deploy` en una segunda base vacía: PASS; segunda ejecución: ninguna migración pendiente.
+- `pnpm test:integration`: cinco pruebas PASS con PostgreSQL real: unicidad concurrente, filtro de dueño, FK de dueño inexistente, prohibición de borrado de dueño referenciado y rollback transaccional.
+- `pg_dump -Fc` y `pg_restore --exit-on-error`: PASS local para un propietario y una agenda ficticios. No prueba RPO/RTO ni restauración en producción.
+- `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test` y `docker compose run --build --rm verify`: PASS locales. La imagen de verificación ejecutó `prisma migrate deploy` y las cinco pruebas de integración contra PostgreSQL sintético en una red Docker temporal: PASS, como usuario sin privilegios y con sistema de archivos de solo lectura. Prisma advirtió falta de detección de OpenSSL en la imagen slim; la compatibilidad completa de esa imagen como runtime sigue pendiente de revisión.
+
+## Trazabilidad y seguridad
+
+- AP1083–AP1084: evidencia parcial a nivel de constraint PostgreSQL; alta vía API y autorización aún NO EJECUTADAS.
+- AP1085–AP1088: NO EJECUTADAS de extremo a extremo. El filtro por dueño recibe identidad confiable desde el backend; A04 debe verificar sesión y vincularla al contexto autorizado. No aceptar propietario desde el cliente como autoridad.
+- AP1150: fixtures ficticios usados. AP1153–AP1155 y G05/G11 completos: NO EJECUTADOS; no se declaran aprobados por estas pruebas.
+- El lockfile candidato original incluía `effect@3.20.0`, afectado por GHSA-7589-6fvf-x4pw. Se agregó una sustitución acotada a `effect@3.22.1` para `@prisma/config@7.10.1`; la resolución corregida reportó cero advisories en `pnpm audit` y las pruebas anteriores pasaron. La compatibilidad de toda la superficie de Prisma y ARM64 nativo sigue pendiente; no clasificar el aviso original como falso positivo.
+- CI define un servicio PostgreSQL local con credenciales de prueba ficticias y ejecuta migración, generación y pruebas de integración. Aún no se ha ejecutado el workflow de esta rama en GitHub.
+
+## Restricciones
+
+Ninguna migración ha sido aplicada a datos reales ni a infraestructura remota. La autorización, las sesiones, el alta de identidad y el aprovisionamiento de la agenda quedan para A04 y sus decisiones documentadas. Persisten decisiones sobre modelo completo, retención, permisos y condiciones residuales. No iniciar A04 desde esta rama hasta integrar A03 conforme al flujo aprobado.

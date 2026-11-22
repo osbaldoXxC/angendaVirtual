@@ -6,7 +6,10 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps ./apps
 COPY packages ./packages
 RUN pnpm install --frozen-lockfile --ignore-scripts
-COPY tsconfig.json eslint.config.mjs ./
+RUN DATABASE_URL=postgresql://agenda_test:synthetic-test-only@127.0.0.1:5432/agenda_test pnpm --filter @agenda-virtual/backend exec prisma generate
+COPY tsconfig.json eslint.config.mjs vitest.config.mjs ./
 COPY tests ./tests
+RUN mkdir -p node_modules/.vite-temp node_modules/.vitest-cache apps/backend/node_modules/.vite-temp \
+  && chown node:node apps/backend/node_modules/.vite-temp
 USER node
 CMD ["pnpm", "test"]

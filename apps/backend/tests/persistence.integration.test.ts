@@ -1,0 +1,108 @@
+import { randomUUID } from "node:crypto";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { findOwnedCalendar } from "../src/calendar-repository.js";
+
+const url = process.env.DATABASE_URL;
+if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1") {
+  throw new Error(
+    "DATABASE_URL and explicit synthetic database consent are required",
+  );
+}
+const endpoint = new URL(url);
+if (endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/agenda_test") {
+  throw new Error(
+    "Integration tests require the isolated local agenda_test database",
+  );
+}
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: url }),
+});
+const owners = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+const calendars = [
+  randomUUID(),
+  randomUUID(),
+  randomUUID(),
+  randomUUID(),
+  randomUUID(),
+];
+
+beforeAll(async () => {
+  await prisma.user.createMany({ data: owners.map((id) => ({ id })) });
+});
+afterAll(async () => {
+  await prisma.calendar.deleteMany({ where: { id: { in: calendars } } });
+  await prisma.user.deleteMany({ where: { id: { in: owners } } });
+  await prisma.$disconnect();
+});
+
+describe("PostgreSQL persistence constraints", () => {
+  it("permits one calendar per owner even with concurrent requests", async () => {
+    const outcomes = await Promise.allSettled([
+      prisma.calendar.create({
+        data: { id: calendars[0], ownerId: owners[0] },
+      }),
+      prisma.calendar.create({
+        data: { id: calendars[1], ownerId: owners[0] },
+      }),
+    ]);
+    expect(
+      outcomes.filter((outcome) => outcome.status === "fulfilled"),
+    ).toHaveLength(1);
+    const rejected = outcomes.filter(
+      (outcome) => outcome.status === "rejected",
+    );
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0]).toMatchObject({ reason: { code: "P2002" } });
+    expect(await prisma.calendar.count({ where: { ownerId: owners[0] } })).toBe(
+      1,
+    );
+  });
+
+  it("filters calendar lookup by the trusted owner scope", async () => {
+    await prisma.calendar.create({
+      data: { id: calendars[3], ownerId: owners[2] },
+    });
+    expect(
+      await findOwnedCalendar(prisma, owners[2], calendars[3]),
+    ).not.toBeNull();
+    expect(await findOwnedCalendar(prisma, owners[1], calendars[3])).toBeNull();
+  });
+
+  it("restricts deleting an owner while a calendar references it", async () => {
+    await prisma.calendar.create({
+      data: { id: calendars[4], ownerId: owners[3] },
+    });
+    await expect(
+      prisma.user.delete({ where: { id: owners[3] } }),
+    ).rejects.toMatchObject({
+      code: "P2003",
+    });
+    expect(
+      await prisma.user.findUnique({ where: { id: owners[3] } }),
+    ).not.toBeNull();
+  });
+
+  it("rejects a calendar referencing a missing owner", async () => {
+    await expect(
+      prisma.calendar.create({
+        data: { id: calendars[2], ownerId: randomUUID() },
+      }),
+    ).rejects.toMatchObject({ code: "P2003" });
+  });
+
+  it("rolls back a transaction completely after an error", async () => {
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await tx.calendar.create({
+          data: { id: calendars[2], ownerId: owners[1] },
+        });
+        throw new Error("synthetic rollback");
+      }),
+    ).rejects.toThrow("synthetic rollback");
+    expect(
+      await prisma.calendar.findUnique({ where: { id: calendars[2] } }),
+    ).toBeNull();
+  });
+});
