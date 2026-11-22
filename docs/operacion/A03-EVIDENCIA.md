@@ -22,3 +22,7 @@ Estado: PARCIAL. La cuenta con identificador UUID y la agenda única por propiet
 ## Restricciones
 
 Ninguna migración ha sido aplicada a datos reales ni a infraestructura remota. La autorización, las sesiones, el alta de identidad y el aprovisionamiento de la agenda quedan para A04 y sus decisiones documentadas. Persisten decisiones sobre modelo completo, retención, permisos y condiciones residuales. No iniciar A04 desde esta rama hasta integrar A03 conforme al flujo aprobado.
+
+## Alcance de cobertura actual
+
+La instrumentación V8 incluye archivos fuente bajo `apps/` y `packages/`, incluso si ninguna prueba los importa; excluye dependencias instaladas, pruebas, configuraciones y declaraciones de tipos. En el corte actual, la suite de integración cubrió una línea y una función de un único archivo; no existen ramas instrumentadas. Este resultado no demuestra G05: faltan código y suites de web y móvil, agregación V8/Istanbul y escenarios críticos de identidad. Las pruebas unitarias solas muestran cero cobertura del repositorio de agendas, sin contar el manifiesto JSON como aplicación.
