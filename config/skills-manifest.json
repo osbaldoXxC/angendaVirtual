@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "note": "Declarativo; no es config nativa. No instalar automáticamente. Identificadores externos son alias de catálogo; verificar name de SKILL.md y revisión antes de activar.",
+  "local": [
+    {
+      "name": "scope-guard",
+      "path": ".agents/skills/scope-guard/SKILL.md",
+      "status": "bundled_original"
+    },
+    {
+      "name": "feature-audit",
+      "path": ".agents/skills/feature-audit/SKILL.md",
+      "status": "bundled_original"
+    },
+    {
+      "name": "git-flow-atomic",
+      "path": ".agents/skills/git-flow-atomic/SKILL.md",
+      "status": "bundled_original"
+    },
+    {
+      "name": "context-efficiency",
+      "path": ".agents/skills/context-efficiency/SKILL.md",
+      "status": "bundled_original"
+    },
+    {
+      "name": "security-first",
+      "path": ".agents/skills/security-first/SKILL.md",
+      "status": "bundled_original"
+    },
+    {
+      "name": "backend-contracts",
+      "path": ".agents/skills/backend-contracts/SKILL.md",
+      "status": "bundled_original"
+    },
+    {
+      "name": "cache-revalidation",
+      "path": ".agents/skills/cache-revalidation/SKILL.md",
+      "status": "bundled_original"
+    },
+    {
+      "name": "ui-intuitive",
+      "path": ".agents/skills/ui-intuitive/SKILL.md",
+      "status": "bundled_original"
+    },
+    {
+      "name": "mobile-secure",
+      "path": ".agents/skills/mobile-secure/SKILL.md",
+      "status": "bundled_original"
+    },
+    {
+      "name": "ml-reproducibility",
+      "path": ".agents/skills/ml-reproducibility/SKILL.md",
+      "status": "bundled_original"
+    },
+    {
+      "name": "voice-dialogue",
+      "path": ".agents/skills/voice-dialogue/SKILL.md",
+      "status": "bundled_original"
+    },
+    {
+      "name": "aws-safe-deploy",
+      "path": ".agents/skills/aws-safe-deploy/SKILL.md",
+      "status": "bundled_original"
+    },
+    {
+      "name": "verification-gates",
+      "path": ".agents/skills/verification-gates/SKILL.md",
+      "status": "bundled_original"
+    },
+    {
+      "name": "skill-supply-chain",
+      "path": ".agents/skills/skill-supply-chain/SKILL.md",
+      "status": "bundled_original"
+    }
+  ],
+  "external": [
+    {
+      "alias": "impeccable",
+      "repository": "https://github.com/pbakaus/impeccable",
+      "candidate_path": "plugin/skills/impeccable",
+      "revision": null,
+      "status": "selected_not_installed",
+      "approval_required": true
+    },
+    {
+      "alias": "vercel-react-best-practices",
+      "repository": "https://github.com/vercel-labs/agent-skills",
+      "candidate_path": "skills/react-best-practices",
+      "revision": null,
+      "status": "selected_not_installed",
+      "approval_required": true
+    },
+    {
+      "alias": "expo-native-ui",
+      "repository": "https://github.com/expo/skills",
+      "candidate_path": "plugins/expo/skills/expo-native-ui",
+      "revision": null,
+      "status": "selected_not_installed",
+      "approval_required": true
+    },
+    {
+      "alias": "vercel-react-native-skills",
+      "repository": "https://github.com/vercel-labs/agent-skills",
+      "candidate_path": "skills/react-native-skills",
+      "revision": null,
+      "status": "selected_not_installed",
+      "approval_required": true
+    },
+    {
+      "alias": "security-threat-model",
+      "repository": "https://github.com/openai/skills",
+      "candidate_path": "skills/.curated/security-threat-model",
+      "revision": null,
+      "status": "selected_not_installed",
+      "approval_required": true
+    },
+    {
+      "alias": "docker-skills",
+      "repository": "https://github.com/docker/skills",
+      "candidate_path": null,
+      "revision": null,
+      "status": "selected_not_installed",
+      "approval_required": true
+    }
+  ],
+  "activation": {
+    "always": [
+      "scope-guard",
+      "context-efficiency",
+      "git-flow-atomic"
+    ],
+    "audit": [
+      "feature-audit",
+      "skill-supply-chain"
+    ],
+    "backend": [
+      "backend-contracts",
+      "security-first",
+      "verification-gates"
+    ],
+    "cache": [
+      "cache-revalidation",
+      "security-first"
+    ],
+    "web": [
+      "ui-intuitive",
+      "impeccable",
+      "vercel-react-best-practices"
+    ],
+    "mobile": [
+      "mobile-secure",
+      "ui-intuitive",
+      "expo-native-ui",
+      "vercel-react-native-skills",
+      "impeccable"
+    ],
+    "ml": [
+      "ml-reproducibility",
+      "voice-dialogue",
+      "verification-gates"
+    ],
+    "security": [
+      "security-first",
+      "security-threat-model (explicit threat-model request)"
+    ],
+    "aws": [
+      "aws-safe-deploy",
+      "docker-skills",
+      "security-first"
+    ]
+  },
+  "primary_agent": "Codex",
+  "agent_version": null
+}
