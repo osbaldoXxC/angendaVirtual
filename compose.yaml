@@ -14,3 +14,4 @@ services:
       - /tmp
       - /workspace/node_modules/.vite-temp:mode=1777
       - /workspace/node_modules/.vitest-cache:mode=1777
+      - /workspace/apps/backend/node_modules/.vite-temp:mode=1777
