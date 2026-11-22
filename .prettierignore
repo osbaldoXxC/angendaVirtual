@@ -1,0 +1,7 @@
+docs/
+.agents/
+agenda-virtual/
+node_modules/
+coverage/
+dist/
+pnpm-lock.yaml
