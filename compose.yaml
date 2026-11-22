@@ -12,3 +12,5 @@ services:
       - no-new-privileges:true
     tmpfs:
       - /tmp
+      - /workspace/node_modules/.vite-temp:mode=1777
+      - /workspace/node_modules/.vitest-cache:mode=1777
