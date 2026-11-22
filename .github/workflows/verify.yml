@@ -39,4 +39,4 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm test:integration
+      - run: pnpm test:integration:coverage

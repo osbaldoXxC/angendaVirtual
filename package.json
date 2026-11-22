@@ -8,10 +8,11 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "format:check": "prettier --check package.json pnpm-workspace.yaml tsconfig.json eslint.config.mjs vitest.config.mjs apps packages tests .github compose.yaml",
+    "format:check": "prettier --check package.json pnpm-workspace.yaml tsconfig.json eslint.config.mjs vitest.config.mjs coverage.config.mjs apps packages tests .github compose.yaml",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:integration": "vitest run --config apps/backend/vitest.integration.config.mjs"
+    "test:integration": "vitest run --config apps/backend/vitest.integration.config.mjs",
+    "test:integration:coverage": "vitest run --config apps/backend/vitest.integration.config.mjs --coverage"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "5.1.1",
