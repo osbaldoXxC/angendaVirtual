@@ -162,6 +162,11 @@ y [RFC 9106](https://www.rfc-editor.org/rfc/rfc9106.html).
 - Mantener deshabilitada la recuperación excepcional sin correo ni códigos
   mientras falten protocolo, operadores, evidencias, canales y controles.
 
+La evaluación del riesgo del segundo paso por correo concluye que los controles
+aprobados no lo convierten en un factor independiente ni resistente al phishing;
+no afirmar AAL2. Aceptación documentada del riesgo para producción pendiente en
+`docs/operacion/A04-EMAIL-OTP-RISK-REVIEW.md`.
+
 ## Verificación y límites
 
 AP101–AP108: expiración estricta, cinco errores, consumo único y carreras;
