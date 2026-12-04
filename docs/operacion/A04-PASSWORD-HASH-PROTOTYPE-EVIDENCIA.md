@@ -34,7 +34,7 @@ La API `crypto.argon2` asíncrona forma parte de `node:crypto`; Node.js v24.22.3
 
 ## Alcance y pendientes
 
-El prototipo de RFC no consume credenciales ni integra persistencia. El helper PHC tampoco está conectado a registro, LOGIN, cambio, recuperación, sesiones ni revocación. No fija la política de entrada, normalización o longitud máxima; no aplica el detector de contraseñas comprometidas; no limita concurrencia ni mide carga, latencia del objetivo o ARM64. AP483–AP490 permanecen **NO EJECUTADOS** y A04 sigue parcial.
+El prototipo de RFC no consume credenciales ni integra persistencia. El helper PHC continúa desconectado de registro, LOGIN, cambio, recuperación, sesiones y revocación; el nuevo `password-input.ts` tampoco se consume desde flujos. No hay detector de contraseñas comprometidas ni límite de concurrencia o medición de carga, latencia objetivo y ARM64. AP483–AP490 permanecen **NO EJECUTADOS como flujos completos** y A04 sigue parcial.
 
 ### Revisión documental de fuente local — 2026-12-04
 
@@ -72,6 +72,38 @@ El prototipo de RFC no consume credenciales ni integra persistencia. El helper P
 - Verificación: `node -p "JSON.stringify({node: process.version, openssl: process.versions.openssl, platform: process.platform, arch: process.arch})"` en Node de Codex — PASS; `openssl version -a` — NO EJECUTADO (comando no instalado).
 - Referencia primaria: [OpenSSL 3.5 `EVP_KDF-ARGON2`](https://docs.openssl.org/3.5/man7/EVP_KDF-ARGON2/).
 
-Pendientes funcionales restantes: snapshot y controles de integridad/actualización del detector privado de contraseñas comprometidas; política de entrada, normalización y longitud máxima; límites de concurrencia y medición del perfil candidato; gestión de perfiles futuros; integración de identidad; evaluación del riesgo del segundo paso por correo antes de producción. AP483–AP490 permanecen **NO EJECUTADOS**; A04 sigue **PARTIAL**. No hay usuarios ni hashes previos que migrar.
+### Política de entrada de contraseña — 2026-12-04
+
+- Decisión derivada de NIST SP 800-63B-4: mínimo vigente de 12 puntos de código;
+  máximo explícito de 1024 puntos de código tras NFC. Aceptar hasta 4096
+  unidades UTF-16 antes de NFC para acotar el trabajo de normalización. Permitir
+  Unicode y espacios. No recortar, truncar ni cambiar mayúsculas. Rechazar
+  surrogate malformado para evitar codificación UTF-8 ambigua.
+- `apps/backend/src/password-input.ts` normaliza antes de contar puntos de
+  código y produce los bytes UTF-8 que el llamador usará tanto para detector
+  local como para Argon2id. El llamador debe borrar el `Buffer`; no se aplica
+  esta función aún a rutas porque no existen flujos de identidad.
+- Pruebas sintéticas `tests/password-input.test.ts`: mínimo, mínimo excedido,
+  tope excedido, espacios exactos, emoji como puntos de código, NFC y Unicode
+  malformado. Primer ensayo detectó y corrigió un bug al revisar surrogate alto
+  final; segundo ensayo `pnpm test` **PASS**, 5 archivos / 16 pruebas totales
+  (6 del helper de entrada).
+- `pnpm test:coverage` **PASS**; el archivo `password-input.ts` registra 100% en
+  statements (25/25), branches (22/22), functions (2/2) y lines (23/23) en el
+  reporte `coverage/coverage-summary.json`. El reporte es V8 de unit tests y no
+  equivale a cobertura global G05: integración y el resto de módulos quedan
+  separados o aún no existen.
+- Regresión/calidad: `pnpm format:check`, `pnpm lint`, `pnpm typecheck` y Prettier
+  dirigido a la documentación — **PASS**; `git diff --check` — **PASS**. No se
+  modificaron dependencias ni persistencia, por lo que no se ejecutaron pruebas
+  PostgreSQL.
+- AP483 y AP484 tienen cobertura unitaria de longitud, pero siguen como casos de
+  flujo completos NO EJECUTADOS; la política unitaria no simula registro ni
+  segundo factor. AP485 tiene cobertura unitaria para preservar espacios, sin
+  aceptar el flujo completo. AP486 y AP487 siguen NO EJECUTADOS: falta
+  fuente/corpus y servicio de identidad.
+- Referencia: [NIST SP 800-63B-4, Password Verifiers](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver).
+
+Pendientes funcionales restantes: snapshot y controles de integridad/actualización del detector privado de contraseñas comprometidas; límites de concurrencia y medición del perfil candidato; aplicar la política de entrada a los flujos; gestión de perfiles futuros; integración de identidad; evaluación del riesgo del segundo paso por correo antes de producción. AP483–AP490 permanecen **NO EJECUTADOS como flujos completos**; A04 sigue **PARTIAL**. No hay usuarios ni hashes previos que migrar.
 
 Referencias primarias: [Node.js v24.22.3 `crypto.argon2`](https://nodejs.org/download/release/v24.22.3/docs/api/crypto.html#cryptoargon2algorithm-parameters-callback), [PHC Strings](https://c2sp.org/phc-strings), [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) y [RFC 9106 §5.3](https://www.rfc-editor.org/rfc/rfc9106.html#section-5.3).
