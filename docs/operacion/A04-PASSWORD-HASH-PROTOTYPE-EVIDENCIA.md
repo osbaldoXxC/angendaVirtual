@@ -128,4 +128,36 @@ El prototipo de RFC no consume credenciales ni integra persistencia. El helper P
 
 Pendientes funcionales restantes: snapshot y controles de integridad/actualización del detector privado de contraseñas comprometidas; límites de concurrencia y medición del perfil candidato; aplicar la política de entrada a los flujos; gestión de perfiles futuros; integración de identidad; evaluación del riesgo del segundo paso por correo antes de producción. AP483–AP490 permanecen **NO EJECUTADOS como flujos completos**; A04 sigue **PARTIAL**. No hay usuarios ni hashes previos que migrar.
 
+### Primitiva de consulta local HIBP — prototipo
+
+- `apps/backend/src/pwned-passwords.ts` calcula SHA-1 sobre los bytes UTF-8 ya
+  preparados, obtiene el prefijo SHA-1 de 5 caracteres en mayúsculas y pide el
+  rango a un lector inyectado. Busca el sufijo localmente; no contiene cliente
+  HTTP ni transmite contraseña o hash.
+- El lector es un contrato: solo podrá leer un snapshot local cuya integridad
+  se haya validado contra un manifiesto aprobado. Fallos del lector o rangos
+  vacíos/malformados producen error (fail closed), nunca “no comprometida”.
+  El llamador conserva la responsabilidad de borrar el buffer de contraseña.
+- La forma de directorio se comprobó en el código oficial actual del
+  descargador: prefijo hexadecimal mayúsculo de cinco caracteres y archivo
+  `<prefijo>.txt`. Esta evidencia no instala ni ejecuta el descargador.
+- `tests/pwned-passwords.test.ts` usa únicamente contraseñas/rangos sintéticos:
+  coincidencia, ausencia, prefijo en mayúsculas, fuente fallida, filas
+  inválidas, entrada vacía y límite de bytes. Es evidencia unitaria de la
+  primitiva; AP487 no queda aprobado como flujo completo.
+- Código y pruebas: commit `a599fc8d01a611d9377dafcf241f2fa6b651b908` en
+  `feature/a04-local-pwned-check`, basado en `develop` `2cd9364d19a141fb9e57c53f0a5695d3daad2d9b`.
+- Verificación local con Node.js 24.22.3 / pnpm 11.25.0: `pnpm exec vitest
+  run tests/pwned-passwords.test.ts` **PASS** (4 pruebas); `pnpm test:coverage`
+  **PASS** (7 archivos/23 pruebas); `pnpm typecheck`, `pnpm lint` y
+  `pnpm format:check` **PASS**. Cobertura V8 del nuevo módulo: 100% en
+  sentencias (27/27), ramas (17/17), funciones (2/2) y líneas (25/25).
+- El reporte unitario total dio 97.38% sentencias, 96.51% ramas, 95.45%
+  funciones y 97.93% líneas. No es evidencia de G05 global: hay módulos sin
+  cobertura y no existe aún agregación verificada con integración/E2E.
+- Sin corpus, manifiesto, lector de filesystem, política de actualización o
+  revisión jurídica aprobados. El detector sigue sin integrarse a identidad;
+  AP486/AP487 siguen **NO EJECUTADOS como flujos completos**, registro/cambio/
+  recuperación permanecen bloqueados ante falta del detector operacional.
+
 Referencias primarias: [Node.js v24.22.3 `crypto.argon2`](https://nodejs.org/download/release/v24.22.3/docs/api/crypto.html#cryptoargon2algorithm-parameters-callback), [PHC Strings](https://c2sp.org/phc-strings), [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) y [RFC 9106 §5.3](https://www.rfc-editor.org/rfc/rfc9106.html#section-5.3).
