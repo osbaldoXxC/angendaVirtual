@@ -40,6 +40,7 @@ describe("PostgreSQL authenticated session persistence", () => {
         userId,
         refreshFamilyId: randomUUID(),
         accessTokenDigest: "a".repeat(64),
+        accessIssuedAt: new Date(now),
         accessExpiresAt: new Date(now + 14 * 60_000),
         createdAt: new Date(now),
         lastActivityAt: new Date(now),
@@ -77,7 +78,6 @@ describe("PostgreSQL authenticated session persistence", () => {
         sessionId: sessionIds[0],
         digest: "b".repeat(64),
         createdAt: new Date(now),
-        expiresAt: new Date(now + 29 * 24 * 60 * 60_000),
       },
     });
     await expect(
@@ -87,9 +87,32 @@ describe("PostgreSQL authenticated session persistence", () => {
           sessionId: sessionIds[0],
           digest: "b".repeat(64),
           createdAt: new Date(now),
-          expiresAt: new Date(now + 29 * 24 * 60 * 60_000),
         },
       }),
     ).rejects.toMatchObject({ code: "P2002" });
+    await expect(
+      prisma.refreshToken.create({
+        data: {
+          id: randomUUID(),
+          sessionId: sessionIds[0],
+          digest: "c".repeat(64),
+          createdAt: new Date(now),
+        },
+      }),
+    ).rejects.toThrow();
+    await prisma.refreshToken.update({
+      where: { digest: "b".repeat(64) },
+      data: { consumedAt: new Date(now) },
+    });
+    await expect(
+      prisma.refreshToken.create({
+        data: {
+          id: randomUUID(),
+          sessionId: sessionIds[0],
+          digest: "c".repeat(64),
+          createdAt: new Date(now),
+        },
+      }),
+    ).resolves.toMatchObject({ digest: "c".repeat(64) });
   });
 });

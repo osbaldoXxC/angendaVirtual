@@ -64,6 +64,7 @@ model AuthSession {
   refreshFamilyId   String         @unique @map("refresh_family_id") @db.Uuid
   deviceLabel       String?        @map("device_label") @db.Text
   accessTokenDigest String         @map("access_token_digest") @db.Char(64)
+  accessIssuedAt    DateTime       @default(now()) @map("access_issued_at") @db.Timestamptz(3)
   accessExpiresAt   DateTime       @map("access_expires_at") @db.Timestamptz(3)
   createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   lastActivityAt    DateTime       @default(now()) @map("last_activity_at") @db.Timestamptz(3)
@@ -81,7 +82,6 @@ model RefreshToken {
   sessionId  String      @map("session_id") @db.Uuid
   digest     String      @unique @db.Char(64)
   createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  expiresAt  DateTime    @map("expires_at") @db.Timestamptz(3)
   consumedAt DateTime?   @map("consumed_at") @db.Timestamptz(3)
   session    AuthSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 

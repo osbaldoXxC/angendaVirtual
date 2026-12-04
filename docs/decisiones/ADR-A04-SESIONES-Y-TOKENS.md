@@ -15,12 +15,17 @@
    registrará.
 2. Cada access expira a los 15 minutos. La validación consulta token y sesión
    en PostgreSQL en cada operación protegida; no se aceptan claims ni caché
-   como sustituto del estado vigente. Revocar la sesión invalida todos sus
-   tokens inmediatamente en el backend.
+   como sustituto del estado vigente. Cada refresh reemplaza el verificador
+   access vigente y puede invalidarlo antes de esos 15 minutos. Revocar la
+   sesión invalida todos sus tokens inmediatamente en el backend.
 3. Cada refresh exitoso consume el token previo e inserta otro en la misma
    transacción. Se conserva el digest consumido para detectar replay; presentar
    un refresh ya consumido revoca la sesión/familia completa. La expiración
-   absoluta se fija al crear sesión y nunca se extiende: 30 días.
+   absoluta se fija al crear sesión y nunca se extiende: 30 días. Una sesión
+   conserva como máximo un refresh no consumido y toda la familia hereda el
+   vencimiento de la sesión. El cliente debe coordinar refresh con single-flight:
+   una repetición concurrente del token anterior se trata como replay y revoca
+   la sesión.
 4. Hay como máximo cinco sesiones activas por usuario (`revoked_at IS NULL` y
    `expires_at > now`). La creación bloquea la fila del usuario y cuenta dentro
    de la transacción. Si ya hay cinco, no emite tokens hasta recibir una
