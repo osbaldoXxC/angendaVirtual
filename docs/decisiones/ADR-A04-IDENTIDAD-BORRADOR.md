@@ -41,10 +41,10 @@ recomienda sales aleatorias de al menos 16 bytes. El prototipo aislado en
 `docs/operacion/A04-PASSWORD-HASH-PROTOTYPE-EVIDENCIA.md` coincide con el vector
 RFC 9106 §5.3 y confirma sales independientes. Esto verifica el runtime
 candidato, no fija parámetros de producción ni autoriza flujos. `engines` del
-workspace aún admite Node 24.0–24.6, donde esta API no existe; antes de adoptarla
-en producción se debe acotar y verificar el runtime soportado. Persisten sin
-resolver el formato/lectura/versionado de hash, la medición de concurrencia y
-ARM64, y el detector de contraseñas comprometidas.
+workspace se acotó a `>=24.22.3 <25` en el corte del helper PHC; ese es el mínimo
+comprobado por CI y Docker. Persisten sin resolver la adopción del perfil en
+producción, la medición de concurrencia y ARM64, y el detector de contraseñas
+comprometidas.
 
 ### Perfil PHC interno — decisión técnica acotada
 
