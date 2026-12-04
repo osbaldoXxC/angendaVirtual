@@ -2,6 +2,18 @@
 
 Estado: **PARTIAL**, prueba aislada; no implementa ni habilita autenticación.
 
+## Helper interno PHC
+
+- Base: `develop` en `027f9845e41ce7b8e4abd1164a39788e5a9075aa`.
+- Código: commit `f215afd9c2fe2e56c5e9f06b6343b9677a6a7099` en `codex/a04-password-hash-phc`.
+- Entorno: Windows x64 con Node.js `v24.22.3` empaquetado por Codex; sin dependencias nuevas.
+- Perfil candidato exacto: Argon2id v19, `m=19456`, `t=2`, `p=1`, sal de 16 bytes, tag de 32 bytes.
+- PHC usa Base64 estándar canónico sin padding. El verificador acepta solo el perfil actual y usa comparación de tiempo constante; los perfiles desconocidos y las cadenas no canónicas fallan antes del KDF.
+- `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`: **PASS**, 10 pruebas.
+- `pnpm test:coverage`: **PASS**, V8 por ejecución: statements 94.36%, branches 91.42%, functions 92.85%, lines 95.58%. El helper alcanza 96% statements, 91.66% branches, 100% functions y 97.87% líneas.
+- `pnpm test:integration`: **PASS**, 13 pruebas tras migraciones en PostgreSQL 18.7 desechable, fijado por digest y puerto loopback; `prisma generate`: **PASS**. Contenedor retirado.
+- `pnpm audit --audit-level high`: **PASS**, sin vulnerabilidades conocidas.
+
 ## Ejecución reproducible
 
 - Base: `develop` en `0a17dc2d2bb47db88817ceb5990f0be2da9d255b`.
@@ -22,8 +34,8 @@ La API `crypto.argon2` asíncrona forma parte de `node:crypto`; Node.js v24.22.3
 
 ## Alcance y pendientes
 
-Este experimento no consume credenciales de usuario ni integra persistencia. No fija una política final de contraseña, normalización o longitud máxima; no serializa PHC, no lee ni valida parámetros almacenados, no compara contraseñas, no limita concurrencia y no mide carga, latencia de objetivo ni ARM64. No prueba registro, cambio, recuperación, revocación ni bloqueo por contraseña comprometida. AP483–AP490 permanecen **NO EJECUTADOS** y A04 sigue parcial.
+El prototipo de RFC no consume credenciales ni integra persistencia. El helper PHC tampoco está conectado a registro, LOGIN, cambio, recuperación, sesiones ni revocación. No fija la política de entrada, normalización o longitud máxima; no aplica el detector de contraseñas comprometidas; no limita concurrencia ni mide carga, latencia del objetivo o ARM64. AP483–AP490 permanecen **NO EJECUTADOS** y A04 sigue parcial.
 
-Bloqueos funcionales conservados: fuente, licencia, integridad y actualización del detector privado de contraseñas comprometidas; formato y transición del hash persistido; política de contraseña y evaluación del riesgo del segundo paso por correo antes de producción.
+Bloqueos funcionales conservados: fuente, licencia, integridad y actualización del detector privado de contraseñas comprometidas; política de contraseña y entrada; límite/concurrencia y medición del perfil candidato; gestión de perfiles futuros; integración de identidad; evaluación del riesgo del segundo paso por correo antes de producción. No hay usuarios ni hashes previos que migrar.
 
-Referencias primarias: [Node.js v24.22.3 `crypto.argon2`](https://nodejs.org/download/release/v24.22.3/docs/api/crypto.html#cryptoargon2algorithm-parameters-callback) y [RFC 9106 §5.3](https://www.rfc-editor.org/rfc/rfc9106.html#section-5.3).
+Referencias primarias: [Node.js v24.22.3 `crypto.argon2`](https://nodejs.org/download/release/v24.22.3/docs/api/crypto.html#cryptoargon2algorithm-parameters-callback), [PHC Strings](https://c2sp.org/phc-strings), [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) y [RFC 9106 §5.3](https://www.rfc-editor.org/rfc/rfc9106.html#section-5.3).
