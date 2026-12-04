@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { findOwnedCalendar } from "../src/calendar-repository.js";
 
 const url = process.env.DATABASE_URL;
 if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1") {
@@ -72,6 +73,59 @@ describe("owner and assistant link constraints", () => {
           },
         }),
       ).rejects.toMatchObject({ code: "P2003" });
+    }
+  });
+
+  it("keeps an assistant's own calendar distinct from two owner links", async () => {
+    const [assistant, ownerA, ownerB] = Array.from({ length: 3 }, () =>
+      randomUUID(),
+    );
+    const calendarId = randomUUID();
+    const linkIds = [randomUUID(), randomUUID()];
+    try {
+      await prisma.user.createMany({
+        data: [assistant, ownerA, ownerB].map((id) => ({ id })),
+      });
+      await prisma.calendar.create({
+        data: { id: calendarId, ownerId: assistant },
+      });
+      await prisma.ownerAssistantLink.createMany({
+        data: [
+          {
+            id: linkIds[0],
+            ownerId: ownerA,
+            assistantId: assistant,
+            ...initial,
+          },
+          {
+            id: linkIds[1],
+            ownerId: ownerB,
+            assistantId: assistant,
+            ...initial,
+          },
+        ],
+      });
+      const activeLinks = await prisma.ownerAssistantLink.findMany({
+        where: { assistantId: assistant, status: "ACTIVE" },
+        select: { ownerId: true },
+      });
+      expect(activeLinks.map((link) => link.ownerId)).toEqual(
+        expect.arrayContaining([ownerA, ownerB]),
+      );
+      expect(activeLinks).toHaveLength(2);
+      expect(
+        await findOwnedCalendar(prisma, assistant, calendarId),
+      ).not.toBeNull();
+      expect(await findOwnedCalendar(prisma, ownerA, calendarId)).toBeNull();
+      expect(await findOwnedCalendar(prisma, ownerB, calendarId)).toBeNull();
+    } finally {
+      await prisma.ownerAssistantLink.deleteMany({
+        where: { id: { in: linkIds } },
+      });
+      await prisma.calendar.deleteMany({ where: { id: calendarId } });
+      await prisma.user.deleteMany({
+        where: { id: { in: [assistant, ownerA, ownerB] } },
+      });
     }
   });
 
