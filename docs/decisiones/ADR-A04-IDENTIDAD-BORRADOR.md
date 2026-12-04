@@ -17,6 +17,13 @@ prepara A04 para resolver esa dependencia de evidencia sin declarar A03 cerrado.
   mínimo de referencia propuesto es memoria 19 MiB, dos iteraciones y un grado
   de paralelismo; medir capacidad, concurrencia y latencia en el entorno objetivo
   antes de fijar parámetros definitivos. No implementar el algoritmo propio.
+- Node 24.22.3 expone `node:crypto.argon2`; en Windows x64, una prueba aislada
+  con `argon2Sync` coincidió con el vector Argon2id de RFC 9106 §5.3. Cinco
+  ejecuciones secuenciales sintéticas a 19 MiB/2/1 midieron 27.1, 27.5, 28.1,
+  29.0 y 28.9 ms en un Intel i7-12650H. El vector usa parámetros de prueba,
+  no aptos para contraseñas; el ensayo no mide carga ni el hardware objetivo.
+  Una implementación de servidor deberá evitar bloquear el event loop y
+  limitar concurrencia, además de verificar recursos y compatibilidad ARM.
 - Comprobar la contraseña completa contra una lista local verificada de valores
   comprometidos, sin enviar el texto ni derivados a proveedores. La fuente,
   licencia, privacidad, integridad y actualización de esa lista siguen sin
@@ -61,4 +68,6 @@ no sustituyen revisión jurídica ni aceptación del riesgo del correo.
 Fuentes: `docs/backend/CODIGO-CORREO-Y-RECUPERACION.md`,
 `docs/backend/SESIONES-Y-REAUTENTICACION.md`, `docs/gobierno/tareas/A04.md`,
 [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
-y [NIST SP 800-63B](https://pages.nist.gov/800-63-4/sp800-63b.html).
+y [NIST SP 800-63B](https://pages.nist.gov/800-63-4/sp800-63b.html),
+[Node crypto](https://nodejs.org/docs/latest-v24.x/api/crypto.html#cryptoargon2algorithm-parameters-callback)
+y [RFC 9106 §5.3](https://www.rfc-editor.org/rfc/rfc9106.html#section-5.3).
