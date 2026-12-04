@@ -104,6 +104,28 @@ El prototipo de RFC no consume credenciales ni integra persistencia. El helper P
   fuente/corpus y servicio de identidad.
 - Referencia: [NIST SP 800-63B-4, Password Verifiers](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver).
 
+### Primitiva opaca de refresh — 2026-12-04
+
+- `apps/backend/src/refresh-token.ts` genera secretos refresh con 32 bytes de
+  `node:crypto.randomBytes`, Base64URL canónico, digest SHA-256 para persistencia
+  y verificación con comparación de tiempo constante. Los buffers locales se
+  limpian; el texto plano existe solo como valor que el futuro emisor entregará
+  al cliente. No hay tabla, rotación transaccional, detección de replay completa
+  ni access token implementados.
+- `tests/refresh-token.test.ts`: entropía/forma, digest unidireccional,
+  verificación correcta/incorrecta y rechazo de tokens inválidos.
+- Resultados locales: `pnpm test` **PASS**, 6 archivos/19 pruebas; `pnpm
+  test:coverage` **PASS**, el helper tiene 100% en statements (30/30), branches
+  (12/12), functions (4/4) y lines (29/29) según `coverage/coverage-summary.json`.
+  `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, Prettier dirigido y
+  `git diff --check`: **PASS**. Es cobertura unitaria V8, no aprueba G05 global.
+- AP475–AP478 siguen **NO EJECUTADOS** como flujos completos: no hay sesión,
+  expiración ni rotación transaccional en esta primitiva.
+- Referencias primarias: [OWASP Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
+  recomienda tokens de sesión aleatorios con al menos 128 bits y permite
+  almacenar el SHA-256 del verificador; [RFC 9700 §4.14](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14)
+  describe rotación y detección de reutilización para clientes públicos.
+
 Pendientes funcionales restantes: snapshot y controles de integridad/actualización del detector privado de contraseñas comprometidas; límites de concurrencia y medición del perfil candidato; aplicar la política de entrada a los flujos; gestión de perfiles futuros; integración de identidad; evaluación del riesgo del segundo paso por correo antes de producción. AP483–AP490 permanecen **NO EJECUTADOS como flujos completos**; A04 sigue **PARTIAL**. No hay usuarios ni hashes previos que migrar.
 
 Referencias primarias: [Node.js v24.22.3 `crypto.argon2`](https://nodejs.org/download/release/v24.22.3/docs/api/crypto.html#cryptoargon2algorithm-parameters-callback), [PHC Strings](https://c2sp.org/phc-strings), [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) y [RFC 9106 §5.3](https://www.rfc-editor.org/rfc/rfc9106.html#section-5.3).

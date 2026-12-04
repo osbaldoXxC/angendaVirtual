@@ -147,6 +147,15 @@ y [RFC 9106](https://www.rfc-editor.org/rfc/rfc9106.html).
   explícita y revocación atómica de una anterior. Access de 15 minutos y refresh
   absoluto de 30 días con rotación, detección de reutilización y revocación de
   familia. Cada petición valida sesión, actor, vínculo, objeto y versión.
+- Representar refresh como secreto opaco aleatorio de 32 bytes CSPRNG codificado
+  en Base64URL canónico; persistir solo su SHA-256 y mantener estado/hash anterior
+  suficiente para detectar reutilización y revocar la familia al rotar. La
+  selección se apoya en OWASP para verificadores rápidos de tokens aleatorios y
+  en RFC 9700 para rotación con detección de replay. `apps/backend/src/refresh-token.ts`
+  implementa solo generación/digest/verificación constante; aún no decide ni
+  implementa formato de access token, tablas, rotación transaccional o rutas.
+  Referencias: [OWASP Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html),
+  [RFC 9700 §4.14](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14).
 - Cambio o recuperación de contraseña revoca todas las sesiones y sus familias
   de forma atómica con el cambio; exigir de nuevo LOGIN completo. No añadir
   vencimiento por inactividad ni extender plazos offline.
