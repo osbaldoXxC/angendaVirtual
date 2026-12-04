@@ -53,6 +53,21 @@ prepara A04 para resolver esa dependencia de evidencia sin declarar A03 cerrado.
   Pwned Passwords](https://haveibeenpwned.com/API/v3), [términos de uso de
   HIBP](https://haveibeenpwned.com/termsofuse) y [verificación e índice del
   descargador oficial](https://github.com/HaveIBeenPwned/PwnedPasswordsDownloader/blob/main/README.md).
+- Política técnica de entrada confirmada para A04: conservar el mínimo de 12
+  puntos de código ya aprobado y limitar la entrada a 1024 puntos de código
+  Unicode después de normalizar a NFC. Aceptar Unicode y espacios; no recortar,
+  truncar ni cambiar mayúsculas. Rechazar secuencias UTF-16 malformadas. Usar
+  los mismos bytes UTF-8 NFC para la comparación de comprometidas y el hash en
+  registro, login, cambio y recuperación; borrar el buffer devuelto por el
+  llamador al terminar. Para acotar el costo previo a NFC, rechazar entradas
+  superiores a 4096 unidades UTF-16; luego, tras NFC, limitar a 1024 puntos de
+  código (hasta 4096 bytes UTF-8). El máximo permite más que los 64 caracteres
+  que NIST recomienda admitir; no es una afirmación de conformidad NIST ni
+  altera el segundo factor por correo. NIST
+  recomienda NFC para Unicode y contabilizar cada punto de código como un
+  carácter. `apps/backend/src/password-input.ts` implementa esta preparación;
+  aún no se conecta a flujos de identidad. Referencia: [NIST SP 800-63B-4,
+  passwords](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver).
 - NIST recomienda al menos 15 caracteres cuando la contraseña es factor único;
   el diseño aprobado del proyecto permite 12 y usa correo como segundo paso,
   que NIST no considera autenticador fuera de banda. No afirmar conformidad
