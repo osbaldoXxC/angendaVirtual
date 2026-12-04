@@ -65,6 +65,28 @@ EJECUTADOS en A04. Añadir pruebas multiowner, anti-IDOR, refresh single-flight,
 CSRF y revocación antes de habilitar acceso. Los resultados locales ficticios
 no sustituyen revisión jurídica ni aceptación del riesgo del correo.
 
+### Experimento transaccional aislado
+
+En `aef57db909dcfd8af106769b98862653fa8ceb0c`,
+`node experiments/a04-login-transaction-prototype.mjs` pasó nueve escenarios
+en PostgreSQL 18.7 local con datos ficticios y una base vacía desechable. Incluyó
+consumo único, expiración anterior/posterior, cuatro y cinco fallos, carreras
+entre fallos o éxito, y aislamiento ficticio por actor y contexto. La igualdad
+exacta al vencimiento se verificó como predicado SQL con instantes fijos, no
+como prueba de temporización de una transacción real. El primer intento contra
+un contenedor que aún se reiniciaba falló por conexión; tras esperar el arranque
+final, el ensayo pasó. El contenedor y su base se retiraron después de cada intento.
+
+El experimento recibe un booleano de coincidencia ficticio: no genera ni verifica
+códigos, no gestiona claves, no autentica identidad ni emite sesiones. No es
+código de aplicación ni migración. AP101–AP108 siguen sin ejecutar de extremo a
+extremo; la política de entrada malformada y el contexto parcial están pendientes.
+
+La versión `71c352adad80fd236500947a9ef941d6f8a658fa` añade una comprobación
+de rollback y revalida el reloj en la actualización del contador. Los diez
+escenarios pasaron en otra base ficticia desechable; las limitaciones anteriores
+permanecen.
+
 Fuentes: `docs/backend/CODIGO-CORREO-Y-RECUPERACION.md`,
 `docs/backend/SESIONES-Y-REAUTENTICACION.md`, `docs/gobierno/tareas/A04.md`,
 [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)

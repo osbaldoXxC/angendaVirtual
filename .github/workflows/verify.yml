@@ -35,6 +35,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm --filter @agenda-virtual/backend exec prisma migrate deploy
       - run: pnpm --filter @agenda-virtual/backend exec prisma generate
+      - run: node experiments/a04-login-transaction-prototype.mjs
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
