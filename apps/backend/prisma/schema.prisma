@@ -7,10 +7,30 @@ datasource db {
 }
 
 model User {
-  id       String    @id @db.Uuid
-  calendar Calendar?
+  id             String               @id @db.Uuid
+  calendar       Calendar?
+  ownedLinks     OwnerAssistantLink[] @relation("LinkOwner")
+  assistantLinks OwnerAssistantLink[] @relation("LinkAssistant")
 
   @@map("users")
+}
+
+enum LinkStatus {
+  ACTIVE
+  REVOKED
+}
+
+model OwnerAssistantLink {
+  id          String     @id @db.Uuid
+  ownerId     String     @map("owner_id") @db.Uuid
+  assistantId String     @map("assistant_id") @db.Uuid
+  status      LinkStatus
+  revision    Int
+  owner       User       @relation("LinkOwner", fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  assistant   User       @relation("LinkAssistant", fields: [assistantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([ownerId, assistantId])
+  @@map("owner_assistant_links")
 }
 
 model Calendar {

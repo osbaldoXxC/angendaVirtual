@@ -17,7 +17,7 @@ Estado: PARCIAL. La cuenta con identificador UUID y la agenda única por propiet
 - AP1085–AP1088: NO EJECUTADAS de extremo a extremo. El filtro por dueño recibe identidad confiable desde el backend; A04 debe verificar sesión y vincularla al contexto autorizado. No aceptar propietario desde el cliente como autoridad.
 - AP1150: fixtures ficticios usados. AP1153–AP1155 y G05/G11 completos: NO EJECUTADOS; no se declaran aprobados por estas pruebas.
 - El lockfile candidato original incluía `effect@3.20.0`, afectado por GHSA-7589-6fvf-x4pw. Se agregó una sustitución acotada a `effect@3.22.1` para `@prisma/config@7.10.1`; la resolución corregida reportó cero advisories en `pnpm audit` y las pruebas anteriores pasaron. La compatibilidad de toda la superficie de Prisma y ARM64 nativo sigue pendiente; no clasificar el aviso original como falso positivo.
-- CI define un servicio PostgreSQL local con credenciales de prueba ficticias y ejecuta migración, generación y pruebas de integración. Aún no se ha ejecutado el workflow de esta rama en GitHub.
+- CI define un servicio PostgreSQL local con credenciales de prueba ficticias y ejecuta migración, generación y pruebas de integración. La ejecución de `develop` en `c331681f4f25f2e1c0d028c3095c11217d8cc091` terminó correctamente; no demuestra pruebas de cambios posteriores.
 
 ## Restricciones
 
@@ -32,3 +32,9 @@ La instrumentación V8 incluye archivos fuente bajo `apps/` y `packages/`, inclu
 La imagen de verificación `linux/arm64` se construyó desde la rama integrada `432ca451221b91d5782079d2d94dd9b656817a57` y ejecutó la migración y seis pruebas de integración con cobertura contra PostgreSQL ficticio local: PASS. El proceso ARM64 se ejecutó bajo emulación y PostgreSQL en el host x64, compartiendo una red temporal; ambos contenedores se retiraron al terminar. Los reportes V8 se escribieron en `/tmp/agenda-coverage` mediante `--coverage.reportsDirectory=/tmp/agenda-coverage` porque el sistema de archivos del contenedor es de solo lectura.
 
 Prisma mostró un aviso de detección de OpenSSL en la imagen slim pese a pasar las pruebas. Esta evidencia no demuestra compatibilidad ni rendimiento en hardware ARM64 nativo, ni cierra AP652 o G10.
+
+## Vínculos entre cuentas
+
+El esquema autorizado se implementó en `c27a55070ae63cdfdd0705f92c594303075626d8`. En Windows, Node 24.22.3 y PostgreSQL 18.7 aislado con datos ficticios, `prisma migrate deploy` y `pnpm test:integration` pasaron: 12 pruebas en dos archivos. Las pruebas cubren ambas referencias, unicidad concurrente, múltiples parejas, autorrelación, eliminación restringida, estado y revisión inválidos, revisión monotónica, inmutabilidad y rollback. `pnpm typecheck`, `pnpm lint`, `pnpm format:check` y `pnpm test` también pasaron.
+
+`pg_dump -Fc` y `pg_restore --exit-on-error` restauraron una relación ficticia y su trigger en otra base local; se comprobó la presencia de ambos. Esto no demuestra RPO/RTO. AP1086 y AP1087 tienen evidencia estructural parcial; autenticación, autorización, revocación efectiva y aislamiento de extremo a extremo permanecen NO EJECUTADOS. La tabla por sí sola no concede permisos. G04, G05 y el cierre de A03 siguen pendientes de la evidencia completa.
