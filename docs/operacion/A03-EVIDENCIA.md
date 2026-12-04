@@ -41,6 +41,8 @@ El esquema autorizado se implementó en `c27a55070ae63cdfdd0705f92c594303075626d
 
 En otra base ficticia nueva, `prisma migrate deploy` seguido de `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` no detectó diferencias en los elementos representados por Prisma. Esta comparación no verifica por sí sola los CHECK ni el trigger SQL; estos se ejercitaron en las pruebas de integración.
 
+En `6d10aa37421b85ee182513b492bea2394015271c`, una prueba PostgreSQL adicional creó tres usuarios ficticios: una cuenta con agenda propia y dos vínculos como asistente. La búsqueda acotada encontró su agenda con su identidad técnica y no con las de los dos propietarios; las 13 pruebas de integración pasaron. Esto amplía la evidencia estructural de AP1086/AP1087, pero no prueba identidad autenticada, permisos, caché ni revocación y no convierte esos casos en PASS de extremo a extremo.
+
 ## Evaluación local de OpenSSL en Trixie
 
 El 4 de diciembre de 2026 se evaluó, sin modificar el Dockerfile del proyecto, `node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4` en Linux amd64. La imagen traía `libssl3t64` 3.5.9 y Node informaba OpenSSL 3.5.9; se actualizó únicamente la biblioteca del sistema a `3.5.10-1~deb13u1` en una imagen descartable. Desde el código `97c72fab5d5dc4d5188fe1b02ab03437f8e2060a`, la generación de Prisma, las dos migraciones y las 12 pruebas de integración pasaron sin el aviso de detección de OpenSSL, con PostgreSQL ficticio y el contenedor de pruebas sin privilegios, con sistema de archivos de solo lectura y capacidades eliminadas.
