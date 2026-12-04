@@ -25,9 +25,34 @@ prepara A04 para resolver esa dependencia de evidencia sin declarar A03 cerrado.
   Una implementación de servidor deberá evitar bloquear el event loop y
   limitar concurrencia, además de verificar recursos y compatibilidad ARM.
 - Comprobar la contraseña completa contra una lista local verificada de valores
-  comprometidos, sin enviar el texto ni derivados a proveedores. La fuente,
-  licencia, privacidad, integridad y actualización de esa lista siguen sin
-  resolver; ante ausencia o fallo, bloquear alta y cambio en lugar de aceptar.
+  comprometidos, sin enviar el texto ni derivados a proveedores. Ante ausencia
+  o fallo del detector, bloquear alta y cambio en lugar de aceptar.
+- Evaluación documental de fuente (2026-12-04): Have I Been Pwned (HIBP) Pwned
+  Passwords es candidato para consulta local. Sus términos permiten el uso
+  legal del servicio y de los hashes descargables, incluso en productos
+  comerciales, y eximen a Pwned Passwords de atribución. La documentación
+  oficial ofrece el corpus completo en SHA-1 o NTLM. El lookup local puede
+  calcular SHA-1 únicamente en memoria y buscarlo en el corpus; no requiere
+  enviar contraseña ni hash a HIBP. No usar la API de rangos desde el flujo de
+  alta/cambio porque transmite un prefijo derivado.
+- El descargador oficial valida cada rango contra `Content-MD5` recibido por
+  HTTPS y conserva ETags para actualizaciones incrementales. Esto detecta
+  corrupción de transferencia, pero no es una firma del corpus ni una
+  verificación independiente de su origen. En la documentación revisada no se
+  encontró una firma integral publicada. La licencia del código del descargador
+  no reemplaza los términos aplicables al corpus. Se debe conservar la versión,
+  fecha, origen y un manifiesto SHA-256 local del snapshot validado; ese
+  manifiesto detecta alteraciones posteriores, no acredita por sí solo el
+  origen. El proyecto aún no descarga ni incorpora el corpus y no instaló el
+  descargador.
+- HIBP queda como candidato técnico, no como aprobación jurídica ni fuente
+  productiva adoptada. La frecuencia de actualización, responsable, antigüedad
+  máxima admisible, proceso de aprobación de snapshots y revisión jurídica
+  antes de producción siguen pendientes. No se ha verificado el tamaño ni la
+  actualidad de ningún snapshot local. Referencias: [API y descarga offline de
+  Pwned Passwords](https://haveibeenpwned.com/API/v3), [términos de uso de
+  HIBP](https://haveibeenpwned.com/termsofuse) y [verificación e índice del
+  descargador oficial](https://github.com/HaveIBeenPwned/PwnedPasswordsDownloader/blob/main/README.md).
 - NIST recomienda al menos 15 caracteres cuando la contraseña es factor único;
   el diseño aprobado del proyecto permite 12 y usa correo como segundo paso,
   que NIST no considera autenticador fuera de banda. No afirmar conformidad

@@ -36,6 +36,28 @@ La API `crypto.argon2` asíncrona forma parte de `node:crypto`; Node.js v24.22.3
 
 El prototipo de RFC no consume credenciales ni integra persistencia. El helper PHC tampoco está conectado a registro, LOGIN, cambio, recuperación, sesiones ni revocación. No fija la política de entrada, normalización o longitud máxima; no aplica el detector de contraseñas comprometidas; no limita concurrencia ni mide carga, latencia del objetivo o ARM64. AP483–AP490 permanecen **NO EJECUTADOS** y A04 sigue parcial.
 
-Bloqueos funcionales conservados: fuente, licencia, integridad y actualización del detector privado de contraseñas comprometidas; política de contraseña y entrada; límite/concurrencia y medición del perfil candidato; gestión de perfiles futuros; integración de identidad; evaluación del riesgo del segundo paso por correo antes de producción. No hay usuarios ni hashes previos que migrar.
+### Revisión documental de fuente local — 2026-12-04
+
+- Fuente candidata: HIBP Pwned Passwords permite descargar el corpus SHA-1 o
+  NTLM y consultarlo offline. Sus términos vigentes permiten uso legal,
+  incluidos productos comerciales, y no exigen atribución para Pwned Passwords.
+- Privacidad: no se eligió la API de rangos; durante alta/cambio no se enviará
+  la contraseña ni un derivado. El diseño candidato calcula SHA-1 solo en
+  memoria y consulta un snapshot local. Ningún corpus fue descargado.
+- Integridad: el descargador oficial comprueba por HTTPS cada respuesta contra
+  `Content-MD5`, y actualiza rangos mediante ETag. La documentación consultada
+  no acredita una firma integral independiente del corpus. Un manifiesto SHA-256
+  local fijaría el snapshot y detectaría cambios posteriores, pero no demostraría
+  por sí solo la autenticidad original.
+- Sin instalación del descargador ni transferencia del corpus en esta
+  actividad. Fuente HIBP queda como candidata técnica, no como fuente productiva
+  aceptada. Siguen pendientes fijar origen/release, verificación y aprobación de
+  snapshot, política de actualización y antigüedad admisible, responsable,
+  capacidad local y revisión jurídica antes de producción.
+- Referencias primarias: [API y corpus offline](https://haveibeenpwned.com/API/v3),
+  [términos de uso](https://haveibeenpwned.com/termsofuse), [descargador oficial
+  y verificación de rangos](https://github.com/HaveIBeenPwned/PwnedPasswordsDownloader/blob/main/README.md).
+
+Pendientes funcionales restantes: snapshot y controles de integridad/actualización del detector privado de contraseñas comprometidas; política de entrada, normalización y longitud máxima; límites de concurrencia y medición del perfil candidato; gestión de perfiles futuros; integración de identidad; evaluación del riesgo del segundo paso por correo antes de producción. AP483–AP490 permanecen **NO EJECUTADOS**; A04 sigue **PARTIAL**. No hay usuarios ni hashes previos que migrar.
 
 Referencias primarias: [Node.js v24.22.3 `crypto.argon2`](https://nodejs.org/download/release/v24.22.3/docs/api/crypto.html#cryptoargon2algorithm-parameters-callback), [PHC Strings](https://c2sp.org/phc-strings), [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) y [RFC 9106 §5.3](https://www.rfc-editor.org/rfc/rfc9106.html#section-5.3).
