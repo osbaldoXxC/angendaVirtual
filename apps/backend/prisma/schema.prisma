@@ -12,6 +12,7 @@ model User {
   ownedLinks      OwnerAssistantLink[] @relation("LinkOwner")
   assistantLinks  OwnerAssistantLink[] @relation("LinkAssistant")
   loginChallenges LoginChallenge[]
+  sessions        AuthSession[]
 
   @@map("users")
 }
@@ -55,4 +56,35 @@ model LoginChallenge {
   @@index([userId, createdAt])
   @@index([expiresAt])
   @@map("login_challenges")
+}
+
+model AuthSession {
+  id                String         @id @db.Uuid
+  userId            String         @map("user_id") @db.Uuid
+  refreshFamilyId   String         @unique @map("refresh_family_id") @db.Uuid
+  deviceLabel       String?        @map("device_label") @db.Text
+  accessTokenDigest String         @map("access_token_digest") @db.Char(64)
+  accessExpiresAt   DateTime       @map("access_expires_at") @db.Timestamptz(3)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastActivityAt    DateTime       @default(now()) @map("last_activity_at") @db.Timestamptz(3)
+  revokedAt         DateTime?      @map("revoked_at") @db.Timestamptz(3)
+  expiresAt         DateTime       @map("expires_at") @db.Timestamptz(3)
+  user              User           @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  refreshTokens     RefreshToken[]
+
+  @@index([userId, expiresAt, revokedAt])
+  @@map("auth_sessions")
+}
+
+model RefreshToken {
+  id         String      @id @db.Uuid
+  sessionId  String      @map("session_id") @db.Uuid
+  digest     String      @unique @db.Char(64)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt  DateTime    @map("expires_at") @db.Timestamptz(3)
+  consumedAt DateTime?   @map("consumed_at") @db.Timestamptz(3)
+  session    AuthSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([sessionId, createdAt])
+  @@map("refresh_tokens")
 }
