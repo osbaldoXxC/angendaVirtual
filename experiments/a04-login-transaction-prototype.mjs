@@ -49,7 +49,7 @@ async function verify(id, matches, identity = actor, partial = context) {
     }
     if (!matches) {
       await db.query(
-        "UPDATE login_fixture SET attempts=attempts+1 WHERE id=$1",
+        "UPDATE login_fixture SET attempts=attempts+1 WHERE id=$1 AND clock_timestamp() < expires_at",
         [id],
       );
       await db.query("COMMIT");
@@ -122,8 +122,20 @@ async function verify(id, matches, identity = actor, partial = context) {
     verify(double, true),
   ]);
   assert.equal(results.filter((x) => x === "CONSUMED").length, 1);
+  const rolledBack = await create();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("UPDATE login_fixture SET consumed=true WHERE id=$1", [
+      rolledBack,
+    ]);
+    await client.query("ROLLBACK");
+  } finally {
+    client.release();
+  }
+  assert.equal(await verify(rolledBack, true), "CONSUMED");
   console.log(
-    "PASS: 9 synthetic transaction scenarios; exact boundary tested as SQL predicate, not real-time scheduling",
+    "PASS: 10 synthetic transaction scenarios; exact boundary tested as SQL predicate, not real-time scheduling",
   );
 })()
   .catch((e) => {
