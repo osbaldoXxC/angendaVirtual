@@ -93,3 +93,18 @@ Fuentes: `docs/backend/CODIGO-CORREO-Y-RECUPERACION.md`,
 y [NIST SP 800-63B](https://pages.nist.gov/800-63-4/sp800-63b.html),
 [Node crypto](https://nodejs.org/docs/latest-v24.x/api/crypto.html#cryptoargon2algorithm-parameters-callback)
 y [RFC 9106 §5.3](https://www.rfc-editor.org/rfc/rfc9106.html#section-5.3).
+
+## Decisión técnica acotada — primitivo de código LOGIN
+
+Para el helper interno de LOGIN, usar `crypto.randomInt` sobre el alfabeto
+confirmado de 32 símbolos, y HMAC-SHA-256 con una clave de servidor de al menos
+32 bytes. El digest incluye una etiqueta de dominio, el UUID del desafío y el
+código; verificar compara digests de longitud fija con `timingSafeEqual`. No
+normalizar entradas: formato distinto de ocho caracteres A–Z/2–9 se rechaza.
+La clave nunca forma parte del digest almacenado ni del contrato del cliente.
+
+Esta decisión cubre generación y comparación del secreto del desafío; no define
+quién aprovisiona, rota, versiona o revoca la clave. La persistencia del desafío,
+el endpoint, la sesión parcial/completa, correo y reenvíos siguen fuera de este
+corte. No declarar AP121–AP123 ni AP101–AP108 PASS E2E. Evidencia local en
+`docs/operacion/A04-LOGIN-PRIMITIVE-EVIDENCIA.md`.
