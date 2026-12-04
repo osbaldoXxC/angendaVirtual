@@ -1,0 +1,133 @@
+// Isolated synthetic experiment only: this is not authentication or application code.
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+
+const requireBackend = createRequire(resolve("apps/backend/package.json"));
+const { Pool } = requireBackend("pg");
+if (
+  process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1" ||
+  new URL(process.env.DATABASE_URL).hostname !== "127.0.0.1" ||
+  new URL(process.env.DATABASE_URL).pathname !== "/agenda_test"
+)
+  throw new Error("Isolated synthetic DB required");
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const actor = randomUUID(),
+  context = randomUUID();
+async function create(attempts = 0, expired = false) {
+  const id = randomUUID();
+  await pool.query(
+    `INSERT INTO login_fixture(id,actor,context,attempts,expires_at) VALUES($1,$2,$3,$4,clock_timestamp()+($5::int * interval '1 second'))`,
+    [id, actor, context, attempts, expired ? -1 : 600],
+  );
+  return id;
+}
+async function verify(id, matches, identity = actor, partial = context) {
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN");
+    const found = await db.query(
+      "SELECT attempts,consumed FROM login_fixture WHERE id=$1 AND actor=$2 AND context=$3 FOR UPDATE",
+      [id, identity, partial],
+    );
+    if (
+      !found.rowCount ||
+      found.rows[0].consumed ||
+      found.rows[0].attempts >= 5
+    ) {
+      await db.query("COMMIT");
+      return "DENIED";
+    }
+    const live = await db.query(
+      "SELECT clock_timestamp() < expires_at AS valid FROM login_fixture WHERE id=$1",
+      [id],
+    );
+    if (!live.rows[0].valid) {
+      await db.query("COMMIT");
+      return "DENIED";
+    }
+    if (!matches) {
+      await db.query(
+        "UPDATE login_fixture SET attempts=attempts+1 WHERE id=$1",
+        [id],
+      );
+      await db.query("COMMIT");
+      return "DENIED";
+    }
+    const changed = await db.query(
+      "UPDATE login_fixture SET consumed=true WHERE id=$1 AND clock_timestamp() < expires_at RETURNING id",
+      [id],
+    );
+    await db.query("COMMIT");
+    return changed.rowCount === 1 ? "CONSUMED" : "DENIED";
+  } catch (e) {
+    await db.query("ROLLBACK");
+    throw e;
+  } finally {
+    db.release();
+  }
+}
+(async () => {
+  await pool.query(
+    "CREATE TABLE login_fixture(id uuid PRIMARY KEY, actor uuid NOT NULL, context uuid NOT NULL, attempts int NOT NULL CHECK(attempts BETWEEN 0 AND 5), expires_at timestamptz NOT NULL, consumed boolean NOT NULL DEFAULT false)",
+  );
+  const before = await create();
+  assert.equal(await verify(before, true), "CONSUMED");
+  assert.equal(await verify(before, true), "DENIED");
+  const bounds = await pool.query(
+    `SELECT '2026-01-01T00:09:59.999Z'::timestamptz < '2026-01-01T00:10:00Z'::timestamptz AS before, '2026-01-01T00:10:00Z'::timestamptz < '2026-01-01T00:10:00Z'::timestamptz AS exact`,
+  );
+  assert.deepEqual(bounds.rows[0], { before: true, exact: false });
+  const expired = await create(0, true);
+  assert.equal(await verify(expired, true), "DENIED");
+  const four = await create(4);
+  assert.equal(await verify(four, true), "CONSUMED");
+  const five = await create(4);
+  assert.equal(await verify(five, false), "DENIED");
+  assert.equal(await verify(five, true), "DENIED");
+  const race = await create(4);
+  assert.deepEqual(
+    await Promise.all([verify(race, false), verify(race, false)]),
+    ["DENIED", "DENIED"],
+  );
+  assert.equal(
+    (await pool.query("SELECT attempts FROM login_fixture WHERE id=$1", [race]))
+      .rows[0].attempts,
+    5,
+  );
+  const mixed = await create(4);
+  const outcomes = await Promise.all([
+    verify(mixed, true),
+    verify(mixed, false),
+  ]);
+  assert.ok(outcomes.filter((x) => x === "CONSUMED").length <= 1);
+  const state = (
+    await pool.query(
+      "SELECT attempts,consumed FROM login_fixture WHERE id=$1",
+      [mixed],
+    )
+  ).rows[0];
+  assert.ok(
+    (state.consumed && state.attempts === 4) ||
+      (!state.consumed && state.attempts === 5),
+  );
+  const scoped = await create();
+  assert.equal(await verify(scoped, true, randomUUID()), "DENIED");
+  assert.equal(await verify(scoped, true, actor, randomUUID()), "DENIED");
+  assert.equal(await verify(scoped, true), "CONSUMED");
+  const double = await create();
+  const results = await Promise.all([
+    verify(double, true),
+    verify(double, true),
+  ]);
+  assert.equal(results.filter((x) => x === "CONSUMED").length, 1);
+  console.log(
+    "PASS: 9 synthetic transaction scenarios; exact boundary tested as SQL predicate, not real-time scheduling",
+  );
+})()
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(() => pool.end());
