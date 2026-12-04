@@ -40,6 +40,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: node experiments/a04-password-hash-prototype.mjs
       - run: pnpm test:integration:coverage
   windows-security:
     runs-on: windows-latest
@@ -52,3 +53,4 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm test
+      - run: node experiments/a04-password-hash-prototype.mjs

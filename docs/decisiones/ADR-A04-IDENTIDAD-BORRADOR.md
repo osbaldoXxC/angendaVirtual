@@ -33,6 +33,19 @@ prepara A04 para resolver esa dependencia de evidencia sin declarar A03 cerrado.
   que NIST no considera autenticador fuera de banda. No afirmar conformidad
   NIST ni AAL2; evaluar el riesgo y la política antes de producción.
 
+### Evidencia acotada posterior — API asíncrona Argon2id
+
+Node.js v24.22.3 documenta `crypto.argon2` asíncrona en `node:crypto`; el módulo
+está marcado Stability 2 (Stable), la API está disponible desde v24.7.0 y
+recomienda sales aleatorias de al menos 16 bytes. El prototipo aislado en
+`docs/operacion/A04-PASSWORD-HASH-PROTOTYPE-EVIDENCIA.md` coincide con el vector
+RFC 9106 §5.3 y confirma sales independientes. Esto verifica el runtime
+candidato, no fija parámetros de producción ni autoriza flujos. `engines` del
+workspace aún admite Node 24.0–24.6, donde esta API no existe; antes de adoptarla
+en producción se debe acotar y verificar el runtime soportado. Persisten sin
+resolver el formato/lectura/versionado de hash, la medición de concurrencia y
+ARM64, y el detector de contraseñas comprometidas.
+
 ## Desafíos, sesiones y revocación
 
 - LOGIN: código de ocho caracteres del alfabeto aprobado, caducidad estricta
