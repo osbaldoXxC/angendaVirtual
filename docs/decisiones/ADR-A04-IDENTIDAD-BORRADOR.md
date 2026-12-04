@@ -71,6 +71,24 @@ comprobado por CI y Docker. Persisten sin resolver la adopción del perfil en
 producción, la medición de concurrencia y ARM64, y el detector de contraseñas
 comprometidas.
 
+### Evaluación de OpenSSL para Argon2id
+
+La documentación de OpenSSL 3.5 describe `EVP_KDF-ARGON2`, incluida la variante
+Argon2id conforme a RFC 9106; registra que la funcionalidad se añadió en OpenSSL
+3.2. El runtime local comprobado es Node.js v24.22.3 con OpenSSL 3.5.9 y dispone
+de la API asíncrona `node:crypto.argon2`, estable desde Node 24.7.0. El prototipo
+RFC y el helper PHC ya ejercitan esa API. En el entorno no hay un ejecutable
+`openssl` independiente instalado, pero no es necesario para usar la API Node.
+
+Decisión técnica acotada: conservar la API asíncrona de Node para el helper
+existente; no añadir CLI, binding nativo ni dependencia directa a OpenSSL. La
+integración separada duplicaría la frontera de runtime sin aportar una
+capacidad necesaria en este camino y exigiría fijar/validar otro artefacto y su
+compatibilidad Linux ARM64. Esta conclusión no aprueba el perfil Argon2 de
+producción ni los flujos de identidad; reabrirla solo si la API Node deja de ser
+compatible con los objetivos medidos. Referencia primaria: [OpenSSL 3.5
+`EVP_KDF-ARGON2`](https://docs.openssl.org/3.5/man7/EVP_KDF-ARGON2/).
+
 ### Perfil PHC interno — decisión técnica acotada
 
 El helper de `apps/backend/src/password-hash.ts` usa el formato PHC Argon2id

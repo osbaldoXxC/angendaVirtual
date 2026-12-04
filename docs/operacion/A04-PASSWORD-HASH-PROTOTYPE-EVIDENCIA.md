@@ -58,6 +58,20 @@ El prototipo de RFC no consume credenciales ni integra persistencia. El helper P
   [términos de uso](https://haveibeenpwned.com/termsofuse), [descargador oficial
   y verificación de rangos](https://github.com/HaveIBeenPwned/PwnedPasswordsDownloader/blob/main/README.md).
 
+### Evaluación de OpenSSL — 2026-12-04
+
+- OpenSSL 3.5 documenta `EVP_KDF-ARGON2` para Argon2id/RFC 9106 y registra su
+  incorporación desde OpenSSL 3.2.
+- En esta máquina, Node.js `v24.22.3` informa OpenSSL `3.5.9` vía
+  `process.versions`; el ejecutable `openssl` no está instalado. El helper usa
+  la API asíncrona incorporada de Node, no el CLI.
+- Resultado: **no integrar OpenSSL por separado**. La API `node:crypto.argon2`
+  ya cubre el uso del helper sin añadir otro runtime o binding. Esta revisión
+  documental no prueba compilaciones ni rendimiento ARM64, ni aprueba
+  parámetros de producción.
+- Verificación: `node -p "JSON.stringify({node: process.version, openssl: process.versions.openssl, platform: process.platform, arch: process.arch})"` en Node de Codex — PASS; `openssl version -a` — NO EJECUTADO (comando no instalado).
+- Referencia primaria: [OpenSSL 3.5 `EVP_KDF-ARGON2`](https://docs.openssl.org/3.5/man7/EVP_KDF-ARGON2/).
+
 Pendientes funcionales restantes: snapshot y controles de integridad/actualización del detector privado de contraseñas comprometidas; política de entrada, normalización y longitud máxima; límites de concurrencia y medición del perfil candidato; gestión de perfiles futuros; integración de identidad; evaluación del riesgo del segundo paso por correo antes de producción. AP483–AP490 permanecen **NO EJECUTADOS**; A04 sigue **PARTIAL**. No hay usuarios ni hashes previos que migrar.
 
 Referencias primarias: [Node.js v24.22.3 `crypto.argon2`](https://nodejs.org/download/release/v24.22.3/docs/api/crypto.html#cryptoargon2algorithm-parameters-callback), [PHC Strings](https://c2sp.org/phc-strings), [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) y [RFC 9106 §5.3](https://www.rfc-editor.org/rfc/rfc9106.html#section-5.3).
