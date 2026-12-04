@@ -82,6 +82,11 @@ códigos, no gestiona claves, no autentica identidad ni emite sesiones. No es
 código de aplicación ni migración. AP101–AP108 siguen sin ejecutar de extremo a
 extremo; la política de entrada malformada y el contexto parcial están pendientes.
 
+La versión `71c352adad80fd236500947a9ef941d6f8a658fa` añade una comprobación
+de rollback y revalida el reloj en la actualización del contador. Los diez
+escenarios pasaron en otra base ficticia desechable; las limitaciones anteriores
+permanecen.
+
 Fuentes: `docs/backend/CODIGO-CORREO-Y-RECUPERACION.md`,
 `docs/backend/SESIONES-Y-REAUTENTICACION.md`, `docs/gobierno/tareas/A04.md`,
 [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
