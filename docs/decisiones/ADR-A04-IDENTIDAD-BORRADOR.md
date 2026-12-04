@@ -77,10 +77,11 @@ como prueba de temporización de una transacción real. El primer intento contra
 un contenedor que aún se reiniciaba falló por conexión; tras esperar el arranque
 final, el ensayo pasó. El contenedor y su base se retiraron después de cada intento.
 
-El experimento recibe un booleano de coincidencia ficticio: no genera ni verifica
-códigos, no gestiona claves, no autentica identidad ni emite sesiones. No es
-código de aplicación ni migración. AP101–AP108 siguen sin ejecutar de extremo a
-extremo; la política de entrada malformada y el contexto parcial están pendientes.
+La versión anterior del experimento recibía un booleano de coincidencia
+ficticio: no generaba ni verificaba códigos y no gestionaba claves. Era un
+ensayo, no código de aplicación ni migración. AP101–AP108 seguían sin ejecutar
+de extremo a extremo; la política de entrada malformada y el contexto parcial
+permanecen pendientes.
 
 La versión `71c352adad80fd236500947a9ef941d6f8a658fa` añade una comprobación
 de rollback y revalida el reloj en la actualización del contador. Los diez
@@ -108,3 +109,15 @@ quién aprovisiona, rota, versiona o revoca la clave. La persistencia del desaf�
 el endpoint, la sesión parcial/completa, correo y reenvíos siguen fuera de este
 corte. No declarar AP121–AP123 ni AP101–AP108 PASS E2E. Evidencia local en
 `docs/operacion/A04-LOGIN-PRIMITIVE-EVIDENCIA.md`.
+
+### Ensayo transaccional con el digest
+
+En el commit `96d759cb5a031e2f3b9ca9c5d1dab05d18cd2f81`, el ensayo PostgreSQL
+usa `generateLoginCode`, almacena solo el digest de prueba y verifica el HMAC
+dentro de la transacción serializada. Los 10 escenarios sintéticos pasan; la
+frontera exacta de expiración sigue comprobada como predicado SQL con instantes
+fijos, no como temporización real. Esto mejora evidencia de AP101–AP108 en el
+componente aislado, pero aún no prueba sesiones, rutas, correo ni identidad
+autenticada. Node muestra un aviso no fatal de tipo de módulo al importar el
+`.ts` desde el script de prueba; la ejecución está documentada en la ficha de
+evidencia.
