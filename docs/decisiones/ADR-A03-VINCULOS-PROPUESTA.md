@@ -1,6 +1,7 @@
 # A03 — Propuesta de vínculo entre propietario y asistente
 
-Estado: PROPUESTA; no autoriza por sí sola migraciones ni accesos.
+Estado: esquema mínimo autorizado para implementación y pruebas ficticias por
+el objetivo del usuario; no autoriza accesos ni cierra decisiones pendientes.
 
 ## Alcance
 
@@ -17,8 +18,9 @@ estado y permisos vigentes antes de cada operación.
   borrado físico de las cuentas referenciadas. Prohibir la autorrelación.
 - Una restricción única impide duplicar la pareja propietario/asistente.
 - `status` distingue vínculo activo y revocado; `revision` es un entero positivo
-  que cambia en cada modificación del vínculo. Las restricciones de integridad
-  se imponen también en PostgreSQL.
+  que aumenta exactamente en uno en cada modificación. Un trigger de PostgreSQL
+  lo exige y mantiene inmutables el identificador y la pareja de cuentas; una
+  actualización no puede transferir una relación a otra cuenta.
 - No se expone ninguna operación de alta, consulta o revocación a clientes en
   este corte. No se presupone que la posesión de un identificador autorice nada.
 
