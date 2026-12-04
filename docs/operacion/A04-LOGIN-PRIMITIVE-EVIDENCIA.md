@@ -52,3 +52,36 @@ G03/G04: PASS para este componente local únicamente. G05 global, G06 global,
 sesión, gestión del ciclo de claves, límites por cuenta/IP, emisión/reenvío,
 CSRF, entrega Resend y revisión de riesgo/correo: NO EJECUTADOS o pendientes.
 La integración y autenticación de usuarios permanecen deshabilitadas.
+
+## Persistencia y consumo atómico PostgreSQL — parcial
+
+- Base `develop` antes del cambio: `318e0e1ac20a314529cc27af96583f15bd19124d`.
+  Migración/esquema: `2e962c0c13cbcd50a9db96b331cac2dcf25b3784`; servicio y
+  pruebas: `8c1ba6cfb30fda10be6ffb4d5a6879c45d10802b`, rama
+  `feature/a04-login-challenge-consumption`.
+- `login_challenges` guarda solo el digest HMAC, dueño, contador limitado a
+  cinco, emisión, expiración y consumo. La migración valida formato del digest,
+  intentos 0–5, FK a usuario y expiración posterior a creación.
+- `verifyAndConsumeLoginChallenge` bloquea la fila con `FOR UPDATE` dentro de
+  la transacción del llamador, deniega desafíos ausentes, consumidos o vencidos,
+  cuenta los fallos y consume una sola vez. Devuelve el user ID solo en éxito;
+  el servicio que crea la sesión debe hacerlo en esa misma transacción. No
+  expone código al cliente ni envía correo.
+- PostgreSQL 18.7 ficticio en contenedor efímero, imagen fijada a digest y puerto
+  aleatorio ligado a localhost: migración de tres versiones y `prisma generate`
+  **PASS**; `pnpm test:integration:coverage` **PASS**, 3 archivos/21 pruebas.
+  Casos ejecutados: válido antes de 600 s, exactamente y después del vencimiento,
+  cuatro errores y éxito, quinto error y bloqueo posterior, ocho fallos
+  concurrentes, carrera éxito/error, consumo único y rollback de transacción.
+  Cobertura V8 del módulo: sentencias 100%, ramas 92.85%, funciones 100% y
+  líneas 100%. La rama defensiva de resultado vacío de UPDATE no se ejercita
+  porque la fila permanece bloqueada.
+- Unitarias: `pnpm test` **PASS**, 7 archivos/23 pruebas. `pnpm typecheck`,
+  `pnpm lint` y `pnpm format:check` **PASS**. Unit tests e integración reportan
+  cobertura por separado; no hay agregación verificada, por lo que G05 global
+  sigue **PARTIAL / NO APROBADO**.
+- AP101–AP108 tienen evidencia de persistencia/servicio únicamente; siguen
+  **NO EJECUTADOS como flujo HTTP completo**. No hay emisión, cuotas de reenvío,
+  clave HMAC gestionada, proveedor Resend, sesión parcial ni sesión completa;
+  el riesgo residual del correo continúa pendiente de aceptación antes de
+  producción.
