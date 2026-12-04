@@ -6,6 +6,7 @@ un UUID de desafío; no es una ruta de autenticación ni crea sesiones.
 Base: `a18155f924ad7f32f27f8f9dbb367e4de5af7760` (`develop`); rama local
 `feature/a04-login-code-primitive`. Entorno: Windows, Node 24.22.3, pnpm
 11.25.0, datos sintéticos. Ninguna credencial real o correo se usó.
+Código verificado localmente: `4eea54719b48ea2ea0a2c5be33bf61e707c6981f`.
 
 ## Resultado reproducible
 
