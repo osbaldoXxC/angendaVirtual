@@ -15,4 +15,10 @@ Los scripts de instalación de dependencias están deshabilitados; cualquier exc
 
 Las pruebas actuales comprueban exclusivamente los invariantes iniciales del monorepo. No representan cobertura del producto ni validan la matriz de escenarios críticos. La agregación de cobertura web, móvil y backend, los gates de seguridad correspondientes requieren evidencia posterior. La imagen de verificación se construyó y sus dos pruebas se ejecutaron en Linux ARM64 emulado; esto no sustituye pruebas en hardware ARM64 nativo.
 
-Los workspaces privados iniciales reservan las fronteras `apps/web`, `apps/mobile`, `apps/backend` y `packages/shared`; no contienen aplicaciones ni dependencias de producto.
+Los workspaces privados iniciales reservan las fronteras `apps/web`, `apps/mobile`, `apps/backend` y `packages/shared`. A03 añadió persistencia mínima al backend; aún no hay aplicación ni autenticación completas.
+
+## Actualización de seguridad de desarrollo
+
+El 4 de diciembre de 2026 `pnpm audit --audit-level high` detectó `cross-spawn` 7.0.6 con [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) (crítico) y [GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh) (alto), que afectan el manejo de argumentos en Windows bajo las condiciones de los avisos. Las rutas incluyen ESLint y `foreground-child`; no se ha demostrado explotabilidad de una ruta concreta del proyecto.
+
+La sustitución acotada fija 7.1.0 para las referencias 7.0.6. Se revisaron metadatos npm: licencia MIT, mismo rango de Node y dependencias que 7.0.6, sin scripts de instalación; el paquete descargado tiene integridad `sha512-/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw==`. La instalación se realizó con `--ignore-scripts`. El audit posterior no informó vulnerabilidades conocidas; typecheck, lint, formato y dos pruebas unitarias pasaron. Un ensayo sintético en Windows con un archivo `.cmd` y un argumento de inyección no creó el marcador de prueba; no demuestra ausencia de otras vías de ataque ni aprueba G06 global.
