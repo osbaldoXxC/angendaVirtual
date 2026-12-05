@@ -60,3 +60,39 @@ emisión de sesión toma su instante después del consumo del desafío.
 - Alcance: AP108 y expiración durante lock cubiertos a nivel de primitivas y
   transacción. No cierran LOGIN HTTP/E2E ni A04; G05 permanece PARTIAL por la
   agregación global V8/Istanbul y sus escenarios pendientes.
+
+## Binding del intento autorizado D2 — 2026-12-05
+
+Base de trabajo: `fa012b4`. Cambio en el worktree
+`feature/a04-login-attempt-bound`; SHA de cierre de rama no registrado en este
+reporte. La migración `20261205000200_login_attempt_binding` añade
+`attempt_digest` nullable para preservar filas históricas, con restricciones
+unique/check. No hace backfill ni borra desafíos existentes.
+
+El flujo persiste únicamente SHA-256 de un secreto opaco de 256 bits y compara
+el binding antes de verificar OTP o mutar el desafío. Binding ajeno, ausente o
+malformado, y fila histórica con `attempt_digest` NULL, no consume el desafío,
+no incrementa intentos y no emite sesión. El intento legítimo mantiene su
+posibilidad de completar LOGIN. Esto prueba binding en los servicios cubiertos;
+no incluye productor del intento, contrato HTTP, cuotas ni reenvío. D2 queda
+parcial, sin afirmar implementación integral.
+
+Entorno: Windows, Node `24.22.3`, pnpm `11.25.0`, PostgreSQL `18.7` sintético
+en loopback, datos ficticios.
+
+- `pnpm install --offline --frozen-lockfile --ignore-scripts`: PASS.
+- `pnpm --filter @agenda-virtual/backend exec prisma generate`: PASS.
+- `pnpm --filter @agenda-virtual/backend exec prisma migrate deploy`: PASS,
+  13 migraciones aplicadas.
+- `node node_modules/vitest/vitest.mjs run --config vitest.full-coverage.config.mjs --maxWorkers=1 --reporter=dot --coverage --coverage.include=apps/backend/src/login-challenge.ts --coverage.include=apps/backend/src/complete-login.ts apps/backend/tests/login-challenge.integration.test.ts apps/backend/tests/complete-login.integration.test.ts tests/login-code.test.ts tests/opaque-token.test.ts`: PASS, 23 pruebas en 4 archivos.
+- V8 del alcance: sentencias 34/36 (94.44%), ramas 30/35 (85.71%), funciones
+  4/4 y líneas 32/33 (96.96%). `complete-login.ts` aislado: 70% ramas.
+- `pnpm --filter @agenda-virtual/backend lint`,
+  `pnpm --filter @agenda-virtual/backend typecheck`,
+  `pnpm --filter @agenda-virtual/backend format:check` y `git diff --check`:
+  PASS.
+
+AP81/AP82/AP83/AP84: evidencia solo para el binding y los resultados
+demostrados por esta suite; no cierre de esos AP como flujos completos. G05 y
+A04 permanecen PARTIAL. Productor del intento, HTTP, cuotas y resend no
+ejecutados en este alcance.
