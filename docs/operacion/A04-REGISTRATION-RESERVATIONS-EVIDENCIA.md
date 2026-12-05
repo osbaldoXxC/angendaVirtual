@@ -1,5 +1,38 @@
 # A04 — evidencia de reservas de registro
 
+## Consumo único y bloqueo de intentos — 2026-12-04
+
+Código `63eed611d7f50b49ac04cbff6f1220beda2152a0`, misma rama/base. Séptima
+migración añade consumed_at con fecha finita dentro de vigencia y guard contra
+reinicio/cambio de consumo. La consulta excluye filas consumidas. El consumidor
+usa el HMAC existente con código canónico interno, cinco fallos acumulados y
+hora única capturada después del lock. Se mantiene dentro de la transacción
+del llamador para poder revertirse si falla cualquier paso posterior aprobado.
+
+Revisión independiente: sin contradicción para este primitivo; no decide el
+parser/normalización de códigos HTTP ni el contrato de credenciales. Un true
+solo acredita consumo del desafío dentro de la transacción, no cuenta/sesión.
+Clave HMAC inválida provoca error, no aceptación. No conectar al adaptador HTTP
+hasta resolver el vínculo seguro de contraseña, cuotas y servicio completo.
+
+Windows/Node 24.22.3/pnpm 11.25.0/Prisma 7.10.1/PostgreSQL 18.7 fijado,
+base vacía local y siete migraciones validate/deploy/generate PASS. Puerto
+loopback y servidor final comprobados; datos ficticios; contenedor retirado.
+Integración: 12 archivos/59 pruebas PASS. Base: 13 archivos/41 pruebas PASS.
+Typecheck/lint/formato/diff PASS. Commit de 189 altas+bajas.
+
+Casos nuevos PASS: dos consumos correctos concurrentes producen solo un true;
+no se puede borrar consumo; cinco fallos concurrentes acumulan exactamente cinco
+y bloquean el correcto; vencimiento exacto no modifica fila; rollback posterior
+restaura reserva completa, que puede consumirse una vez antes de vencer.
+Evidencia parcial AP49/AP83/AP85/AP1137/AP1138. Correcto contra quinto fallo
+concurrente, clave inválida sin mutación y consumo durante espera de lock quedan
+NO EJECUTADOS en este corte. La lectura tras lock sí tiene evidencia anterior,
+pero no se atribuye automáticamente al consumidor nuevo.
+
+A04/G04/G05 siguen PARTIAL: faltan cuotas, cuentas, correo, parser y flujo
+seguro HTTP; no hay cobertura global ni CI de este SHA. Sin push/PR/merge.
+
 ## Esperas y rollback del competidor — 2026-12-04
 
 Pruebas en `8ea094c37476ea4e643ff00539d8ad710fdafae1`, misma rama. Se cierran

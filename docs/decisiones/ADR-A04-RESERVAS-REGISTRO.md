@@ -30,6 +30,17 @@ evalúa el reloj servidor después del bloqueo. Excluye vencimiento exacto o
 posterior y cinco intentos; rechaza reloj inválido. Es un primitivo interno,
 sin respuesta HTTP, consumo de código, creación de cuenta o contraseña.
 
+Actualización técnica `63eed61`: consumed_at registra consumo definitivo dentro
+de la transacción del llamador. Es finito, dentro de [creación, vencimiento),
+y no se puede limpiar ni sustituir una vez establecido. La consulta de reserva
+viva también excluye filas consumidas. `verifyAndConsumeRegistrationCode`
+recibe código canónico interno, usa el HMAC existente y captura una sola hora
+tras el lock; marca consumo si coincide o incrementa intentos si no. Cinco
+fallos impiden aceptar incluso el código correcto. Un error posterior de la
+transacción revierte el consumo. No crea cuenta/credencial/sesión; el futuro
+servicio debe completar los pasos aprobados de identidad en esa transacción.
+Su precondición canónica no fija parser ni normalización de entrada HTTP.
+
 ## Límites y consecuencias
 
 `reserveRegistrationIdentity` (código `e5c704d`) ejecuta una transacción propia:
@@ -41,7 +52,7 @@ después del commit. No entrega ese resultado a HTTP. Si falla, revierte tambié
 el borrado. En el entorno probado el aislamiento es READ COMMITTED.
 
 La unicidad sigue ocupada después de vencer hasta ejecutar esa operación; no hay
-job de liberación autónoma. Faltan consumo único, cuotas durables por identidad,
+job de liberación autónoma. Hay consumo único como primitivo aislado; faltan cuotas durables por identidad,
 validación de cuenta existente y verificación. DELETE+INSERT directo podría
 eludir el trigger y el primitivo; no exponer CRUD
 directo a clientes. El digest se puede actualizar sin cuota en DB: el servicio
