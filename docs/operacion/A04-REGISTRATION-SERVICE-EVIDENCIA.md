@@ -117,3 +117,10 @@ con el adaptador HTTP sigue pendiente.
   incluidos tiempos de espera y un fallo del verificador Windows. Queda
   pendiente una corrida amplia válida; G05 permanece PARTIAL y la composición
   HTTP de este cambio figura como NO EJECUTADO.
+
+- Regresión posterior sobre el commit 467cf82 (mismo entorno y 12 migraciones
+  PASS): `node node_modules/vitest/vitest.mjs run --config
+  vitest.full-coverage.config.mjs --maxWorkers=1 --reporter=dot
+  --exclude=tests/cross-spawn-security.test.mjs`, **PASS 141/141 en 28
+  archivos**. El verificador Windows omitido queda pendiente y no se contabiliza
+  como aprobado. No reaparecieron los tiempos de espera de backend.
