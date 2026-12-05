@@ -32,6 +32,192 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 describe("durable registration resend reservations", () => {
+  it("does not refund any of three failed provider attempts", async () => {
+    const email = identity(),
+      start = new Date();
+    await reserveRegistrationIdentity(prisma, email, key, () => start);
+    for (const offset of [120000, 240000, 360000]) {
+      const now = new Date(start.getTime() + offset);
+      const slot = await reserveRegistrationResend(
+        prisma,
+        email,
+        key,
+        () => now,
+      );
+      if (slot.status !== "reserved") throw new Error("No synthetic resend");
+      expect(
+        await dispatchRegistrationResend(
+          prisma,
+          slot.eventId,
+          async () => {
+            throw new Error("synthetic unavailable provider");
+          },
+          () => now,
+        ),
+      ).toBe("provider-failed");
+    }
+    expect(
+      await reserveRegistrationResend(
+        prisma,
+        email,
+        key,
+        () => new Date(start.getTime() + 480000),
+      ),
+    ).toEqual({ status: "denied" });
+    expect(
+      await prisma.registrationResendEvent.count({
+        where: { ...email, status: "PROVIDER_FAILED" },
+      }),
+    ).toBe(3);
+  });
+  it("allows only one concurrent request to reserve the last available slot", async () => {
+    const email = identity(),
+      start = new Date();
+    await reserveRegistrationIdentity(prisma, email, key, () => start);
+    const resend = (offset: number) =>
+      reserveRegistrationResend(
+        prisma,
+        email,
+        key,
+        () => new Date(start.getTime() + offset),
+      );
+    await resend(120000);
+    await resend(240000);
+    expect(
+      (await Promise.all([resend(360000), resend(360000)]))
+        .map((result) => result.status)
+        .sort(),
+    ).toEqual(["denied", "reserved"]);
+    expect(await prisma.registrationResendEvent.count({ where: email })).toBe(
+      3,
+    );
+  });
+  it("preserves effective quota through registration repetition and expiry replacement", async () => {
+    const email = identity(),
+      start = new Date(),
+      day = 86400000;
+    await reserveRegistrationIdentity(prisma, email, key, () => start);
+    const resend = (offset: number) =>
+      reserveRegistrationResend(
+        prisma,
+        email,
+        key,
+        () => new Date(start.getTime() + offset),
+      );
+    for (const offset of [day - 360000, day - 240000, day - 120000])
+      expect((await resend(offset)).status).toBe("reserved");
+    expect(
+      (
+        await reserveRegistrationIdentity(
+          prisma,
+          email,
+          key,
+          () => new Date(start.getTime() + day - 1),
+        )
+      ).status,
+    ).toBe("reserved");
+    expect(
+      (
+        await reserveRegistrationIdentity(
+          prisma,
+          email,
+          key,
+          () => new Date(start.getTime() + day),
+        )
+      ).status,
+    ).toBe("created");
+    expect((await resend(day + 120000)).status).toBe("denied");
+    expect((await resend(day + 1440000)).status).toBe("reserved");
+    expect(await prisma.registrationResendEvent.count({ where: email })).toBe(
+      4,
+    );
+  });
+  it("caps the rotated code at the original challenge deadline", async () => {
+    const email = identity(),
+      start = new Date();
+    const issued = await reserveRegistrationIdentity(
+      prisma,
+      email,
+      key,
+      () => start,
+    );
+    if (issued.status !== "created") throw new Error("No synthetic challenge");
+    const deadline = new Date(start.getTime() + 86400000);
+    const slot = await reserveRegistrationResend(
+      prisma,
+      email,
+      key,
+      () => new Date(deadline.getTime() - 1),
+    );
+    if (slot.status !== "reserved") throw new Error("No synthetic resend");
+    expect(slot.codeExpiresAt).toEqual(deadline);
+    const row = await prisma.registrationReservation.findUniqueOrThrow({
+      where: { id: issued.challengeId },
+    });
+    expect(row.expiresAt).toEqual(deadline);
+    expect(row.createdAt).toEqual(start);
+    expect(
+      await prisma.$transaction((tx) =>
+        verifyAndConsumeRegistrationCode(
+          tx,
+          email,
+          slot.code,
+          key,
+          () => deadline,
+        ),
+      ),
+    ).toBe(false);
+    expect(
+      await prisma.$transaction((tx) =>
+        verifyAndConsumeRegistrationCode(
+          tx,
+          email,
+          slot.code,
+          key,
+          () => new Date(deadline.getTime() - 1),
+        ),
+      ),
+    ).toBe(true);
+  });
+  it.each(["expired", "consumed", "exhausted"] as const)(
+    "denies reserving a resend for %s challenges",
+    async (kind) => {
+      const email = identity(),
+        start = new Date();
+      const issued = await reserveRegistrationIdentity(
+        prisma,
+        email,
+        key,
+        () => start,
+      );
+      if (issued.status !== "created")
+        throw new Error("No synthetic challenge");
+      const now = new Date(
+        start.getTime() + (kind === "expired" ? 86400000 : 120000),
+      );
+      if (kind === "consumed")
+        await prisma.$transaction((tx) =>
+          verifyAndConsumeRegistrationCode(
+            tx,
+            email,
+            issued.code,
+            key,
+            () => now,
+          ),
+        );
+      if (kind === "exhausted")
+        await prisma.registrationReservation.update({
+          where: { id: issued.challengeId },
+          data: { attemptCount: 5 },
+        });
+      expect(
+        await reserveRegistrationResend(prisma, email, key, () => now),
+      ).toEqual({ status: "denied" });
+      expect(await prisma.registrationResendEvent.count({ where: email })).toBe(
+        0,
+      );
+    },
+  );
   it.each(["expired", "consumed", "rotated", "exhausted"] as const)(
     "does not dispatch an event that became %s",
     async (kind) => {
