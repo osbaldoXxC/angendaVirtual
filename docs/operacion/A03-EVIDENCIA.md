@@ -15,7 +15,7 @@ Estado: PARCIAL. La cuenta con identificador UUID y la agenda única por propiet
 
 - AP1083–AP1084: evidencia parcial a nivel de constraint PostgreSQL; alta vía API y autorización aún NO EJECUTADAS.
 - AP1085–AP1088: NO EJECUTADAS de extremo a extremo. El filtro por dueño recibe identidad confiable desde el backend; A04 debe verificar sesión y vincularla al contexto autorizado. No aceptar propietario desde el cliente como autoridad.
-- AP1150: fixtures ficticios usados. AP1153–AP1155 y G05/G11 completos: NO EJECUTADOS; no se declaran aprobados por estas pruebas.
+- AP1150: fixtures ficticios usados. AP1153–AP1155 y G11: NO EJECUTADOS. Las métricas V8 actuales de G05 se registran en `docs/operacion/G05-COBERTURA-V8-EVIDENCIA.md`; el gate sigue PARTIAL hasta verificar agregación compatible V8/Istanbul.
 - El lockfile candidato original incluía `effect@3.20.0`, afectado por GHSA-7589-6fvf-x4pw. Se agregó una sustitución acotada a `effect@3.22.1` para `@prisma/config@7.10.1`; la resolución corregida reportó cero advisories en `pnpm audit` y las pruebas anteriores pasaron. La compatibilidad de toda la superficie de Prisma y ARM64 nativo sigue pendiente; no clasificar el aviso original como falso positivo.
 - CI define un servicio PostgreSQL local con credenciales de prueba ficticias y ejecuta migración, generación y pruebas de integración. La ejecución de `develop` en `c331681f4f25f2e1c0d028c3095c11217d8cc091` terminó correctamente; no demuestra pruebas de cambios posteriores.
 
@@ -25,7 +25,7 @@ Ninguna migración ha sido aplicada a datos reales ni a infraestructura remota. 
 
 ## Alcance de cobertura actual
 
-La instrumentación V8 incluye archivos fuente bajo `apps/` y `packages/`, incluso si ninguna prueba los importa; excluye dependencias instaladas, pruebas, configuraciones y declaraciones de tipos. En el corte actual, la suite de integración cubrió una línea y una función de un único archivo; no existen ramas instrumentadas. Este resultado no demuestra G05: faltan código y suites de web y móvil, agregación V8/Istanbul y escenarios críticos de identidad. Las pruebas unitarias solas muestran cero cobertura del repositorio de agendas, sin contar el manifiesto JSON como aplicación.
+La medición inicial V8 solo de integración descrita aquí fue reemplazada por la suite completa de las fuentes actuales en `docs/operacion/G05-COBERTURA-V8-EVIDENCIA.md`. Esa corrida supera los cuatro umbrales para las 14 fuentes JS/TS existentes; G05 sigue PARTIAL hasta validar agregación V8/Istanbul con fixtures. No hay aún código JS/TS de web/móvil; los escenarios críticos de identidad y AP siguen sujetos a G04.
 
 ## Ensayo ARM64 emulado
 

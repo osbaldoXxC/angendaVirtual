@@ -5,6 +5,7 @@ Fuente íntegra: `PREGUNTAS.md` (P1–P164). Este índice agrupa, no elimina ni 
 |---|---|---|---|
 | Repositorio (P161–162) | A01 real/A02 | Identidad exacta, acceso, SHA, develop existente, protección y autorizaciones | Antes de tocar repo |
 | Runtimes, dependencias, skills | A02 y módulos consumidores | Versiones exactas, lockfiles, ARM, licencias, auditoría periódica cada 15 días y críticas | Antes de instalar |
+| G05 cobertura | A03/A04/I02 | Corrida V8 actual cumple 80% en las cuatro métricas; verificar agregación V8/Istanbul con fixtures compatibles antes de aprobar el gate global | Antes de cerrar tareas/gate I02 |
 | Contratos y permisos | A03–A07 | Modelo físico, wire/Zod, idempotencia, constraints y casos temporales, restauración, retención, avisos | Antes de operación afectada |
 | Identidad/privacidad (P149–153) | A04, S01, producción | Protocolo excepcional, evidencias, criptografía, eliminación cuenta, reloj, revisión legal y riesgo del correo | Antes de función afectada; legal antes datos reales |
 | UI y compatibilidad | W01–M02 | Auditoría librerías, Android mínimo, iOS mínimo pendiente, Safari real, tokens y accesibilidad | Antes de instalar/afirmar soporte |

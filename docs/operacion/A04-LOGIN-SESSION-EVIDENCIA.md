@@ -26,7 +26,8 @@ solo sus digests. El caller debe transportarlos por el mecanismo seguro aprobado
 
 Sin ejecutar: validación de contraseña/cuenta antes del LOGIN, emisión real y
 entrega por Resend, sesión parcial HTTP, cookies/CSRF, respuesta móvil,
-rate-limit de endpoint, test de correo, AP completos, revisión de riesgo y G05
-global. G05 global sigue NO APROBADO porque los reportes separados no tienen
-agregador V8/Istanbul compatible verificado; faltan escenarios críticos de
+rate-limit de endpoint, test de correo, AP completos y revisión de riesgo. La
+medición V8 unificada más reciente cumple las métricas actuales; G05 permanece
+PARTIAL hasta verificar fixtures de agregación V8/Istanbul, según
+`docs/operacion/G05-COBERTURA-V8-EVIDENCIA.md`. Faltan escenarios críticos de
 extremo a extremo para cerrar A04.
