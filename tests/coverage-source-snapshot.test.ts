@@ -8,6 +8,8 @@ import {
   createCoverageSnapshot,
   verifyCoverageSnapshot,
 } from "../experiments/coverage-source-snapshot.mjs";
+import { collectCoverageReport } from "../experiments/coverage-collect.mjs";
+import { existsSync } from "node:fs";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -49,6 +51,45 @@ function repository() {
 }
 
 describe("coverage source snapshot", () => {
+  it("binds only a fresh complete report and removes temporary outputs", async () => {
+    const { root } = repository();
+    let output = "";
+    const result = await collectCoverageReport(root, "v8", (directory) => {
+      output = directory;
+      const files = Object.fromEntries(
+        Object.keys(createCoverageSnapshot(root).sourceDigests).map((path) => [
+          path,
+          {
+            path: join(root, path),
+            statementMap: {},
+            fnMap: {},
+            branchMap: {},
+            s: {},
+            f: {},
+            b: {},
+          },
+        ]),
+      );
+      writeFileSync(
+        join(directory, "coverage-final.json"),
+        JSON.stringify(files),
+      );
+    });
+    expect(result.provider).toBe("v8");
+    expect(result.reportDigest).toMatch(/^[a-f0-9]{64}$/);
+    expect(existsSync(output)).toBe(false);
+    await expect(collectCoverageReport(root, "v8", () => {})).rejects.toThrow();
+    await expect(
+      collectCoverageReport(root, "v8", (directory) => {
+        writeFileSync(join(directory, "coverage-final.json"), "{}");
+      }),
+    ).rejects.toThrow("sources differ");
+    await expect(
+      collectCoverageReport(root, "v8", () => {
+        throw new Error("synthetic failed measurement");
+      }),
+    ).rejects.toThrow("synthetic failed measurement");
+  });
   it("rejects ignored application output and uncommitted coverage configuration", () => {
     const { root, git, write } = repository();
     write(".gitignore", "dist/\n");
