@@ -23,6 +23,32 @@ const prisma = new PrismaClient({
 });
 const userId = randomUUID();
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+async function waitUntilBlocked(pid: number) {
+  const deadline = Date.now() + 8000;
+  let lastState = "not visible";
+  while (Date.now() < deadline) {
+    const [state] = await prisma.$queryRaw<
+      Array<{ wait_event_type: string | null; wait_event: string | null }>
+    >`
+      SELECT wait_event_type, wait_event FROM pg_stat_activity WHERE pid = ${pid}
+    `;
+    lastState = `${state?.wait_event_type ?? "idle"}/${state?.wait_event ?? "none"}`;
+    if (state?.wait_event_type === "Lock") return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error(
+    `Synthetic transaction did not reach a row lock: ${lastState}`,
+  );
+}
+
 beforeAll(async () => prisma.user.create({ data: { id: userId } }));
 beforeEach(async () => prisma.recoveryCode.deleteMany({ where: { userId } }));
 afterAll(async () => {
@@ -113,4 +139,131 @@ describe("PostgreSQL recovery codes", () => {
       ),
     ).toBe(false);
   });
+
+  it("serializes a successful consumption before recovery-code replacement", async () => {
+    const now = new Date();
+    const previous = await prisma.$transaction((tx) =>
+      replaceRecoveryCodeSet(tx, userId, now),
+    );
+    const locked = deferred<number>();
+    const releaseConsumer = deferred<void>();
+    const consumer = prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`
+        SELECT id FROM recovery_codes
+        WHERE digest = ${digestRecoveryCode(previous![0]!)} FOR UPDATE
+      `;
+        const [row] = await tx.$queryRaw<Array<{ pid: number }>>`
+        SELECT pg_backend_pid() AS pid
+      `;
+        locked.resolve(Number(row!.pid));
+        await releaseConsumer.promise;
+        return consumeRecoveryCode(tx, userId, previous![0], now);
+      },
+      { timeout: 12000 },
+    );
+    await locked.promise;
+    let releaseRotation!: () => void;
+    const rotationGate = new Promise<void>((resolve) => {
+      releaseRotation = resolve;
+    });
+    const rotatingPid = deferred<number>();
+    const rotation = prisma.$transaction(
+      async (tx) => {
+        const [row] = await tx.$queryRaw<Array<{ pid: number }>>`
+        SELECT pg_backend_pid() AS pid
+      `;
+        rotatingPid.resolve(Number(row!.pid));
+        const next = await replaceRecoveryCodeSet(
+          tx,
+          userId,
+          new Date(now.getTime() + 1),
+        );
+        await rotationGate;
+        return next;
+      },
+      { timeout: 18000 },
+    );
+
+    try {
+      await waitUntilBlocked(await rotatingPid.promise);
+    } finally {
+      releaseConsumer.resolve();
+      releaseRotation();
+    }
+    const [consumed, replacement] = await Promise.all([consumer, rotation]);
+    expect(consumed).toBe(true);
+    expect(replacement).toHaveLength(10);
+    expect(
+      await prisma.recoveryCode.count({ where: { userId, revokedAt: null } }),
+    ).toBe(10);
+    expect(
+      await prisma.recoveryCode.count({
+        where: {
+          userId,
+          digest: { in: previous!.map(digestRecoveryCode) },
+          revokedAt: null,
+        },
+      }),
+    ).toBe(0);
+  }, 15000);
+
+  it("rejects an old-code consumption that waits behind replacement", async () => {
+    const now = new Date();
+    const previous = await prisma.$transaction((tx) =>
+      replaceRecoveryCodeSet(tx, userId, now),
+    );
+    const releaseRotation = deferred<void>();
+    const releaseConsumer = deferred<void>();
+    const rotation = prisma.$transaction(
+      async (tx) => {
+        const replacement = await replaceRecoveryCodeSet(
+          tx,
+          userId,
+          new Date(now.getTime() + 1),
+        );
+        releaseRotation.resolve();
+        await releaseConsumer.promise;
+        return replacement;
+      },
+      { timeout: 12000 },
+    );
+    const consumerPid = deferred<number>();
+    const consumer = prisma.$transaction(
+      async (tx) => {
+        const [row] = await tx.$queryRaw<Array<{ pid: number }>>`
+        SELECT pg_backend_pid() AS pid
+      `;
+        consumerPid.resolve(Number(row!.pid));
+        await tx.$queryRaw`
+          SELECT id FROM recovery_codes
+          WHERE digest = ${digestRecoveryCode(previous![0]!)} FOR UPDATE
+        `;
+        return consumeRecoveryCode(tx, userId, previous![0], now);
+      },
+      { timeout: 18000 },
+    );
+
+    try {
+      await releaseRotation.promise;
+      await waitUntilBlocked(await consumerPid.promise);
+    } finally {
+      releaseConsumer.resolve();
+    }
+    const [replacement, consumed] = await Promise.all([rotation, consumer]);
+    expect(consumed).toBe(false);
+    expect(replacement).toHaveLength(10);
+    expect(
+      await prisma.recoveryCode.count({ where: { userId, revokedAt: null } }),
+    ).toBe(10);
+    expect(
+      await prisma.recoveryCode.count({
+        where: {
+          userId,
+          digest: { in: previous!.map(digestRecoveryCode) },
+          revokedAt: null,
+        },
+      }),
+    ).toBe(0);
+  }, 20000);
 });
