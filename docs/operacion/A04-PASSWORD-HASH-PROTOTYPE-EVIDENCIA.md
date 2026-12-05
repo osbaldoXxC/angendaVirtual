@@ -161,3 +161,12 @@ Pendientes funcionales restantes: snapshot y controles de integridad/actualizaci
   recuperación permanecen bloqueados ante falta del detector operacional.
 
 Referencias primarias: [Node.js v24.22.3 `crypto.argon2`](https://nodejs.org/download/release/v24.22.3/docs/api/crypto.html#cryptoargon2algorithm-parameters-callback), [PHC Strings](https://c2sp.org/phc-strings), [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) y [RFC 9106 §5.3](https://www.rfc-editor.org/rfc/rfc9106.html#section-5.3).
+
+### Composición de credencial interna — 2026-12-04
+
+- Commit `e285c9bd122d67c77f6a22143e13c835f1a37b95`, rama `codex/a04-password-credential`, basada en `develop` `fe9a8e4032f4872eb3a47d4ee5e7e008ebf6f675`.
+- `apps/backend/src/password-credential.ts` compone la política de entrada NFC, la búsqueda local mediante `VerifiedSha1RangeReader` inyectado y `hashPasswordBytes`. Solo devuelve PHC si la entrada pasa la política y no aparece comprometida; fallo, dato local inválido o coincidencia rechazan la operación. El buffer UTF-8 se limpia en `finally` tras hash, coincidencia o error.
+- `tests/password-credential.test.ts`: 3 pruebas unitarias con frases ficticias y rangos sintéticos: hash del caso válido, rechazo por contraseña comprometida o lector indisponible, y rechazo de longitud antes de consultar el lector. No se descargó corpus ni se usó red.
+- Verificación en Windows, Node `24.22.3`, pnpm `11.25.0`, Prisma `7.10.1` y PostgreSQL `18.7` efímero con digest fijado: cinco migraciones y generación Prisma **PASS**; `pnpm test:coverage:all` **PASS** (20 archivos / 72 pruebas); `pnpm typecheck`, `pnpm lint` y `pnpm format:check` **PASS**. El contenedor temporal se retiró.
+- En esa corrida V8, 15 fuentes: sentencias 96.97% (321/331), ramas 93.58% (175/187), funciones 100% (42/42), líneas 98.01% (297/303). La agregación V8/Istanbul con fixtures requerida por G05 todavía no está verificada; G05 permanece PARTIAL.
+- Alcance: evidencia de componente para AP483–AP487, no de registro/cambio/recuperación integrados, segundo factor, autenticación HTTP ni uso de snapshot aprobado. Fuente, integridad, licencia, actualización y frescura del snapshot, límites de concurrencia Argon2, mediciones objetivo y aceptación del riesgo OTP siguen bloqueando los flujos y el cierre de A04.

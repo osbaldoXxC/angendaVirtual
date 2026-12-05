@@ -37,3 +37,18 @@ El alcance de esta medición se limita al código existente. No hay fuentes Expo
 reporte Jest/Istanbul que combinar; esa agregación y sus fixtures conocidos se
 deben verificar cuando aparezcan fuentes móviles. No es evidencia de WCAG,
 seguridad legal, HTTP/E2E, recuperación operativa ni criterios AP aún ausentes.
+
+## Corrida local posterior — 2026-12-04
+
+En `e285c9bd122d67c77f6a22143e13c835f1a37b95` se volvió a ejecutar la suite
+unificada, después de añadir `password-credential.ts`. El archivo
+`coverage/coverage-summary.json` contabilizó las 15 fuentes actuales, sin
+duplicados ni fuentes omitidas: sentencias 96.97% (321/331), ramas 93.58%
+(175/187), funciones 100% (42/42), líneas 98.01% (297/303). La ejecución local
+pasó 20 archivos y 72 pruebas con PostgreSQL 18.7 desechable, cinco migraciones
+aplicadas y datos ficticios; typecheck, lint y formato también pasaron.
+
+Esta corrida no cambia el estado del gate: aún faltan fixtures que validen
+agregación compatible V8/Istanbul y la regla de fuentes compartidas, por lo que
+G05 sigue PARTIAL / NO APROBADO. CI de PR #32 corresponde a su SHA y no se
+atribuye a este commit.
