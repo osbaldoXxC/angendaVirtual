@@ -39,9 +39,8 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
       - run: node experiments/a04-password-hash-prototype.mjs
-      - run: pnpm test:integration:coverage
+      - run: pnpm test:coverage:all
   windows-security:
     runs-on: windows-latest
     steps:
