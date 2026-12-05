@@ -42,3 +42,22 @@ comprobante de reautenticación por propósito, cuotas de intentos, notificació
 inspección de respuestas/logs como flujo, prueba end-to-end y revisión de riesgo
 jurídico. No usar estas funciones desde rutas cliente hasta completar esos
 controles. CI aún no se ejecuta en esta rama.
+
+### Carrera consumo-regeneración — evidencia local
+
+En commit `73c539757e3d54d63b47a38d8636de58043894ed` se añadieron dos escenarios
+PostgreSQL sintéticos para AP1132–AP1133: (1) el consumo bloquea el código viejo,
+la rotación espera, el consumo confirma y la rotación revoca el conjunto previo;
+(2) la rotación mantiene sin confirmar la revocación e inserción, el consumo
+queda bloqueado y, al confirmar la rotación, el código viejo se rechaza. Ambos
+casos comprueban que quedan exactamente diez códigos activos nuevos y ningún
+código anterior activo. Los locks se sincronizan con el estado real de espera de
+PostgreSQL; no usan pausas para ordenar la carrera.
+
+En Windows con Node `24.22.3`, PostgreSQL `18.7` desechable y cinco migraciones:
+`pnpm exec vitest run --config apps/backend/vitest.integration.config.mjs
+apps/backend/tests/recovery-codes.integration.test.ts`: **PASS**, 5 pruebas;
+`pnpm typecheck`, `pnpm lint` y `pnpm format:check`: **PASS**. El contenedor se
+retiró. AP1132–AP1133 reciben evidencia parcial del componente; no prueban
+reautenticación, recuperación HTTP ni habilitan entrega de códigos. A04 sigue
+PARTIAL; CI de esta rama aún pendiente.
