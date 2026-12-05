@@ -43,22 +43,51 @@ activar contraseña aportada por quien inició una reserva ajena. Mantener
 unicidad de cuenta y respuesta neutra de duplicados. Los reenvíos conservan
 las cuatro reglas aprobadas; ver A04-REGISTRATION-RESEND-EVIDENCIA.md.
 
-Este contrato y el transporte no acreditan por sí solos PostgreSQL/HTTP E2E,
-entrega real de correo, LOGIN, códigos de recuperación ni cierre A04.
+La fábrica HTTP integrada `createRegistrationHttpApp` compone este contrato
+con el servicio de registro usando Prisma, proveedor de correo, corpus de
+contraseñas, HMAC y reloj como dependencias explícitas. No abre listener ni
+despliega por defecto. La prueba local sintética
+`apps/backend/tests/registration-http.integration.test.ts` valida la
+composición HTTP; no acredita proveedor real, LOGIN, recuperación, producción
+ni cierre A04.
+
+## Evidencia de integración local — base `70ed00c`
+
+Entorno Windows, Node 24.22.3 y pnpm 11.25.0. Instalación offline congelada,
+generación de Prisma y 12 migraciones contra PostgreSQL 18.7 sintético en
+loopback: PASS. La ejecución específica usó:
+
+```text
+node node_modules/vitest/vitest.mjs run --config vitest.full-coverage.config.mjs --maxWorkers=1 --reporter=dot --coverage --coverage.include=apps/backend/src/registration-http.ts --coverage.include=apps/backend/src/registration-router.ts --coverage.include=apps/backend/src/registration-service.ts apps/backend/tests/registration-http.integration.test.ts apps/backend/tests/registration-service.integration.test.ts tests/registration-router.test.ts tests/registration-email-input.test.ts
+```
+
+Resultado: 59 pruebas PASS en 4 archivos. V8 de los tres módulos incluidos:
+95/98 sentencias (96.93%), 42/45 ramas (93.33%), 20/20 funciones (100%) y
+89/91 líneas (97.80%). La fábrica aislada registró 80% sentencias, 50% ramas
+(defensa de parser tras validación de transporte), y 100% funciones/líneas.
+Lint, typecheck, format y `git diff --check`: PASS. La primera corrida falló
+por un fixture con suffix incorrecto; corregido el fixture, la corrida final
+pasó. El flujo cubierto incluye reenvío 202, invalidación del código previo,
+verificación 204, respuesta neutra, compromiso 400 e indisponibilidad 503 con
+rollback. Esto es cobertura local del alcance, no cierre global G05 ni prueba
+de proveedor real. AP109/AP1131 y otros requisitos de recuperación permanecen
+pendientes; A04 y G05 siguen PARTIAL.
 
 ## Evidencia del cambio de transporte
 
-Base integrada: develop `16af195`, rama `feature/a04-contrato-http-seguro`.
-Node 24.22.3/pnpm 11.25.0, sin nuevas dependencias. Typecheck/lint/formato
-PASS; suite base 15 archivos/83 pruebas PASS. Pruebas específicas HTTP real
-en loopback y parser: 2 archivos/42 PASS; V8 de esos dos módulos: sentencias
-61/62 (98.38%), ramas 37/37 (100%), funciones 14/14 (100%), líneas 58/59
-(98.30%). Es cobertura de alcance tocado conforme v2.1, no agregación global.
+Antecedente histórico: la evidencia del cambio de transporte se obtuvo sobre
+`develop` `16af195`, rama `feature/a04-contrato-http-seguro`; sus resultados y
+limitaciones se conservan en el reporte operativo enlazado abajo. No describen
+la fábrica integrada actual ni deben reutilizarse como cobertura de este
+bloque.
 
-Casos: dot-atom/símbolos válidos, IDNA y local exacto; exclusiones de perfil,
-límites SMTP, sintaxis URL/porcentaje, cuerpos anteriores rechazados, contraseña
-solo al verificar, códigos sin normalización, contraseña malformada antes de
-servicio, respuestas vacías y sin sesión. Los servicios del test HTTP son
-sintéticos: no atribuirles la verificación PostgreSQL del worktree backend.
-AP483–485 tienen evidencia parcial de entrada; AP49/AP72 requieren además la
-composición con servicio real. E2E integrado/CI/proveedor real NO EJECUTADOS.
+Casos del reporte histórico: dot-atom/símbolos válidos, IDNA y local exacto;
+exclusiones de perfil, límites SMTP, sintaxis URL/porcentaje, cuerpos anteriores
+rechazados, contraseña solo al verificar, códigos sin normalización,
+contraseña malformada antes de servicio, respuestas vacías y sin sesión. Los
+servicios eran sintéticos; no atribuirles verificación PostgreSQL.
+AP483–485 tienen evidencia parcial de entrada. AP49/AP72 requerían composición
+con servicio real en ese checkpoint; la evidencia nueva se registra arriba.
+AP109 y AP1131 siguen pendientes de recuperación segura y deben probarse en
+su alcance aplicable. El checkpoint no cerraba G05, que permanece PARTIAL hasta
+la agregación exigible por etapa.
