@@ -168,11 +168,49 @@ describe("owner and assistant link constraints", () => {
         data: { assistantId: users[2], revision: 2 },
       }),
     ).rejects.toThrow();
+    for (const data of [{ id: randomUUID() }, { ownerId: users[3] }]) {
+      await expect(
+        prisma.ownerAssistantLink.update({
+          where: { id: link.id },
+          data: { ...data, revision: 2 },
+        }),
+      ).rejects.toThrow();
+      expect(
+        await prisma.ownerAssistantLink.findUnique({ where: { id: link.id } }),
+      ).toEqual(link);
+    }
     const updated = await prisma.ownerAssistantLink.update({
       where: { id: link.id },
       data: { status: "REVOKED", revision: 2 },
     });
     expect(updated).toMatchObject({ status: "REVOKED", revision: 2 });
+  });
+
+  it("restricts changing either referenced user's identifier", async () => {
+    const accountIds = [randomUUID(), randomUUID()];
+    const linkId = randomUUID();
+    try {
+      await prisma.user.createMany({
+        data: accountIds.map((id) => ({ id })),
+      });
+      await prisma.ownerAssistantLink.create({
+        data: {
+          id: linkId,
+          ownerId: accountIds[0],
+          assistantId: accountIds[1],
+          ...initial,
+        },
+      });
+      for (const id of accountIds) {
+        await expect(
+          prisma.user.update({ where: { id }, data: { id: randomUUID() } }),
+        ).rejects.toMatchObject({ code: "P2003" });
+        expect(await prisma.user.findUnique({ where: { id } })).toEqual({ id });
+      }
+    } finally {
+      await prisma.ownerAssistantLink.deleteMany({ where: { id: linkId } });
+      await prisma.user.deleteMany({ where: { id: { in: accountIds } } });
+    }
   });
 
   it("rolls back link creation after a failed transaction", async () => {

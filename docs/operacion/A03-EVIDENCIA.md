@@ -1,5 +1,24 @@
 # A03 — Evidencia del primer corte de persistencia
 
+## Verificación de identidad de vínculos — 2026-12-04
+
+Rama local `codex/a03-link-constraint-tests`, base develop
+`7017e60c5f99b8e023da82fc057bb8c39a4c4d80`; código probado en
+`66af775fad317927047b32e24a292c9983e0844f`. Los intentos de modificar ID o
+propietario del vínculo, aun con revisión válida, se rechazan y conservan la
+fila original. Un fixture sin agendas ni sesiones verifica que ambas FK del
+vínculo impiden modificar los ID de sus cuentas referenciadas (P2003).
+
+Windows, Node 24.22.3, pnpm 11.25.0, Prisma 7.10.1 y PostgreSQL 18.7,
+imagen fijada al digest registrado abajo: `prisma migrate deploy` PASS sobre
+base vacía (cinco migraciones); `pnpm test:integration` PASS (10 archivos,
+47 pruebas); typecheck, lint y formato PASS. Se esperó al fin de inicialización
+y al servidor definitivo. Puerto solo en 127.0.0.1, datos ficticios y
+contenedor temporal retirado al terminar.
+
+Refuerza las invariantes del ADR; no sustituye AP1086–AP1088 de autorización,
+contexto e IDOR ni E2E. A03 sigue PARTIAL, G05/G11 sin cerrar. Sin publicación.
+
 Estado: PARCIAL. La cuenta con identificador UUID y la agenda única por propietario son infraestructura mínima. No existen registro, autenticación ni API de agenda; este corte no demuestra autorización de usuario final ni cierre completo de A03.
 
 ## Entorno de prueba
