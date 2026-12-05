@@ -149,6 +149,63 @@ describe("atomic LOGIN completion", () => {
     expect(await prisma.authSession.count({ where: { userId } })).toBe(1);
   });
 
+  it("serializes the fifth failed attempt against a correct completion", async () => {
+    const now = new Date();
+    const challenge = await createChallenge(now);
+    await prisma.loginChallenge.update({
+      where: { id: challenge.id },
+      data: { attemptCount: 4 },
+    });
+    const wrongCode = challenge.code === "AAAAAAAA" ? "BBBBBBBB" : "AAAAAAAA";
+    const results = await Promise.all([
+      completeLoginAndIssueSession(
+        prisma,
+        challenge.id,
+        challenge.code,
+        hmacKey,
+        null,
+        now,
+      ),
+      completeLoginAndIssueSession(
+        prisma,
+        challenge.id,
+        wrongCode,
+        hmacKey,
+        null,
+        now,
+      ),
+    ]);
+
+    const issued = results.filter(({ status }) => status === "issued");
+    expect(issued.length).toBeLessThanOrEqual(1);
+    const state = await prisma.loginChallenge.findUniqueOrThrow({
+      where: { id: challenge.id },
+    });
+    if (issued.length === 1) {
+      expect(results.filter(({ status }) => status === "denied")).toHaveLength(
+        1,
+      );
+      expect(state.attemptCount).toBe(4);
+      expect(state.consumedAt).not.toBeNull();
+      expect(await prisma.authSession.count({ where: { userId } })).toBe(1);
+      expect(
+        await completeLoginAndIssueSession(
+          prisma,
+          challenge.id,
+          challenge.code,
+          hmacKey,
+          null,
+          now,
+        ),
+      ).toEqual({ status: "denied" });
+    } else {
+      expect(results.every(({ status }) => status === "denied")).toBe(true);
+      expect(state.attemptCount).toBe(5);
+      expect(state.consumedAt).not.toBeNull();
+      expect(await prisma.authSession.count({ where: { userId } })).toBe(0);
+    }
+  });
+
   it("keeps a valid code reusable when session selection is required", async () => {
     const now = new Date();
     const sessionIds = await createActiveSessions(5, now);
