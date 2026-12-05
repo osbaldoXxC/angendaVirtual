@@ -32,9 +32,18 @@ sin respuesta HTTP, consumo de código, creación de cuenta o contraseña.
 
 ## Límites y consecuencias
 
-La unicidad sigue ocupada cuando vence hasta que el servicio libere la reserva.
-Falta eliminación/recreación transaccional, consumo único, cuotas durables por
-identidad y verificación. DELETE+INSERT podría eludir el trigger; no exponer CRUD
+`reserveRegistrationIdentity` (código `e5c704d`) ejecuta una transacción propia:
+bloquea una reserva existente, toma reloj después del lock y conserva intacta
+cualquier reserva vigente, incluso con cinco intentos. A partir de su vencimiento
+borra la anterior y crea un nuevo UUID/digest con TTL de 24 h. ON CONFLICT DO
+NOTHING resuelve creaciones concurrentes; solo el ganador retorna código interno
+después del commit. No entrega ese resultado a HTTP. Si falla, revierte también
+el borrado. En el entorno probado el aislamiento es READ COMMITTED.
+
+La unicidad sigue ocupada después de vencer hasta ejecutar esa operación; no hay
+job de liberación autónoma. Faltan consumo único, cuotas durables por identidad,
+validación de cuenta existente y verificación. DELETE+INSERT directo podría
+eludir el trigger y el primitivo; no exponer CRUD
 directo a clientes. El digest se puede actualizar sin cuota en DB: el servicio
 debe impedir rotaciones indebidas. No se afirma que el flujo sea seguro o
 completo por estas constraints. El ajuste de cuerpos/propiedad de contraseña

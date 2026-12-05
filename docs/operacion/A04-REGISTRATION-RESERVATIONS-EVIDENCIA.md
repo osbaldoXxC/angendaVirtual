@@ -1,5 +1,33 @@
 # A04 — evidencia de reservas de registro
 
+## Creación/reemplazo transaccional — 2026-12-04
+
+Código `e5c704d68385edf1b63659ac0f00659862764363`, misma rama y base.
+`reserveRegistrationIdentity` usa transacción propia, bloqueo de fila y hora
+evaluada después del bloqueo. No reutiliza la consulta de reserva viva para
+decidir reemplazo: una reserva agotada vigente debe permanecer ocupada.
+Devuelve código únicamente al ganar INSERT y después del commit; los duplicados
+solo reciben estado interno reserved sin código. No se conecta a HTTP ni correo.
+
+PostgreSQL 18.7 aislado con seis migraciones, Node 24.22.3/pnpm 11.25.0;
+SHOW transaction_isolation devolvió read committed. Solo datos ficticios,
+servidor definitivo y puerto loopback verificados; contenedor retirado.
+`pnpm test:integration`: PASS, 11 archivos/53 pruebas. Typecheck/lint/formato
+y diff PASS. Commit funcional de 143 altas+bajas; sin push/PR/merge.
+
+Nuevos casos PASS: creación simultánea entrega un solo código verificable con
+su ID/HMAC; duplicado agotado antes de vencer conserva toda la fila; fallo HMAC
+tras borrado de reserva vencida revierte el borrado; dos reemplazos concurrentes
+a las 24 h exactas generan una sola nueva reserva/código con vigencia nueva.
+Esto amplía evidencia parcial AP1137/AP1138 y decisiones P150, no el registro
+completo. Espera real de lock con vencimiento durante la espera y conflicto
+con inserción concurrente que termine en rollback: NO EJECUTADOS en este corte.
+
+No autoriza nuevas emisiones/reenvíos ni reinicia cuotas: aún no existe su
+almacenamiento durable por identidad. El servicio completo deberá comprobar
+cuentas existentes, cuotas y propiedad de credencial antes de cualquier envío
+o activación. A04 sigue PARTIAL; CI y cobertura global de este SHA NO EJECUTADOS.
+
 Rama local `codex/a04-registration-reservations`, base develop
 `7017e60c5f99b8e023da82fc057bb8c39a4c4d80`. Esquema/constraints probados en
 `acc23042a2e205c4079fb13f5e42e180265faa10`; consulta de reserva vigente probada
