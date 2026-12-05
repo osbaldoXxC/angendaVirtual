@@ -31,6 +31,26 @@ afterAll(async () => {
 });
 
 describe("PostgreSQL recovery codes", () => {
+  it("rejects invalid accounts and codes without authorizing another account", async () => {
+    const now = new Date();
+    await expect(
+      prisma.$transaction((tx) => replaceRecoveryCodeSet(tx, "invalid", now)),
+    ).resolves.toBeNull();
+    await expect(
+      prisma.$transaction((tx) =>
+        replaceRecoveryCodeSet(tx, randomUUID(), now),
+      ),
+    ).resolves.toBeNull();
+    const codes = await prisma.$transaction((tx) =>
+      replaceRecoveryCodeSet(tx, userId, now),
+    );
+    await expect(
+      prisma.$transaction((tx) =>
+        consumeRecoveryCode(tx, randomUUID(), codes![0], now),
+      ),
+    ).resolves.toBe(false);
+  });
+
   it("stores only digests, rotates all codes atomically and consumes once", async () => {
     const now = new Date();
     const firstSet = await prisma.$transaction((tx) =>
