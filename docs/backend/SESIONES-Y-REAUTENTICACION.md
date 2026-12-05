@@ -55,3 +55,9 @@ v1.51 — políticas aprobadas de seguridad y privacidad. Referencia canónica: 
 - Eliminación de cuenta: Permitir solicitud con reautenticación, eliminación controlada respetando obligaciones de conservación y relaciones con otros propietarios. Solicitud no equivale a borrado inmediato ni autoriza cascada sobre datos ajenos. Diseñar estado, verificación del alcance, revocación, desvinculación, cancelación/avisos, conservación justificada y reconciliación de backups antes de ejecutar. Plazos y reglas exactas de cada relación pendientes.
 - Logout offline: Tras advertencia y confirmación, bloquear y purgar datos y claves locales inmediatamente, incluidos borradores no sincronizados, tokens almacenados y cachés. No depender de conexión para bloqueo/purga local ni afirmar revocación remota sin confirmación del servidor. Si falla limpieza, impedir lectura/uso y completar antes de acceso; reconciliación segura al reconectar pendiente.
 - Segundo plano móvil: Bloquear inmediatamente al pasar a segundo plano y exigir desbloqueo seguro del dispositivo al volver; ocultar vista sensible y detener exposición de voz/notificaciones privadas. No extender sesión, vigencia offline ni recuperar datos revocados. Evaluar transiciones de permisos, llamadas y SO en dispositivos físicos; sin prometer ejecución cuando el SO suspende.
+
+## Decisiones recibidas D1/D2 — 2026-12-05
+
+La entrega inicial de recuperación y el vencimiento del código reenviado de
+LOGIN tienen discrepancias con los contratos anteriores. Los detalles y
+bloqueos constan en las fuentes canónicas. [D1 — Recuperación](CODIGO-CORREO-Y-RECUPERACION.md#d1-recibida--2026-12-05) · [D2 — LOGIN](SEGUNDO-FACTOR-Y-RESEND.md#decisiones-recibidas-d1d2--2026-12-05)
