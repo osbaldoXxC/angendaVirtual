@@ -6,6 +6,20 @@ datasource db {
   provider = "postgresql"
 }
 
+model RegistrationReservation {
+  id           String   @id @db.Uuid
+  localPart    String   @map("local_part") @db.Text
+  domainAscii  String   @map("domain_ascii") @db.Text
+  codeDigest   String   @map("code_digest") @db.Char(64)
+  attemptCount Int      @default(0) @map("attempt_count")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@unique([localPart, domainAscii])
+  @@index([expiresAt])
+  @@map("registration_reservations")
+}
+
 model User {
   id              String               @id @db.Uuid
   calendar        Calendar?
