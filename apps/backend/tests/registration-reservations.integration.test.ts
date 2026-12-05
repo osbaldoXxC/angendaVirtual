@@ -1,8 +1,10 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, describe, expect, it } from "vitest";
 import { lockLiveRegistrationReservation } from "../src/registration-reservation.js";
+import { reserveRegistrationIdentity } from "../src/registration-reserve.js";
+import { verifyRegistrationCode } from "../src/registration-code.js";
 
 const url = process.env.DATABASE_URL;
 if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1")
@@ -14,6 +16,7 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: url }),
 });
 const ids: string[] = [];
+const key = randomBytes(32);
 function fixture() {
   const id = randomUUID();
   ids.push(id);
@@ -33,7 +36,91 @@ afterAll(async () => {
   });
   await prisma.$disconnect();
 });
+async function reserve(
+  data: ReturnType<typeof fixture>,
+  time: Date,
+  secret = key,
+) {
+  const result = await reserveRegistrationIdentity(
+    prisma,
+    { localPart: data.localPart, domainAscii: data.domainAscii },
+    secret,
+    () => time,
+  );
+  if (result.status === "created") ids.push(result.challengeId);
+  return result;
+}
 describe("registration reservation constraints", () => {
+  it("creates only one challenge and discloses no code to concurrent duplicates", async () => {
+    const data = fixture();
+    const results = await Promise.all([
+      reserve(data, data.createdAt),
+      reserve(data, data.createdAt),
+    ]);
+    const created = results.filter((result) => result.status === "created");
+    expect(created).toHaveLength(1);
+    expect(results.find((result) => result.status === "reserved")).toEqual({
+      status: "reserved",
+    });
+    const result = created[0]!;
+    const stored = await prisma.registrationReservation.findUniqueOrThrow({
+      where: { id: result.challengeId },
+    });
+    expect(
+      verifyRegistrationCode(stored.id, result.code, stored.codeDigest, key),
+    ).toBe(true);
+  });
+  it("does not replace an active exhausted challenge or reset its attempts", async () => {
+    const data = fixture();
+    const before = await prisma.registrationReservation.create({
+      data: { ...data, attemptCount: 5 },
+    });
+    expect(await reserve(data, new Date(data.expiresAt.getTime() - 1))).toEqual(
+      { status: "reserved" },
+    );
+    expect(
+      await prisma.registrationReservation.findUnique({
+        where: { id: data.id },
+      }),
+    ).toEqual(before);
+  });
+  it("releases an expired reservation atomically, preserving it on failure", async () => {
+    const data = fixture();
+    const before = await prisma.registrationReservation.create({ data });
+    await expect(
+      reserve(data, data.expiresAt, Buffer.alloc(0)),
+    ).rejects.toThrow();
+    expect(
+      await prisma.registrationReservation.findUnique({
+        where: { id: data.id },
+      }),
+    ).toEqual(before);
+    const outcomes = await Promise.all([
+      reserve(data, data.expiresAt),
+      reserve(data, data.expiresAt),
+    ]);
+    expect(
+      outcomes.filter((result) => result.status === "created"),
+    ).toHaveLength(1);
+    expect(
+      outcomes.filter((result) => result.status === "reserved"),
+    ).toHaveLength(1);
+    expect(
+      await prisma.registrationReservation.findUnique({
+        where: { id: data.id },
+      }),
+    ).toBeNull();
+    const next = await prisma.registrationReservation.findUniqueOrThrow({
+      where: {
+        localPart_domainAscii: {
+          localPart: data.localPart,
+          domainAscii: data.domainAscii,
+        },
+      },
+    });
+    expect(next.createdAt).toEqual(data.expiresAt);
+    expect(next.expiresAt.getTime()).toBe(data.expiresAt.getTime() + 86400000);
+  });
   it("excludes expired or exhausted reservations without a cleanup job", async () => {
     const data = fixture();
     await prisma.registrationReservation.create({ data });
