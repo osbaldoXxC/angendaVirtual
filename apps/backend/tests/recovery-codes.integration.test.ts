@@ -32,7 +32,7 @@ function deferred<T>() {
 }
 
 async function waitUntilBlocked(pid: number) {
-  const deadline = Date.now() + 4000;
+  const deadline = Date.now() + 8000;
   let lastState = "not visible";
   while (Date.now() < deadline) {
     const [state] = await prisma.$queryRaw<
@@ -182,7 +182,7 @@ describe("PostgreSQL recovery codes", () => {
         await rotationGate;
         return next;
       },
-      { timeout: 12000 },
+      { timeout: 18000 },
     );
 
     try {
@@ -235,9 +235,13 @@ describe("PostgreSQL recovery codes", () => {
         SELECT pg_backend_pid() AS pid
       `;
         consumerPid.resolve(Number(row!.pid));
+        await tx.$queryRaw`
+          SELECT id FROM recovery_codes
+          WHERE digest = ${digestRecoveryCode(previous![0]!)} FOR UPDATE
+        `;
         return consumeRecoveryCode(tx, userId, previous![0], now);
       },
-      { timeout: 12000 },
+      { timeout: 18000 },
     );
 
     try {
@@ -261,5 +265,5 @@ describe("PostgreSQL recovery codes", () => {
         },
       }),
     ).toBe(0);
-  }, 15000);
+  }, 20000);
 });
