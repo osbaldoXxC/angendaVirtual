@@ -149,3 +149,35 @@ Después de resolver el contrato seguro, implementar únicamente el flujo
 aprobado, mapear AP concretos, agregar pruebas críticas con datos ficticios y
 registrar SHA/entorno/resultados. Push, PR, merge y despliegue requieren
 autorizaciones independientes.
+
+## Actualización del contrato y canonicalización HTTP — 2026-12-05
+
+La aprobación posterior del usuario sustituye para este flujo los cuerpos
+históricos descritos arriba:
+
+- `POST /api/v1/auth/register` recibe `{email}`.
+- `POST /api/v1/auth/email/resend` recibe `{email}`.
+- `POST /api/v1/auth/email/verify` recibe `{email,code,password}`.
+
+Las respuestas aprobadas siguen siendo 202 neutro para registro/reenvío válido
+y 204 únicamente tras verificar correctamente. El contrato de código ahora
+implementa el perfil P150 aprobado: conserva exactamente el local-part ASCII
+dot-atom, convierte el dominio IDNA a ASCII en minúsculas, no recorta ni
+transforma el código, y rechaza entrada inválida con 400 antes de invocar el
+servicio.
+
+En la rama `feature/a04-contrato-http-seguro`, el commit
+`e934e201c1ef2b35b5e97d92628e20e98ee5f49a` sustituyó la validación que
+descartaba el resultado del parser por una transformación Zod que pasa la
+identidad canónica a register, resend y verify. El test HTTP comprueba
+`Owner+Tag@Bücher.Example` como
+`Owner+Tag@xn--bcher-kva.example` en las tres rutas y rechaza correo inválido
+antes del servicio.
+
+Verificación local en Windows: `vitest run` PASS (15 archivos, 84 pruebas),
+`prettier --check` PASS, ESLint PASS y `tsc --noEmit` PASS. Para el typecheck
+se generó Prisma Client 7.10.1 con una URL ficticia de loopback; no se conectó a
+una base. `git diff --check` PASS; el worktree quedó limpio después del commit.
+Esto prueba el transporte sintético, no el flujo E2E con el servicio de dominio,
+la entrega del correo ni PostgreSQL. A04 y sus gates siguen PARTIAL; no hubo
+push, merge ni despliegue.
