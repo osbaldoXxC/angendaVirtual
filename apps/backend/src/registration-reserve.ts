@@ -26,6 +26,15 @@ export async function reserveRegistrationIdentity(
       WHERE local_part = ${identity.localPart} AND domain_ascii = ${identity.domainAscii}
       FOR UPDATE
     `;
+    // Recheck after acquiring the challenge lock: a concurrent verifier may
+    // have created the credential while register waited for this reservation.
+    if (
+      await tx.userCredential.findUnique({
+        where: { localPart_domainAscii: identity },
+        select: { userId: true },
+      })
+    )
+      return { status: "reserved" };
     const now = clock();
     const expiresAt = new Date(now.getTime() + 86400000);
     if (

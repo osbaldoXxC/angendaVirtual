@@ -30,8 +30,21 @@ model User {
   loginChallenges LoginChallenge[]
   sessions        AuthSession[]
   recoveryCodes   RecoveryCode[]
+  credential      UserCredential?
 
   @@map("users")
+}
+
+model UserCredential {
+  userId       String   @id @map("user_id") @db.Uuid
+  localPart    String   @map("local_part") @db.Text
+  domainAscii  String   @map("domain_ascii") @db.Text
+  passwordHash String   @map("password_hash") @db.Text
+  verifiedAt   DateTime @map("verified_at") @db.Timestamptz(3)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([localPart, domainAscii])
+  @@map("user_credentials")
 }
 
 enum RegistrationResendStatus {
