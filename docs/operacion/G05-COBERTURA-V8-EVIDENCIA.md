@@ -1,8 +1,9 @@
 # G05 — medición unificada V8 del código actual
 
-Estado local: PASS para las fuentes JavaScript/TypeScript existentes; CI del
-cambio aún pendiente. Esta medición no certifica criterios críticos de G04 ni
-la finalización de tareas con flujos ausentes.
+Estado del gate: PARTIAL / NO APROBADO. La medición V8 de las fuentes actuales
+supera los umbrales, pero el gate global exige verificar la agregación V8/Istanbul
+con fixtures compatibles antes de declararlo PASS. Esta medición no certifica
+criterios críticos de G04 ni la finalización de tareas con flujos ausentes.
 
 Base: `87fec47a28e23c6d6a3c756c90d5ee4921207a5e` (`develop`). Configuración y
 script: `5cf6b843eafc58cbcab49cd7e4f99ebe1d50a1da` (`codex/a04-unified-coverage`).
@@ -17,7 +18,9 @@ raíz y todas las integraciones de backend. La configuración de cobertura inclu
 las fuentes de `apps/` y `packages/`, sin pruebas, configuraciones ni tipos.
 En este SHA hay 14 fuentes de aplicación, todas bajo `apps/backend/src`; web,
 móvil y shared solo tienen manifiestos sin código JS/TS. No se agregan reportes
-de proveedores diferentes ni se duplica una fuente.
+de proveedores diferentes ni se duplica una fuente. Por eso el resultado mide
+las fuentes actuales, pero no verifica la futura agregación V8/Istanbul requerida
+por el gate.
 
 - Prisma `migrate deploy` y `generate`: PASS, 5 migraciones.
 - `pnpm test:coverage:all`: PASS, 19 archivos / 69 pruebas.
@@ -27,6 +30,8 @@ de proveedores diferentes ni se duplica una fuente.
   entre ellas `calendar-repository.ts` y `session-revocation.ts`; no se omitieron
   fuentes sin pruebas.
 - `pnpm typecheck`, `pnpm lint`, `pnpm format:check`: PASS.
+- CI del PR #32, commit `47722d027b340c6b1802b7e53b77a95271f2aec1`: jobs `quality`
+  y `windows-security` PASS.
 
 El alcance de esta medición se limita al código existente. No hay fuentes Expo ni
 reporte Jest/Istanbul que combinar; esa agregación y sus fixtures conocidos se

@@ -27,7 +27,7 @@ Entorno: contenedor desechable `postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd0
 - `pnpm test:integration:coverage`: PASS, 8 archivos / 35 pruebas. Cobertura del módulo `recovery-code-store.ts`: 95.65% sentencias, 92.85% ramas, 100% funciones y líneas. Casos: diez códigos, persistencia solo de digest, rechazo de identidad/código inválidos, revocación completa, rollback y dos consumos concurrentes del mismo código con un único éxito.
 - `pnpm test:coverage`: PASS, 9 archivos / 27 pruebas; módulo criptográfico: 90% sentencias, 83.33% ramas, 100% funciones, 89.28% líneas.
 - `pnpm typecheck`, `pnpm lint`, `pnpm format:check`: PASS.
-- Cobertura global reportada separadamente por Vitest: integración 54.12/50.28/56.75/54.12%; unitarias 62.70/57.22/72.97/64.87% (sentencias/ramas/funciones/líneas). No hay agregador verificado y ninguna cifra satisface G05; gate global permanece NO APROBADO.
+- Cobertura de esta corrida fue reportada separadamente por Vitest: integración 54.12/50.28/56.75/54.12%; unitarias 62.70/57.22/72.97/64.87% (sentencias/ramas/funciones/líneas). La corrida V8 unificada más reciente cubre las métricas actuales; G05 sigue PARTIAL hasta verificar la agregación V8/Istanbul con fixtures en `docs/operacion/G05-COBERTURA-V8-EVIDENCIA.md`.
 
 ## Trazabilidad y límites
 
