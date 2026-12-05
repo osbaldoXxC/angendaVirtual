@@ -21,7 +21,7 @@ Estado: PARCIAL. La cuenta con identificador UUID y la agenda única por propiet
 
 ## Restricciones
 
-Ninguna migración ha sido aplicada a datos reales ni a infraestructura remota. La autorización, las sesiones, el alta de identidad y el aprovisionamiento de la agenda quedan para A04 y sus decisiones documentadas. Persisten decisiones sobre modelo completo, retención, permisos y condiciones residuales. No iniciar A04 desde esta rama hasta integrar A03 conforme al flujo aprobado.
+Ninguna migración ha sido aplicada a datos reales ni a infraestructura remota. Las migraciones A03 están integradas en `develop`; A04 ya cuenta con primitivos parciales, sin habilitar registro ni acceso cliente. Persisten en A03 decisiones sobre modelo completo, contratos, retención y permisos, además de evidencia de aceptación integral. A03 permanece **PARTIAL** y no habilita operaciones de usuario final por sí sola.
 
 ## Alcance de cobertura actual
 
