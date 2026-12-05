@@ -91,6 +91,17 @@ registran pruebas de API, integración PostgreSQL ni cobertura específica de
 este flujo; no afirmar G04/G05 completos. El hallazgo LOW del árbol de
 desarrollo se conserva visible; la auditoría de producción añadida pasa.
 
+## Casos AP aplicables al registro
+
+Asignación preliminar para esta ruta: AP48–AP49 (no acceso antes de verificar y
+no reutilizar prueba), AP65–AP67 (entrega simulada, reintento y ausencia de
+secretos), AP71–AP72 (correo verificado sin sesión plena), AP83–AP85 (código
+incorrecto/vencido/reutilizado, separación de propósito y concurrencia),
+AP1137–AP1139 (vencimiento y propósito), AP486–AP487 (contraseña comprometida
+y no exponerla a terceros). Añadir a esos casos las expectativas aprobadas de
+respuesta neutra, duplicado y una reserva/desafío por identidad; no crear IDs
+AP nuevos. Todos siguen NO EJECUTADO para el flujo HTTP porque aún no existe.
+
 ## Estado de gates y siguiente paso
 
 G01 PASS para el alcance y las decisiones expresas de esta continuación.
