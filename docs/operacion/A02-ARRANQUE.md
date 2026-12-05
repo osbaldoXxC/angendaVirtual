@@ -2,8 +2,11 @@
 
 Base: Node.js 24.22.3 y pnpm 11.25.0. Las versiones directas se encuentran fijadas en `package.json` y las transitivas en `pnpm-lock.yaml`.
 
-```sh
+```powershell
 pnpm install --frozen-lockfile --ignore-scripts
+$env:DATABASE_URL = "postgresql://agenda_test:synthetic-test-only@127.0.0.1:5432/agenda_test"
+pnpm --filter @agenda-virtual/backend exec prisma generate
+Remove-Item Env:\DATABASE_URL
 pnpm format:check
 pnpm lint
 pnpm typecheck
