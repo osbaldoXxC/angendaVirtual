@@ -1,0 +1,22 @@
+export type IstanbulFileCoverage = {
+  path: string;
+  inputSourceMap?: unknown;
+  statementMap: Record<string, { start: { line: number } }>;
+  fnMap: Record<string, unknown>;
+  branchMap: Record<string, { type: string; locations: unknown[] }>;
+  s: Record<string, number>;
+  f: Record<string, number>;
+  b: Record<string, number[]>;
+};
+export type CoverageReport = {
+  provider: "v8" | "istanbul";
+  revision: string;
+  root: string;
+  sourceDigests: Record<string, string>;
+  files: Record<string, IstanbulFileCoverage>;
+};
+export type CoverageMetric = { covered: number; total: number; pct: number };
+export function aggregateCoverageReports(
+  reports: CoverageReport[],
+  expectedSourceDigests: Record<string, string>,
+): Record<"statements" | "branches" | "functions" | "lines", CoverageMetric>;

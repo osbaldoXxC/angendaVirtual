@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import { aggregateCoverageReports } from "../experiments/coverage-aggregate.mjs";
+
+const root = "C:/repo";
+const digests = {
+  "apps/shared/src/shared.ts": "a".repeat(64),
+  "apps/web/src/web.ts": "b".repeat(64),
+  "apps/mobile/src/mobile.ts": "c".repeat(64),
+};
+const location = (line: number) => ({
+  start: { line, column: 0 },
+  end: { line, column: 10 },
+});
+
+function file(path: string, s: number[], f: number[], b: number[][]) {
+  const statementMap = Object.fromEntries(
+    s.map((_, index) => [String(index), location(index + 1)]),
+  );
+  const fnMap = Object.fromEntries(
+    f.map((_, index) => [
+      String(index),
+      {
+        name: `f${index}`,
+        decl: location(index + 1),
+        loc: location(index + 1),
+        line: index + 1,
+      },
+    ]),
+  );
+  const branchMap = Object.fromEntries(
+    b.map((counts, index) => [
+      String(index),
+      {
+        type: "if",
+        loc: location(index + 1),
+        locations: counts.map((_, branch) => location(branch + 1)),
+      },
+    ]),
+  );
+  return {
+    path,
+    inputSourceMap: null as unknown,
+    statementMap,
+    fnMap,
+    branchMap,
+    s: Object.fromEntries(s.map((count, index) => [String(index), count])),
+    f: Object.fromEntries(f.map((count, index) => [String(index), count])),
+    b: Object.fromEntries(b.map((counts, index) => [String(index), counts])),
+  };
+}
+
+const report = (
+  provider: "v8" | "istanbul",
+  files: ReturnType<typeof file>[],
+) => ({
+  provider,
+  revision: "fixture-revision",
+  root,
+  sourceDigests: digests,
+  files: Object.fromEntries(files.map((entry) => [entry.path, entry])),
+});
+
+describe("strict V8 and Istanbul coverage aggregation", () => {
+  it("unions shared elements once and counts files unique to each provider", () => {
+    const v8 = report("v8", [
+      file(`${root}/apps/shared/src/shared.ts`, [1, 0], [1], [[1, 0]]),
+      file(`${root}/apps/web/src/web.ts`, [1], [1], []),
+    ]);
+    const istanbul = report("istanbul", [
+      file(`${root}/apps/shared/src/shared.ts`, [0, 1], [0], [[0, 1]]),
+      file(`${root}/apps/mobile/src/mobile.ts`, [0], [0], []),
+    ]);
+
+    expect(aggregateCoverageReports([v8, istanbul], digests)).toEqual({
+      statements: { covered: 3, total: 4, pct: 75 },
+      branches: { covered: 2, total: 2, pct: 100 },
+      functions: { covered: 2, total: 3, pct: 66.66 },
+      lines: { covered: 3, total: 4, pct: 75 },
+    });
+  });
+
+  it("blocks incompatible maps, missing sources, revisions, or digests", () => {
+    const v8 = report("v8", [
+      file(`${root}/apps/shared/src/shared.ts`, [1, 0], [1], [[1, 0]]),
+      file(`${root}/apps/web/src/web.ts`, [1], [1], []),
+    ]);
+    const istanbul = report("istanbul", [
+      file(`${root}/apps/shared/src/shared.ts`, [0, 1], [0], [[0, 1]]),
+      file(`${root}/apps/mobile/src/mobile.ts`, [0], [0], []),
+    ]);
+    const changedMap = structuredClone(istanbul);
+    changedMap.files[`${root}/apps/shared/src/shared.ts`].branchMap["0"].type =
+      "switch";
+    expect(() => aggregateCoverageReports([v8, changedMap], digests)).toThrow(
+      "maps are incompatible",
+    );
+    const changedSourceMap = structuredClone(istanbul);
+    changedSourceMap.files[`${root}/apps/shared/src/shared.ts`].inputSourceMap =
+      {
+        version: 3,
+        sources: ["other.ts"],
+      };
+    expect(() =>
+      aggregateCoverageReports([v8, changedSourceMap], digests),
+    ).toThrow("maps are incompatible");
+
+    const missing = report("istanbul", [
+      file(`${root}/apps/shared/src/shared.ts`, [0, 1], [0], [[0, 1]]),
+    ]);
+    expect(() => aggregateCoverageReports([v8, missing], digests)).toThrow(
+      "omit expected sources",
+    );
+
+    const wrongRevision = { ...istanbul, revision: "different" };
+    expect(() =>
+      aggregateCoverageReports([v8, wrongRevision], digests),
+    ).toThrow("same source revision");
+    expect(() =>
+      aggregateCoverageReports(
+        [v8, { ...istanbul, sourceDigests: {} }],
+        digests,
+      ),
+    ).toThrow("different sources");
+  });
+
+  it("rejects path escapes and malformed counters instead of undercounting", () => {
+    const escaped = report("v8", [file(`${root}/../outside.ts`, [1], [1], [])]);
+    const valid = report("istanbul", [
+      file(`${root}/apps/shared/src/shared.ts`, [1, 1], [1], [[1, 1]]),
+    ]);
+    expect(() => aggregateCoverageReports([escaped, valid], digests)).toThrow(
+      "escapes",
+    );
+
+    const malformed = report("v8", [
+      file(`${root}/apps/shared/src/shared.ts`, [1, 1], [1], [[1, -1]]),
+    ]);
+    expect(() => aggregateCoverageReports([malformed, valid], digests)).toThrow(
+      "counter is invalid",
+    );
+  });
+});
