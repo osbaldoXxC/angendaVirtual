@@ -1,7 +1,8 @@
 # A04 — Evidencia parcial del primitivo LOGIN
 
-Estado: PARCIAL. Implementa solo generación del código y digest HMAC ligado a
-un UUID de desafío; no es una ruta de autenticación ni crea sesiones.
+Estado: PARCIAL. Este checkpoint documenta la generación y digest HMAC ligados a
+un desafío. `A04-LOGIN-SESSION-EVIDENCIA.md` registra el servicio transaccional
+posterior que consume el desafío y crea la sesión; todavía no hay ruta HTTP.
 
 Base: `a18155f924ad7f32f27f8f9dbb367e4de5af7760` (`develop`); rama local
 `feature/a04-login-code-primitive`. Entorno: Windows, Node 24.22.3, pnpm
@@ -119,8 +120,8 @@ La integración y autenticación de usuarios permanecen deshabilitadas.
   `pnpm format:check` **PASS**. Los reportes unitario/integración no tienen
   agregación compatible verificada; G05 global queda **PARTIAL / NO APROBADO**.
 - AP454–AP478: evidencia parcial en servicios/repositorio con PostgreSQL
-  sintético, no en HTTP/E2E. Falta integrar el LOGIN verificado con emisión de
-  sesión y entrega segura; cookies/CSRF web, SecureStore móvil, single-flight en
+  sintético, no en HTTP/E2E. LOGIN y emisión de sesión ya se enlazan en una
+  transacción; entrega segura, cookies/CSRF web, SecureStore móvil, single-flight en
   clientes, actualización de `last_activity`, rutas de listado/cierre, cambio
   de contraseña y reautenticación no están implementados. Una repetición
   concurrente de refresh se trata como replay; los clientes deben coordinarla.
