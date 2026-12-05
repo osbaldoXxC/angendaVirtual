@@ -7,6 +7,10 @@ import { reserveRegistrationResend } from "../src/registration-resend.js";
 import { verifyRegistrationCode } from "../src/registration-code.js";
 import { dispatchRegistrationResend } from "../src/registration-email-dispatch.js";
 import { verifyAndConsumeRegistrationCode } from "../src/registration-consume.js";
+import {
+  requestRegistrationResend,
+  type RegistrationVerificationMail,
+} from "../src/registration-resend-request.js";
 
 const url = process.env.DATABASE_URL;
 if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1")
@@ -32,6 +36,61 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 describe("durable registration resend reservations", () => {
+  it("returns no account state for absent, throttled, accepted or provider-failed requests", async () => {
+    const email = identity(),
+      absent = identity(),
+      start = new Date();
+    await reserveRegistrationIdentity(prisma, email, key, () => start);
+    let now = new Date(start.getTime() + 120000),
+      fail = false;
+    const observed: Array<{
+      mail: RegistrationVerificationMail;
+      status: string;
+      matches: boolean;
+    }> = [];
+    const provider = async (
+      mail: RegistrationVerificationMail,
+    ): Promise<"accepted"> => {
+      const event = await prisma.registrationResendEvent.findUniqueOrThrow({
+        where: { id: mail.idempotencyKey },
+      });
+      const row = await prisma.registrationReservation.findUniqueOrThrow({
+        where: { id: event.challengeId! },
+      });
+      observed.push({
+        mail,
+        status: event.status,
+        matches: verifyRegistrationCode(row.id, mail.code, row.codeDigest, key),
+      });
+      if (fail) throw new Error("synthetic unavailable provider");
+      return "accepted";
+    };
+    const request = (target = email) =>
+      requestRegistrationResend(prisma, target, key, provider, () => now);
+    expect(await request(absent)).toBeUndefined();
+    expect(await request()).toBeUndefined();
+    expect(await request()).toBeUndefined();
+    expect(observed).toHaveLength(1);
+    expect(observed[0]!.status).toBe("SENDING");
+    expect(observed[0]!.matches).toBe(true);
+    expect(observed[0]!.mail.identity).toEqual(email);
+    now = new Date(start.getTime() + 240000);
+    fail = true;
+    expect(await request()).toBeUndefined();
+    const events = await prisma.registrationResendEvent.findMany({
+      where: email,
+      orderBy: { reservedAt: "asc" },
+    });
+    expect(events.map((event) => event.status)).toEqual([
+      "PROVIDER_ACCEPTED",
+      "PROVIDER_FAILED",
+    ]);
+    expect(
+      events.some((event) =>
+        JSON.stringify(event).includes(observed[0]!.mail.code),
+      ),
+    ).toBe(false);
+  });
   it("does not refund any of three failed provider attempts", async () => {
     const email = identity(),
       start = new Date();
