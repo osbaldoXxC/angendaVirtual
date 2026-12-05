@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, describe, expect, it } from "vitest";
+import { lockLiveRegistrationReservation } from "../src/registration-reservation.js";
 
 const url = process.env.DATABASE_URL;
 if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1")
@@ -33,6 +34,32 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 describe("registration reservation constraints", () => {
+  it("excludes expired or exhausted reservations without a cleanup job", async () => {
+    const data = fixture();
+    await prisma.registrationReservation.create({ data });
+    const identity = {
+      localPart: data.localPart,
+      domainAscii: data.domainAscii,
+    };
+    const read = (time: Date) =>
+      prisma.$transaction((tx) =>
+        lockLiveRegistrationReservation(tx, identity, () => time),
+      );
+    expect(await read(new Date(data.expiresAt.getTime() - 1))).toMatchObject({
+      id: data.id,
+    });
+    expect(await read(data.expiresAt)).toBeNull();
+    expect(await read(new Date(data.expiresAt.getTime() + 1))).toBeNull();
+    await expect(read(new Date(NaN))).rejects.toThrow("Valid server clock");
+    await prisma.registrationReservation.update({
+      where: { id: data.id },
+      data: { attemptCount: 5 },
+    });
+    expect(await read(data.createdAt)).toBeNull();
+    expect(
+      await prisma.registrationReservation.count({ where: { id: data.id } }),
+    ).toBe(1);
+  });
   it("admits one challenge for an identity under concurrent inserts", async () => {
     const data = fixture();
     const other = fixture();
