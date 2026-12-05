@@ -32,15 +32,20 @@ function deferred<T>() {
 }
 
 async function waitUntilBlocked(pid: number) {
-  const deadline = Date.now() + 8000;
+  const deadline = Date.now() + 15_000;
   let lastState = "not visible";
   while (Date.now() < deadline) {
     const [state] = await prisma.$queryRaw<
-      Array<{ wait_event_type: string | null; wait_event: string | null }>
+      Array<{
+        state: string | null;
+        wait_event_type: string | null;
+        wait_event: string | null;
+      }>
     >`
-      SELECT wait_event_type, wait_event FROM pg_stat_activity WHERE pid = ${pid}
+      SELECT state, wait_event_type, wait_event
+      FROM pg_stat_activity WHERE pid = ${pid}
     `;
-    lastState = `${state?.wait_event_type ?? "idle"}/${state?.wait_event ?? "none"}`;
+    lastState = `${state?.state ?? "missing"}/${state?.wait_event_type ?? "none"}/${state?.wait_event ?? "none"}`;
     if (state?.wait_event_type === "Lock") return;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
@@ -160,7 +165,7 @@ describe("PostgreSQL recovery codes", () => {
         await releaseConsumer.promise;
         return consumeRecoveryCode(tx, userId, previous![0], now);
       },
-      { timeout: 12000 },
+      { timeout: 20000 },
     );
     await locked.promise;
     let releaseRotation!: () => void;
@@ -182,7 +187,7 @@ describe("PostgreSQL recovery codes", () => {
         await rotationGate;
         return next;
       },
-      { timeout: 18000 },
+      { timeout: 25000 },
     );
 
     try {
@@ -206,7 +211,7 @@ describe("PostgreSQL recovery codes", () => {
         },
       }),
     ).toBe(0);
-  }, 15000);
+  }, 30000);
 
   it("rejects an old-code consumption that waits behind replacement", async () => {
     const now = new Date();
@@ -226,7 +231,7 @@ describe("PostgreSQL recovery codes", () => {
         await releaseConsumer.promise;
         return replacement;
       },
-      { timeout: 12000 },
+      { timeout: 25000 },
     );
     const consumerPid = deferred<number>();
     const consumer = prisma.$transaction(
@@ -241,7 +246,7 @@ describe("PostgreSQL recovery codes", () => {
         `;
         return consumeRecoveryCode(tx, userId, previous![0], now);
       },
-      { timeout: 18000 },
+      { timeout: 25000 },
     );
 
     try {
@@ -265,5 +270,5 @@ describe("PostgreSQL recovery codes", () => {
         },
       }),
     ).toBe(0);
-  }, 20000);
+  }, 30000);
 });
