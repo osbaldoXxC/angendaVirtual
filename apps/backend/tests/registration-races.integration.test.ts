@@ -64,6 +64,7 @@ describe("registration reservation races", () => {
         codeDigest: "a".repeat(64),
         createdAt,
         expiresAt,
+        codeExpiresAt: expiresAt,
       };
       data.codeDigest = digestRegistrationCode(data.id, "ABCDEFGH", key);
       if (kind !== "rollback")

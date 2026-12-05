@@ -29,6 +29,7 @@ function fixture() {
     codeDigest: "a".repeat(64),
     createdAt,
     expiresAt: new Date(createdAt.getTime() + 86400000),
+    codeExpiresAt: new Date(createdAt.getTime() + 86400000),
   };
 }
 afterAll(async () => {
@@ -52,6 +53,32 @@ async function reserve(
   return result;
 }
 describe("registration reservation constraints", () => {
+  it("rejects an expired rotated code even while its challenge remains valid", async () => {
+    const data = fixture();
+    const issued = await reserve(data, data.createdAt);
+    if (issued.status !== "created") throw new Error("No synthetic challenge");
+    const codeExpiresAt = new Date(data.createdAt.getTime() + 600000);
+    await prisma.registrationReservation.update({
+      where: { id: issued.challengeId },
+      data: { codeExpiresAt },
+    });
+    const identity = {
+      localPart: data.localPart,
+      domainAscii: data.domainAscii,
+    };
+    const attempt = (time: Date) =>
+      prisma.$transaction((tx) =>
+        verifyAndConsumeRegistrationCode(
+          tx,
+          identity,
+          issued.code,
+          key,
+          () => time,
+        ),
+      );
+    expect(await attempt(codeExpiresAt)).toBe(false);
+    expect(await attempt(new Date(codeExpiresAt.getTime() - 1))).toBe(true);
+  });
   it("serializes a correct code against the fifth failure", async () => {
     const data = fixture();
     const issued = await reserve(data, data.createdAt);

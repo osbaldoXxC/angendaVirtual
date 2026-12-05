@@ -42,9 +42,9 @@ export async function reserveRegistrationIdentity(
     const digest = digestRegistrationCode(challengeId, code, hmacKey);
     const inserted = await tx.$queryRaw<Array<{ id: string }>>`
       INSERT INTO registration_reservations
-        (id, local_part, domain_ascii, code_digest, created_at, expires_at)
+        (id, local_part, domain_ascii, code_digest, created_at, expires_at, code_expires_at)
       VALUES (${challengeId}::uuid, ${identity.localPart}, ${identity.domainAscii},
-        ${digest}, ${now}, ${expiresAt})
+        ${digest}, ${now}, ${expiresAt}, ${expiresAt})
       ON CONFLICT (local_part, domain_ascii) DO NOTHING RETURNING id
     `;
     return inserted.length === 1
