@@ -1,0 +1,75 @@
+import { randomUUID } from "node:crypto";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  consumeRecoveryCode,
+  replaceRecoveryCodeSet,
+} from "../src/recovery-code-store.js";
+import { digestRecoveryCode } from "../src/recovery-codes.js";
+
+const url = process.env.DATABASE_URL;
+if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1") {
+  throw new Error("Synthetic database consent and DATABASE_URL are required");
+}
+const endpoint = new URL(url);
+if (endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/agenda_test") {
+  throw new Error(
+    "Integration tests require the isolated local agenda_test database",
+  );
+}
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: url }),
+});
+const userId = randomUUID();
+
+beforeAll(async () => prisma.user.create({ data: { id: userId } }));
+afterAll(async () => {
+  await prisma.recoveryCode.deleteMany({ where: { userId } });
+  await prisma.user.delete({ where: { id: userId } });
+  await prisma.$disconnect();
+});
+
+describe("PostgreSQL recovery codes", () => {
+  it("stores only digests, rotates all codes atomically and consumes once", async () => {
+    const now = new Date();
+    const firstSet = await prisma.$transaction((tx) =>
+      replaceRecoveryCodeSet(tx, userId, now),
+    );
+    expect(firstSet).toHaveLength(10);
+    const saved = await prisma.recoveryCode.findMany({ where: { userId } });
+    expect(saved.map(({ digest }) => digest)).toContain(
+      digestRecoveryCode(firstSet![0]!),
+    );
+    expect(saved.some(({ digest }) => firstSet!.includes(digest))).toBe(false);
+
+    const secondSet = await prisma.$transaction((tx) =>
+      replaceRecoveryCodeSet(tx, userId, new Date(now.getTime() + 1)),
+    );
+    expect(secondSet).toHaveLength(10);
+    expect(await prisma.recoveryCode.count({ where: { userId } })).toBe(20);
+    expect(
+      await prisma.recoveryCode.count({ where: { userId, revokedAt: null } }),
+    ).toBe(10);
+    expect(
+      await prisma.$transaction((tx) =>
+        consumeRecoveryCode(tx, userId, firstSet![1], now),
+      ),
+    ).toBe(false);
+
+    const attempts = await Promise.all([
+      prisma.$transaction((tx) =>
+        consumeRecoveryCode(tx, userId, secondSet![0], now),
+      ),
+      prisma.$transaction((tx) =>
+        consumeRecoveryCode(tx, userId, secondSet![0], now),
+      ),
+    ]);
+    expect(attempts.sort()).toEqual([false, true]);
+    expect(
+      await prisma.$transaction((tx) =>
+        consumeRecoveryCode(tx, userId, "!", now),
+      ),
+    ).toBe(false);
+  });
+});
