@@ -1,5 +1,28 @@
 # G05 — medición unificada V8 del código actual
 
+## Generación de manifiesto de fuentes — 2026-12-04
+
+Rama local `codex/g05-source-snapshot`, base develop `7017e60`, cambio
+`c577469b0d481892b3b6cbc3a24b02c6a5b7c414`. El comando
+`node experiments/coverage-source-snapshot.mjs` emite JSON con raíz, SHA y
+SHA-256 por fuente versionada de aplicación. Reutiliza include/exclude de
+`coverage.config.mjs`; incluye fuentes no importadas por pruebas. Rechaza raíz
+distinta a la del repositorio, fuentes no regulares, árbol apps/packages sucio
+(incluidos archivos nuevos) y cambio de revisión durante la captura. No cambia
+Git ni genera archivos dentro de la aplicación. Usa solo Node y Git existentes.
+
+En Windows, Node 24.22.3/pnpm 11.25.0: captura real PASS, 17 fuentes backend en
+la base indicada; pruebas en repositorios Git temporales PASS, comparan hashes
+exactos, exclusión de tests/config/tipos y rechazo de fuentes modificadas,
+staged, no versionadas o eliminadas. `pnpm test`: 14 archivos/43 pruebas PASS;
+typecheck/lint/formato PASS. No se ejecutó cobertura global ni PostgreSQL para
+este cambio de herramienta. Commit funcional de 153 líneas, sin dependencias.
+
+Es un manifiesto de entrada, no prueba de que un reporte corresponda a esas
+fuentes: falta capturar/comparar antes y después de cada instrumentación y
+conectar sidecars/reportes a CI. No hay reporte Jest/Istanbul real ni cierre
+AP756–AP763. G05 sigue PARTIAL. Sin push, merge ni ejecución de CI de este SHA.
+
 Estado del gate: PARTIAL / NO APROBADO. La medición V8 de las fuentes actuales
 supera los umbrales, pero el gate global exige verificar la agregación V8/Istanbul
 con fixtures compatibles antes de declararlo PASS. Esta medición no certifica
