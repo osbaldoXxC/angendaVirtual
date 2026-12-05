@@ -1,5 +1,34 @@
 # A04 — evidencia de reservas de registro
 
+## Consumidor: carreras y errores internos — 2026-12-04
+
+Pruebas `817781ae2f33a07ad6f41de00c4d744ce5b2894c`, misma rama y base.
+Se ejecutaron los tres pendientes señalados en el corte de consumo único:
+correcto contra quinto fallo concurrente, clave HMAC inválida sin mutación y
+caducidad del consumo mientras espera el lock. En este último, el código/digest/
+ID/clave coinciden; el rechazo no puede atribuirse a un digest ficticio. Se
+confirma bloqueo por PID del holder, se avanza a expiración y se exige false
+con fila íntegra. También se prueba entrada no canónica como incumplimiento
+interno sin mutación; no define parsing/normalización ni respuesta HTTP.
+
+Carrera correcto/quinto fallo admite únicamente dos estados serializables:
+correcto gana con cuatro fallos y consumed_at fijado, o fallo gana con cinco
+intentos y consumed_at nulo. En ambos casos el correcto posterior es rechazado.
+Promise.all no fuerza ambos órdenes; no se declara cobertura determinista de
+los dos. Revisión independiente sin falso positivo identificado.
+
+Windows/Node 24.22.3/pnpm 11.25.0/Prisma 7.10.1/PostgreSQL 18.7 con digest
+fijado, siete migraciones y datos ficticios. `pnpm test:integration` PASS:
+12 archivos/62 pruebas. Typecheck/lint/formato/diff PASS. Commit tests:
+103 altas+bajas. Contenedor temporal retirado; puerto solo loopback.
+Sin nueva cobertura global, CI, push/PR/merge. A04 continúa PARTIAL.
+
+Siguiente servicio de reenvíos bloqueado por precisiones de P150 aún sin
+respuesta: rotación dentro del mismo desafío y vencimiento original, primera
+espera desde emisión, frontera exacta de ventana y persistencia de cuotas por
+identidad tras reemplazo. Propuesta enviada al usuario; no se aplica por silencio.
+La autorización del contrato seguro de contraseña también sigue pendiente.
+
 ## Consumo único y bloqueo de intentos — 2026-12-04
 
 Código `63eed611d7f50b49ac04cbff6f1220beda2152a0`, misma rama/base. Séptima
