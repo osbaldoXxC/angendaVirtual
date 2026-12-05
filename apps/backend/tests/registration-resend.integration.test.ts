@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { reserveRegistrationIdentity } from "../src/registration-reserve.js";
 import { reserveRegistrationResend } from "../src/registration-resend.js";
 import { verifyRegistrationCode } from "../src/registration-code.js";
+import { dispatchRegistrationResend } from "../src/registration-email-dispatch.js";
 
 const url = process.env.DATABASE_URL;
 if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1")
@@ -30,6 +31,87 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 describe("durable registration resend reservations", () => {
+  it("records provider failure once without restoring quota or the old code", async () => {
+    const email = identity(),
+      start = new Date();
+    await reserveRegistrationIdentity(prisma, email, key, () => start);
+    const slot = await reserveRegistrationResend(
+      prisma,
+      email,
+      key,
+      () => new Date(start.getTime() + 120000),
+    );
+    if (slot.status !== "reserved") throw new Error("No synthetic resend");
+    const before = await prisma.registrationReservation.findUniqueOrThrow({
+      where: { id: slot.challengeId },
+    });
+    let calls = 0;
+    const providerKeys: string[] = [];
+    const provider = async (id: string): Promise<"accepted"> => {
+      calls++;
+      providerKeys.push(id);
+      throw new Error("synthetic provider failure");
+    };
+    const results = await Promise.all([
+      dispatchRegistrationResend(prisma, slot.eventId, provider),
+      dispatchRegistrationResend(prisma, slot.eventId, provider),
+    ]);
+    expect(results.sort()).toEqual(["not-attempted", "provider-failed"]);
+    expect(calls).toBe(1);
+    expect(providerKeys).toEqual([slot.eventId]);
+    expect(await prisma.registrationResendEvent.count({ where: email })).toBe(
+      1,
+    );
+    expect(
+      (
+        await prisma.registrationResendEvent.findUniqueOrThrow({
+          where: { id: slot.eventId },
+        })
+      ).status,
+    ).toBe("PROVIDER_FAILED");
+    expect(
+      await prisma.registrationReservation.findUnique({
+        where: { id: slot.challengeId },
+      }),
+    ).toEqual(before);
+    expect(
+      await reserveRegistrationResend(
+        prisma,
+        email,
+        key,
+        () => new Date(start.getTime() + 239999),
+      ),
+    ).toEqual({ status: "denied" });
+    expect(
+      await dispatchRegistrationResend(prisma, slot.eventId, provider),
+    ).toBe("not-attempted");
+  });
+  it("records provider acceptance without claiming delivery", async () => {
+    const email = identity(),
+      start = new Date();
+    await reserveRegistrationIdentity(prisma, email, key, () => start);
+    const slot = await reserveRegistrationResend(
+      prisma,
+      email,
+      key,
+      () => new Date(start.getTime() + 120000),
+    );
+    if (slot.status !== "reserved") throw new Error("No synthetic resend");
+    expect(
+      await dispatchRegistrationResend(
+        prisma,
+        slot.eventId,
+        async () => "accepted",
+      ),
+    ).toBe("provider-accepted");
+    expect(
+      await dispatchRegistrationResend(
+        prisma,
+        slot.eventId,
+        async () => "accepted",
+      ),
+    ).toBe("not-attempted");
+  });
   it("rotates at 120 seconds, preserves attempts and has one winner under concurrency", async () => {
     const email = identity(),
       start = new Date();
@@ -128,6 +210,10 @@ describe("durable registration resend reservations", () => {
         where: { localPart_domainAscii: email },
       }),
     ).rejects.toMatchObject({ code: "P2003" });
+    await prisma.registrationResendEvent.update({
+      where: { id: event.id },
+      data: { status: "SENDING" },
+    });
     await prisma.registrationResendEvent.update({
       where: { id: event.id },
       data: { status: "PROVIDER_FAILED" },

@@ -36,6 +36,7 @@ model User {
 
 enum RegistrationResendStatus {
   RESERVED
+  SENDING
   PROVIDER_ACCEPTED
   PROVIDER_FAILED
 }
