@@ -42,6 +42,18 @@ function post(path: string, body: unknown) {
   });
 }
 describe("registration HTTP transport with synthetic services", () => {
+  it("rejects oversized JSON before the service and emits no session cookies", async () => {
+    const before = calls;
+    const response = await post("/register", {
+      email: "example@example.invalid",
+      password: "x".repeat(101 * 1024),
+    });
+    expect(response.status).toBe(413);
+    expect(await response.text()).toBe("");
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(calls).toBe(before);
+  });
   it("returns empty uncached accepted responses for registration and resend", async () => {
     for (const email of ["new@example.invalid", "existing@example.invalid"]) {
       for (const path of ["/register", "/email/resend"]) {

@@ -1,5 +1,38 @@
 # A04 — contratos HTTP, dependencias y evidencia local
 
+## Adaptador HTTP aislado — 2026-12-04
+
+Código `11e6bd8a94a1efd973d15eb8a3e2e58cd2e03a38`, misma rama local
+`codex/a04-http-auth`. `createRegistrationRouter`/`createRegistrationApp`
+reciben un servicio obligatorio por tipo, sin implementación de dominio
+predeterminada, persistencia, listener ni emisión de sesión. Conservan los
+cuerpos aprobados `{email,password}`, `{email}`, `{email,code}`. Zod exige
+objetos con esos campos string exclusivamente; no transforma correo, contraseña
+o código ni decide el parser/sintaxis de dominio pendientes. No conectar a un
+servicio que active contraseñas elegidas al iniciar reservas no verificadas.
+
+Servicios ordinarios register/resend producen 202 vacío, verify solo con true
+produce 204; false u otro resultado produce 400 vacío. Cuerpo inválido/JSON
+malformado 400, payload sobre límite predeterminado de express.json (100 KiB)
+413 y excepción de servicio 503, sin mensaje ni stack. Todas las respuestas
+del adaptador usan Cache-Control no-store; no emite cookies ni escribe logs.
+El dominio debe representar duplicados/cuentas existentes como resultados
+ordinarios neutros, no excepciones diferenciables. No se afirma neutralidad de
+tiempos, limitación de tráfico ni protección CSRF de una aplicación completa.
+
+Node 24.22.3/pnpm 11.25.0, Express 5.3.0/Zod 4.6.7 en Windows. Pruebas con
+HTTP real en puerto loopback efímero y servicios ficticios: 202 idéntico para
+dos identidades ficticias, rechazo estructural antes de servicio, JSON inválido,
+204/400 y excepción saneada PASS (3 casos). Typecheck/lint/formato PASS;
+suite base completa 14 archivos/44 pruebas PASS. Regresión adicional de payload
+excesivo PASS; archivo HTTP completo 4 pruebas PASS tras añadirla.
+
+Es evidencia de transporte, no registro seguro ni E2E con PostgreSQL/Resend.
+AP de registro/cuotas/propiedad siguen NO EJECUTADOS como flujo completo. No se
+midió cobertura global tras la nueva fuente. A04/G04/G05 siguen PARTIAL.
+Sin push/PR/merge ni despliegue. La decisión de cuerpos para establecer la
+contraseña después de probar el buzón continúa esperando autorización específica.
+
 Fecha de revisión: 2026-12-04. Rama local `codex/a04-http-auth`, basada en
 `develop` limpio, SHA `7017e60c5f99b8e023da82fc057bb8c39a4c4d80`.
 El commit local de dependencias es
