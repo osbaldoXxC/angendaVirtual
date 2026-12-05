@@ -12,5 +12,5 @@ export const applicationCoverage = {
     "**/*.config.*",
     "**/*.d.ts",
   ],
-  reporter: ["text", "json-summary"],
+  reporter: ["text", "json-summary", "json"],
 };
