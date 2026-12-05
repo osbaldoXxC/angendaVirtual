@@ -69,10 +69,27 @@ alfabeto A–Z/2–9, máximo cinco intentos, vigencia aprobada de 24 horas,
 reenvío no antes de 120 segundos y máximo tres reenvíos por cuenta en cualquier
 ventana de 30 minutos. Los contadores de este propósito son independientes de
 LOGIN y APPROVAL. Aplicar reloj de servidor, límites atómicos por cuenta y
-denegación desde el instante de vencimiento. Reglas de comparación/case del
-código, rotación al reenviar, emisión inicial frente a reenvío, cuotas de nuevas
-emisiones y contrato de respuesta/Retry-After no se especificaron en esta
-aprobación y permanecen pendientes; no inferirlas de la política LOGIN.
+denegación desde el instante de vencimiento. No reiniciar los intentos al
+reenviar o rotar el desafío. El usuario aprobó además un solo desafío activo
+por identidad, respuesta neutra 202 para registro/reenvío válidos, 204 al
+verificar, neutralidad ante cuentas existentes y reserva no verificada sin
+cambio automático de contraseña ni reemplazo de desafío; la reserva vence y se
+libera a las 24 horas. El contrato de rutas queda registrado en
+`docs/operacion/A04-HTTP-DEPENDENCIES-EVIDENCIA.md`.
+
+Bloqueo de seguridad previo a implementar el flujo: verificar el buzón no debe
+activar una contraseña que una tercera persona pudo elegir al iniciar un
+registro con el correo de otra. Propuesta recomendada: que el inicio reciba
+solo `{email}` y no guarde credencial; que la verificación reciba
+`{email,code,password}` y cree la cuenta/credencial en la misma transacción
+solo al consumir un desafío válido. Así la contraseña se establece después de
+la prueba del correo, sin guardar la elegida por quien inició una reserva. Esto
+modifica los cuerpos HTTP aprobados (`register` deja de recibir `password` y
+`verify` lo recibe), por lo que no implementar hasta autorización específica.
+Quedan pendientes las reglas de comparación/case del código, rotación técnica
+con conservación de intentos, emisión inicial frente a reenvío, cuotas de
+nuevas reservas, sintaxis de correo admitida, entrega y contrato de
+`Retry-After`; no inferirlas de la política LOGIN.
 `apps/backend/src/registration-code.ts` implementa el helper de generación con
 CSPRNG y digest HMAC-SHA256 con separación `REGISTRATION`, ligado al desafío;
 usa comparación constante y exige clave de 32 bytes. Sus pruebas confirman el
