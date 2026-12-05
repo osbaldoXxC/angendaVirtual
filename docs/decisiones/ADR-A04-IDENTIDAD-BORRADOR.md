@@ -5,6 +5,23 @@ Base: A03 integrada parcialmente en `82e119ea345fba3114588d09fa17bd4a5aae0601`.
 El aislamiento autenticado de A03 y los gates G04/G05 siguen sin demostrar; se
 prepara A04 para resolver esa dependencia de evidencia sin declarar A03 cerrado.
 
+## P150 — identidad de correo aprobada parcialmente
+
+El usuario aprobó conservar literalmente el local-part y normalizar solo el
+dominio a IDNA ASCII/minúsculas. No se modifican puntos, sufijos `+`, mayúsculas
+ni forma Unicode del local-part. El helper `apps/backend/src/email-identity.ts`
+usa `node:url.domainToASCII`, convierte a minúsculas y rechaza componentes
+vacíos o dominios que el runtime rechaza; recibe local-part y dominio por
+separado y deliberadamente no implementa gramática ni parser de direcciones.
+Node documenta que `domainToASCII` produce serialización Punycode y devuelve
+cadena vacía para dominio inválido; ver [API URL de Node.js](https://nodejs.org/api/url.html#urldomaintoasciidomain).
+
+Los formatos y la vigencia/límites del desafío de registro quedaron aprobados y
+se anotaron en `docs/backend/CODIGO-CORREO-Y-RECUPERACION.md`. P150 permanece
+abierto para unicidad/cuentas no verificadas, parser/entrada, rotación y
+entrega, cambio de correo, recuperación y comprobantes de reautenticación. El
+helper no conecta ni habilita un flujo.
+
 ## Contraseñas
 
 - Respetar mínimo de 12 caracteres, frases y espacios, sin recortar ni truncar.
