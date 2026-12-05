@@ -16,6 +16,7 @@ Leer solo este índice, la ficha de tarea y los documentos de su módulo. No car
 | NLU, voz, dataset | [04-ML-VOZ-Y-CONTEXTO](04-ML-VOZ-Y-CONTEXTO.md) | ML01–ML10 |
 | AWS y operación | [05-AWS-Y-OPERACION](05-AWS-Y-OPERACION.md) | I01–I03 |
 | Trabajo y gates | [Plan maestro](../gobierno/PLAN-MAESTRO.md) | todas |
+| Avance y checkpoints locales | [Tablero de avance](../gobierno/TABLERO-AVANCE.md) | todas; inventario, no aprobación de gates |
 | Git | [Git Flow](../gobierno/GIT-FLOW.md) | todas |
 | Decisiones e histórico | [Registro D](../gobierno/DECISIONES.md), [preguntas P](../gobierno/PREGUNTAS.md) | por alcance |
 | Bloqueos | [Pendientes por gate](../gobierno/PENDIENTES-POR-GATE.md) | por fase |
