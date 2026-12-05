@@ -33,7 +33,9 @@
    sesión y crea la nueva en una transacción.
 5. `device_label` es metadato descriptivo opcional, no prueba de identidad. No
    se almacenan IP completa ni User-Agent en esta implementación. `last_activity`
-   se inicializa con la creación; granularidad de actualización queda pendiente
+   se inicializa con la creación y se actualiza atómicamente en cada validación
+   exitosa del access token; no se escribe ante token inválido/revocado/expirado.
+   Es informativo y no agrega expiración por inactividad.
    para integrar la ruta.
 6. Los tokens web y móvil se entregarán por el canal seguro que corresponda a
    cada cliente; no se implementa LocalStorage/sessionStorage. Cookies, CSRF,
