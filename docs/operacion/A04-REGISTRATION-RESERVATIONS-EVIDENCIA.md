@@ -1,5 +1,30 @@
 # A04 — evidencia de reservas de registro
 
+## Esperas y rollback del competidor — 2026-12-04
+
+Pruebas en `8ea094c37476ea4e643ff00539d8ad710fdafae1`, misma rama. Se cierran
+los dos casos pendientes de espera/rollback que se enumeran en el corte previo.
+El subagente revisor comprobó sincronización por pg_blocking_pids con el PID
+del holder específico. Consumidor con pool de una conexión; falla la prueba
+si cambia la conexión y no puede verificar el bloqueo, sin aceptar un falso PASS.
+
+Tres casos PASS: lectura vence mientras espera FOR UPDATE y conserva fila
+íntegra; sustitución vence durante el lock y crea nueva reserva en la frontera;
+inserción de competidor no confirmada bloquea el INSERT, luego rollback permite
+crear. Se verifica una sola fila nueva, fecha servidor controlada y vínculo de
+ID/código devuelto con el digest almacenado. finally libera holder y drena ambas
+operaciones; fixtures por identidad sintética única y limpieza al terminar.
+
+Windows/Node 24.22.3/pnpm 11.25.0, PostgreSQL 18.7 local con digest fijado y
+seis migraciones: suite integración inicial 12 archivos/56 pruebas PASS. Tras
+reforzar invariancia de fila y digest, archivo específico 3 pruebas PASS;
+typecheck/lint/formato/diff PASS. Solo tests, commit de 146 líneas. Contenedor
+temporal retirado; puerto loopback y servidor final comprobados.
+
+Los casos amplían evidencia parcial AP1137/AP1138/P150 bajo concurrencia. No
+prueban consumo de código, cuotas, vínculo con cuentas ni registro HTTP seguro.
+Sin nueva cobertura global, CI, push/PR/merge; A04 sigue PARTIAL.
+
 ## Creación/reemplazo transaccional — 2026-12-04
 
 Código `e5c704d68385edf1b63659ac0f00659862764363`, misma rama y base.
