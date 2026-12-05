@@ -4,7 +4,10 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createCoverageSnapshot } from "../experiments/coverage-source-snapshot.mjs";
+import {
+  createCoverageSnapshot,
+  verifyCoverageSnapshot,
+} from "../experiments/coverage-source-snapshot.mjs";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -46,6 +49,54 @@ function repository() {
 }
 
 describe("coverage source snapshot", () => {
+  it("rejects ignored application output and uncommitted coverage configuration", () => {
+    const { root, git, write } = repository();
+    write(".gitignore", "dist/\n");
+    write("coverage.config.mjs", "export const marker = 1;\n");
+    git("add", "--", ".gitignore", "coverage.config.mjs");
+    git(
+      "-c",
+      "user.name=Synthetic",
+      "-c",
+      "user.email=synthetic@example.invalid",
+      "commit",
+      "-m",
+      "synthetic coverage config",
+    );
+    const before = createCoverageSnapshot(root);
+    write("coverage.config.mjs", "export const marker = 2;\n");
+    expect(() => verifyCoverageSnapshot(before)).toThrow("committed and clean");
+    write("coverage.config.mjs", "export const marker = 1;\n");
+    write("apps/backend/dist/unvisited.js");
+    expect(() => verifyCoverageSnapshot(before)).toThrow(
+      "Ignored application paths",
+    );
+  });
+  it("checks both source bytes and revision after measurement", () => {
+    const { root, git, write } = repository();
+    const snapshot = createCoverageSnapshot(root);
+    expect(verifyCoverageSnapshot(snapshot)).toEqual(snapshot);
+    const changedHash = structuredClone(snapshot);
+    changedHash.sourceDigests["apps/backend/src/unvisited.ts"] = "0".repeat(64);
+    expect(() => verifyCoverageSnapshot(changedHash)).toThrow(
+      "sources changed",
+    );
+    write("apps/backend/src/unvisited.ts", "export const example = 2;\n");
+    expect(() => verifyCoverageSnapshot(snapshot)).toThrow(
+      "committed and clean",
+    );
+    git("add", "--", "apps");
+    git(
+      "-c",
+      "user.name=Synthetic",
+      "-c",
+      "user.email=synthetic@example.invalid",
+      "commit",
+      "-m",
+      "synthetic changed source",
+    );
+    expect(() => verifyCoverageSnapshot(snapshot)).toThrow("sources changed");
+  });
   it("captures revision and every application source without tests/config/types", () => {
     const { root, git } = repository();
     const snapshot = createCoverageSnapshot(root);

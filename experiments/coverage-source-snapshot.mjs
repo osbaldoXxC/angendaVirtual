@@ -3,6 +3,7 @@ import { lstatSync, readFileSync } from "node:fs";
 import { matchesGlob, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { applicationCoverage } from "../coverage.config.mjs";
 
 /** Capture committed application sources, including files never hit by tests. */
@@ -20,17 +21,27 @@ export function createCoverageSnapshot(root) {
   if (resolve(git("rev-parse", "--show-toplevel").trim()) !== root)
     throw new Error("Coverage root must be the repository root");
   const assertClean = () => {
-    if (
-      git(
-        "status",
-        "--porcelain",
-        "--untracked-files=all",
-        "--",
-        "apps",
-        "packages",
-      )
+    if (git("status", "--porcelain", "--untracked-files=all"))
+      throw new Error("Coverage repository must be committed and clean");
+    const ignored = git(
+      "ls-files",
+      "--others",
+      "--ignored",
+      "--exclude-standard",
+      "--directory",
+      "--no-empty-directory",
+      "-z",
+      "--",
+      "apps",
+      "packages",
     )
-      throw new Error("Coverage application tree must be committed and clean");
+      .split("\0")
+      .filter(Boolean);
+    // Fail conservatively: ignored build output can still match coverage.include.
+    if (ignored.some((file) => !file.split("/").includes("node_modules")))
+      throw new Error(
+        "Ignored application paths prevent complete coverage inventory",
+      );
   };
   assertClean();
   const revision = git("rev-parse", "HEAD").trim();
@@ -64,6 +75,14 @@ export function createCoverageSnapshot(root) {
   if (git("rev-parse", "HEAD").trim() !== revision)
     throw new Error("Coverage source revision changed during snapshot");
   return { root, revision, sourceDigests };
+}
+
+/** Recheck a snapshot after instrumentation; never relabel a changed tree. */
+export function verifyCoverageSnapshot(snapshot) {
+  const current = createCoverageSnapshot(snapshot.root);
+  if (!isDeepStrictEqual(current, snapshot))
+    throw new Error("Coverage sources changed since measurement started");
+  return current;
 }
 
 if (
