@@ -36,6 +36,69 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 describe("durable registration resend reservations", () => {
+  it.each(["correct", "fifth-failure"] as const)(
+    "serializes rotation against %s verification",
+    async (kind) => {
+      const email = identity(),
+        start = new Date();
+      const issued = await reserveRegistrationIdentity(
+        prisma,
+        email,
+        key,
+        () => start,
+      );
+      if (issued.status !== "created")
+        throw new Error("No synthetic challenge");
+      if (kind === "fifth-failure")
+        await prisma.registrationReservation.update({
+          where: { id: issued.challengeId },
+          data: { attemptCount: 4 },
+        });
+      const code =
+        kind === "correct"
+          ? issued.code
+          : issued.code === "AAAAAAAA"
+            ? "BBBBBBBB"
+            : "AAAAAAAA";
+      const now = new Date(start.getTime() + 120000);
+      const [slot, verified] = await Promise.all([
+        reserveRegistrationResend(prisma, email, key, () => now),
+        prisma.$transaction((tx) =>
+          verifyAndConsumeRegistrationCode(tx, email, code, key, () => now),
+        ),
+      ]);
+      const row = await prisma.registrationReservation.findUniqueOrThrow({
+        where: { id: issued.challengeId },
+      });
+      if (kind === "fifth-failure") {
+        expect(verified).toBe(false);
+        expect(row.attemptCount).toBe(5);
+        expect(row.consumedAt).toBeNull();
+        if (slot.status === "reserved")
+          expect(
+            await prisma.$transaction((tx) =>
+              verifyAndConsumeRegistrationCode(
+                tx,
+                email,
+                slot.code,
+                key,
+                () => now,
+              ),
+            ),
+          ).toBe(false);
+      } else if (slot.status === "reserved") {
+        expect(verified).toBe(false);
+        expect(row.attemptCount).toBe(1);
+        expect(row.consumedAt).toBeNull();
+      } else {
+        expect(verified).toBe(true);
+        expect(row.consumedAt).toEqual(now);
+      }
+      expect(await prisma.registrationResendEvent.count({ where: email })).toBe(
+        slot.status === "reserved" ? 1 : 0,
+      );
+    },
+  );
   it("returns no account state for absent, throttled, accepted or provider-failed requests", async () => {
     const email = identity(),
       absent = identity(),
