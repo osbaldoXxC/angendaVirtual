@@ -25,7 +25,7 @@ export async function completeLoginAndIssueSession(
   code: unknown,
   hmacKey: Uint8Array,
   selectedSessionId: string | null,
-  now: Date,
+  now: Date | (() => Date),
 ): Promise<LoginCompletionResult> {
   try {
     return await prisma.$transaction(async (transaction) => {
@@ -42,7 +42,7 @@ export async function completeLoginAndIssueSession(
         transaction,
         userId,
         selectedSessionId,
-        now,
+        typeof now === "function" ? now() : now,
       );
       if (issued.status !== "issued")
         throw new SessionIssueAbort(issued.status);

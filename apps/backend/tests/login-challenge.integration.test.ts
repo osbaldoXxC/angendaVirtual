@@ -50,7 +50,7 @@ async function seedChallenge(
 function verify(
   id: string,
   code: unknown,
-  now = new Date(),
+  now: Date | (() => Date) = () => new Date(),
 ): Promise<string | null> {
   return prisma.$transaction((transaction) =>
     verifyAndConsumeLoginChallenge(transaction, id, code, key, now),
@@ -183,6 +183,27 @@ describe("PostgreSQL login challenge persistence", () => {
       where: { id: raceId },
     });
     expect(raced.consumedAt).not.toBeNull();
+  });
+
+  it("checks expiry after waiting to acquire the challenge lock", async () => {
+    const id = await seedChallenge();
+    let announceLock!: () => void;
+    const lockAcquired = new Promise<void>((resolve) => {
+      announceLock = resolve;
+    });
+    const blocker = prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw`SELECT id FROM login_challenges WHERE id = ${id}::uuid FOR UPDATE`;
+      await transaction.$executeRaw`UPDATE login_challenges SET expires_at = ${new Date(Date.now() + 150)} WHERE id = ${id}::uuid`;
+      announceLock();
+      return new Promise<void>((resolve) => setTimeout(resolve, 300));
+    });
+    await lockAcquired;
+    const pending = verify(id, validCode, () => new Date());
+    await blocker;
+    expect(await pending).toBeNull();
+    expect(
+      await prisma.loginChallenge.findUniqueOrThrow({ where: { id } }),
+    ).toMatchObject({ consumedAt: null, attemptCount: 0 });
   });
 
   it("rolls back code consumption with the caller's session transaction", async () => {
