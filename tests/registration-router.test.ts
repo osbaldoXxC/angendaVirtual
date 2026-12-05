@@ -42,11 +42,69 @@ function post(path: string, body: unknown) {
   });
 }
 describe("registration HTTP transport with synthetic services", () => {
+  it("never accepts an initial password or verifies without a chosen password", async () => {
+    const before = calls;
+    expect(
+      (
+        await post("/register", {
+          email: "owner@example.invalid",
+          password: "third-party-password",
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await post("/email/verify", {
+          email: "owner@example.invalid",
+          code: "ABCDEFGH",
+        })
+      ).status,
+    ).toBe(400);
+    for (const code of [
+      "abcdefgh",
+      " ABCDEFGH",
+      "ABCDEFGH ",
+      "ABCDEFG0",
+      "ABCDEFG1",
+    ]) {
+      expect(
+        (
+          await post("/email/verify", {
+            email: "owner@example.invalid",
+            code,
+            password: "synthetic-password",
+          })
+        ).status,
+      ).toBe(400);
+    }
+    expect(
+      (await post("/register", { email: "Name <owner@example.invalid>" }))
+        .status,
+    ).toBe(400);
+    expect(calls).toBe(before);
+  });
+  it("rejects passwords outside the approved input policy before querying identity", async () => {
+    const before = calls;
+    for (const password of [
+      "short",
+      "x".repeat(1025),
+      "malformed-\ud800-password",
+    ]) {
+      const response = await post("/email/verify", {
+        email: "owner@example.invalid",
+        code: "ABCDEFGH",
+        password,
+      });
+      expect(response.status).toBe(400);
+      expect(await response.text()).toBe("");
+    }
+    expect(calls).toBe(before);
+  });
   it("rejects oversized JSON before the service and emits no session cookies", async () => {
     const before = calls;
     const response = await post("/register", {
       email: "example@example.invalid",
-      password: "x".repeat(101 * 1024),
+      extra: "x".repeat(101 * 1024),
     });
     expect(response.status).toBe(413);
     expect(await response.text()).toBe("");
@@ -57,12 +115,7 @@ describe("registration HTTP transport with synthetic services", () => {
   it("returns empty uncached accepted responses for registration and resend", async () => {
     for (const email of ["new@example.invalid", "existing@example.invalid"]) {
       for (const path of ["/register", "/email/resend"]) {
-        const response = await post(
-          path,
-          path === "/register"
-            ? { email, password: "synthetic-password" }
-            : { email },
-        );
+        const response = await post(path, { email });
         expect(response.status).toBe(202);
         expect(await response.text()).toBe("");
         expect(response.headers.get("cache-control")).toBe("no-store");
@@ -94,18 +147,19 @@ describe("registration HTTP transport with synthetic services", () => {
         await post("/email/verify", {
           email: "example@example.invalid",
           code: "ABCDEFGH",
+          password: "synthetic-password",
         })
       ).status,
     ).toBe(204);
     const denied = await post("/email/verify", {
       email: "example@example.invalid",
-      code: "invalid",
+      code: "BBBBBBBB",
+      password: "synthetic-password",
     });
     expect(denied.status).toBe(400);
     expect(await denied.text()).toBe("");
     const failed = await post("/register", {
       email: "failure@example.invalid",
-      password: "synthetic-password",
     });
     expect(failed.status).toBe(503);
     expect(await failed.text()).toBe("");

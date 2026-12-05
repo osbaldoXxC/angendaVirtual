@@ -5,10 +5,28 @@ import express, {
   type RequestHandler,
 } from "express";
 import { z } from "zod";
+import { parseRegistrationEmail } from "./registration-email-input.js";
+import { preparePasswordInput } from "./password-input.js";
 
-const register = z.strictObject({ email: z.string(), password: z.string() });
-const resend = z.strictObject({ email: z.string() });
-const verify = z.strictObject({ email: z.string(), code: z.string() });
+const email = z
+  .string()
+  .refine((value) => parseRegistrationEmail(value) !== null);
+const register = z.strictObject({ email });
+const resend = z.strictObject({ email });
+const password = z.string().refine((value) => {
+  try {
+    const bytes = preparePasswordInput(value);
+    bytes.fill(0);
+    return true;
+  } catch {
+    return false;
+  }
+});
+const verify = z.strictObject({
+  email,
+  code: z.string().regex(/^[A-Z2-9]{8}$/),
+  password,
+});
 
 export type RegistrationTransportService = {
   register(input: z.infer<typeof register>): Promise<void>;
