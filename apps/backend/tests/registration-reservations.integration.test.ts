@@ -52,6 +52,76 @@ async function reserve(
   return result;
 }
 describe("registration reservation constraints", () => {
+  it("serializes a correct code against the fifth failure", async () => {
+    const data = fixture();
+    const issued = await reserve(data, data.createdAt);
+    if (issued.status !== "created") throw new Error("No synthetic challenge");
+    await prisma.registrationReservation.update({
+      where: { id: issued.challengeId },
+      data: { attemptCount: 4 },
+    });
+    const identity = {
+      localPart: data.localPart,
+      domainAscii: data.domainAscii,
+    };
+    const attempt = (code: string) =>
+      prisma.$transaction((tx) =>
+        verifyAndConsumeRegistrationCode(
+          tx,
+          identity,
+          code,
+          key,
+          () => data.createdAt,
+        ),
+      );
+    const wrong = issued.code === "AAAAAAAA" ? "BBBBBBBB" : "AAAAAAAA";
+    const outcomes = await Promise.all([attempt(issued.code), attempt(wrong)]);
+    const state = await prisma.registrationReservation.findUniqueOrThrow({
+      where: { id: issued.challengeId },
+    });
+    expect(outcomes[1]).toBe(false);
+    if (outcomes[0]) {
+      expect(state.attemptCount).toBe(4);
+      expect(state.consumedAt).toEqual(data.createdAt);
+    } else {
+      expect(state.attemptCount).toBe(5);
+      expect(state.consumedAt).toBeNull();
+    }
+    expect(await attempt(issued.code)).toBe(false);
+  });
+  it("does not mutate the reservation for an invalid HMAC key or internal input", async () => {
+    const data = fixture();
+    const issued = await reserve(data, data.createdAt);
+    if (issued.status !== "created") throw new Error("No synthetic challenge");
+    const identity = {
+      localPart: data.localPart,
+      domainAscii: data.domainAscii,
+    };
+    const before = await prisma.registrationReservation.findUniqueOrThrow({
+      where: { id: issued.challengeId },
+    });
+    for (const [code, secret] of [
+      [issued.code, Buffer.alloc(0)],
+      ["invalid", key],
+    ] as const) {
+      await expect(
+        prisma.$transaction((tx) =>
+          verifyAndConsumeRegistrationCode(
+            tx,
+            identity,
+            code,
+            secret,
+            () => data.createdAt,
+          ),
+        ),
+      ).rejects.toThrow();
+      expect(
+        await prisma.registrationReservation.findUnique({
+          where: { id: issued.challengeId },
+        }),
+      ).toEqual(before);
+    }
+  });
   it("consumes a correct code once under concurrency and cannot clear consumption", async () => {
     const data = fixture();
     const issued = await reserve(data, data.createdAt);

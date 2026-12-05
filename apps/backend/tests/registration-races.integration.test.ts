@@ -5,7 +5,11 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, describe, expect, it } from "vitest";
 import { lockLiveRegistrationReservation } from "../src/registration-reservation.js";
 import { reserveRegistrationIdentity } from "../src/registration-reserve.js";
-import { verifyRegistrationCode } from "../src/registration-code.js";
+import {
+  digestRegistrationCode,
+  verifyRegistrationCode,
+} from "../src/registration-code.js";
+import { verifyAndConsumeRegistrationCode } from "../src/registration-consume.js";
 
 const url = process.env.DATABASE_URL;
 if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1")
@@ -45,7 +49,7 @@ async function waitForBlock(consumerPid: number, holderPid: number) {
   throw new Error("Reservation consumer did not block on expected holder");
 }
 describe("registration reservation races", () => {
-  it.each(["read", "replace", "rollback"] as const)(
+  it.each(["read", "replace", "rollback", "consume"] as const)(
     "handles %s while blocked",
     async (kind) => {
       const localPart = `Synthetic+${randomUUID()}`;
@@ -61,6 +65,7 @@ describe("registration reservation races", () => {
         createdAt,
         expiresAt,
       };
+      data.codeDigest = digestRegistrationCode(data.id, "ABCDEFGH", key);
       if (kind !== "rollback")
         await prisma.registrationReservation.create({ data });
       let now =
@@ -87,6 +92,7 @@ describe("registration reservation races", () => {
         | Promise<
             | Awaited<ReturnType<typeof reserveRegistrationIdentity>>
             | Awaited<ReturnType<typeof lockLiveRegistrationReservation>>
+            | boolean
           >
         | undefined;
       try {
@@ -101,7 +107,17 @@ describe("registration reservation races", () => {
             ? consumer.$transaction((tx) =>
                 lockLiveRegistrationReservation(tx, identity, () => now),
               )
-            : reserveRegistrationIdentity(consumer, identity, key, () => now);
+            : kind === "consume"
+              ? consumer.$transaction((tx) =>
+                  verifyAndConsumeRegistrationCode(
+                    tx,
+                    identity,
+                    "ABCDEFGH",
+                    key,
+                    () => now,
+                  ),
+                )
+              : reserveRegistrationIdentity(consumer, identity, key, () => now);
         void pending.catch(() => undefined);
         await waitForBlock(backend!.pid, holderPid);
         if (kind !== "rollback") now = expiresAt;
@@ -110,8 +126,8 @@ describe("registration reservation races", () => {
           await expect(holder).rejects.toThrow("synthetic rollback");
         else await holder;
         const result = await pending;
-        if (kind === "read") {
-          expect(result).toBeNull();
+        if (kind === "read" || kind === "consume") {
+          expect(result).toBe(kind === "read" ? null : false);
           expect(
             await prisma.registrationReservation.findUnique({
               where: { id: data.id },
@@ -119,7 +135,12 @@ describe("registration reservation races", () => {
           ).toEqual({ ...data, attemptCount: 0, consumedAt: null });
         } else {
           expect(result).toMatchObject({ status: "created" });
-          if (!result || !("status" in result) || result.status !== "created")
+          if (
+            !result ||
+            typeof result !== "object" ||
+            !("status" in result) ||
+            result.status !== "created"
+          )
             throw new Error("No committed reservation result");
           const rows = await prisma.registrationReservation.findMany({
             where: identity,
