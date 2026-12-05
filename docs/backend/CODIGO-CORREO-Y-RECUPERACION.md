@@ -12,6 +12,20 @@ Controles candidatos: digest HMAC con secreto separado para códigos de baja ent
 ## Recuperación
 Códigos de recuperación de alta entropía, de un solo uso y almacenados como digest; emisión segura y presentación al usuario sin logs. El consumo es atómico, ligado a cuenta y sesión parcial; revocación/regeneración y auditoría. Si no tiene código, iniciar procedimiento de comprobación de identidad restringido, sin conceder sesión completa hasta satisfacer política aprobada; no confiar solo en datos de agenda, email comprometido o petición de soporte. Emitir 10 códigos de un solo uso por conjunto; no definir quién verifica, pruebas aceptadas, plazos, regeneración, revocación exacta de sesiones ni cambio de correo sin ADR. Propuesta de cierre: notificar al usuario por canal autorizado, revocar sesiones comprometidas y exigir nuevo establecimiento del segundo paso.
 
+### D1 recibida — 2026-12-05
+
+D1 establece que los diez códigos iniciales se muestran una sola vez tras el
+primer LOGIN exitoso en una interfaz autenticada y protegida. Los códigos deben
+generarse criptográficamente, ser de un solo uso y persistir solo como
+verificadores. Regenerar requiere reautenticación e invalida atómicamente el
+conjunto anterior. Los originales nunca se envían por correo ni se incluyen
+en logs o telemetría.
+
+La entrega tras el primer LOGIN contradice v1.51, que establece entrega al
+completar el registro. El momento de entrega queda bloqueado hasta confirmar
+qué regla prevalece. La presentación protegida no define una ruta o mecanismo
+HTTP y sigue prohibida la exposición por API de consulta. [D2 — LOGIN](SEGUNDO-FACTOR-Y-RESEND.md#decisiones-recibidas-d1d2--2026-12-05)
+
 ## Contratos candidatos
 POST /auth/login inicia desafío (sin access/refresh completos); POST /auth/challenges/:id/verify y /resend con propósito validado; POST /auth/recovery/code consume código una vez; POST /auth/recovery/request inicia proceso sin privilegios; GET estado restringido. Nombres y esquemas finales pendientes A01. Tabla candidata auth_challenges (id,user_id,purpose,digest,expires_at,attempt_count,consumed_at), recovery_codes (user_id,digest,used_at,revoked_at) y identity_recovery_requests con acceso mínimo y auditoría sin evidencia sensible en logs. TTL del código LOGIN de 10 minutos y máximo 5 intentos incorrectos por desafío confirmados; tratamiento de entrada, TTL de otros propósitos, límites adicionales, identidad y retención pendientes.
 

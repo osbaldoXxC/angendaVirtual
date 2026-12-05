@@ -4,6 +4,26 @@
 
 Estado: decisiones de producto confirmadas, diseño técnico candidato; no implementación ni contratación.
 
+## Decisiones recibidas D1/D2 — 2026-12-05
+
+D2 confirma para LOGIN un solo desafío activo por cuenta, ligado al intento
+autorizado, sin reemplazo por repetición del inicio de sesión; TTL de 600 s,
+reenvío con espera mínima de 120 s y máximo 3 en ventana móvil de 1800 s, y
+cinco fallos. Reenviar invalida el código previo sin reiniciar fallos ni
+extender el vencimiento original. Tras vencimiento se permite nueva emisión
+sujeta a límites acumulados. Aplicar controles atómicos y antiabuso por
+cuenta/IP sin enumeración; no se concederá sesión antes de completar LOGIN.
+No hay umbrales adicionales por cuenta/IP aprobados.
+
+El texto v1.9/v1.10 de abajo prescribe para el código reenviado una vigencia
+nueva de diez minutos. Puede extender el vencimiento original, por lo que
+contradice D2 cuando el reenvío ocurre después de iniciado el plazo. Se
+conserva el registro histórico, pero esa semántica queda bloqueada hasta
+resolver qué expiración prevalece. D1 también queda pendiente en el momento de
+entrega inicial de los códigos de recuperación: v1.51 indica al completar
+registro y D1 indica tras primer LOGIN exitoso; ver
+`CODIGO-CORREO-Y-RECUPERACION.md`.
+
 ## Identidad
 Registro del propietario y alta por invitación requieren correo verificado. Todo propietario y asistente tiene 2FA obligatorio. Verificar correo no equivale automáticamente a segundo factor. Diseñar estado de autenticación parcial limitado al alta/desafío; no emitir access/refresh plenamente habilitados hasta superar ambos factores. Aplicar gate central también en API, refresh, WebSocket si se adopta, NLU y enlaces. Sesión parcial de propósito limitado, expirable y no reutilizable; detalles de TTL pendientes. Fallo del factor nunca concede acceso. Aplicar rate limit, protección anti-replay, auditoría sin secretos, control de sesión y recuperación segura. Código por correo y recuperación mediante códigos de un solo uso y procedimiento de identidad confirmados; 10 códigos de recuperación de un solo uso, 10 minutos para código LOGIN y 5 intentos incorrectos por desafío confirmados; alta de dispositivos, reautenticación, duración de otros desafíos, verificación de identidad y tratamiento de sesiones existentes deben aprobarse antes de implementar. No ofrecer bypass por caída del servicio, soporte o simple verificación de correo.
 

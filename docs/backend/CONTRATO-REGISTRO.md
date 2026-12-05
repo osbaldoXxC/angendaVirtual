@@ -1,5 +1,20 @@
 # A04 — contrato HTTP de registro seguro
 
+## Límites con LOGIN y recuperación
+
+La decisión D1/D2 recibida el 2026-12-05 no cambia este contrato HTTP de
+registro: `/email/verify` continúa respondiendo 204 vacío y no concede sesión.
+La presentación única de códigos de recuperación propuesta por D1 corresponde
+a una interfaz autenticada protegida, pero no define ni autoriza una ruta,
+cuerpo o mecanismo HTTP; la prohibición de exponerlos por API de consulta sigue
+vigente. El momento de emisión inicial de esos códigos está en conflicto con
+la regla v1.51 de entrega al completar registro y queda pendiente.
+
+D2 establece reglas de desafío LOGIN, no de verificación de registro. No
+trasladar a registro el TTL, la asociación al intento, ni la política de
+emisión/caducidad de LOGIN. El contrato de registro y sus reglas de reenvío
+permanecen separados.
+
 Decisión explícita del usuario: register recibe solo correo; contraseña se
 elige al verificar posesión del código. Sustituye los cuerpos anteriores sin
 cambiar rutas, respuestas ni cuotas aprobadas. No emitir sesión por verificar.
