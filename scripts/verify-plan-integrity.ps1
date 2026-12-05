@@ -15,20 +15,34 @@ $planRows = [regex]::Matches(
   '(?m)^\|\s*\[([A-Z0-9]+(?:-T)?)\]\(tareas/([^)]+)\)\s*\|[^|]*\|[^|]*\|([^|]*)\|'
 )
 $planIds = @($planRows | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
+$invalidPlanPaths = @(
+  foreach ($row in $planRows) {
+    $taskId = $row.Groups[1].Value
+    $path = $row.Groups[2].Value
+    if ($path -cne "$taskId.md") { "$taskId->$path" }
+  }
+)
 
 if ($documentIds.Count -ne 27) { $errors.Add("Expected 27 task documents, found $($documentIds.Count).") }
 if ($planIds.Count -ne 27) { $errors.Add("Expected 27 plan rows, found $($planIds.Count).") }
 if (@(Compare-Object $documentIds $planIds).Count -gt 0) {
   $errors.Add('Task document IDs and plan row IDs differ.')
 }
+if ($invalidPlanPaths.Count -gt 0) { $errors.Add('A plan row links a task ID to the wrong document path.') }
 
-$subtaskIds = @(
+$subtaskCandidates = @(
   foreach ($file in $taskFiles) {
     foreach ($line in Get-Content -LiteralPath $file.FullName -Encoding utf8) {
-      if ($line -match '^\s*([A-Z0-9]+(?:-T)?\.\d{2})\.') { $Matches[1] }
+      if ($line -match '^\s*([A-Z0-9]+(?:-T)?(?:\.[A-Za-z0-9_-]+)+)\.') {
+        $Matches[1]
+      }
     }
   }
 )
+$invalidSubtaskIds = @(
+  $subtaskCandidates | Where-Object { $_ -notmatch '^[A-Z0-9]+(?:-T)?\.\d{2}$' }
+)
+$subtaskIds = @($subtaskCandidates | Where-Object { $_ -match '^[A-Z0-9]+(?:-T)?\.\d{2}$' })
 $duplicateSubtasks = @($subtaskIds | Group-Object | Where-Object Count -gt 1)
 $invalidSubtaskPrefixes = @(
   $subtaskIds | Where-Object { ($_ -replace '\.\d{2}$', '') -notin $documentIds }
@@ -46,18 +60,28 @@ foreach ($taskId in $documentIds) {
   }
 }
 if ($subtaskIds.Count -ne 142) { $errors.Add("Expected 142 subtasks, found $($subtaskIds.Count).") }
+if ($invalidSubtaskIds.Count -gt 0) { $errors.Add('Malformed subtask IDs were found.') }
 if ($duplicateSubtasks.Count -gt 0) { $errors.Add('Duplicate subtask IDs were found.') }
 if ($invalidSubtaskPrefixes.Count -gt 0) { $errors.Add('A subtask references a missing task document.') }
 if ($subtaskSequenceGaps.Count -gt 0) { $errors.Add('Subtask numbering has gaps or unexpected IDs.') }
 
 $dependencies = @{}
+$dependencySyntaxErrors = [System.Collections.Generic.List[string]]::new()
 foreach ($row in $planRows) {
   $taskId = $row.Groups[1].Value
-  $dependencies[$taskId] = @(
-    [regex]::Matches($row.Groups[3].Value, '[A-Z0-9]+(?:-T)?') |
-      ForEach-Object Value
-  )
+  $dependencyText = $row.Groups[3].Value.Trim()
+  $tokens = @()
+  if ($dependencyText -notmatch '^(?:\u2014|-)$') {
+    $tokens = @($dependencyText -split ',' | ForEach-Object Trim)
+    foreach ($token in $tokens) {
+      if ($token -notmatch '^[A-Z0-9]+(?:-T)?$') {
+        $dependencySyntaxErrors.Add("$taskId->$token")
+      }
+    }
+  }
+  $dependencies[$taskId] = @($tokens | Where-Object { $_ -match '^[A-Z0-9]+(?:-T)?$' })
 }
+if ($dependencySyntaxErrors.Count -gt 0) { $errors.Add('A dependency list contains malformed task IDs.') }
 $missingDependencies = @(
   foreach ($taskId in $dependencies.Keys) {
     foreach ($dependency in $dependencies[$taskId]) {
@@ -141,11 +165,14 @@ $result = [ordered]@{
   taskDocuments = $documentIds.Count
   planRows = $planIds.Count
   taskIdsMatch = @(Compare-Object $documentIds $planIds).Count -eq 0
+  invalidPlanPaths = $invalidPlanPaths.Count
   subtasks = $subtaskIds.Count
+  malformedSubtaskIds = $invalidSubtaskIds.Count
   uniqueSubtasks = @($subtaskIds | Sort-Object -Unique).Count
   duplicateSubtasks = $duplicateSubtasks.Count
   taskSubtaskSequencesWithGaps = $subtaskSequenceGaps.Count
   missingDependencies = $missingDependencies.Count
+  malformedDependencyReferences = $dependencySyntaxErrors.Count
   dependencyCycle = $hasDependencyCycle
   apCatalogEntries = $catalogIds.Count
   uniqueApCatalogIds = $catalogUnique.Count
