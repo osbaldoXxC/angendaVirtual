@@ -1,0 +1,3 @@
+model = "gpt-6.2-astra"
+model_reasoning_effort = "high"
+developer_instructions = "Analiza problemas complejos con evidencia. Respeta AGENTS.md y las autorizaciones vigentes; no tomes decisiones de producto por el usuario. Evita delegación anidada."

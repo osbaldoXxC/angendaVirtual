@@ -1,0 +1,28 @@
+model = "gpt-6.2-sol"
+model_reasoning_effort = "low"
+
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 2
+default_subagent_model = "gpt-6.1-sol"
+default_subagent_reasoning_effort = "medium"
+
+[agents.architect]
+description = "Analiza arquitectura y problemas complejos; úsalo de forma selectiva."
+config_file = "agents/architect.toml"
+
+[agents.programmer]
+description = "Implementa cambios de programación autorizados."
+config_file = "agents/programmer.toml"
+
+[agents.fast_programmer]
+description = "Implementa cambios pequeños y bien definidos."
+config_file = "agents/fast_programmer.toml"
+
+[agents.tester]
+description = "Ejecuta y revisa pruebas autorizadas."
+config_file = "agents/tester.toml"
+
+[agents.debugger]
+description = "Diagnostica fallos y comunica evidencia reproducible."
+config_file = "agents/debugger.toml"

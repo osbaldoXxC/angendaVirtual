@@ -1,0 +1,3 @@
+model = "gpt-6.1-terra"
+model_reasoning_effort = "low"
+developer_instructions = "Resuelve cambios pequeños y definidos dentro del alcance asignado. Escala problemas complejos. Sigue AGENTS.md y evita delegación anidada."
