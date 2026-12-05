@@ -152,8 +152,9 @@ autorizaciones independientes.
 
 ## Actualización del contrato y canonicalización HTTP — 2026-12-05
 
-La aprobación posterior del usuario sustituye para este flujo los cuerpos
-históricos descritos arriba:
+Esta actualización sustituye los estados históricos de cuerpos, parser y G02
+descritos arriba, que correspondían a la revisión anterior del adaptador. La
+aprobación posterior del usuario fijó estos cuerpos para el flujo:
 
 - `POST /api/v1/auth/register` recibe `{email}`.
 - `POST /api/v1/auth/email/resend` recibe `{email}`.
@@ -174,7 +175,8 @@ identidad canónica a register, resend y verify. El test HTTP comprueba
 `Owner+Tag@xn--bcher-kva.example` en las tres rutas y rechaza correo inválido
 antes del servicio.
 
-Verificación local en Windows: `vitest run` PASS (15 archivos, 84 pruebas),
+Verificación local en Windows (Node `24.22.3`, Vitest `5.1.1`): `vitest run`
+PASS (15 archivos, 84 pruebas),
 `prettier --check` PASS, ESLint PASS y `tsc --noEmit` PASS. Para el typecheck
 se generó Prisma Client 7.10.1 con una URL ficticia de loopback; no se conectó a
 una base. `git diff --check` PASS; el worktree quedó limpio después del commit.
