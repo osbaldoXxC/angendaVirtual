@@ -87,7 +87,13 @@ export async function reserveRegistrationResend(
     });
     const eventId = randomUUID();
     await tx.registrationResendEvent.create({
-      data: { id: eventId, ...identity, reservedAt: now },
+      data: {
+        id: eventId,
+        ...identity,
+        reservedAt: now,
+        challengeId: challenge.id,
+        codeDigest: digest,
+      },
     });
     return {
       status: "reserved",

@@ -6,6 +6,7 @@ import { reserveRegistrationIdentity } from "../src/registration-reserve.js";
 import { reserveRegistrationResend } from "../src/registration-resend.js";
 import { verifyRegistrationCode } from "../src/registration-code.js";
 import { dispatchRegistrationResend } from "../src/registration-email-dispatch.js";
+import { verifyAndConsumeRegistrationCode } from "../src/registration-consume.js";
 
 const url = process.env.DATABASE_URL;
 if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1")
@@ -31,6 +32,79 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 describe("durable registration resend reservations", () => {
+  it.each(["expired", "consumed", "rotated", "exhausted"] as const)(
+    "does not dispatch an event that became %s",
+    async (kind) => {
+      const email = identity(),
+        start = new Date();
+      await reserveRegistrationIdentity(prisma, email, key, () => start);
+      const time = new Date(start.getTime() + 120000);
+      const slot = await reserveRegistrationResend(
+        prisma,
+        email,
+        key,
+        () => time,
+      );
+      if (slot.status !== "reserved") throw new Error("No synthetic resend");
+      if (kind === "consumed")
+        expect(
+          await prisma.$transaction((tx) =>
+            verifyAndConsumeRegistrationCode(
+              tx,
+              email,
+              slot.code,
+              key,
+              () => time,
+            ),
+          ),
+        ).toBe(true);
+      if (kind === "rotated")
+        expect(
+          (
+            await reserveRegistrationResend(
+              prisma,
+              email,
+              key,
+              () => new Date(start.getTime() + 240000),
+            )
+          ).status,
+        ).toBe("reserved");
+      if (kind === "exhausted")
+        await prisma.registrationReservation.update({
+          where: { id: slot.challengeId },
+          data: { attemptCount: 5 },
+        });
+      let calls = 0;
+      expect(
+        await dispatchRegistrationResend(
+          prisma,
+          slot.eventId,
+          async () => {
+            calls++;
+            return "accepted";
+          },
+          () =>
+            kind === "expired"
+              ? slot.codeExpiresAt
+              : new Date(start.getTime() + 240000),
+        ),
+      ).toBe("not-attempted");
+      expect(calls).toBe(0);
+      expect(
+        (
+          await prisma.registrationResendEvent.findUniqueOrThrow({
+            where: { id: slot.eventId },
+          })
+        ).status,
+      ).toBe("RESERVED");
+      await expect(
+        prisma.registrationResendEvent.update({
+          where: { id: slot.eventId },
+          data: { challengeId: randomUUID() },
+        }),
+      ).rejects.toThrow();
+    },
+  );
   it("records provider failure once without restoring quota or the old code", async () => {
     const email = identity(),
       start = new Date();
@@ -53,8 +127,18 @@ describe("durable registration resend reservations", () => {
       throw new Error("synthetic provider failure");
     };
     const results = await Promise.all([
-      dispatchRegistrationResend(prisma, slot.eventId, provider),
-      dispatchRegistrationResend(prisma, slot.eventId, provider),
+      dispatchRegistrationResend(
+        prisma,
+        slot.eventId,
+        provider,
+        () => new Date(start.getTime() + 120000),
+      ),
+      dispatchRegistrationResend(
+        prisma,
+        slot.eventId,
+        provider,
+        () => new Date(start.getTime() + 120000),
+      ),
     ]);
     expect(results.sort()).toEqual(["not-attempted", "provider-failed"]);
     expect(calls).toBe(1);
@@ -102,6 +186,7 @@ describe("durable registration resend reservations", () => {
         prisma,
         slot.eventId,
         async () => "accepted",
+        () => new Date(start.getTime() + 120000),
       ),
     ).toBe("provider-accepted");
     expect(
@@ -109,6 +194,7 @@ describe("durable registration resend reservations", () => {
         prisma,
         slot.eventId,
         async () => "accepted",
+        () => new Date(start.getTime() + 120000),
       ),
     ).toBe("not-attempted");
   });

@@ -51,6 +51,8 @@ model RegistrationResendQuota {
 }
 
 model RegistrationResendEvent {
+  challengeId String? @map("challenge_id") @db.Uuid
+  codeDigest  String? @map("code_digest") @db.Char(64)
   id          String @id @db.Uuid
   localPart   String @map("local_part") @db.Text
   domainAscii String @map("domain_ascii") @db.Text
