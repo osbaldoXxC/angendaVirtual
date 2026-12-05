@@ -1,5 +1,30 @@
 # G05 — medición unificada V8 del código actual
 
+## Revalidación después de medición — 2026-12-04
+
+Código en `64359bc0d1f7c9129f8c016aed9ddb4e9e9ac29c`, misma rama local de
+manifiesto. `verifyCoverageSnapshot(before)` captura de nuevo y exige igualdad
+exacta de raíz, revisión e inventario/hash de fuentes. Rechaza un cambio de
+fuentes aunque luego se confirme en Git. El subagente de revisión encontró
+que archivos ignorados como `apps/backend/dist/unvisited.js` podían entrar a
+Vitest sin figurar en el manifiesto; ahora se rechazan conservadoramente rutas
+ignoradas de apps/packages salvo node_modules. También se exige limpieza del
+repositorio completo, incluyendo configuración y tests, no solo de apps/packages.
+
+Pruebas nuevas de comparación antes/después, cambio de SHA/hash, archivo
+ignorado y configuración sin confirmar PASS. Typecheck/lint/formato PASS.
+Una corrida completa agotó el límite de 5 s de una prueba de Git temporal
+(6.267 s). Sin aumentar el timeout ni omitir comprobaciones,
+`pnpm test --maxWorkers=1` PASS: 14 archivos/45 pruebas. Esta configuración de
+ejecución reduce contención local; no se afirma PASS del comando paralelo.
+Captura y revalidación real en ese SHA PASS: 17 fuentes sin cambios.
+
+Limitaciones de revisión conservadas: no verifica worktrees manipulados con
+flags Git assume-unchanged/skip-worktree ni ancestros symlink. No es una firma
+ni una prueba criptográfica del proceso de instrumentación; aún falta conectar
+el ciclo antes/después con los reportes/CI y obtener Jest/Istanbul real.
+G05 sigue PARTIAL y estos commits no están integrados en develop.
+
 ## Generación de manifiesto de fuentes — 2026-12-04
 
 Rama local `codex/g05-source-snapshot`, base develop `7017e60`, cambio
