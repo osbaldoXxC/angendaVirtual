@@ -53,7 +53,7 @@ el borrado. En el entorno probado el aislamiento es READ COMMITTED.
 
 La unicidad sigue ocupada después de vencer hasta ejecutar esa operación; no hay
 job de liberación autónoma. Hay consumo único y cuotas durables de reenvío por identidad;
-validación de cuenta existente y verificación. DELETE+INSERT directo podría
+faltan validación de cuenta existente y flujo completo de verificación. DELETE+INSERT directo podría
 eludir el trigger y el primitivo; no exponer CRUD
 directo a clientes. El digest se puede actualizar sin cuota en DB: el servicio
 debe impedir rotaciones indebidas. No se afirma que el flujo sea seguro o
