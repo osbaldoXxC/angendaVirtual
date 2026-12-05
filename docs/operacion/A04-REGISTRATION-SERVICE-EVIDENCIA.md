@@ -124,3 +124,28 @@ con el adaptador HTTP sigue pendiente.
   --exclude=tests/cross-spawn-security.test.mjs`, **PASS 141/141 en 28
   archivos**. El verificador Windows omitido queda pendiente y no se contabiliza
   como aprobado. No reaparecieron los tiempos de espera de backend.
+
+## Composición local temporal con el adaptador HTTP
+
+Servicio: `467cf82` (`feature/a04-registro-seguro`). Transporte: `2c1cae2`
+(`feature/a04-contrato-http-seguro`). En Windows con Node 24.22.3, se
+aplicaron las 12 migraciones con `pnpm --filter @agenda-virtual/backend exec
+prisma migrate deploy` sobre PostgreSQL 18.7 sintético en loopback. PASS.
+Se ejecutó `node` sobre un verificador temporal que cargó los dos worktrees
+por SSR de Vite, conectó `createRegistrationApp` con `createRegistrationService`
+y usó `parseRegistrationEmail`, un proveedor simulado y un lector sintético.
+El servidor HTTP escuchó en loopback con puerto efímero. PASS, ocho
+respuestas verificadas.
+
+- Contraseña en registro inicial: 400 vacío. Reserva correcta y duplicado
+  con dominio IDNA equivalente: 202 vacío y un solo correo simulado.
+- AP486/AP487: contraseña comprometida, 400; corpus indisponible, 503.
+  Ambas respuestas dejan el desafío disponible y sin credencial ni agenda.
+- AP49/AP72: reintento con lector disponible, 204 y una sola credencial y
+  agenda; replay, 400; reenvío de cuenta ya verificada, 202 sin segundo
+  correo. Ninguna respuesta crea sesión ni expone cookies; todas llevan
+  `Cache-Control: no-store` y cuerpo vacío.
+
+La composición temporal no está incorporada al repositorio. La prueba
+automatizada del punto de entrada definitivo, la integración en `develop`,
+el proveedor real y los gates de publicación siguen pendientes.
