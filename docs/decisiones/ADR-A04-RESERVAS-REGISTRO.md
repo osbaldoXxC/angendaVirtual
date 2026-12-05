@@ -52,7 +52,7 @@ después del commit. No entrega ese resultado a HTTP. Si falla, revierte tambié
 el borrado. En el entorno probado el aislamiento es READ COMMITTED.
 
 La unicidad sigue ocupada después de vencer hasta ejecutar esa operación; no hay
-job de liberación autónoma. Hay consumo único como primitivo aislado; faltan cuotas durables por identidad,
+job de liberación autónoma. Hay consumo único y cuotas durables de reenvío por identidad;
 validación de cuenta existente y verificación. DELETE+INSERT directo podría
 eludir el trigger y el primitivo; no exponer CRUD
 directo a clientes. El digest se puede actualizar sin cuota en DB: el servicio
@@ -61,3 +61,17 @@ completo por estas constraints. El ajuste de cuerpos/propiedad de contraseña
 sigue pendiente y no se implementa aquí.
 
 Evidencia: `docs/operacion/A04-REGISTRATION-RESERVATIONS-EVIDENCIA.md`.
+
+## Reenvíos aprobados e implementados localmente
+
+Las precisiones aprobadas por el usuario se implementan en
+`registration-resend.ts`, `registration-email-dispatch.ts` y
+`registration-resend-request.ts`. Cuota y eventos no referencian la reserva:
+conservan historial por identidad al reemplazarla. El evento fija desafío/digest
+inmutables para descartar un intento obsoleto antes de reclamar proveedor.
+El código reenviado tiene caducidad separada, hasta diez minutos sin superar
+el desafío original. El código inicial mantiene la política previa aprobada.
+No se almacena código plano; un estado de proveedor aceptado no prueba entrega.
+Los eventos pendientes/fallidos conservan cuota; retención y reconciliación de
+eventos para producción siguen pendientes de su política, sin purga implícita.
+Evidencia: `docs/operacion/A04-REGISTRATION-RESEND-EVIDENCIA.md`.
