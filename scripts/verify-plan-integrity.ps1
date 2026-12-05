@@ -30,19 +30,20 @@ if (@(Compare-Object $documentIds $planIds).Count -gt 0) {
 }
 if ($invalidPlanPaths.Count -gt 0) { $errors.Add('A plan row links a task ID to the wrong document path.') }
 
+$subtaskCandidatePattern = '(?i)^\s*([A-Z0-9]+(?:-T)?(?:\.[A-Z0-9_-]+)+)(?:\.)?(?:\s|$)'
 $subtaskCandidates = @(
   foreach ($file in $taskFiles) {
     foreach ($line in Get-Content -LiteralPath $file.FullName -Encoding utf8) {
-      if ($line -match '^\s*([A-Z0-9]+(?:-T)?(?:\.[A-Za-z0-9_-]+)+)\.') {
+      if ($line -match $subtaskCandidatePattern) {
         $Matches[1]
       }
     }
   }
 )
 $invalidSubtaskIds = @(
-  $subtaskCandidates | Where-Object { $_ -notmatch '^[A-Z0-9]+(?:-T)?\.\d{2}$' }
+  $subtaskCandidates | Where-Object { $_ -cnotmatch '^[A-Z0-9]+(?:-T)?\.\d{2}$' }
 )
-$subtaskIds = @($subtaskCandidates | Where-Object { $_ -match '^[A-Z0-9]+(?:-T)?\.\d{2}$' })
+$subtaskIds = @($subtaskCandidates | Where-Object { $_ -cmatch '^[A-Z0-9]+(?:-T)?\.\d{2}$' })
 $duplicateSubtasks = @($subtaskIds | Group-Object | Where-Object Count -gt 1)
 $invalidSubtaskPrefixes = @(
   $subtaskIds | Where-Object { ($_ -replace '\.\d{2}$', '') -notin $documentIds }
@@ -119,6 +120,8 @@ $hasDependencyCycle = $visited -ne $planIds.Count
 if ($hasDependencyCycle) { $errors.Add('The task dependency graph contains a cycle.') }
 
 $traceText = Get-Content -LiteralPath $tracePath -Encoding utf8 -Raw
+$traceLines = Get-Content -LiteralPath $tracePath -Encoding utf8
+$traceApCandidates = @($traceLines | Where-Object { $_ -match '(?i)^\s*\|\s*AP(?=[A-Z0-9])' })
 $ranges = [regex]::Matches($traceText, '(?m)^\|\s*AP(\d+)[\u2013-]AP(\d+)\s*\|')
 $tracedIds = @(
   foreach ($range in $ranges) {
@@ -128,6 +131,8 @@ $tracedIds = @(
   }
 )
 $catalogText = Get-Content -LiteralPath $catalogPath -Encoding utf8 -Raw
+$catalogLines = Get-Content -LiteralPath $catalogPath -Encoding utf8
+$catalogApCandidates = @($catalogLines | Where-Object { $_ -match '(?i)^\s*\|\s*AP(?=[A-Z0-9])' })
 $catalogIds = @(
   [regex]::Matches($catalogText, '(?m)^\|\s*AP0*(\d+)\s*\|') |
     ForEach-Object { [int]$_.Groups[1].Value }
@@ -145,6 +150,12 @@ $catalogMissingFromTrace = @($catalogUnique | Where-Object { $_ -notin $tracedUn
 $traceIdsOutsideCatalog = @($tracedUnique | Where-Object { $_ -notin $catalogUnique })
 if ($catalogIds.Count -ne 1228 -or $catalogUnique.Count -ne 1228) {
   $errors.Add("Expected 1,228 unique AP catalog entries, found $($catalogUnique.Count).")
+}
+if ($catalogApCandidates.Count -ne $catalogIds.Count) {
+  $errors.Add('A candidate AP catalog row is malformed or unrecognized.')
+}
+if ($traceApCandidates.Count -ne $ranges.Count) {
+  $errors.Add('A candidate AP trace row is malformed or unrecognized.')
 }
 if ($tracedIds.Count -ne 1228 -or $tracedUnique.Count -ne 1228) {
   $errors.Add("Expected the trace ranges to cover 1,228 unique AP IDs, found $($tracedUnique.Count).")
@@ -176,7 +187,9 @@ $result = [ordered]@{
   dependencyCycle = $hasDependencyCycle
   apCatalogEntries = $catalogIds.Count
   uniqueApCatalogIds = $catalogUnique.Count
+  malformedCatalogApRows = $catalogApCandidates.Count - $catalogIds.Count
   traceRanges = $ranges.Count
+  malformedTraceApRows = $traceApCandidates.Count - $ranges.Count
   tracedApIds = $tracedIds.Count
   uniqueTracedApIds = $tracedUnique.Count
   missingExpectedApIds = $catalogMissingExpected.Count + $traceMissingExpected.Count
