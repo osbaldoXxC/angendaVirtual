@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import type { NormalizedEmailIdentity } from "./email-identity.js";
-import { createPasswordCredential } from "./password-credential.js";
+import {
+  createPasswordCredential,
+  PasswordCompromisedError,
+} from "./password-credential.js";
 import type { VerifiedSha1RangeReader } from "./pwned-passwords.js";
 import { verifyAndConsumeRegistrationCode } from "./registration-consume.js";
 import { lockLiveRegistrationReservation } from "./registration-reservation.js";
@@ -10,6 +13,8 @@ import {
   requestRegistrationResend,
   type RegistrationVerificationMail,
 } from "./registration-resend-request.js";
+
+class RegistrationExpiredError extends Error {}
 
 export type RegistrationServiceDependencies = {
   prisma: PrismaClient;
@@ -79,7 +84,7 @@ export function createRegistrationService(
     }): Promise<boolean> {
       const identity = parseEmail(input.email);
       if (!/^[A-Z2-9]{8}$/.test(input.code)) return false;
-      return prisma.$transaction(
+      const verification = prisma.$transaction(
         async (tx) => {
           const reservation = await lockLiveRegistrationReservation(
             tx,
@@ -109,12 +114,16 @@ export function createRegistrationService(
             readVerifiedRange,
           );
           const verifiedAt = clock();
+          const now = verifiedAt.getTime();
+          if (!Number.isFinite(now))
+            throw new TypeError("Valid server clock required");
           if (
-            !Number.isFinite(verifiedAt.getTime()) ||
-            verifiedAt.getTime() >= reservation.expires_at.getTime() ||
-            verifiedAt.getTime() >= reservation.code_expires_at.getTime()
+            now >= reservation.expires_at.getTime() ||
+            now >= reservation.code_expires_at.getTime()
           )
-            throw new Error("Registration expired before credential creation");
+            throw new RegistrationExpiredError(
+              "Registration expired before credential creation",
+            );
           const userId = randomUUID();
           await tx.user.create({ data: { id: userId } });
           await tx.calendar.create({
@@ -127,6 +136,15 @@ export function createRegistrationService(
         },
         { timeout: 30000 },
       );
+      return verification.catch((error: unknown) => {
+        // Classify denials only after PostgreSQL has rolled back consumption.
+        if (
+          error instanceof PasswordCompromisedError ||
+          error instanceof RegistrationExpiredError
+        )
+          return false;
+        throw error;
+      });
     },
   };
 }

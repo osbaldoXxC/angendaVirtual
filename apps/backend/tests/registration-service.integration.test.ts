@@ -202,13 +202,16 @@ describe("secure registration service (synthetic PostgreSQL)", () => {
           f.advance(86400000);
           return `${"A".repeat(35)}:1`;
         });
-      await expect(
-        f.service.verify({
-          email: f.email,
-          code: f.mails[0]!.code,
-          password: failure === "policy" ? "short" : password,
-        }),
-      ).rejects.toThrow();
+      const verification = f.service.verify({
+        email: f.email,
+        code: f.mails[0]!.code,
+        password: failure === "policy" ? "short" : password,
+      });
+      if (failure === "compromised" || failure === "expired-during-kdf") {
+        await expect(verification).resolves.toBe(false);
+      } else {
+        await expect(verification).rejects.toThrow();
+      }
       expect(await prisma.userCredential.count({ where: f.identity })).toBe(0);
       const challenge = await prisma.registrationReservation.findUniqueOrThrow({
         where: { localPart_domainAscii: f.identity },

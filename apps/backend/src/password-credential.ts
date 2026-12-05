@@ -5,6 +5,8 @@ import {
 } from "./pwned-passwords.js";
 import { preparePasswordInput } from "./password-input.js";
 
+export class PasswordCompromisedError extends Error {}
+
 /** Prepare, check, and hash one password without retaining its input bytes. */
 export async function createPasswordCredential(
   input: unknown,
@@ -13,7 +15,7 @@ export async function createPasswordCredential(
   const passwordBytes = preparePasswordInput(input);
   try {
     if (await isPasswordCompromised(passwordBytes, readVerifiedRange)) {
-      throw new Error("Password is compromised");
+      throw new PasswordCompromisedError("Password is compromised");
     }
     return await hashPasswordBytes(passwordBytes);
   } finally {

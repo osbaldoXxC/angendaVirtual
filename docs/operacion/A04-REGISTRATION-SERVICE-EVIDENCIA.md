@@ -86,3 +86,34 @@ Fallo del proveedor inicial produce respuesta neutra y conserva la reserva
 para reenvío; no prueba entrega ni añade outbox para proveedor real. Los
 reenvíos reutilizan cuotas y registro durable del resultado ya implementados.
 Sin push, merge, PR, publicación ni datos reales.
+
+## Corrección local de denegaciones durante la verificación
+
+Base de este cambio: `d4fe4e2`, rama `feature/a04-registro-seguro`. El
+commit que contiene esta sección identifica el SHA de la corrección. Una
+contraseña comprometida o el vencimiento durante el KDF producen
+`false` después del rollback. La indisponibilidad del lector, un reloj
+inválido o un error de persistencia siguen propagándose. Con el contrato HTTP
+aprobado, la denegación ordinaria corresponde a 400 vacío. La composición
+con el adaptador HTTP sigue pendiente.
+
+- AP486/AP487 y AP1137/AP1138: PASS local en los escenarios de contraseña
+  comprometida, lector indisponible y vencimiento durante el hash. Se verificó
+  que no se consume el código ni queda una credencial, y que se puede volver
+  a verificar con el mismo desafío vigente.
+- Windows, Node 24.22.3, PostgreSQL 18.7 sintético en loopback: `pnpm --filter
+  @agenda-virtual/backend exec prisma migrate deploy` PASS (12 migraciones).
+  `node node_modules/vitest/vitest.mjs run --config vitest.full-coverage.config.mjs
+  --maxWorkers=1 --reporter=dot --coverage
+  --coverage.include=apps/backend/src/password-credential.ts
+  --coverage.include=apps/backend/src/registration-service.ts
+  apps/backend/tests/registration-service.integration.test.ts
+  tests/password-credential.test.ts tests/password-hash.test.ts` PASS
+  (19 pruebas). V8 del alcance modificado: líneas 46/48 (95.83%), funciones
+  8/8 (100%), ramas 26/28 (92.85%) y sentencias 52/54 (96.29%).
+- `pnpm lint`, `pnpm typecheck`, `pnpm format:check` y `git diff --check`:
+  PASS. La corrida amplia `pnpm test:coverage:all --reporter=default` con
+  paralelismo predeterminado registró FAIL (128 aprobadas, 14 fallidas),
+  incluidos tiempos de espera y un fallo del verificador Windows. Queda
+  pendiente una corrida amplia válida; G05 permanece PARTIAL y la composición
+  HTTP de este cambio figura como NO EJECUTADO.
