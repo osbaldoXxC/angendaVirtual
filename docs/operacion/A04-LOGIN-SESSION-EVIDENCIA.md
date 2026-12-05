@@ -61,7 +61,7 @@ emisión de sesión toma su instante después del consumo del desafío.
   transacción. No cierran LOGIN HTTP/E2E ni A04; G05 permanece PARTIAL por la
   agregación global V8/Istanbul y sus escenarios pendientes.
 
-## Binding del intento autorizado D2 — 2026-12-05
+## Vinculación del intento autorizado D2 — 2026-12-05
 
 Base de trabajo: `fa012b4`. Cambio en el worktree
 `feature/a04-login-attempt-bound`; SHA de cierre de rama no registrado en este
@@ -87,9 +87,9 @@ en loopback, datos ficticios.
 - `node node_modules/vitest/vitest.mjs run --config vitest.full-coverage.config.mjs --maxWorkers=1 --reporter=dot --coverage --coverage.include=apps/backend/src/login-challenge.ts --coverage.include=apps/backend/src/complete-login.ts apps/backend/tests/login-challenge.integration.test.ts apps/backend/tests/complete-login.integration.test.ts tests/login-code.test.ts tests/opaque-token.test.ts`: PASS, 23 pruebas en 4 archivos.
 - V8 del alcance: sentencias 34/36 (94.44%), ramas 30/35 (85.71%), funciones
   4/4 y líneas 32/33 (96.96%). `complete-login.ts` aislado: 70% ramas.
-- `pnpm --filter @agenda-virtual/backend lint`,
-  `pnpm --filter @agenda-virtual/backend typecheck`,
-  `pnpm --filter @agenda-virtual/backend format:check` y `git diff --check`:
+- `pnpm lint`,
+  `pnpm typecheck`,
+  `pnpm format:check` y `git diff --check`:
   PASS.
 
 AP81/AP82/AP83/AP84: evidencia solo para el binding y los resultados
