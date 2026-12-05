@@ -22,6 +22,14 @@ abierto para unicidad/cuentas no verificadas, parser/entrada, rotación y
 entrega, cambio de correo, recuperación y comprobantes de reautenticación. El
 helper no conecta ni habilita un flujo.
 
+El helper `apps/backend/src/registration-code.ts` usa `randomInt` de
+`node:crypto` para ocho caracteres del alfabeto aprobado A–Z/2–9; deriva
+HMAC-SHA256 con UUID del desafío y dominio de propósito `REGISTRATION`, y
+verifica con comparación de longitud fija en tiempo constante. Esto separa
+criptográficamente los digests LOGIN/registro sin afirmar que los flujos,
+claves, persistencia o entrega estén implementados. La política de rotación,
+comparación de entrada, cuotas durables y retry del envío continúa abierta.
+
 ## Contraseñas
 
 - Respetar mínimo de 12 caracteres, frases y espacios, sin recortar ni truncar.
