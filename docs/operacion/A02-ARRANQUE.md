@@ -37,3 +37,36 @@ Una prueba reproducible de `pnpm test` en Windows usa un `.cmd` que reenvía arg
 - Contenedor Linux fijado por digest, sin red: instalación congelada y generación Prisma PASS; `pnpm test` PASS (13 archivos, 44 pruebas; una prueba exclusiva de Windows omitida en Linux).
 - `pnpm audit --audit-level high`: salida 0, una vulnerabilidad LOW en `minimatch` (`GHSA-3924-r96c-gp9w`); ninguna HIGH/CRITICAL reportada. No se alteró el lockfile.
 - Limitaciones: no se ejecutó GitHub Actions contra este SHA ni en hardware ARM64 nativo; la matriz ejecutable AP sigue incompleta y la cobertura agregada de publicación pertenece a I02. A02 permanece `PARTIAL`.
+
+## Trazabilidad AP acotada a A02 — 2026-12-05
+
+Base documental: `develop` `16af19534eb21c2c95b39b80c1a13e681b7b689e`; evidencia local de comandos en `2ce3f1c8a78c14e359da22e29428a584fa03a801`, registrada en `a9ff0ef` sobre `feature/a02-fix-verify-container`. Esta tabla asigna solo los AP candidatos pertinentes a A02; no completa la matriz general de A01/I02 ni cambia el estado `PARTIAL`.
+
+| AP | Aplicabilidad y resultado para A02 | Evidencia concreta y límite |
+|---|---|---|
+| AP651 | Aplica — `PASS` local | `node --version` → `v24.22.3`; `Dockerfile` y `.github/workflows/verify.yml` fijan Node `24.22.3`. CI actual y ARM64 nativo no ejecutados. |
+| AP654 | Aplica — `PASS` | `pnpm install --frozen-lockfile --ignore-scripts` pasó en Windows y en el contenedor Linux; el lockfile no se actualizó durante la verificación. |
+| AP672 | Aplica — `PASS` de configuración; ejecución `NO EJECUTADO` | Revisión de `.github/workflows/verify.yml`: solo jobs de calidad y seguridad Windows, `contents: read`, sin publicación/despliegue ni credenciales productivas. No hay corrida de Actions para el SHA revisado. |
+| AP689 | Aplica — `PASS` | `pnpm lint` pasó en Windows con Node `24.22.3` (evidencia del cambio `2ce3f1c`). |
+| AP690 | Aplica — `PASS` | `pnpm format:check` pasó en Windows con Node `24.22.3` (evidencia del cambio `2ce3f1c`). |
+| AP691 | Aplica — `PASS` | `tsconfig.json` mantiene `strict: true`; `pnpm typecheck` pasó en Windows con Node `24.22.3`. |
+| AP692 | Aplica — `PASS` de configuración; ejecución `NO EJECUTADO` | `.github/workflows/verify.yml` limita permisos a lectura y contiene verificaciones; no se publica ni despliega. No se comprobó ejecución remota para este SHA. |
+| AP742 | Aplica — `PASS` de fijación | `package.json` fija versiones directas y `pnpm-lock.yaml` fija resoluciones; instalación congelada pasó. La auditoría de seguridad se evalúa por separado en AP753/AP755. |
+| AP743 | Aplica — `PASS` | `pnpm install --frozen-lockfile --ignore-scripts` pasó tanto en Windows como dentro del verificador Linux; no se alteró el lockfile. |
+| AP744 | No aplica a la implementación A02 — `N/A` | A02 solo configura el monorepo JS/TS; `docs/operacion/RETENCION-Y-MONOREPO.md` reserva la gestión de Python y Terraform por separado. No se eligieron herramientas ni versiones para esos módulos. |
+| AP745 | Aplica — `PASS` para la actualización documentada | `docs/operacion/A02-ARRANQUE.md` registra auditoría y regresión Windows de `cross-spawn`; `pnpm test` pasó en Windows. No se publicó ni desplegó el cambio. |
+| AP751 | Aplica — `NO EJECUTADO` como ciclo periódico | Hay auditorías registradas el 4 y 5 de diciembre; no existe evidencia de una cadencia periódica de 15 días ni de su responsable. |
+| AP752 | Aplica — `PASS` para el incidente observado | La detección de `cross-spawn` del 4 de diciembre quedó seguida por auditoría, corrección y regresión documentadas ese día. No se probó un detector automatizado continuo. |
+| AP753 | Aplica — `NO EJECUTADO` completo | `pnpm audit --audit-level high` cubre el árbol npm y reportó una alerta `LOW` de `minimatch` (`GHSA-3924-r96c-gp9w`; rango vulnerable `>=11.0.6 <=11.0.9`, corregido desde `11.0.10`), sin `HIGH/CRITICAL`. No se escaneó la imagen base Docker ni todos los componentes. |
+| AP754 | Aplica — `NO EJECUTADO` fuera de la configuración local | En `.github` solo se encontró `workflows/verify.yml`, sin actualización automática declarada; no se inspeccionaron ajustes externos del repositorio GitHub. |
+| AP755 | Aplica — `NO EJECUTADO` completo | La salida observada de `pnpm audit --audit-level high` solo resumió una alerta LOW; no se guardó un reporte durable con fuente, versión resuelta, exposición y propuesta de tratamiento. |
+| AP1212 | Aplica — `PASS` | `git merge-base HEAD develop` → `16af19534eb21c2c95b39b80c1a13e681b7b689e`; rama `feature/a02-fix-verify-container`, creada desde ese `develop` limpio. |
+| AP1216 | Aplica — `PASS` local | Los cambios de A02 permanecen en `feature/a02-fix-verify-container`; no se hicieron commits directos en `main`/`develop`, push ni merge. |
+| AP1217 | Aplica — `PASS` como control de estado | A02 permanece `PARTIAL`; no se declara `READY`/`VERIFIED` mientras faltan ejecución de Actions para el SHA, ARM64 nativo y cierres globales que corresponden a I02. |
+| AP1221 | Aplica solo a la ficha A02 — `PASS` | `docs/gobierno/tareas/A02.md` contiene subtareas, dependencia, skills, verificaciones y criterios de salida. No se certifican aquí las otras fichas WBS. |
+| AP1222 | Pendiente — `NO EJECUTADO` | `PLAN-MAESTRO.md` lista dependencias, pero esta corrida no validó programáticamente existencia de IDs ni ausencia de ciclos. |
+| AP1223 | `NO EJECUTADO` global | Esta tabla aporta una asignación acotada a A02; no demuestra que A01 haya registrado todos los AP con dueños y consumidores. |
+| AP1224 | Aplica — `PASS` como control de no cierre | `docs/operacion/G05-COBERTURA-V8-EVIDENCIA.md` mantiene G05 `PARTIAL / NO APROBADO`; esta evidencia no declara cobertura global ni escenarios críticos completos. |
+| AP1225 | Aplica — `PASS` en esta verificación | Se consultaron solo ficha A02, índice, protocolo, filas AP relevantes, evidencia operativa y skills necesarias; no se cargó historial, corpus ni dataset. |
+
+Los estados de esta tabla describen únicamente la evidencia y el alcance A02 indicados; no equivalen a cierre global de AP, de G05 ni de A02.
