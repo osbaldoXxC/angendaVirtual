@@ -1,12 +1,7 @@
 ---
 name: skill-supply-chain
-description: Audita skills y dependencias externas antes de instalar o ejecutar.
+description: Audita skills y dependencias externas bajo demanda antes de instalar o usar.
 ---
 # skill-supply-chain
 
-Lee PRECONFIGURACION. Verifica repositorio, revisión, licencia, scripts, referencias, permisos, rutas y colisiones. No ejecutar instaladores remotos ni cambiar configuración global sin autorización. Registra hash y comprueba descubrimiento real. Si no existe, no inventar. Política AGENTS prevalece.
-
-## Aplicación v2.0
-Consulta desde raíz `docs/vigente/INDICE.md` y ficha activa. Leer config/skills-manifest.json y docs/agentes/SKILLS.md; revisar origen, revisión exacta, licencia, scripts, permisos, compatibilidad y colisiones; no instalar ni modificar global sin autorización; verificar descubrimiento real. Externas no instaladas.
-
-Resultado: evidencia concreta, riesgos, preguntas pendientes y estado. No ampliar alcance ni autoaprobar. El índice vigente y decisiones explícitas posteriores prevalecen sobre ejemplos históricos; copia íntegra de esta skill v1.53 en `docs/historico/Agenda_Virtual_Proyecto_v1.53.zip` (no instalar ni cargar automáticamente).
+Consulta `config/skills-manifest.json`, `docs/agentes/SKILLS.md` y `PRECONFIGURACION.md`. No exigir instalar todas las skills externas antes de tareas que no las necesiten: audita una skill externa únicamente cuando vaya a utilizarse. Verifica repositorio oficial, commit/revisión exacta, licencia, scripts, permisos, rutas, colisiones y checksum/hash; no ejecutar instaladores remotos ni alterar configuración global sin autorización explícita. En dependencias de proyecto, exige versiones estables exactas, lockfile e `--ignore-scripts` cuando aplique.

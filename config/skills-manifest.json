@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "note": "Declarativo; no es config nativa. No instalar automáticamente. Identificadores externos son alias de catálogo; verificar name de SKILL.md y revisión antes de activar.",
+  "note": "Declarativo; no es config nativa. Cargar solo skills relevantes por tarea/subagente. Externas no instaladas por defecto: auditar e instalar solo bajo demanda y autorización cuando una tarea las necesite.",
   "local": [
     {
       "name": "scope-guard",

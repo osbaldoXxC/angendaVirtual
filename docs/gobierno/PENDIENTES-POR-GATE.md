@@ -1,12 +1,12 @@
-# Pendientes por gate — v1.53
-Fuente íntegra: `PREGUNTAS.md` (P1–P164). Este índice agrupa, no elimina ni contesta preguntas. Las menciones históricas ya confirmadas se interpretan por decisiones posteriores; toda contradicción dudosa se eleva, no se resuelve por inferencia. A01 prepara matriz individual de pendientes y asigna responsable. No pedir nuevamente las elecciones confirmadas.
+# Pendientes por gate — v2.1
+Fuente íntegra: `PREGUNTAS.md` (P1–P164). Este índice agrupa, no elimina ni contesta preguntas. Las menciones históricas ya confirmadas se interpretan por decisiones posteriores; toda contradicción material dudosa se eleva agrupada, no se resuelve por inferencia. No pedir nuevamente las elecciones confirmadas.
 
 | Bloque | Impide | Qué verificar o decidir | Momento |
 |---|---|---|---|
-| Repositorio (P161–162) | A01 real/A02 | Identidad exacta, acceso, SHA, develop existente, protección y autorizaciones | Antes de tocar repo |
-| Runtimes, dependencias, skills | A02 y módulos consumidores | Versiones exactas, lockfiles, ARM, licencias, auditoría periódica cada 15 días y críticas | Antes de instalar |
-| G05 cobertura | A03/A04/I02 | V8 supera los cuatro umbrales; fixtures del agregador pasan. Falta reporte Jest real, sidecar/manifiesto y conexión CI, fuentes cliente y matriz AP763 antes de aprobar el gate | Antes de cerrar tareas/gate I02 |
-| Contratos y permisos | A03–A07 | Modelo físico, wire/Zod, idempotencia, constraints y casos temporales, restauración, retención, avisos | Antes de operación afectada |
+| Repositorio (P161–162) | Integración/publicación remota | Identidad remota final, protección de ramas, método de merge y autorizaciones de push/merge; repo local y `develop` ya activos | Antes de push/PR/merge remoto |
+| Runtimes, dependencias, skills | Nuevas instalaciones o skills externas | Versiones exactas, lockfiles, ARM, licencias, auditoría periódica cada 15 días y críticas; externas solo al usarlas | Antes de instalar nueva dependencia o skill externa |
+| G05 cobertura | Cierre integral / gate I02 | V8 backend supera los cuatro umbrales y fixtures del agregador pasan; aplicación progresiva por etapas durante desarrollo, agregación Jest/Istanbul real y matriz AP763 en integración | Etapa parcial en tareas; completo antes de cerrar `I02` |
+| Contratos y permisos | Operación afectada en A03–A07 | Implementar los contratos aprobados (incluida contraseña en verify A04); resolver lo aún pendiente de modelo completo A03, retención/restauración/avisos | Antes de operación afectada (sin frenar trabajo independiente) |
 | Identidad/privacidad (P149–153) | A04, S01, producción | Protocolo excepcional, evidencias, criptografía, eliminación cuenta, reloj, revisión legal y riesgo del correo | Antes de función afectada; legal antes datos reales |
 | UI y compatibilidad | W01–M02 | Auditoría librerías, Android mínimo, iOS mínimo pendiente, Safari real, tokens y accesibilidad | Antes de instalar/afirmar soporte |
 | Offline | S01–S02 | Cifrado, keys, revocación, reloj y matriz de operaciones/conflictos | Antes de implementación afectada |
@@ -19,6 +19,6 @@ Fuente íntegra: `PREGUNTAS.md` (P1–P164). Este índice agrupa, no elimina ni 
 | Recuperación/operación P158–160 | I01/I02/I03 | WAL/PITR, RPO/RTO, detector independiente, admin/suplente, runbooks, Terraform, rollback | Antes de producción |
 | Consolidación P164 | v2.0 / A01 | Índice y archivo histórico entregados; revisar residuales y mapeo ejecutable en A01 | Antes de tarea afectada |
 
-No está autorizado entrenar, generar corpus, instalar dependencias, configurar servicios externos ni modificar infraestructura. Los bloqueos de producción no impiden auditoría o desarrollo local ficticio independiente. A01 depende de identificar el repositorio existente; no solicitar su creación.
+No está autorizado entrenar, generar corpus, instalar dependencias externas sin aprobación, configurar servicios externos ni modificar infraestructura productiva. Los bloqueos de integración o producción no impiden el desarrollo local ficticio independiente ni la ejecución en paralelo de tareas sin dependencia mutua.
 
-**Estado v2.0:** P1–P164 conservadas (mezclan decisiones confirmadas y residuales). Repo y acceso P161 bloquean A01 real; no bloquear trabajo independiente por P163 o dominios. Consultar índice vigente y matriz AP candidata; no inferir cierre de requisitos.
+**Estado v2.1:** P1–P164 conservadas (mezclan decisiones confirmadas y residuales). Repo local y `develop` están activos con avances parciales en A02/A03/A04; no bloquear trabajo independiente por P163 o dominios. Consultar índice vigente y matriz AP; no inferir cierre de requisitos sin evidencia.

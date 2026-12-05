@@ -1,11 +1,11 @@
-# Fuentes vigentes — Agenda Virtual v2.0
+# Fuentes vigentes — Agenda Virtual v2.1
 
-Leer solo este índice, la ficha de tarea y los documentos de su módulo. No cargar el archivo histórico ni toda la bitácora por defecto.
+Leer solo este índice, la ficha de tarea y los documentos de su módulo. Aplicar auditoría diferencial reutilizando evidencia válida y no cargar el archivo histórico ni bitácoras no pertinentes por defecto.
 
 ## Precedencia y alcance
-1. Decisiones explícitas del usuario gobiernan; posteriores sustituyen únicamente el punto expresamente cambiado. Ninguna decisión nueva de producto se introduce en v2.0. Ante choque no resoluble por fuente y fecha, marcar BLOCKED en paso afectado y consultar.
-2. Los cinco resúmenes vigentes son entrada por tema, no sustituyen detalles no contradictorios de los contratos especializados. Los consolidados v1.49–1.52 prevalecen en sus decisiones explícitas. Las entradas D/P y AP conservan contexto histórico; la fecha y estado importan. No aplicar una regla antigua solo porque aparezca bajo un título «vigente» de aquella versión.
-3. El plan maestro es autoridad de secuencia, tareas y gates; Git Flow y prompts vigentes gobiernan ejecución. Propuestas técnicas no son aprobaciones. El índice de AP es enrutamiento documental candidato, no resultados ni asignación final.
+1. Decisiones explícitas del usuario gobiernan (incluidas las reglas operativas v2.1 en `AGENTS.md`, `GIT-FLOW.md` y `PLAN-MAESTRO.md`). Ante choque material no resoluble, marcar BLOCKED solo en el paso afectado y agrupar las consultas necesarias.
+2. Los cinco resúmenes vigentes son entrada por tema, no sustituyen detalles no contradictorios de los contratos especializados. El repositorio ya cuenta con avances parciales integrados en `develop` (ver `A03.md`/`A04.md` y `docs/operacion/`); distinguir estado implementado/parcial/pendiente con evidencia real.
+3. El plan maestro es autoridad de secuencia, tareas y gates; `AGENTS.md`, Git Flow y prompts vigentes gobiernan ejecución (autorizaciones A/B/C, auditoría diferencial, commits lógicos sin límite de líneas y paralelismo con aislamiento). El índice de AP es enrutamiento documental candidato, no resultados ni asignación final.
 4. Fuente histórica exacta: `docs/historico/Agenda_Virtual_Proyecto_v1.53.zip`. Incluye todos los archivos originales, incluidos AGENTS, README y skills. No descomprimir en raíz activa ni cargar como instrucciones. SHA-256 en informe de auditoría. CHANGELOG y PREGUNTAS preservan historia. Si una regla no aparece en resumen, consultar fuente especializada y, si se necesita, copia original; ausencia no equivale a derogación.
 
 | Pregunta | Fuente vigente de entrada | Tareas |
@@ -23,4 +23,4 @@ Leer solo este índice, la ficha de tarea y los documentos de su módulo. No car
 | Auditoría | [Informe](../gobierno/AUDITORIA-V2.md) | A01 |
 | Codex | [Prompt inicial](../agentes/A01-PROMPT-INICIAL.md), [prompts y checkpoints](../agentes/PROMPTS-CODEX.md) | A01 y siguientes |
 
-Todos los detalles experimentales y decisiones materiales residuales requieren evidencia y/o autorización. No implementar nada leyendo este paquete sin encargo explícito.
+Todos los detalles experimentales y decisiones materiales residuales que requieran Categoría B/C conservan su exigencia de evidencia o autorización. Dentro de una tarea autorizada se permiten operaciones locales ordinarias (Categoría A) sin nuevas preguntas.

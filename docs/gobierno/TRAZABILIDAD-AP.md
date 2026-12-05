@@ -1,6 +1,6 @@
-# Enrutamiento de casos de aceptación — v2.0
+# Enrutamiento de casos de aceptación — v2.1
 
-Los 1,228 IDs AP originales se preservan. Nueve expectativas anteriores se precisan para decisiones posteriores (registro en AUDITORIA-V2). Esta matriz cubre sin huecos el catálogo y permite localizar por rango. **Tareas candidatas por tema, no asignación definitiva ni prueba ejecutada**; cada AP puede requerir múltiples consumidores y gates. A01 revisa asignación por caso; antes de código la ficha debe especificar AP exactos, requisito/ADR, dueño, consumidor, test/comando y evidencia. I02 verifica el total aplicable y justifica N/A; nunca omitir críticos. Toda evidencia permanece NO EJECUTADA. Los números de línea son del catálogo incluido en este ZIP; buscar ID si cambia el archivo.
+Los 1,228 IDs AP originales se preservan. Nueve expectativas anteriores se precisaron para decisiones posteriores (registro en AUDITORIA-V2) y `AP1216` se alineó en v2.1 a la política de commits lógicos sin límite obligatorio de líneas. Esta matriz cubre sin huecos el catálogo y permite localizar por rango. **Tareas candidatas por tema, no asignación definitiva ni prueba completa ejecutada**; cada AP puede requerir múltiples consumidores y gates. En cada tarea autorizada se trazan los AP pertinentes de su alcance (reutilizando evidencia previa válida mediante auditoría diferencial); `I02` verifica el total aplicable y justifica N/A sin omitir críticos. Toda evidencia sin ejecución registrada permanece `NO EJECUTADO`. Los números de línea son del catálogo histórico; buscar por ID si cambia el archivo.
 
 | Rango AP | Líneas catálogo | Primer y último caso | Fichas candidatas |
 |---|---|---|---|

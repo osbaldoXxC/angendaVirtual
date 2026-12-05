@@ -1455,7 +1455,7 @@ Casos diseñados, NO EJECUTADOS.
 | AP1213 | Merge autorizado | Integración feature a develop exige autorización individual del SHA exacto. |
 | AP1214 | Promoción por entregable | Develop a main requiere alcance y autorización independiente. |
 | AP1215 | Publicación separada | Autorización de merge no implica push, PR, release ni deploy. |
-| AP1216 | Commits directos | No commits directos en main/develop ni eludir límite de 200 líneas. |
+| AP1216 | Commits directos y coherentes | No commits directos en main/develop; commits lógicos, coherentes y verificables sin límite obligatorio de líneas (sustituye límite histórico de 200 líneas). |
 | AP1217 | Dependencia incompleta | No READY si falta prerrequisito, evidencia o decisión bloqueante. |
 | AP1218 | Revisores no designados | No comenzar piloto ML02 hasta designar dos humanos independientes. |
 | AP1219 | Doble revisión | Cada ejemplo piloto/corpus tiene dos revisiones y consenso documentado. |

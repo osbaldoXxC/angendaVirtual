@@ -1,12 +1,7 @@
 ---
 name: voice-dialogue
-description: Integra STT local y diálogo determinista sin acciones inventadas.
+description: Integra STT autoalojado, TTS local y diálogo determinista con confirmación explícita.
 ---
 # voice-dialogue
 
-Lee VOZ-Y-DIALOGO. Evalúa STT local, audio acotado y privado, transcripción editable. NLU extrae, motor temporal calcula, diálogo aclara. Confirmación ligada a actor/borrador antes de mutar; backend autoriza. Prueba ruido, nombres, horas y fallback manual.
-
-## Aplicación v2.0
-Consulta desde raíz `docs/vigente/04-ML-VOZ-Y-CONTEXTO.md` y ficha activa. Aclarar ambigüedades, solo alternativas autorizadas, máximo 5 instrucciones, cada mutación confirmada, OTP separado, no dictar ni inferir datos; cola 1 activa/20/5, audio RAM acotada y purga, contexto 30 min, voz por permisos.
-
-Resultado: evidencia concreta, riesgos, preguntas pendientes y estado. No ampliar alcance ni autoaprobar. El índice vigente y decisiones explícitas posteriores prevalecen sobre ejemplos históricos; copia íntegra de esta skill v1.53 en `docs/historico/Agenda_Virtual_Proyecto_v1.53.zip` (no instalar ni cargar automáticamente).
+Consulta `docs/vigente/04-ML-VOZ-Y-CONTEXTO.md` y ficha activa. STT/NLU online EC2; audio <= 60 s y <= 10 MB en RAM acotada sin persistencia y eliminación inmediata tras transcribir. Transcripción editable ante incertidumbre; aclaración específica con alternativas autorizadas; máximo 5 instrucciones; toda mutación requiere confirmación explícita y aprobaciones mantienen OTP `APPROVAL` separado. Cola 1 activa global / 20 pendientes globales / 5 por usuario; contexto 30 min; privacidad vocal por tipo de dato y fallback textual.

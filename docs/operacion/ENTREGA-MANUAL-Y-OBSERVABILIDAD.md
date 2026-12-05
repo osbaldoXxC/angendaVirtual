@@ -21,7 +21,7 @@
 
 ## CI exclusivamente de pruebas
 - GitHub Actions se limita a lint, typecheck, pruebas unitarias/integración/contratos/E2E, comprobación de seguridad, build de comprobación y gates ML/ARM según alcance. Versiones, acciones fijadas, runners y triggers concretos pendientes. Ejecutar con credenciales mínimas de repositorio, datos sintéticos, sin acceso AWS de producción ni estado Terraform; no publicar imágenes, paquetes, sitios ni modelos. Un build de prueba no autoriza publicación. Evitar secretos en PRs, logs y artefactos; retención CI no inferida de logs operativos.
-- No crear workflow de CD, ni siquiera manual por workflow_dispatch. Despliegue manual por operador autorizado desde entorno controlado, con SHA/digest aprobados, plan Terraform revisado, backup y migraciones ensayados, healthchecks, prueba de humo y rollback. No ejecutar apply, DNS, migraciones productivas ni despliegue sin autorización específica; preservar Git Flow y límite 200 líneas/commit. No confundir aprobación de pruebas con aprobación de publicación.
+- No crear workflow de CD, ni siquiera manual por workflow_dispatch. Despliegue manual por operador autorizado desde entorno controlado, con SHA/digest aprobados, plan Terraform revisado, backup y migraciones ensayados, healthchecks, prueba de humo y rollback. No ejecutar apply, DNS, migraciones productivas ni despliegue sin autorización específica; preservar Git Flow y política de commits lógicos sin límite obligatorio de líneas. No confundir aprobación de pruebas con aprobación de publicación.
 - Staging local Docker y AWS temporal solo autorizado; no exponer datos reales ni conectar staging a producción. Evidencia: resultado real, SHA, digest, entorno, fecha; NO EJECUTADO cuando corresponda.
 
 ## SO y capacidad
