@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
+import { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   consumeRecoveryCode,
@@ -21,6 +22,7 @@ if (endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/agenda_test") {
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: url }),
 });
+const observer = new Client({ connectionString: url });
 const userId = randomUUID();
 
 function deferred<T>() {
@@ -35,18 +37,23 @@ async function waitUntilBlocked(pid: number) {
   const deadline = Date.now() + 15_000;
   let lastState = "not visible";
   while (Date.now() < deadline) {
-    const [state] = await prisma.$queryRaw<
-      Array<{
-        state: string | null;
-        wait_event_type: string | null;
-        wait_event: string | null;
-      }>
-    >`
-      SELECT state, wait_event_type, wait_event
-      FROM pg_stat_activity WHERE pid = ${pid}
-    `;
-    lastState = `${state?.state ?? "missing"}/${state?.wait_event_type ?? "none"}/${state?.wait_event ?? "none"}`;
-    if (state?.wait_event_type === "Lock") return;
+    const { rows } = await observer.query<{
+      state: string | null;
+      wait_event_type: string | null;
+      wait_event: string | null;
+      blocking_pids: number[];
+      query: string;
+    }>(
+      `
+      SELECT state, wait_event_type, wait_event,
+             pg_blocking_pids(pid) AS blocking_pids, left(query, 160) AS query
+      FROM pg_stat_activity WHERE pid = $1
+    `,
+      [pid],
+    );
+    const state = rows[0];
+    lastState = `${state?.state ?? "missing"}/${state?.wait_event_type ?? "none"}/${state?.wait_event ?? "none"}; blockers=${state?.blocking_pids.join(",") ?? "none"}; query=${state?.query ?? "missing"}`;
+    if (state?.blocking_pids.length) return;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   throw new Error(
@@ -54,11 +61,15 @@ async function waitUntilBlocked(pid: number) {
   );
 }
 
-beforeAll(async () => prisma.user.create({ data: { id: userId } }));
+beforeAll(async () => {
+  await observer.connect();
+  await prisma.user.create({ data: { id: userId } });
+});
 beforeEach(async () => prisma.recoveryCode.deleteMany({ where: { userId } }));
 afterAll(async () => {
   await prisma.recoveryCode.deleteMany({ where: { userId } });
   await prisma.user.delete({ where: { id: userId } });
+  await observer.end();
   await prisma.$disconnect();
 });
 
@@ -234,26 +245,53 @@ describe("PostgreSQL recovery codes", () => {
       { timeout: 25000 },
     );
     const consumerPid = deferred<number>();
-    const consumer = prisma.$transaction(
-      async (tx) => {
-        const [row] = await tx.$queryRaw<Array<{ pid: number }>>`
-        SELECT pg_backend_pid() AS pid
-      `;
-        consumerPid.resolve(Number(row!.pid));
-        await tx.$queryRaw`
-          SELECT id FROM recovery_codes
-          WHERE digest = ${digestRecoveryCode(previous![0]!)} FOR UPDATE
-        `;
-        return consumeRecoveryCode(tx, userId, previous![0], now);
-      },
-      { timeout: 25000 },
-    );
+    let consumer: Promise<boolean> | undefined;
 
+    let barrierError: unknown;
     try {
-      await releaseRotation.promise;
+      await Promise.race([
+        releaseRotation.promise,
+        rotation.then(() => {
+          throw new Error(
+            "Replacement transaction ended before releasing its lock",
+          );
+        }),
+      ]);
+      consumer = prisma.$transaction(
+        async (tx) => {
+          const [row] = await tx.$queryRaw<Array<{ pid: number }>>`
+          SELECT pg_backend_pid() AS pid
+        `;
+          consumerPid.resolve(Number(row!.pid));
+          await tx.$queryRaw`
+            SELECT id FROM recovery_codes
+            WHERE digest = ${digestRecoveryCode(previous![0]!)} FOR UPDATE
+          `;
+          return consumeRecoveryCode(tx, userId, previous![0], now);
+        },
+        { timeout: 25000 },
+      );
       await waitUntilBlocked(await consumerPid.promise);
+    } catch (error) {
+      barrierError = error;
     } finally {
       releaseConsumer.resolve();
+    }
+    const outcomes = await Promise.allSettled(
+      consumer === undefined ? [rotation] : [rotation, consumer],
+    );
+    if (barrierError !== undefined) {
+      const details = outcomes.map((outcome) =>
+        outcome.status === "fulfilled"
+          ? `fulfilled:${JSON.stringify(outcome.value)}`
+          : `rejected:${String(outcome.reason)}`,
+      );
+      throw new Error(
+        `${String(barrierError)}; transactions=${details.join(" | ")}`,
+      );
+    }
+    if (consumer === undefined) {
+      throw new Error("Consumer transaction was not started");
     }
     const [replacement, consumed] = await Promise.all([rotation, consumer]);
     expect(consumed).toBe(false);
