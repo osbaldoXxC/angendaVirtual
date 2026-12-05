@@ -1,5 +1,37 @@
 # G05 — medición unificada V8 del código actual
 
+## Medición real vinculada a fuentes — 2026-12-04
+
+Implementación `3edb74a9e70360b248281864c4bf5a09bc73be92`, conexión del job
+quality en `e14692755d5326af7ab423b49a9e60d6b2dc058f`, rama local
+`codex/g05-source-snapshot` desde develop `7017e60`.
+`node experiments/coverage-v8.mjs` toma snapshot, invoca Vitest con Node sin
+shell, configuración full-coverage y un worker, y usa carpeta temporal exclusiva
+para el reporte. Si falla la ejecución no publica un reporte nuevo. Valida el
+mapa de archivos, correspondencia clave/path, mapas/contadores, inventario
+global exacto y snapshot final. Conserva mapas y contadores originales; añade
+provider, raíz, SHA, digests de fuentes y SHA-256 de los bytes del reporte.
+El temporal se retira en finally; salida local ignorada:
+`coverage/verified-v8.json`. El callback del recolector es código confiable;
+el nombre de proveedor por sí solo no prueba qué instrumento se ejecutó.
+
+Windows, Node 24.22.3/pnpm 11.25.0/Prisma 7.10.1, PostgreSQL 18.7 temporal
+con el digest registrado abajo, cinco migraciones PASS y datos ficticios.
+Corrida real del comando en `3edb74a`: PASS, 24 archivos/92 pruebas, 17 fuentes.
+V8: sentencias 348/358 (97.20%), ramas 195/208 (93.75%), funciones 48/48
+(100%), líneas 322/328 (98.17%). Snapshot antes/después coincide con ese SHA.
+Contenedor retirado. Pruebas unitarias previas: 14 archivos/46 PASS con un
+worker; typecheck/lint/formato PASS. Commit funcional: 144 altas+bajas.
+
+La configuración CI ahora llama al comando probado, pero su ejecución remota
+en estos SHA NO EJECUTADA (sin push/PR). No inferir PASS de CI ni agregación
+global V8/Jest. El recolector actual exige inventario completo por medición;
+no sustituye el contrato del agregador de múltiples reportes parciales. Falta
+runner/reporte Jest/Istanbul real y matriz AP763. No impone umbrales ni declara
+G05 PASS: valida procedencia básica y estructura, no escenarios críticos.
+Continúan los límites de Git/symlinks registrados abajo. A03/A04 permanecen
+PARTIAL; ninguna de estas ramas locales está integrada en develop.
+
 ## Revalidación después de medición — 2026-12-04
 
 Código en `64359bc0d1f7c9129f8c016aed9ddb4e9e9ac29c`, misma rama local de
