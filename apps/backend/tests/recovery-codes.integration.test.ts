@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   consumeRecoveryCode,
   replaceRecoveryCodeSet,
@@ -24,6 +24,7 @@ const prisma = new PrismaClient({
 const userId = randomUUID();
 
 beforeAll(async () => prisma.user.create({ data: { id: userId } }));
+beforeEach(async () => prisma.recoveryCode.deleteMany({ where: { userId } }));
 afterAll(async () => {
   await prisma.recoveryCode.deleteMany({ where: { userId } });
   await prisma.user.delete({ where: { id: userId } });
@@ -49,6 +50,26 @@ describe("PostgreSQL recovery codes", () => {
         consumeRecoveryCode(tx, randomUUID(), codes![0], now),
       ),
     ).resolves.toBe(false);
+  });
+
+  it("rolls back revocation when replacement fails", async () => {
+    const now = new Date();
+    const codes = await prisma.$transaction((tx) =>
+      replaceRecoveryCodeSet(tx, userId, now),
+    );
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await replaceRecoveryCodeSet(tx, userId, new Date(now.getTime() + 1));
+        throw new Error("synthetic rollback");
+      }),
+    ).rejects.toThrow("synthetic rollback");
+    const verifier = await prisma.recoveryCode.findUnique({
+      where: { digest: digestRecoveryCode(codes![0]!) },
+    });
+    expect(verifier?.revokedAt).toBeNull();
+    expect(
+      await prisma.recoveryCode.count({ where: { userId, revokedAt: null } }),
+    ).toBe(10);
   });
 
   it("stores only digests, rotates all codes atomically and consumes once", async () => {
