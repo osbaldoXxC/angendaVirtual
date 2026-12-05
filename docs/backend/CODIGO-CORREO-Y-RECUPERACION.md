@@ -53,3 +53,24 @@ v1.51 — políticas aprobadas de seguridad y privacidad. Referencia canónica: 
 - Verificación inicial: Vigencia de 24 horas desde emisión del desafío de registro, reloj del servidor; denegar a partir del vencimiento, aunque tarea de limpieza no corra. No confundir con invitación 48 h, LOGIN 10 min ni APPROVAL 3 min. Reenvío, formato y cuotas específicos pendientes.
 - Reautenticación sensible: Obligatoria para cambiar contraseña o correo, regenerar códigos, solicitar eliminar cuenta y otros actos críticos de identidad. Mantener aprobación de citas con su código independiente; no extrapolar TTL APPROVAL ni reutilizar comprobantes a otros propósitos. Matriz de actos adicionales, mecanismo y vigencia exacta pendientes; validar actor y versión al commit.
 - Segundo paso por correo: Mantener obligatorio para MVP, sujeto a revisión de riesgo antes de producción. Evaluar TOTP o passkeys posteriormente, sin adoptarlos todavía. Riesgos de phishing, compromiso de buzón y recuperación; no afirmar AAL2 NIST ni conformidad formal. Si riesgo no aprobado, bloquear producción afectada.
+
+## Decisión aprobada P150 — correo y verificación inicial
+
+Decisión explícita del usuario: conservar exactamente el local-part del correo;
+normalizar solo el dominio mediante IDNA y minúsculas. No transformar puntos ni
+sufijos `+`. La unicidad y búsqueda respetan el local-part exacto y no lo
+convierten a minúsculas. La aprobación de esta alternativa conservadora
+sustituye la recomendación previa de convertir todo el correo a minúsculas.
+Referencias primarias: [RFC 5321 §2.3.11](https://www.rfc-editor.org/rfc/rfc5321.html#section-2.3.11)
+y [RFC 6530 §3.1](https://www.rfc-editor.org/rfc/rfc6530.html#section-3.1).
+
+Para el desafío de verificación de registro: código de ocho caracteres del
+alfabeto A–Z/2–9, máximo cinco intentos, vigencia aprobada de 24 horas,
+reenvío no antes de 120 segundos y máximo tres reenvíos por cuenta en cualquier
+ventana de 30 minutos. Los contadores de este propósito son independientes de
+LOGIN y APPROVAL. Aplicar reloj de servidor, límites atómicos por cuenta y
+denegación desde el instante de vencimiento. Reglas de comparación/case del
+código, rotación al reenviar, emisión inicial frente a reenvío, cuotas de nuevas
+emisiones y contrato de respuesta/Retry-After no se especificaron en esta
+aprobación y permanecen pendientes; no inferirlas de la política LOGIN.
+Este registro no habilita todavía una ruta, envío de correo ni producción.
