@@ -73,4 +73,9 @@ denegación desde el instante de vencimiento. Reglas de comparación/case del
 código, rotación al reenviar, emisión inicial frente a reenvío, cuotas de nuevas
 emisiones y contrato de respuesta/Retry-After no se especificaron en esta
 aprobación y permanecen pendientes; no inferirlas de la política LOGIN.
-Este registro no habilita todavía una ruta, envío de correo ni producción.
+`apps/backend/src/registration-code.ts` implementa el helper de generación con
+CSPRNG y digest HMAC-SHA256 con separación `REGISTRATION`, ligado al desafío;
+usa comparación constante y exige clave de 32 bytes. Sus pruebas confirman el
+alfabeto aprobado, los límites de entrada y que el digest no es intercambiable
+con LOGIN. El helper no persiste desafíos ni habilita ruta, envío de correo o
+producción.
