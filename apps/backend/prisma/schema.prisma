@@ -13,6 +13,7 @@ model User {
   assistantLinks  OwnerAssistantLink[] @relation("LinkAssistant")
   loginChallenges LoginChallenge[]
   sessions        AuthSession[]
+  recoveryCodes   RecoveryCode[]
 
   @@map("users")
 }
@@ -87,4 +88,17 @@ model RefreshToken {
 
   @@index([sessionId, createdAt])
   @@map("refresh_tokens")
+}
+
+model RecoveryCode {
+  id         String    @id @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  digest     String    @unique @db.Char(64)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([userId, revokedAt, consumedAt])
+  @@map("recovery_codes")
 }
