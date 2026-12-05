@@ -1,0 +1,187 @@
+import { randomUUID } from "node:crypto";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { completeLoginAndIssueSession } from "../src/complete-login.js";
+import { digestLoginCode, generateLoginCode } from "../src/login-code.js";
+import { digestRefreshToken } from "../src/refresh-token.js";
+import { digestOpaqueToken } from "../src/opaque-token.js";
+
+const url = process.env.DATABASE_URL;
+if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1") {
+  throw new Error("Synthetic database consent and DATABASE_URL are required");
+}
+const endpoint = new URL(url);
+if (endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/agenda_test") {
+  throw new Error(
+    "Integration tests require the isolated local agenda_test database",
+  );
+}
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: url }),
+});
+const userId = randomUUID();
+const hmacKey = Buffer.alloc(32, 7);
+
+beforeAll(async () => prisma.user.create({ data: { id: userId } }));
+beforeEach(async () => {
+  await prisma.loginChallenge.deleteMany({ where: { userId } });
+  const sessions = await prisma.authSession.findMany({
+    where: { userId },
+    select: { id: true },
+  });
+  await prisma.refreshToken.deleteMany({
+    where: { sessionId: { in: sessions.map(({ id }) => id) } },
+  });
+  await prisma.authSession.deleteMany({ where: { userId } });
+});
+afterAll(async () => {
+  await prisma.loginChallenge.deleteMany({ where: { userId } });
+  await prisma.refreshToken.deleteMany({ where: { session: { userId } } });
+  await prisma.authSession.deleteMany({ where: { userId } });
+  await prisma.user.delete({ where: { id: userId } });
+  await prisma.$disconnect();
+});
+
+async function createChallenge(now: Date) {
+  const id = randomUUID();
+  const code = generateLoginCode();
+  await prisma.loginChallenge.create({
+    data: {
+      id,
+      userId,
+      codeDigest: digestLoginCode(id, code, hmacKey),
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + 10 * 60_000),
+    },
+  });
+  return { id, code };
+}
+
+async function createActiveSessions(count: number, now: Date) {
+  const ids = Array.from({ length: count }, () => randomUUID());
+  await prisma.authSession.createMany({
+    data: ids.map((id) => ({
+      id,
+      userId,
+      refreshFamilyId: randomUUID(),
+      accessTokenDigest: "b".repeat(64),
+      accessIssuedAt: now,
+      accessExpiresAt: new Date(now.getTime() + 5 * 60_000),
+      createdAt: now,
+      lastActivityAt: now,
+      expiresAt: new Date(now.getTime() + 24 * 60 * 60_000),
+    })),
+  });
+  return ids;
+}
+
+describe("atomic LOGIN completion", () => {
+  it("consumes a valid challenge and persists only token digests", async () => {
+    const now = new Date();
+    const challenge = await createChallenge(now);
+    const result = await completeLoginAndIssueSession(
+      prisma,
+      challenge.id,
+      challenge.code,
+      hmacKey,
+      null,
+      now,
+    );
+    expect(result.status).toBe("issued");
+    if (result.status !== "issued") return;
+    const session = await prisma.authSession.findUniqueOrThrow({
+      where: { id: result.sessionId },
+    });
+    expect(session.accessTokenDigest).toBe(
+      digestOpaqueToken(result.accessToken),
+    );
+    const refresh = await prisma.refreshToken.findFirstOrThrow({
+      where: { sessionId: result.sessionId },
+    });
+    expect(refresh.digest).toBe(digestRefreshToken(result.refreshToken));
+    expect(session.accessTokenDigest).not.toContain(result.accessToken);
+    expect(refresh.digest).not.toContain(result.refreshToken);
+  });
+
+  it("records an invalid attempt without creating a session", async () => {
+    const now = new Date();
+    const challenge = await createChallenge(now);
+    const incorrectCode =
+      challenge.code === "AAAAAAAA" ? "BBBBBBBB" : "AAAAAAAA";
+    expect(
+      await completeLoginAndIssueSession(
+        prisma,
+        challenge.id,
+        incorrectCode,
+        hmacKey,
+        null,
+        now,
+      ),
+    ).toEqual({ status: "denied" });
+    expect(
+      (
+        await prisma.loginChallenge.findUniqueOrThrow({
+          where: { id: challenge.id },
+        })
+      ).attemptCount,
+    ).toBe(1);
+    expect(await prisma.authSession.count({ where: { userId } })).toBe(0);
+  });
+
+  it("allows only one concurrent completion of the same challenge", async () => {
+    const now = new Date();
+    const challenge = await createChallenge(now);
+    const results = await Promise.all(
+      Array.from({ length: 2 }, () =>
+        completeLoginAndIssueSession(
+          prisma,
+          challenge.id,
+          challenge.code,
+          hmacKey,
+          null,
+          now,
+        ),
+      ),
+    );
+    expect(results.filter(({ status }) => status === "issued")).toHaveLength(1);
+    expect(results.filter(({ status }) => status === "denied")).toHaveLength(1);
+    expect(await prisma.authSession.count({ where: { userId } })).toBe(1);
+  });
+
+  it("keeps a valid code reusable when session selection is required", async () => {
+    const now = new Date();
+    const sessionIds = await createActiveSessions(5, now);
+    const challenge = await createChallenge(now);
+    expect(
+      await completeLoginAndIssueSession(
+        prisma,
+        challenge.id,
+        challenge.code,
+        hmacKey,
+        null,
+        now,
+      ),
+    ).toEqual({ status: "selection-required" });
+    expect(
+      (
+        await prisma.loginChallenge.findUniqueOrThrow({
+          where: { id: challenge.id },
+        })
+      ).consumedAt,
+    ).toBeNull();
+    expect(
+      await completeLoginAndIssueSession(
+        prisma,
+        challenge.id,
+        challenge.code,
+        hmacKey,
+        sessionIds[0]!,
+        now,
+      ),
+    ).toMatchObject({ status: "issued" });
+    expect(
+      await prisma.authSession.count({ where: { userId, revokedAt: null } }),
+    ).toBe(5);
+  });
+});
