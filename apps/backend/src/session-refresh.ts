@@ -11,11 +11,12 @@ export type RotatedTokens = {
   sessionId: string;
 };
 
-/** Rotates refresh and access tokens; replay revokes the whole session family. */
+/** Rotates tokens; replay revokes the family. Live callers must pass a clock
+ * callback; a fixed Date is retained for deterministic fixtures only. */
 export async function rotateSessionTokens(
   transaction: Prisma.TransactionClient,
   presentedRefreshToken: unknown,
-  now: Date,
+  clock: Date | (() => Date),
 ): Promise<RotatedTokens | null> {
   if (typeof presentedRefreshToken !== "string") return null;
   let digest: string;
@@ -43,6 +44,7 @@ export async function rotateSessionTokens(
     SELECT id, expires_at, revoked_at
     FROM auth_sessions WHERE id = ${refresh.session_id}::uuid FOR UPDATE
   `;
+  const now = typeof clock === "function" ? clock() : clock;
   if (
     session === undefined ||
     session.revoked_at !== null ||
