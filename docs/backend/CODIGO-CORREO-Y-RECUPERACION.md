@@ -69,13 +69,40 @@ alfabeto A–Z/2–9, máximo cinco intentos, vigencia aprobada de 24 horas,
 reenvío no antes de 120 segundos y máximo tres reenvíos por cuenta en cualquier
 ventana de 30 minutos. Los contadores de este propósito son independientes de
 LOGIN y APPROVAL. Aplicar reloj de servidor, límites atómicos por cuenta y
-denegación desde el instante de vencimiento. Reglas de comparación/case del
-código, rotación al reenviar, emisión inicial frente a reenvío, cuotas de nuevas
-emisiones y contrato de respuesta/Retry-After no se especificaron en esta
-aprobación y permanecen pendientes; no inferirlas de la política LOGIN.
+denegación desde el instante de vencimiento. La aprobación posterior de A04
+precisa reenvíos de registro: rotar código dentro del mismo desafío e invalidar
+el anterior; conservar intentos y vencimiento original de 24 h. El código
+reenviado vence en min(reserva + 10 min, vencimiento del desafío). La vigencia
+inicial previa no cambia en este corte. Primer reenvío desde emisión inicial
++120 s; siguientes desde el último reenvío reservado +120 s. Máximo tres en
+(ahora-30 min, ahora], con reloj backend y reserva transaccional. Cuotas por
+identidad normalizada independientes de dispositivo, repetición de registro y
+reemplazo de reserva. No reenviar desafíos vencidos, consumidos o agotados.
+Fallos del proveedor conservan cuota y rotación, sin afirmar entrega. Respuesta
+externa neutra; no exponer resultados internos ni códigos. Evidencia local:
+`docs/operacion/A04-REGISTRATION-RESEND-EVIDENCIA.md`.
+Comparación/case de entrada HTTP, parser de correo, cuotas de nuevas emisiones,
+Retry-After y vínculo seguro de contraseña siguen pendientes; no inferirlos de
+LOGIN. La aprobación de reenvíos no autoriza proveedor real, push ni merge.
 `apps/backend/src/registration-code.ts` implementa el helper de generación con
 CSPRNG y digest HMAC-SHA256 con separación `REGISTRATION`, ligado al desafío;
 usa comparación constante y exige clave de 32 bytes. Sus pruebas confirman el
 alfabeto aprobado, los límites de entrada y que el digest no es intercambiable
 con LOGIN. El helper no persiste desafíos ni habilita ruta, envío de correo o
 producción.
+
+## Contrato de registro seguro aprobado posteriormente
+
+El usuario aprobó `POST /api/v1/auth/register` con `{email}` y respuesta 202
+neutra; `POST /api/v1/auth/email/resend` conserva `{email}` y 202 neutra;
+`POST /api/v1/auth/email/verify` recibe `{email,code,password}` y responde 204
+si completa. No guardar contraseña al reservar. La cuenta y el hash de la
+contraseña elegida al verificar deben crearse en la misma transacción que
+consume el desafío. No emitir sesión completa por verificar correo.
+Esta decisión sustituye la propuesta pendiente y los cuerpos anteriores de
+register/verify, no las rutas ni los límites de reenvío aprobados.
+Una repetición vigente conserva un único desafío sin reemplazo automático;
+respuestas y errores no revelan existencia/verificación de cuenta. El código
+reenviado solo rota mediante el flujo autorizado y no reinicia intentos.
+Las evidencias de transporte previo corresponden al contrato anterior; la
+adaptación del router/servicio y sus pruebas integrales siguen por implementar.

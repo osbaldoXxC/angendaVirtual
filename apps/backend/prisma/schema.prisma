@@ -6,6 +6,22 @@ datasource db {
   provider = "postgresql"
 }
 
+model RegistrationReservation {
+  id           String   @id @db.Uuid
+  localPart    String   @map("local_part") @db.Text
+  domainAscii  String   @map("domain_ascii") @db.Text
+  codeDigest   String   @map("code_digest") @db.Char(64)
+  attemptCount Int      @default(0) @map("attempt_count")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
+  codeExpiresAt DateTime @map("code_expires_at") @db.Timestamptz(3)
+  consumedAt   DateTime? @map("consumed_at") @db.Timestamptz(3)
+
+  @@unique([localPart, domainAscii])
+  @@index([expiresAt])
+  @@map("registration_reservations")
+}
+
 model User {
   id              String               @id @db.Uuid
   calendar        Calendar?
@@ -16,6 +32,36 @@ model User {
   recoveryCodes   RecoveryCode[]
 
   @@map("users")
+}
+
+enum RegistrationResendStatus {
+  RESERVED
+  SENDING
+  PROVIDER_ACCEPTED
+  PROVIDER_FAILED
+}
+
+model RegistrationResendQuota {
+  localPart   String @map("local_part") @db.Text
+  domainAscii String @map("domain_ascii") @db.Text
+  events      RegistrationResendEvent[]
+
+  @@id([localPart, domainAscii])
+  @@map("registration_resend_quotas")
+}
+
+model RegistrationResendEvent {
+  challengeId String? @map("challenge_id") @db.Uuid
+  codeDigest  String? @map("code_digest") @db.Char(64)
+  id          String @id @db.Uuid
+  localPart   String @map("local_part") @db.Text
+  domainAscii String @map("domain_ascii") @db.Text
+  reservedAt  DateTime @map("reserved_at") @db.Timestamptz(3)
+  status      RegistrationResendStatus @default(RESERVED)
+  quota       RegistrationResendQuota @relation(fields: [localPart, domainAscii], references: [localPart, domainAscii], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([localPart, domainAscii, reservedAt], map: "registration_resend_events_identity_time_idx")
+  @@map("registration_resend_events")
 }
 
 enum LinkStatus {

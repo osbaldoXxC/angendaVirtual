@@ -1,12 +1,7 @@
 ---
 name: aws-safe-deploy
-description: Planifica AWS y contenedores con permisos mínimos y aprobación.
+description: Planifica AWS y contenedores con presupuesto acotado, mínimo privilegio y aprobación explícita.
 ---
 # aws-safe-deploy
 
-Lee AWS-ENTORNOS y CI. Usa Docker skill específica si verificada. OAC, TLS, API sin caché, SG, IAM, secretos, backup/restore. Calcula costos con región aprobada. No aprovisionar, publicar ni destruir sin permiso. Prueba staging y rollback; no prometer HA.
-
-## Aplicación v2.0
-Consulta desde raíz `docs/vigente/05-AWS-Y-OPERACION.md` y ficha activa. Usar gates G10–G13; validar presupuesto incl impuestos/pruebas, ARM, protección RPO, detector y rollback; no apply, restore, destroy, marketing HA ni deploy sin autorización. Evaluar herramientas y costo, no contratar.
-
-Resultado: evidencia concreta, riesgos, preguntas pendientes y estado. No ampliar alcance ni autoaprobar. El índice vigente y decisiones explícitas posteriores prevalecen sobre ejemplos históricos; copia íntegra de esta skill v1.53 en `docs/historico/Agenda_Virtual_Proyecto_v1.53.zip` (no instalar ni cargar automáticamente).
+Consulta `docs/vigente/05-AWS-Y-OPERACION.md` y ficha activa (`I01`–`I03`). Usa Docker skill externa solo si se requiere y está auditada. Presupuesto máximo AWS <= 18 USD/mes (impuestos y pruebas incluidos) en `us-east-1`, instancia ARM64 candidata, S3/CloudFront OAC, HTTPS, IAM mínimo privilegio, secretos fuera de Git, backups 30 días, RPO <= 1 h / RTO <= 8 h objetivos y bloqueo de escrituras si RPO no verificable. CI solo pruebas; prohibido `terraform apply`, destroy, compras, DNS o deploy sin autorización explícita.

@@ -1,14 +1,9 @@
 ---
 name: verification-gates
-description: Exige pruebas reales y evidencia de aceptación.
+description: Exige pruebas verificables por cambio y gates G01–G13 por etapa sin falsificar cierres.
 ---
 # verification-gates
 
-Lee calidad, pruebas y ficha. Unit/integration/E2E/ML según riesgo y alcance. No saltar o relajar para verde. Reporta comandos, PASS/FAIL/NO EJECUTADO y artefactos redactados; parcial si falta gate. Distingue propuesta y medición; sin publicación automática.
+Consulta `docs/vigente/INDICE.md`, `PLAN-MAESTRO.md` y ficha activa. Distingue tests obligatorios de cada cambio, gates de integración y gates de publicación. Aplica meta global JS/TS >= 80% en líneas, funciones, ramas y sentencias de forma progresiva por etapas (verificación del módulo/alcance durante desarrollo incremental y agregación V8/Istanbul verificada en `I02`), sin excluir código crítico ni falsificar cierres (`PARTIAL` si faltan fuentes). Altas/críticas reales bloquean publicación. Reporta comandos, SHA, entorno, AP y `PASS`/`FAIL`/`NO EJECUTADO`.
 
-## Aplicación v2.0
-Consulta desde raíz `docs/vigente/INDICE.md` y ficha activa. Gates G01–G13, AP por ficha y evidencia exacta; global 80% cada métrica con agregación verificada, altos/críticos bloquean, no inventar PASS, medir seguridad, accesibilidad, ML, costo y recuperación según aplicabilidad.
-
-Para PostgreSQL ficticio en contenedor nuevo, usa una base desechable dedicada, credenciales efímeras fuera de Git y puerto limitado a localhost. En la inicialización de la imagen oficial, `pg_isready` puede responder durante el servidor temporal que luego se reinicia: espera también el fin de inicialización y confirma disponibilidad del servidor final antes de probar. Retira únicamente el contenedor creado para el ensayo; registra fallos y reintentos sin secretos.
-
-Resultado: evidencia concreta, riesgos, preguntas pendientes y estado. No ampliar alcance ni autoaprobar. El índice vigente y decisiones explícitas posteriores prevalecen sobre ejemplos históricos; copia íntegra de esta skill v1.53 en `docs/historico/Agenda_Virtual_Proyecto_v1.53.zip` (no instalar ni cargar automáticamente).
+Para PostgreSQL ficticio en contenedor desechable: credenciales efímeras fuera de Git, puerto en `127.0.0.1`, esperar la inicialización definitiva tras `pg_isready` antes de probar y retirar únicamente el contenedor de ensayo.

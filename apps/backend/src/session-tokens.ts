@@ -124,11 +124,12 @@ export async function listOwnedActiveSessions(
   });
 }
 
-/** Revalidates an opaque access token and its session directly in PostgreSQL. */
+/** Revalidates in PostgreSQL; pass a clock callback for live, post-lock time.
+ * A fixed Date is retained for deterministic callers and fixtures only. */
 export async function authenticateAccessToken(
   transaction: Prisma.TransactionClient,
   token: unknown,
-  now: Date,
+  clock: Date | (() => Date),
 ): Promise<{ userId: string; sessionId: string } | null> {
   if (typeof token !== "string") return null;
   let digest: string;
@@ -137,6 +138,13 @@ export async function authenticateAccessToken(
   } catch {
     return null;
   }
+  // Read time only after any wait for the session's current state has ended.
+  const locked = await transaction.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM auth_sessions
+    WHERE access_token_digest = ${digest} FOR UPDATE
+  `;
+  if (locked.length === 0) return null;
+  const now = typeof clock === "function" ? clock() : clock;
   const [session] = await transaction.$queryRaw<
     Array<{ user_id: string; id: string }>
   >`
