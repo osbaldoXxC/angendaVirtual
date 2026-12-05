@@ -8,9 +8,14 @@ import { z } from "zod";
 import { parseRegistrationEmail } from "./registration-email-input.js";
 import { preparePasswordInput } from "./password-input.js";
 
-const email = z
-  .string()
-  .refine((value) => parseRegistrationEmail(value) !== null);
+const email = z.string().transform((value, context) => {
+  const identity = parseRegistrationEmail(value);
+  if (!identity) {
+    context.addIssue({ code: "custom", message: "Invalid email" });
+    return z.NEVER;
+  }
+  return `${identity.localPart}@${identity.domainAscii}`;
+});
 const register = z.strictObject({ email });
 const resend = z.strictObject({ email });
 const password = z.string().refine((value) => {

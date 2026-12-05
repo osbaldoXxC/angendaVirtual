@@ -5,17 +5,21 @@ import { createRegistrationApp } from "../apps/backend/src/registration-router.j
 
 let base: string;
 let calls = 0;
+let lastEmail: string | undefined;
 const app = createRegistrationApp({
   async register({ email }) {
     calls++;
+    lastEmail = email;
     if (email === "failure@example.invalid")
       throw new Error("synthetic private detail");
   },
-  async resend() {
+  async resend({ email }) {
     calls++;
+    lastEmail = email;
   },
-  async verify({ code }) {
+  async verify({ email, code }) {
     calls++;
+    lastEmail = email;
     return code === "ABCDEFGH";
   },
 });
@@ -122,6 +126,26 @@ describe("registration HTTP transport with synthetic services", () => {
       }
     }
   });
+  it("passes the approved canonical identity to every service operation", async () => {
+    const input = "Owner+Tag@B\u00fccher.Example";
+    const expected = "Owner+Tag@xn--bcher-kva.example";
+    for (const path of ["/register", "/email/resend"]) {
+      lastEmail = undefined;
+      expect((await post(path, { email: input })).status).toBe(202);
+      expect(lastEmail).toBe(expected);
+    }
+    lastEmail = undefined;
+    expect(
+      (
+        await post("/email/verify", {
+          email: input,
+          code: "ABCDEFGH",
+          password: "synthetic-password",
+        })
+      ).status,
+    ).toBe(204);
+    expect(lastEmail).toBe(expected);
+  });
   it("rejects malformed bodies before invoking services", async () => {
     const before = calls;
     for (const body of [
@@ -132,6 +156,17 @@ describe("registration HTTP transport with synthetic services", () => {
       [],
     ]) {
       expect((await post("/register", body)).status).toBe(400);
+    }
+    for (const path of ["/register", "/email/resend", "/email/verify"]) {
+      const body =
+        path === "/email/verify"
+          ? {
+              email: "Name <owner@example.invalid>",
+              code: "ABCDEFGH",
+              password: "synthetic-password",
+            }
+          : { email: "Name <owner@example.invalid>" };
+      expect((await post(path, body)).status).toBe(400);
     }
     const response = await fetch(base + "/register", {
       method: "POST",
