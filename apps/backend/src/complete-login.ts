@@ -22,6 +22,7 @@ class SessionIssueAbort extends Error {
 export async function completeLoginAndIssueSession(
   prisma: PrismaClient,
   challengeId: string,
+  attemptToken: unknown,
   code: unknown,
   hmacKey: Uint8Array,
   selectedSessionId: string | null,
@@ -32,6 +33,7 @@ export async function completeLoginAndIssueSession(
       const userId = await verifyAndConsumeLoginChallenge(
         transaction,
         challengeId,
+        attemptToken,
         code,
         hmacKey,
         now,

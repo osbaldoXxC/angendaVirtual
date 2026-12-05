@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { completeLoginAndIssueSession } from "../src/complete-login.js";
 import { digestLoginCode, generateLoginCode } from "../src/login-code.js";
 import { digestRefreshToken } from "../src/refresh-token.js";
-import { digestOpaqueToken } from "../src/opaque-token.js";
+import { digestOpaqueToken, generateOpaqueToken } from "../src/opaque-token.js";
 
 const url = process.env.DATABASE_URL;
 if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1") {
@@ -46,16 +46,18 @@ afterAll(async () => {
 async function createChallenge(now: Date) {
   const id = randomUUID();
   const code = generateLoginCode();
+  const attemptToken = generateOpaqueToken();
   await prisma.loginChallenge.create({
     data: {
       id,
       userId,
       codeDigest: digestLoginCode(id, code, hmacKey),
+      attemptDigest: digestOpaqueToken(attemptToken),
       createdAt: now,
       expiresAt: new Date(now.getTime() + 10 * 60_000),
     },
   });
-  return { id, code };
+  return { id, code, attemptToken };
 }
 
 async function createActiveSessions(count: number, now: Date) {
@@ -83,6 +85,7 @@ describe("atomic LOGIN completion", () => {
     const result = await completeLoginAndIssueSession(
       prisma,
       challenge.id,
+      challenge.attemptToken,
       challenge.code,
       hmacKey,
       null,
@@ -113,6 +116,7 @@ describe("atomic LOGIN completion", () => {
       await completeLoginAndIssueSession(
         prisma,
         challenge.id,
+        challenge.attemptToken,
         incorrectCode,
         hmacKey,
         null,
@@ -129,6 +133,78 @@ describe("atomic LOGIN completion", () => {
     expect(await prisma.authSession.count({ where: { userId } })).toBe(0);
   });
 
+  it("creates no session until the original attempt token is supplied", async () => {
+    const now = new Date();
+    const challenge = await createChallenge(now);
+    const outsiderToken = generateOpaqueToken();
+
+    for (const attemptToken of [outsiderToken, undefined, "malformed"]) {
+      expect(
+        await completeLoginAndIssueSession(
+          prisma,
+          challenge.id,
+          attemptToken,
+          challenge.code,
+          hmacKey,
+          null,
+          now,
+        ),
+      ).toEqual({ status: "denied" });
+      expect(await prisma.authSession.count({ where: { userId } })).toBe(0);
+    }
+    expect(
+      (
+        await prisma.loginChallenge.findUniqueOrThrow({
+          where: { id: challenge.id },
+        })
+      ).attemptCount,
+    ).toBe(0);
+
+    const valid = await completeLoginAndIssueSession(
+      prisma,
+      challenge.id,
+      challenge.attemptToken,
+      challenge.code,
+      hmacKey,
+      null,
+      now,
+    );
+    expect(valid.status).toBe("issued");
+    expect(await prisma.authSession.count({ where: { userId } })).toBe(1);
+  });
+
+  it("denies a historical challenge without an attempt verifier", async () => {
+    const now = new Date();
+    const id = randomUUID();
+    const code = generateLoginCode();
+    const attemptToken = generateOpaqueToken();
+    await prisma.loginChallenge.create({
+      data: {
+        id,
+        userId,
+        codeDigest: digestLoginCode(id, code, hmacKey),
+        attemptDigest: null,
+        expiresAt: new Date(now.getTime() + 10 * 60_000),
+      },
+    });
+
+    expect(
+      await completeLoginAndIssueSession(
+        prisma,
+        id,
+        attemptToken,
+        code,
+        hmacKey,
+        null,
+        now,
+      ),
+    ).toEqual({ status: "denied" });
+    expect(await prisma.authSession.count({ where: { userId } })).toBe(0);
+    expect(
+      await prisma.loginChallenge.findUniqueOrThrow({ where: { id } }),
+    ).toMatchObject({ attemptCount: 0, consumedAt: null, attemptDigest: null });
+  });
+
   it("allows only one concurrent completion of the same challenge", async () => {
     const now = new Date();
     const challenge = await createChallenge(now);
@@ -137,6 +213,7 @@ describe("atomic LOGIN completion", () => {
         completeLoginAndIssueSession(
           prisma,
           challenge.id,
+          challenge.attemptToken,
           challenge.code,
           hmacKey,
           null,
@@ -161,6 +238,7 @@ describe("atomic LOGIN completion", () => {
       completeLoginAndIssueSession(
         prisma,
         challenge.id,
+        challenge.attemptToken,
         challenge.code,
         hmacKey,
         null,
@@ -169,6 +247,7 @@ describe("atomic LOGIN completion", () => {
       completeLoginAndIssueSession(
         prisma,
         challenge.id,
+        challenge.attemptToken,
         wrongCode,
         hmacKey,
         null,
@@ -192,6 +271,7 @@ describe("atomic LOGIN completion", () => {
         await completeLoginAndIssueSession(
           prisma,
           challenge.id,
+          challenge.attemptToken,
           challenge.code,
           hmacKey,
           null,
@@ -214,6 +294,7 @@ describe("atomic LOGIN completion", () => {
       await completeLoginAndIssueSession(
         prisma,
         challenge.id,
+        challenge.attemptToken,
         challenge.code,
         hmacKey,
         null,
@@ -231,6 +312,7 @@ describe("atomic LOGIN completion", () => {
       await completeLoginAndIssueSession(
         prisma,
         challenge.id,
+        challenge.attemptToken,
         challenge.code,
         hmacKey,
         sessionIds[0]!,

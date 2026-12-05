@@ -104,14 +104,15 @@ model Calendar {
 }
 
 model LoginChallenge {
-  id           String    @id @db.Uuid
-  userId       String    @map("user_id") @db.Uuid
-  codeDigest   String    @map("code_digest") @db.Char(64)
-  attemptCount Int       @default(0) @map("attempt_count")
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
-  consumedAt   DateTime? @map("consumed_at") @db.Timestamptz(3)
-  user         User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  id            String    @id @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  codeDigest    String    @map("code_digest") @db.Char(64)
+  attemptDigest String?   @unique @map("attempt_digest") @db.Char(64)
+  attemptCount  Int       @default(0) @map("attempt_count")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  consumedAt    DateTime? @map("consumed_at") @db.Timestamptz(3)
+  user          User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([userId, createdAt])
   @@index([expiresAt])
