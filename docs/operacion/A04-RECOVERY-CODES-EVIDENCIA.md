@@ -45,8 +45,9 @@ controles. CI aún no se ejecuta en esta rama.
 
 ### Carrera consumo-regeneración — evidencia local
 
-En commit `73c539757e3d54d63b47a38d8636de58043894ed` se añadieron dos escenarios
-PostgreSQL sintéticos para AP1132–AP1133: (1) el consumo bloquea el código viejo,
+Los commits `73c539757e3d54d63b47a38d8636de58043894ed` y
+`6ba06dfb0abf23a1531c34916ba1e6bbdd2a2b8e` añadieron y estabilizaron dos
+escenarios PostgreSQL sintéticos para AP1132–AP1133: (1) el consumo bloquea el código viejo,
 la rotación espera, el consumo confirma y la rotación revoca el conjunto previo;
 (2) la rotación mantiene sin confirmar la revocación e inserción, el consumo
 queda bloqueado y, al confirmar la rotación, el código viejo se rechaza. Ambos
@@ -61,3 +62,8 @@ apps/backend/tests/recovery-codes.integration.test.ts`: **PASS**, 5 pruebas;
 retiró. AP1132–AP1133 reciben evidencia parcial del componente; no prueban
 reautenticación, recuperación HTTP ni habilitan entrega de códigos. A04 sigue
 PARTIAL; CI de esta rama aún pendiente.
+
+En el commit final `6ba06dfb0abf23a1531c34916ba1e6bbdd2a2b8e`, la suite unificada
+local `pnpm test:coverage:all` también pasó: 21 archivos / 77 pruebas. Cobertura
+global V8 actual: 96.97% sentencias, 93.58% ramas, 100% funciones y 98.01%
+líneas. G05 sigue PARTIAL por las limitaciones registradas en su evidencia.
