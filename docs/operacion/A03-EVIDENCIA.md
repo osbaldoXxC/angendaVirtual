@@ -50,3 +50,22 @@ El 4 de diciembre de 2026 se evaluó, sin modificar el Dockerfile del proyecto, 
 Debian indica que 3.5.10 corrige CVE-2026-84786 en Trixie; Bookworm seguía afectado. También aclara que CVE-2026-121482 no afecta al OpenSSL 3.0 de Bookworm por ausencia del código vulnerable, corrigiendo la interpretación previa de la rama local experimental. Fuentes: https://security-tracker.debian.org/tracker/CVE-2026-84786 y https://security-tracker.debian.org/tracker/CVE-2026-121482.
 
 La prueba no valida todos los paquetes de la imagen ni ARM64; el intento de construir `linux/arm64` con Docker Desktop terminó en `exec format error` al ejecutar `/bin/sh`, antes de instalar paquetes o probar Prisma. No había emulación funcional para ese intento. El OpenSSL incorporado en Node 3.5.9 no se actualiza al instalar la biblioteca del sistema. Su exposición y los avisos restantes requieren evaluación separada. La imagen candidata no está integrada ni aprobada como runtime; esta evidencia no cierra G06 ni autoriza publicación.
+
+## Restauración con vínculo relacional
+
+Base de esquema: `c27a55070ae63cdfdd0705f92c594303075626d8`; entorno observado
+en `develop` `cc65b762f745e712dc254431650e2c6a65f44f12`. PostgreSQL 18.7
+desechable, imagen fijada por digest, credencial aleatoria y puerto loopback
+efímero; sin datos reales.
+
+- `prisma migrate deploy`: PASS, 5 migraciones aplicadas en base vacía.
+- Se crearon dos usuarios ficticios, una agenda del propietario y un vínculo
+  activo propietario/asistente; `pg_dump -Fc`: PASS.
+- `pg_restore --exit-on-error` a una segunda base vacía: PASS. Conteos verificados
+  después de restaurar: 2 usuarios, 1 agenda y 1 vínculo.
+- El contenedor y el archivo de respaldo temporal se eliminaron al finalizar.
+
+Esto amplía la evidencia local de restauración relacional; no demuestra RPO/RTO,
+backups externos, operación, ni acceso autorizado por API. AP1083–AP1088 siguen
+parciales o NO EJECUTADOS como flujos de usuario; G05 y G11 no se aprueban con
+este ensayo.
