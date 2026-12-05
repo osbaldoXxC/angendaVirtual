@@ -6,6 +6,7 @@ type LockedReservation = {
   code_digest: string;
   attempt_count: number;
   expires_at: Date;
+  consumed_at: Date | null;
 };
 
 /** Internal transaction primitive; does not verify a code or grant identity.
@@ -16,7 +17,7 @@ export async function lockLiveRegistrationReservation(
   clock: () => Date,
 ): Promise<LockedReservation | null> {
   const [reservation] = await transaction.$queryRaw<LockedReservation[]>`
-    SELECT id, code_digest, attempt_count, expires_at
+    SELECT id, code_digest, attempt_count, expires_at, consumed_at
     FROM registration_reservations
     WHERE local_part = ${identity.localPart} AND domain_ascii = ${identity.domainAscii}
     FOR UPDATE
@@ -24,7 +25,11 @@ export async function lockLiveRegistrationReservation(
   if (!reservation) return null;
   const now = clock().getTime();
   if (!Number.isFinite(now)) throw new TypeError("Valid server clock required");
-  if (reservation.attempt_count >= 5 || now >= reservation.expires_at.getTime())
+  if (
+    reservation.consumed_at !== null ||
+    reservation.attempt_count >= 5 ||
+    now >= reservation.expires_at.getTime()
+  )
     return null;
   return reservation;
 }

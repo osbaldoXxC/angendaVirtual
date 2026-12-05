@@ -116,7 +116,7 @@ describe("registration reservation races", () => {
             await prisma.registrationReservation.findUnique({
               where: { id: data.id },
             }),
-          ).toEqual({ ...data, attemptCount: 0 });
+          ).toEqual({ ...data, attemptCount: 0, consumedAt: null });
         } else {
           expect(result).toMatchObject({ status: "created" });
           if (!result || !("status" in result) || result.status !== "created")
