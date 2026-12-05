@@ -122,7 +122,7 @@ La integración y autenticación de usuarios permanecen deshabilitadas.
 - AP454–AP478: evidencia parcial en servicios/repositorio con PostgreSQL
   sintético, no en HTTP/E2E. LOGIN y emisión de sesión ya se enlazan en una
   transacción; entrega segura, cookies/CSRF web, SecureStore móvil, single-flight en
-  clientes, actualización de `last_activity`, rutas de listado/cierre, cambio
+  clientes, rutas de listado/cierre, cambio
   de contraseña y reautenticación no están implementados. Una repetición
   concurrente de refresh se trata como replay; los clientes deben coordinarla.
 - No se implementó cleanup/retención de sesiones ni historial refresh expirado;

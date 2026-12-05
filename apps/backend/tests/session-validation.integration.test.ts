@@ -50,9 +50,9 @@ async function issue(userId: string) {
   return result;
 }
 
-async function authenticate(token: unknown) {
+async function authenticate(token: unknown, now = new Date()) {
   return prisma.$transaction((transaction) =>
-    authenticateAccessToken(transaction, token, new Date()),
+    authenticateAccessToken(transaction, token, now),
   );
 }
 
@@ -153,5 +153,33 @@ describe("session validation and ownership", () => {
       ),
     ).toBe(true);
     expect(await authenticate(owned.accessToken)).toBeNull();
+  });
+
+  it("updates last activity only when an access session is valid", async () => {
+    const userId = await createUser();
+    const owned = await issue(userId);
+    expect(owned.status).toBe("issued");
+    if (owned.status !== "issued") return;
+    const nextActivity = new Date(Date.now() + 30_000);
+    expect(await authenticate(owned.accessToken, nextActivity)).toMatchObject({
+      userId,
+      sessionId: owned.sessionId,
+    });
+    expect(
+      (
+        await prisma.authSession.findUniqueOrThrow({
+          where: { id: owned.sessionId },
+        })
+      ).lastActivityAt,
+    ).toEqual(nextActivity);
+
+    await authenticate("invalid", new Date(nextActivity.getTime() + 30_000));
+    expect(
+      (
+        await prisma.authSession.findUniqueOrThrow({
+          where: { id: owned.sessionId },
+        })
+      ).lastActivityAt,
+    ).toEqual(nextActivity);
   });
 });

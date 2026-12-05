@@ -140,11 +140,13 @@ export async function authenticateAccessToken(
   const [session] = await transaction.$queryRaw<
     Array<{ user_id: string; id: string }>
   >`
-    SELECT user_id, id FROM auth_sessions
+    UPDATE auth_sessions
+    SET last_activity_at = ${now}
     WHERE access_token_digest = ${digest}
       AND access_expires_at > ${now}
       AND expires_at > ${now}
       AND revoked_at IS NULL
+    RETURNING user_id, id
   `;
   return session ? { userId: session.user_id, sessionId: session.id } : null;
 }
