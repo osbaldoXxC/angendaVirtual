@@ -1,0 +1,44 @@
+# A04 — evidencia parcial de códigos de recuperación
+
+Estado: PARCIAL; el primitivo está implementado y ensayado, pero no existe un
+flujo de alta, autenticación de recuperación ni reautenticación cliente.
+
+Base: `d694ba009eefeff9d2c282c8c1dafc5b937ed2fe` (`develop`). Código verificado:
+`6712bb9905647a1155a9e7dae6e2402aba300206` (`codex/a04-recovery-codes`).
+Node `v24.22.3`, pnpm `11.25.0`, Prisma `7.10.1`; pruebas con datos ficticios.
+
+## Contrato y cambios
+
+- ADR: `docs/decisiones/ADR-A04-CODIGOS-RECUPERACION.md`.
+- `RecoveryCode` persiste digest SHA-256, estado de consumo/revocación y cuenta;
+  migración `20261204000400_recovery_codes`. Borrado/actualización de usuario
+  restringidos; digest con formato validado en PostgreSQL.
+- 10 códigos Base64URL canónicos de 24 bytes (192 bits), mostrados solo una vez.
+- Rotación bloquea la fila del usuario, revoca el conjunto existente e inserta
+  diez nuevos dentro de la transacción del caller. Consumo bloquea la fila por
+  digest y solo permite un consumo; no autentica ni emite sesiones.
+
+## Ejecución verificable
+
+Entorno: contenedor desechable `postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a`, puerto efímero en loopback, base `agenda_test`, credencial aleatoria efímera. El contenedor se eliminó al terminar.
+
+- `prisma migrate deploy`: PASS, 5 migraciones aplicadas; incluye la nueva.
+- `prisma generate`: PASS.
+- `pnpm test:integration:coverage`: PASS, 8 archivos / 35 pruebas. Cobertura del módulo `recovery-code-store.ts`: 95.65% sentencias, 92.85% ramas, 100% funciones y líneas. Casos: diez códigos, persistencia solo de digest, rechazo de identidad/código inválidos, revocación completa, rollback y dos consumos concurrentes del mismo código con un único éxito.
+- `pnpm test:coverage`: PASS, 9 archivos / 27 pruebas; módulo criptográfico: 90% sentencias, 83.33% ramas, 100% funciones, 89.28% líneas.
+- `pnpm typecheck`, `pnpm lint`, `pnpm format:check`: PASS.
+- Cobertura global reportada separadamente por Vitest: integración 54.12/50.28/56.75/54.12%; unitarias 62.70/57.22/72.97/64.87% (sentencias/ramas/funciones/líneas). No hay agregador verificado y ninguna cifra satisface G05; gate global permanece NO APROBADO.
+
+## Trazabilidad y límites
+
+AP109 (emisión exacta y no persistir texto), AP110 (consumo concurrente), AP88
+(código válido) y AP89 (reuso) tienen solo evidencia del componente local; el
+flujo completo de identidad/segundo factor y el control de abuso aún no están
+implementados, así que no se declaran PASS a nivel de tarea. AP90 sigue
+NO EJECUTADO: el procedimiento excepcional continúa deshabilitado.
+
+No ejecutado: alta segura/entrega al usuario, LOGIN o recuperación HTTP,
+comprobante de reautenticación por propósito, cuotas de intentos, notificación,
+inspección de respuestas/logs como flujo, prueba end-to-end y revisión de riesgo
+jurídico. No usar estas funciones desde rutas cliente hasta completar esos
+controles. CI aún no se ejecuta en esta rama.
