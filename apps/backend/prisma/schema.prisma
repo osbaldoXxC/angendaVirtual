@@ -34,6 +34,33 @@ model User {
   @@map("users")
 }
 
+enum RegistrationResendStatus {
+  RESERVED
+  PROVIDER_ACCEPTED
+  PROVIDER_FAILED
+}
+
+model RegistrationResendQuota {
+  localPart   String @map("local_part") @db.Text
+  domainAscii String @map("domain_ascii") @db.Text
+  events      RegistrationResendEvent[]
+
+  @@id([localPart, domainAscii])
+  @@map("registration_resend_quotas")
+}
+
+model RegistrationResendEvent {
+  id          String @id @db.Uuid
+  localPart   String @map("local_part") @db.Text
+  domainAscii String @map("domain_ascii") @db.Text
+  reservedAt  DateTime @map("reserved_at") @db.Timestamptz(3)
+  status      RegistrationResendStatus @default(RESERVED)
+  quota       RegistrationResendQuota @relation(fields: [localPart, domainAscii], references: [localPart, domainAscii], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([localPart, domainAscii, reservedAt], map: "registration_resend_events_identity_time_idx")
+  @@map("registration_resend_events")
+}
+
 enum LinkStatus {
   ACTIVE
   REVOKED
