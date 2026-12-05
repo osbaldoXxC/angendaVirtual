@@ -85,3 +85,45 @@ La integración y autenticación de usuarios permanecen deshabilitadas.
   clave HMAC gestionada, proveedor Resend, sesión parcial ni sesión completa;
   el riesgo residual del correo continúa pendiente de aceptación antes de
   producción.
+
+## Ciclo de sesión y tokens opacos — parcial
+
+- Base `develop`: `7046199c251ac869330463fb1793e17567c324dd`.
+  ADR y esquema inicial: `5845f97544b7ee9e90021320777cb8479ef97066`; ajuste de
+  expiración/único refresh activo: `300065e70c528c1a2c9b81183863df3e90cb65e7`;
+  emisor/validador: `3b63535ceb6ec75ff73aaffc3b41b0bc2567ad12`; rotación:
+  `8e46f67`; pruebas: `17e3b27`, `69d80ac`, `0d4407d`, `755bec2` en
+  `feature/a04-session-token-lifecycle`.
+- ADR `ADR-A04-SESIONES-Y-TOKENS.md`: access/refresh opacos CSPRNG de 256 bits,
+  SHA-256 en la base, access de hasta 15 min validado contra PostgreSQL en cada
+  acceso, refresh rotatorio y absoluto de 30 días, máximo cinco sesiones con
+  reemplazo elegido explícitamente. La DB permite un refresh no consumido por
+  sesión y el vencimiento depende de la sesión. Replay revoca sesión/familia.
+- El límite de sesión se serializa con bloqueo de fila del usuario; la rotación
+  bloquea refresh y sesión. La base guarda solo digests, el access previo se
+  invalida al rotar, revocación invalida inmediatamente el access y los
+  resúmenes de sesión no incluyen credenciales.
+- Una primera corrida detectó que el CHECK de 15 min estaba atado a la creación
+  de sesión, no a cada access. Se ajustó `access_issued_at`; migración limpia y
+  pruebas posteriores pasaron. Es fallo corregido, no PASS de esa primera
+  corrida.
+- PostgreSQL 18.7 efímero con imagen fijada por digest, base ficticia y puerto
+  loopback: `prisma migrate deploy`, `prisma generate` y `prisma validate`
+  **PASS**. `pnpm test:integration:coverage` **PASS**, 7 archivos/32 pruebas;
+  integración total V8 separada: 50.4% sentencias, 46.93% ramas, 50% funciones,
+  50.21% líneas. Cobertura individual: `session-tokens.ts` 97.82/92.85/100/97.43,
+  `session-refresh.ts` 95.83/92.3/100/100 y `opaque-token.ts`
+  92.85/83.33/100/92.85 (sentencias/ramas/funciones/líneas).
+- `pnpm test:coverage` **PASS**, 8 archivos/25 pruebas; informe unitario
+  separado 65.2/60.54/76.66/67.53. `pnpm typecheck`, `pnpm lint` y
+  `pnpm format:check` **PASS**. Los reportes unitario/integración no tienen
+  agregación compatible verificada; G05 global queda **PARTIAL / NO APROBADO**.
+- AP454–AP478: evidencia parcial en servicios/repositorio con PostgreSQL
+  sintético, no en HTTP/E2E. Falta integrar el LOGIN verificado con emisión de
+  sesión y entrega segura; cookies/CSRF web, SecureStore móvil, single-flight en
+  clientes, actualización de `last_activity`, rutas de listado/cierre, cambio
+  de contraseña y reautenticación no están implementados. Una repetición
+  concurrente de refresh se trata como replay; los clientes deben coordinarla.
+- No se implementó cleanup/retención de sesiones ni historial refresh expirado;
+  procedimiento de borrado de cuenta y revisión legal/operativa siguen
+  pendientes. A04 continúa **PARTIAL**.

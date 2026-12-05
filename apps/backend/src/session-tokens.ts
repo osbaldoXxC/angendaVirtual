@@ -1,0 +1,165 @@
+import { randomUUID } from "node:crypto";
+import type { Prisma } from "@prisma/client";
+import { digestRefreshToken, generateRefreshToken } from "./refresh-token.js";
+import { digestOpaqueToken, generateOpaqueToken } from "./opaque-token.js";
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const ACCESS_LIFETIME_MS = 15 * 60_000;
+const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60_000;
+const MAX_ACTIVE_SESSIONS = 5;
+
+export type SessionIssueResult =
+  | {
+      status: "issued";
+      sessionId: string;
+      accessToken: string;
+      refreshToken: string;
+    }
+  | { status: "selection-required" }
+  | { status: "invalid-selection" }
+  | { status: "unknown-user" };
+
+export type OwnedSessionSummary = {
+  id: string;
+  deviceLabel: string | null;
+  createdAt: Date;
+  lastActivityAt: Date;
+  expiresAt: Date;
+};
+
+/** Creates a full session only after successful LOGIN, in the caller's transaction. */
+export async function issueAuthenticatedSession(
+  transaction: Prisma.TransactionClient,
+  userId: string,
+  selectedSessionId: string | null,
+  now: Date,
+): Promise<SessionIssueResult> {
+  if (!UUID_PATTERN.test(userId)) return { status: "unknown-user" };
+  const users = await transaction.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE
+  `;
+  if (users.length === 0) return { status: "unknown-user" };
+
+  const [active] = await transaction.$queryRaw<Array<{ count: number }>>`
+    SELECT COUNT(*)::int AS count
+    FROM auth_sessions
+    WHERE user_id = ${userId}::uuid
+      AND revoked_at IS NULL
+      AND expires_at > ${now}
+  `;
+  const activeCount = active?.count ?? 0;
+  if (activeCount > MAX_ACTIVE_SESSIONS) {
+    return { status: "invalid-selection" };
+  }
+  if (activeCount === MAX_ACTIVE_SESSIONS) {
+    if (selectedSessionId === null) return { status: "selection-required" };
+    if (!UUID_PATTERN.test(selectedSessionId)) {
+      return { status: "invalid-selection" };
+    }
+    const revoked = await transaction.$queryRaw<Array<{ id: string }>>`
+      UPDATE auth_sessions
+      SET revoked_at = ${now}
+      WHERE id = ${selectedSessionId}::uuid
+        AND user_id = ${userId}::uuid
+        AND revoked_at IS NULL
+        AND expires_at > ${now}
+      RETURNING id
+    `;
+    if (revoked.length !== 1) return { status: "invalid-selection" };
+  } else if (selectedSessionId !== null) {
+    return { status: "invalid-selection" };
+  }
+
+  const sessionId = randomUUID();
+  const refreshFamilyId = randomUUID();
+  const accessToken = generateOpaqueToken();
+  const refreshToken = generateRefreshToken();
+  const expiresAt = new Date(now.getTime() + SESSION_LIFETIME_MS);
+  const accessExpiresAt = new Date(
+    Math.min(now.getTime() + ACCESS_LIFETIME_MS, expiresAt.getTime()),
+  );
+
+  await transaction.authSession.create({
+    data: {
+      id: sessionId,
+      userId,
+      refreshFamilyId,
+      accessTokenDigest: digestOpaqueToken(accessToken),
+      accessIssuedAt: now,
+      accessExpiresAt,
+      createdAt: now,
+      lastActivityAt: now,
+      expiresAt,
+    },
+  });
+  await transaction.refreshToken.create({
+    data: {
+      id: randomUUID(),
+      sessionId,
+      digest: digestRefreshToken(refreshToken),
+      createdAt: now,
+    },
+  });
+  return { status: "issued", sessionId, accessToken, refreshToken };
+}
+
+/** Lists only non-secret metadata for sessions owned by the authenticated user. */
+export async function listOwnedActiveSessions(
+  transaction: Prisma.TransactionClient,
+  userId: string,
+  now: Date,
+): Promise<OwnedSessionSummary[]> {
+  if (!UUID_PATTERN.test(userId)) return [];
+  return transaction.authSession.findMany({
+    where: { userId, revokedAt: null, expiresAt: { gt: now } },
+    select: {
+      id: true,
+      deviceLabel: true,
+      createdAt: true,
+      lastActivityAt: true,
+      expiresAt: true,
+    },
+    orderBy: { createdAt: "desc" },
+  });
+}
+
+/** Revalidates an opaque access token and its session directly in PostgreSQL. */
+export async function authenticateAccessToken(
+  transaction: Prisma.TransactionClient,
+  token: unknown,
+  now: Date,
+): Promise<{ userId: string; sessionId: string } | null> {
+  if (typeof token !== "string") return null;
+  let digest: string;
+  try {
+    digest = digestOpaqueToken(token);
+  } catch {
+    return null;
+  }
+  const [session] = await transaction.$queryRaw<
+    Array<{ user_id: string; id: string }>
+  >`
+    SELECT user_id, id FROM auth_sessions
+    WHERE access_token_digest = ${digest}
+      AND access_expires_at > ${now}
+      AND expires_at > ${now}
+      AND revoked_at IS NULL
+  `;
+  return session ? { userId: session.user_id, sessionId: session.id } : null;
+}
+
+/** Revokes only a session belonging to the authenticated user. */
+export async function revokeOwnedSession(
+  transaction: Prisma.TransactionClient,
+  userId: string,
+  sessionId: string,
+  now: Date,
+): Promise<boolean> {
+  if (!UUID_PATTERN.test(userId) || !UUID_PATTERN.test(sessionId)) return false;
+  const result = await transaction.authSession.updateMany({
+    where: { id: sessionId, userId, revokedAt: null },
+    data: { revokedAt: now },
+  });
+  return result.count === 1;
+}
