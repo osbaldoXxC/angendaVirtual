@@ -52,3 +52,35 @@ Esta corrida no cambia el estado del gate: aún faltan fixtures que validen
 agregación compatible V8/Istanbul y la regla de fuentes compartidas, por lo que
 G05 sigue PARTIAL / NO APROBADO. CI de PR #32 corresponde a su SHA y no se
 atribuye a este commit.
+
+## Agregador estricto y fixtures — 2026-12-04
+
+Base `develop`: `44fdb500dcc61fa5ece56b84978cf14053dc6596`. Cambios en
+`f1631ca58522928df0a1a6202e12fd05d2b880a6` (rama
+`codex/g05-coverage-aggregator`). `coverage.config.mjs` añade el reporter `json`
+para conservar el mapa completo por archivo; `json-summary` por sí solo no
+contiene elementos para deduplicar. `experiments/coverage-aggregate.mjs` une
+sentencias, funciones, ramas y líneas por fuente y elemento únicos, tras exigir
+misma revisión, manifiesto SHA-256, rutas dentro de raíz y mapas compatibles.
+Combina cobertura compartida con OR por elemento; nunca suma denominadores ni
+promedia porcentajes. Ante fuente esperada ausente, mapa distinto, contador
+inválido, ruta fuera de raíz o denominador vacío, falla cerrado.
+
+`tests/coverage-aggregate.test.ts`: 3 pruebas con fixtures conocidos **PASS**:
+fuente compartida ejecutada parcialmente en ambos proveedores, fuente exclusiva
+por proveedor, denominadores no duplicados, mismatch de mapas/source maps,
+revisión/manifiesto diferente, fuentes omitidas, path escape y contador inválido.
+Con `coverage/coverage-final.json` real de Vitest V8 y un espejo sintético de
+Istanbul derivado del mismo mapa, el agregador devolvió 321/331 sentencias,
+175/187 ramas, 42/42 funciones y 297/303 líneas, igual a la corrida V8.
+
+Verificación local en Node `24.22.3`: `pnpm test:coverage:all` **PASS** (21
+archivos / 75 pruebas; PostgreSQL 18.7 temporal, 5 migraciones); typecheck,
+lint y formato **PASS**. Las métricas actuales se mantienen en 96.97% sentencias,
+93.58% ramas, 100% funciones y 98.01% líneas.
+
+G05 aún **PARTIAL / NO APROBADO**: el espejo es sintético, no un reporte Jest
+real; todavía no hay fuentes web/móvil ni salida Istanbul móvil en el repositorio,
+el sidecar de SHA/manifiesto y la agregación no están conectados a CI, y AP763
+requiere una matriz completa de escenarios críticos. No se atribuye compatibilidad
+real V8/Jest ni se marca AP756–AP763 como aprobados por estas fixtures.
