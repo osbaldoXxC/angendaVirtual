@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { completeLoginAndIssueSession } from "../src/complete-login.js";
 import { digestLoginCode } from "../src/login-code.js";
+import { digestLoginIssuanceIp } from "../src/login-issuance-quota.js";
 import { createLoginStartService } from "../src/login-start.js";
 import { digestOpaqueToken, generateOpaqueToken } from "../src/opaque-token.js";
 import { hashPasswordBytes } from "../src/password-hash.js";
@@ -22,7 +23,44 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: url }),
 });
 const hmacKey = randomBytes(32);
+const issuanceIpKey = randomBytes(32);
 const userIds: string[] = [];
+let testIpSequence = 1;
+let fixtureClockMs = Date.parse("2026-01-02T03:04:05.000Z");
+
+function nextTestIp() {
+  return `198.51.100.${testIpSequence++}`;
+}
+
+function nextFixtureTime() {
+  const now = new Date(fixtureClockMs);
+  fixtureClockMs += 2 * 60 * 60_000;
+  return now;
+}
+
+async function seedHistoricalIssuances(
+  now: Date,
+  rows: Array<{ issuanceIpDigest: string | null; createdAt?: Date }>,
+  userId?: string,
+) {
+  const ownerId = userId ?? randomUUID();
+  if (userId === undefined) {
+    userIds.push(ownerId);
+    await prisma.user.create({ data: { id: ownerId } });
+  }
+  await prisma.loginChallenge.createMany({
+    data: rows.map(({ issuanceIpDigest, createdAt }, index) => ({
+      id: randomUUID(),
+      userId: ownerId,
+      codeDigest: index.toString(16).padStart(64, "0"),
+      issuanceIpDigest,
+      attemptCount: 0,
+      createdAt: createdAt ?? new Date(now.getTime() - 1_000),
+      expiresAt: new Date(now.getTime() - 1),
+      consumedAt: now,
+    })),
+  });
+}
 
 afterAll(async () => {
   await prisma.loginChallenge.deleteMany({
@@ -43,18 +81,18 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   await prisma.$disconnect();
   hmacKey.fill(0);
+  issuanceIpKey.fill(0);
 });
 
 const password = "Synthetic LOGIN password 47!";
 const wrongPassword = "Synthetic wrong password 48!";
 
-async function fixture() {
+async function fixture(now = nextFixtureTime()) {
   const userId = randomUUID();
   userIds.push(userId);
   const localPart = `login+${randomUUID()}`;
   const identity = { localPart, domainAscii: "example.invalid" };
   const email = `${localPart}@example.invalid`;
-  const now = new Date("2026-01-02T03:04:05.000Z");
   const mails: Array<{
     identity: typeof identity;
     code: string;
@@ -66,11 +104,13 @@ async function fixture() {
     return "accepted" as const;
   });
   const reserveAdmission = vi.fn(async () => true);
+  const ip = nextTestIp();
   const service = createLoginStartService({
     prisma,
     reserveAdmission,
     provider,
     hmacKey,
+    issuanceIpKey,
     clock: () => now,
   });
   const passwordHash = await hashPasswordBytes(Buffer.from(password));
@@ -93,6 +133,7 @@ async function fixture() {
     reserveAdmission,
     service,
     passwordHash,
+    ip,
   };
 }
 
@@ -138,6 +179,7 @@ describe("first LOGIN challenge issuance (synthetic PostgreSQL)", () => {
         reserveAdmission: vi.fn(async () => true),
         provider: vi.fn(async () => "accepted" as const),
         hmacKey: randomBytes(31),
+        issuanceIpKey,
         clock: () => new Date(),
       }),
     ).toThrow(RangeError);
@@ -309,6 +351,7 @@ describe("first LOGIN challenge issuance (synthetic PostgreSQL)", () => {
       reserveAdmission: f.reserveAdmission,
       provider: f.provider,
       hmacKey,
+      issuanceIpKey,
       clock: () => new Date(Number.NaN),
     });
 
@@ -374,6 +417,144 @@ describe("first LOGIN challenge issuance (synthetic PostgreSQL)", () => {
     expect(f.provider).toHaveBeenCalledTimes(1);
     expect(
       await prisma.loginChallenge.count({ where: { userId: f.userId } }),
+    ).toBe(1);
+  });
+
+  it("enforces five account issuances across different IPs in 30 minutes", async () => {
+    const f = await fixture();
+    await seedHistoricalIssuances(
+      f.now,
+      Array.from({ length: 5 }, () => ({
+        issuanceIpDigest: digestLoginIssuanceIp(nextTestIp(), issuanceIpKey),
+      })),
+      f.userId,
+    );
+
+    await expect(
+      f.service.start({ email: f.email, password, ip: f.ip }),
+    ).resolves.toBeNull();
+    expect(f.provider).not.toHaveBeenCalled();
+    expect(
+      await prisma.loginChallenge.count({ where: { userId: f.userId } }),
+    ).toBe(5);
+  });
+
+  it("enforces 20 issuances per IP in 15 minutes from PostgreSQL history", async () => {
+    const f = await fixture();
+    const ip = nextTestIp();
+    const digest = digestLoginIssuanceIp(ip, issuanceIpKey);
+    await seedHistoricalIssuances(
+      f.now,
+      Array.from({ length: 20 }, () => ({ issuanceIpDigest: digest })),
+    );
+
+    await expect(
+      f.service.start({ email: f.email, password, ip }),
+    ).resolves.toBeNull();
+    expect(f.provider).not.toHaveBeenCalled();
+    expect(
+      await prisma.loginChallenge.count({ where: { userId: f.userId } }),
+    ).toBe(0);
+  });
+
+  it("enforces 60 issuances per IP in one hour", async () => {
+    const f = await fixture();
+    const ip = nextTestIp();
+    const digest = digestLoginIssuanceIp(ip, issuanceIpKey);
+    await seedHistoricalIssuances(f.now, [
+      ...Array.from({ length: 19 }, () => ({
+        issuanceIpDigest: digest,
+        createdAt: new Date(f.now.getTime() - 1_000),
+      })),
+      ...Array.from({ length: 41 }, () => ({
+        issuanceIpDigest: digest,
+        createdAt: new Date(f.now.getTime() - 1_800_000),
+      })),
+    ]);
+
+    await expect(
+      f.service.start({ email: f.email, password, ip }),
+    ).resolves.toBeNull();
+    expect(f.provider).not.toHaveBeenCalled();
+    expect(
+      await prisma.loginChallenge.count({ where: { userId: f.userId } }),
+    ).toBe(0);
+  });
+
+  it("allows a request when the twentieth short-window issuance is exactly at the boundary", async () => {
+    const f = await fixture();
+    const ip = nextTestIp();
+    const digest = digestLoginIssuanceIp(ip, issuanceIpKey);
+    const boundary = new Date(f.now.getTime() - 900_000);
+    await seedHistoricalIssuances(f.now, [
+      { issuanceIpDigest: digest, createdAt: boundary },
+      ...Array.from({ length: 19 }, () => ({
+        issuanceIpDigest: digest,
+        createdAt: new Date(boundary.getTime() + 1),
+      })),
+    ]);
+
+    const result = await f.service.start({ email: f.email, password, ip });
+    expect(result).not.toBeNull();
+    expect(f.provider).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts historical rows without an IP digest against every IP", async () => {
+    const f = await fixture();
+    await seedHistoricalIssuances(
+      f.now,
+      Array.from({ length: 20 }, () => ({ issuanceIpDigest: null })),
+    );
+
+    await expect(
+      f.service.start({ email: f.email, password, ip: nextTestIp() }),
+    ).resolves.toBeNull();
+    expect(f.provider).not.toHaveBeenCalled();
+  });
+
+  it("treats an IPv4-mapped IPv6 address as its equivalent IPv4 quota key", async () => {
+    const f = await fixture();
+    const ipv4 = "192.0.2.42";
+    await seedHistoricalIssuances(
+      f.now,
+      Array.from({ length: 20 }, () => ({
+        issuanceIpDigest: digestLoginIssuanceIp(ipv4, issuanceIpKey),
+      })),
+    );
+
+    await expect(
+      f.service.start({
+        email: f.email,
+        password,
+        ip: `::ffff:${ipv4}`,
+      }),
+    ).resolves.toBeNull();
+    expect(f.provider).not.toHaveBeenCalled();
+  });
+
+  it("serializes the last IP issuance slot across two accounts", async () => {
+    const now = nextFixtureTime();
+    const first = await fixture(now);
+    const second = await fixture(now);
+    const ip = nextTestIp();
+    const digest = digestLoginIssuanceIp(ip, issuanceIpKey);
+    await seedHistoricalIssuances(
+      first.now,
+      Array.from({ length: 19 }, () => ({ issuanceIpDigest: digest })),
+    );
+
+    const results = await Promise.all([
+      first.service.start({ email: first.email, password, ip }),
+      second.service.start({ email: second.email, password, ip }),
+    ]);
+    expect(results.filter((result) => result !== null)).toHaveLength(1);
+    expect(
+      first.provider.mock.calls.length + second.provider.mock.calls.length,
+    ).toBe(1);
+    expect(
+      await prisma.loginChallenge.count({
+        where: { userId: { in: [first.userId, second.userId] } },
+      }),
     ).toBe(1);
   });
 });
