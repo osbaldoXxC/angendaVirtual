@@ -4,11 +4,11 @@
 
 La decisión D1/D2 recibida el 2026-12-05 no cambia este contrato HTTP de
 registro: `/email/verify` continúa respondiendo 204 vacío y no concede sesión.
-La presentación única de códigos de recuperación propuesta por D1 corresponde
-a una interfaz autenticada protegida, pero no define ni autoriza una ruta,
-cuerpo o mecanismo HTTP; la prohibición de exponerlos por API de consulta sigue
-vigente. El momento de emisión inicial de esos códigos está en conflicto con
-la regla v1.51 de entrega al completar registro y queda pendiente.
+D1 fija la presentación única de los diez códigos iniciales tras el primer
+LOGIN exitoso, mediante interfaz autenticada protegida; supersede la regla
+histórica v1.51 de entrega al completar registro. No define ni autoriza una
+ruta, cuerpo o mecanismo HTTP; la prohibición de exponerlos por API de consulta
+sigue vigente.
 
 D2 establece reglas de desafío LOGIN, no de verificación de registro. No
 trasladar a registro el TTL, la asociación al intento, ni la política de

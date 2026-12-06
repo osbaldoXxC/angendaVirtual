@@ -9,20 +9,20 @@ Estado: decisiones de producto confirmadas, diseño técnico candidato; no imple
 D2 confirma para LOGIN un solo desafío activo por cuenta, ligado al intento
 autorizado, sin reemplazo por repetición del inicio de sesión; TTL de 600 s,
 reenvío con espera mínima de 120 s y máximo 3 en ventana móvil de 1800 s, y
-cinco fallos. Reenviar invalida el código previo sin reiniciar fallos ni
-extender el vencimiento original. Tras vencimiento se permite nueva emisión
-sujeta a límites acumulados. Aplicar controles atómicos y antiabuso por
-cuenta/IP sin enumeración; no se concederá sesión antes de completar LOGIN.
-No hay umbrales adicionales por cuenta/IP aprobados.
+cinco fallos. Reenviar invalida el código previo sin reiniciar fallos y
+conserva el vencimiento original del desafío/código; no inicia otro plazo de
+600 s. Tras vencimiento se permite nueva emisión sujeta a límites acumulados.
+Aplicar controles atómicos y antiabuso por cuenta/IP sin enumeración; no se
+concederá sesión antes de completar LOGIN. No hay umbrales adicionales por
+cuenta/IP aprobados.
 
-El texto v1.9/v1.10 de abajo prescribe para el código reenviado una vigencia
-nueva de diez minutos. Puede extender el vencimiento original, por lo que
-contradice D2 cuando el reenvío ocurre después de iniciado el plazo. Se
-conserva el registro histórico, pero esa semántica queda bloqueada hasta
-resolver qué expiración prevalece. D1 también queda pendiente en el momento de
-entrega inicial de los códigos de recuperación: v1.51 indica al completar
-registro y D1 indica tras primer LOGIN exitoso; ver
-`CODIGO-CORREO-Y-RECUPERACION.md`.
+Las instrucciones históricas v1.9/v1.10 de abajo que asignan al código
+reenviado una vigencia nueva de diez minutos quedan supersedidas en ese punto:
+el reenvío conserva el vencimiento original. D1 confirma que los diez códigos
+iniciales de recuperación se presentan una vez tras el primer LOGIN exitoso,
+en una interfaz autenticada protegida; esta regla supersede v1.51, que indicaba
+entrega al completar registro. No se aprueba una ruta HTTP para presentarlos;
+ver `CODIGO-CORREO-Y-RECUPERACION.md`.
 
 ## Identidad
 Registro del propietario y alta por invitación requieren correo verificado. Todo propietario y asistente tiene 2FA obligatorio. Verificar correo no equivale automáticamente a segundo factor. Diseñar estado de autenticación parcial limitado al alta/desafío; no emitir access/refresh plenamente habilitados hasta superar ambos factores. Aplicar gate central también en API, refresh, WebSocket si se adopta, NLU y enlaces. Sesión parcial de propósito limitado, expirable y no reutilizable; detalles de TTL pendientes. Fallo del factor nunca concede acceso. Aplicar rate limit, protección anti-replay, auditoría sin secretos, control de sesión y recuperación segura. Código por correo y recuperación mediante códigos de un solo uso y procedimiento de identidad confirmados; 10 códigos de recuperación de un solo uso, 10 minutos para código LOGIN y 5 intentos incorrectos por desafío confirmados; alta de dispositivos, reautenticación, duración de otros desafíos, verificación de identidad y tratamiento de sesiones existentes deben aprobarse antes de implementar. No ofrecer bypass por caída del servicio, soporte o simple verificación de correo.
@@ -40,12 +40,12 @@ Aplicar el contrato candidato detallado en CODIGO-CORREO-Y-RECUPERACION.md. Rese
 
 ## Actualización v1.8
 Aplicar política v1.8: 10 minutos, cinco fallos por desafío y 10 códigos de recuperación. Consultar CODIGO-CORREO-Y-RECUPERACION.md; riesgo residual y límites adicionales de emisión pendientes; cuotas LOGIN confirmadas.
-## Aplicación v1.9 — acceso y reenvíos
+## Aplicación v1.9 — acceso y reenvíos (histórica; regla de TTL supersedida por D2)
 Código de 8 caracteres alfanuméricos generado con CSPRNG. Generar con mayúsculas y números, excluir O, 0, I y 1; no asumir exclusiones adicionales ni política de normalización de texto pegado. Nunca exponer el código fuera del correo autorizado ni en logs. Mantener 600 s y cinco fallos por desafío, consumo atómico y 10 códigos de recuperación.
-Controlar reenvío LOGIN por cuenta, no por pestaña, IP o identificador de desafío solamente. Espera mínima de 120 s entre reenvíos y máximo 3 en cualquier ventana de 1800 s; usar reloj del servidor y operación atómica durable que reserva el envío antes de encolarlo, con idempotencia de reintentos. La emisión inicial no es un reenvío; política del primer reenvío tras emisión inicial, límites de nuevas emisiones y agotamiento acumulado aún deben aprobarse. Rechazar solicitudes que excedan la cuota sin encolar otro correo; respuesta neutra anti-enumeración. Definir frontera de ventana y contrato de Retry-After en A01; propuesta técnica: intervalo (now-1800, now], permitir cuando se cumple exactamente la espera. No reiniciar cuotas al cambiar desafío/dispositivo. No usar el reenvío para evadir el quinto fallo; el código anterior queda invalidado y el nuevo vence en 10 minutos sin reiniciar el contador acumulado del desafío; límites globales y recuperación concreta deben cerrarse antes de implementar el flujo afectado. No confundir con verificación de correo o invitación.
+Controlar reenvío LOGIN por cuenta, no por pestaña, IP o identificador de desafío solamente. Espera mínima de 120 s entre reenvíos y máximo 3 en cualquier ventana de 1800 s; usar reloj del servidor y operación atómica durable que reserva el envío antes de encolarlo, con idempotencia de reintentos. La emisión inicial no es un reenvío; política del primer reenvío tras emisión inicial, límites de nuevas emisiones y agotamiento acumulado aún deben aprobarse. Rechazar solicitudes que excedan la cuota sin encolar otro correo; respuesta neutra anti-enumeración. Definir frontera de ventana y contrato de Retry-After en A01; propuesta técnica: intervalo (now-1800, now], permitir cuando se cumple exactamente la espera. No reiniciar cuotas al cambiar desafío/dispositivo. No usar el reenvío para evadir el quinto fallo; invalidar el código anterior, conservar el vencimiento original y el contador acumulado del desafío. Límites antiabuso adicionales y recuperación concreta deben cerrarse antes de implementar el flujo afectado. No confundir con verificación de correo o invitación.
 
-## Aplicación v1.10
-- LOGIN v1.10: 8 caracteres A–Z/0–9, excluir O, 0, I, 1; reenvío permitido rota código y vence en 10 minutos, conserva los fallos acumulados y las cuotas de 120 s y 3/30 min por cuenta. No reactivar desafío agotado, no aceptar código anterior; rotación, verificación y contador deben serializarse. No confundir con registro/invitaciones.
+## Aplicación v1.10 (histórica; regla de TTL supersedida por D2)
+- LOGIN v1.10: 8 caracteres A–Z/0–9, excluir O, 0, I, 1; reenvío permitido rota código y conserva el vencimiento original, los fallos acumulados y las cuotas de 120 s y 3/30 min por cuenta. La frase histórica «vence en 10 minutos» queda supersedida por D2. No reactivar desafío agotado, no aceptar código anterior; rotación, verificación y contador deben serializarse. No confundir con registro/invitaciones.
 
 
 ## Actualización v1.23 — decisiones vigentes
@@ -75,7 +75,7 @@ Máximo 5 sesiones activas por cuenta; consultar sesiones/dispositivos propios c
 ## Actualización v1.51 — seguridad y privacidad
 v1.51 — políticas aprobadas de seguridad y privacidad. Referencia canónica: `docs/backend/CONSOLIDACION-SEGURIDAD-Y-PRIVACIDAD.md`. Sustituye referencias históricas incompatibles sobre estas 15 decisiones; detalles técnicos y jurídicos no resueltos permanecen pendientes. No implementado.
 - Recuperación excepcional: Sin correo ni códigos: procedimiento manual por operador autorizado, comprobación de identidad, auditoría y ningún acceso antes de verificar. No usar datos de agenda como prueba suficiente ni comunicar su contenido. Evidencias admisibles, roles, separación de funciones, plazos, canales, impugnación y ejecución segura siguen pendientes; mantener flujo excepcional deshabilitado hasta aprobarlos.
-- Códigos de recuperación: Entregar 10 códigos de un solo uso al completar registro seguro; regeneración con reautenticación invalida todos los anteriores atómicamente. Generación/verificación segura, no guardar texto claro ni registrar en logs; no habilitar sesión evitando los pasos de identidad. Formato, almacenamiento y recuperación concreta siguen sujetos a auditoría.
+- Códigos de recuperación: Entregar los 10 códigos iniciales una sola vez tras el primer LOGIN exitoso, mediante interfaz autenticada protegida; supersede v1.51 sobre entrega al completar registro. Regeneración con reautenticación invalida todos los anteriores atómicamente. No guardar texto claro ni registrar en logs. La ruta/mecanismo HTTP y recuperación concreta siguen sujetas a auditoría.
 - Cambio de correo: Exigir contraseña, código en correo anterior y verificación del correo nuevo; revocar todas las sesiones al confirmar cambio. Vincular desafío a cuenta, propósito y destino; no modificar hasta completar requisitos, controlar unicidad y concurrencia, no activar vínculo por coincidencia de correo. Sin correo anterior usar procedimiento excepcional, no bypass. TTL de desafíos específicos y tratamiento de invitaciones anteriores pendientes.
 - Verificación inicial: Vigencia de 24 horas desde emisión del desafío de registro, reloj del servidor; denegar a partir del vencimiento, aunque tarea de limpieza no corra. No confundir con invitación 48 h, LOGIN 10 min ni APPROVAL 3 min. Reenvío, formato y cuotas específicos pendientes.
 - Reautenticación sensible: Obligatoria para cambiar contraseña o correo, regenerar códigos, solicitar eliminar cuenta y otros actos críticos de identidad. Mantener aprobación de citas con su código independiente; no extrapolar TTL APPROVAL ni reutilizar comprobantes a otros propósitos. Matriz de actos adicionales, mecanismo y vigencia exacta pendientes; validar actor y versión al commit.
