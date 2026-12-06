@@ -23,14 +23,15 @@ model RegistrationReservation {
 }
 
 model User {
-  id              String               @id @db.Uuid
-  calendar        Calendar?
-  ownedLinks      OwnerAssistantLink[] @relation("LinkOwner")
-  assistantLinks  OwnerAssistantLink[] @relation("LinkAssistant")
-  loginChallenges LoginChallenge[]
-  sessions        AuthSession[]
-  recoveryCodes   RecoveryCode[]
-  credential      UserCredential?
+  id                      String               @id @db.Uuid
+  recoveryInitialIssuedAt DateTime?            @map("recovery_initial_issued_at") @db.Timestamptz(3)
+  calendar                Calendar?
+  ownedLinks              OwnerAssistantLink[] @relation("LinkOwner")
+  assistantLinks          OwnerAssistantLink[] @relation("LinkAssistant")
+  loginChallenges         LoginChallenge[]
+  sessions                AuthSession[]
+  recoveryCodes           RecoveryCode[]
+  credential              UserCredential?
 
   @@map("users")
 }
