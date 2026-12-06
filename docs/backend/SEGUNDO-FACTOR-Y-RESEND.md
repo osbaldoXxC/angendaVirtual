@@ -11,10 +11,12 @@ autorizado, sin reemplazo por repetición del inicio de sesión; TTL de 600 s,
 reenvío con espera mínima de 120 s y máximo 3 en ventana móvil de 1800 s, y
 cinco fallos. Reenviar invalida el código previo sin reiniciar fallos y
 conserva el vencimiento original del desafío/código; no inicia otro plazo de
-600 s. Tras vencimiento se permite nueva emisión sujeta a límites acumulados.
-Aplicar controles atómicos y antiabuso por cuenta/IP sin enumeración; no se
-concederá sesión antes de completar LOGIN. No hay umbrales adicionales por
-cuenta/IP aprobados.
+600 s. El primer reenvío puede solicitarse a partir de 120 s desde la emisión
+inicial, inclusive. Esta espera no cambia las cuotas por cuenta ni la caducidad
+o los fallos del desafío. Tras vencimiento se permite nueva emisión sujeta a
+límites acumulados. Aplicar controles atómicos y antiabuso por cuenta/IP sin
+enumeración; no se concederá sesión antes de completar LOGIN. No están
+aprobados umbrales adicionales de emisión/admisión ni una frontera HTTP.
 
 Las instrucciones históricas v1.9/v1.10 de abajo que asignan al código
 reenviado una vigencia nueva de diez minutos quedan supersedidas en ese punto:
@@ -40,12 +42,12 @@ Aplicar el contrato candidato detallado en CODIGO-CORREO-Y-RECUPERACION.md. Rese
 
 ## Actualización v1.8
 Aplicar política v1.8: 10 minutos, cinco fallos por desafío y 10 códigos de recuperación. Consultar CODIGO-CORREO-Y-RECUPERACION.md; riesgo residual y límites adicionales de emisión pendientes; cuotas LOGIN confirmadas.
-## Aplicación v1.9 — acceso y reenvíos (histórica; regla de TTL supersedida por D2)
+## Aplicación v1.9 — acceso y reenvíos (histórica; reglas supersedidas por D2)
 Código de 8 caracteres alfanuméricos generado con CSPRNG. Generar con mayúsculas y números, excluir O, 0, I y 1; no asumir exclusiones adicionales ni política de normalización de texto pegado. Nunca exponer el código fuera del correo autorizado ni en logs. Mantener 600 s y cinco fallos por desafío, consumo atómico y 10 códigos de recuperación.
-Controlar reenvío LOGIN por cuenta, no por pestaña, IP o identificador de desafío solamente. Espera mínima de 120 s entre reenvíos y máximo 3 en cualquier ventana de 1800 s; usar reloj del servidor y operación atómica durable que reserva el envío antes de encolarlo, con idempotencia de reintentos. La emisión inicial no es un reenvío; política del primer reenvío tras emisión inicial, límites de nuevas emisiones y agotamiento acumulado aún deben aprobarse. Rechazar solicitudes que excedan la cuota sin encolar otro correo; respuesta neutra anti-enumeración. Definir frontera de ventana y contrato de Retry-After en A01; propuesta técnica: intervalo (now-1800, now], permitir cuando se cumple exactamente la espera. No reiniciar cuotas al cambiar desafío/dispositivo. No usar el reenvío para evadir el quinto fallo; invalidar el código anterior, conservar el vencimiento original y el contador acumulado del desafío. Límites antiabuso adicionales y recuperación concreta deben cerrarse antes de implementar el flujo afectado. No confundir con verificación de correo o invitación.
+Controlar reenvío LOGIN por cuenta, no por pestaña, IP o identificador de desafío solamente. Espera mínima de 120 s entre reenvíos y máximo 3 en cualquier ventana de 1800 s; usar reloj del servidor y operación atómica durable que reserva el envío antes de encolarlo, con idempotencia de reintentos. La decisión posterior confirma el primer reenvío desde la emisión inicial +120 s, inclusive; esto no altera cooldown/cupo por cuenta, caducidad ni fallos. Rechazar solicitudes que excedan cuotas sin encolar otro correo; respuesta neutra anti-enumeración. Frontera HTTP pendiente. No reiniciar cuotas al cambiar desafío/dispositivo. No usar el reenvío para evadir el quinto fallo; invalidar el código anterior, conservar el vencimiento original y el contador acumulado. Límites adicionales de emisión/admisión y recuperación concreta siguen pendientes. No confundir con verificación de correo o invitación.
 
-## Aplicación v1.10 (histórica; regla de TTL supersedida por D2)
-- LOGIN v1.10: 8 caracteres A–Z/0–9, excluir O, 0, I, 1; reenvío permitido rota código y conserva el vencimiento original, los fallos acumulados y las cuotas de 120 s y 3/30 min por cuenta. La frase histórica «vence en 10 minutos» queda supersedida por D2. No reactivar desafío agotado, no aceptar código anterior; rotación, verificación y contador deben serializarse. No confundir con registro/invitaciones.
+## Aplicación v1.10 (histórica; reglas de TTL y primer reenvío supersedidas)
+- LOGIN v1.10: 8 caracteres A–Z/0–9, excluir O, 0, I, 1; reenvío rota código y conserva vencimiento original, fallos acumulados y cuotas de 120 s y 3/30 min por cuenta. La regla histórica «vence en 10 minutos» queda supersedida por D2. El primer reenvío desde emisión inicial +120 s inclusive queda confirmado por decisión posterior; no cambia cooldown/cupo por cuenta, caducidad ni fallos. No reactivar desafío agotado ni aceptar código anterior; rotación, verificación y contador deben serializarse. No confundir con registro/invitaciones.
 
 
 ## Actualización v1.23 — decisiones vigentes

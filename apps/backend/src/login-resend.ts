@@ -37,7 +37,6 @@ export type LoginResendDependencies = Pick<
     challengeId: string;
     requestId: string;
   }) => Promise<boolean>;
-  allowFirstResend: (input: { issuedAt: Date; now: Date }) => boolean;
 };
 
 type AuthorizedAttempt = {
@@ -138,7 +137,11 @@ async function reserveResend(
       if (!authorized) return null;
       const { challenge } = authorized;
       const now = new Date(deps.clock());
-      if (!isCurrent(authorized, now)) return null;
+      if (
+        !isCurrent(authorized, now) ||
+        now.getTime() - challenge.createdAt.getTime() < RESEND_INTERVAL_MS
+      )
+        return null;
 
       const duplicate = await tx.loginResendEvent.findUnique({
         where: { challengeId_requestId: { challengeId, requestId } },
@@ -163,24 +166,6 @@ async function reserveResend(
           now.getTime() - latest.reservedAt.getTime() < RESEND_INTERVAL_MS)
       )
         return null;
-
-      const previous = await tx.loginResendEvent.findFirst({
-        where: { challengeId },
-        select: { id: true },
-      });
-      if (!previous) {
-        try {
-          if (
-            deps.allowFirstResend({
-              issuedAt: new Date(challenge.createdAt),
-              now: new Date(now),
-            }) !== true
-          )
-            return null;
-        } catch {
-          return null;
-        }
-      }
 
       const code = generateLoginCode();
       const codeDigest = digestLoginCode(challengeId, code, key);
@@ -246,16 +231,11 @@ export function createLoginResendService(deps: LoginResendDependencies) {
     throw new RangeError("LOGIN HMAC key must contain at least 32 bytes");
 
   const key = Uint8Array.from(deps.hmacKey);
-  const { prisma, admit, provider, clock, allowFirstResend } = deps;
+  const { prisma, admit, provider, clock } = deps;
   return {
     async resend(input: LoginResendInput): Promise<void> {
       const parsed = resendInput.safeParse(input);
-      if (
-        !parsed.success ||
-        typeof admit !== "function" ||
-        typeof allowFirstResend !== "function"
-      )
-        return;
+      if (!parsed.success || typeof admit !== "function") return;
       const { challengeId, requestId, ip, attemptToken } = parsed.data;
       let attemptDigest: string;
       try {
