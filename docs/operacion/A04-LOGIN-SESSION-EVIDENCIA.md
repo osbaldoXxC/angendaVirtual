@@ -96,3 +96,33 @@ AP81/AP82/AP83/AP84: evidencia solo para el binding y los resultados
 demostrados por esta suite; no cierre de esos AP como flujos completos. G05 y
 A04 permanecen PARTIAL. Productor del intento, HTTP, cuotas y resend no
 ejecutados en este alcance.
+
+## Primera emisión de desafío LOGIN D2 — 2026-12-05
+
+Base del bloque: `02ee069`. `createLoginStartService` implementa emisión local
+de desafío, con una emisión por cuenta y vinculación al token opaco del intento.
+La admisión explícita por cuenta e IP falla cerrada cuando no está disponible o
+deniega; se usan proveedores y reloj ficticios, con TTL de 600 s. La evidencia
+es parcial para AP81/AP82: cubre la emisión y la asociación en el servicio, no
+el flujo completo de autenticación.
+
+No incluye HTTP ni reenvío, y no demuestra comportamiento en producción. La
+política de límites real y los umbrales adicionales siguen pendientes; tampoco
+se demuestra su configuración operativa. El alcance incluye la regresión de
+lectura de credencial obsoleta.
+
+Verificación local en HEAD `f6eee02`, sobre base `develop` `02ee069`:
+Windows, Node `24.22.3`, pnpm `11.25.0`, PostgreSQL `18.7` sintético en
+loopback, datos ficticios. `prisma migrate deploy` desde
+`apps/backend`: 13/13 migraciones PASS. Vitest con `vitest.full-coverage.config.mjs`,
+`--maxWorkers=1 --coverage`, incluyendo `login-start.ts`, `login-challenge.ts`
+y `complete-login.ts`, y filtros para las tres suites de integración además de
+`password-input.test.ts` y `password-hash.test.ts`: 38/38 pruebas PASS (10 de
+`login-start`).
+
+Cobertura V8 total del alcance: 81/87 sentencias (93.10%), 52/62 ramas
+(83.87%), 7/7 funciones (100%) y 75/79 líneas (94.93%). `login-start.ts`:
+47/51 sentencias (92.15%), 22/27 ramas (81.48%), 3/3 funciones (100%) y 43/46
+líneas (93.47%). `pnpm lint`, `pnpm typecheck`, `pnpm format:check` y
+`git diff --check`: PASS. Evidencia local del alcance; no cierra AP81/AP82 como
+flujos completos, G05 global ni A04.
