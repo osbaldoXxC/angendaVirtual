@@ -205,7 +205,9 @@ describe("owner and assistant link constraints", () => {
         await expect(
           prisma.user.update({ where: { id }, data: { id: randomUUID() } }),
         ).rejects.toMatchObject({ code: "P2003" });
-        expect(await prisma.user.findUnique({ where: { id } })).toEqual({ id });
+        expect(
+          await prisma.user.findUnique({ where: { id }, select: { id: true } }),
+        ).toEqual({ id });
       }
     } finally {
       await prisma.ownerAssistantLink.deleteMany({ where: { id: linkId } });
