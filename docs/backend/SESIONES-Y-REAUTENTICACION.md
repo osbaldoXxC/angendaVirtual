@@ -48,20 +48,31 @@ Mantener advertencia NIST sobre correo y phishing; este diseño no afirma AAL2. 
 ## Actualización v1.51 — seguridad y privacidad
 v1.51 — políticas aprobadas de seguridad y privacidad. Referencia canónica: `docs/backend/CONSOLIDACION-SEGURIDAD-Y-PRIVACIDAD.md`. Sustituye referencias históricas incompatibles sobre estas 15 decisiones; detalles técnicos y jurídicos no resueltos permanecen pendientes. No implementado.
 - Recuperación excepcional: Sin correo ni códigos: procedimiento manual por operador autorizado, comprobación de identidad, auditoría y ningún acceso antes de verificar. No usar datos de agenda como prueba suficiente ni comunicar su contenido. Evidencias admisibles, roles, separación de funciones, plazos, canales, impugnación y ejecución segura siguen pendientes; mantener flujo excepcional deshabilitado hasta aprobarlos.
-- Códigos de recuperación: Entregar los 10 códigos iniciales una sola vez tras el primer LOGIN exitoso, mediante interfaz autenticada protegida; supersede v1.51 sobre entrega al completar registro. Regeneración con reautenticación invalida todos los anteriores atómicamente. No guardar texto claro ni registrar en logs. La ruta/mecanismo HTTP y recuperación concreta siguen sujetas a auditoría.
+- Códigos de recuperación: La regla histórica de entrega al completar registro queda supersedida. D1/D2 vigente requiere acción explícita autenticada después del primer LOGIN; la operación protegida devuelve los diez códigos una sola vez. La regeneración se rige por D3, abajo. No guardar texto claro ni registrar secretos.
 - Cambio de correo: Exigir contraseña, código en correo anterior y verificación del correo nuevo; revocar todas las sesiones al confirmar cambio. Vincular desafío a cuenta, propósito y destino; no modificar hasta completar requisitos, controlar unicidad y concurrencia, no activar vínculo por coincidencia de correo. Sin correo anterior usar procedimiento excepcional, no bypass. TTL de desafíos específicos y tratamiento de invitaciones anteriores pendientes.
-- Reautenticación sensible: Obligatoria para cambiar contraseña o correo, regenerar códigos, solicitar eliminar cuenta y otros actos críticos de identidad. Mantener aprobación de citas con su código independiente; no extrapolar TTL APPROVAL ni reutilizar comprobantes a otros propósitos. Matriz de actos adicionales, mecanismo y vigencia exacta pendientes; validar actor y versión al commit.
+- Reautenticación sensible: Obligatoria para cambiar contraseña o correo, regenerar códigos, solicitar eliminar cuenta y otros actos críticos de identidad. Para regenerar códigos rige el comprobante D3 de cinco minutos y un uso, ligado a usuario/sesión/acción e invalidado al usarlo o cerrar/revocar sesión; exige contraseña actual y verificación reciente por correo. No reutilizarlo para otros propósitos ni extrapolar TTL APPROVAL. Otros actos y mecanismos siguen pendientes; validar actor y versión al commit.
 - Segundo paso por correo: Mantener obligatorio para MVP, sujeto a revisión de riesgo antes de producción. Evaluar TOTP o passkeys posteriormente, sin adoptarlos todavía. Riesgos de phishing, compromiso de buzón y recuperación; no afirmar AAL2 NIST ni conformidad formal. Si riesgo no aprobado, bloquear producción afectada.
 - Eliminación de cuenta: Permitir solicitud con reautenticación, eliminación controlada respetando obligaciones de conservación y relaciones con otros propietarios. Solicitud no equivale a borrado inmediato ni autoriza cascada sobre datos ajenos. Diseñar estado, verificación del alcance, revocación, desvinculación, cancelación/avisos, conservación justificada y reconciliación de backups antes de ejecutar. Plazos y reglas exactas de cada relación pendientes.
 - Logout offline: Tras advertencia y confirmación, bloquear y purgar datos y claves locales inmediatamente, incluidos borradores no sincronizados, tokens almacenados y cachés. No depender de conexión para bloqueo/purga local ni afirmar revocación remota sin confirmación del servidor. Si falla limpieza, impedir lectura/uso y completar antes de acceso; reconciliación segura al reconectar pendiente.
 - Segundo plano móvil: Bloquear inmediatamente al pasar a segundo plano y exigir desbloqueo seguro del dispositivo al volver; ocultar vista sensible y detener exposición de voz/notificaciones privadas. No extender sesión, vigencia offline ni recuperar datos revocados. Evaluar transiciones de permisos, llamadas y SO en dispositivos físicos; sin prometer ejecución cuando el SO suspende.
 
-## Decisiones recibidas D1/D2 — 2026-12-05
+## Decisiones aprobadas D1/D2/D3 — 2026-12-06
 
-D1 confirma que los diez códigos iniciales de recuperación se presentan una
-sola vez tras el primer LOGIN exitoso, en interfaz autenticada protegida;
-supersede v1.51 sobre entrega al completar registro. D2 confirma que reenviar
-LOGIN conserva el vencimiento original y no inicia un nuevo TTL de 600 s;
-supersede las frases históricas v1.9/v1.10 que asignan vigencia nueva. No queda
-autorizada ruta HTTP de presentación ni se aprueban umbrales antiabuso
-adicionales. Detalles en fuentes canónicas: [D1 — Recuperación](CODIGO-CORREO-Y-RECUPERACION.md#d1-recibida--2026-12-05) · [D2 — LOGIN](SEGUNDO-FACTOR-Y-RESEND.md#decisiones-recibidas-d1d2--2026-12-05)
+D1/D2 fija cuotas de nuevas emisiones LOGIN de cinco por cuenta/30 min, 20 por
+IP/15 min y 60 por IP/hora; desafío único vigente por cuenta/intento, 600 s,
+cinco errores, reenvío inicial desde +120 s inclusive y hasta tres reenvíos
+por cuenta/30 min, conservando fallos y vencimiento original. D2 enumera rutas
+de referencia para LOGIN y recuperación sin aprobar sus payloads. Tras primer
+LOGIN, los códigos de recuperación requieren acción explícita de inicialización
+desde sección autenticada; la respuesta protegida los presenta una sola vez.
+Esto supersede entrega al registrar y cualquier lectura de presentación
+automática tras LOGIN.
+
+D3: regenerar exige sesión vigente, contraseña actual y verificación reciente
+por correo. Emitir comprobante opaco, criptográficamente seguro y de un solo
+uso, con TTL de cinco minutos, ligado a usuario, sesión y acción; invalidarlo
+al consumirlo o revocar/cerrar la sesión, y no registrarlo. Aplicar límites de
+intentos y reenvíos. Emitir los diez nuevos códigos atómicamente y retirar el conjunto
+anterior solo tras completar con éxito. El paso por correo no es MFA conforme
+a NIST. Contratos detallados y límites operativos adicionales siguen por
+concretar. Véase [decisión canónica](SEGUNDO-FACTOR-Y-RESEND.md#decisiones-aprobadas-d1d2d3--2026-12-06).

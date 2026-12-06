@@ -1,8 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { isIP } from "node:net";
 import type { PrismaClient } from "@prisma/client";
 import type { NormalizedEmailIdentity } from "./email-identity.js";
 import { digestLoginCode, generateLoginCode } from "./login-code.js";
+import {
+  canonicalLoginIp,
+  digestLoginIssuanceIp,
+  hasLoginIssuanceCapacity,
+  lockLoginIssuanceIp,
+} from "./login-issuance-quota.js";
 import { digestOpaqueToken, generateOpaqueToken } from "./opaque-token.js";
 import { hashPasswordBytes, verifyPasswordBytes } from "./password-hash.js";
 import { preparePasswordInput } from "./password-input.js";
@@ -27,17 +32,29 @@ export type LoginStartDependencies = {
   reserveAdmission: (input: LoginAdmission) => Promise<boolean>;
   provider: (mail: LoginVerificationMail) => Promise<"accepted">;
   hmacKey: Uint8Array;
+  issuanceIpKey: Uint8Array;
   clock: () => Date;
 };
 
 /**
  * Starts the first proof-bound LOGIN challenge without issuing a session.
- * The caller supplies the trusted source IP. The admission policy owns durable
- * account/IP limits and must return true before any lookup or KDF.
+ * The caller supplies the trusted source IP. Admission must return true before
+ * any lookup or KDF. Effective issuance quotas are checked in PostgreSQL.
  */
 export function createLoginStartService(deps: LoginStartDependencies) {
   if (deps.hmacKey.byteLength < 32)
     throw new RangeError("LOGIN HMAC key must contain at least 32 bytes");
+  if (
+    !(deps.issuanceIpKey instanceof Uint8Array) ||
+    deps.issuanceIpKey.byteLength < 32
+  )
+    throw new RangeError("LOGIN IP HMAC key must contain at least 32 bytes");
+
+  const issuanceIpKey = Buffer.from(deps.issuanceIpKey);
+  if (issuanceIpKey.equals(deps.hmacKey))
+    throw new RangeError(
+      "LOGIN IP HMAC key must differ from the code HMAC key",
+    );
 
   const key = Uint8Array.from(deps.hmacKey);
   const { prisma, reserveAdmission, provider, clock } = deps;
@@ -48,16 +65,12 @@ export function createLoginStartService(deps: LoginStartDependencies) {
       ip: string;
     }): Promise<{ challengeId: string; attemptToken: string } | null> {
       const identity = parseRegistrationEmail(input.email);
-      if (
-        !identity ||
-        !isIP(input.ip) ||
-        typeof reserveAdmission !== "function"
-      )
+      const ip = canonicalLoginIp(input.ip);
+      if (!identity || ip === null || typeof reserveAdmission !== "function")
         return null;
 
       try {
-        if ((await reserveAdmission({ identity, ip: input.ip })) !== true)
-          return null;
+        if ((await reserveAdmission({ identity, ip })) !== true) return null;
       } catch {
         return null;
       }
@@ -91,13 +104,16 @@ export function createLoginStartService(deps: LoginStartDependencies) {
       }
 
       const { userId, passwordHash } = credential;
-      const issued = await prisma.$transaction(async (tx) => {
-        const [account] = await tx.$queryRaw<Array<{ id: string }>>`
+      const issuanceIpDigest = digestLoginIssuanceIp(ip, issuanceIpKey);
+      const issued = await prisma.$transaction(
+        async (tx) => {
+          await lockLoginIssuanceIp(tx, issuanceIpDigest);
+          const [account] = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE
         `;
-        if (!account) return null;
+          if (!account) return null;
 
-        const [current] = await tx.$queryRaw<Array<{ passwordHash: string }>>`
+          const [current] = await tx.$queryRaw<Array<{ passwordHash: string }>>`
           SELECT password_hash AS "passwordHash"
           FROM user_credentials
           WHERE user_id = ${userId}::uuid
@@ -105,36 +121,43 @@ export function createLoginStartService(deps: LoginStartDependencies) {
             AND domain_ascii = ${identity.domainAscii}
           FOR UPDATE
         `;
-        if (current?.passwordHash !== passwordHash) return null;
+          if (current?.passwordHash !== passwordHash) return null;
 
-        const now = clock();
-        if (!Number.isFinite(now.getTime())) return null;
-        const active = await tx.loginChallenge.findFirst({
-          where: {
-            userId,
-            expiresAt: { gt: now },
-            OR: [{ consumedAt: null }, { attemptCount: { gte: 5 } }],
-          },
-          select: { id: true },
-        });
-        if (active) return null;
+          const now = new Date(clock());
+          if (!Number.isFinite(now.getTime())) return null;
+          const active = await tx.loginChallenge.findFirst({
+            where: {
+              userId,
+              expiresAt: { gt: now },
+              OR: [{ consumedAt: null }, { attemptCount: { gte: 5 } }],
+            },
+            select: { id: true },
+          });
+          if (active) return null;
+          if (
+            !(await hasLoginIssuanceCapacity(tx, userId, issuanceIpDigest, now))
+          )
+            return null;
 
-        const challengeId = randomUUID();
-        const expiresAt = new Date(now.getTime() + LOGIN_WINDOW_MS);
-        const code = generateLoginCode();
-        const attemptToken = generateOpaqueToken();
-        await tx.loginChallenge.create({
-          data: {
-            id: challengeId,
-            userId,
-            codeDigest: digestLoginCode(challengeId, code, key),
-            attemptDigest: digestOpaqueToken(attemptToken),
-            createdAt: now,
-            expiresAt,
-          },
-        });
-        return { challengeId, expiresAt, code, attemptToken };
-      });
+          const challengeId = randomUUID();
+          const expiresAt = new Date(now.getTime() + LOGIN_WINDOW_MS);
+          const code = generateLoginCode();
+          const attemptToken = generateOpaqueToken();
+          await tx.loginChallenge.create({
+            data: {
+              id: challengeId,
+              userId,
+              codeDigest: digestLoginCode(challengeId, code, key),
+              attemptDigest: digestOpaqueToken(attemptToken),
+              issuanceIpDigest,
+              createdAt: now,
+              expiresAt,
+            },
+          });
+          return { challengeId, expiresAt, code, attemptToken };
+        },
+        { isolationLevel: "ReadCommitted" },
+      );
 
       if (!issued) return null;
 

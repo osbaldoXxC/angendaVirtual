@@ -21,7 +21,13 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: url }),
 });
 const hmacKey = randomBytes(32);
+const issuanceIpKey = randomBytes(32);
 const userIds: string[] = [];
+let testIpSequence = 1;
+
+function nextTestIp() {
+  return `198.51.100.${testIpSequence++}`;
+}
 
 afterAll(async () => {
   const challenges = await prisma.loginChallenge.findMany({
@@ -49,6 +55,7 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   await prisma.$disconnect();
   hmacKey.fill(0);
+  issuanceIpKey.fill(0);
 });
 
 const password = "Synthetic LOGIN password 57!";
@@ -79,6 +86,7 @@ async function fixture() {
     reserveAdmission,
     provider,
     hmacKey,
+    issuanceIpKey,
     clock: () => now,
   });
   const passwordHash = await hashPasswordBytes(Buffer.from(password));
@@ -91,7 +99,7 @@ async function fixture() {
       verifiedAt: new Date(now.getTime() - 86_400_000),
     },
   });
-  const attempt = await start.start({ email, password, ip: "127.0.0.1" });
+  const attempt = await start.start({ email, password, ip: nextTestIp() });
   if (!attempt) throw new Error("Synthetic LOGIN challenge was not issued");
   const resend = createLoginResendService({
     prisma,
@@ -224,6 +232,7 @@ describe("durable LOGIN resend reservations (synthetic PostgreSQL)", () => {
       reserveAdmission: vi.fn(async () => true),
       provider: f.provider,
       hmacKey,
+      issuanceIpKey,
       clock: () => f.now,
     }).start({ email: f.email, password, ip: "127.0.0.1" });
     expect(next).not.toBeNull();
