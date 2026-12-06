@@ -114,10 +114,32 @@ model LoginChallenge {
   expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
   consumedAt    DateTime? @map("consumed_at") @db.Timestamptz(3)
   user          User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  resendEvents  LoginResendEvent[]
 
   @@index([userId, createdAt])
   @@index([expiresAt])
   @@map("login_challenges")
+}
+
+enum LoginResendStatus {
+  RESERVED
+  SENDING
+  PROVIDER_ACCEPTED
+  PROVIDER_FAILED
+}
+
+model LoginResendEvent {
+  id          String            @id @db.Uuid
+  challengeId String            @map("challenge_id") @db.Uuid
+  requestId   String            @map("request_id") @db.Uuid
+  reservedAt  DateTime          @map("reserved_at") @db.Timestamptz(3)
+  codeDigest  String            @map("code_digest") @db.Char(64)
+  status      LoginResendStatus @default(RESERVED)
+  challenge   LoginChallenge    @relation(fields: [challengeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([challengeId, requestId])
+  @@index([challengeId, reservedAt])
+  @@map("login_resend_events")
 }
 
 model AuthSession {
