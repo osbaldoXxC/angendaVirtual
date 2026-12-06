@@ -2,13 +2,15 @@
 
 ## Límites con LOGIN y recuperación
 
-La decisión D1/D2 recibida el 2026-12-05 no cambia este contrato HTTP de
+Las decisiones D1/D2/D3 aprobadas el 2026-12-06 no cambian este contrato HTTP de
 registro: `/email/verify` continúa respondiendo 204 vacío y no concede sesión.
-D1 fija la presentación única de los diez códigos iniciales tras el primer
-LOGIN exitoso, mediante interfaz autenticada protegida; supersede la regla
-histórica v1.51 de entrega al completar registro. No define ni autoriza una
-ruta, cuerpo o mecanismo HTTP; la prohibición de exponerlos por API de consulta
-sigue vigente.
+D1/D2 fija que, tras el primer LOGIN exitoso, la emisión inicial de códigos
+requiere una acción explícita autenticada desde seguridad; una respuesta
+protegida los entrega una vez. Supersede v1.51 de entrega al completar
+registro. `POST /api/v1/auth/recovery-codes/initialize` está aprobado como
+referencia de ruta, pero su cuerpo, respuesta y errores quedan por concretar.
+No exponer códigos por consulta de estado. Este flujo separado no cambia
+`/email/verify` ni su respuesta 204 vacía.
 
 D2 establece reglas de desafío LOGIN, no de verificación de registro. No
 trasladar a registro el TTL, la asociación al intento, ni la política de
