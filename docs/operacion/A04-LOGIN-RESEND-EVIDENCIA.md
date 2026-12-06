@@ -41,3 +41,21 @@ primer reenvío. Se ajustó la política sintética y se añadió una prueba par
 estado terminal sin admisión; la corrida final repetida obtuvo 36/36 PASS. No
 se deriva de ese fixture una política aprobada del primer reenvío. No se declara
 cierre de A04, G05 ni de AP como flujos completos.
+
+## Primer reenvío desde emisión inicial — evidencia final
+
+Con la política del primer reenvío inyectada, el servicio deniega a 119999 ms
+sin mutación y admite a 120000 ms. La rotación mantiene el TTL original, sin
+reiniciar fallos ni cuotas. La política inyectada de la evidencia anterior no
+representa una configuración operativa.
+
+Entorno sintético: Windows, Node `24.22.3`, PostgreSQL `18.7`, datos ficticios;
+15 migraciones PASS. Vitest `vitest.full-coverage.config.mjs`,
+`--maxWorkers=1 --coverage`, `login-resend.ts` y las suites de integración
+`login-resend`, `login-start`, `login-challenge` y `complete-login`: 36/36
+pruebas en 4 archivos PASS. V8: 72/85 sentencias (84.70%), 51/63 ramas
+(80.95%), 10/10 funciones (100%) y 71/78 líneas (91.02%). `pnpm lint`,
+`pnpm typecheck` y `git diff --check`: PASS. La primera comprobación de formato
+reportó solo la fuente; se aplicó Prettier y `pnpm format:check` pasó, sin
+cambio funcional. Evidencia parcial; no cierra A04, G05 ni los AP como flujos
+completos.

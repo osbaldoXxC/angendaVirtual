@@ -73,10 +73,6 @@ async function fixture() {
     return "accepted" as const;
   });
   const reserveAdmission = vi.fn(async () => true);
-  const allowFirstResend = vi.fn(
-    ({ issuedAt, now }: { issuedAt: Date; now: Date }) =>
-      now.getTime() - issuedAt.getTime() >= 120_000,
-  );
   const admit = vi.fn(async () => true);
   const start = createLoginStartService({
     prisma,
@@ -103,7 +99,6 @@ async function fixture() {
     clock: () => now,
     provider,
     admit,
-    allowFirstResend,
   });
   const request = (
     requestId = randomUUID(),
@@ -124,7 +119,6 @@ async function fixture() {
     mails,
     provider,
     admit,
-    allowFirstResend,
     attempt,
     resend,
     request,
@@ -132,7 +126,7 @@ async function fixture() {
 }
 
 describe("durable LOGIN resend reservations (synthetic PostgreSQL)", () => {
-  it("denies foreign attempt tokens and a policy-denied first resend without mutation or email", async () => {
+  it("denies foreign tokens and enforces the initial 120-second cooldown", async () => {
     const f = await fixture();
     const before = await prisma.loginChallenge.findUniqueOrThrow({
       where: { id: f.attempt.challengeId },
@@ -147,7 +141,7 @@ describe("durable LOGIN resend reservations (synthetic PostgreSQL)", () => {
       }),
     ).toEqual(before);
 
-    f.allowFirstResend.mockReturnValueOnce(false);
+    f.now.setTime(f.now.getTime() + 119_999);
     await f.request();
     expect(f.provider).toHaveBeenCalledTimes(1);
     expect(await prisma.loginResendEvent.count()).toBe(0);
@@ -156,6 +150,17 @@ describe("durable LOGIN resend reservations (synthetic PostgreSQL)", () => {
         where: { id: f.attempt.challengeId },
       }),
     ).toEqual(before);
+
+    f.now.setTime(f.now.getTime() + 1);
+    await f.request();
+    expect(f.provider).toHaveBeenCalledTimes(2);
+    const event = await prisma.loginResendEvent.findFirstOrThrow({
+      where: { challengeId: f.attempt.challengeId },
+    });
+    expect(event.reservedAt).toEqual(f.now);
+    expect(event.codeDigest).toBe(
+      digestLoginCode(f.attempt.challengeId, f.mails[1]!.code, hmacKey),
+    );
   });
 
   it("rotates at 120 seconds, keeps the original TTL and attempt count, and enforces identity quota across challenges", async () => {
@@ -266,11 +271,13 @@ describe("durable LOGIN resend reservations (synthetic PostgreSQL)", () => {
       if (kind === "expired") {
         f.now.setTime(f.now.getTime() + 600_000);
       } else if (kind === "consumed") {
+        f.now.setTime(f.now.getTime() + 120_000);
         await prisma.loginChallenge.update({
           where: { id: f.attempt.challengeId },
           data: { consumedAt: f.now },
         });
       } else {
+        f.now.setTime(f.now.getTime() + 120_000);
         await prisma.loginChallenge.update({
           where: { id: f.attempt.challengeId },
           data: { attemptCount: 5 },
