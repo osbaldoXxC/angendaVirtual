@@ -291,6 +291,7 @@ enum EventOperation {
   CANCELLED
   DELETED
   RESTORED
+  PURGED
 }
 
 model EventChange {
