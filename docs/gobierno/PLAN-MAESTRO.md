@@ -54,7 +54,7 @@ F00 auditoría; F01 fundamentos; F02 backend e identidad; F03 agenda/colaboraci�
 | G02 | Arquitectura | Contratos, frontera de módulos, ADR y versiones auditadas; sin desvíos. |
 | G03 | Código | Lint, typecheck y calidad del código aplicable; A01 documental no tiene código a ejecutar. |
 | G04 | Pruebas | Todos los escenarios críticos aplicables PASS; ningún omitido/no ejecutado cuenta como aprobado. |
-| G05 | Cobertura | Global JS/TS >=80% en líneas, funciones, ramas y sentencias separadas (aplicación progresiva por etapas: verificación de módulo/cambio durante desarrollo incremental y agregación V8/Istanbul verificada en integración `I02`/publicación, sin duplicar fuentes ni falsificar cierres). E2E y ML separados. |
+| G05 | Cobertura | Global JS/TS >=80% en líneas, funciones, ramas y sentencias separadas (aplicación progresiva por etapas: verificación del alcance al cierre de cada módulo y agregación V8/Istanbul verificada en integración `I02`/publicación, sin duplicar fuentes ni falsificar cierres). E2E y ML separados. |
 | G06 | Seguridad | Sin vulnerabilidades reales altas/críticas para publicación, falsos positivos justificados; Zero Trust, anti-IDOR y secretos. |
 | G07 | Privacidad | Datos ficticios, minimización, auditoría, revisión jurídica antes de datos reales, ningún acceso no permitido. |
 | G08 | Accesibilidad | WCAG 2.2 AA, axe-core/Playwright, pruebas manuales web y móvil físicas. |
