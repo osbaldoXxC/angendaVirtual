@@ -1,3 +1,4 @@
+import type { AuthHttpChannel } from "./auth-http-boundary.js";
 import { parseRegistrationEmail } from "./registration-email-input.js";
 import {
   createRegistrationApp,
@@ -30,6 +31,7 @@ export function createRegistrationHttpApp(deps: RegistrationHttpDependencies) {
 
 export function createRegistrationHttpRouter(
   deps: RegistrationHttpDependencies,
+  channel?: AuthHttpChannel,
 ) {
-  return createRegistrationRouter(createRegistrationHttpService(deps));
+  return createRegistrationRouter(createRegistrationHttpService(deps), channel);
 }

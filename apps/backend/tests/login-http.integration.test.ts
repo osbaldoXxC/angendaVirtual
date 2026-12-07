@@ -412,7 +412,7 @@ describe("LOGIN HTTP over synthetic PostgreSQL", () => {
 
   it("registers an account and delivers initial recovery codes once after a complete web LOGIN", async () => {
     const f = await fixture("web", false);
-    const app = createSessionHttpApp({
+    const dependencies = {
       login: f.login,
       registration: {
         prisma,
@@ -422,13 +422,57 @@ describe("LOGIN HTTP over synthetic PostgreSQL", () => {
         clock: f.clock,
       },
       recovery: { prisma, clock: f.clock },
+    };
+    const app = createSessionHttpApp({
+      ...dependencies,
       channel: f.login.channel,
     });
     const initializeRoute = "recovery-codes/initialize";
 
+    const mobileApp = createSessionHttpApp({
+      ...dependencies,
+      channel: { kind: "mobile" },
+    });
+    await withServer(mobileApp, async (base) => {
+      const preflight = await fetch(`${base}/register`, {
+        method: "OPTIONS",
+        headers: {
+          Origin: webOrigin,
+          "Access-Control-Request-Method": "POST",
+          "Access-Control-Request-Headers": "content-type",
+        },
+      });
+      expect(preflight.status).toBe(403);
+      expect(preflight.headers.get("access-control-allow-origin")).toBeNull();
+    });
+
     await withServer(app, async (base) => {
+      for (const route of ["register", "email/resend", "email/verify"]) {
+        const preflight = await fetch(`${base}/${route}`, {
+          method: "OPTIONS",
+          headers: {
+            Origin: webOrigin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type, x-agenda-csrf",
+          },
+        });
+        expect(preflight.status).toBe(204);
+        expect(preflight.headers.get("access-control-allow-origin")).toBe(
+          webOrigin,
+        );
+        expect(preflight.headers.get("access-control-allow-methods")).toBe(
+          "POST",
+        );
+        expect(preflight.headers.get("access-control-allow-credentials")).toBe(
+          "true",
+        );
+      }
+
       const registered = await webPost(base, "register", { email: f.email });
       expect(registered.status).toBe(202);
+      expect(registered.headers.get("access-control-allow-origin")).toBe(
+        webOrigin,
+      );
       expect(registered.headers.getSetCookie()).toEqual([]);
       expect(f.mails).toHaveLength(1);
       const registrationCode = f.mails.shift()!.code;

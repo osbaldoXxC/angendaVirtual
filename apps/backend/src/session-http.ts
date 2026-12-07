@@ -29,7 +29,8 @@ export function createSessionHttpApp({
   recovery,
 }: SessionHttpDependencies) {
   const router = Router({ caseSensitive: true, strict: true });
-  if (registration) router.use(createRegistrationHttpRouter(registration));
+  if (registration)
+    router.use(createRegistrationHttpRouter(registration, channel));
   router.use(createLoginRouter({ ...login, channel }));
   router.use(createRecoveryRouter({ ...recovery, channel }));
   return createAuthHttpApp(router);

@@ -128,3 +128,7 @@ Windows, Node 24.22.3 y PostgreSQL 18.7 sintético con 17 migraciones aplicadas.
   pasó los cuatro casos del contrato de registro en su fábrica independiente.
 
 Esta evidencia corresponde al flujo sintético y a la composición HTTP.
+
+### CORS de registro en aplicación compuesta
+
+La app compuesta aplica el origen configurado y responde preflight en las tres rutas de registro. La fábrica aislada conserva su interfaz. En PostgreSQL 18.7 sintético con 17 migraciones y Node 24.22.3, la prueba dirigida de registro en login-http PASS y registration-http.integration.test.ts PASS (4 pruebas). ESLint, Prettier y diff check dirigidos PASS. Evidencia parcial, no cierre de A04.
