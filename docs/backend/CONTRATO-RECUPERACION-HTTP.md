@@ -52,3 +52,20 @@ líneas. `auth-http-boundary.ts`: 70/76 sentencias, 50/58 ramas, 14/15
 funciones y 67/72 líneas. Lint, typecheck, formato y `git diff --check`: PASS.
 Esto es evidencia local de estos servicios; no acredita la UI W01, D3,
 producción ni cierre global A04/G05.
+
+### Flujo HTTP de LOGIN a emisión inicial (AP109 y AP1131)
+
+En la base `b6ac08f567f37c65bc086c84a43736237bbdb772` con el cambio de prueba,
+Node `24.22.3` y PostgreSQL `18.7` sintético en loopback, las 17 migraciones
+pasaron. La comprobación dirigida se ejecutó con:
+
+```text
+pnpm test:integration apps/backend/tests/login-http.integration.test.ts -t "delivers initial recovery codes"
+```
+
+PASS (1 prueba ejecutada y 4 fuera del filtro). La prueba encadena los
+adaptadores HTTP de LOGIN y recuperación. Antes de completar LOGIN, la
+inicialización responde `401`. La cookie emitida al completar LOGIN permite
+pedir de forma explícita diez códigos únicos en una respuesta `201`. Una
+segunda solicitud responde `409` vacío y el conjunto sigue siendo de diez.
+La verificación consolidada de A04 y su cobertura siguen pendientes.
