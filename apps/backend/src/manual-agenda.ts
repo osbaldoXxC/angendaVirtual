@@ -1,0 +1,602 @@
+import { createHmac, randomUUID } from "node:crypto";
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { z } from "zod";
+import { authenticateAccessToken } from "./session-tokens.js";
+
+const civilDate = z.iso.date().refine((value) => !value.startsWith("0000"));
+const instant = z.iso
+  .datetime({ offset: true, precision: 3 })
+  .or(z.iso.datetime({ offset: true, precision: 0 }));
+const text = z.string().refine((value) => value.trim().length > 0);
+
+const eventFields = {
+  title: text,
+  reason: text,
+  location: text,
+  address: text.optional(),
+  civilDate,
+  timeZone: text,
+  visibility: z.enum(["PRIVATE", "SHARED"]),
+  priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).default("NORMAL"),
+  modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE"]).default("IN_PERSON"),
+};
+
+const eventInput = z.discriminatedUnion("timeKind", [
+  z.strictObject({
+    ...eventFields,
+    timeKind: z.literal("TIMED"),
+    startsAt: instant,
+    endsAt: instant.optional(),
+  }),
+  z.strictObject({
+    ...eventFields,
+    timeKind: z.literal("DATE_ONLY"),
+    civilEndExclusive: civilDate.optional(),
+  }),
+  z.strictObject({
+    ...eventFields,
+    timeKind: z.literal("ALL_DAY"),
+    civilEndExclusive: civilDate.optional(),
+    allDayBusy: z.boolean().default(true),
+  }),
+]);
+
+const target = z.uuid();
+const mutationTarget = z.strictObject({
+  eventId: target,
+  revision: z.int32().positive(),
+});
+const searchInput = z.strictObject({
+  text: text.optional(),
+  date: civilDate.optional(),
+  priority: eventFields.priority.unwrap().optional(),
+});
+const retentionMs = 90 * 24 * 60 * 60 * 1000;
+const eventProjection = {
+  id: true,
+  calendarId: true,
+  title: true,
+  reason: true,
+  location: true,
+  address: true,
+  timeKind: true,
+  civilDate: true,
+  civilEndExclusive: true,
+  timeZone: true,
+  startsAt: true,
+  endsAt: true,
+  allDayBusy: true,
+  visibility: true,
+  priority: true,
+  modality: true,
+  revision: true,
+  cancelledAt: true,
+  deletedAt: true,
+} satisfies Prisma.EventSelect;
+
+type CalendarAccess = {
+  ownerId: string;
+  linkId: string | null;
+  linkRevision: number | null;
+};
+
+type Dependencies = {
+  prisma: PrismaClient;
+  clock: () => Date;
+  isWriteProtected: (transaction: Prisma.TransactionClient) => Promise<boolean>;
+  conflictConfirmationKey: Uint8Array;
+};
+
+async function lockCalendarAccess(
+  tx: Prisma.TransactionClient,
+  calendarId: string,
+  actorId: string,
+): Promise<CalendarAccess | null> {
+  const [calendar] = await tx.$queryRaw<Array<{ owner_id: string }>>`
+    SELECT owner_id FROM calendars
+    WHERE id = ${calendarId}::uuid AND (
+      owner_id = ${actorId}::uuid OR EXISTS (
+        SELECT 1 FROM owner_assistant_links
+        WHERE owner_id = calendars.owner_id AND assistant_id = ${actorId}::uuid
+          AND status = 'ACTIVE'
+      )
+    )
+    FOR UPDATE
+  `;
+  if (!calendar) return null;
+  if (calendar.owner_id === actorId) {
+    return { ownerId: actorId, linkId: null, linkRevision: null };
+  }
+
+  const [link] = await tx.$queryRaw<Array<{ id: string; revision: number }>>`
+    SELECT id, revision FROM owner_assistant_links
+    WHERE owner_id = ${calendar.owner_id}::uuid AND assistant_id = ${actorId}::uuid
+      AND status = 'ACTIVE'
+    FOR SHARE
+  `;
+  return link
+    ? {
+        ownerId: calendar.owner_id,
+        linkId: link.id,
+        linkRevision: link.revision,
+      }
+    : null;
+}
+
+function localTimestamp(value: string) {
+  return value.replace(/(?:Z|[+-][0-9]{2}:[0-9]{2})$/, "");
+}
+
+async function resolveEventTime(
+  tx: Prisma.TransactionClient,
+  input: z.infer<typeof eventInput>,
+) {
+  const start = input.timeKind === "TIMED" ? new Date(input.startsAt) : null;
+  const end =
+    input.timeKind === "TIMED" && input.endsAt ? new Date(input.endsAt) : null;
+  const civilEnd =
+    input.timeKind === "TIMED" ? undefined : input.civilEndExclusive;
+  if (
+    (end && start && end <= start) ||
+    (civilEnd && civilEnd <= input.civilDate)
+  )
+    return null;
+
+  const [zone] = await tx.$queryRaw<
+    Array<{
+      valid_start: boolean;
+      valid_end: boolean;
+      day_start: Date;
+      day_end: Date;
+    }>
+  >`
+    SELECT
+      (${start}::timestamptz AT TIME ZONE name)::date = ${input.civilDate}::date
+        AND (${start}::timestamptz AT TIME ZONE name) = ${input.timeKind === "TIMED" ? localTimestamp(input.startsAt) : null}::timestamp AS valid_start,
+      (${end}::timestamptz AT TIME ZONE name) = ${input.timeKind === "TIMED" && input.endsAt ? localTimestamp(input.endsAt) : null}::timestamp AS valid_end,
+      ${input.civilDate}::date::timestamp AT TIME ZONE name AS day_start,
+      COALESCE(${civilEnd ?? null}::date, ${input.civilDate}::date + 1)::timestamp AT TIME ZONE name AS day_end
+    FROM pg_timezone_names WHERE name = ${input.timeZone}
+  `;
+  if (!zone || (start && !zone.valid_start) || (end && !zone.valid_end))
+    return null;
+  if (input.timeKind === "ALL_DAY" && zone.day_end <= zone.day_start)
+    return null;
+
+  return {
+    startsAt: start,
+    endsAt: end,
+    civilEndExclusive: civilEnd ? new Date(civilEnd) : null,
+    allDayBusy: input.timeKind === "ALL_DAY" ? input.allDayBusy : null,
+    busyStart:
+      input.timeKind === "ALL_DAY" && input.allDayBusy ? zone.day_start : start,
+    busyEnd:
+      input.timeKind === "ALL_DAY" && input.allDayBusy ? zone.day_end : end,
+  };
+}
+
+async function findConflicts(
+  tx: Prisma.TransactionClient,
+  calendarId: string,
+  start: Date,
+  end: Date | null,
+  excludeEventId: string | null,
+) {
+  return tx.$queryRaw<
+    Array<{ id: string; revision: number; start: Date; end: Date | null }>
+  >`
+    WITH slots AS (
+      SELECT id, revision,
+        CASE WHEN time_kind = 'ALL_DAY' THEN civil_date::timestamp AT TIME ZONE time_zone ELSE starts_at END AS start,
+        CASE WHEN time_kind = 'ALL_DAY' THEN
+          COALESCE(civil_end_exclusive, civil_date + 1)::timestamp AT TIME ZONE time_zone
+          ELSE ends_at END AS "end"
+      FROM events WHERE calendar_id = ${calendarId}::uuid
+        AND deleted_at IS NULL AND cancelled_at IS NULL
+        AND id IS DISTINCT FROM ${excludeEventId}::uuid
+        AND (time_kind = 'TIMED' OR (time_kind = 'ALL_DAY' AND all_day_busy))
+    )
+    SELECT id, revision, start, "end" FROM slots
+    WHERE start = ${start}
+       OR (start < ${start} AND "end" > ${start})
+       OR (start > ${start} AND start < ${end}::timestamptz)
+    ORDER BY id
+  `;
+}
+
+/** Backend agenda entry points. Only an authenticated session can act. */
+export function createManualAgendaService({
+  prisma,
+  clock,
+  isWriteProtected,
+  conflictConfirmationKey,
+}: Dependencies) {
+  async function readEvents(
+    accessToken: unknown,
+    calendarId: string,
+    query: unknown,
+  ) {
+    const search = searchInput.safeParse(query);
+    if (!target.safeParse(calendarId).success || !search.success)
+      return { status: "invalid" } as const;
+
+    const { text: term, date, priority } = search.data;
+    const match =
+      term === undefined
+        ? undefined
+        : {
+            contains: term.trim().replace(/[\\%_]/g, "\\$&"),
+            mode: "insensitive" as const,
+          };
+
+    return prisma.$transaction(async (tx) => {
+      const session = await authenticateAccessToken(tx, accessToken, clock);
+      if (!session) return { status: "unauthorized" } as const;
+
+      const access = await lockCalendarAccess(tx, calendarId, session.userId);
+      if (!access) return { status: "not-found" } as const;
+      if (!(await authenticateAccessToken(tx, accessToken, clock))) {
+        return { status: "unauthorized" } as const;
+      }
+
+      const events = await tx.event.findMany({
+        where: {
+          calendarId,
+          deletedAt: null,
+          civilDate: date && new Date(date),
+          priority,
+          OR: match && [
+            { title: match },
+            { reason: match },
+            { location: match },
+          ],
+          ...(access.linkId ? { visibility: "SHARED" } : {}),
+        },
+        select: eventProjection,
+        orderBy: [{ civilDate: "asc" }, { startsAt: "asc" }, { id: "asc" }],
+      });
+      return { status: "ok", events } as const;
+    });
+  }
+
+  type Operation =
+    | { kind: "EDITED"; body: unknown; confirmation?: string }
+    | { kind: "RESTORED"; confirmation?: string }
+    | { kind: "CANCELLED" | "DELETED" };
+
+  async function changeEvent(
+    accessToken: unknown,
+    calendarId: string,
+    mutation: unknown,
+    operation: Operation,
+  ) {
+    const parsed = mutationTarget.safeParse(mutation);
+    const edited =
+      operation.kind === "EDITED"
+        ? eventInput.safeParse(operation.body)
+        : undefined;
+    if (
+      !target.safeParse(calendarId).success ||
+      !parsed.success ||
+      (edited &&
+        (!edited.success ||
+          (edited.data.modality === "IN_PERSON" && !edited.data.address)))
+    ) {
+      return { status: "invalid" } as const;
+    }
+
+    const { eventId, revision } = parsed.data;
+    return prisma.$transaction(async (tx) => {
+      const session = await authenticateAccessToken(tx, accessToken, clock);
+      if (!session) return { status: "unauthorized" } as const;
+
+      const [owned] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM calendars
+        WHERE id = ${calendarId}::uuid AND owner_id = ${session.userId}::uuid
+        FOR UPDATE
+      `;
+      if (!owned) return { status: "not-found" } as const;
+
+      const previous = await tx.event.findUnique({
+        where: { id: eventId, calendarId },
+        select: eventProjection,
+      });
+      if (!(await authenticateAccessToken(tx, accessToken, clock))) {
+        return { status: "unauthorized" } as const;
+      }
+      if (!previous) return { status: "not-found" } as const;
+      if (previous.revision !== revision)
+        return { status: "stale-revision" } as const;
+
+      const now = clock();
+      if (operation.kind === "RESTORED") {
+        if (
+          !previous.deletedAt ||
+          now.getTime() - previous.deletedAt.getTime() >= retentionMs
+        ) {
+          return { status: "not-restorable" } as const;
+        }
+      } else if (
+        previous.deletedAt ||
+        (previous.cancelledAt && operation.kind !== "DELETED")
+      ) {
+        return { status: "invalid-state" } as const;
+      }
+
+      let data: Prisma.EventUpdateInput;
+      switch (operation.kind) {
+        case "CANCELLED":
+          data = { cancelledAt: now };
+          break;
+        case "DELETED":
+          data = { deletedAt: now };
+          break;
+        case "EDITED":
+        case "RESTORED": {
+          const input = edited?.data;
+          if (input) {
+            if (
+              previous.visibility === "SHARED" &&
+              input.visibility === "PRIVATE"
+            ) {
+              return { status: "privatization-required" } as const;
+            }
+            const time = await resolveEventTime(tx, input);
+            if (!time) return { status: "invalid" } as const;
+            const confirmation = await checkConflicts(
+              tx,
+              accessToken,
+              session.sessionId,
+              calendarId,
+              [operation.kind, eventId, revision, input],
+              eventId,
+              time.busyStart,
+              time.busyEnd,
+              operation.confirmation,
+            );
+            if (confirmation) return confirmation;
+            data = {
+              title: input.title,
+              reason: input.reason,
+              location: input.location,
+              address: input.address ?? null,
+              timeKind: input.timeKind,
+              civilDate: new Date(input.civilDate),
+              timeZone: input.timeZone,
+              visibility: input.visibility,
+              priority: input.priority,
+              modality: input.modality,
+              startsAt: time.startsAt,
+              endsAt: time.endsAt,
+              civilEndExclusive: time.civilEndExclusive,
+              allDayBusy: time.allDayBusy,
+            };
+          } else {
+            if (!previous.cancelledAt) {
+              const [slot] = await tx.$queryRaw<
+                Array<{ start: Date | null; end: Date | null }>
+              >`
+                SELECT
+                  CASE WHEN time_kind = 'ALL_DAY' AND all_day_busy THEN civil_date::timestamp AT TIME ZONE time_zone ELSE starts_at END AS start,
+                  CASE WHEN time_kind = 'ALL_DAY' AND all_day_busy THEN
+                    COALESCE(civil_end_exclusive, civil_date + 1)::timestamp AT TIME ZONE time_zone
+                    ELSE ends_at END AS "end"
+                FROM events WHERE id = ${eventId}::uuid AND calendar_id = ${calendarId}::uuid
+              `;
+              const confirmation = await checkConflicts(
+                tx,
+                accessToken,
+                session.sessionId,
+                calendarId,
+                [operation.kind, eventId, revision],
+                eventId,
+                slot.start,
+                slot.end,
+                operation.confirmation,
+              );
+              if (confirmation) return confirmation;
+            }
+            data = { deletedAt: null };
+          }
+          break;
+        }
+      }
+
+      const writeProtected = await isWriteProtected(tx);
+      if (!(await authenticateAccessToken(tx, accessToken, clock))) {
+        return { status: "unauthorized" } as const;
+      }
+      if (!writeProtected) return { status: "write-unavailable" } as const;
+      const occurredAt = clock();
+      if (
+        operation.kind === "RESTORED" &&
+        previous.deletedAt &&
+        occurredAt.getTime() - previous.deletedAt.getTime() >= retentionMs
+      ) {
+        return { status: "not-restorable" } as const;
+      }
+      if (operation.kind === "DELETED") data.deletedAt = occurredAt;
+      if (operation.kind === "CANCELLED") data.cancelledAt = occurredAt;
+      const event = await tx.event.update({
+        where: { id: eventId, calendarId, revision },
+        data: { ...data, revision: { increment: 1 } },
+        select: eventProjection,
+      });
+      await tx.eventChange.create({
+        data: {
+          eventId,
+          revision: event.revision,
+          operation: operation.kind,
+          actorId: session.userId,
+          occurredAt,
+        },
+      });
+      if (operation.kind === "EDITED") {
+        await tx.eventRevisionSnapshot.create({
+          data: {
+            eventId,
+            revision: previous.revision,
+            content: {
+              ...previous,
+              civilDate: previous.civilDate.toISOString(),
+              civilEndExclusive:
+                previous.civilEndExclusive?.toISOString() ?? null,
+              startsAt: previous.startsAt?.toISOString() ?? null,
+              endsAt: previous.endsAt?.toISOString() ?? null,
+              deletedAt: previous.deletedAt?.toISOString() ?? null,
+              cancelledAt: previous.cancelledAt?.toISOString() ?? null,
+            },
+          },
+        });
+      }
+      return { status: "ok", event } as const;
+    });
+  }
+
+  async function checkConflicts(
+    tx: Prisma.TransactionClient,
+    token: unknown,
+    sessionId: string,
+    calendarId: string,
+    operation: unknown,
+    excludeEventId: string | null,
+    start: Date | null,
+    end: Date | null,
+    confirmation?: string,
+  ) {
+    const conflicts = start
+      ? await findConflicts(tx, calendarId, start, end, excludeEventId)
+      : [];
+    const expected = conflicts.length
+      ? createHmac("sha256", conflictConfirmationKey)
+          .update(JSON.stringify([sessionId, calendarId, operation, conflicts]))
+          .digest("base64url")
+      : undefined;
+    if (!(await authenticateAccessToken(tx, token, clock))) {
+      return { status: "unauthorized" } as const;
+    }
+    if (confirmation === expected) return null;
+    if (expected === undefined) {
+      return { status: "conflict-changed" } as const;
+    }
+    return {
+      status: "conflict",
+      confirmation: expected,
+      occupied: conflicts.map(({ start, end }) => ({ start, end })),
+    } as const;
+  }
+
+  return {
+    list: (accessToken: unknown, calendarId: string) =>
+      readEvents(accessToken, calendarId, {}),
+    search: readEvents,
+    edit: (
+      accessToken: unknown,
+      calendarId: string,
+      mutation: unknown,
+      body: unknown,
+      confirmation?: string,
+    ) =>
+      changeEvent(accessToken, calendarId, mutation, {
+        kind: "EDITED",
+        body,
+        confirmation,
+      }),
+    cancel: (accessToken: unknown, calendarId: string, mutation: unknown) =>
+      changeEvent(accessToken, calendarId, mutation, { kind: "CANCELLED" }),
+    delete: (accessToken: unknown, calendarId: string, mutation: unknown) =>
+      changeEvent(accessToken, calendarId, mutation, { kind: "DELETED" }),
+    restore: (
+      accessToken: unknown,
+      calendarId: string,
+      mutation: unknown,
+      confirmation?: string,
+    ) =>
+      changeEvent(accessToken, calendarId, mutation, {
+        kind: "RESTORED",
+        confirmation,
+      }),
+
+    async create(
+      accessToken: unknown,
+      calendarId: string,
+      body: unknown,
+      confirmation?: string,
+    ) {
+      const parsed = eventInput.safeParse(body);
+      if (!target.safeParse(calendarId).success || !parsed.success)
+        return { status: "invalid" } as const;
+
+      const input = parsed.data;
+      if (input.modality === "IN_PERSON" && !input.address)
+        return { status: "invalid" } as const;
+
+      return prisma.$transaction(async (tx) => {
+        const session = await authenticateAccessToken(tx, accessToken, clock);
+        if (!session) return { status: "unauthorized" } as const;
+        const access = await lockCalendarAccess(tx, calendarId, session.userId);
+        if (!access || (access.linkId && input.visibility !== "SHARED")) {
+          return { status: "not-found" } as const;
+        }
+
+        const resolved = await resolveEventTime(tx, input);
+        if (!resolved) return { status: "invalid" } as const;
+        const { busyStart, busyEnd, ...time } = resolved;
+        const conflict = await checkConflicts(
+          tx,
+          accessToken,
+          session.sessionId,
+          calendarId,
+          ["CREATED", access, input],
+          null,
+          busyStart,
+          busyEnd,
+          confirmation,
+        );
+        if (conflict) return conflict;
+
+        const writeProtected = await isWriteProtected(tx);
+        if (!(await authenticateAccessToken(tx, accessToken, clock))) {
+          return { status: "unauthorized" } as const;
+        }
+        if (!writeProtected) return { status: "write-unavailable" } as const;
+
+        const occurredAt = clock();
+        const event = await tx.event.create({
+          data: {
+            ...time,
+            id: randomUUID(),
+            calendarId,
+            createdById: session.userId,
+            createdThroughLinkId: access.linkId,
+            createdThroughLinkRevision: access.linkRevision,
+            title: input.title,
+            reason: input.reason,
+            location: input.location,
+            address: input.address,
+            visibility: input.visibility,
+            priority: input.priority,
+            modality: input.modality,
+            timeKind: input.timeKind,
+            civilDate: new Date(input.civilDate),
+            timeZone: input.timeZone,
+            createdAt: occurredAt,
+          },
+          select: eventProjection,
+        });
+        await tx.eventChange.create({
+          data: {
+            eventId: event.id,
+            revision: event.revision,
+            operation: "CREATED",
+            actorId: session.userId,
+            linkId: access.linkId,
+            linkRevision: access.linkRevision,
+            occurredAt,
+          },
+        });
+        return { status: "created", event } as const;
+      });
+    },
+  };
+}

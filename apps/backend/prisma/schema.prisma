@@ -7,15 +7,15 @@ datasource db {
 }
 
 model RegistrationReservation {
-  id           String   @id @db.Uuid
-  localPart    String   @map("local_part") @db.Text
-  domainAscii  String   @map("domain_ascii") @db.Text
-  codeDigest   String   @map("code_digest") @db.Char(64)
-  attemptCount Int      @default(0) @map("attempt_count")
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
-  codeExpiresAt DateTime @map("code_expires_at") @db.Timestamptz(3)
-  consumedAt   DateTime? @map("consumed_at") @db.Timestamptz(3)
+  id            String    @id @db.Uuid
+  localPart     String    @map("local_part") @db.Text
+  domainAscii   String    @map("domain_ascii") @db.Text
+  codeDigest    String    @map("code_digest") @db.Char(64)
+  attemptCount  Int       @default(0) @map("attempt_count")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  codeExpiresAt DateTime  @map("code_expires_at") @db.Timestamptz(3)
+  consumedAt    DateTime? @map("consumed_at") @db.Timestamptz(3)
 
   @@unique([localPart, domainAscii])
   @@index([expiresAt])
@@ -32,6 +32,8 @@ model User {
   sessions                AuthSession[]
   recoveryCodes           RecoveryCode[]
   credential              UserCredential?
+
+  createdEvents Event[]
 
   @@map("users")
 }
@@ -56,8 +58,8 @@ enum RegistrationResendStatus {
 }
 
 model RegistrationResendQuota {
-  localPart   String @map("local_part") @db.Text
-  domainAscii String @map("domain_ascii") @db.Text
+  localPart   String                    @map("local_part") @db.Text
+  domainAscii String                    @map("domain_ascii") @db.Text
   events      RegistrationResendEvent[]
 
   @@id([localPart, domainAscii])
@@ -65,14 +67,14 @@ model RegistrationResendQuota {
 }
 
 model RegistrationResendEvent {
-  challengeId String? @map("challenge_id") @db.Uuid
-  codeDigest  String? @map("code_digest") @db.Char(64)
-  id          String @id @db.Uuid
-  localPart   String @map("local_part") @db.Text
-  domainAscii String @map("domain_ascii") @db.Text
-  reservedAt  DateTime @map("reserved_at") @db.Timestamptz(3)
+  challengeId String?                  @map("challenge_id") @db.Uuid
+  codeDigest  String?                  @map("code_digest") @db.Char(64)
+  id          String                   @id @db.Uuid
+  localPart   String                   @map("local_part") @db.Text
+  domainAscii String                   @map("domain_ascii") @db.Text
+  reservedAt  DateTime                 @map("reserved_at") @db.Timestamptz(3)
   status      RegistrationResendStatus @default(RESERVED)
-  quota       RegistrationResendQuota @relation(fields: [localPart, domainAscii], references: [localPart, domainAscii], onDelete: Restrict, onUpdate: Restrict)
+  quota       RegistrationResendQuota  @relation(fields: [localPart, domainAscii], references: [localPart, domainAscii], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([localPart, domainAscii, reservedAt], map: "registration_resend_events_identity_time_idx")
   @@map("registration_resend_events")
@@ -92,6 +94,8 @@ model OwnerAssistantLink {
   owner       User       @relation("LinkOwner", fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   assistant   User       @relation("LinkAssistant", fields: [assistantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
+  createdEvents Event[]
+
   @@unique([ownerId, assistantId])
   @@map("owner_assistant_links")
 }
@@ -101,20 +105,22 @@ model Calendar {
   ownerId String @unique @map("owner_id") @db.Uuid
   owner   User   @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
+  events Event[]
+
   @@map("calendars")
 }
 
 model LoginChallenge {
-  id               String    @id @db.Uuid
-  userId           String    @map("user_id") @db.Uuid
-  codeDigest       String    @map("code_digest") @db.Char(64)
-  attemptDigest    String?   @unique @map("attempt_digest") @db.Char(64)
-  issuanceIpDigest String?   @map("issuance_ip_digest") @db.Char(64)
-  attemptCount     Int       @default(0) @map("attempt_count")
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
-  consumedAt       DateTime? @map("consumed_at") @db.Timestamptz(3)
-  user             User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  id               String             @id @db.Uuid
+  userId           String             @map("user_id") @db.Uuid
+  codeDigest       String             @map("code_digest") @db.Char(64)
+  attemptDigest    String?            @unique @map("attempt_digest") @db.Char(64)
+  issuanceIpDigest String?            @map("issuance_ip_digest") @db.Char(64)
+  attemptCount     Int                @default(0) @map("attempt_count")
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt        DateTime           @map("expires_at") @db.Timestamptz(3)
+  consumedAt       DateTime?          @map("consumed_at") @db.Timestamptz(3)
+  user             User               @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   resendEvents     LoginResendEvent[]
 
   @@index([userId, createdAt])
@@ -145,19 +151,19 @@ model LoginResendEvent {
 }
 
 model AuthSession {
-  id                String         @id @db.Uuid
-  userId            String         @map("user_id") @db.Uuid
-  refreshFamilyId   String         @unique @map("refresh_family_id") @db.Uuid
-  deviceLabel       String?        @map("device_label") @db.Text
-  accessTokenDigest String         @map("access_token_digest") @db.Char(64)
-  accessIssuedAt    DateTime       @default(now()) @map("access_issued_at") @db.Timestamptz(3)
-  accessExpiresAt   DateTime       @map("access_expires_at") @db.Timestamptz(3)
-  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  lastActivityAt    DateTime       @default(now()) @map("last_activity_at") @db.Timestamptz(3)
-  revokedAt         DateTime?      @map("revoked_at") @db.Timestamptz(3)
-  expiresAt         DateTime       @map("expires_at") @db.Timestamptz(3)
-  user              User           @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  refreshTokens     RefreshToken[]
+  id                             String                          @id @db.Uuid
+  userId                         String                          @map("user_id") @db.Uuid
+  refreshFamilyId                String                          @unique @map("refresh_family_id") @db.Uuid
+  deviceLabel                    String?                         @map("device_label") @db.Text
+  accessTokenDigest              String                          @map("access_token_digest") @db.Char(64)
+  accessIssuedAt                 DateTime                        @default(now()) @map("access_issued_at") @db.Timestamptz(3)
+  accessExpiresAt                DateTime                        @map("access_expires_at") @db.Timestamptz(3)
+  createdAt                      DateTime                        @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastActivityAt                 DateTime                        @default(now()) @map("last_activity_at") @db.Timestamptz(3)
+  revokedAt                      DateTime?                       @map("revoked_at") @db.Timestamptz(3)
+  expiresAt                      DateTime                        @map("expires_at") @db.Timestamptz(3)
+  user                           User                            @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  refreshTokens                  RefreshToken[]
   recoveryRegenerationChallenges RecoveryRegenerationChallenge[]
 
   @@index([userId, expiresAt, revokedAt])
@@ -190,18 +196,18 @@ model RecoveryCode {
 }
 
 model RecoveryRegenerationChallenge {
-  id               String    @id @db.Uuid
-  sessionId        String    @map("session_id") @db.Uuid
-  codeDigest       String    @map("code_digest") @db.Char(64)
-  credentialDigest String    @map("credential_digest") @db.Char(64)
-  attemptCount     Int       @default(0) @map("attempt_count")
-  createdAt        DateTime  @map("created_at") @db.Timestamptz(3)
-  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
-  invalidatedAt    DateTime? @map("invalidated_at") @db.Timestamptz(3)
-  proofDigest      String?   @unique @map("proof_digest") @db.Char(64)
-  proofIssuedAt    DateTime? @map("proof_issued_at") @db.Timestamptz(3)
-  proofExpiresAt   DateTime? @map("proof_expires_at") @db.Timestamptz(3)
-  proofConsumedAt  DateTime? @map("proof_consumed_at") @db.Timestamptz(3)
+  id               String                            @id @db.Uuid
+  sessionId        String                            @map("session_id") @db.Uuid
+  codeDigest       String                            @map("code_digest") @db.Char(64)
+  credentialDigest String                            @map("credential_digest") @db.Char(64)
+  attemptCount     Int                               @default(0) @map("attempt_count")
+  createdAt        DateTime                          @map("created_at") @db.Timestamptz(3)
+  expiresAt        DateTime                          @map("expires_at") @db.Timestamptz(3)
+  invalidatedAt    DateTime?                         @map("invalidated_at") @db.Timestamptz(3)
+  proofDigest      String?                           @unique @map("proof_digest") @db.Char(64)
+  proofIssuedAt    DateTime?                         @map("proof_issued_at") @db.Timestamptz(3)
+  proofExpiresAt   DateTime?                         @map("proof_expires_at") @db.Timestamptz(3)
+  proofConsumedAt  DateTime?                         @map("proof_consumed_at") @db.Timestamptz(3)
   session          AuthSession                       @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   resendEvents     RecoveryRegenerationResendEvent[]
 
@@ -219,4 +225,93 @@ model RecoveryRegenerationResendEvent {
   @@unique([challengeId, requestId], map: "recovery_regeneration_resends_request_key")
   @@index([challengeId, reservedAt], map: "recovery_regeneration_resends_challenge_time_idx")
   @@map("recovery_regeneration_resend_events")
+}
+
+enum EventTimeKind {
+  TIMED
+  DATE_ONLY
+  ALL_DAY
+}
+
+enum EventVisibility {
+  PRIVATE
+  SHARED
+}
+
+enum EventPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum EventModality {
+  IN_PERSON
+  VIRTUAL
+  PHONE
+}
+
+model Event {
+  id                         String              @id @db.Uuid
+  calendarId                 String              @map("calendar_id") @db.Uuid
+  createdById                String              @map("created_by_id") @db.Uuid
+  createdThroughLinkId       String?             @map("created_through_link_id") @db.Uuid
+  createdThroughLinkRevision Int?                @map("created_through_link_revision")
+  title                      String              @db.Text
+  reason                     String              @db.Text
+  location                   String              @db.Text
+  address                    String?             @db.Text
+  visibility                 EventVisibility
+  priority                   EventPriority       @default(NORMAL)
+  modality                   EventModality       @default(IN_PERSON)
+  timeKind                   EventTimeKind       @map("time_kind")
+  civilDate                  DateTime            @map("civil_date") @db.Date
+  civilEndExclusive          DateTime?           @map("civil_end_exclusive") @db.Date
+  timeZone                   String              @map("time_zone") @db.Text
+  startsAt                   DateTime?           @map("starts_at") @db.Timestamptz(3)
+  endsAt                     DateTime?           @map("ends_at") @db.Timestamptz(3)
+  allDayBusy                 Boolean?            @map("all_day_busy")
+  revision                   Int                 @default(1)
+  createdAt                  DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt                  DateTime?           @map("deleted_at") @db.Timestamptz(3)
+  cancelledAt                DateTime?           @map("cancelled_at") @db.Timestamptz(3)
+  calendar                   Calendar            @relation(fields: [calendarId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy                  User                @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdThroughLink         OwnerAssistantLink? @relation(fields: [createdThroughLinkId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  revisionSnapshots EventRevisionSnapshot[]
+
+  @@index([calendarId, civilDate, id])
+  @@map("events")
+}
+
+enum EventOperation {
+  CREATED
+  EDITED
+  CANCELLED
+  DELETED
+  RESTORED
+}
+
+model EventChange {
+  eventId      String         @map("event_id") @db.Uuid
+  revision     Int
+  operation    EventOperation
+  actorId      String         @map("actor_id") @db.Uuid
+  linkId       String?        @map("link_id") @db.Uuid
+  linkRevision Int?           @map("link_revision")
+  occurredAt   DateTime       @map("occurred_at") @db.Timestamptz(3)
+
+  @@id([eventId, revision])
+  @@map("event_changes")
+}
+
+model EventRevisionSnapshot {
+  eventId  String @map("event_id") @db.Uuid
+  revision Int
+  content  Json
+  event    Event  @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([eventId, revision])
+  @@map("event_revision_snapshots")
 }
