@@ -12,7 +12,7 @@ export type LoginCompletionResult =
 class SessionIssueAbort extends Error {
   constructor(
     readonly status:
-      "selection-required" | "invalid-selection" | "unknown-user",
+      "selection-required" | "invalid-selection" | "unknown-user" | "denied",
   ) {
     super("Session issuance could not complete");
   }
@@ -44,8 +44,19 @@ export async function completeLoginAndIssueSession(
         transaction,
         userId,
         selectedSessionId,
-        typeof now === "function" ? now() : now,
+        now,
       );
+      if (typeof now === "function") {
+        // The account or a session selected for replacement can block issuance.
+        const { expiresAt } =
+          await transaction.loginChallenge.findUniqueOrThrow({
+            where: { id: challengeId },
+            select: { expiresAt: true },
+          });
+        if (!(now().getTime() < expiresAt.getTime())) {
+          throw new SessionIssueAbort("denied");
+        }
+      }
       if (issued.status !== "issued")
         throw new SessionIssueAbort(issued.status);
       return issued;

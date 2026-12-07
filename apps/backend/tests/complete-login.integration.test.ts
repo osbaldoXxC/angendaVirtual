@@ -1,7 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { completeLoginAndIssueSession } from "../src/complete-login.js";
 import { digestLoginCode, generateLoginCode } from "../src/login-code.js";
 import { digestRefreshToken } from "../src/refresh-token.js";
@@ -131,6 +139,44 @@ describe("atomic LOGIN completion", () => {
       ).attemptCount,
     ).toBe(1);
     expect(await prisma.authSession.count({ where: { userId } })).toBe(0);
+  });
+
+  it("uses the account clock for issuance and requires a live challenge at completion", async () => {
+    const verifiedAt = new Date();
+    const issuedAt = new Date(verifiedAt.getTime() + 1_000);
+    const expiresAt = new Date(verifiedAt.getTime() + 10 * 60_000);
+
+    for (const completedAt of [new Date(expiresAt.getTime() - 1), expiresAt]) {
+      const challenge = await createChallenge(verifiedAt);
+      const clock = vi
+        .fn(() => completedAt)
+        .mockReturnValueOnce(verifiedAt)
+        .mockReturnValueOnce(issuedAt);
+      const result = await completeLoginAndIssueSession(
+        prisma,
+        challenge.id,
+        challenge.attemptToken,
+        challenge.code,
+        hmacKey,
+        null,
+        clock,
+      );
+      if (completedAt === expiresAt) {
+        expect(result).toEqual({ status: "denied" });
+        expect(await prisma.authSession.count({ where: { userId } })).toBe(1);
+        const stored = await prisma.loginChallenge.findUniqueOrThrow({
+          where: { id: challenge.id },
+        });
+        expect(stored.consumedAt).toBeNull();
+      } else {
+        if (result.status !== "issued")
+          throw new Error("Synthetic session was not issued");
+        const session = await prisma.authSession.findUniqueOrThrow({
+          where: { id: result.sessionId },
+        });
+        expect(session.accessIssuedAt).toEqual(issuedAt);
+      }
+    }
   });
 
   it("creates no session until the original attempt token is supplied", async () => {

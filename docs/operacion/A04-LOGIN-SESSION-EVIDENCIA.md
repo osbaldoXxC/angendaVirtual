@@ -126,3 +126,7 @@ Cobertura V8 total del alcance: 81/87 sentencias (93.10%), 52/62 ramas
 líneas (93.47%). `pnpm lint`, `pnpm typecheck`, `pnpm format:check` y
 `git diff --check`: PASS. Evidencia local del alcance; no cierra AP81/AP82 como
 flujos completos, G05 global ni A04.
+
+### Reloj después de bloqueos de emisión
+
+En la rama A04, sobre base develop 41bdb7a con cambios locales, Windows y Node 24.22.3, PostgreSQL 18.7 sintético con 17 migraciones: `pnpm test:integration apps/backend/tests/complete-login.integration.test.ts` resultó PASS (8 pruebas). La emisión lee el reloj tras bloquear cuenta y sesión seleccionada, y comprueba nuevamente el vencimiento antes de completar la transacción. ESLint y Prettier dirigidos PASS. Esta evidencia parcial no cierra A04 ni sustituye la verificación consolidada.
