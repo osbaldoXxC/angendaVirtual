@@ -36,3 +36,11 @@ docker compose -p agenda-a02-verify-41bdb7a run --build --rm verify pnpm test te
 ```
 
 Resultado **PASS**. La construcción instaló el lockfile congelado con scripts desactivados (AP654 y AP743 en este entorno), generó el cliente Prisma y el contenedor sin red pasó las tres pruebas de agregación. Prisma emitió una advertencia de detección de OpenSSL durante la generación. Quedan pendientes la verificación consolidada de A02, CI de la rama, ARM64 nativo y los controles de seguridad pendientes del módulo.
+
+## Contexto de construcción de los workspaces
+
+La exclusión recursiva en `.dockerignore` evita incorporar dependencias instaladas en los workspaces del host. Así, la imagen instala las dependencias con el lockfile congelado para su propia plataforma.
+
+Verificación dirigida en Windows y Docker Engine 28.5.1 sobre la base `cb10a93` con el cambio local. Un contexto sintético incluyó un manifiesto y un archivo de prueba en `apps/backend/node_modules/`. Se ejecutó `docker build --output type=local,dest=<directorio-temporal> <contexto-temporal>` con una imagen `scratch` que copia `apps`. El patrón anterior incluyó ambos archivos. Con el cambio se conservó el manifiesto y se excluyó la dependencia local. Resultado **PASS** para el aislamiento del contexto en AP654.
+
+Docker Scout CLI 1.18.3 solicitó iniciar sesión al ejecutar `docker scout cves --only-severity critical,high local://agenda-a02-verify-41bdb7a-verify:latest` y devolvió código 1. El escaneo queda **NO EJECUTADO** para AP753.
