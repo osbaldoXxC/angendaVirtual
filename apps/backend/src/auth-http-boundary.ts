@@ -1,5 +1,6 @@
 import express, {
   json,
+  type Request,
   type RequestHandler,
   type Response,
   type Router,
@@ -17,12 +18,63 @@ const parseJson = json({
   },
 });
 const preflightHeaders = new Set(["content-type", "x-agenda-csrf"]);
+const bearerToken = /^Bearer ([A-Za-z0-9_-]{43})$/i;
 
 export const ACCESS_COOKIE_NAME = "__Host-agenda_access";
 export type AuthHttpChannel =
   { kind: "web"; origin: string } | { kind: "mobile" };
 
 type AuthHttpMethod = "GET" | "POST";
+
+function accessTokenCookie(header: string | undefined): string | null {
+  let token: string | null = null;
+  for (const pair of header?.split(";") ?? []) {
+    const separator = pair.indexOf("=");
+    const name = (separator === -1 ? pair : pair.slice(0, separator)).trim();
+    if (name !== ACCESS_COOKIE_NAME) continue;
+    if (token !== null || separator === -1) return null;
+    token = pair.slice(separator + 1);
+  }
+  return token;
+}
+
+function readAccessToken(
+  request: Request,
+  channel: AuthHttpChannel["kind"],
+): string | null {
+  // Node's normalized headers can discard a duplicate Authorization field.
+  const authorization = request.headersDistinct.authorization;
+  if (channel === "web") {
+    return authorization === undefined
+      ? accessTokenCookie(request.headers.cookie)
+      : null;
+  }
+  if (authorization?.length !== 1) return null;
+  return bearerToken.exec(authorization[0])?.[1] ?? null;
+}
+
+export function handleAuthAccessRequest(
+  channel: AuthHttpChannel["kind"],
+  execute: (
+    request: Request,
+    response: Response,
+    token: string,
+  ) => Promise<void>,
+): RequestHandler {
+  return async (request, response) => {
+    const token = readAccessToken(request, channel);
+    if (token === null) {
+      response.status(401).end();
+      return;
+    }
+
+    try {
+      await execute(request, response, token);
+    } catch {
+      response.status(503).end();
+    }
+  };
+}
 
 export function getAuthWebOrigin(channel: AuthHttpChannel): string | null {
   if (channel.kind === "mobile") return null;
