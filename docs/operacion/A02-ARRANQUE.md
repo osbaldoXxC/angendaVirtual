@@ -24,3 +24,15 @@ El 4 de diciembre de 2026 `pnpm audit --audit-level high` detectó `cross-spawn`
 La sustitución acotada fija 7.1.0 para las referencias 7.0.6. Se revisaron metadatos npm: licencia MIT, mismo rango de Node y dependencias que 7.0.6, sin scripts de instalación; el paquete descargado tiene integridad `sha512-/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw==`. La instalación se realizó con `--ignore-scripts`. El audit posterior no informó vulnerabilidades conocidas; typecheck, lint, formato y dos pruebas unitarias pasaron. Un ensayo sintético en Windows con un archivo `.cmd` y un argumento de inyección no creó el marcador de prueba; no demuestra ausencia de otras vías de ataque ni aprueba G06 global.
 
 Una prueba reproducible de `pnpm test` en Windows usa un `.cmd` que reenvía argumentos y comprueba la preservación de barras y comillas, además de que no se cree un marcador de inyección. Pasó con 7.1.0 y el control sintético falló con 7.0.6 descargado por separado sin scripts. La prueba se omite en sistemas distintos de Windows; CI Linux no sustituye su ejecución en Windows. El workflow incluye un job de Windows para ejecutarla; su resultado debe comprobarse en cada ejecución.
+
+## Verificador Docker sobre develop 41bdb7a
+
+El commit `3650d7e3b021541463e71f451b410689b3e8ee5e` recupera la corrección local de `2ce3f1c` sobre la base `41bdb7ab554820c1d3f4d39a03f024c8deb264f3`. La imagen incluye el agregador que importa la prueba de cobertura.
+
+Verificación dirigida en Windows con Docker Engine 28.5.1, imagen Linux amd64, Node 24.22.3 y pnpm 11.25.0.
+
+```sh
+docker compose -p agenda-a02-verify-41bdb7a run --build --rm verify pnpm test tests/coverage-aggregate.test.ts
+```
+
+Resultado **PASS**. La construcción instaló el lockfile congelado con scripts desactivados (AP654 y AP743 en este entorno), generó el cliente Prisma y el contenedor sin red pasó las tres pruebas de agregación. Prisma emitió una advertencia de detección de OpenSSL durante la generación. Quedan pendientes la verificación consolidada de A02, CI de la rama, ARM64 nativo y los controles de seguridad pendientes del módulo.
