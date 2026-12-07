@@ -24,10 +24,22 @@ const prisma = new PrismaClient({
 });
 const hmacKey = randomBytes(32);
 const userIds: string[] = [];
+const registrationEmails: Array<{ localPart: string; domainAscii: string }> =
+  [];
 const password = "Synthetic LOGIN password 93!";
 const webOrigin = "https://agenda.example.invalid";
 
 afterAll(async () => {
+  if (registrationEmails.length > 0) {
+    const registeredCredentials = await prisma.userCredential.findMany({
+      where: { OR: registrationEmails },
+      select: { userId: true },
+    });
+    userIds.push(...registeredCredentials.map(({ userId }) => userId));
+    await prisma.registrationReservation.deleteMany({
+      where: { OR: registrationEmails },
+    });
+  }
   await prisma.recoveryCode.deleteMany({ where: { userId: { in: userIds } } });
   await prisma.loginResendEvent.deleteMany({
     where: { challenge: { userId: { in: userIds } } },
@@ -46,12 +58,13 @@ afterAll(async () => {
   await prisma.userCredential.deleteMany({
     where: { userId: { in: userIds } },
   });
+  await prisma.calendar.deleteMany({ where: { ownerId: { in: userIds } } });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   await prisma.$disconnect();
   hmacKey.fill(0);
 });
 
-async function fixture(channel: "web" | "mobile" = "web") {
+async function fixture(channel: "web" | "mobile" = "web", seed = true) {
   const userId = randomUUID();
   userIds.push(userId);
   const identity = {
@@ -80,16 +93,20 @@ async function fixture(channel: "web" | "mobile" = "web") {
     clock: () => new Date(now),
     admit: vi.fn(async () => true),
   });
-  const passwordHash = await hashPasswordBytes(Buffer.from(password));
-  await prisma.user.create({ data: { id: userId } });
-  await prisma.userCredential.create({
-    data: {
-      userId,
-      ...identity,
-      passwordHash,
-      verifiedAt: new Date(now.getTime() - 86_400_000),
-    },
-  });
+  if (seed) {
+    const passwordHash = await hashPasswordBytes(Buffer.from(password));
+    await prisma.user.create({ data: { id: userId } });
+    await prisma.userCredential.create({
+      data: {
+        userId,
+        ...identity,
+        passwordHash,
+        verifiedAt: new Date(now.getTime() - 86_400_000),
+      },
+    });
+  } else {
+    registrationEmails.push(identity);
+  }
   const login: LoginHttpDependencies = {
     start: start.start,
     resend: resend.resend,
@@ -113,6 +130,7 @@ async function fixture(channel: "web" | "mobile" = "web") {
     login,
     userId,
     email,
+    identity,
     mails,
     provider,
     clock: () => new Date(now),
@@ -392,16 +410,40 @@ describe("LOGIN HTTP over synthetic PostgreSQL", () => {
     });
   });
 
-  it("delivers initial recovery codes once after a complete web LOGIN", async () => {
-    const f = await fixture();
+  it("registers an account and delivers initial recovery codes once after a complete web LOGIN", async () => {
+    const f = await fixture("web", false);
     const app = createSessionHttpApp({
       login: f.login,
+      registration: {
+        prisma,
+        provider: f.provider,
+        readVerifiedRange: async () => `${"A".repeat(35)}:1`,
+        hmacKey,
+        clock: f.clock,
+      },
       recovery: { prisma, clock: f.clock },
       channel: f.login.channel,
     });
     const initializeRoute = "recovery-codes/initialize";
 
     await withServer(app, async (base) => {
+      const registered = await webPost(base, "register", { email: f.email });
+      expect(registered.status).toBe(202);
+      expect(registered.headers.getSetCookie()).toEqual([]);
+      expect(f.mails).toHaveLength(1);
+      const registrationCode = f.mails.shift()!.code;
+      const emailVerified = await webPost(base, "email/verify", {
+        email: f.email,
+        code: registrationCode,
+        password,
+      });
+      expect(emailVerified.status).toBe(204);
+      expect(emailVerified.headers.getSetCookie()).toEqual([]);
+      const { userId } = await prisma.userCredential.findUniqueOrThrow({
+        where: { localPart_domainAscii: f.identity },
+        select: { userId: true },
+      });
+
       const started = await webPost(base, "login", {
         email: f.email,
         password,
@@ -429,8 +471,7 @@ describe("LOGIN HTTP over synthetic PostgreSQL", () => {
       if (!accessCookie)
         throw new Error("LOGIN did not issue an access cookie");
 
-      const codeCount = () =>
-        prisma.recoveryCode.count({ where: { userId: f.userId } });
+      const codeCount = () => prisma.recoveryCode.count({ where: { userId } });
       expect(await codeCount()).toBe(0);
 
       const initialized = await webPost(

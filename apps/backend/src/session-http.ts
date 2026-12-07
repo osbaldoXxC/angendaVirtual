@@ -9,19 +9,27 @@ import {
   type RecoveryHttpDependencies,
 } from "./recovery-http.js";
 
+import {
+  createRegistrationHttpRouter,
+  type RegistrationHttpDependencies,
+} from "./registration-http.js";
+
 type SessionHttpDependencies = {
   channel: AuthHttpChannel;
   login: Omit<LoginHttpDependencies, "channel">;
+  registration?: RegistrationHttpDependencies;
   recovery: Omit<RecoveryHttpDependencies, "channel">;
 };
 
-/** Serves LOGIN and initial recovery through one API origin and channel. */
+/** Serves the identity routes through one API origin and channel. */
 export function createSessionHttpApp({
   channel,
   login,
+  registration,
   recovery,
 }: SessionHttpDependencies) {
   const router = Router({ caseSensitive: true, strict: true });
+  if (registration) router.use(createRegistrationHttpRouter(registration));
   router.use(createLoginRouter({ ...login, channel }));
   router.use(createRecoveryRouter({ ...recovery, channel }));
   return createAuthHttpApp(router);
