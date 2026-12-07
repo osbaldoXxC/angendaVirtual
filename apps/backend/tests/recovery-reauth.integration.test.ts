@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { setTimeout } from "node:timers/promises";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -6,7 +7,10 @@ import {
   issueAuthenticatedSession,
   revokeOwnedSession,
 } from "../src/session-tokens.js";
-import { replaceRecoveryCodeSet } from "../src/recovery-code-store.js";
+import {
+  consumeRecoveryCode,
+  replaceRecoveryCodeSet,
+} from "../src/recovery-code-store.js";
 import { digestRecoveryCode } from "../src/recovery-codes.js";
 import { createRecoveryReauthService } from "../src/recovery-reauth.js";
 import { hashPasswordBytes } from "../src/password-hash.js";
@@ -522,6 +526,95 @@ describe("recovery regeneration reauthentication (synthetic PostgreSQL)", () => 
       }),
     ).toBe(10);
   });
+
+  it.each([false, true])(
+    "serializes regeneration behind a prior-code consumption (proof expires: %s)",
+    async (proofExpires) => {
+      const f = await fixture();
+      const challengeId = await start(f);
+      const accessToken = f.sessions[0]!.accessToken;
+      const verified = await f.service.verify({
+        accessToken,
+        challengeId,
+        code: f.mails[0]!.code,
+      });
+      if (!verified) throw new Error("Synthetic proof was not issued");
+
+      const oldCode = f.oldCodes[0]!;
+      const oldDigest = digestRecoveryCode(oldCode);
+      const lock = Promise.withResolvers<number>();
+      const release = Promise.withResolvers<void>();
+      const consumption = prisma.$transaction(
+        async (tx) => {
+          const [holder] = await tx.$queryRaw<Array<{ pid: number }>>`
+            SELECT pg_backend_pid() AS pid
+            FROM recovery_codes WHERE digest = ${oldDigest} FOR UPDATE
+          `;
+          if (!holder) throw new Error("Synthetic recovery code was not found");
+          lock.resolve(holder.pid);
+          await release.promise;
+          return consumeRecoveryCode(tx, f.userId, oldCode, f.now);
+        },
+        { timeout: 10_000 },
+      );
+
+      let regeneration: Promise<string[] | null> | undefined;
+      try {
+        const holderPid = await Promise.race([
+          lock.promise,
+          consumption.then(() => {
+            throw new Error("Consumption ended before locking the old code");
+          }),
+        ]);
+        regeneration = f.service.regenerate({
+          accessToken,
+          proof: verified.proof,
+        });
+        void regeneration.catch(() => undefined);
+
+        const deadline = Date.now() + 3_000;
+        let blocked = false;
+        while (!blocked && Date.now() < deadline) {
+          const [state] = await prisma.$queryRaw<Array<{ blocked: boolean }>>`
+            SELECT EXISTS (
+              SELECT 1 FROM pg_stat_activity
+              WHERE ${holderPid}::int = ANY(pg_blocking_pids(pid))
+            ) AS blocked
+          `;
+          blocked = state?.blocked === true;
+          if (!blocked) await setTimeout(10);
+        }
+        expect(blocked).toBe(true);
+        f.now.setTime(f.now.getTime() + (proofExpires ? 300_000 : 299_999));
+        release.resolve();
+
+        expect(await consumption).toBe(true);
+        const replacement = await regeneration;
+        if (proofExpires) {
+          expect(replacement).toBeNull();
+        } else {
+          expect(replacement).toHaveLength(10);
+        }
+
+        const active = await prisma.recoveryCode.findMany({
+          where: { userId: f.userId, revokedAt: null, consumedAt: null },
+          select: { digest: true },
+        });
+        const expected = proofExpires ? f.oldCodes.slice(1) : replacement!;
+        expect(active.map(({ digest }) => digest).sort()).toEqual(
+          expected.map(digestRecoveryCode).sort(),
+        );
+        const challenge =
+          await prisma.recoveryRegenerationChallenge.findUniqueOrThrow({
+            where: { id: challengeId },
+          });
+        expect(challenge.proofConsumedAt).toEqual(proofExpires ? null : f.now);
+      } finally {
+        release.resolve();
+        await Promise.allSettled([consumption, regeneration]);
+      }
+    },
+  );
 
   it("rolls back recovery rotation and proof consumption when insertion fails", async () => {
     const f = await fixture();
