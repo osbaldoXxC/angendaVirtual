@@ -14,6 +14,61 @@ export async function issueInitialRecoveryCodeSet(
   accessToken: unknown,
   clock: () => Date,
 ): Promise<string[] | null> {
+  const result = await initializeRecoveryCodeSet(prisma, accessToken, clock);
+  return result.status === "issued" ? result.codes : null;
+}
+
+type RecoveryInitializationResult =
+  | { status: "unauthorized" }
+  | { status: "already-initialized" }
+  | { status: "issued"; codes: string[] };
+
+/** Classifies issuance under the same account and session locks as the write. */
+export async function initializeRecoveryCodeSet(
+  prisma: PrismaClient,
+  accessToken: unknown,
+  clock: () => Date,
+): Promise<RecoveryInitializationResult> {
+  const result = await withRecoveryCodeOwner<RecoveryInitializationResult>(
+    prisma,
+    accessToken,
+    clock,
+    async (transaction, userId, now) => {
+      if (await hasRecoveryCodeHistory(transaction, userId)) {
+        return { status: "already-initialized" };
+      }
+
+      const codes = await persistRecoveryCodeSet(transaction, userId, now);
+      return { status: "issued", codes };
+    },
+  );
+  return result ?? { status: "unauthorized" };
+}
+
+/** Returns only whether the signed-in account has ever received recovery codes. */
+export async function getRecoveryCodeInitializationStatus(
+  prisma: PrismaClient,
+  accessToken: unknown,
+  clock: () => Date,
+): Promise<boolean | null> {
+  return withRecoveryCodeOwner(
+    prisma,
+    accessToken,
+    clock,
+    hasRecoveryCodeHistory,
+  );
+}
+
+async function withRecoveryCodeOwner<Result>(
+  prisma: PrismaClient,
+  accessToken: unknown,
+  clock: () => Date,
+  operation: (
+    transaction: Prisma.TransactionClient,
+    userId: string,
+    checkedAt: Date,
+  ) => Promise<Result>,
+): Promise<Result | null> {
   if (typeof accessToken !== "string") return null;
   let digest: string;
   try {
@@ -30,36 +85,43 @@ export async function issueInitialRecoveryCodeSet(
   });
   if (candidate === undefined || duplicate !== undefined) return null;
 
-  return prisma.$transaction(async (transaction) => {
-    const { id: sessionId, userId } = candidate;
-    if (!(await lockRecoveryCodeOwner(transaction, userId))) return null;
+  return prisma.$transaction(
+    async (transaction) => {
+      const { id: sessionId, userId } = candidate;
+      if (!(await lockRecoveryCodeOwner(transaction, userId))) return null;
 
-    let checkedAt: Date | undefined;
-    const readClock = () => (checkedAt ??= clock());
-    const session = await authenticateAccessToken(
-      transaction,
-      accessToken,
-      readClock,
-    );
-    if (session?.userId !== userId || session.sessionId !== sessionId) {
-      return null;
-    }
+      let checkedAt: Date | undefined;
+      const readClock = () => (checkedAt ??= clock());
+      const session = await authenticateAccessToken(
+        transaction,
+        accessToken,
+        readClock,
+      );
+      if (session?.userId !== userId || session.sessionId !== sessionId) {
+        return null;
+      }
 
-    const { recoveryInitialIssuedAt } =
-      await transaction.user.findUniqueOrThrow({
-        where: { id: userId },
-        select: { recoveryInitialIssuedAt: true },
-      });
-    if (recoveryInitialIssuedAt !== null) return null;
+      return operation(transaction, userId, readClock());
+    },
+    { isolationLevel: "ReadCommitted" },
+  );
+}
 
-    const historicalCode = await transaction.recoveryCode.findFirst({
-      where: { userId },
-      select: { id: true },
-    });
-    if (historicalCode !== null) return null;
-
-    return persistRecoveryCodeSet(transaction, userId, readClock());
+async function hasRecoveryCodeHistory(
+  transaction: Prisma.TransactionClient,
+  userId: string,
+): Promise<boolean> {
+  const { recoveryInitialIssuedAt } = await transaction.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { recoveryInitialIssuedAt: true },
   });
+  if (recoveryInitialIssuedAt !== null) return true;
+
+  const historicalCode = await transaction.recoveryCode.findFirst({
+    where: { userId },
+    select: { id: true },
+  });
+  return historicalCode !== null;
 }
 
 /**
