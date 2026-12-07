@@ -40,6 +40,19 @@ Origin ni cabeceras `Sec-Fetch-*`. No se emiten cookies. No se acepta query
 string en estas rutas. El flujo de verificación inicial de correo permanece
 separado y conserva su respuesta `204` vacía.
 
+## Montaje con LOGIN
+
+`createSessionHttpApp` monta los routers de LOGIN y recuperación inicial bajo
+`/api/v1/auth` en la misma aplicación. Ambos reciben el mismo canal y, en
+web, la misma configuración de origen. La fábrica acepta las dependencias de
+ambos servicios y deja la apertura del listener al consumidor. Véase
+[`session-http.ts`](../../apps/backend/src/session-http.ts).
+
+El registro conserva su fábrica y parser propios. Montar ese parser antes
+de los otros routers leería sus cuerpos antes del control de origen y de
+tipo, codificación y tamaño que les corresponde. Su integración en una
+única entrada debe circunscribir el parser a las rutas de registro.
+
 ## Verificación local
 
 Node `24.22.3`, PostgreSQL `18.7` sintético en loopback, base `610fa6f`;
@@ -69,3 +82,8 @@ inicialización responde `401`. La cookie emitida al completar LOGIN permite
 pedir de forma explícita diez códigos únicos en una respuesta `201`. Una
 segunda solicitud responde `409` vacío y el conjunto sigue siendo de diez.
 La verificación consolidada de A04 y su cobertura siguen pendientes.
+
+Se repitió la comprobación dirigida sobre la base `c20cd6f` con la fábrica
+común y un solo listener local. PostgreSQL aplicó 17 migraciones y la prueba
+pasó (1 ejecutada, 4 fuera del filtro). ESLint de los dos archivos TS y
+`git diff --check` también pasaron.

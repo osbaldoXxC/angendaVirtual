@@ -4,11 +4,14 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { completeLoginAndIssueSession } from "../src/complete-login.js";
-import { createLoginHttpApp } from "../src/login-http.js";
+import {
+  createLoginHttpApp,
+  type LoginHttpDependencies,
+} from "../src/login-http.js";
 import { createLoginResendService } from "../src/login-resend.js";
 import { createLoginStartService } from "../src/login-start.js";
 import { hashPasswordBytes } from "../src/password-hash.js";
-import { createRecoveryHttpApp } from "../src/recovery-http.js";
+import { createSessionHttpApp } from "../src/session-http.js";
 
 const url = process.env.DATABASE_URL;
 if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1")
@@ -87,7 +90,7 @@ async function fixture(channel: "web" | "mobile" = "web") {
       verifiedAt: new Date(now.getTime() - 86_400_000),
     },
   });
-  const app = createLoginHttpApp({
+  const login: LoginHttpDependencies = {
     start: start.start,
     resend: resend.resend,
     complete: (input) =>
@@ -104,9 +107,10 @@ async function fixture(channel: "web" | "mobile" = "web") {
       channel === "web"
         ? { kind: "web", origin: webOrigin }
         : { kind: "mobile" },
-  });
+  };
   return {
-    app,
+    app: createLoginHttpApp(login),
+    login,
     userId,
     email,
     mails,
@@ -390,71 +394,69 @@ describe("LOGIN HTTP over synthetic PostgreSQL", () => {
 
   it("delivers initial recovery codes once after a complete web LOGIN", async () => {
     const f = await fixture();
-    const recoveryApp = createRecoveryHttpApp({
-      prisma,
-      clock: f.clock,
-      channel: { kind: "web", origin: webOrigin },
+    const app = createSessionHttpApp({
+      login: f.login,
+      recovery: { prisma, clock: f.clock },
+      channel: f.login.channel,
     });
     const initializeRoute = "recovery-codes/initialize";
 
-    await withServer(f.app, async (loginBase) => {
-      await withServer(recoveryApp, async (recoveryBase) => {
-        const started = await webPost(loginBase, "login", {
-          email: f.email,
-          password,
-        });
-        expect(started.status).toBe(202);
-        expect(started.headers.getSetCookie()).toEqual([]);
-        const attempt = (await started.json()) as {
-          challengeId: string;
-          attemptToken: string;
-        };
-        expect(f.mails).toHaveLength(1);
-
-        const beforeLogin = await webPost(recoveryBase, initializeRoute, {});
-        expect(beforeLogin.status).toBe(401);
-
-        const verified = await webPost(loginBase, "login/verify", {
-          ...attempt,
-          code: f.mails[0]!.code,
-        });
-        expect(verified.status).toBe(204);
-        const accessCookie = verified.headers
-          .getSetCookie()
-          .find((cookie) => cookie.startsWith("__Host-agenda_access="))
-          ?.split(";", 1)[0];
-        if (!accessCookie)
-          throw new Error("LOGIN did not issue an access cookie");
-
-        const codeCount = () =>
-          prisma.recoveryCode.count({ where: { userId: f.userId } });
-        expect(await codeCount()).toBe(0);
-
-        const initialized = await webPost(
-          recoveryBase,
-          initializeRoute,
-          {},
-          {
-            Cookie: accessCookie,
-          },
-        );
-        expect(initialized.status).toBe(201);
-        const { codes } = (await initialized.json()) as { codes: string[] };
-        expect(codes).toHaveLength(10);
-        expect(new Set(codes).size).toBe(10);
-
-        const repeated = await webPost(
-          recoveryBase,
-          initializeRoute,
-          {},
-          {
-            Cookie: accessCookie,
-          },
-        );
-        expect(repeated.status).toBe(409);
-        expect(await repeated.text()).toBe("");
-        expect(await codeCount()).toBe(10);
+    await withServer(app, async (base) => {
+      const started = await webPost(base, "login", {
+        email: f.email,
+        password,
       });
+      expect(started.status).toBe(202);
+      expect(started.headers.getSetCookie()).toEqual([]);
+      const attempt = (await started.json()) as {
+        challengeId: string;
+        attemptToken: string;
+      };
+      expect(f.mails).toHaveLength(1);
+
+      const beforeLogin = await webPost(base, initializeRoute, {});
+      expect(beforeLogin.status).toBe(401);
+
+      const verified = await webPost(base, "login/verify", {
+        ...attempt,
+        code: f.mails[0]!.code,
+      });
+      expect(verified.status).toBe(204);
+      const accessCookie = verified.headers
+        .getSetCookie()
+        .find((cookie) => cookie.startsWith("__Host-agenda_access="))
+        ?.split(";", 1)[0];
+      if (!accessCookie)
+        throw new Error("LOGIN did not issue an access cookie");
+
+      const codeCount = () =>
+        prisma.recoveryCode.count({ where: { userId: f.userId } });
+      expect(await codeCount()).toBe(0);
+
+      const initialized = await webPost(
+        base,
+        initializeRoute,
+        {},
+        {
+          Cookie: accessCookie,
+        },
+      );
+      expect(initialized.status).toBe(201);
+      const { codes } = (await initialized.json()) as { codes: string[] };
+      expect(codes).toHaveLength(10);
+      expect(new Set(codes).size).toBe(10);
+
+      const repeated = await webPost(
+        base,
+        initializeRoute,
+        {},
+        {
+          Cookie: accessCookie,
+        },
+      );
+      expect(repeated.status).toBe(409);
+      expect(await repeated.text()).toBe("");
+      expect(await codeCount()).toBe(10);
     });
   });
 
