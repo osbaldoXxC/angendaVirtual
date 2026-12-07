@@ -1,0 +1,29 @@
+# A05 · Transporte HTTP de agenda manual
+
+El adaptador monta las operaciones de [agenda manual](CONTRATO-AGENDA-MANUAL.md) bajo `/api/v1`. Puede montarse junto a identidad después de configurar ambos canales con su origen y credenciales. PostgreSQL verifica la sesión, agenda, vínculo, privacidad y revisión dentro de cada operación.
+
+| Método y ruta | Entrada | Resultado |
+|---|---|---|
+| GET `/calendars/:calendarId/events` | Filtros opcionales `text`, `date` y `priority` | 200 con `{ events }`. |
+| POST `/calendars/:calendarId/events` | Objeto de alta en JSON | 201 con `{ event }`. |
+| PATCH `/calendars/:calendarId/events/:eventId` | Objeto completo de edición en JSON y `If-Match` | 200 con `{ event }`. |
+| POST `/calendars/:calendarId/events/:eventId/cancel` | `{}` e `If-Match` | 200 con `{ event }`. |
+| DELETE `/calendars/:calendarId/events/:eventId` | `If-Match` | 200 con `{ event }` tras eliminación lógica. |
+| POST `/calendars/:calendarId/events/:eventId/restore` | `{}` e `If-Match` | 200 con `{ event }` tras restaurar. |
+
+`If-Match` contiene la revisión positiva entre comillas, por ejemplo `"12"`. Si falta, devuelve 428. La revisión desactualizada devuelve 412. El servicio devuelve 404 si el recurso queda fuera del alcance, 401 para sesión inválida en el servicio, 400 para datos inválidos y 503 cuando falla el control de escritura o hay un error interno.
+
+Un cruce devuelve 409 con `status`, períodos ocupados y confirmación. Para confirmar, se repite el alta, edición o restauración con `X-Agenda-Conflict-Confirmation` y los mismos datos. El servicio recalcula los cruces y verifica la confirmación. Otros estados de negocio devuelven 409 con el identificador del estado.
+
+Web usa la cookie `__Host-agenda_access` y CORS con el origen HTTPS configurado. Un GET autorizado entrega el comprobante `X-Agenda-CSRF` como cabecera expuesta a ese origen. Cada mutación web exige esa cabecera. El comprobante se deriva mediante HMAC a partir de la credencial vigente y una clave de servidor dedicada de al menos 32 bytes. El cliente conserva el comprobante en RAM y lo vuelve a obtener cuando cambia la credencial. El servicio revalida la sesión en PostgreSQL aunque el comprobante coincida. El canal móvil usa Bearer y rechaza las señales de navegador. Las respuestas llevan `Cache-Control: no-store`.
+
+El transporte es local y parcial. Quedan pendientes la composición con una entrada de identidad desplegable, los filtros por intervalo y paginación, la búsqueda tolerante a errores y los flujos de catálogo y privatización.
+
+## Evidencia dirigida
+
+Windows, Node 24.22.3 y PostgreSQL 18.7 efímero con datos ficticios. Base `9e366f3` con este cambio y la migración de purga en el árbol de trabajo.
+
+- `pnpm test:integration apps/backend/tests/manual-agenda-http.integration.test.ts apps/backend/tests/recovery-http.integration.test.ts` · PASS, 5 pruebas. Evidencia parcial de AP1088 y regresión de CORS, credenciales, CSRF y revisión.
+- `pnpm typecheck`, lint y formato de los archivos TypeScript modificados y `git diff --check` · PASS.
+
+La prueba dirigida `apps/backend/tests/auth-http-boundary.test.ts` pasó en Node 24.22.3. Verifica respuestas vacías con `no-store` ante errores sintéticos de decodificación de parámetros e internos.
