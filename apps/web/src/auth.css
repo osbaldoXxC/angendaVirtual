@@ -1,0 +1,64 @@
+.auth-form {
+  display: grid;
+  gap: 0.65rem;
+  max-width: 26rem;
+  margin-top: 2rem;
+}
+
+.auth-form h2,
+.auth-form p {
+  margin: 0;
+}
+
+.auth-form label {
+  display: block;
+  font-weight: 600;
+}
+
+.auth-form input,
+.auth-form button {
+  min-height: 2.75rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #77789b;
+  border-radius: 0.4rem;
+  font: inherit;
+}
+
+.auth-form input {
+  width: 100%;
+  color: #1e1b4b;
+  background: white;
+}
+
+.auth-form input[type="radio"] {
+  width: auto;
+  min-height: auto;
+  margin-inline-end: 0.5rem;
+}
+
+.auth-form fieldset label {
+  margin-block: 0.75rem;
+}
+
+.auth-form button {
+  cursor: pointer;
+  color: #1e1b4b;
+  background: white;
+}
+
+.auth-form button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.auth-form input:focus-visible,
+.auth-form button:focus-visible {
+  outline: 3px solid #4f46e5;
+  outline-offset: 2px;
+}
+
+.auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
