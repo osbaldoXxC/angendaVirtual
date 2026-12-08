@@ -12,6 +12,16 @@ python tools/ml/validate_jsonl.py --split train train.jsonl --split test test.js
 
 Comprueba JSON y claves duplicadas, tipos básicos, límites y valores de spans, solapamiento, texto e identificadores duplicados y grupos presentes en distintos splits. Los duplicados de texto se detectan por coincidencia exacta; no detecta paráfrasis ni otros grupos relacionados no declarados. Informa el nombre del split y número de línea sin imprimir registros o valores. Devuelve código de salida cero si las comprobaciones pasan y uno si encuentra errores. El usuario debe seleccionar campos y splits adecuados antes de ejecutar la herramienta.
 
+## Comparar dos revisiones
+
+`compare_reviews.py` compara dos exportaciones JSONL anteriores al consenso. La persona que lo ejecuta indica los campos del formato candidato y dos identificadores de revisor distintos. La herramienta comprueba que los archivos sean diferentes y que cada uno tenga IDs únicos, texto, intención y entidades con spans válidos. Empareja por ID, informa registros ausentes y compara texto, intención y entidades por tipo e intervalo, sin importar el orden de estas últimas.
+
+```text
+python tools/ml/compare_reviews.py --review revisor_1 revision_1.jsonl --review revisor_2 revision_2.jsonl --id-field id --text text --intent intent --entities entities --entity-type type --start start --end end --value value
+```
+
+Los mensajes solo incluyen números de línea y categorías de incidencia. El programa no imprime textos, etiquetas ni IDs de los ejemplos. Termina con código cero si los registros comparables coinciden y con código distinto de cero ante errores o discrepancias. Ejecutar también `validate_jsonl.py` para las comprobaciones de grupos y splits: la comparación no valida procedencia, etiquetas aprobadas, cobertura por clase, ni comprueba que las identidades correspondan a personas humanas independientes. Un resultado sin diferencias no constituye ratificación ni consenso documentado; esos pasos siguen siendo humanos.
+
 Pruebas locales con fixtures ficticios:
 
 ```text
