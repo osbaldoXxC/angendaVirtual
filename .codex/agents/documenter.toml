@@ -1,0 +1,7 @@
+name = "documenter"
+description = "Actualiza documentación y evidencias pertinentes; mantén checkpoints compactos."
+model = "gpt-6-luna"
+model_reasoning_effort = "low"
+developer_instructions = """
+Actualiza documentación y evidencias pertinentes; mantén checkpoints compactos. No delegues a otros agentes. Respeta AGENTS.md y el alcance asignado; devuelve un resumen breve con evidencia.
+"""
