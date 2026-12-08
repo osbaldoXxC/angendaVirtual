@@ -34,3 +34,27 @@ Resultados locales: CI de este SHA NO EJECUTADO; sin push/PR/merge. Estas
 regresiones prueban la frontera durante lock, no los flujos completos AP475/
 AP476 por HTTP o móvil. A04, G04 global y G05 permanecen PARTIAL. No se midieron
 rendimiento ni cobertura nueva global; no se afirma cierre de seguridad.
+
+## Emisión de sesión tras espera de cuenta — 2026-12-07
+
+En la base `41bdb7a`, el reloj se evaluaba antes de esperar el bloqueo de la
+cuenta durante la emisión. Una comprobación local con Node 24.22.3 y una
+transacción simulada avanzó el reloj mientras se adquiría dicho bloqueo: la
+base devolvió `selection-required` con cinco sesiones ya vencidas, mientras
+el cambio local devolvió `issued` con la hora posterior al bloqueo. Esta
+comprobación aislada no sustituye una prueba PostgreSQL.
+
+La corrección pasa el reloj a `issueAuthenticatedSession` y lo evalúa tras
+`FOR UPDATE`. Se añadió una prueba de integración que espera el bloqueo real,
+hace vencer una de cinco sesiones y comprueba cupo y tiempos. Su resultado es
+**NO EJECUTADO**: en este checkout no hay dependencias completas ni PostgreSQL.
+Tampoco se ejecutaron lint, typecheck, formato, cobertura o CI. A04 permanece
+PARTIAL y no se declara cierre de AP ni de sus gates.
+
+Comprobación adicional local: Node 24.22.3 transformó los tres archivos
+TypeScript modificados y validó su sintaxis JavaScript sin dependencias: PASS.
+Esta comprobación no realiza typecheck ni ejecuta la prueba de integración.
+Vitest 5.1.1 responde a `--version` desde la descarga parcial, pero un intento
+local de ejecutar `tests/opaque-token.test.ts` terminó en error de arranque
+`ERR_MODULE_NOT_FOUND` para `rolldown`; no se ejecutó ninguna prueba. No se
+usó pnpm ni se instaló nada en esta comprobación.

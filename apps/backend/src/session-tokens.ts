@@ -28,18 +28,20 @@ export type OwnedSessionSummary = {
   expiresAt: Date;
 };
 
-/** Creates a full session only after successful LOGIN, in the caller's transaction. */
+/** Creates a full session in the caller's LOGIN transaction.
+ * A clock callback is read after locking the account. */
 export async function issueAuthenticatedSession(
   transaction: Prisma.TransactionClient,
   userId: string,
   selectedSessionId: string | null,
-  now: Date,
+  clock: Date | (() => Date),
 ): Promise<SessionIssueResult> {
   if (!UUID_PATTERN.test(userId)) return { status: "unknown-user" };
   const users = await transaction.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE
   `;
   if (users.length === 0) return { status: "unknown-user" };
+  const now = typeof clock === "function" ? clock() : clock;
 
   const [active] = await transaction.$queryRaw<Array<{ count: number }>>`
     SELECT COUNT(*)::int AS count

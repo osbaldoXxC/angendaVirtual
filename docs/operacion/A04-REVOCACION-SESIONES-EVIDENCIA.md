@@ -28,3 +28,13 @@ Sin cambio de credencial, no demuestra revocación del contexto de alta, desafí
 comprobantes o propuestas. Reautenticación, LOGIN completo posterior, clientes,
 refresh/logout HTTP, prueba end-to-end, AP completos, riesgo/legal y G05 global
 siguen pendientes. No se declara PASS de cambio de contraseña o correo.
+
+## Prueba preparada de carrera refresh/revocación — 2026-12-07
+
+Se añadió `apps/backend/tests/session-refresh-revocation.integration.test.ts`
+para comprobar los dos órdenes de commit mediante bloqueo PostgreSQL y la
+invalidez posterior de access y refresh. Node 24.22.3 validó su sintaxis;
+**la prueba no se ejecutó** por falta de PostgreSQL aislado y dependencias
+completas. Esta evidencia no acredita el resultado de la carrera ni cierra A04.
+La preparación y los errores de espera liberan y esperan ambas transacciones;
+la sintaxis se verificó nuevamente con Node. Integración: NO EJECUTADA.

@@ -3,6 +3,9 @@ import { setTimeout } from "node:timers/promises";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, describe, expect, it } from "vitest";
+import { completeLoginAndIssueSession } from "../src/complete-login.js";
+import { digestLoginCode, generateLoginCode } from "../src/login-code.js";
+import { digestOpaqueToken, generateOpaqueToken } from "../src/opaque-token.js";
 import { rotateSessionTokens } from "../src/session-refresh.js";
 import {
   authenticateAccessToken,
@@ -28,6 +31,7 @@ const consumer = new PrismaClient({
 const userIds: string[] = [];
 
 afterAll(async () => {
+  await prisma.loginChallenge.deleteMany({ where: { userId: { in: userIds } } });
   await prisma.refreshToken.deleteMany({
     where: { session: { userId: { in: userIds } } },
   });
@@ -132,4 +136,106 @@ describe("session expiry evaluated after row lock (AP475/AP476)", () => {
       }
     },
   );
+
+  it("uses the post-lock clock when an active session expires during issuance", async () => {
+    const userId = randomUUID();
+    userIds.push(userId);
+    await prisma.user.create({ data: { id: userId } });
+    const issuedAt = new Date();
+    for (let index = 0; index < 5; index += 1) {
+      const startedAt = new Date(issuedAt.getTime() + index * 1000);
+      const result = await prisma.$transaction((tx) =>
+        issueAuthenticatedSession(tx, userId, null, startedAt),
+      );
+      expect(result.status).toBe("issued");
+    }
+    const { expiresAt } = await prisma.authSession.findFirstOrThrow({
+      where: { userId },
+      orderBy: { expiresAt: "asc" },
+      select: { expiresAt: true },
+    });
+    let clock = new Date(expiresAt.getTime() - 1);
+    const challengeId = randomUUID();
+    const code = generateLoginCode();
+    const attemptToken = generateOpaqueToken();
+    const hmacKey = Buffer.alloc(32, 7);
+    await prisma.loginChallenge.create({
+      data: {
+        id: challengeId,
+        userId,
+        codeDigest: digestLoginCode(challengeId, code, hmacKey),
+        attemptDigest: digestOpaqueToken(attemptToken),
+        createdAt: clock,
+        expiresAt: new Date(clock.getTime() + 10 * 60_000),
+      },
+    });
+    const locked = deferred<number>();
+    const release = deferred<void>();
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+      const [backend] = await tx.$queryRaw<
+        Array<{ pid: number }>
+      >`SELECT pg_backend_pid() AS pid`;
+      locked.resolve(backend!.pid);
+      await release.promise;
+    });
+    void holder.catch(() => undefined);
+    let pending: Promise<unknown> | undefined;
+    try {
+      const holderPid = await Promise.race([
+        locked.promise,
+        holder.then(() => {
+          throw new Error("Holder ended before lock");
+        }),
+      ]);
+      // Identify the consumer backend by the blocked account lock instead of
+      // opening a separate transaction around the production login flow.
+      const issuance = completeLoginAndIssueSession(
+        consumer,
+        challengeId,
+        attemptToken,
+        code,
+        hmacKey,
+        null,
+        () => clock,
+      );
+      pending = issuance;
+      void issuance.catch(() => undefined);
+      const deadline = Date.now() + 3000;
+      let blocked = false;
+      while (Date.now() < deadline) {
+        const rows = await prisma.$queryRaw<Array<{ pid: number }>>`
+          SELECT pid FROM pg_stat_activity
+          WHERE ${holderPid}::int = ANY(pg_blocking_pids(pid))
+            AND query LIKE '%SELECT id FROM users%'
+        `;
+        if (rows.length > 0) {
+          blocked = true;
+          break;
+        }
+        await setTimeout(10);
+      }
+      expect(blocked, "LOGIN did not block on the account row").toBe(true);
+      clock = expiresAt;
+      release.resolve();
+      await holder;
+      const result = await issuance;
+      expect(result.status).toBe("issued");
+      if (result.status !== "issued")
+        throw new Error("Expected a new session");
+      const session = await prisma.authSession.findUniqueOrThrow({
+        where: { id: result.sessionId },
+      });
+      expect(session.createdAt).toEqual(expiresAt);
+      expect(session.accessIssuedAt).toEqual(expiresAt);
+      expect(
+        await prisma.authSession.count({
+          where: { userId, revokedAt: null, expiresAt: { gt: expiresAt } },
+        }),
+      ).toBe(5);
+    } finally {
+      release.resolve();
+      await Promise.allSettled(pending ? [holder, pending] : [holder]);
+    }
+  });
 });

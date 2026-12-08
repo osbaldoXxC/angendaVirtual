@@ -44,7 +44,7 @@ export async function completeLoginAndIssueSession(
         transaction,
         userId,
         selectedSessionId,
-        typeof now === "function" ? now() : now,
+        now,
       );
       if (issued.status !== "issued")
         throw new SessionIssueAbort(issued.status);
