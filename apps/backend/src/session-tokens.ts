@@ -2,6 +2,10 @@ import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { digestRefreshToken, generateRefreshToken } from "./refresh-token.js";
 import { digestOpaqueToken, generateOpaqueToken } from "./opaque-token.js";
+import {
+  recordSessionSecurityEvent,
+  type SessionAuditActor,
+} from "./session-security-audit.js";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -35,6 +39,7 @@ export async function issueAuthenticatedSession(
   userId: string,
   selectedSessionId: string | null,
   clock: Date | (() => Date),
+  actor: SessionAuditActor | null = null,
 ): Promise<SessionIssueResult> {
   if (!UUID_PATTERN.test(userId)) return { status: "unknown-user" };
   const users = await transaction.$queryRaw<Array<{ id: string }>>`
@@ -79,6 +84,13 @@ export async function issueAuthenticatedSession(
       RETURNING id
     `;
     if (revoked.length !== 1) return { status: "invalid-selection" };
+    await recordSessionSecurityEvent(transaction, {
+      ownerId: userId,
+      sessionId: selectedSessionId,
+      actor,
+      action: "REPLACED",
+      occurredAt: now,
+    });
   } else if (selectedSessionId !== null) {
     return { status: "invalid-selection" };
   }
@@ -112,6 +124,13 @@ export async function issueAuthenticatedSession(
       digest: digestRefreshToken(refreshToken),
       createdAt: now,
     },
+  });
+  await recordSessionSecurityEvent(transaction, {
+    ownerId: userId,
+    sessionId,
+    actor,
+    action: "ISSUED",
+    occurredAt: now,
   });
   return { status: "issued", sessionId, accessToken, refreshToken };
 }
@@ -177,11 +196,20 @@ export async function revokeOwnedSession(
   userId: string,
   sessionId: string,
   now: Date,
+  actor: SessionAuditActor | null = null,
 ): Promise<boolean> {
   if (!UUID_PATTERN.test(userId) || !UUID_PATTERN.test(sessionId)) return false;
   const result = await transaction.authSession.updateMany({
     where: { id: sessionId, userId, revokedAt: null },
     data: { revokedAt: now },
   });
-  return result.count === 1;
+  if (result.count !== 1) return false;
+  await recordSessionSecurityEvent(transaction, {
+    ownerId: userId,
+    sessionId,
+    actor,
+    action: "REMOTE_REVOKE",
+    occurredAt: now,
+  });
+  return true;
 }

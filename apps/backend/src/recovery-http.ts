@@ -23,6 +23,9 @@ import {
 
 const initializeInput = z.strictObject({});
 
+// Preserve the existing recovery module API while sharing the boundary parser.
+export { readAccessToken };
+
 export type RecoveryHttpDependencies = {
   prisma: PrismaClient;
   clock: () => Date;
