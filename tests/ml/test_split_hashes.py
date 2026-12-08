@@ -1,12 +1,29 @@
 import json
+import importlib.util
+import io
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[2] / "tools" / "ml" / "split_hashes.py"
+SPEC = importlib.util.spec_from_file_location("split_hashes", SCRIPT)
+split_hashes = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(split_hashes)
+
+
+def changed_metadata(original, **changes):
+    values = {
+        name: getattr(original, name)
+        for name in ("st_mode", "st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")
+    }
+    values.update(changes)
+    return SimpleNamespace(**values)
 
 
 class SplitHashesTests(unittest.TestCase):
@@ -54,6 +71,38 @@ class SplitHashesTests(unittest.TestCase):
         self.manifest.write_text(self.create().stdout, encoding="utf-8")
         self.first.write_bytes(self.first.read_bytes().replace(b"\n", b"\r\n"))
         self.assertNotEqual(self.verify().returncode, 0)
+
+    def test_observed_change_during_read_fails_without_exposing_path_or_text(self):
+        original = self.first.stat()
+        changed = changed_metadata(original, st_mtime_ns=original.st_mtime_ns + 1)
+        output, errors = io.StringIO(), io.StringIO()
+        with patch.object(split_hashes.os, "fstat", side_effect=[original, changed]):
+            with redirect_stdout(output), redirect_stderr(errors):
+                result = split_hashes.main(["create", "--split", "train", str(self.first)])
+        self.assertEqual(result, 1)
+        self.assertEqual(output.getvalue(), "")
+        self.assertNotIn("private-file-name", errors.getvalue())
+        self.assertNotIn("fictional", errors.getvalue())
+
+    def test_path_replacement_after_read_is_rejected(self):
+        original = self.first.stat()
+        replacement = changed_metadata(original, st_ino=original.st_ino + 1)
+        with patch.object(Path, "stat", return_value=replacement):
+            with self.assertRaises(ValueError):
+                split_hashes.file_digest(self.first, original)
+
+    def test_path_replacement_before_open_is_rejected_without_exposing_data(self):
+        output, errors = io.StringIO(), io.StringIO()
+        with self.second.open("rb") as replacement:
+            with patch.object(Path, "open", return_value=replacement):
+                with redirect_stdout(output), redirect_stderr(errors):
+                    result = split_hashes.main(
+                        ["create", "--split", "train", str(self.first)]
+                    )
+        self.assertEqual(result, 1)
+        self.assertEqual(output.getvalue(), "")
+        self.assertNotIn("private-file-name", errors.getvalue())
+        self.assertNotIn("fictional", errors.getvalue())
 
     def test_repeated_file_name_and_identical_contents_are_rejected(self):
         self.assertNotEqual(self.run_tool("create", "--split", "train", self.first,

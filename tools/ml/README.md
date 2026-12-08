@@ -23,6 +23,8 @@ python tools/ml/split_hashes.py verify --manifest hashes.json --split train trai
 
 Los splits repetidos, archivos repetidos o contenidos con la misma huella se rechazan. La herramienta no valida JSONL, independencia de grupos, procedencia, revisión humana ni aprobación del catálogo; usar además las validaciones aplicables. Las diferencias en codificación o saltos de línea cambian la huella.
 
+Se compara la identidad, el tamaño y la fecha de modificación del destino resuelto con el descriptor abierto antes de leer. Durante la lectura se comparan también las marcas de tiempo del descriptor, y al terminar se comprueba que la ruta siga identificándolo. Si se observa un cambio, se rechaza la operación. Estas comprobaciones dependen de los metadatos del sistema de archivos y no demuestran inmutabilidad frente a cambios que no los alteren o que ocurran fuera de la lectura.
+
 ## Comparar dos revisiones
 
 `compare_reviews.py` compara dos exportaciones JSONL anteriores al consenso. La persona que lo ejecuta indica los campos del formato candidato y dos identificadores de revisor distintos. La herramienta comprueba que los archivos sean diferentes y que cada uno tenga IDs únicos, texto, intención y entidades con spans válidos. Empareja por ID, informa registros ausentes y compara texto, intención y entidades por tipo e intervalo, sin importar el orden de estas últimas.

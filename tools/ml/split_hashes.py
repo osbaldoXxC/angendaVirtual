@@ -4,7 +4,9 @@
 import argparse
 import hashlib
 import json
+import os
 import re
+import stat
 import sys
 from pathlib import Path
 
@@ -26,13 +28,33 @@ def reject_constant(_value):
     raise ValueError("invalid JSON constant")
 
 
-def file_digest(path):
+def file_digest(path, expected):
     digest = hashlib.sha256()
     size = 0
     with path.open("rb") as source:
+        before = os.fstat(source.fileno())
+        if (
+            not stat.S_ISREG(before.st_mode)
+            or (before.st_dev, before.st_ino) != (expected.st_dev, expected.st_ino)
+            or (before.st_size, before.st_mtime_ns)
+            != (expected.st_size, expected.st_mtime_ns)
+        ):
+            raise ValueError("invalid split file")
         while chunk := source.read(1024 * 1024):
             digest.update(chunk)
             size += len(chunk)
+        after = os.fstat(source.fileno())
+        current = path.stat()
+        if (
+            (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino)
+            or (after.st_dev, after.st_ino) != (current.st_dev, current.st_ino)
+            or (before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+            != (after.st_size, after.st_mtime_ns, after.st_ctime_ns)
+            or (after.st_size, after.st_mtime_ns)
+            != (current.st_size, current.st_mtime_ns)
+            or size != after.st_size
+        ):
+            raise ValueError("split file changed during hashing")
     return {"sha256": digest.hexdigest(), "bytes": size}
 
 
@@ -42,11 +64,13 @@ def parse_splits(items):
     for name, filename in items:
         if not SPLIT_NAME.fullmatch(name) or name in splits:
             raise ValueError("invalid or repeated split name")
-        path = Path(filename).resolve(strict=True)
-        if not path.is_file() or path in paths:
+        path = Path(filename)
+        resolved = path.resolve(strict=True)
+        expected = resolved.stat()
+        if not stat.S_ISREG(expected.st_mode) or resolved in paths:
             raise ValueError("invalid or repeated split file")
-        paths.add(path)
-        splits[name] = file_digest(path)
+        paths.add(resolved)
+        splits[name] = file_digest(path, expected)
     digests = [entry["sha256"] for entry in splits.values()]
     if len(digests) != len(set(digests)):
         raise ValueError("identical split contents")
