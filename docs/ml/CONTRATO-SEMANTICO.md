@@ -13,6 +13,7 @@
 - **Varias instrucciones en una entrada:** representar cada instrucción mediante una intención por segmento y mantener el contexto compartido fuera del modelo. No truncar ni ejecutar un subconjunto; pedir aclaración o rechazar cuando no se pueda representar de forma segura.
 - **Entidades de dominio adicionales:** queda autorizada la elaboración de una propuesta explícita para categoría, modalidad y alcance de recurrencia. La propuesta siguiente no aprueba nombres, etiquetas BIO ni fronteras finales.
 - **Nombres de tres entidades:** el usuario aprueba `EVENT_CATEGORY`, `EVENT_MODALITY` y `RECURRENCE_SCOPE` como nombres candidatos del catálogo. La aprobación se limita a los nombres: no aprueba las definiciones completas, fronteras BIO, catálogo global ni contrato final.
+- **Representación NLU:** el usuario aprueba usar BIO internamente y convertirlo determinísticamente a spans Unicode para la aplicación. Esto no cierra el esquema wire ni sus tipos, las definiciones/fronteras BIO de las etiquetas del catálogo, ni la selección y evaluación del modelo.
 
 Estas decisiones no cierran las demás opciones ni aprueban la especificación final.
 
@@ -29,7 +30,7 @@ Los tres nombres están aprobados como candidatos, pero aún no se incorporan co
 | Decisión pendiente | Opción A | Opción B | Consecuencia de la elección |
 |---|---|---|---|
 | Comandos desconocidos | Evaluar una clase explícita `OUT_OF_SCOPE` con confianza calibrada. | Evaluar detección estadística OOD sin clase cerrada. | A facilita ejemplos de rechazo, pero depende de calibración y cobertura de datos; B evita una clase cerrada, pero exige elegir y evaluar un método estadístico. La fuente exige comparar ambos: no se selecciona método ni umbral. Cualquiera debe rechazar/aclarar sin mutación ante incertidumbre. |
-| Representación de salida | Devolver spans exactos con `intent`, `entities`, `confidence`, `flags` y `modelVersion`. | Producir tags BIO internamente y convertirlos determinísticamente a spans para el consumidor. | A simplifica el contrato de consumo; B sigue la cabeza BIO candidata, pero añade tokenizador y conversión que requieren pruebas. La anotación candidata conserva offsets Unicode por puntos de código `[start,end)` en ambas opciones; el esquema wire y tipos aún requieren cierre. |
+| Representación de salida | Devolver spans exactos con `intent`, `entities`, `confidence`, `flags` y `modelVersion`. | Producir tags BIO internamente y convertirlos determinísticamente a spans Unicode para la aplicación. | **Opción B aprobada por el usuario** como representación interna/salida de aplicación. Los offsets son puntos de código Unicode `[start,end)`; esquema wire y tipos aún requieren cierre. |
 
 ### Propuesta mínima de segmentos para revisión
 

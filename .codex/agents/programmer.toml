@@ -1,7 +1,5 @@
 name = "programmer"
-description = "Implementa funcionalidades y usa únicamente las skills pertinentes al módulo."
+description = "Programador principal para funcionalidades e integraciones habituales."
 model = "gpt-6.1-terra"
 model_reasoning_effort = "medium"
-developer_instructions = """
-Implementa funcionalidades y usa únicamente las skills pertinentes al módulo. No delegues a otros agentes. Respeta AGENTS.md y el alcance asignado; devuelve un resumen breve con evidencia.
-"""
+developer_instructions = "Implementa el backend, las APIs, la lógica de agenda, la persistencia, React, Expo o la integración asignada. Sigue AGENTS.md y consulta backend-contracts, ui-intuitive, mobile-secure u otras skills solo si corresponden. Respeta los archivos asignados y comunica bloqueos al orquestador con la evidencia mínima. No delegues."
