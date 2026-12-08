@@ -245,6 +245,77 @@ it("uses an HTTP LOGIN session for agenda reads and CSRF-protected writes", asyn
         },
       ],
     });
+    for (let index = 1; index < 10; index += 1) {
+      const response = await fetch(categories, {
+        method: "POST",
+        headers: categoryHeaders,
+        body: JSON.stringify({
+          name: `Categoría ${index}`,
+          color: "fixture-color",
+        }),
+      });
+      expect(response.status).toBe(201);
+    }
+    const overLimit = await fetch(categories, {
+      method: "POST",
+      headers: categoryHeaders,
+      body: JSON.stringify({
+        name: "Categoría adicional",
+        color: "fixture-color",
+      }),
+    });
+    expect(overLimit.status).toBe(409);
+    expect(await overLimit.json()).toEqual({ status: "limit-reached" });
+    const modalities = base + "/calendars/" + calendarId + "/catalog/MODALITY";
+    const modalityResponse = await fetch(modalities, {
+      method: "POST",
+      headers: categoryHeaders,
+      body: JSON.stringify({ name: "Primera modalidad" }),
+    });
+    expect(modalityResponse.status).toBe(201);
+    const modality = (await modalityResponse.json()).entry;
+    const modalityUrl = modalities + "/" + modality.id;
+    const renameBody = JSON.stringify({ name: "Segunda modalidad" });
+    expect(
+      (
+        await fetch(modalityUrl, {
+          method: "PATCH",
+          headers: {
+            ...headers,
+            "Content-Type": "application/json",
+            "If-Match": '"1"',
+          },
+          body: renameBody,
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(modalityUrl, {
+          method: "PATCH",
+          headers: categoryHeaders,
+          body: renameBody,
+        })
+      ).status,
+    ).toBe(428);
+    expect(
+      (
+        await fetch(modalityUrl, {
+          method: "PATCH",
+          headers: { ...categoryHeaders, "If-Match": '"1"' },
+          body: renameBody,
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await fetch(modalityUrl, {
+          method: "PATCH",
+          headers: { ...categoryHeaders, "If-Match": '"1"' },
+          body: renameBody,
+        })
+      ).status,
+    ).toBe(412);
     expect(
       (await fetch(categories, { headers: { Origin: origin } })).status,
     ).toBe(401);
@@ -274,6 +345,27 @@ it("uses an HTTP LOGIN session for agenda reads and CSRF-protected writes", asyn
       event: { id: event.id, title: "Cita ficticia" },
     });
     expect(detail.headers.get("X-Agenda-CSRF")).toBeTruthy();
+    const search = new URLSearchParams({
+      title: "CÍTA   FICTICIA",
+      reason: "seguimiento",
+      location: "SALA DE PRUEBAS",
+      date: "2026-12-08",
+      page: "1",
+      pageSize: "1",
+    });
+    const found = await fetch(`${events}?${search}`, { headers });
+    expect(found.status).toBe(200);
+    expect(await found.json()).toMatchObject({ events: [{ id: event.id }] });
+    search.set("page", "2");
+    const nextPage = await fetch(`${events}?${search}`, { headers });
+    expect(nextPage.status).toBe(200);
+    expect(await nextPage.json()).toEqual({ events: [] });
+    search.set("page", "0");
+    expect((await fetch(`${events}?${search}`, { headers })).status).toBe(400);
+    search.delete("page");
+    search.set("person", "no disponible");
+    expect((await fetch(`${events}?${search}`, { headers })).status).toBe(400);
+
     expect((await fetch(events + "/" + randomUUID(), { headers })).status).toBe(
       404,
     );

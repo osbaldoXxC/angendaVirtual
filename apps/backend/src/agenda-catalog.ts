@@ -12,6 +12,10 @@ const entryInput = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("CATEGORY"), name: text, color: text }),
   z.strictObject({ kind: z.literal("MODALITY"), name: text }),
 ]);
+const renameInput = z.strictObject({
+  name: text,
+  revision: z.int32().positive(),
+});
 
 type Kind = z.infer<typeof kindSchema>;
 type Entry = {
@@ -29,6 +33,10 @@ type Dependencies = {
 };
 
 class CatalogSessionExpiredError extends Error {}
+
+function normalizedCatalogName(name: string) {
+  return name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
 
 export function createAgendaCatalogService({
   prisma,
@@ -111,6 +119,86 @@ export function createAgendaCatalogService({
       });
     },
 
+    renameModality(
+      accessToken: unknown,
+      calendarId: string,
+      entryId: string,
+      body: unknown,
+    ) {
+      const parsed = renameInput.safeParse(body);
+      if (
+        !uuid.safeParse(calendarId).success ||
+        !uuid.safeParse(entryId).success ||
+        !parsed.success
+      )
+        return Promise.resolve({ status: "invalid" } as const);
+
+      return prisma
+        .$transaction(async (tx) => {
+          const access = await getAccess(tx, accessToken, calendarId, false);
+          if (access.status !== "ok") return access;
+          const protectedWrite = await isWriteProtected(tx);
+          if (!(await authenticateAccessToken(tx, accessToken, clock)))
+            return { status: "unauthorized" } as const;
+          if (!protectedWrite) return { status: "write-unavailable" } as const;
+
+          const entries = await tx.agendaCatalogEntry.findMany({
+            where: { calendarId, kind: "MODALITY" },
+            select: { id: true, name: true, revision: true },
+          });
+          const previous = entries.find((entry) => entry.id === entryId);
+          if (!previous) return { status: "not-found" } as const;
+          if (previous.revision !== parsed.data.revision)
+            return { status: "stale-revision" } as const;
+          if (
+            entries.some(
+              (entry) =>
+                entry.id !== entryId &&
+                normalizedCatalogName(entry.name) ===
+                  normalizedCatalogName(parsed.data.name),
+            )
+          )
+            return { status: "duplicate-name" } as const;
+          if (!(await authenticateAccessToken(tx, accessToken, clock)))
+            return { status: "unauthorized" } as const;
+
+          await tx.$executeRaw`
+          INSERT INTO agenda_catalog_name_history (entry_id, revision, name)
+          VALUES (${entryId}::uuid, ${previous.revision}, ${previous.name})
+        `;
+          const entry = await tx.agendaCatalogEntry.update({
+            where: { id: entryId },
+            data: { name: parsed.data.name, revision: { increment: 1 } },
+            select: {
+              id: true,
+              kind: true,
+              name: true,
+              color: true,
+              revision: true,
+            },
+          });
+          await tx.agendaCatalogChange.create({
+            data: {
+              entryId,
+              revision: entry.revision,
+              calendarId,
+              actorId: access.actorId,
+              linkId: access.link?.id,
+              linkRevision: access.link?.revision,
+              occurredAt: clock(),
+            },
+          });
+          if (!(await authenticateAccessToken(tx, accessToken, clock)))
+            throw new CatalogSessionExpiredError();
+          return { status: "ok", entry } as const;
+        })
+        .catch((error: unknown) => {
+          if (error instanceof CatalogSessionExpiredError)
+            return { status: "unauthorized" } as const;
+          throw error;
+        });
+    },
+
     create(accessToken: unknown, calendarId: string, body: unknown) {
       const parsed = entryInput.safeParse(body);
       if (!uuid.safeParse(calendarId).success || !parsed.success)
@@ -134,6 +222,24 @@ export function createAgendaCatalogService({
           if (!protectedWrite) return { status: "write-unavailable" } as const;
           if (color !== null && !isCategoryColorAllowed(color))
             return { status: "invalid" } as const;
+
+          // getAccess locks the owner's only calendar, serializing catalog writes.
+          // Check existing names without rewriting historical entries.
+          const existing = await tx.agendaCatalogEntry.findMany({
+            where: { calendarId, kind: input.kind },
+            select: { name: true },
+          });
+          if (!(await authenticateAccessToken(tx, accessToken, clock)))
+            return { status: "unauthorized" } as const;
+          const normalizedName = normalizedCatalogName(input.name);
+          if (
+            existing.some(
+              ({ name }) => normalizedCatalogName(name) === normalizedName,
+            )
+          )
+            return { status: "duplicate-name" } as const;
+          if (existing.length >= 10)
+            return { status: "limit-reached" } as const;
 
           const [entry] = await tx.$queryRaw<Entry[]>`
           INSERT INTO agenda_catalog_entries (id, calendar_id, kind, name, color)

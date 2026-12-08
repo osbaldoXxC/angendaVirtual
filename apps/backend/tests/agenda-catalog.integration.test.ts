@@ -88,11 +88,13 @@ it("isolates catalogs and serializes equivalent names under current authorizatio
   });
 
   const modality = { kind: "MODALITY", name: "Modalidad ficticia" };
-  expect(
-    await service.create(assistantToken, calendarId, modality),
-  ).toMatchObject({
-    status: "created",
-  });
+  const createdModality = await service.create(
+    assistantToken,
+    calendarId,
+    modality,
+  );
+  if (createdModality.status !== "created")
+    throw new Error("Modality creation failed");
   expect(
     await prisma.agendaCatalogChange.findMany({
       where: { calendarId, actorId: assistantId },
@@ -110,6 +112,17 @@ it("isolates catalogs and serializes equivalent names under current authorizatio
   expect(await service.create(assistantToken, calendarId, modality)).toEqual({
     status: "not-found",
   });
+  expect(
+    await service.renameModality(
+      assistantToken,
+      calendarId,
+      createdModality.entry.id,
+      {
+        name: "Denegada",
+        revision: 1,
+      },
+    ),
+  ).toEqual({ status: "not-found" });
 });
 
 it("rolls back catalog creation when the session expires before the audit completes", async () => {
@@ -129,7 +142,7 @@ it("rolls back catalog creation when the session expires before the audit comple
     prisma,
     clock: () => {
       reads += 1;
-      return reads < 3 ? now : new Date(now.getTime() + 15 * 60 * 1000);
+      return reads < 4 ? now : new Date(now.getTime() + 15 * 60 * 1000);
     },
     isWriteProtected: async () => true,
     isCategoryColorAllowed: () => true,
@@ -146,4 +159,187 @@ it("rolls back catalog creation when the session expires before the audit comple
   expect(
     await prisma.agendaCatalogChange.count({ where: { calendarId } }),
   ).toBe(0);
+});
+
+it("limits each owner's catalog and detects accent-equivalent names under concurrency", async () => {
+  const ownerId = randomUUID();
+  const calendarId = randomUUID();
+  const now = new Date("2026-12-07T12:00:00Z");
+  const sessions = await prisma.$transaction(async (tx) => {
+    await tx.user.create({ data: { id: ownerId } });
+    await tx.calendar.create({ data: { id: calendarId, ownerId } });
+    const first = await issueAuthenticatedSession(tx, ownerId, null, now);
+    const second = await issueAuthenticatedSession(tx, ownerId, null, now);
+    return [first, second];
+  });
+  const [session, otherSession] = sessions;
+  if (session.status !== "issued" || otherSession.status !== "issued")
+    throw new Error("Synthetic session was not issued");
+
+  const service = createAgendaCatalogService({
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => true,
+    isCategoryColorAllowed: () => true,
+  });
+
+  for (const kind of ["CATEGORY", "MODALITY"] as const) {
+    const entry = (name: string) =>
+      kind === "CATEGORY"
+        ? { kind, name, color: "fixture-color" }
+        : { kind, name };
+    const equivalentNames = await Promise.all([
+      service.create(session.accessToken, calendarId, entry("Médica")),
+      service.create(
+        otherSession.accessToken,
+        calendarId,
+        entry("ME\u0301DICA"),
+      ),
+    ]);
+    expect(equivalentNames.map(({ status }) => status).sort()).toEqual([
+      "created",
+      "duplicate-name",
+    ]);
+    for (let index = 0; index < 8; index += 1) {
+      expect(
+        await service.create(
+          session.accessToken,
+          calendarId,
+          entry(`Nombre ${index}`),
+        ),
+      ).toMatchObject({ status: "created" });
+    }
+    const results = await Promise.all(
+      ["Última 1", "Última 2", "Última 3"].map((name, index) =>
+        service.create(
+          index === 1 ? otherSession.accessToken : session.accessToken,
+          calendarId,
+          entry(name),
+        ),
+      ),
+    );
+    expect(results.map(({ status }) => status).sort()).toEqual([
+      "created",
+      "limit-reached",
+      "limit-reached",
+    ]);
+    expect(
+      await service.create(session.accessToken, calendarId, entry("medica")),
+    ).toEqual({ status: "duplicate-name" });
+    expect(
+      await prisma.agendaCatalogEntry.count({ where: { calendarId, kind } }),
+    ).toBe(10);
+  }
+});
+
+it("renames modalities atomically while retaining their previous names", async () => {
+  const now = new Date("2026-12-07T12:00:00Z");
+  const ownerId = randomUUID();
+  const calendarId = randomUUID();
+  let writeProtected = true;
+  const token = await prisma.$transaction(async (tx) => {
+    await tx.user.create({ data: { id: ownerId } });
+    await tx.calendar.create({ data: { id: calendarId, ownerId } });
+    const session = await issueAuthenticatedSession(tx, ownerId, null, now);
+    if (session.status !== "issued") throw new Error("Session issuance failed");
+    return session.accessToken;
+  });
+  const service = createAgendaCatalogService({
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => writeProtected,
+    isCategoryColorAllowed: () => false,
+  });
+  const created = await service.create(token, calendarId, {
+    kind: "MODALITY",
+    name: "Primera",
+  });
+  if (created.status !== "created") throw new Error("Fixture creation failed");
+  writeProtected = false;
+  expect(
+    await service.renameModality(token, calendarId, created.entry.id, {
+      name: "Bloqueada",
+      revision: 1,
+    }),
+  ).toEqual({ status: "write-unavailable" });
+  writeProtected = true;
+  const renamed = await service.renameModality(
+    token,
+    calendarId,
+    created.entry.id,
+    { name: "Segunda", revision: 1 },
+  );
+  expect(renamed).toMatchObject({
+    status: "ok",
+    entry: { name: "Segunda", revision: 2 },
+  });
+  expect(
+    await service.renameModality(token, calendarId, created.entry.id, {
+      name: "Tercera",
+      revision: 1,
+    }),
+  ).toEqual({ status: "stale-revision" });
+  const oldNames = await prisma.$queryRaw<
+    Array<{ name: string; revision: number }>
+  >`
+    SELECT name, revision FROM agenda_catalog_name_history WHERE entry_id = ${created.entry.id}::uuid
+  `;
+  expect(oldNames).toEqual([{ name: "Primera", revision: 1 }]);
+  expect(
+    await prisma.agendaCatalogChange.count({
+      where: { entryId: created.entry.id },
+    }),
+  ).toBe(2);
+  const competingRenames = await Promise.all([
+    service.renameModality(token, calendarId, created.entry.id, {
+      name: "Tercera",
+      revision: 2,
+    }),
+    service.renameModality(token, calendarId, created.entry.id, {
+      name: "Cuarta",
+      revision: 2,
+    }),
+  ]);
+  expect(competingRenames.map((result) => result.status).sort()).toEqual([
+    "ok",
+    "stale-revision",
+  ]);
+  expect(
+    await prisma.agendaCatalogChange.count({
+      where: { entryId: created.entry.id },
+    }),
+  ).toBe(3);
+  let clockReads = 0;
+  const expiringService = createAgendaCatalogService({
+    prisma,
+    clock: () => {
+      clockReads += 1;
+      return clockReads < 5 ? now : new Date(now.getTime() + 15 * 60 * 1000);
+    },
+    isWriteProtected: async () => true,
+    isCategoryColorAllowed: () => false,
+  });
+  const beforeExpiry = await prisma.agendaCatalogEntry.findUniqueOrThrow({
+    where: { id: created.entry.id },
+  });
+  expect(
+    await expiringService.renameModality(token, calendarId, created.entry.id, {
+      name: "No debe guardarse",
+      revision: beforeExpiry.revision,
+    }),
+  ).toEqual({ status: "unauthorized" });
+  expect(
+    await prisma.agendaCatalogEntry.findUniqueOrThrow({
+      where: { id: created.entry.id },
+    }),
+  ).toEqual(beforeExpiry);
+  expect(
+    await prisma.agendaCatalogChange.count({
+      where: { entryId: created.entry.id },
+    }),
+  ).toBe(3);
+  const snapshots = await prisma.$queryRaw<Array<{ count: bigint }>>`
+    SELECT count(*) FROM agenda_catalog_name_history WHERE entry_id = ${created.entry.id}::uuid
+  `;
+  expect(snapshots[0].count).toBe(2n);
 });

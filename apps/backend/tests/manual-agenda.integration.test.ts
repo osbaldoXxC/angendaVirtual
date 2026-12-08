@@ -437,4 +437,172 @@ describe("manual agenda", () => {
       });
     }
   });
+
+  it("normalizes and combines search filters before applying deterministic pagination and access", async () => {
+    const ownerId = randomUUID();
+    const assistantId = randomUUID();
+    const calendarId = randomUUID();
+    const linkId = randomUUID();
+    const [ownerToken, assistantToken] = await prisma.$transaction(
+      async (tx) => {
+        await tx.user.createMany({
+          data: [{ id: ownerId }, { id: assistantId }],
+        });
+        await tx.calendar.create({ data: { id: calendarId, ownerId } });
+        await tx.ownerAssistantLink.create({
+          data: {
+            id: linkId,
+            ownerId,
+            assistantId,
+            status: "ACTIVE",
+            revision: 1,
+          },
+        });
+        const sessions = await Promise.all(
+          [ownerId, assistantId].map((userId) =>
+            issueAuthenticatedSession(tx, userId, null, now),
+          ),
+        );
+        return sessions.map((session) => {
+          if (session.status !== "issued")
+            throw new Error("Synthetic login failed");
+          return session.accessToken;
+        });
+      },
+    );
+    const service = createManualAgendaService({
+      prisma,
+      clock: () => now,
+      isWriteProtected: async () => true,
+      conflictConfirmationKey: randomBytes(32),
+    });
+    try {
+      await prisma.event.createMany({
+        data: Array.from({ length: 27 }, (_, index) => ({
+          id: randomUUID(),
+          calendarId,
+          createdById: ownerId,
+          title: "  CONSULTA   Médica  ",
+          reason: "Revisión anual",
+          location: "Clínica Norte",
+          address: "Prueba",
+          visibility: index === 0 ? "PRIVATE" : "SHARED",
+          priority: "NORMAL",
+          modality: "IN_PERSON",
+          timeKind: "DATE_ONLY",
+          civilDate: new Date("2026-12-07"),
+          timeZone: "America/Mexico_City",
+        })),
+      });
+      const filters = {
+        title: "consulta medica",
+        reason: "REVISION  anual",
+        location: "clinica norte",
+        date: "2026-12-07",
+        priority: "NORMAL",
+      };
+      const first = await service.search(ownerToken, calendarId, filters);
+      const second = await service.search(ownerToken, calendarId, {
+        ...filters,
+        page: "2",
+      });
+      expect(first.status).toBe("ok");
+      expect(second.status).toBe("ok");
+      if (first.status !== "ok" || second.status !== "ok")
+        throw new Error("Search failed");
+      expect(first.events).toHaveLength(25);
+      expect(second.events).toHaveLength(2);
+      const ids = [...first.events, ...second.events].map(({ id }) => id);
+      expect(ids).toEqual([...ids].sort());
+      expect(new Set(ids).size).toBe(27);
+      const assistantResults = await service.search(
+        assistantToken,
+        calendarId,
+        { text: "mEdIcA", pageSize: "100" },
+      );
+      expect(assistantResults.status).toBe("ok");
+      if (assistantResults.status !== "ok")
+        throw new Error("Assistant search failed");
+      expect(assistantResults.events).toHaveLength(26);
+      expect(
+        assistantResults.events.every(
+          ({ visibility }) => visibility === "SHARED",
+        ),
+      ).toBe(true);
+      expect(
+        await service.search(ownerToken, calendarId, {
+          title: "medica",
+          reason: "ausente",
+        }),
+      ).toMatchObject({ status: "ok", events: [] });
+      const literalId = assistantResults.events[0].id;
+      await prisma.event.update({
+        where: { id: literalId },
+        data: { title: "Oferta 100%_Real\\ Archivo", reason: "Revisión anual" },
+      });
+      for (const literal of ["%", "_", "\\"]) {
+        const result = await service.search(ownerToken, calendarId, {
+          title: literal,
+        });
+        expect(result.status).toBe("ok");
+        if (result.status !== "ok") throw new Error("Literal search failed");
+        expect(result.events.map(({ id }) => id)).toEqual([literalId]);
+      }
+      const accent = await service.search(ownerToken, calendarId, {
+        reason: "revisio\u0301n",
+      });
+      expect(accent.status).toBe("ok");
+      if (accent.status !== "ok") throw new Error("Accent search failed");
+      expect(accent.events).toHaveLength(25);
+
+      let reading: ReturnType<typeof service.search> | undefined;
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM calendars WHERE id = ${calendarId}::uuid FOR UPDATE`;
+        await tx.event.update({
+          where: { id: literalId },
+          data: { visibility: "PRIVATE" },
+        });
+        reading = service.search(assistantToken, calendarId, {
+          pageSize: "100",
+        });
+        let blocked = false;
+        for (let attempt = 0; attempt < 100 && !blocked; attempt += 1) {
+          await tx.$executeRaw`SELECT pg_stat_clear_snapshot()`;
+          const rows = await tx.$queryRaw<Array<{ blocked: boolean }>>`
+            SELECT EXISTS (
+              SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+                AND wait_event_type = 'Lock'
+                AND query LIKE '%SELECT owner_id FROM calendars%'
+            ) AS blocked
+          `;
+          blocked = rows[0].blocked;
+          if (!blocked) await tx.$executeRaw`SELECT pg_sleep(0.02)`;
+        }
+        expect(blocked).toBe(true);
+      });
+      const afterPrivacyChange = await reading;
+      expect(afterPrivacyChange?.status).toBe("ok");
+      if (!afterPrivacyChange || afterPrivacyChange.status !== "ok")
+        throw new Error("Concurrent search failed");
+      expect(afterPrivacyChange.events).toHaveLength(25);
+      expect(afterPrivacyChange.events.some(({ id }) => id === literalId)).toBe(
+        false,
+      );
+
+      expect(
+        await service.search(ownerToken, calendarId, { page: "0" }),
+      ).toEqual({ status: "invalid" });
+      expect(
+        await service.search(ownerToken, calendarId, { pageSize: "101" }),
+      ).toEqual({ status: "invalid" });
+    } finally {
+      await prisma.event.deleteMany({ where: { calendarId } });
+      await prisma.ownerAssistantLink.delete({ where: { id: linkId } });
+      await prisma.calendar.delete({ where: { id: calendarId } });
+      const userId = { in: [ownerId, assistantId] };
+      await prisma.refreshToken.deleteMany({ where: { session: { userId } } });
+      await prisma.authSession.deleteMany({ where: { userId } });
+      await prisma.user.deleteMany({ where: { id: userId } });
+    }
+  });
 });

@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
-import type { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 
@@ -46,11 +46,44 @@ const mutationTarget = z.strictObject({
   eventId: target,
   revision: z.int32().positive(),
 });
+const pageNumber = z
+  .union([
+    z.number().int(),
+    z
+      .string()
+      .regex(/^[1-9][0-9]*$/)
+      .transform(Number),
+  ])
+  .pipe(z.number().int().safe().positive());
+const paginationInput = z.strictObject({
+  page: pageNumber.default(1),
+  pageSize: pageNumber.pipe(z.number().max(100)).default(25),
+});
 const searchInput = z.strictObject({
   text: text.optional(),
+  title: text.optional(),
+  reason: text.optional(),
+  location: text.optional(),
   date: civilDate.optional(),
   priority: eventFields.priority.unwrap().optional(),
+  page: pageNumber.default(1),
+  pageSize: pageNumber.pipe(z.number().max(100)).default(25),
 });
+
+function normalizedSearch(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/gu, " ")
+    .replace(/[\\%_]/g, "\\$&");
+}
+
+function matchesSearch(column: Prisma.Sql, value: string) {
+  const pattern = `%${normalizedSearch(value)}%`;
+  return Prisma.sql`trim(regexp_replace(regexp_replace(lower(normalize(${column}, NFD)), '[̀-ͯ]', '', 'g'), '[[:space:]]+', ' ', 'g')) LIKE ${pattern} ESCAPE E'\\\\'`;
+}
 const retentionMs = 90 * 24 * 60 * 60 * 1000;
 const eventProjection = {
   id: true,
@@ -225,14 +258,19 @@ export function createManualAgendaService({
     )
       return { status: "invalid" } as const;
 
-    const { text: term, date, priority } = search.data;
-    const match =
-      term === undefined
-        ? undefined
-        : {
-            contains: term.trim().replace(/[\\%_]/g, "\\$&"),
-            mode: "insensitive" as const,
-          };
+    const {
+      text: term,
+      title,
+      reason,
+      location,
+      date,
+      priority,
+      page,
+      pageSize,
+    } = search.data;
+    const offset = (page - 1) * pageSize;
+    if (!Number.isSafeInteger(offset) || offset > 2_147_483_647)
+      return { status: "invalid" } as const;
 
     return prisma.$transaction(async (tx) => {
       const session = await authenticateAccessToken(tx, accessToken, clock);
@@ -244,23 +282,41 @@ export function createManualAgendaService({
       }
       if (!access) return { status: "not-found" } as const;
 
-      const events = await tx.event.findMany({
-        where: {
-          calendarId,
-          id: eventId,
-          deletedAt: null,
-          civilDate: date && new Date(date),
-          priority,
-          OR: match && [
-            { title: match },
-            { reason: match },
-            { location: match },
-          ],
-          ...(access.linkId ? { visibility: "SHARED" } : {}),
-        },
-        select: eventProjection,
-        orderBy: [{ civilDate: "asc" }, { startsAt: "asc" }, { id: "asc" }],
-      });
+      const filters: Prisma.Sql[] = [
+        Prisma.sql`calendar_id = ${calendarId}::uuid`,
+        Prisma.sql`deleted_at IS NULL`,
+      ];
+      if (eventId) filters.push(Prisma.sql`id = ${eventId}::uuid`);
+      if (access.linkId) filters.push(Prisma.sql`visibility = 'SHARED'`);
+      if (date) filters.push(Prisma.sql`civil_date = ${date}::date`);
+      if (priority) filters.push(Prisma.sql`priority::text = ${priority}`);
+      if (title) filters.push(matchesSearch(Prisma.sql`title`, title));
+      if (reason) filters.push(matchesSearch(Prisma.sql`reason`, reason));
+      if (location) filters.push(matchesSearch(Prisma.sql`location`, location));
+      if (term) {
+        filters.push(
+          Prisma.sql`(${Prisma.join(
+            ["title", "reason", "location"].map((column) =>
+              matchesSearch(Prisma.raw(column), term),
+            ),
+            " OR ",
+          )})`,
+        );
+      }
+      const events = await tx.$queryRaw<
+        Array<Prisma.EventGetPayload<{ select: typeof eventProjection }>>
+      >`
+        SELECT id, calendar_id AS "calendarId", title, reason, location, address,
+          time_kind AS "timeKind", civil_date AS "civilDate",
+          civil_end_exclusive AS "civilEndExclusive", time_zone AS "timeZone",
+          starts_at AS "startsAt", ends_at AS "endsAt", all_day_busy AS "allDayBusy",
+          visibility, priority, modality, revision,
+          cancelled_at AS "cancelledAt", deleted_at AS "deletedAt"
+        FROM events
+        WHERE ${Prisma.join(filters, " AND ")}
+        ORDER BY civil_date ASC, starts_at ASC, id ASC
+        LIMIT ${pageSize} OFFSET ${offset}
+      `;
       if (!(await authenticateAccessToken(tx, accessToken, clock))) {
         return { status: "unauthorized" } as const;
       }
@@ -502,6 +558,76 @@ export function createManualAgendaService({
     list: (accessToken: unknown, calendarId: string) =>
       readEvents(accessToken, calendarId, {}),
     search: readEvents,
+    async deleted(accessToken: unknown, calendarId: string, query: unknown) {
+      const page = paginationInput.safeParse(query);
+      if (!target.safeParse(calendarId).success || !page.success)
+        return { status: "invalid" } as const;
+      const offset = (page.data.page - 1) * page.data.pageSize;
+      if (!Number.isSafeInteger(offset) || offset > 2_147_483_647)
+        return { status: "invalid" } as const;
+
+      return prisma.$transaction(async (tx) => {
+        const session = await authenticateAccessToken(tx, accessToken, clock);
+        if (!session) return { status: "unauthorized" } as const;
+        const access = await lockCalendarAccess(tx, calendarId, session.userId);
+        if (!(await authenticateAccessToken(tx, accessToken, clock)))
+          return { status: "unauthorized" } as const;
+        if (!access || access.linkId) return { status: "not-found" } as const;
+        const events = await tx.event.findMany({
+          where: { calendarId, deletedAt: { not: null } },
+          select: eventProjection,
+          orderBy: [{ deletedAt: "desc" }, { id: "asc" }],
+          skip: offset,
+          take: page.data.pageSize,
+        });
+        if (!(await authenticateAccessToken(tx, accessToken, clock)))
+          return { status: "unauthorized" } as const;
+        return { status: "ok", events } as const;
+      });
+    },
+    async history(
+      accessToken: unknown,
+      calendarId: string,
+      eventId: string,
+      query: unknown,
+    ) {
+      const page = paginationInput.safeParse(query);
+      if (
+        !target.safeParse(calendarId).success ||
+        !target.safeParse(eventId).success ||
+        !page.success
+      )
+        return { status: "invalid" } as const;
+      const offset = (page.data.page - 1) * page.data.pageSize;
+      if (!Number.isSafeInteger(offset) || offset > 2_147_483_647)
+        return { status: "invalid" } as const;
+      return prisma.$transaction(async (tx) => {
+        const session = await authenticateAccessToken(tx, accessToken, clock);
+        if (!session) return { status: "unauthorized" } as const;
+        const access = await lockCalendarAccess(tx, calendarId, session.userId);
+        if (!(await authenticateAccessToken(tx, accessToken, clock)))
+          return { status: "unauthorized" } as const;
+        // Earlier grants are not persisted, so only the owner can inspect snapshots.
+        if (!access || access.linkId) return { status: "not-found" } as const;
+        const event = await tx.event.findFirst({
+          where: { id: eventId, calendarId },
+          select: { id: true },
+        });
+        if (!(await authenticateAccessToken(tx, accessToken, clock)))
+          return { status: "unauthorized" } as const;
+        if (!event) return { status: "not-found" } as const;
+        const history = await tx.eventRevisionSnapshot.findMany({
+          where: { eventId },
+          select: { revision: true, content: true },
+          orderBy: { revision: "desc" },
+          skip: offset,
+          take: page.data.pageSize,
+        });
+        if (!(await authenticateAccessToken(tx, accessToken, clock)))
+          return { status: "unauthorized" } as const;
+        return { status: "ok", history } as const;
+      });
+    },
     async get(accessToken: unknown, calendarId: string, eventId: string) {
       const result = await readEvents(accessToken, calendarId, {}, eventId);
       if (result.status !== "ok") return result;

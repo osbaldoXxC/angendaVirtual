@@ -61,7 +61,9 @@ function respond(response: Response, result: Result): void {
         200,
         "events" in result
           ? { events: result.events }
-          : { event: result.event },
+          : "history" in result
+            ? { history: result.history }
+            : { event: result.event },
       );
       break;
     case "created":
@@ -233,10 +235,91 @@ export function createManualAgendaRouter({
           "not-found": 404,
           "write-unavailable": 503,
           "duplicate-name": 409,
+          "limit-reached": 409,
         } as const;
         sendAuthJson(response, codes[result.status], { status: result.status });
       }),
     );
+  const renameModalityWrites = {
+    requestHeaders: ["Content-Type", "If-Match", "X-Agenda-CSRF"],
+    verifyCsrf,
+  };
+  router
+    .route("/calendars/:calendarId/catalog/MODALITY/:entryId")
+    .options(handleAuthPreflight(webOrigin, "PATCH", renameModalityWrites))
+    .patch(
+      protectAuthRequest(webOrigin, "PATCH", renameModalityWrites),
+      readAuthJson,
+      withAccess(transport.kind, async (request, response, token) => {
+        const match = singleHeader(request, "if-match");
+        if (match === undefined) {
+          response.status(428).end();
+          return;
+        }
+        const parsedRevision = match && revision.exec(match);
+        const body = z
+          .strictObject({ name: z.string() })
+          .safeParse(request.body);
+        if (!parsedRevision || !body.success) {
+          response.status(400).end();
+          return;
+        }
+        const result = await catalog.renameModality(
+          token,
+          String(request.params.calendarId),
+          String(request.params.entryId),
+          { name: body.data.name, revision: Number(parsedRevision[1]) },
+        );
+        if (result.status === "ok") {
+          sendAuthJson(response, 200, { entry: result.entry });
+          return;
+        }
+        const codes = {
+          invalid: 400,
+          unauthorized: 401,
+          "not-found": 404,
+          "stale-revision": 412,
+          "write-unavailable": 503,
+          "duplicate-name": 409,
+        } as const;
+        sendAuthJson(response, codes[result.status], { status: result.status });
+      }),
+    );
+  router
+    .route("/calendars/:calendarId/deleted-events")
+    .options(handleAuthPreflight(webOrigin, "GET", catalogReads))
+    .get(
+      protectAuthRequest(webOrigin, "GET", catalogReads),
+      withAccess(transport.kind, async (request, response, token) => {
+        const result = await service.deleted(
+          token,
+          String(request.params.calendarId),
+          request.query,
+        );
+        if (csrfKey && result.status === "ok")
+          response.set("X-Agenda-CSRF", csrf(token));
+        respond(response, result);
+      }),
+    );
+
+  router
+    .route(eventItemPath + "/history")
+    .options(handleAuthPreflight(webOrigin, "GET", catalogReads))
+    .get(
+      protectAuthRequest(webOrigin, "GET", catalogReads),
+      withAccess(transport.kind, async (request, response, token) => {
+        const result = await service.history(
+          token,
+          String(request.params.calendarId),
+          String(request.params.eventId),
+          request.query,
+        );
+        if (csrfKey && result.status === "ok")
+          response.set("X-Agenda-CSRF", csrf(token));
+        respond(response, result);
+      }),
+    );
+
   router
     .route(eventPath)
     .options((request, response, next) => {

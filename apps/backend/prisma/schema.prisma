@@ -331,8 +331,19 @@ model AgendaCatalogEntry {
   color      String?           @db.Text
   revision   Int               @default(1)
   calendar   Calendar          @relation(fields: [calendarId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  nameHistory AgendaCatalogNameHistory[]
 
   @@map("agenda_catalog_entries")
+}
+
+model AgendaCatalogNameHistory {
+  entryId  String             @map("entry_id") @db.Uuid
+  revision Int
+  name     String             @db.Text
+  entry    AgendaCatalogEntry @relation(fields: [entryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([entryId, revision])
+  @@map("agenda_catalog_name_history")
 }
 
 model AgendaCatalogChange {

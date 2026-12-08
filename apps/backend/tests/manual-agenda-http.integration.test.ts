@@ -85,6 +85,109 @@ function mobileRequest(
   );
 }
 
+it("limits deleted events and historical snapshots to the original owner", async () => {
+  const [ownerId, assistantId, strangerId, calendarId, eventId] = Array.from(
+    { length: 5 },
+    () => randomUUID(),
+  );
+  const tokens = await prisma.$transaction(async (tx) => {
+    await tx.user.createMany({
+      data: [ownerId, assistantId, strangerId].map((id) => ({ id })),
+    });
+    await tx.calendar.create({ data: { id: calendarId, ownerId } });
+    await tx.ownerAssistantLink.create({
+      data: {
+        id: randomUUID(),
+        ownerId,
+        assistantId,
+        status: "ACTIVE",
+        revision: 1,
+      },
+    });
+    await tx.event.create({
+      data: {
+        id: eventId,
+        calendarId,
+        createdById: ownerId,
+        title: "Cita eliminada",
+        reason: "Razón ficticia",
+        location: "Lugar ficticio",
+        address: "Dirección ficticia",
+        visibility: "PRIVATE",
+        timeKind: "DATE_ONLY",
+        civilDate: now,
+        timeZone: "America/Mexico_City",
+        deletedAt: now,
+      },
+    });
+    await tx.eventRevisionSnapshot.create({
+      data: {
+        eventId,
+        revision: 1,
+        content: { title: "Contenido anterior privado" },
+      },
+    });
+    const issued = [];
+    for (const id of [ownerId, assistantId, strangerId]) {
+      const session = await issueAuthenticatedSession(tx, id, null, now);
+      if (session.status !== "issued")
+        throw new Error("Synthetic session issuance failed");
+      issued.push(session.accessToken);
+    }
+    return issued;
+  });
+  const mobile = await serve({ kind: "mobile" });
+  const deletedUrl = `${mobile.base}/calendars/${calendarId}/deleted-events`;
+  const historyUrl = `${mobile.base}/calendars/${calendarId}/events/${eventId}/history`;
+  const headers = (token: string) => ({ Authorization: `Bearer ${token}` });
+  try {
+    const deleted = await mobileRequest(deletedUrl, headers(tokens[0]));
+    expect(deleted.status).toBe(200);
+    expect(JSON.parse(deleted.body).events).toMatchObject([{ id: eventId }]);
+    const history = await mobileRequest(historyUrl, headers(tokens[0]));
+    expect(history.status).toBe(200);
+    expect(JSON.parse(history.body).history).toEqual([
+      { revision: 1, content: { title: "Contenido anterior privado" } },
+    ]);
+    for (const token of tokens.slice(1)) {
+      expect((await mobileRequest(deletedUrl, headers(token))).status).toBe(
+        404,
+      );
+      expect((await mobileRequest(historyUrl, headers(token))).status).toBe(
+        404,
+      );
+    }
+    // Resharing does not grant access to snapshots from a private period.
+    await prisma.event.update({
+      where: { id: eventId },
+      data: { visibility: "SHARED", deletedAt: null },
+    });
+    expect((await mobileRequest(historyUrl, headers(tokens[1]))).status).toBe(
+      404,
+    );
+    const ownerHistoryAfterSharing = await mobileRequest(
+      historyUrl,
+      headers(tokens[0]),
+    );
+    expect(JSON.parse(ownerHistoryAfterSharing.body).history).toEqual([
+      { revision: 1, content: { title: "Contenido anterior privado" } },
+    ]);
+    expect((await mobileRequest(historyUrl, {})).status).toBe(401);
+    const link = await prisma.ownerAssistantLink.findFirstOrThrow({
+      where: { ownerId, assistantId },
+    });
+    await prisma.ownerAssistantLink.update({
+      where: { id: link.id },
+      data: { status: "REVOKED", revision: 2 },
+    });
+    expect((await mobileRequest(historyUrl, headers(tokens[1]))).status).toBe(
+      404,
+    );
+  } finally {
+    await mobile.close();
+  }
+});
+
 it("requires authorized agenda scope, a session-bound web proof, and current event revision", async () => {
   const [ownerId, otherId, calendarId] = [
     randomUUID(),
