@@ -5,6 +5,7 @@ import "./style.css";
 const messages = {
   "es-MX": {
     language: "Idioma",
+    skipToContent: "Ir al contenido principal",
     title: "Agenda Virtual",
     heading: "Tu agenda, en un solo lugar",
     notice:
@@ -14,6 +15,7 @@ const messages = {
   },
   "en-US": {
     language: "Language",
+    skipToContent: "Skip to main content",
     title: "Virtual Agenda",
     heading: "Your schedule, in one place",
     notice:
@@ -34,6 +36,7 @@ function App() {
   }
   return (
     <div className="page">
+      <a href="#main-content">{text.skipToContent}</a>
       <header>
         <span className="brand">{text.title}</span>
         <label>
@@ -44,7 +47,7 @@ function App() {
           </select>
         </label>
       </header>
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <h1>{text.heading}</h1>
         <p>{text.notice}</p>
       </main>
