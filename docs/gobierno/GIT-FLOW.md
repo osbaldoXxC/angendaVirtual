@@ -10,7 +10,7 @@
 ## Ramas y PR por módulo funcional
 Seleccionar un módulo funcional del Plan Maestro y definir sus dependencias antes de crear la rama. Agrupar sus subtareas y commits en una rama y un PR por módulo. Mantener el módulo incompleto en su rama o PR hasta cumplir los criterios de cierre.
 
-Una entrega parcial requiere una dependencia técnica real y una excepción justificada. Conservar el estado incompleto, el historial y los PR válidos. Aplicar este flujo a módulos nuevos y trabajo vigente, con un máximo de dos subagentes simultáneos y archivos asignados sin solapamiento.
+Una entrega parcial requiere una dependencia técnica real y una excepción justificada. Conservar el estado incompleto, el historial y los PR válidos. Aplicar este flujo a módulos nuevos y trabajo vigente, con un máximo de ocho subagentes simultáneos y archivos asignados sin solapamiento.
 
 ## Commits
 Un cambio lógico, coherente, verificable y revisable por commit: contrato, prueba, implementación o documentación agrupados según límites funcionales naturales.
