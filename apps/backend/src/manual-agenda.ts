@@ -285,6 +285,25 @@ async function findConflicts(
 }
 
 /** Backend agenda entry points. Only an authenticated session can act. */
+async function isPastEvent(
+  tx: Prisma.TransactionClient,
+  calendarId: string,
+  eventId: string,
+  now: Date,
+) {
+  const [state] = await tx.$queryRaw<Array<{ past: boolean }>>`
+    SELECT CASE
+      WHEN time_kind = 'TIMED' AND ends_at IS NOT NULL
+        THEN ends_at <= ${now}::timestamptz
+      WHEN time_kind = 'ALL_DAY' AND civil_end_exclusive IS NOT NULL
+        THEN (${now}::timestamptz AT TIME ZONE time_zone)::date >= civil_end_exclusive
+      ELSE (${now}::timestamptz AT TIME ZONE time_zone)::date > civil_date
+    END AS past
+    FROM events WHERE id = ${eventId}::uuid AND calendar_id = ${calendarId}::uuid
+  `;
+  return state?.past === true;
+}
+
 export function createManualAgendaService({
   prisma,
   clock,
@@ -529,14 +548,21 @@ export function createManualAgendaService({
         }
         if (previous.revision !== revision)
           return { status: "stale-revision" } as const;
-        if (
-          (operation.kind === "HISTORICAL_CORRECTED") !==
-            (previous.completedAt !== null) &&
-          (operation.kind === "HISTORICAL_CORRECTED" || previous.completedAt)
-        )
-          return { status: "invalid-state" } as const;
-
         const now = clock();
+        if (previous.completedAt && operation.kind !== "HISTORICAL_CORRECTED") {
+          return { status: "invalid-state" } as const;
+        }
+        if (
+          !previous.completedAt &&
+          (operation.kind === "EDITED" ||
+            operation.kind === "HISTORICAL_CORRECTED")
+        ) {
+          const past = await isPastEvent(tx, calendarId, eventId, now);
+          if (!(await authenticateAccessToken(tx, accessToken, clock)))
+            return { status: "unauthorized" } as const;
+          if (past !== (operation.kind === "HISTORICAL_CORRECTED"))
+            return { status: "invalid-state" } as const;
+        }
         if (operation.kind === "RESTORED") {
           if (
             !previous.deletedAt ||
@@ -1062,6 +1088,10 @@ export function createManualAgendaService({
             previous.completedAt
           )
             return { status: "invalid-state" } as const;
+          const past = await isPastEvent(tx, calendarId, eventId, clock());
+          if (!(await authenticateAccessToken(tx, accessToken, clock)))
+            return { status: "unauthorized" } as const;
+          if (past) return { status: "invalid-state" } as const;
           const validCount = await tx.agendaCatalogEntry.count({
             where: {
               calendarId,
@@ -1198,22 +1228,34 @@ export function createManualAgendaService({
         const access = await lockCalendarAccess(tx, calendarId, session.userId);
         if (!(await authenticateAccessToken(tx, accessToken, clock)))
           return { status: "unauthorized" } as const;
-        // Earlier grants are not persisted, so only the owner can inspect snapshots.
-        if (!access || access.linkId) return { status: "not-found" } as const;
+        if (!access) return { status: "not-found" } as const;
         const event = await tx.event.findFirst({
           where: { id: eventId, calendarId },
-          select: { id: true },
+          select: { id: true, visibility: true, deletedAt: true },
         });
         if (!(await authenticateAccessToken(tx, accessToken, clock)))
           return { status: "unauthorized" } as const;
-        if (!event) return { status: "not-found" } as const;
-        const history = await tx.eventRevisionSnapshot.findMany({
-          where: { eventId },
-          select: { revision: true, content: true },
-          orderBy: { revision: "desc" },
-          skip: offset,
-          take: page.data.pageSize,
-        });
+        if (
+          !event ||
+          (access.linkId && (event.visibility !== "SHARED" || event.deletedAt))
+        )
+          return { status: "not-found" } as const;
+        const history = access.linkId
+          ? await tx.$queryRaw<Array<{ revision: number; content: unknown }>>`
+              SELECT s.revision, s.content
+              FROM event_revision_snapshots s
+              JOIN event_history_access a ON a.event_id = s.event_id AND a.event_revision = s.revision
+              WHERE s.event_id = ${eventId}::uuid
+                AND a.link_id = ${access.linkId}::uuid AND a.link_revision = ${access.linkRevision}
+              ORDER BY s.revision DESC LIMIT ${page.data.pageSize} OFFSET ${offset}
+            `
+          : await tx.eventRevisionSnapshot.findMany({
+              where: { eventId },
+              select: { revision: true, content: true },
+              orderBy: { revision: "desc" },
+              skip: offset,
+              take: page.data.pageSize,
+            });
         if (!(await authenticateAccessToken(tx, accessToken, clock)))
           return { status: "unauthorized" } as const;
         return { status: "ok", history } as const;

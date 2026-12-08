@@ -597,7 +597,13 @@ describe("manual agenda", () => {
         await service.search(ownerToken, calendarId, { pageSize: "101" }),
       ).toEqual({ status: "invalid" });
     } finally {
-      await prisma.event.deleteMany({ where: { calendarId } });
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`
+          DELETE FROM event_history_access
+          WHERE event_id IN (SELECT id FROM events WHERE calendar_id = ${calendarId}::uuid)
+        `;
+        await tx.event.deleteMany({ where: { calendarId } });
+      });
       await prisma.ownerAssistantLink.delete({ where: { id: linkId } });
       await prisma.calendar.delete({ where: { id: calendarId } });
       const userId = { in: [ownerId, assistantId] };
@@ -1811,6 +1817,56 @@ it("privatizes only after a verified preview and atomically revokes synthetic ef
     status: "ok",
   });
   expect(await agenda.history(tokens[1], calendarId, eventId, {})).toEqual({
-    status: "not-found",
+    status: "ok",
+    history: [],
   });
+});
+
+it("treats a timed event without end as past only after its local date", async () => {
+  const ownerId = randomUUID();
+  const calendarId = randomUUID();
+  const token = await prisma.$transaction(async (tx) => {
+    await tx.user.create({ data: { id: ownerId } });
+    await tx.calendar.create({ data: { id: calendarId, ownerId } });
+    const session = await issueAuthenticatedSession(tx, ownerId, null, now);
+    if (session.status !== "issued") throw new Error("session fixture");
+    return session.accessToken;
+  });
+  const agenda = createManualAgendaService({
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => true,
+    conflictConfirmationKey: randomBytes(32),
+  });
+  const body = {
+    ...fields,
+    civilDate: "2026-12-06",
+    startsAt: "2026-12-06T23:00:00-06:00",
+    endsAt: undefined,
+  };
+  const event = await agenda.create(token, calendarId, body);
+  if (event.status !== "created") throw new Error("event fixture");
+  const mutation = { eventId: event.event.id, revision: 1 };
+  expect(await agenda.edit(token, calendarId, mutation, body)).toEqual({
+    status: "invalid-state",
+  });
+  expect(
+    await agenda.setCategories(token, calendarId, mutation, {
+      categoryIds: [],
+    }),
+  ).toEqual({ status: "invalid-state" });
+  expect(
+    await agenda.correctHistory(token, calendarId, mutation, body),
+  ).toMatchObject({ status: "ok", event: { completedAt: null, revision: 2 } });
+  const today = { ...fields, endsAt: undefined };
+  const current = await agenda.create(token, calendarId, today);
+  if (current.status !== "created") throw new Error("current event fixture");
+  expect(
+    await agenda.correctHistory(
+      token,
+      calendarId,
+      { eventId: current.event.id, revision: 1 },
+      today,
+    ),
+  ).toEqual({ status: "invalid-state" });
 });

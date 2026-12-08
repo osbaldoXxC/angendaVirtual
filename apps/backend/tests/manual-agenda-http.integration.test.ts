@@ -175,9 +175,12 @@ it("limits deleted events and historical snapshots to the original owner", async
       where: { id: eventId },
       data: { visibility: "SHARED", deletedAt: null },
     });
-    expect((await mobileRequest(historyUrl, headers(tokens[1]))).status).toBe(
-      404,
+    const assistantHistory = await mobileRequest(
+      historyUrl,
+      headers(tokens[1]),
     );
+    expect(assistantHistory.status).toBe(200);
+    expect(JSON.parse(assistantHistory.body).history).toEqual([]);
     const ownerHistoryAfterSharing = await mobileRequest(
       historyUrl,
       headers(tokens[0]),
@@ -196,6 +199,101 @@ it("limits deleted events and historical snapshots to the original owner", async
     expect((await mobileRequest(historyUrl, headers(tokens[1]))).status).toBe(
       404,
     );
+  } finally {
+    await mobile.close();
+  }
+});
+
+it("limits shared history to revisions produced during the current link", async () => {
+  const [ownerId, assistantId, calendarId, eventId, linkId] = Array.from(
+    { length: 5 },
+    () => randomUUID(),
+  );
+  const token = await prisma.$transaction(async (tx) => {
+    await tx.user.createMany({ data: [{ id: ownerId }, { id: assistantId }] });
+    await tx.calendar.create({ data: { id: calendarId, ownerId } });
+    await tx.ownerAssistantLink.create({
+      data: { id: linkId, ownerId, assistantId, status: "ACTIVE", revision: 1 },
+    });
+    await tx.event.create({
+      data: {
+        id: eventId,
+        calendarId,
+        createdById: ownerId,
+        ...event,
+        visibility: "SHARED",
+        civilDate: now,
+      },
+    });
+    await tx.eventRevisionSnapshot.create({
+      data: { eventId, revision: 1, content: { title: "Compartida" } },
+    });
+    await tx.event.update({ where: { id: eventId }, data: { revision: 2 } });
+    const session = await issueAuthenticatedSession(tx, assistantId, null, now);
+    if (session.status !== "issued")
+      throw new Error("Synthetic session issuance failed");
+    return session.accessToken;
+  });
+  const mobile = await serve({ kind: "mobile" });
+  const url = `${mobile.base}/calendars/${calendarId}/events/${eventId}/history`;
+  const headers = { Authorization: `Bearer ${token}` };
+  try {
+    expect(
+      JSON.parse((await mobileRequest(url, headers)).body).history,
+    ).toEqual([{ revision: 1, content: { title: "Compartida" } }]);
+    let concurrentRead:
+      Promise<Awaited<ReturnType<typeof mobileRequest>>> | undefined;
+    await prisma.$transaction(async (tx) => {
+      await tx.ownerAssistantLink.update({
+        where: { id: linkId },
+        data: { status: "REVOKED", revision: 2 },
+      });
+      concurrentRead = mobileRequest(url, headers);
+      let blocked = false;
+      for (let attempt = 0; attempt < 100 && !blocked; attempt += 1) {
+        await tx.$executeRaw`SELECT pg_stat_clear_snapshot()`;
+        const rows = await tx.$queryRaw<Array<{ blocked: boolean }>>`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'
+              AND query LIKE '%SELECT id, revision FROM owner_assistant_links%'
+          ) AS blocked
+        `;
+        blocked = rows[0].blocked;
+        if (!blocked) await tx.$executeRaw`SELECT pg_sleep(0.02)`;
+      }
+      expect(blocked).toBe(true);
+    });
+    expect((await concurrentRead)?.status).toBe(404);
+    expect((await mobileRequest(url, headers)).status).toBe(404);
+    await prisma.ownerAssistantLink.update({
+      where: { id: linkId },
+      data: { status: "ACTIVE", revision: 3 },
+    });
+    expect(
+      JSON.parse((await mobileRequest(url, headers)).body).history,
+    ).toEqual([]);
+    await prisma.event.update({
+      where: { id: eventId },
+      data: { revision: 3 },
+    });
+    await prisma.eventRevisionSnapshot.create({
+      data: { eventId, revision: 3, content: { title: "Nuevo vínculo" } },
+    });
+    expect(
+      JSON.parse((await mobileRequest(url, headers)).body).history,
+    ).toEqual([{ revision: 3, content: { title: "Nuevo vínculo" } }]);
+    await prisma.event.update({
+      where: { id: eventId },
+      data: { visibility: "PRIVATE", revision: 4 },
+    });
+    await prisma.event.update({
+      where: { id: eventId },
+      data: { visibility: "SHARED", revision: 5 },
+    });
+    expect(
+      JSON.parse((await mobileRequest(url, headers)).body).history,
+    ).toEqual([]);
   } finally {
     await mobile.close();
   }

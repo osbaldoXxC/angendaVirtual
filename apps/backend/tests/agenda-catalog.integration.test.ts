@@ -504,17 +504,30 @@ it("retires catalogs without removing historical associations or reusing retired
       { eventId, revision: 1 },
       { categoryIds: [category.entry.id] },
     ),
+  ).toEqual({ status: "invalid-state" });
+  const futureEvent = {
+    title: "Otra cita",
+    reason: "Prueba",
+    location: "Prueba",
+    address: "Prueba",
+    visibility: "PRIVATE",
+    timeKind: "DATE_ONLY",
+    civilDate: "2026-12-09",
+    timeZone: "America/Mexico_City",
+  };
+  const editable = await agenda.create(tokens[0], calendarId, futureEvent);
+  if (editable.status !== "created") throw new Error("future event fixture");
+  expect(
+    await agenda.setCategories(
+      tokens[0],
+      calendarId,
+      { eventId: editable.event.id, revision: 1 },
+      { categoryIds: [category.entry.id] },
+    ),
   ).toEqual({ status: "invalid" });
   expect(
     await agenda.create(tokens[0], calendarId, {
-      title: "Otra cita",
-      reason: "Prueba",
-      location: "Prueba",
-      address: "Prueba",
-      visibility: "PRIVATE",
-      timeKind: "DATE_ONLY",
-      civilDate: "2026-12-09",
-      timeZone: "America/Mexico_City",
+      ...futureEvent,
       categoryIds: [category.entry.id],
     }),
   ).toEqual({ status: "invalid" });

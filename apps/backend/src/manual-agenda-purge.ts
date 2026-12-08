@@ -79,6 +79,7 @@ export function createManualAgendaPurge({
       if (!writeProtected) return { status: "write-unavailable" } as const;
 
       await tx.eventCategory.deleteMany({ where: { eventId } });
+      await tx.$executeRaw`DELETE FROM event_history_access WHERE event_id = ${eventId}::uuid`;
       await tx.eventRevisionSnapshot.deleteMany({ where: { eventId } });
       await tx.event.delete({ where: { id: eventId, calendarId, revision } });
       await tx.eventChange.create({
