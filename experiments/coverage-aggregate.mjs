@@ -78,6 +78,16 @@ export function aggregateCoverageReports(reports, expectedSourceDigests) {
   if (!expectedSourceDigests || Object.keys(expectedSourceDigests).length === 0)
     throw new Error("Expected source manifest is required");
 
+  if (
+    reports.some(
+      (report) =>
+        !report ||
+        (report.provider !== "v8" && report.provider !== "istanbul") ||
+        typeof report.revision !== "string" ||
+        report.revision.trim() === "",
+    )
+  )
+    throw new Error("Coverage report provider or revision is invalid");
   const providers = new Set(reports.map((report) => report.provider));
   if (!providers.has("v8") || !providers.has("istanbul"))
     throw new Error("Coverage providers must include V8 and Istanbul");
