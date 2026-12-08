@@ -1,0 +1,48 @@
+.page[data-theme="dark"] {
+  color-scheme: dark;
+  color: #f1f5f9;
+  background: #171531;
+  min-height: 100vh;
+}
+.page[data-theme="dark"] header {
+  background: #252347;
+  border-color: #666587;
+}
+.page[data-theme="dark"] select,
+.page[data-theme="dark"] input,
+.page[data-theme="dark"] button {
+  color: #f1f5f9;
+  background: #252347;
+  border-color: #aaa9c9;
+}
+.page[data-theme="dark"] a {
+  color: #c7d2fe;
+}
+.page[data-theme="dark"] :focus-visible {
+  outline-color: #a5b4fc;
+}
+@media (prefers-color-scheme: dark) {
+  .page[data-theme="auto"] {
+    color-scheme: dark;
+    color: #f1f5f9;
+    background: #171531;
+    min-height: 100vh;
+  }
+  .page[data-theme="auto"] header {
+    background: #252347;
+    border-color: #666587;
+  }
+  .page[data-theme="auto"] select,
+  .page[data-theme="auto"] input,
+  .page[data-theme="auto"] button {
+    color: #f1f5f9;
+    background: #252347;
+    border-color: #aaa9c9;
+  }
+  .page[data-theme="auto"] a {
+    color: #c7d2fe;
+  }
+  .page[data-theme="auto"] :focus-visible {
+    outline-color: #a5b4fc;
+  }
+}
