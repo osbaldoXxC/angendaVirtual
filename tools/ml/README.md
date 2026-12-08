@@ -12,6 +12,17 @@ python tools/ml/validate_jsonl.py --split train train.jsonl --split test test.js
 
 Comprueba JSON y claves duplicadas, tipos básicos, límites y valores de spans, solapamiento, texto e identificadores duplicados y grupos presentes en distintos splits. Los duplicados de texto se detectan por coincidencia exacta; no detecta paráfrasis ni otros grupos relacionados no declarados. Informa el nombre del split y número de línea sin imprimir registros o valores. Devuelve código de salida cero si las comprobaciones pasan y uno si encuentra errores. El usuario debe seleccionar campos y splits adecuados antes de ejecutar la herramienta.
 
+## Huellas de archivos por split
+
+`split_hashes.py` calcula SHA-256 y tamaño sobre los bytes exactos de cada archivo ya existente. Los nombres de split son etiquetas técnicas elegidas por quien ejecuta el comando y no deben contener datos sensibles. El manifiesto no guarda rutas ni contenido; su salida se puede guardar localmente para verificar los mismos archivos más adelante.
+
+```text
+python tools/ml/split_hashes.py create --split train train.jsonl --split test test.jsonl > hashes.json
+python tools/ml/split_hashes.py verify --manifest hashes.json --split train train.jsonl --split test test.jsonl
+```
+
+Los splits repetidos, archivos repetidos o contenidos con la misma huella se rechazan. La herramienta no valida JSONL, independencia de grupos, procedencia, revisión humana ni aprobación del catálogo; usar además las validaciones aplicables. Las diferencias en codificación o saltos de línea cambian la huella.
+
 ## Comparar dos revisiones
 
 `compare_reviews.py` compara dos exportaciones JSONL anteriores al consenso. La persona que lo ejecuta indica los campos del formato candidato y dos identificadores de revisor distintos. La herramienta comprueba que los archivos sean diferentes y que cada uno tenga IDs únicos, texto, intención y entidades con spans válidos. Empareja por ID, informa registros ausentes y compara texto, intención y entidades por tipo e intervalo, sin importar el orden de estas últimas.
