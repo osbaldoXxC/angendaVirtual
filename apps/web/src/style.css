@@ -48,3 +48,10 @@ p {
   max-width: 38rem;
   line-height: 1.6;
 }
+
+@media (max-width: 360px) {
+  header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

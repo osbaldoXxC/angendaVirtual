@@ -13,10 +13,15 @@ import {
 } from "./auth-client.js";
 import "./style.css";
 import "./auth.css";
+import "./theme.css";
 
 const messages = {
   "es-MX": {
     language: "Idioma",
+    theme: "Tema",
+    themeAuto: "Automático",
+    themeLight: "Claro",
+    themeDark: "Oscuro",
     skipToContent: "Ir al contenido principal",
     title: "Agenda Virtual",
     heading: "Tu agenda, en un solo lugar",
@@ -70,6 +75,10 @@ const messages = {
   },
   "en-US": {
     language: "Language",
+    theme: "Theme",
+    themeAuto: "System",
+    themeLight: "Light",
+    themeDark: "Dark",
     skipToContent: "Skip to main content",
     title: "Virtual Agenda",
     heading: "Your schedule, in one place",
@@ -121,6 +130,7 @@ const messages = {
 
 function App() {
   const [locale, setLocale] = useState("es-MX");
+  const [theme, setTheme] = useState("auto");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -400,7 +410,7 @@ function App() {
     document.title = messages[next].title;
   }
   return (
-    <div className="page">
+    <div className="page" data-theme={theme}>
       <a href="#main-content">{text.skipToContent}</a>
       <header>
         <span className="brand">{text.title}</span>
@@ -413,6 +423,17 @@ function App() {
             <option value="en-US" lang="en-US">
               {text.english}
             </option>
+          </select>
+        </label>
+        <label>
+          {text.theme}
+          <select
+            value={theme}
+            onChange={(event) => setTheme(event.target.value)}
+          >
+            <option value="auto">{text.themeAuto}</option>
+            <option value="light">{text.themeLight}</option>
+            <option value="dark">{text.themeDark}</option>
           </select>
         </label>
       </header>
