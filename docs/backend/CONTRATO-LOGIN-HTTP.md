@@ -23,9 +23,15 @@ Entradas malformadas o campos extra: `400`; body sobre límite: `413`;
 Content-Type/codificación no admitidos: `415`; intento web sin origen/CSRF
 válido o señales de navegador en canal móvil: `403`; IP de socket no
 disponible/no válida: `503`. Verificación denegada (código incorrecto o
-intento inválido): `401` vacío. Selección de sesión requerida o inválida:
-`409` vacío; el cliente
-puede volver a verificar incluyendo `selectedSessionId` cuando corresponde.
+intento inválido): `401` vacío. Si el código y la prueba del intento son
+válidos y ya hay cinco sesiones activas, `409` devuelve
+`{status:"selection-required",sessions:[{id,deviceLabel,lastActivityAt}]}`.
+Solo incluye sesiones activas de la cuenta autenticada y metadatos mínimos.
+No emite cookies ni tokens y no consume el desafío: la persona vuelve a enviar
+el código y la prueba originales con `selectedSessionId` antes de su
+vencimiento. Una selección inválida devuelve `409` vacío. La selección propia
+se revalida y su revocación y la nueva emisión son atómicas; si cambia el cupo
+o vence el desafío, no se crea una sesión.
 Fallos inesperados de dependencia: `503` vacío. Rutas no montadas: `404`.
 No se exponen errores internos ni detalles de identidad.
 
@@ -62,3 +68,7 @@ ejercitaba incorrectamente la barrera del canal. Se sustituyó ese fixture por
 `node:http` para controlar las cabeceras; no se atribuye ese falso rechazo a un
 fallo del contrato implementado. La evidencia no demuestra recuperación,
 refresh, producción ni cierre global de A04/G05.
+
+## Evidencia parcial — selección de sesión por límite (8 dic 2026)
+
+El usuario aprobó devolver `409` con una lista mínima de sesiones propias únicamente después de validar contraseña y código OTP. Verificación del diff sobre base `c34c846`, en Windows con Node `24.22.3` y PostgreSQL `18.7` sintético en loopback: 17 migraciones; 17 pruebas de `complete-login`/`login-http`: PASS. TypeScript (`tsc`), ESLint, Prettier y `git diff --check`: PASS. Un primer intento independiente fue rechazado por usar un nombre de base de datos incorrecto; la repetición con el nombre correcto pasó. Cobertura y CI: no ejecutados. RPO operativo: pendiente; esta evidencia no lo demuestra.

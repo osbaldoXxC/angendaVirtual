@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import {
@@ -336,17 +337,29 @@ describe("atomic LOGIN completion", () => {
     const now = new Date();
     const sessionIds = await createActiveSessions(5, now);
     const challenge = await createChallenge(now);
-    expect(
-      await completeLoginAndIssueSession(
-        prisma,
-        challenge.id,
-        challenge.attemptToken,
-        challenge.code,
-        hmacKey,
-        null,
-        now,
-      ),
-    ).toEqual({ status: "selection-required" });
+    const selection = await completeLoginAndIssueSession(
+      prisma,
+      challenge.id,
+      challenge.attemptToken,
+      challenge.code,
+      hmacKey,
+      null,
+      now,
+    );
+    expect(selection.status).toBe("selection-required");
+    if (selection.status !== "selection-required")
+      throw new Error("selection required");
+    expect(selection.sessions).toHaveLength(5);
+    expect(selection.sessions.map(({ id }) => id).sort()).toEqual(
+      [...sessionIds].sort(),
+    );
+    for (const session of selection.sessions) {
+      expect(Object.keys(session).sort()).toEqual([
+        "deviceLabel",
+        "id",
+        "lastActivityAt",
+      ]);
+    }
     expect(
       (
         await prisma.loginChallenge.findUniqueOrThrow({
@@ -365,6 +378,164 @@ describe("atomic LOGIN completion", () => {
         now,
       ),
     ).toMatchObject({ status: "issued" });
+    expect(
+      await prisma.authSession.count({ where: { userId, revokedAt: null } }),
+    ).toBe(5);
+  });
+
+  it("does not reveal sessions if the LOGIN challenge expires while preparing selection", async () => {
+    const now = new Date();
+    await createActiveSessions(5, now);
+    const challenge = await createChallenge(now);
+    let clockCalls = 0;
+    const clock = () => {
+      clockCalls += 1;
+      return clockCalls < 4 ? now : new Date(now.getTime() + 10 * 60_000);
+    };
+    expect(
+      await completeLoginAndIssueSession(
+        prisma,
+        challenge.id,
+        challenge.attemptToken,
+        challenge.code,
+        hmacKey,
+        null,
+        clock,
+      ),
+    ).toEqual({ status: "denied" });
+    expect(
+      await prisma.authSession.count({ where: { userId, revokedAt: null } }),
+    ).toBe(5);
+    expect(
+      (
+        await prisma.loginChallenge.findUniqueOrThrow({
+          where: { id: challenge.id },
+        })
+      ).consumedAt,
+    ).toBeNull();
+  });
+
+  it("does not reveal sessions if LOGIN expires while waiting on the account lock", async () => {
+    const now = new Date();
+    await createActiveSessions(5, now);
+    const challenge = await createChallenge(now);
+    let currentTime = now;
+    let releaseLock!: () => void;
+    let reportLocked!: (pid: number) => void;
+    let reportVerified!: () => void;
+    const release = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+    const locked = new Promise<number>((resolve) => {
+      reportLocked = resolve;
+    });
+    const verified = new Promise<void>((resolve) => {
+      reportVerified = resolve;
+    });
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+      const [backend] = await tx.$queryRaw<
+        Array<{ pid: number }>
+      >`SELECT pg_backend_pid() AS pid`;
+      reportLocked(backend!.pid);
+      await release;
+    });
+    let pending: Promise<unknown> | undefined;
+    try {
+      const holderPid = await Promise.race([
+        locked,
+        holder.then(() => {
+          throw new Error("Account lock ended early");
+        }),
+      ]);
+      pending = completeLoginAndIssueSession(
+        prisma,
+        challenge.id,
+        challenge.attemptToken,
+        challenge.code,
+        hmacKey,
+        null,
+        () => {
+          reportVerified();
+          return currentTime;
+        },
+      );
+      await Promise.race([
+        verified,
+        pending.then(() => {
+          throw new Error("LOGIN ended before verification");
+        }),
+      ]);
+      const deadline = Date.now() + 3_000;
+      let blocked = false;
+      while (Date.now() < deadline) {
+        const [state] = await prisma.$queryRaw<Array<{ blocked: boolean }>>`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_stat_activity
+            WHERE ${holderPid}::int = ANY(pg_blocking_pids(pid))
+          ) AS blocked
+        `;
+        if (state?.blocked) {
+          blocked = true;
+          break;
+        }
+        await delay(10);
+      }
+      expect(blocked).toBe(true);
+      currentTime = new Date(now.getTime() + 10 * 60_000);
+      releaseLock();
+      await holder;
+      expect(await pending).toEqual({ status: "denied" });
+      expect(
+        await prisma.authSession.count({ where: { userId, revokedAt: null } }),
+      ).toBe(5);
+      expect(
+        (
+          await prisma.loginChallenge.findUniqueOrThrow({
+            where: { id: challenge.id },
+          })
+        ).consumedAt,
+      ).toBeNull();
+    } finally {
+      releaseLock();
+      await Promise.allSettled(pending ? [holder, pending] : [holder]);
+    }
+  });
+
+  it("never reveals selection after exhausting the challenge attempts", async () => {
+    const now = new Date();
+    await createActiveSessions(5, now);
+    const challenge = await createChallenge(now);
+    const wrongCode = challenge.code === "AAAAAAAA" ? "BBBBBBBB" : "AAAAAAAA";
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      expect(
+        await completeLoginAndIssueSession(
+          prisma,
+          challenge.id,
+          challenge.attemptToken,
+          wrongCode,
+          hmacKey,
+          null,
+          now,
+        ),
+      ).toEqual({ status: "denied" });
+    }
+    expect(
+      await completeLoginAndIssueSession(
+        prisma,
+        challenge.id,
+        challenge.attemptToken,
+        challenge.code,
+        hmacKey,
+        null,
+        now,
+      ),
+    ).toEqual({ status: "denied" });
+    const state = await prisma.loginChallenge.findUniqueOrThrow({
+      where: { id: challenge.id },
+    });
+    expect(state.attemptCount).toBe(5);
+    expect(state.consumedAt).not.toBeNull();
     expect(
       await prisma.authSession.count({ where: { userId, revokedAt: null } }),
     ).toBe(5);

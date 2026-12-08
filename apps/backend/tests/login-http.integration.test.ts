@@ -221,6 +221,108 @@ function mobilePost(
 }
 
 describe("LOGIN HTTP over synthetic PostgreSQL", () => {
+  it("shows only eligible sessions after valid LOGIN and replaces only a selected own session", async () => {
+    const f = await fixture();
+    const other = await fixture();
+    const now = f.clock();
+    const sessionIds = Array.from({ length: 5 }, () => randomUUID());
+    const otherSessionId = randomUUID();
+    await prisma.authSession.createMany({
+      data: [
+        ...sessionIds.map((id) => ({ id, userId: f.userId })),
+        { id: otherSessionId, userId: other.userId },
+      ].map(({ id, userId }) => ({
+        id,
+        userId,
+        refreshFamilyId: randomUUID(),
+        accessTokenDigest: randomBytes(32).toString("hex"),
+        accessIssuedAt: now,
+        accessExpiresAt: new Date(now.getTime() + 60_000),
+        createdAt: now,
+        lastActivityAt: now,
+        expiresAt: new Date(now.getTime() + 86_400_000),
+      })),
+    });
+    await withServer(f.app, async (base) => {
+      const started = await webPost(base, "login", {
+        email: f.email,
+        password,
+      });
+      expect(started.status).toBe(202);
+      const proof = await started.json();
+      const code = f.mails[0]!.code;
+      const foreignProof = await webPost(base, "login/verify", {
+        ...proof,
+        attemptToken: randomBytes(32).toString("base64url"),
+        code,
+      });
+      expect(foreignProof.status).toBe(401);
+      expect(await foreignProof.text()).toBe("");
+      expect(foreignProof.headers.get("set-cookie")).toBeNull();
+      const wrongCode = `${code[0] === "A" ? "B" : "A"}${code.slice(1)}`;
+      const denied = await webPost(base, "login/verify", {
+        ...proof,
+        code: wrongCode,
+      });
+      expect(denied.status).toBe(401);
+      expect(await denied.text()).toBe("");
+      const selection = await webPost(base, "login/verify", { ...proof, code });
+      expect(selection.status).toBe(409);
+      expect(selection.headers.get("set-cookie")).toBeNull();
+      expect(selection.headers.get("cache-control")).toContain("no-store");
+      const challenge = await prisma.loginChallenge.findUniqueOrThrow({
+        where: { id: proof.challengeId },
+      });
+      expect(challenge.attemptCount).toBe(1);
+      expect(challenge.consumedAt).toBeNull();
+      const body = await selection.json();
+      expect(body.status).toBe("selection-required");
+      expect(
+        body.sessions.map((session: { id: string }) => session.id).sort(),
+      ).toEqual([...sessionIds].sort());
+      for (const session of body.sessions) {
+        expect(Object.keys(session).sort()).toEqual([
+          "deviceLabel",
+          "id",
+          "lastActivityAt",
+        ]);
+      }
+      const invalid = await webPost(base, "login/verify", {
+        ...proof,
+        code,
+        selectedSessionId: otherSessionId,
+      });
+      expect(invalid.status).toBe(409);
+      expect(await invalid.text()).toBe("");
+      expect(invalid.headers.get("set-cookie")).toBeNull();
+      expect(
+        (
+          await prisma.authSession.findUniqueOrThrow({
+            where: { id: otherSessionId },
+          })
+        ).revokedAt,
+      ).toBeNull();
+      const verified = await webPost(base, "login/verify", {
+        ...proof,
+        code,
+        selectedSessionId: sessionIds[0],
+      });
+      expect(verified.status).toBe(204);
+      expect(verified.headers.getSetCookie()).toHaveLength(2);
+      expect(
+        await prisma.authSession.count({
+          where: { userId: f.userId, revokedAt: null },
+        }),
+      ).toBe(5);
+      expect(
+        (
+          await prisma.authSession.findUniqueOrThrow({
+            where: { id: sessionIds[0] },
+          })
+        ).revokedAt,
+      ).not.toBeNull();
+    });
+  });
   it("protects web origin and CSRF, and limits preflight to approved headers", async () => {
     const f = await fixture();
     await withServer(f.app, async (base) => {

@@ -144,6 +144,13 @@ export function createLoginRouter({
           ...input,
           selectedSessionId: input.selectedSessionId ?? null,
         });
+        if (result.status === "selection-required") {
+          sendAuthJson(response, 409, {
+            status: "selection-required",
+            sessions: result.sessions,
+          });
+          return;
+        }
         if (result.status !== "issued") {
           response.status(result.status === "denied" ? 401 : 409).end();
           return;
