@@ -576,6 +576,152 @@ it("retires catalogs without removing historical associations or reusing retired
   ).toMatchObject({ status: "ok", entry: { revision: 3 } });
 });
 
+it.each([
+  {
+    civilDate: "2026-03-08",
+    startsAt: "2026-03-08T16:00:00Z",
+    boundary: "2026-03-09T04:00:00Z",
+  },
+  {
+    civilDate: "2026-11-01",
+    startsAt: "2026-11-01T17:00:00Z",
+    boundary: "2026-11-02T05:00:00Z",
+  },
+])(
+  "retires an open-ended TIMED association after local day ends on $civilDate",
+  async ({ civilDate, startsAt, boundary }) => {
+    const ownerId = randomUUID();
+    const calendarId = randomUUID();
+    const eventId = randomUUID();
+    const cutoff = new Date(boundary);
+    let now = new Date(cutoff.getTime() - 1);
+    const token = await prisma.$transaction(async (tx) => {
+      await tx.user.create({ data: { id: ownerId } });
+      await tx.calendar.create({ data: { id: calendarId, ownerId } });
+      const session = await issueAuthenticatedSession(tx, ownerId, null, now);
+      if (session.status !== "issued") throw new Error("session fixture");
+      return session.accessToken;
+    });
+    const service = createAgendaCatalogService({
+      prisma,
+      clock: () => now,
+      isWriteProtected: async () => true,
+      isCategoryColorAllowed: () => true,
+    });
+    const category = await service.create(token, calendarId, {
+      kind: "CATEGORY",
+      name: "Prueba",
+      color: "blue",
+    });
+    const modality = await service.create(token, calendarId, {
+      kind: "MODALITY",
+      name: "Modalidad",
+    });
+    if (category.status !== "created" || modality.status !== "created")
+      throw new Error("catalog fixture");
+    await prisma.event.create({
+      data: {
+        id: eventId,
+        calendarId,
+        createdById: ownerId,
+        title: "Cita",
+        reason: "Prueba",
+        location: "Prueba",
+        visibility: "PRIVATE",
+        modality: "CUSTOM",
+        customModalityId: modality.entry.id,
+        customModalityKind: "MODALITY",
+        customModalityName: modality.entry.name,
+        timeKind: "TIMED",
+        civilDate: new Date(`${civilDate}T00:00:00Z`),
+        timeZone: "America/New_York",
+        startsAt: new Date(startsAt),
+        endsAt: null,
+      },
+    });
+    await prisma.eventCategory.create({
+      data: { eventId, calendarId, categoryId: category.entry.id },
+    });
+
+    for (const entry of [category.entry, modality.entry]) {
+      expect(
+        await service.changeRetirement(
+          token,
+          calendarId,
+          entry.id,
+          entry.kind,
+          1,
+          "retire",
+        ),
+      ).toEqual({ status: "active-associations" });
+    }
+
+    // The clock must be read after the operation obtains the calendar lock.
+    const locked = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM calendars WHERE id = ${calendarId}::uuid FOR UPDATE`;
+      locked.resolve();
+      await release.promise;
+    });
+    await locked.promise;
+    const pending = service.changeRetirement(
+      token,
+      calendarId,
+      category.entry.id,
+      "CATEGORY",
+      1,
+      "retire",
+    );
+    try {
+      let blocked = false;
+      for (let attempt = 0; attempt < 100 && !blocked; attempt += 1) {
+        await prisma.$executeRaw`SELECT pg_stat_clear_snapshot()`;
+        const [state] = await prisma.$queryRaw<Array<{ blocked: boolean }>>`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+              AND wait_event_type = 'Lock'
+              AND query LIKE '%SELECT owner_id FROM calendars%'
+          ) AS blocked
+        `;
+        blocked = state.blocked;
+        if (!blocked) await prisma.$executeRaw`SELECT pg_sleep(0.02)`;
+      }
+      expect(blocked).toBe(true);
+      now = cutoff;
+    } finally {
+      release.resolve();
+      await holder;
+    }
+    expect(await pending).toMatchObject({ status: "ok" });
+    expect(
+      await service.changeRetirement(
+        token,
+        calendarId,
+        modality.entry.id,
+        "MODALITY",
+        1,
+        "retire",
+      ),
+    ).toMatchObject({ status: "ok" });
+    expect(
+      await prisma.event.findUniqueOrThrow({
+        where: { id: eventId },
+        select: { endsAt: true, completedAt: true, customModalityId: true },
+      }),
+    ).toEqual({
+      endsAt: null,
+      completedAt: null,
+      customModalityId: modality.entry.id,
+    });
+    expect(
+      await prisma.eventCategory.count({
+        where: { eventId, categoryId: category.entry.id },
+      }),
+    ).toBe(1);
+  },
+);
+
 it("rolls back retirement on session expiry and serializes concurrent revisions", async () => {
   const now = new Date("2026-12-07T12:00:00Z");
   const ownerId = randomUUID(),

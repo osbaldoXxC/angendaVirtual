@@ -269,6 +269,7 @@ export function createAgendaCatalogService({
           if ((mode === "retire") === (entry.retiredAt !== null))
             return { status: "invalid-state" } as const;
           if (mode === "retire") {
+            const checkedAt = clock();
             const [active] = await tx.$queryRaw<Array<{ exists: boolean }>>`
             SELECT EXISTS (
               SELECT 1 FROM events e
@@ -278,8 +279,11 @@ export function createAgendaCatalogService({
               )
                 AND e.deleted_at IS NULL AND e.cancelled_at IS NULL AND e.completed_at IS NULL
                 AND (
-                  (e.time_kind = 'TIMED' AND (e.ends_at IS NULL OR e.ends_at > ${clock()}))
-                  OR (e.time_kind <> 'TIMED' AND COALESCE(e.civil_end_exclusive, e.civil_date + 1) > (${clock()}::timestamptz AT TIME ZONE e.time_zone)::date)
+                  (e.time_kind = 'TIMED' AND (
+                    e.ends_at > ${checkedAt}
+                    OR (e.ends_at IS NULL AND e.civil_date >= (${checkedAt}::timestamptz AT TIME ZONE e.time_zone)::date)
+                  ))
+                  OR (e.time_kind <> 'TIMED' AND COALESCE(e.civil_end_exclusive, e.civil_date + 1) > (${checkedAt}::timestamptz AT TIME ZONE e.time_zone)::date)
                 )
             ) AS "exists"
           `;
