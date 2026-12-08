@@ -1,18 +1,43 @@
 # Continuidad autónoma
 
-Actualizado el 8 de diciembre de 2026. Rama `feature/a05-agenda-manual`, commit de trabajo `8b12181`.
+Actualizado el 8 de diciembre de 2026. Este checkpoint describe la rama de respaldo local `codex/respaldo-consolidado-20261208`, en `fe42a0c` (`merge: archivar historial de ramas locales sin integrar`). La rama reúne avances de varios worktrees para preservar y revisar el trabajo. No significa que los módulos estén integrados funcionalmente, cerrados ni listos para publicar. Los worktrees de origen se conservaron intactos.
 
-- A05 sigue en desarrollo; no se declara completado ni integrado. El commit `3ea8bdf` contiene el historial para asistentes y la corrección de citas pasadas, revisados y verificados localmente.
-- El usuario confirmó que una cita sin fin pasa al terminar su fecha local y que el historial de asistentes comprende únicamente revisiones compartidas generadas durante su vínculo vigente. Las decisiones están registradas en las fuentes vigentes y las implementaciones tienen pruebas dirigidas, incluidas revocación concurrente y límite de fecha local.
-- La privatización está preparada con adaptador sintético; sin integración real de efectos A06 responde 503. Los demás bloqueos identificados están en `docs/gobierno/BLOQUEOS-AUTONOMOS.md`.
-- Verificación local del 8 de diciembre de 2026 en `03e7661` más el diff de historial y corrección: Node 24.22.3, PostgreSQL 18.7 sintético, 31 migraciones y 32 pruebas de seis suites dirigidas PASS; typecheck, lint, formato y `git diff --check` PASS. Una campaña anterior en Node 22 falló dos pruebas; se corrigió un fixture y se repitió con Node 24. Cobertura y CI del módulo no ejecutados.
-- Verificación local de renombrado de categorías y nombres históricos sobre `f944728` más diff: Node 24.22.3, PostgreSQL 18.7 sintético, 32 migraciones y 34 pruebas de seis suites dirigidas PASS; typecheck, lint, formato y `git diff --check` PASS. Los snapshots sin evidencia previa conservan `categoryNames: null`; cobertura y CI no ejecutados.
-- La regla de retiro de catálogos para citas sin fin quedó en `8b12181`: la suite dirigida pasó 9/9 con 32 migraciones y PostgreSQL sintético, incluidas fronteras DST y espera de bloqueo. Typecheck, lint, formato y diff check dirigidos pasaron.
-- A04 tiene selección de sesión y transporte opcional de renovación/cierre en `feature/a04-identidad-autorizacion`, último commit local `6453050`. Sobre una base sintética pasaron 17 migraciones, 17 pruebas del selector y 14 pruebas dirigidas del transporte, typecheck, lint y formato. La protección RPO de producción no se demostró y el transporte requiere un gate inyectado; CI y cierre de módulo pendientes.
-- A04 contiene además un diff sin commit de gestión y auditoría de sesiones. La campaña sintética pasó 18 migraciones y 43 pruebas, pero la revisión de seguridad confirmó que fallar al insertar auditoría puede revertir la revocación y dejar acceso vigente. No activar ni presentar este diff como seguro para producción hasta resolver el bloqueo documentado.
-- W01 conserva trabajo independiente en `feature/w01-web-base`, último commit local `017731e` y un cambio previo en `apps/web/src/style.css` sin confirmar. El cliente ofrece selección, renovación, cierre y gestión de sesiones; pasaron 16 pruebas Vitest, build y ESLint dirigido. Edge headless con backend ficticio verificó Web Locks en dos pestañas y la lista bilingüe, foco, cancelación y cierre de sesión. La ocultación y respuesta tardía se probaron con `visibilitychange` sintético, no visibilidad real. Faltan prueba conjunta con A04 y lector de pantalla real.
-- A02 sigue PARTIAL en `feature/a02-fundamentos-monorepo`, commit local `da1db60`. El verificador reconstruido pasó typecheck, lint, formato y 83 pruebas como usuario `node`, con una prueba de Windows omitida; ARM64 nativo, CI, Docker Scout y una instalación fría sin omitir scripts siguen sin verificar. El build offline sin caché de pnpm falló por resolución de registro. Véase `docs/operacion/A02-ARRANQUE.md` de esa rama.
-- ML02 tiene validación JSONL, comparación de revisiones y huellas de splits en `feature/ml02-herramientas`, último commit local `59bb5e8`; sus 22 pruebas ficticias pasaron con Python 3.12.4. El comparador no acredita independencia humana ni consenso. No se ha aprobado el catálogo ni ejecutado entrenamiento o revisión humana.
-- ML01 en `feature/ml01-alcance`, commit local `c6393b9`, registra cuatro decisiones aprobadas, los nombres candidatos de etiquetas para categoría, modalidad y alcance y una propuesta de salida segmentada. Ari y Alex fueron designados para ML02; su identidad, independencia y disponibilidad aún requieren comprobación. El catálogo sigue en DRAFT.
-- La verificación conjunta real de W01 y A04 no se completó: las suites del cliente y backend pasaron por separado, pero el harness temporal falló al resolver los módulos TypeScript/Prisma. No presentar esas pruebas como extremo a extremo.
-- PR de estos cambios: no creado en este trabajo. Próximo paso: completar las subtareas independientes autorizadas de A05 y ML02 y cerrar las verificaciones de cada módulo.
+## Estado reunido en el árbol
+
+- A02: `da1db60`, verificador del monorepo, estado PARTIAL. La evidencia de su rama fuente registra typecheck, lint, formato y 83 pruebas como usuario `node`; una prueba de Windows fue omitida. ARM64 nativo, CI, Docker Scout y una instalación fría sin omitir scripts siguen sin verificar. El build offline sin caché pnpm falló al resolver el registro.
+- A04: base de selección de sesión `6453050` y snapshot WIP de gestión/auditoría `2d77e78`. La campaña sintética de ese WIP pasó 18 migraciones y 43 pruebas, pero la revisión de seguridad halló que un fallo al insertar auditoría puede revertir la revocación y dejar vigente la sesión anterior. No activar ni desplegar este estado.
+- A05: trabajo consolidado hasta `cb1bf35`. En su rama fuente hay resultados locales dirigidos para historial, corrección de citas y retiro de catálogos. La privatización devuelve 503 cuando falta el adaptador transaccional real de A06. Cobertura y CI del módulo no están acreditados por esta consolidación.
+- W01: cliente hasta `017731e` y snapshot WIP de `apps/web/src/style.css` `717a1e3`. La fuente reporta 16 pruebas Vitest, build y ESLint dirigidos, además de pruebas headless con backend ficticio. No hubo verificación conjunta con A04, visibilidad real ni lector de pantalla real. El tema web WIP no tiene revisión ni confirmación registradas.
+- ML01: `c6393b9`, decisiones aprobadas registradas y catálogo todavía DRAFT. Las etiquetas `EVENT_CATEGORY`, `EVENT_MODALITY` y `RECURRENCE_SCOPE` son nombres candidatos aprobados.
+- ML02: `59bb5e8`, herramientas para validación JSONL, comparación de revisiones y huellas de splits. Su rama fuente registra 22 pruebas ficticias con Python 3.12.4. Esto no demuestra doble revisión humana, consenso, entrenamiento ni evaluación del modelo.
+- Configuración de skills: snapshot `f7ef4e`, estado de origen no confirmado.
+- Reglas de agente: snapshot `972ab7e`, estado de origen no confirmado.
+
+Los resultados anteriores son evidencia de las ramas fuente y no una campaña ejecutada sobre el árbol combinado `fe42a0c`. En esta rama no se han ejecutado la integración final, typecheck global ni CI. No se creó PR ni se fusionó a `develop`.
+
+## Historial preservado sin aplicar
+
+Las siguientes ramas constan como padres históricos para conservar sus commits, pero sus cambios no se aplicaron al árbol de trabajo de respaldo. Revísalas antes de aprovecharlas; en particular, G05 y la reautenticación A04 requieren revisión técnica y de contrato.
+
+| Rama histórica | Commit preservado | Nota |
+|---|---|---|
+| `codex/a04-registration-code-primitive` | `ff83fa7` | Código de registro aislado, no integrado funcionalmente. |
+| `codex/g05-source-snapshot` | `6ae6a72` | Scripts de snapshot fuente; revisar contrato y seguridad antes de uso. |
+| `codex/project-progress-inventory` | `4d8c513` | Inventario de avance, no sustituye la evidencia del árbol actual. |
+| `feature/a02-fix-verify-container` | `82c6f24` | Corrección del verificador, no aplicada aquí. |
+| `feature/a03-openssl-runtime` | `f8df7cf` | Cambio de runtime OpenSSL, no aplicado aquí. |
+| `feature/a04-reauth-http` | `c1d195f` | Reautenticación HTTP, revisar contratos antes de integración. |
+
+## Decisiones registradas
+
+- Recurrencias en horas ambiguas o inexistentes por cambio horario: conservar elección explícita de la persona.
+- Una cita sin hora de fin se considera pasada tras concluir su fecha local.
+- Un vínculo vigente permite al asistente consultar revisiones compartidas creadas durante ese mismo vínculo.
+- Con cinco sesiones activas, tras validar contraseña y código se autoriza mostrar una lista mínima de sesiones propias para elegir cuál cerrar.
+- AgendaNLU separa eliminar de cancelar y cambiar horario de cambiar otros datos. Frases con varias instrucciones se representan una por segmento. Se aprobaron BIO internamente y spans Unicode para la aplicación, dejando pendiente selección y evaluación del modelo.
+- Ari y Alex fueron designados para el piloto ML02; identidad, independencia y disponibilidad siguen por comprobar.
+- Se autorizó diseñar y desarrollar un control durable independiente para contener acceso cuando falle la auditoría de revocación. La implementación y su verificación siguen pendientes.
+
+## Reanudación
+
+Continuar desde `fe42a0c` en esta rama de respaldo. Resolver primero el bloqueo de seguridad A04 descrito en `docs/gobierno/BLOQUEOS-AUTONOMOS.md`; después integrar y verificar A04 con W01 y ejecutar la campaña consolidada que corresponda al árbol combinado. Mantener los módulos como parciales hasta registrar evidencias sobre el commit final. Los archivos de origen permanecen disponibles en sus worktrees y las seis ramas históricas enumeradas arriba.
