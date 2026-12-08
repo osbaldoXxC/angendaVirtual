@@ -1,6 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { resendLogin, startLogin, verifyLogin } from "./auth-client.js";
+import {
+  logoutSession,
+  markLoginSucceeded,
+  refreshSession,
+  resendLogin,
+  startLogin,
+  verifyLogin,
+} from "./auth-client.js";
 import "./style.css";
 import "./auth.css";
 
@@ -37,6 +44,16 @@ const messages = {
       "No se pudo completar la solicitud. Inténtalo de nuevo más tarde.",
     verified:
       "Sesión iniciada. La agenda estará disponible cuando se complete la conexión segura.",
+    renew: "Renovar sesión",
+    renewed: "Sesión renovada.",
+    logout: "Cerrar sesión",
+    loggedOut: "Sesión cerrada.",
+    sessionExpired: "La sesión ya no está disponible. Inicia sesión de nuevo.",
+    sessionUncertain:
+      "No se pudo confirmar el estado de la sesión. Inicia sesión de nuevo.",
+    coordinationUnavailable:
+      "Este navegador no permite coordinar la renovación entre pestañas.",
+    logoutUnconfirmed: "No se pudo confirmar el cierre en el servidor.",
     back: "Volver",
   },
   "en-US": {
@@ -67,6 +84,16 @@ const messages = {
     unavailable: "The request could not be completed. Please try again later.",
     verified:
       "Signed in. Your schedule will be available when the secure connection is complete.",
+    renew: "Refresh session",
+    renewed: "Session refreshed.",
+    logout: "Sign out",
+    loggedOut: "Signed out.",
+    sessionExpired: "Your session is no longer available. Sign in again.",
+    sessionUncertain:
+      "Your session status could not be confirmed. Sign in again.",
+    coordinationUnavailable:
+      "This browser cannot coordinate session refresh across tabs.",
+    logoutUnconfirmed: "Sign-out could not be confirmed by the server.",
     back: "Back",
   },
 };
@@ -125,6 +152,7 @@ function App() {
       setSessions(null);
       setSelectedSessionId("");
       if (result.status === "verified") {
+        markLoginSucceeded();
         setProof(null);
         setCode("");
         setEmail("");
@@ -167,6 +195,44 @@ function App() {
     setSessions(null);
     setSelectedSessionId("");
   }
+  async function renewSession() {
+    if (busy) return;
+    setBusy(true);
+    setStatus(null);
+    try {
+      const result = await refreshSession();
+      if (result.status === "refreshed") setStatus("renewed");
+      else if (result.status === "unauthorized") {
+        setVerified(false);
+        setStatus("sessionExpired");
+      } else if (result.status === "uncertain") {
+        setVerified(false);
+        setStatus("sessionUncertain");
+      } else if (result.status === "coordination-unavailable") {
+        setStatus("coordinationUnavailable");
+      } else setStatus("unavailable");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function signOut() {
+    if (busy) return;
+    setBusy(true);
+    setStatus(null);
+    try {
+      const result = await logoutSession();
+      setVerified(false);
+      setStatus(
+        result.status === "logged-out"
+          ? "loggedOut"
+          : result.status === "unauthorized"
+            ? "sessionExpired"
+            : "logoutUnconfirmed",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   function changeLanguage(event) {
     const next = event.target.value;
     setLocale(next);
@@ -193,7 +259,18 @@ function App() {
       <main id="main-content" tabIndex={-1}>
         <h1>{text.heading}</h1>
         {verified ? (
-          <p role="status">{text.verified}</p>
+          <div className="auth-form">
+            <p>{text.verified}</p>
+            <div className="auth-actions">
+              <button type="button" disabled={busy} onClick={renewSession}>
+                {text.renew}
+              </button>
+              <button type="button" disabled={busy} onClick={signOut}>
+                {text.logout}
+              </button>
+            </div>
+            {status && <p role="status">{text[status]}</p>}
+          </div>
         ) : proof ? (
           <form className="auth-form" onSubmit={submitCode}>
             <h2>{text.signIn}</h2>

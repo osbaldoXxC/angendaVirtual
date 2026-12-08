@@ -1,4 +1,111 @@
 const AUTH_ROOT = "/api/v1/auth";
+let refreshPending = null;
+let logoutPending = null;
+let refreshUncertain = false;
+
+// Called only after the server has issued a new authenticated session.
+export function markLoginSucceeded() {
+  refreshUncertain = false;
+}
+
+async function sessionCsrf() {
+  const response = await fetch(`${AUTH_ROOT}/csrf`, {
+    method: "GET",
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (response.status === 401) return { status: "unauthorized" };
+  if (response.status !== 200) return { status: "unavailable" };
+  const body = await response.json();
+  if (
+    typeof body?.csrfToken !== "string" ||
+    !/^[A-Za-z0-9_-]{43}$/.test(body.csrfToken)
+  ) {
+    return { status: "unavailable" };
+  }
+  return { status: "ok", token: body.csrfToken };
+}
+
+async function sessionPost(action, csrfToken) {
+  return fetch(`${AUTH_ROOT}/${action}`, {
+    method: "POST",
+    credentials: "include",
+    cache: "no-store",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Agenda-CSRF": csrfToken,
+    },
+    body: "{}",
+  });
+}
+
+function withSessionLock(action, requireLock) {
+  const locks = globalThis.navigator?.locks;
+  if (typeof locks?.request !== "function") {
+    // Without a cross-tab lock, two tabs could replay the same refresh cookie.
+    return requireLock
+      ? Promise.resolve({ status: "coordination-unavailable" })
+      : action();
+  }
+  return locks
+    .request("agenda:session-lifecycle:v1", action)
+    .catch(() => ({ status: "unavailable" }));
+}
+
+export function refreshSession() {
+  if (refreshPending) return refreshPending;
+  if (refreshUncertain) return Promise.resolve({ status: "uncertain" });
+  if (logoutPending) return Promise.resolve({ status: "unavailable" });
+  refreshPending = withSessionLock(async () => {
+    let csrf;
+    try {
+      csrf = await sessionCsrf();
+    } catch {
+      return { status: "unavailable" };
+    }
+    if (csrf.status !== "ok") return { status: csrf.status };
+    try {
+      const response = await sessionPost("refresh", csrf.token);
+      if (response.status === 204) return { status: "refreshed" };
+      if (response.status === 401) return { status: "unauthorized" };
+      if (response.status >= 500) {
+        refreshUncertain = true;
+        return { status: "uncertain" };
+      }
+      return { status: "unavailable" };
+    } catch {
+      // A lost response may follow a committed rotation. Never replay it.
+      refreshUncertain = true;
+      return { status: "uncertain" };
+    }
+  }, true).finally(() => {
+    refreshPending = null;
+  });
+  return refreshPending;
+}
+
+export function logoutSession() {
+  if (logoutPending) return logoutPending;
+  logoutPending = (async () => {
+    if (refreshPending) await refreshPending;
+    return withSessionLock(async () => {
+      try {
+        const csrf = await sessionCsrf();
+        if (csrf.status !== "ok") return { status: csrf.status };
+        const response = await sessionPost("logout", csrf.token);
+        if (response.status === 204) return { status: "logged-out" };
+        if (response.status === 401) return { status: "unauthorized" };
+        return { status: "unavailable" };
+      } catch {
+        return { status: "unavailable" };
+      }
+    }, false);
+  })().finally(() => {
+    logoutPending = null;
+    refreshUncertain = true;
+  });
+  return logoutPending;
+}
 
 async function post(path, body, signal) {
   return fetch(`${AUTH_ROOT}${path}`, {

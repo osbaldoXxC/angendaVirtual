@@ -1,14 +1,35 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "vitest";
+import { afterEach, beforeEach, test, vi } from "vitest";
 import {
+  logoutSession,
+  markLoginSucceeded,
+  refreshSession,
   resendLogin,
   startLogin,
   verifyLogin,
 } from "../../apps/web/src/auth-client.js";
 
 const originalFetch = globalThis.fetch;
+beforeEach(() => {
+  let tail = Promise.resolve();
+  vi.stubGlobal("navigator", {
+    locks: {
+      request(name, action) {
+        assert.equal(name, "agenda:session-lifecycle:v1");
+        const result = tail.then(action);
+        tail = result.then(
+          () => {},
+          () => {},
+        );
+        return result;
+      },
+    },
+  });
+});
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  markLoginSucceeded();
+  vi.unstubAllGlobals();
 });
 
 const proof = {
@@ -133,4 +154,145 @@ test("invalid or empty session-limit responses never offer a selection", async (
   assert.deepEqual(await verifyLogin(proof, "ABCDEFGH"), {
     status: "session-limit",
   });
+});
+
+test("concurrent refresh requests use one CSRF read and one rotation", async () => {
+  const token = "A".repeat(43);
+  const calls = [];
+  let finish;
+  const rotation = new Promise((resolve) => {
+    finish = resolve;
+  });
+  globalThis.fetch = async (path, request) => {
+    calls.push(path);
+    assert.equal(request.credentials, "include");
+    assert.equal(request.cache, "no-store");
+    if (path.endsWith("/csrf"))
+      return { status: 200, json: async () => ({ csrfToken: token }) };
+    assert.equal(path, "/api/v1/auth/refresh");
+    assert.equal(request.headers["X-Agenda-CSRF"], token);
+    assert.equal(request.body, "{}");
+    return rotation;
+  };
+  const first = refreshSession();
+  const second = refreshSession();
+  assert.equal(first, second);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  finish({ status: 204 });
+  assert.deepEqual(await first, { status: "refreshed" });
+  assert.deepEqual(await second, { status: "refreshed" });
+  assert.deepEqual(calls, ["/api/v1/auth/csrf", "/api/v1/auth/refresh"]);
+});
+
+test("an uncertain refresh is never replayed until a new login succeeds", async () => {
+  let count = 0;
+  globalThis.fetch = async (path) => {
+    count += 1;
+    if (path.endsWith("/csrf"))
+      return { status: 200, json: async () => ({ csrfToken: "A".repeat(43) }) };
+    throw new Error("response lost");
+  };
+  assert.deepEqual(await refreshSession(), { status: "uncertain" });
+  assert.deepEqual(await refreshSession(), { status: "uncertain" });
+  assert.equal(count, 2);
+  markLoginSucceeded();
+  globalThis.fetch = async (path) => {
+    count += 1;
+    return path.endsWith("/csrf")
+      ? { status: 200, json: async () => ({ csrfToken: "A".repeat(43) }) }
+      : { status: 204 };
+  };
+  assert.deepEqual(await refreshSession(), { status: "refreshed" });
+  assert.equal(count, 4);
+});
+
+test("logout waits for an in-flight refresh and obtains a fresh CSRF token", async () => {
+  let finish;
+  const rotation = new Promise((resolve) => {
+    finish = resolve;
+  });
+  const calls = [];
+  globalThis.fetch = async (path, request) => {
+    calls.push(path);
+    if (path.endsWith("/csrf"))
+      return { status: 200, json: async () => ({ csrfToken: "B".repeat(43) }) };
+    assert.equal(request.headers["X-Agenda-CSRF"], "B".repeat(43));
+    assert.equal(request.body, "{}");
+    return path.endsWith("/refresh") ? rotation : { status: 204 };
+  };
+  const refreshing = refreshSession();
+  const loggingOut = logoutSession();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  finish({ status: 204 });
+  assert.deepEqual(await refreshing, { status: "refreshed" });
+  assert.deepEqual(await loggingOut, { status: "logged-out" });
+  assert.deepEqual(calls, [
+    "/api/v1/auth/csrf",
+    "/api/v1/auth/refresh",
+    "/api/v1/auth/csrf",
+    "/api/v1/auth/logout",
+  ]);
+});
+
+test("invalid CSRF responses and revoked sessions prevent mutations", async () => {
+  let count = 0;
+  globalThis.fetch = async () => {
+    count += 1;
+    return { status: 200, json: async () => ({ csrfToken: "invalid" }) };
+  };
+  assert.deepEqual(await refreshSession(), { status: "unavailable" });
+  assert.equal(count, 1);
+  globalThis.fetch = async () => ({ status: 401 });
+  assert.deepEqual(await logoutSession(), { status: "unauthorized" });
+});
+
+test("refresh fails closed without cross-tab locking while logout stays available", async () => {
+  vi.stubGlobal("navigator", {});
+  let count = 0;
+  globalThis.fetch = async (path) => {
+    count += 1;
+    return path.endsWith("/csrf")
+      ? { status: 200, json: async () => ({ csrfToken: "A".repeat(43) }) }
+      : { status: 204 };
+  };
+  assert.deepEqual(await refreshSession(), {
+    status: "coordination-unavailable",
+  });
+  assert.equal(count, 0);
+  assert.deepEqual(await logoutSession(), { status: "logged-out" });
+  assert.equal(count, 2);
+});
+
+test("independent tab clients serialize refresh and revalidate after a lost response", async () => {
+  const secondTab =
+    await import("../../apps/web/src/auth-client.js?second-tab");
+  secondTab.markLoginSucceeded();
+  let finish;
+  const firstPost = new Promise((resolve) => {
+    finish = resolve;
+  });
+  const calls = [];
+  let csrfReads = 0;
+  globalThis.fetch = async (path) => {
+    calls.push(path);
+    if (path.endsWith("/csrf")) {
+      csrfReads += 1;
+      return csrfReads === 1
+        ? { status: 200, json: async () => ({ csrfToken: "A".repeat(43) }) }
+        : { status: 401 };
+    }
+    return firstPost;
+  };
+  const first = refreshSession();
+  const second = secondTab.refreshSession();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(calls, ["/api/v1/auth/csrf", "/api/v1/auth/refresh"]);
+  finish(Promise.reject(new Error("response lost")));
+  assert.deepEqual(await first, { status: "uncertain" });
+  assert.deepEqual(await second, { status: "unauthorized" });
+  assert.deepEqual(calls, [
+    "/api/v1/auth/csrf",
+    "/api/v1/auth/refresh",
+    "/api/v1/auth/csrf",
+  ]);
 });
