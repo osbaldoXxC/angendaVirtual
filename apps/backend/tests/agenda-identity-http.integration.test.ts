@@ -546,6 +546,60 @@ it("uses an HTTP LOGIN session for agenda reads and CSRF-protected writes", asyn
     expect(
       await prisma.event.findUnique({ where: { id: event.id } }),
     ).toMatchObject({ calendarId, title: "Cita ficticia" });
+    const completeUrl = events + "/" + event.id + "/complete";
+    expect(
+      (
+        await fetch(completeUrl, {
+          method: "POST",
+          headers: {
+            ...headers,
+            "Content-Type": "application/json",
+            "If-Match": '"2"',
+          },
+          body: "{}",
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(completeUrl, {
+          method: "POST",
+          headers: categoryHeaders,
+          body: "{}",
+        })
+      ).status,
+    ).toBe(428);
+    const completed = await fetch(completeUrl, {
+      method: "POST",
+      headers: { ...categoryHeaders, "If-Match": '"2"' },
+      body: "{}",
+    });
+    expect(completed.status).toBe(200);
+    expect(await completed.json()).toMatchObject({
+      event: { revision: 3, completedById: userId },
+    });
+    const corrected = await fetch(
+      events + "/" + event.id + "/historical-correction",
+      {
+        method: "PATCH",
+        headers: { ...categoryHeaders, "If-Match": '"3"' },
+        body: JSON.stringify({
+          title: "Título corregido",
+          reason: "Seguimiento",
+          location: "Sala de pruebas",
+          modality: "CUSTOM",
+          customModalityId: modality.id,
+          civilDate: "2026-12-08",
+          timeZone: "America/Mexico_City",
+          timeKind: "DATE_ONLY",
+          visibility: "PRIVATE",
+        }),
+      },
+    );
+    expect(corrected.status).toBe(200);
+    expect(await corrected.json()).toMatchObject({
+      event: { title: "Título corregido", revision: 4, completedById: userId },
+    });
   } finally {
     await new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),

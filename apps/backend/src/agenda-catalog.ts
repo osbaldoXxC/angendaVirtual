@@ -187,7 +187,7 @@ export function createAgendaCatalogService({
                 (${parsedKind.data} = 'CATEGORY' AND EXISTS (SELECT 1 FROM event_categories ec WHERE ec.event_id = e.id AND ec.category_id = ${entryId}::uuid))
                 OR (${parsedKind.data} = 'MODALITY' AND e.custom_modality_id = ${entryId}::uuid)
               )
-                AND e.deleted_at IS NULL AND e.cancelled_at IS NULL
+                AND e.deleted_at IS NULL AND e.cancelled_at IS NULL AND e.completed_at IS NULL
                 AND (
                   (e.time_kind = 'TIMED' AND (e.ends_at IS NULL OR e.ends_at > ${clock()}))
                   OR (e.time_kind <> 'TIMED' AND COALESCE(e.civil_end_exclusive, e.civil_date + 1) > (${clock()}::timestamptz AT TIME ZONE e.time_zone)::date)

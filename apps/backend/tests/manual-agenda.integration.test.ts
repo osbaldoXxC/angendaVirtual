@@ -1374,3 +1374,223 @@ it("searches related person and case only within authorized event scope and pres
     await agenda.search(tokens[1], calendarId, { text: "ANA LOPEZ" }),
   ).toEqual({ status: "not-found" });
 });
+
+it("only the owner completes and corrects a completed event without reopening it", async () => {
+  const [ownerId, assistantId, calendarId, linkId] = Array.from(
+    { length: 4 },
+    () => randomUUID(),
+  );
+  const tokens = await prisma.$transaction(async (tx) => {
+    await tx.user.createMany({ data: [{ id: ownerId }, { id: assistantId }] });
+    await tx.calendar.create({ data: { id: calendarId, ownerId } });
+    await tx.ownerAssistantLink.create({
+      data: { id: linkId, ownerId, assistantId, status: "ACTIVE", revision: 1 },
+    });
+    const sessions = await Promise.all(
+      [ownerId, assistantId].map((id) =>
+        issueAuthenticatedSession(tx, id, null, now),
+      ),
+    );
+    return sessions.map((session) => {
+      if (session.status !== "issued") throw new Error("session");
+      return session.accessToken;
+    });
+  });
+  let writeProtected = true;
+  const agenda = createManualAgendaService({
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => writeProtected,
+    conflictConfirmationKey: randomBytes(32),
+  });
+  const catalog = createAgendaCatalogService({
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => writeProtected,
+    isCategoryColorAllowed: () => true,
+  });
+  const oldCategory = await catalog.create(tokens[0], calendarId, {
+    kind: "CATEGORY",
+    name: "Original",
+    color: "fixture-color",
+  });
+  const newCategory = await catalog.create(tokens[0], calendarId, {
+    kind: "CATEGORY",
+    name: "Corrección",
+    color: "fixture-color",
+  });
+  if (oldCategory.status !== "created" || newCategory.status !== "created")
+    throw new Error("category fixture");
+  const body = {
+    ...fields,
+    visibility: "SHARED",
+    civilDate: "2026-12-19",
+    startsAt: "2026-12-19T09:00:00-06:00",
+    endsAt: "2026-12-19T10:00:00-06:00",
+  };
+  const created = await agenda.create(tokens[0], calendarId, {
+    ...body,
+    categoryIds: [oldCategory.entry.id],
+  });
+  if (created.status !== "created") throw new Error("event fixture");
+  const eventId = created.event.id;
+  expect(
+    await agenda.complete(tokens[1], calendarId, { eventId, revision: 1 }),
+  ).toEqual({ status: "not-found" });
+  expect(
+    await agenda.correctHistory(
+      tokens[0],
+      calendarId,
+      { eventId, revision: 1 },
+      body,
+    ),
+  ).toEqual({ status: "invalid-state" });
+  writeProtected = false;
+  expect(
+    await agenda.complete(tokens[0], calendarId, { eventId, revision: 1 }),
+  ).toEqual({ status: "write-unavailable" });
+  writeProtected = true;
+  const [first, second] = await Promise.all([
+    agenda.complete(tokens[0], calendarId, { eventId, revision: 1 }),
+    agenda.complete(tokens[0], calendarId, { eventId, revision: 1 }),
+  ]);
+  expect(first).toMatchObject({
+    status: "ok",
+    event: { completedAt: now, completedById: ownerId, revision: 2 },
+  });
+  expect(second).toMatchObject({
+    status: "ok",
+    event: { completedAt: now, revision: 2 },
+  });
+  expect(
+    await prisma.eventChange.count({
+      where: { eventId, operation: "COMPLETED" },
+    }),
+  ).toBe(1);
+  expect(
+    await agenda.edit(tokens[0], calendarId, { eventId, revision: 2 }, body),
+  ).toEqual({ status: "invalid-state" });
+  expect(
+    await agenda.correctHistory(
+      tokens[1],
+      calendarId,
+      { eventId, revision: 2 },
+      { ...body, title: "Denegada" },
+    ),
+  ).toEqual({ status: "not-found" });
+  expect(
+    await agenda.correctHistory(
+      tokens[0],
+      calendarId,
+      { eventId, revision: 2 },
+      { ...body, visibility: "PRIVATE" },
+    ),
+  ).toEqual({ status: "invalid-state" });
+  expect(
+    await agenda.correctHistory(
+      tokens[0],
+      calendarId,
+      { eventId, revision: 2 },
+      { ...body, categoryIds: [randomUUID()] },
+    ),
+  ).toEqual({ status: "invalid" });
+  writeProtected = false;
+  expect(
+    await agenda.correctHistory(
+      tokens[0],
+      calendarId,
+      { eventId, revision: 2 },
+      { ...body, categoryIds: [newCategory.entry.id] },
+    ),
+  ).toEqual({ status: "write-unavailable" });
+  expect(await agenda.get(tokens[0], calendarId, eventId)).toMatchObject({
+    status: "ok",
+    event: { categoryIds: [oldCategory.entry.id], revision: 2 },
+  });
+  writeProtected = true;
+  const corrected = await agenda.correctHistory(
+    tokens[0],
+    calendarId,
+    { eventId, revision: 2 },
+    {
+      ...body,
+      title: "Corrección",
+      personName: "Nombre ficticio",
+      categoryIds: [newCategory.entry.id],
+    },
+  );
+  expect(corrected).toMatchObject({
+    status: "ok",
+    event: {
+      title: "Corrección",
+      completedAt: now,
+      completedById: ownerId,
+      revision: 3,
+      categoryIds: [newCategory.entry.id],
+    },
+  });
+  expect(
+    await prisma.eventChange.findUnique({
+      where: { eventId_revision: { eventId, revision: 3 } },
+    }),
+  ).toMatchObject({ operation: "HISTORICAL_CORRECTED", actorId: ownerId });
+  expect(
+    await prisma.eventRevisionSnapshot.findUnique({
+      where: { eventId_revision: { eventId, revision: 2 } },
+    }),
+  ).toMatchObject({
+    content: {
+      title: body.title,
+      completedById: ownerId,
+      categoryIds: [oldCategory.entry.id],
+    },
+  });
+  expect(await agenda.get(tokens[0], calendarId, eventId)).toMatchObject({
+    status: "ok",
+    event: { categoryIds: [newCategory.entry.id] },
+  });
+  expect(
+    await agenda.cancel(tokens[0], calendarId, { eventId, revision: 3 }),
+  ).toEqual({ status: "invalid-state" });
+});
+
+it("rolls back completion and audit when the session expires before commit", async () => {
+  const ownerId = randomUUID(),
+    calendarId = randomUUID();
+  const token = await prisma.$transaction(async (tx) => {
+    await tx.user.create({ data: { id: ownerId } });
+    await tx.calendar.create({ data: { id: calendarId, ownerId } });
+    const session = await issueAuthenticatedSession(tx, ownerId, null, now);
+    if (session.status !== "issued") throw new Error("session");
+    return session.accessToken;
+  });
+  const stable = createManualAgendaService({
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => true,
+    conflictConfirmationKey: randomBytes(32),
+  });
+  const created = await stable.create(token, calendarId, fields);
+  if (created.status !== "created") throw new Error("event fixture");
+  let reads = 0;
+  const expiring = createManualAgendaService({
+    prisma,
+    clock: () => (++reads < 7 ? now : new Date(now.getTime() + 15 * 60 * 1000)),
+    isWriteProtected: async () => true,
+    conflictConfirmationKey: randomBytes(32),
+  });
+  expect(
+    await expiring.complete(token, calendarId, {
+      eventId: created.event.id,
+      revision: 1,
+    }),
+  ).toEqual({ status: "unauthorized" });
+  expect(
+    await prisma.event.findUnique({ where: { id: created.event.id } }),
+  ).toMatchObject({ revision: 1, completedAt: null, completedById: null });
+  expect(
+    await prisma.eventChange.count({
+      where: { eventId: created.event.id, operation: "COMPLETED" },
+    }),
+  ).toBe(0);
+});

@@ -132,6 +132,8 @@ const eventProjection = {
   revision: true,
   cancelledAt: true,
   deletedAt: true,
+  completedAt: true,
+  completedById: true,
 } satisfies Prisma.EventSelect;
 
 type CalendarAccess = {
@@ -423,6 +425,7 @@ export function createManualAgendaService({
             custom_modality_name
           ) AS "customModalityName", revision,
           cancelled_at AS "cancelledAt", deleted_at AS "deletedAt",
+          completed_at AS "completedAt", completed_by_id AS "completedById",
           ARRAY(SELECT ec.category_id FROM event_categories ec WHERE ec.event_id = events.id ORDER BY ec.category_id) AS "categoryIds"
         FROM events
         WHERE ${Prisma.join(filters, " AND ")}
@@ -437,9 +440,13 @@ export function createManualAgendaService({
   }
 
   type Operation =
-    | { kind: "EDITED"; body: unknown; confirmation?: string }
+    | {
+        kind: "EDITED" | "HISTORICAL_CORRECTED";
+        body: unknown;
+        confirmation?: string;
+      }
     | { kind: "RESTORED"; confirmation?: string }
-    | { kind: "CANCELLED" | "DELETED" };
+    | { kind: "CANCELLED" | "DELETED" | "COMPLETED" };
 
   async function changeEvent(
     accessToken: unknown,
@@ -449,7 +456,7 @@ export function createManualAgendaService({
   ) {
     const parsed = mutationTarget.safeParse(mutation);
     const edited =
-      operation.kind === "EDITED"
+      operation.kind === "EDITED" || operation.kind === "HISTORICAL_CORRECTED"
         ? eventInput.safeParse(operation.body)
         : undefined;
     if (
@@ -458,7 +465,8 @@ export function createManualAgendaService({
       (edited &&
         (!edited.success ||
           (edited.data.modality === "IN_PERSON" && !edited.data.address) ||
-          edited.data.categoryIds !== undefined))
+          (operation.kind === "EDITED" &&
+            edited.data.categoryIds !== undefined)))
     ) {
       return { status: "invalid" } as const;
     }
@@ -487,8 +495,27 @@ export function createManualAgendaService({
           return { status: "unauthorized" } as const;
         }
         if (!previous) return { status: "not-found" } as const;
+        if (previous.completedAt && operation.kind === "COMPLETED") {
+          const customModalityName = await currentModalityName(
+            tx,
+            calendarId,
+            previous,
+          );
+          if (!(await authenticateAccessToken(tx, accessToken, clock)))
+            return { status: "unauthorized" } as const;
+          return {
+            status: "ok",
+            event: { ...previous, customModalityName },
+          } as const;
+        }
         if (previous.revision !== revision)
           return { status: "stale-revision" } as const;
+        if (
+          (operation.kind === "HISTORICAL_CORRECTED") !==
+            (previous.completedAt !== null) &&
+          (operation.kind === "HISTORICAL_CORRECTED" || previous.completedAt)
+        )
+          return { status: "invalid-state" } as const;
 
         const now = clock();
         if (operation.kind === "RESTORED") {
@@ -507,6 +534,9 @@ export function createManualAgendaService({
 
         let data: Prisma.EventUncheckedUpdateInput;
         switch (operation.kind) {
+          case "COMPLETED":
+            data = { completedAt: now, completedById: session.userId };
+            break;
           case "CANCELLED":
             data = { cancelledAt: now };
             break;
@@ -514,9 +544,15 @@ export function createManualAgendaService({
             data = { deletedAt: now };
             break;
           case "EDITED":
+          case "HISTORICAL_CORRECTED":
           case "RESTORED": {
             const input = edited?.data;
             if (input) {
+              if (
+                operation.kind === "HISTORICAL_CORRECTED" &&
+                input.visibility !== previous.visibility
+              )
+                return { status: "invalid-state" } as const;
               if (
                 previous.visibility === "SHARED" &&
                 input.visibility === "PRIVATE"
@@ -532,17 +568,20 @@ export function createManualAgendaService({
               if (!customModality) return { status: "invalid" } as const;
               const time = await resolveEventTime(tx, input);
               if (!time) return { status: "invalid" } as const;
-              const confirmation = await checkConflicts(
-                tx,
-                accessToken,
-                session.sessionId,
-                calendarId,
-                [operation.kind, eventId, revision, input],
-                eventId,
-                time.busyStart,
-                time.busyEnd,
-                operation.confirmation,
-              );
+              const confirmation =
+                operation.kind === "EDITED"
+                  ? await checkConflicts(
+                      tx,
+                      accessToken,
+                      session.sessionId,
+                      calendarId,
+                      [operation.kind, eventId, revision, input],
+                      eventId,
+                      time.busyStart,
+                      time.busyEnd,
+                      operation.confirmation,
+                    )
+                  : null;
               if (confirmation) return confirmation;
               data = {
                 title: input.title,
@@ -602,6 +641,36 @@ export function createManualAgendaService({
           }
         }
 
+        const categoryIds =
+          operation.kind === "HISTORICAL_CORRECTED" && edited?.success
+            ? edited.data.categoryIds
+            : undefined;
+        const capturesSnapshot =
+          operation.kind === "EDITED" ||
+          operation.kind === "HISTORICAL_CORRECTED";
+        const previousCategoryIds = capturesSnapshot
+          ? (
+              await tx.eventCategory.findMany({
+                where: { eventId },
+                select: { categoryId: true },
+                orderBy: { categoryId: "asc" },
+              })
+            ).map(({ categoryId }) => categoryId)
+          : [];
+        const addedCategoryIds =
+          categoryIds?.filter((id) => !previousCategoryIds.includes(id)) ?? [];
+        if (addedCategoryIds.length) {
+          const validCount = await tx.agendaCatalogEntry.count({
+            where: {
+              id: { in: addedCategoryIds },
+              calendarId,
+              kind: "CATEGORY",
+              retiredAt: null,
+            },
+          });
+          if (validCount !== addedCategoryIds.length)
+            return { status: "invalid" } as const;
+        }
         const writeProtected = await isWriteProtected(tx);
         if (!(await authenticateAccessToken(tx, accessToken, clock))) {
           return { status: "unauthorized" } as const;
@@ -617,6 +686,7 @@ export function createManualAgendaService({
         }
         if (operation.kind === "DELETED") data.deletedAt = occurredAt;
         if (operation.kind === "CANCELLED") data.cancelledAt = occurredAt;
+        if (operation.kind === "COMPLETED") data.completedAt = occurredAt;
         const event = await tx.event.update({
           where: { id: eventId, calendarId, revision },
           data: { ...data, revision: { increment: 1 } },
@@ -631,19 +701,14 @@ export function createManualAgendaService({
             occurredAt,
           },
         });
-        if (operation.kind === "EDITED") {
-          const categories = await tx.eventCategory.findMany({
-            where: { eventId },
-            select: { categoryId: true },
-            orderBy: { categoryId: "asc" },
-          });
+        if (capturesSnapshot) {
           await tx.eventRevisionSnapshot.create({
             data: {
               eventId,
               revision: previous.revision,
               content: {
                 ...previous,
-                categoryIds: categories.map(({ categoryId }) => categoryId),
+                categoryIds: previousCategoryIds,
                 civilDate: previous.civilDate.toISOString(),
                 civilEndExclusive:
                   previous.civilEndExclusive?.toISOString() ?? null,
@@ -651,9 +716,33 @@ export function createManualAgendaService({
                 endsAt: previous.endsAt?.toISOString() ?? null,
                 deletedAt: previous.deletedAt?.toISOString() ?? null,
                 cancelledAt: previous.cancelledAt?.toISOString() ?? null,
+                completedAt: previous.completedAt?.toISOString() ?? null,
               },
             },
           });
+        }
+        if (categoryIds !== undefined) {
+          const removedCategoryIds = previousCategoryIds.filter(
+            (id) => !categoryIds.includes(id),
+          );
+          if (removedCategoryIds.length) {
+            await tx.eventCategory.deleteMany({
+              where: {
+                eventId,
+                calendarId,
+                categoryId: { in: removedCategoryIds },
+              },
+            });
+          }
+          if (addedCategoryIds.length) {
+            await tx.eventCategory.createMany({
+              data: addedCategoryIds.map((categoryId) => ({
+                eventId,
+                calendarId,
+                categoryId,
+              })),
+            });
+          }
         }
         const customModalityName = await currentModalityName(
           tx,
@@ -664,7 +753,11 @@ export function createManualAgendaService({
           throw new CategorySessionExpiredError();
         return {
           status: "ok",
-          event: { ...event, customModalityName },
+          event: {
+            ...event,
+            customModalityName,
+            ...(categoryIds !== undefined && { categoryIds }),
+          },
         } as const;
       })
       .catch((error: unknown) => {
@@ -792,7 +885,11 @@ export function createManualAgendaService({
           if (!previous) return { status: "not-found" } as const;
           if (previous.revision !== revision)
             return { status: "stale-revision" } as const;
-          if (previous.deletedAt || previous.cancelledAt)
+          if (
+            previous.deletedAt ||
+            previous.cancelledAt ||
+            previous.completedAt
+          )
             return { status: "invalid-state" } as const;
           const validCount = await tx.agendaCatalogEntry.count({
             where: {
@@ -971,6 +1068,18 @@ export function createManualAgendaService({
         body,
         confirmation,
       }),
+    correctHistory: (
+      accessToken: unknown,
+      calendarId: string,
+      mutation: unknown,
+      body: unknown,
+    ) =>
+      changeEvent(accessToken, calendarId, mutation, {
+        kind: "HISTORICAL_CORRECTED",
+        body,
+      }),
+    complete: (accessToken: unknown, calendarId: string, mutation: unknown) =>
+      changeEvent(accessToken, calendarId, mutation, { kind: "COMPLETED" }),
     cancel: (accessToken: unknown, calendarId: string, mutation: unknown) =>
       changeEvent(accessToken, calendarId, mutation, { kind: "CANCELLED" }),
     delete: (accessToken: unknown, calendarId: string, mutation: unknown) =>

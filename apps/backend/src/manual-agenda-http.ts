@@ -462,7 +462,10 @@ export function createManualAgendaRouter({
       }),
     );
 
-  function mutate(action: "edit" | "delete" | "cancel" | "restore") {
+  function mutate(
+    action:
+      "edit" | "delete" | "cancel" | "restore" | "complete" | "correctHistory",
+  ) {
     return withAccess(transport.kind, async (request, response, token) => {
       const version = singleHeader(request, "if-match");
       if (version === undefined) {
@@ -476,7 +479,9 @@ export function createManualAgendaRouter({
         !supplied ||
         (proof !== undefined &&
           (!acceptsProof || !proof || !confirmation.test(proof))) ||
-        ((action === "cancel" || action === "restore") &&
+        ((action === "cancel" ||
+          action === "restore" ||
+          action === "complete") &&
           !emptyObject.safeParse(request.body).success)
       ) {
         response.status(400).end();
@@ -496,14 +501,21 @@ export function createManualAgendaRouter({
               request.body,
               proof ?? undefined,
             )
-          : action === "restore"
-            ? await service.restore(
+          : action === "correctHistory"
+            ? await service.correctHistory(
                 token,
                 calendarId,
                 target,
-                proof ?? undefined,
+                request.body,
               )
-            : await service[action](token, calendarId, target);
+            : action === "restore"
+              ? await service.restore(
+                  token,
+                  calendarId,
+                  target,
+                  proof ?? undefined,
+                )
+              : await service[action](token, calendarId, target);
       respond(response, result);
     });
   }
@@ -543,6 +555,22 @@ export function createManualAgendaRouter({
     )
     .delete(protectAuthRequest(webOrigin, "DELETE", writes), mutate("delete"));
 
+  router
+    .route(eventItemPath + "/complete")
+    .options(handleAuthPreflight(webOrigin, "POST", writes))
+    .post(
+      protectAuthRequest(webOrigin, "POST", writes),
+      readAuthJson,
+      mutate("complete"),
+    );
+  router
+    .route(eventItemPath + "/historical-correction")
+    .options(handleAuthPreflight(webOrigin, "PATCH", writes))
+    .patch(
+      protectAuthRequest(webOrigin, "PATCH", writes),
+      readAuthJson,
+      mutate("correctHistory"),
+    );
   router
     .route(eventItemPath + "/cancel")
     .options(handleAuthPreflight(webOrigin, "POST", writes))
