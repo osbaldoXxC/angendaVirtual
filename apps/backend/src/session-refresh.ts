@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { digestRefreshToken, generateRefreshToken } from "./refresh-token.js";
 import { digestOpaqueToken, generateOpaqueToken } from "./opaque-token.js";
+import { recordSessionSecurityEvent } from "./session-security-audit.js";
 
 const ACCESS_LIFETIME_MS = 15 * 60_000;
 
@@ -39,9 +40,14 @@ export async function rotateSessionTokens(
   if (refresh === undefined) return null;
 
   const [session] = await transaction.$queryRaw<
-    Array<{ id: string; expires_at: Date; revoked_at: Date | null }>
+    Array<{
+      id: string;
+      user_id: string;
+      expires_at: Date;
+      revoked_at: Date | null;
+    }>
   >`
-    SELECT id, expires_at, revoked_at
+    SELECT id, user_id, expires_at, revoked_at
     FROM auth_sessions WHERE id = ${refresh.session_id}::uuid FOR UPDATE
   `;
   const now = typeof clock === "function" ? clock() : clock;
@@ -53,10 +59,19 @@ export async function rotateSessionTokens(
     return null;
   }
   if (refresh.consumed_at !== null) {
-    await transaction.authSession.updateMany({
+    const revoked = await transaction.authSession.updateMany({
       where: { id: session.id, revokedAt: null },
       data: { revokedAt: now },
     });
+    if (revoked.count === 1) {
+      await recordSessionSecurityEvent(transaction, {
+        ownerId: session.user_id,
+        sessionId: session.id,
+        actor: null,
+        action: "REFRESH_REPLAY",
+        occurredAt: now,
+      });
+    }
     return null;
   }
 

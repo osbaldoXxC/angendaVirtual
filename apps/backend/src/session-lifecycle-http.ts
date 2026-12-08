@@ -13,6 +13,7 @@ import {
 } from "./auth-http-boundary.js";
 import { digestRefreshToken } from "./refresh-token.js";
 import { rotateSessionTokens } from "./session-refresh.js";
+import { recordSessionSecurityEvent } from "./session-security-audit.js";
 
 const refreshCookie = "__Host-agenda_refresh";
 const cookieOptions = {
@@ -53,6 +54,7 @@ function readRefresh(request: Request, channel: AuthHttpChannel["kind"]) {
 
 type RefreshSession = {
   session_id: string;
+  user_id: string;
   consumed_at: Date | null;
   expires_at: Date;
   revoked_at: Date | null;
@@ -75,8 +77,8 @@ async function lockRefresh(
   >`SELECT session_id, consumed_at FROM refresh_tokens WHERE digest = ${digest} FOR UPDATE`;
   if (!refresh) return null;
   const [session] = await tx.$queryRaw<
-    Array<{ expires_at: Date; revoked_at: Date | null }>
-  >`SELECT expires_at, revoked_at FROM auth_sessions
+    Array<{ user_id: string; expires_at: Date; revoked_at: Date | null }>
+  >`SELECT user_id, expires_at, revoked_at FROM auth_sessions
     WHERE id = ${refresh.session_id}::uuid FOR UPDATE`;
   if (!session || session.revoked_at || session.expires_at <= clock())
     return null;
@@ -90,7 +92,11 @@ function csrfToken(key: Uint8Array, sessionId: string) {
     .digest("base64url");
 }
 
-function validCsrf(request: Request, key: Uint8Array, sessionId: string) {
+export function validCsrf(
+  request: Request,
+  key: Uint8Array,
+  sessionId: string,
+) {
   const value = request.headersDistinct["x-agenda-csrf"]?.[0];
   if (!value || !/^[A-Za-z0-9_-]{43}$/.test(value)) return false;
   return timingSafeEqual(
@@ -177,9 +183,22 @@ export function createSessionLifecycleRouter({
                 return { status: "unauthorized" } as const;
               }
               if (action === "logout") {
+                const revokedAt = clock();
+                if (session.expires_at <= revokedAt)
+                  return { status: "unauthorized" } as const;
                 await tx.authSession.update({
                   where: { id: session.session_id },
-                  data: { revokedAt: clock() },
+                  data: { revokedAt },
+                });
+                await recordSessionSecurityEvent(tx, {
+                  ownerId: session.user_id,
+                  sessionId: session.session_id,
+                  actor: {
+                    userId: session.user_id,
+                    sessionId: session.session_id,
+                  },
+                  action: "LOGOUT",
+                  occurredAt: revokedAt,
                 });
                 return { status: "logout" } as const;
               }

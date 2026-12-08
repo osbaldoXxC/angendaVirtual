@@ -17,6 +17,7 @@ import {
   createSessionLifecycleRouter,
   type SessionLifecycleDependencies,
 } from "./session-lifecycle-http.js";
+import { createSessionManagementRouter } from "./session-management-http.js";
 
 type SessionHttpDependencies = {
   channel: AuthHttpChannel;
@@ -39,7 +40,9 @@ export function createSessionHttpApp({
     router.use(createRegistrationHttpRouter(registration, channel));
   router.use(createLoginRouter({ ...login, channel }));
   router.use(createRecoveryRouter({ ...recovery, channel }));
-  if (lifecycle)
+  if (lifecycle) {
     router.use(createSessionLifecycleRouter({ ...lifecycle, channel }));
+    router.use(createSessionManagementRouter({ ...lifecycle, channel }));
+  }
   return createAuthHttpApp(router);
 }
