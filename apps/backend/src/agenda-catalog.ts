@@ -179,11 +179,14 @@ export function createAgendaCatalogService({
             return { status: "stale-revision" } as const;
           if ((mode === "retire") === (entry.retiredAt !== null))
             return { status: "invalid-state" } as const;
-          if (mode === "retire" && parsedKind.data === "CATEGORY") {
+          if (mode === "retire") {
             const [active] = await tx.$queryRaw<Array<{ exists: boolean }>>`
             SELECT EXISTS (
-              SELECT 1 FROM event_categories ec JOIN events e ON e.id = ec.event_id
-              WHERE ec.category_id = ${entryId}::uuid
+              SELECT 1 FROM events e
+              WHERE (
+                (${parsedKind.data} = 'CATEGORY' AND EXISTS (SELECT 1 FROM event_categories ec WHERE ec.event_id = e.id AND ec.category_id = ${entryId}::uuid))
+                OR (${parsedKind.data} = 'MODALITY' AND e.custom_modality_id = ${entryId}::uuid)
+              )
                 AND e.deleted_at IS NULL AND e.cancelled_at IS NULL
                 AND (
                   (e.time_kind = 'TIMED' AND (e.ends_at IS NULL OR e.ends_at > ${clock()}))

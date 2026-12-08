@@ -381,7 +381,8 @@ it("uses an HTTP LOGIN session for agenda reads and CSRF-protected writes", asyn
         title: "Cita ficticia",
         reason: "Seguimiento",
         location: "Sala de pruebas",
-        modality: "VIRTUAL",
+        modality: "CUSTOM",
+        customModalityId: modality.id,
         civilDate: "2026-12-08",
         timeZone: "America/Mexico_City",
         timeKind: "DATE_ONLY",
@@ -441,6 +442,8 @@ it("uses an HTTP LOGIN session for agenda reads and CSRF-protected writes", asyn
       event: {
         id: event.id,
         title: "Cita ficticia",
+        customModalityId: modality.id,
+        customModalityName: "Segunda modalidad",
         categoryIds: [category.id],
       },
     });

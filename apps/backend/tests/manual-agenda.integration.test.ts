@@ -3,6 +3,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, describe, expect, it } from "vitest";
 import { createManualAgendaService } from "../src/manual-agenda.js";
+import { createAgendaCatalogService } from "../src/agenda-catalog.js";
 import { issueAuthenticatedSession } from "../src/session-tokens.js";
 
 const url = process.env.DATABASE_URL;
@@ -809,4 +810,280 @@ it("authorizes category changes and protects cross-calendar references", async (
       where: { eventId_revision: { eventId, revision: 3 } },
     }),
   ).toBeNull();
+});
+
+it("keeps assigned custom modality names historical and enforces ownership", async () => {
+  const [ownerId, assistantId, otherId, calendarId, otherCalendarId] =
+    Array.from({ length: 5 }, () => randomUUID());
+  const tokens = await prisma.$transaction(async (tx) => {
+    await tx.user.createMany({
+      data: [ownerId, assistantId, otherId].map((id) => ({ id })),
+    });
+    await tx.calendar.createMany({
+      data: [
+        { id: calendarId, ownerId },
+        { id: otherCalendarId, ownerId: otherId },
+      ],
+    });
+    await tx.ownerAssistantLink.create({
+      data: {
+        id: randomUUID(),
+        ownerId,
+        assistantId,
+        status: "ACTIVE",
+        revision: 1,
+      },
+    });
+    const sessions = await Promise.all(
+      [ownerId, assistantId].map((id) =>
+        issueAuthenticatedSession(tx, id, null, now),
+      ),
+    );
+    return sessions.map((session) => {
+      if (session.status !== "issued") throw new Error("session");
+      return session.accessToken;
+    });
+  });
+  const catalog = createAgendaCatalogService({
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => true,
+    isCategoryColorAllowed: () => true,
+  });
+  const agenda = createManualAgendaService({
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => true,
+    conflictConfirmationKey: randomBytes(32),
+  });
+  const custom = await catalog.create(tokens[0], calendarId, {
+    kind: "MODALITY",
+    name: "Original",
+  });
+  if (custom.status !== "created") throw new Error("fixture");
+  const foreignModalityId = randomUUID();
+  const foreignCategoryId = randomUUID();
+  await prisma.agendaCatalogEntry.createMany({
+    data: [
+      {
+        id: foreignModalityId,
+        calendarId: otherCalendarId,
+        kind: "MODALITY",
+        name: "Ajena",
+      },
+      {
+        id: foreignCategoryId,
+        calendarId,
+        kind: "CATEGORY",
+        name: "Categoría",
+        color: "blue",
+      },
+    ],
+  });
+  const body = {
+    ...fields,
+    visibility: "SHARED",
+    modality: "CUSTOM",
+    customModalityId: custom.entry.id,
+    civilDate: "2026-12-09",
+    startsAt: "2026-12-09T09:00:00-06:00",
+    endsAt: "2026-12-09T10:00:00-06:00",
+  };
+  expect(await agenda.create(tokens[0], otherCalendarId, body)).toEqual({
+    status: "not-found",
+  });
+  expect(
+    await agenda.create(tokens[0], calendarId, {
+      ...body,
+      customModalityId: foreignModalityId,
+    }),
+  ).toEqual({ status: "invalid" });
+  expect(
+    await agenda.create(tokens[0], calendarId, {
+      ...body,
+      customModalityId: foreignCategoryId,
+    }),
+  ).toEqual({ status: "invalid" });
+  expect(
+    await agenda.create(tokens[0], calendarId, {
+      ...body,
+      modality: "VIRTUAL",
+    }),
+  ).toEqual({ status: "invalid" });
+  const created = await agenda.create(tokens[1], calendarId, body);
+  if (created.status !== "created") throw new Error("event fixture");
+  await expect(prisma.$executeRaw`
+    UPDATE events SET custom_modality_id = ${foreignModalityId}::uuid WHERE id = ${created.event.id}::uuid
+  `).rejects.toThrow();
+  await expect(prisma.$executeRaw`
+    UPDATE events SET custom_modality_id = ${foreignCategoryId}::uuid WHERE id = ${created.event.id}::uuid
+  `).rejects.toThrow();
+  expect(created.event).toMatchObject({
+    modality: "CUSTOM",
+    customModalityId: custom.entry.id,
+    customModalityName: "Original",
+  });
+  expect(
+    await agenda.search(tokens[1], calendarId, {
+      customModality: custom.entry.id,
+    }),
+  ).toMatchObject({
+    status: "ok",
+    events: [{ id: created.event.id, customModalityName: "Original" }],
+  });
+  expect(
+    await catalog.changeRetirement(
+      tokens[0],
+      calendarId,
+      custom.entry.id,
+      "MODALITY",
+      1,
+      "retire",
+    ),
+  ).toEqual({ status: "active-associations" });
+  expect(
+    await catalog.renameModality(tokens[0], calendarId, custom.entry.id, {
+      name: "Nuevo",
+      revision: 1,
+    }),
+  ).toMatchObject({ status: "ok" });
+  expect(
+    await agenda.get(tokens[0], calendarId, created.event.id),
+  ).toMatchObject({ status: "ok", event: { customModalityName: "Nuevo" } });
+  expect(
+    await agenda.edit(
+      tokens[1],
+      calendarId,
+      { eventId: created.event.id, revision: 1 },
+      body,
+    ),
+  ).toEqual({ status: "not-found" });
+  const edited = await agenda.edit(
+    tokens[0],
+    calendarId,
+    { eventId: created.event.id, revision: 1 },
+    { ...body, title: "Cambiada" },
+  );
+  expect(edited).toMatchObject({
+    status: "ok",
+    event: { customModalityName: "Nuevo", revision: 2 },
+  });
+  expect(
+    await prisma.eventRevisionSnapshot.findUnique({
+      where: { eventId_revision: { eventId: created.event.id, revision: 1 } },
+    }),
+  ).toMatchObject({ content: { customModalityName: "Original" } });
+  const baseEdit = await agenda.edit(
+    tokens[0],
+    calendarId,
+    { eventId: created.event.id, revision: 2 },
+    {
+      ...fields,
+      visibility: "SHARED",
+      civilDate: "2026-12-09",
+      startsAt: "2026-12-09T09:00:00-06:00",
+      endsAt: "2026-12-09T10:00:00-06:00",
+    },
+  );
+  expect(baseEdit).toMatchObject({
+    status: "ok",
+    event: {
+      modality: "IN_PERSON",
+      customModalityId: null,
+      customModalityName: null,
+    },
+  });
+  expect(
+    await catalog.changeRetirement(
+      tokens[0],
+      calendarId,
+      custom.entry.id,
+      "MODALITY",
+      2,
+      "retire",
+    ),
+  ).toMatchObject({ status: "ok" });
+  expect(
+    await agenda.create(tokens[0], calendarId, {
+      ...body,
+      civilDate: "2026-12-10",
+      startsAt: "2026-12-10T09:00:00-06:00",
+      endsAt: "2026-12-10T10:00:00-06:00",
+    }),
+  ).toEqual({ status: "invalid" });
+  const racingModality = await catalog.create(tokens[0], calendarId, {
+    kind: "MODALITY",
+    name: "Concurrente",
+  });
+  if (racingModality.status !== "created") throw new Error("race fixture");
+  const [createdInRace, retiredInRace] = await Promise.all([
+    agenda.create(tokens[0], calendarId, {
+      ...body,
+      customModalityId: racingModality.entry.id,
+      civilDate: "2026-12-11",
+      startsAt: "2026-12-11T09:00:00-06:00",
+      endsAt: "2026-12-11T10:00:00-06:00",
+    }),
+    catalog.changeRetirement(
+      tokens[0],
+      calendarId,
+      racingModality.entry.id,
+      "MODALITY",
+      1,
+      "retire",
+    ),
+  ]);
+  expect([createdInRace.status, retiredInRace.status]).toEqual(
+    createdInRace.status === "created"
+      ? ["created", "active-associations"]
+      : ["invalid", "ok"],
+  );
+  const historicalModality = await catalog.create(tokens[0], calendarId, {
+    kind: "MODALITY",
+    name: "Nombre histórico",
+  });
+  if (historicalModality.status !== "created")
+    throw new Error("history fixture");
+  const historicalEvent = await agenda.create(tokens[0], calendarId, {
+    ...body,
+    customModalityId: historicalModality.entry.id,
+    civilDate: "2026-12-01",
+    startsAt: "2026-12-01T09:00:00-06:00",
+    endsAt: "2026-12-01T10:00:00-06:00",
+  });
+  if (historicalEvent.status !== "created")
+    throw new Error("event history fixture");
+  expect(
+    await catalog.renameModality(
+      tokens[0],
+      calendarId,
+      historicalModality.entry.id,
+      {
+        name: "Nombre vigente",
+        revision: 1,
+      },
+    ),
+  ).toMatchObject({ status: "ok" });
+  expect(
+    await agenda.get(tokens[0], calendarId, historicalEvent.event.id),
+  ).toMatchObject({
+    status: "ok",
+    event: { customModalityName: "Nombre vigente" },
+  });
+  expect(
+    await catalog.changeRetirement(
+      tokens[0],
+      calendarId,
+      historicalModality.entry.id,
+      "MODALITY",
+      2,
+      "retire",
+    ),
+  ).toMatchObject({ status: "ok" });
+  expect(
+    await agenda.get(tokens[0], calendarId, historicalEvent.event.id),
+  ).toMatchObject({
+    status: "ok",
+    event: { customModalityName: "Nombre histórico" },
+  });
 });

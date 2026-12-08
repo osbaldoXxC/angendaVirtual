@@ -250,6 +250,7 @@ enum EventModality {
   IN_PERSON
   VIRTUAL
   PHONE
+  CUSTOM
 }
 
 model Event {
@@ -265,6 +266,10 @@ model Event {
   visibility                 EventVisibility
   priority                   EventPriority       @default(NORMAL)
   modality                   EventModality       @default(IN_PERSON)
+  customModalityId           String?             @map("custom_modality_id") @db.Uuid
+  customModalityKind         AgendaCatalogKind?  @map("custom_modality_kind")
+  customModalityName         String?             @map("custom_modality_name") @db.Text
+  customModality             AgendaCatalogEntry? @relation("EventCustomModality", fields: [customModalityId, calendarId, customModalityKind], references: [id, calendarId, kind], onDelete: Restrict, onUpdate: Restrict)
   timeKind                   EventTimeKind       @map("time_kind")
   civilDate                  DateTime            @map("civil_date") @db.Date
   civilEndExclusive          DateTime?           @map("civil_end_exclusive") @db.Date
@@ -336,6 +341,7 @@ model AgendaCatalogEntry {
   calendar   Calendar          @relation(fields: [calendarId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   nameHistory AgendaCatalogNameHistory[]
   events EventCategory[]
+  customModalityEvents Event[] @relation("EventCustomModality")
 
   @@unique([id, calendarId, kind], map: "agenda_catalog_id_calendar_kind_unique")
   @@map("agenda_catalog_entries")
