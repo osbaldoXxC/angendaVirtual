@@ -1,0 +1,59 @@
+import type { Prisma, PrismaClient } from "@prisma/client";
+import {
+  recordSessionSecurityEvent,
+  type SessionAuditActor,
+} from "./session-security-audit.js";
+
+type ContainmentAction = "LOGOUT" | "REMOTE_REVOKE" | "REFRESH_REPLAY";
+
+/** Caller must hold the target session row lock and have authorized the action. */
+export async function containSession(
+  tx: Prisma.TransactionClient,
+  sessionId: string,
+  action: ContainmentAction,
+  now: Date,
+  actor: SessionAuditActor | null,
+): Promise<void> {
+  await tx.$executeRaw`
+    UPDATE auth_sessions SET containment_action = ${action}, containment_at = ${now},
+      containment_actor_user_id = ${actor?.userId ?? null}::uuid,
+      containment_actor_session_id = ${actor?.sessionId ?? null}::uuid
+    WHERE id = ${sessionId}::uuid AND containment_action IS NULL AND revoked_at IS NULL
+  `;
+}
+
+/** Retryable: revocation, audit and consumption either all commit or none do. */
+export async function reconcileSessionContainment(
+  prisma: PrismaClient,
+  sessionId: string,
+): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const [session] = await tx.$queryRaw<
+      Array<{
+        user_id: string;
+        containment_action: ContainmentAction | null;
+        containment_at: Date | null;
+        containment_actor_user_id: string | null;
+        containment_actor_session_id: string | null;
+      }>
+    >`
+      SELECT user_id, containment_action, containment_at, containment_actor_user_id, containment_actor_session_id
+      FROM auth_sessions WHERE id = ${sessionId}::uuid FOR UPDATE
+    `;
+    if (!session?.containment_action || !session.containment_at) return;
+    await tx.$executeRaw`UPDATE auth_sessions SET revoked_at = COALESCE(revoked_at, ${session.containment_at}) WHERE id = ${sessionId}::uuid`;
+    await recordSessionSecurityEvent(tx, {
+      ownerId: session.user_id,
+      sessionId,
+      action: session.containment_action,
+      occurredAt: session.containment_at,
+      actor: session.containment_actor_user_id
+        ? {
+            userId: session.containment_actor_user_id,
+            sessionId: session.containment_actor_session_id,
+          }
+        : null,
+    });
+    await tx.$executeRaw`UPDATE auth_sessions SET containment_action = NULL, containment_at = NULL, containment_actor_user_id = NULL, containment_actor_session_id = NULL WHERE id = ${sessionId}::uuid`;
+  });
+}

@@ -13,6 +13,10 @@ import {
 } from "./auth-http-boundary.js";
 import { digestRefreshToken } from "./refresh-token.js";
 import { rotateSessionTokens } from "./session-refresh.js";
+import {
+  containSession,
+  reconcileSessionContainment,
+} from "./session-containment.js";
 
 const refreshCookie = "__Host-agenda_refresh";
 const cookieOptions = {
@@ -53,6 +57,7 @@ function readRefresh(request: Request, channel: AuthHttpChannel["kind"]) {
 
 type RefreshSession = {
   session_id: string;
+  user_id: string;
   consumed_at: Date | null;
   expires_at: Date;
   revoked_at: Date | null;
@@ -75,10 +80,20 @@ async function lockRefresh(
   >`SELECT session_id, consumed_at FROM refresh_tokens WHERE digest = ${digest} FOR UPDATE`;
   if (!refresh) return null;
   const [session] = await tx.$queryRaw<
-    Array<{ expires_at: Date; revoked_at: Date | null }>
-  >`SELECT expires_at, revoked_at FROM auth_sessions
+    Array<{
+      user_id: string;
+      expires_at: Date;
+      revoked_at: Date | null;
+      containment_action: string | null;
+    }>
+  >`SELECT user_id, expires_at, revoked_at, containment_action FROM auth_sessions
     WHERE id = ${refresh.session_id}::uuid FOR UPDATE`;
-  if (!session || session.revoked_at || session.expires_at <= clock())
+  if (
+    !session ||
+    session.revoked_at ||
+    session.containment_action ||
+    session.expires_at <= clock()
+  )
     return null;
   return { ...refresh, ...session };
 }
@@ -90,7 +105,11 @@ function csrfToken(key: Uint8Array, sessionId: string) {
     .digest("base64url");
 }
 
-function validCsrf(request: Request, key: Uint8Array, sessionId: string) {
+export function validCsrf(
+  request: Request,
+  key: Uint8Array,
+  sessionId: string,
+) {
   const value = request.headersDistinct["x-agenda-csrf"]?.[0];
   if (!value || !/^[A-Za-z0-9_-]{43}$/.test(value)) return false;
   return timingSafeEqual(
@@ -172,16 +191,28 @@ export function createSessionLifecycleRouter({
                 !validCsrf(request, key, session.session_id)
               )
                 return { status: "forbidden" } as const;
-              if (session.consumed_at) {
-                await rotateSessionTokens(tx, token, clock);
-                return { status: "unauthorized" } as const;
-              }
-              if (action === "logout") {
-                await tx.authSession.update({
-                  where: { id: session.session_id },
-                  data: { revokedAt: clock() },
-                });
-                return { status: "logout" } as const;
+              if (session.consumed_at || action === "logout") {
+                const now = clock();
+                if (session.expires_at <= now)
+                  return { status: "unauthorized" } as const;
+                const replay = session.consumed_at !== null;
+                await containSession(
+                  tx,
+                  session.session_id,
+                  replay ? "REFRESH_REPLAY" : "LOGOUT",
+                  now,
+                  replay
+                    ? null
+                    : {
+                        userId: session.user_id,
+                        sessionId: session.session_id,
+                      },
+                );
+                return {
+                  status: "contained",
+                  sessionId: session.session_id,
+                  replay,
+                } as const;
               }
               if (!(await isWriteProtected(tx)))
                 return { status: "unavailable" } as const;
@@ -194,6 +225,19 @@ export function createSessionLifecycleRouter({
               if (remaining <= 0) throw new SessionExpired();
               return { status: "rotated", rotated, remaining } as const;
             });
+            if (result.status === "contained") {
+              await reconcileSessionContainment(prisma, result.sessionId);
+              if (result.replay) {
+                response.status(401).end();
+                return;
+              }
+              if (channel.kind === "web") {
+                response.clearCookie(ACCESS_COOKIE_NAME, cookieOptions);
+                response.clearCookie(refreshCookie, cookieOptions);
+              }
+              response.status(204).end();
+              return;
+            }
             if (result.status === "forbidden") {
               response.status(403).end();
               return;
@@ -204,14 +248,6 @@ export function createSessionLifecycleRouter({
             }
             if (result.status === "unavailable") {
               response.status(503).end();
-              return;
-            }
-            if (result.status === "logout") {
-              if (channel.kind === "web") {
-                response.clearCookie(ACCESS_COOKIE_NAME, cookieOptions);
-                response.clearCookie(refreshCookie, cookieOptions);
-              }
-              response.status(204).end();
               return;
             }
             if (channel.kind === "mobile") {
