@@ -111,3 +111,39 @@ it("isolates catalogs and serializes equivalent names under current authorizatio
     status: "not-found",
   });
 });
+
+it("rolls back catalog creation when the session expires before the audit completes", async () => {
+  const ownerId = randomUUID();
+  const calendarId = randomUUID();
+  const now = new Date("2026-12-07T12:00:00Z");
+  const session = await prisma.$transaction(async (tx) => {
+    await tx.user.create({ data: { id: ownerId } });
+    await tx.calendar.create({ data: { id: calendarId, ownerId } });
+    return issueAuthenticatedSession(tx, ownerId, null, now);
+  });
+  if (session.status !== "issued")
+    throw new Error("Synthetic session was not issued");
+
+  let reads = 0;
+  const service = createAgendaCatalogService({
+    prisma,
+    clock: () => {
+      reads += 1;
+      return reads < 3 ? now : new Date(now.getTime() + 15 * 60 * 1000);
+    },
+    isWriteProtected: async () => true,
+    isCategoryColorAllowed: () => true,
+  });
+  const result = await service.create(session.accessToken, calendarId, {
+    kind: "CATEGORY",
+    name: "Prueba de vencimiento",
+    color: "fixture-color",
+  });
+  expect(result).toEqual({ status: "unauthorized" });
+  expect(await prisma.agendaCatalogEntry.count({ where: { calendarId } })).toBe(
+    0,
+  );
+  expect(
+    await prisma.agendaCatalogChange.count({ where: { calendarId } }),
+  ).toBe(0);
+});

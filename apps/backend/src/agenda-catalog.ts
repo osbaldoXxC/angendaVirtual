@@ -28,6 +28,8 @@ type Dependencies = {
   isCategoryColorAllowed: (color: string) => boolean;
 };
 
+class CatalogSessionExpiredError extends Error {}
+
 export function createAgendaCatalogService({
   prisma,
   clock,
@@ -116,43 +118,51 @@ export function createAgendaCatalogService({
 
       const input = parsed.data;
       const color = input.kind === "CATEGORY" ? input.color : null;
-      return prisma.$transaction(async (tx) => {
-        const access = await getAccess(
-          tx,
-          accessToken,
-          calendarId,
-          input.kind === "CATEGORY",
-        );
-        if (access.status !== "ok") return access;
+      return prisma
+        .$transaction(async (tx) => {
+          const access = await getAccess(
+            tx,
+            accessToken,
+            calendarId,
+            input.kind === "CATEGORY",
+          );
+          if (access.status !== "ok") return access;
 
-        const protectedWrite = await isWriteProtected(tx);
-        if (!(await authenticateAccessToken(tx, accessToken, clock)))
-          return { status: "unauthorized" } as const;
-        if (!protectedWrite) return { status: "write-unavailable" } as const;
-        if (color !== null && !isCategoryColorAllowed(color))
-          return { status: "invalid" } as const;
+          const protectedWrite = await isWriteProtected(tx);
+          if (!(await authenticateAccessToken(tx, accessToken, clock)))
+            return { status: "unauthorized" } as const;
+          if (!protectedWrite) return { status: "write-unavailable" } as const;
+          if (color !== null && !isCategoryColorAllowed(color))
+            return { status: "invalid" } as const;
 
-        const [entry] = await tx.$queryRaw<Entry[]>`
+          const [entry] = await tx.$queryRaw<Entry[]>`
           INSERT INTO agenda_catalog_entries (id, calendar_id, kind, name, color)
           VALUES (${randomUUID()}::uuid, ${calendarId}::uuid, ${input.kind}::"AgendaCatalogKind", ${input.name}, ${color})
           ON CONFLICT (calendar_id, kind, lower(name)) DO NOTHING
           RETURNING id, kind, name, color, revision
         `;
-        if (!entry) return { status: "duplicate-name" } as const;
+          if (!entry) return { status: "duplicate-name" } as const;
 
-        await tx.agendaCatalogChange.create({
-          data: {
-            entryId: entry.id,
-            revision: entry.revision,
-            calendarId,
-            actorId: access.actorId,
-            linkId: access.link?.id,
-            linkRevision: access.link?.revision,
-            occurredAt: clock(),
-          },
+          await tx.agendaCatalogChange.create({
+            data: {
+              entryId: entry.id,
+              revision: entry.revision,
+              calendarId,
+              actorId: access.actorId,
+              linkId: access.link?.id,
+              linkRevision: access.link?.revision,
+              occurredAt: clock(),
+            },
+          });
+          if (!(await authenticateAccessToken(tx, accessToken, clock)))
+            throw new CatalogSessionExpiredError();
+          return { status: "created", entry } as const;
+        })
+        .catch((error: unknown) => {
+          if (error instanceof CatalogSessionExpiredError)
+            return { status: "unauthorized" } as const;
+          throw error;
         });
-        return { status: "created", entry } as const;
-      });
     },
   };
 }
