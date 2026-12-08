@@ -1,10 +1,14 @@
 # A05 · Transporte HTTP de agenda manual
 
-El adaptador monta las operaciones de [agenda manual](CONTRATO-AGENDA-MANUAL.md) bajo `/api/v1`. Puede montarse junto a identidad después de configurar ambos canales con su origen y credenciales. PostgreSQL verifica la sesión, agenda, vínculo, privacidad y revisión dentro de cada operación.
+El adaptador monta las operaciones de [agenda manual](CONTRATO-AGENDA-MANUAL.md) bajo `/api/v1`. La fábrica `createAgendaIdentityHttpApp` de `apps/backend/src/agenda-identity-http.ts` compone LOGIN, recuperación inicial, agenda y, cuando recibe sus dependencias, el registro de A04 en un mismo canal por instancia. Comparte Prisma y reloj entre los servicios. El registro conserva el límite de JSON, CORS y CSRF del transporte de identidad. Verificar correo crea la credencial sin conceder sesión. PostgreSQL verifica la sesión, agenda, vínculo, privacidad y revisión dentro de cada operación.
 
 | Método y ruta | Entrada | Resultado |
 |---|---|---|
+| GET `/calendar-contexts` | Sesión autenticada | 200 con `{ contexts }` personales y laborales vigentes. |
+| GET `/calendars/:calendarId/catalog/:kind` | `kind` igual a `CATEGORY` o `MODALITY` | 200 con `{ entries }`, sujeto a sesión y vínculo vigentes. |
+| POST `/calendars/:calendarId/catalog/:kind` | `{ name, color }` para categoría o `{ name }` para modalidad | 201 con `{ entry }`; 409 si el nombre ya existe. |
 | GET `/calendars/:calendarId/events` | Filtros opcionales `text`, `date` y `priority` | 200 con `{ events }`. |
+| GET `/calendars/:calendarId/events/:eventId` | Sesión autenticada | 200 con `{ event }`, o 404 si queda fuera del alcance. |
 | POST `/calendars/:calendarId/events` | Objeto de alta en JSON | 201 con `{ event }`. |
 | PATCH `/calendars/:calendarId/events/:eventId` | Objeto completo de edición en JSON y `If-Match` | 200 con `{ event }`. |
 | POST `/calendars/:calendarId/events/:eventId/cancel` | `{}` e `If-Match` | 200 con `{ event }`. |
@@ -17,7 +21,9 @@ Un cruce devuelve 409 con `status`, períodos ocupados y confirmación. Para con
 
 Web usa la cookie `__Host-agenda_access` y CORS con el origen HTTPS configurado. Un GET autorizado entrega el comprobante `X-Agenda-CSRF` como cabecera expuesta a ese origen. Cada mutación web exige esa cabecera. El comprobante se deriva mediante HMAC a partir de la credencial vigente y una clave de servidor dedicada de al menos 32 bytes. El cliente conserva el comprobante en RAM y lo vuelve a obtener cuando cambia la credencial. El servicio revalida la sesión en PostgreSQL aunque el comprobante coincida. El canal móvil usa Bearer y rechaza las señales de navegador. Las respuestas llevan `Cache-Control: no-store`.
 
-El transporte es local y parcial. Quedan pendientes la composición con una entrada de identidad desplegable, los filtros por intervalo y paginación, la búsqueda tolerante a errores y los flujos de catálogo y privatización.
+El catálogo valida los colores mediante una política proporcionada por el servidor. Sin una política configurada se rechaza toda creación de categorías. El propietario crea categorías y las modalidades pueden crearse por propietario o asistente con vínculo vigente. Las escrituras requieren protección RPO verificable y comprobante CSRF en web.
+
+El transporte sigue parcial. Quedan pendientes la entrada desplegable, los filtros por intervalo y paginación, la búsqueda tolerante a errores y los flujos HTTP de modificación, retirada y privatización.
 
 ## Evidencia dirigida
 
@@ -27,3 +33,7 @@ Windows, Node 24.22.3 y PostgreSQL 18.7 efímero con datos ficticios. Base `9e36
 - `pnpm typecheck`, lint y formato de los archivos TypeScript modificados y `git diff --check` · PASS.
 
 La prueba dirigida `apps/backend/tests/auth-http-boundary.test.ts` pasó en Node 24.22.3. Verifica respuestas vacías con `no-store` ante errores sintéticos de decodificación de parámetros e internos.
+
+## Evidencia de composición local
+
+Base `1595fc6` con la fábrica y prueba nuevas y la migración de catálogos en el mismo árbol de trabajo. Windows, Node 24.22.3 y PostgreSQL 18.7 efímero con datos ficticios. `pnpm --filter @agenda-virtual/backend exec prisma migrate deploy` pasó con 21 migraciones. `pnpm test:integration apps/backend/tests/agenda-identity-http.integration.test.ts` pasó 1 prueba de LOGIN HTTP, cookie HttpOnly/Secure, consulta de recuperación y alta de cita con la prueba CSRF emitida por la agenda. Evidencia parcial de composición y alcance autenticado. Pasaron ESLint y Prettier dirigidos y `git diff --check`.

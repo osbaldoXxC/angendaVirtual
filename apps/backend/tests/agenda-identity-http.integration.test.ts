@@ -1,0 +1,293 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { expect, it } from "vitest";
+import { createAgendaIdentityHttpApp } from "../src/agenda-identity-http.js";
+import { ACCESS_COOKIE_NAME } from "../src/auth-http-boundary.js";
+import { hashPasswordBytes } from "../src/password-hash.js";
+
+const url = process.env.DATABASE_URL;
+if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1") {
+  throw new Error("A synthetic database is required");
+}
+const endpoint = new URL(url);
+if (endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/agenda_test") {
+  throw new Error(
+    "Integration tests require the isolated local agenda_test database",
+  );
+}
+
+it("uses an HTTP LOGIN session for agenda reads and CSRF-protected writes", async () => {
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: url }),
+  });
+  const userId = randomUUID();
+  const calendarId = randomUUID();
+  const localPart = "agenda-login+" + randomUUID();
+  const domainAscii = "example.invalid";
+  const email = localPart + "@" + domainAscii;
+  const password = "Synthetic agenda LOGIN 72!";
+  const origin = "https://agenda.example.invalid";
+  const clock = () => new Date("2026-12-07T12:00:00Z");
+  const mail: { code: string }[] = [];
+  const registrationMail: { code: string }[] = [];
+  const app = createAgendaIdentityHttpApp({
+    prisma,
+    clock,
+    transport: { kind: "web", origin, csrfKey: randomBytes(32) },
+    isWriteProtected: async () => true,
+    isCategoryColorAllowed: (color) => color === "fixture-color",
+    registration: {
+      hmacKey: randomBytes(32),
+      readVerifiedRange: async () => `${"A".repeat(35)}:1`,
+      provider: async ({ code }) => {
+        registrationMail.push({ code });
+        return "accepted";
+      },
+    },
+    conflictConfirmationKey: randomBytes(32),
+    login: {
+      hmacKey: randomBytes(32),
+      issuanceIpKey: randomBytes(32),
+      reserveAdmission: async () => true,
+      admitResend: async () => true,
+      provider: async ({ code }) => {
+        mail.push({ code });
+        return "accepted";
+      },
+    },
+  });
+
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("Missing loopback address");
+    const base = "http://127.0.0.1:" + address.port + "/api/v1";
+    const registrationEmail = "register+" + randomUUID() + "@example.invalid";
+    const registerUrl = base + "/auth/register";
+    const registerBody = JSON.stringify({ email: registrationEmail });
+    expect(
+      (
+        await fetch(registerUrl, {
+          method: "POST",
+          headers: { Origin: origin, "Content-Type": "application/json" },
+          body: registerBody,
+        })
+      ).status,
+    ).toBe(403);
+    const registrationHeaders = {
+      Origin: origin,
+      "Content-Type": "application/json",
+      "X-Agenda-CSRF": "1",
+    };
+    expect(
+      (
+        await fetch(registerUrl, {
+          method: "OPTIONS",
+          headers: {
+            Origin: origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type,x-agenda-csrf",
+          },
+        })
+      ).status,
+    ).toBe(204);
+    expect(
+      (
+        await fetch(registerUrl, {
+          method: "POST",
+          headers: {
+            ...registrationHeaders,
+            Origin: "https://untrusted.example",
+          },
+          body: registerBody,
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(registerUrl, {
+          method: "POST",
+          headers: { ...registrationHeaders, "Content-Type": "text/plain" },
+          body: registerBody,
+        })
+      ).status,
+    ).toBe(415);
+    const registered = await fetch(registerUrl, {
+      method: "POST",
+      headers: registrationHeaders,
+      body: registerBody,
+    });
+    expect(registered.status).toBe(202);
+    expect(registered.headers.get("cache-control")).toBe("no-store");
+    expect(registrationMail).toHaveLength(1);
+    const verified = await fetch(base + "/auth/email/verify", {
+      method: "POST",
+      headers: registrationHeaders,
+      body: JSON.stringify({
+        email: registrationEmail,
+        code: registrationMail[0].code,
+        password: "Synthetic registration password 73!",
+      }),
+    });
+    expect(verified.status).toBe(204);
+    expect(verified.headers.getSetCookie()).toEqual([]);
+    const events = base + "/calendars/" + calendarId + "/events";
+    const passwordHash = await hashPasswordBytes(Buffer.from(password));
+    await prisma.user.create({ data: { id: userId } });
+    await prisma.userCredential.create({
+      data: {
+        userId,
+        localPart,
+        domainAscii,
+        passwordHash,
+        verifiedAt: clock(),
+      },
+    });
+    await prisma.calendar.create({ data: { id: calendarId, ownerId: userId } });
+
+    expect((await fetch(events, { headers: { Origin: origin } })).status).toBe(
+      401,
+    );
+    const loginHeaders = {
+      Origin: origin,
+      "Content-Type": "application/json",
+      "X-Agenda-CSRF": "1",
+    };
+    const challenge = await fetch(base + "/auth/login", {
+      method: "POST",
+      headers: loginHeaders,
+      body: JSON.stringify({ email, password }),
+    });
+    expect(challenge.status).toBe(202);
+    expect(mail).toHaveLength(1);
+    const login = await fetch(base + "/auth/login/verify", {
+      method: "POST",
+      headers: loginHeaders,
+      body: JSON.stringify({ ...(await challenge.json()), code: mail[0].code }),
+    });
+    expect(login.status).toBe(204);
+    const accessCookie = login.headers
+      .getSetCookie()
+      .find((entry) => entry.startsWith(ACCESS_COOKIE_NAME + "="));
+    if (!accessCookie) throw new Error("Missing HTTP access cookie");
+    expect(accessCookie).toMatch(/; HttpOnly\b/i);
+    expect(accessCookie).toMatch(/; Secure\b/i);
+    const headers = { Origin: origin, Cookie: accessCookie.split(";")[0] };
+
+    const contexts = await fetch(base + "/calendar-contexts", { headers });
+    expect(contexts.status).toBe(200);
+    expect(await contexts.json()).toEqual({
+      contexts: [{ kind: "personal", calendarId }],
+    });
+    expect(contexts.headers.get("X-Agenda-CSRF")).toBeTruthy();
+    expect(
+      (
+        await fetch(base + "/calendar-contexts", {
+          headers: { Origin: origin },
+        })
+      ).status,
+    ).toBe(401);
+
+    const recovery = await fetch(base + "/auth/recovery-codes/status", {
+      headers,
+    });
+    expect(recovery.status).toBe(200);
+    expect(await recovery.json()).toEqual({ initialized: false });
+
+    const loaded = await fetch(events, { headers });
+    expect(loaded.status).toBe(200);
+    expect(await loaded.json()).toEqual({ events: [] });
+    const proof = loaded.headers.get("X-Agenda-CSRF");
+    if (!proof) throw new Error("Missing agenda CSRF proof");
+    const categories = base + "/calendars/" + calendarId + "/catalog/CATEGORY";
+    expect(
+      (
+        await fetch(categories, {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: "Categoría ficticia",
+            color: "fixture-color",
+          }),
+        })
+      ).status,
+    ).toBe(403);
+    const categoryHeaders = {
+      ...headers,
+      "Content-Type": "application/json",
+      "X-Agenda-CSRF": proof,
+    };
+    const createCategory = () =>
+      fetch(categories, {
+        method: "POST",
+        headers: categoryHeaders,
+        body: JSON.stringify({
+          name: "Categoría ficticia",
+          color: "fixture-color",
+        }),
+      });
+    expect((await createCategory()).status).toBe(201);
+    expect((await createCategory()).status).toBe(409);
+    const listedCategories = await fetch(categories, { headers });
+    expect(listedCategories.status).toBe(200);
+    expect(await listedCategories.json()).toMatchObject({
+      entries: [
+        {
+          kind: "CATEGORY",
+          name: "Categoría ficticia",
+          color: "fixture-color",
+        },
+      ],
+    });
+    expect(
+      (await fetch(categories, { headers: { Origin: origin } })).status,
+    ).toBe(401);
+    const created = await fetch(events, {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+        "X-Agenda-CSRF": proof,
+      },
+      body: JSON.stringify({
+        title: "Cita ficticia",
+        reason: "Seguimiento",
+        location: "Sala de pruebas",
+        modality: "VIRTUAL",
+        civilDate: "2026-12-08",
+        timeZone: "America/Mexico_City",
+        timeKind: "DATE_ONLY",
+        visibility: "PRIVATE",
+      }),
+    });
+    expect(created.status).toBe(201);
+    const { event } = await created.json();
+    const detail = await fetch(events + "/" + event.id, { headers });
+    expect(detail.status).toBe(200);
+    expect(await detail.json()).toMatchObject({
+      event: { id: event.id, title: "Cita ficticia" },
+    });
+    expect(detail.headers.get("X-Agenda-CSRF")).toBeTruthy();
+    expect((await fetch(events + "/" + randomUUID(), { headers })).status).toBe(
+      404,
+    );
+    expect(
+      (await fetch(events + "/" + event.id, { headers: { Origin: origin } }))
+        .status,
+    ).toBe(401);
+    expect(
+      await prisma.event.findUnique({ where: { id: event.id } }),
+    ).toMatchObject({ calendarId, title: "Cita ficticia" });
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+    await prisma.$disconnect();
+  }
+});

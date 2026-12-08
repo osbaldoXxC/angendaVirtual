@@ -178,6 +178,17 @@ it("requires authorized agenda scope, a session-bound web proof, and current eve
       events: [expect.objectContaining({ id })],
     });
     const item = mobileUrl + "/" + id;
+    await prisma.ownerAssistantLink.create({
+      data: {
+        id: randomUUID(),
+        ownerId,
+        assistantId: otherId,
+        status: "ACTIVE",
+        revision: 1,
+      },
+    });
+    expect((await mobileRequest(item, personalBearer)).status).toBe(200);
+    expect((await mobileRequest(item, otherBearer)).status).toBe(404);
     expect((await mobileRequest(item, personalBearer, "DELETE")).status).toBe(
       428,
     );

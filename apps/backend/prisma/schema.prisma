@@ -105,7 +105,8 @@ model Calendar {
   ownerId String @unique @map("owner_id") @db.Uuid
   owner   User   @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
-  events Event[]
+  events         Event[]
+  catalogEntries AgendaCatalogEntry[]
 
   @@map("calendars")
 }
@@ -315,4 +316,34 @@ model EventRevisionSnapshot {
 
   @@id([eventId, revision])
   @@map("event_revision_snapshots")
+}
+
+enum AgendaCatalogKind {
+  CATEGORY
+  MODALITY
+}
+
+model AgendaCatalogEntry {
+  id         String            @id @db.Uuid
+  calendarId String            @map("calendar_id") @db.Uuid
+  kind       AgendaCatalogKind
+  name       String            @db.Text
+  color      String?           @db.Text
+  revision   Int               @default(1)
+  calendar   Calendar          @relation(fields: [calendarId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("agenda_catalog_entries")
+}
+
+model AgendaCatalogChange {
+  entryId      String   @map("entry_id") @db.Uuid
+  revision     Int
+  calendarId   String   @map("calendar_id") @db.Uuid
+  actorId      String   @map("actor_id") @db.Uuid
+  linkId       String?  @map("link_id") @db.Uuid
+  linkRevision Int?     @map("link_revision")
+  occurredAt   DateTime @map("occurred_at") @db.Timestamptz(3)
+
+  @@id([entryId, revision])
+  @@map("agenda_catalog_changes")
 }

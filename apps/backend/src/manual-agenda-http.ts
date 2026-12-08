@@ -18,9 +18,12 @@ import {
   type AuthHttpChannel,
 } from "./auth-http-boundary.js";
 import { createManualAgendaService } from "./manual-agenda.js";
+import { listCalendarContexts } from "./calendar-context.js";
+import { createAgendaCatalogService } from "./agenda-catalog.js";
 
 type Service = ReturnType<typeof createManualAgendaService>;
 type Dependencies = Parameters<typeof createManualAgendaService>[0] & {
+  isCategoryColorAllowed?: (color: string) => boolean;
   transport:
     { kind: "web"; origin: string; csrfKey: Uint8Array } | { kind: "mobile" };
 };
@@ -108,9 +111,16 @@ function withAccess(
 /** Mount under /api/v1 before body parsing. Each service operation authorizes in PostgreSQL. */
 export function createManualAgendaRouter({
   transport,
+  isCategoryColorAllowed = () => false,
   ...dependencies
 }: Dependencies) {
   const service = createManualAgendaService(dependencies);
+  const catalog = createAgendaCatalogService({
+    prisma: dependencies.prisma,
+    clock: dependencies.clock,
+    isWriteProtected: dependencies.isWriteProtected,
+    isCategoryColorAllowed,
+  });
   const webOrigin = getAuthWebOrigin(transport);
   const router = Router({ caseSensitive: true, strict: true });
   const csrfKey =
@@ -135,6 +145,98 @@ export function createManualAgendaRouter({
 
   const reads = { allowQuery: true, requestHeaders: [], exposesCsrf: true };
   const writes = { requestHeaders: mutationHeaders, verifyCsrf };
+  router
+    .route("/calendar-contexts")
+    .options(handleAuthPreflight(webOrigin, "GET", reads))
+    .get(
+      protectAuthRequest(webOrigin, "GET", reads),
+      withAccess(transport.kind, async (_request, response, token) => {
+        const contexts = await listCalendarContexts(
+          dependencies.prisma,
+          token,
+          dependencies.clock,
+        );
+        if (!contexts) {
+          response.status(401).end();
+          return;
+        }
+        if (csrfKey) response.set("X-Agenda-CSRF", csrf(token));
+        sendAuthJson(response, 200, { contexts });
+      }),
+    );
+  const catalogPath = "/calendars/:calendarId/catalog/:kind";
+  const catalogKind = z.enum(["CATEGORY", "MODALITY"]);
+  const catalogBody = z.union([
+    z.strictObject({ name: z.string(), color: z.string() }),
+    z.strictObject({ name: z.string() }),
+  ]);
+  const catalogReads = { requestHeaders: [], exposesCsrf: true };
+  const catalogWrites = {
+    requestHeaders: ["Content-Type", "X-Agenda-CSRF"],
+    verifyCsrf,
+  };
+  router
+    .route(catalogPath)
+    .options((request, response, next) => {
+      const method =
+        request.get("Access-Control-Request-Method") === "GET" ? "GET" : "POST";
+      handleAuthPreflight(
+        webOrigin,
+        method,
+        method === "GET" ? catalogReads : catalogWrites,
+      )(request, response, next);
+    })
+    .get(
+      protectAuthRequest(webOrigin, "GET", catalogReads),
+      withAccess(transport.kind, async (request, response, token) => {
+        const result = await catalog.list(
+          token,
+          String(request.params.calendarId),
+          request.params.kind,
+        );
+        if (result.status === "ok") {
+          if (csrfKey) response.set("X-Agenda-CSRF", csrf(token));
+          sendAuthJson(response, 200, { entries: result.entries });
+          return;
+        }
+        const code =
+          result.status === "invalid"
+            ? 400
+            : result.status === "unauthorized"
+              ? 401
+              : 404;
+        sendAuthJson(response, code, { status: result.status });
+      }),
+    )
+    .post(
+      protectAuthRequest(webOrigin, "POST", catalogWrites),
+      readAuthJson,
+      withAccess(transport.kind, async (request, response, token) => {
+        const kind = catalogKind.safeParse(request.params.kind);
+        const body = catalogBody.safeParse(request.body);
+        if (!kind.success || !body.success) {
+          response.status(400).end();
+          return;
+        }
+        const result = await catalog.create(
+          token,
+          String(request.params.calendarId),
+          { kind: kind.data, ...body.data },
+        );
+        if (result.status === "created") {
+          sendAuthJson(response, 201, { entry: result.entry });
+          return;
+        }
+        const codes = {
+          invalid: 400,
+          unauthorized: 401,
+          "not-found": 404,
+          "write-unavailable": 503,
+          "duplicate-name": 409,
+        } as const;
+        sendAuthJson(response, codes[result.status], { status: result.status });
+      }),
+    );
   router
     .route(eventPath)
     .options((request, response, next) => {
@@ -231,9 +333,28 @@ export function createManualAgendaRouter({
       const method =
         request.get("Access-Control-Request-Method") === "DELETE"
           ? "DELETE"
-          : "PATCH";
-      handleAuthPreflight(webOrigin, method, writes)(request, response, next);
+          : request.get("Access-Control-Request-Method") === "GET"
+            ? "GET"
+            : "PATCH";
+      handleAuthPreflight(
+        webOrigin,
+        method,
+        method === "GET" ? catalogReads : writes,
+      )(request, response, next);
     })
+    .get(
+      protectAuthRequest(webOrigin, "GET", catalogReads),
+      withAccess(transport.kind, async (request, response, token) => {
+        const result = await service.get(
+          token,
+          String(request.params.calendarId),
+          String(request.params.eventId),
+        );
+        if (csrfKey && result.status === "ok")
+          response.set("X-Agenda-CSRF", csrf(token));
+        respond(response, result);
+      }),
+    )
     .patch(
       protectAuthRequest(webOrigin, "PATCH", writes),
       readAuthJson,

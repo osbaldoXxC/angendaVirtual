@@ -215,9 +215,14 @@ export function createManualAgendaService({
     accessToken: unknown,
     calendarId: string,
     query: unknown,
+    eventId?: string,
   ) {
     const search = searchInput.safeParse(query);
-    if (!target.safeParse(calendarId).success || !search.success)
+    if (
+      !target.safeParse(calendarId).success ||
+      !search.success ||
+      (eventId !== undefined && !target.safeParse(eventId).success)
+    )
       return { status: "invalid" } as const;
 
     const { text: term, date, priority } = search.data;
@@ -234,14 +239,15 @@ export function createManualAgendaService({
       if (!session) return { status: "unauthorized" } as const;
 
       const access = await lockCalendarAccess(tx, calendarId, session.userId);
-      if (!access) return { status: "not-found" } as const;
       if (!(await authenticateAccessToken(tx, accessToken, clock))) {
         return { status: "unauthorized" } as const;
       }
+      if (!access) return { status: "not-found" } as const;
 
       const events = await tx.event.findMany({
         where: {
           calendarId,
+          id: eventId,
           deletedAt: null,
           civilDate: date && new Date(date),
           priority,
@@ -255,6 +261,9 @@ export function createManualAgendaService({
         select: eventProjection,
         orderBy: [{ civilDate: "asc" }, { startsAt: "asc" }, { id: "asc" }],
       });
+      if (!(await authenticateAccessToken(tx, accessToken, clock))) {
+        return { status: "unauthorized" } as const;
+      }
       return { status: "ok", events } as const;
     });
   }
@@ -295,6 +304,9 @@ export function createManualAgendaService({
         WHERE id = ${calendarId}::uuid AND owner_id = ${session.userId}::uuid
         FOR UPDATE
       `;
+      if (!(await authenticateAccessToken(tx, accessToken, clock))) {
+        return { status: "unauthorized" } as const;
+      }
       if (!owned) return { status: "not-found" } as const;
 
       const previous = await tx.event.findUnique({
@@ -490,6 +502,14 @@ export function createManualAgendaService({
     list: (accessToken: unknown, calendarId: string) =>
       readEvents(accessToken, calendarId, {}),
     search: readEvents,
+    async get(accessToken: unknown, calendarId: string, eventId: string) {
+      const result = await readEvents(accessToken, calendarId, {}, eventId);
+      if (result.status !== "ok") return result;
+      const [event] = result.events;
+      return event
+        ? ({ status: "ok", event } as const)
+        : ({ status: "not-found" } as const);
+    },
     edit: (
       accessToken: unknown,
       calendarId: string,
@@ -535,6 +555,9 @@ export function createManualAgendaService({
         const session = await authenticateAccessToken(tx, accessToken, clock);
         if (!session) return { status: "unauthorized" } as const;
         const access = await lockCalendarAccess(tx, calendarId, session.userId);
+        if (!(await authenticateAccessToken(tx, accessToken, clock))) {
+          return { status: "unauthorized" } as const;
+        }
         if (!access || (access.linkId && input.visibility !== "SHARED")) {
           return { status: "not-found" } as const;
         }

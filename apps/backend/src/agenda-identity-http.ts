@@ -1,0 +1,119 @@
+import { Router } from "express";
+import {
+  createAuthHttpApp,
+  getAuthWebOrigin,
+  handleAuthPreflight,
+  handleAuthRouterError,
+  protectAuthRequest,
+  readAuthJson,
+} from "./auth-http-boundary.js";
+import { completeLoginAndIssueSession } from "./complete-login.js";
+import { createLoginRouter } from "./login-http.js";
+import {
+  createLoginResendService,
+  type LoginResendDependencies,
+} from "./login-resend.js";
+import {
+  createLoginStartService,
+  type LoginStartDependencies,
+} from "./login-start.js";
+import { createManualAgendaRouter } from "./manual-agenda-http.js";
+import { createRecoveryRouter } from "./recovery-http.js";
+import { createRegistrationRouter } from "./registration-router.js";
+import {
+  createRegistrationService,
+  type RegistrationServiceDependencies,
+} from "./registration-service.js";
+import { parseRegistrationEmail } from "./registration-email-input.js";
+
+type Dependencies = Parameters<typeof createManualAgendaRouter>[0] & {
+  registration?: Omit<
+    RegistrationServiceDependencies,
+    "prisma" | "clock" | "parseEmail"
+  >;
+  login: Omit<LoginStartDependencies, "prisma" | "clock"> & {
+    admitResend: LoginResendDependencies["admit"];
+  };
+};
+
+/** Composes LOGIN, initial recovery and agenda on a single API channel. */
+export function createAgendaIdentityHttpApp({
+  login,
+  registration,
+  ...agenda
+}: Dependencies) {
+  const { prisma, clock, transport } = agenda;
+  const { hmacKey, issuanceIpKey, provider, reserveAdmission, admitResend } =
+    login;
+  const loginStart = createLoginStartService({
+    prisma,
+    clock,
+    hmacKey,
+    issuanceIpKey,
+    provider,
+    reserveAdmission,
+  });
+  const loginResend = createLoginResendService({
+    prisma,
+    clock,
+    hmacKey,
+    provider,
+    admit: admitResend,
+  });
+
+  const router = Router({ caseSensitive: true, strict: true });
+  if (registration) {
+    const service = createRegistrationService({
+      ...registration,
+      prisma,
+      clock,
+      parseEmail: (email) => {
+        const identity = parseRegistrationEmail(email);
+        if (!identity) throw new Error("Invalid email");
+        return identity;
+      },
+    });
+    const registrationRouter = createRegistrationRouter(service);
+    const origin = getAuthWebOrigin(transport);
+    const paths = ["/register", "/email/resend", "/email/verify"];
+    const registrationBoundary = Router({ caseSensitive: true, strict: true });
+    for (const path of paths) {
+      registrationBoundary.options(path, handleAuthPreflight(origin, "POST"));
+      registrationBoundary.post(
+        path,
+        protectAuthRequest(origin, "POST"),
+        readAuthJson,
+      );
+    }
+    router.use("/auth", registrationBoundary, (request, response, next) => {
+      if (!paths.includes(request.path)) {
+        next();
+        return;
+      }
+      registrationRouter(request, response, next);
+    });
+  }
+  router.use(
+    "/auth",
+    createLoginRouter({
+      channel: transport,
+      start: loginStart.start,
+      resend: loginResend.resend,
+      complete: ({ challengeId, attemptToken, code, selectedSessionId }) =>
+        completeLoginAndIssueSession(
+          prisma,
+          challengeId,
+          attemptToken,
+          code,
+          hmacKey,
+          selectedSessionId,
+          clock,
+        ),
+    }),
+    createRecoveryRouter({ prisma, clock, channel: transport }),
+  );
+  router.use(createManualAgendaRouter(agenda));
+  router.use(handleAuthRouterError);
+
+  return createAuthHttpApp(router, "/api/v1");
+}

@@ -112,10 +112,41 @@ describe("manual agenda", () => {
       expect(await service.list(unrelatedToken, calendarId)).toEqual({
         status: "not-found",
       });
+      afterClockRead = () => {
+        currentTime = new Date(now.getTime() + 15 * 60 * 1000);
+      };
+      expect(await service.list(unrelatedToken, calendarId)).toEqual({
+        status: "unauthorized",
+      });
+      currentTime = now;
+      expect(await service.create(unrelatedToken, calendarId, fields)).toEqual({
+        status: "unauthorized",
+      });
+      currentTime = now;
+      expect(
+        await service.delete(unrelatedToken, calendarId, {
+          eventId: randomUUID(),
+          revision: 1,
+        }),
+      ).toEqual({ status: "unauthorized" });
+      afterClockRead = undefined;
+      currentTime = now;
       expect(await service.list(assistantToken, calendarId)).toEqual({
         status: "ok",
         events: [],
       });
+      let clockReads = 0;
+      afterClockRead = () => {
+        clockReads += 1;
+        if (clockReads === 2) {
+          currentTime = new Date(now.getTime() + 15 * 60 * 1000);
+        }
+      };
+      expect(await service.list(ownerToken, calendarId)).toEqual({
+        status: "unauthorized",
+      });
+      afterClockRead = undefined;
+      currentTime = now;
 
       const shared = {
         ...fields,
