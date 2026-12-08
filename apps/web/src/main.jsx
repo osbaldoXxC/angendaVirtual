@@ -39,8 +39,8 @@ function App() {
         <label>
           {text.language}
           <select value={locale} onChange={changeLanguage}>
-            <option value="es-MX">{text.spanish}</option>
-            <option value="en-US">{text.english}</option>
+            <option value="es-MX" lang="es-MX">{text.spanish}</option>
+            <option value="en-US" lang="en-US">{text.english}</option>
           </select>
         </label>
       </header>
