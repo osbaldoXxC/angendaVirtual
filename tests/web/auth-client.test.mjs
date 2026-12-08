@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test, vi } from "vitest";
 import {
+  listSessions,
   logoutSession,
   markLoginSucceeded,
   refreshSession,
   resendLogin,
+  revokeSession,
   startLogin,
   verifyLogin,
 } from "../../apps/web/src/auth-client.js";
@@ -295,4 +297,110 @@ test("independent tab clients serialize refresh and revalidate after a lost resp
     "/api/v1/auth/refresh",
     "/api/v1/auth/csrf",
   ]);
+});
+
+const ownedSession = {
+  id: "4b7aa7b8-8338-45eb-b589-b2049c02b90c",
+  deviceLabel: "Synthetic device",
+  lastActivityAt: "2026-12-08T12:00:00.000Z",
+};
+
+test("session list projects minimal metadata and rejects malformed responses", async () => {
+  globalThis.fetch = async (path, options) => {
+    assert.equal(path, "/api/v1/auth/sessions");
+    assert.equal(options.credentials, "include");
+    assert.equal(options.cache, "no-store");
+    return {
+      status: 200,
+      json: async () => ({
+        sessions: [{ ...ownedSession, secret: "not exposed" }],
+      }),
+    };
+  };
+  assert.deepEqual(await listSessions(), {
+    status: "ok",
+    sessions: [ownedSession],
+  });
+  globalThis.fetch = async () => ({
+    status: 200,
+    json: async () => ({ sessions: [ownedSession, ownedSession] }),
+  });
+  assert.deepEqual(await listSessions(), { status: "unavailable" });
+  globalThis.fetch = async () => ({ status: 401 });
+  assert.deepEqual(await listSessions(), { status: "unauthorized" });
+});
+
+test("session revocation requires CSRF and revalidates the actor afterwards", async () => {
+  const calls = [];
+  globalThis.fetch = async (path, request) => {
+    calls.push(path);
+    assert.equal(request.credentials, "include");
+    assert.equal(request.cache, "no-store");
+    if (path.endsWith("/csrf"))
+      return { status: 200, json: async () => ({ csrfToken: "C".repeat(43) }) };
+    if (request.method === "DELETE") {
+      assert.equal(path, `/api/v1/auth/sessions/${ownedSession.id}`);
+      assert.equal(request.headers["X-Agenda-CSRF"], "C".repeat(43));
+      return { status: 204 };
+    }
+    return { status: 200, json: async () => ({ sessions: [ownedSession] }) };
+  };
+  assert.deepEqual(await revokeSession(ownedSession.id), {
+    status: "revoked",
+    sessions: [ownedSession],
+  });
+  assert.deepEqual(calls, [
+    "/api/v1/auth/csrf",
+    `/api/v1/auth/sessions/${ownedSession.id}`,
+    "/api/v1/auth/sessions",
+  ]);
+});
+
+test("revoking the current session clears local refresh authority", async () => {
+  globalThis.fetch = async (path, request) => {
+    if (path.endsWith("/csrf"))
+      return { status: 200, json: async () => ({ csrfToken: "C".repeat(43) }) };
+    return request.method === "DELETE" ? { status: 204 } : { status: 401 };
+  };
+  assert.deepEqual(await revokeSession(ownedSession.id), {
+    status: "actor-unavailable",
+  });
+  assert.deepEqual(await refreshSession(), { status: "uncertain" });
+});
+
+test("invalid IDs, unavailable CSRF and uncertain DELETE do not claim success", async () => {
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    throw new Error("offline");
+  };
+  assert.deepEqual(await revokeSession("../bad"), { status: "invalid" });
+  assert.equal(calls, 0);
+  assert.deepEqual(await revokeSession(ownedSession.id), {
+    status: "unavailable",
+  });
+  assert.equal(calls, 1);
+  globalThis.fetch = async (path) => {
+    if (path.endsWith("/csrf"))
+      return { status: 200, json: async () => ({ csrfToken: "C".repeat(43) }) };
+    throw new Error("response lost");
+  };
+  assert.deepEqual(await revokeSession(ownedSession.id), {
+    status: "uncertain",
+  });
+  assert.deepEqual(await refreshSession(), { status: "uncertain" });
+});
+
+test("foreign or already revoked sessions return not-found without claiming success", async () => {
+  let requests = 0;
+  globalThis.fetch = async (path) => {
+    requests += 1;
+    return path.endsWith("/csrf")
+      ? { status: 200, json: async () => ({ csrfToken: "C".repeat(43) }) }
+      : { status: 404 };
+  };
+  assert.deepEqual(await revokeSession(ownedSession.id), {
+    status: "not-found",
+  });
+  assert.equal(requests, 2);
 });

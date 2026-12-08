@@ -1,10 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  clearLocalSession,
+  listSessions,
   logoutSession,
   markLoginSucceeded,
   refreshSession,
   resendLogin,
+  revokeSession,
   startLogin,
   verifyLogin,
 } from "./auth-client.js";
@@ -54,6 +57,15 @@ const messages = {
     coordinationUnavailable:
       "Este navegador no permite coordinar la renovación entre pestañas.",
     logoutUnconfirmed: "No se pudo confirmar el cierre en el servidor.",
+    manageSessions: "Administrar sesiones",
+    sessionsHeading: "Sesiones activas",
+    noSessions: "No hay sesiones activas disponibles.",
+    closeSession: "Cerrar esta sesión",
+    confirmCloseSession: "¿Cerrar la sesión seleccionada?",
+    confirmClose: "Confirmar cierre",
+    cancel: "Cancelar",
+    sessionClosed: "La sesión seleccionada se cerró.",
+    sessionNotFound: "La sesión seleccionada ya no está disponible.",
     back: "Volver",
   },
   "en-US": {
@@ -94,6 +106,15 @@ const messages = {
     coordinationUnavailable:
       "This browser cannot coordinate session refresh across tabs.",
     logoutUnconfirmed: "Sign-out could not be confirmed by the server.",
+    manageSessions: "Manage sessions",
+    sessionsHeading: "Active sessions",
+    noSessions: "No active sessions are available.",
+    closeSession: "Close this session",
+    confirmCloseSession: "Close the selected session?",
+    confirmClose: "Confirm sign-out",
+    cancel: "Cancel",
+    sessionClosed: "The selected session was closed.",
+    sessionNotFound: "The selected session is no longer available.",
     back: "Back",
   },
 };
@@ -109,12 +130,39 @@ function App() {
   const [verified, setVerified] = useState(false);
   const [sessions, setSessions] = useState(null);
   const [selectedSessionId, setSelectedSessionId] = useState("");
+  const [activeSessions, setActiveSessions] = useState(null);
+  const [sessionToClose, setSessionToClose] = useState(null);
   const firstSessionInput = useRef(null);
+  const confirmSessionClose = useRef(null);
+  const sessionCloseTrigger = useRef(null);
+  const activeSessionsTitle = useRef(null);
+  const sessionListGeneration = useRef(0);
   const text = messages[locale];
 
   useEffect(() => {
     firstSessionInput.current?.focus();
   }, [sessions]);
+
+  useEffect(() => {
+    confirmSessionClose.current?.focus();
+  }, [sessionToClose]);
+
+  useEffect(() => {
+    function discardSessionList() {
+      sessionListGeneration.current += 1;
+      setActiveSessions(null);
+      setSessionToClose(null);
+    }
+    function onVisibilityChange() {
+      if (document.visibilityState !== "visible") discardSessionList();
+    }
+    window.addEventListener("blur", discardSessionList);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("blur", discardSessionList);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
 
   async function submitCredentials(event) {
     event.preventDefault();
@@ -156,6 +204,8 @@ function App() {
         setProof(null);
         setCode("");
         setEmail("");
+        setActiveSessions(null);
+        setSessionToClose(null);
         setVerified(true);
       } else if (result.status === "selection-required") {
         setSessions(result.sessions);
@@ -203,10 +253,16 @@ function App() {
       const result = await refreshSession();
       if (result.status === "refreshed") setStatus("renewed");
       else if (result.status === "unauthorized") {
+        clearLocalSession();
         setVerified(false);
+        setActiveSessions(null);
+        setSessionToClose(null);
         setStatus("sessionExpired");
       } else if (result.status === "uncertain") {
+        clearLocalSession();
         setVerified(false);
+        setActiveSessions(null);
+        setSessionToClose(null);
         setStatus("sessionUncertain");
       } else if (result.status === "coordination-unavailable") {
         setStatus("coordinationUnavailable");
@@ -222,6 +278,8 @@ function App() {
     try {
       const result = await logoutSession();
       setVerified(false);
+      setActiveSessions(null);
+      setSessionToClose(null);
       setStatus(
         result.status === "logged-out"
           ? "loggedOut"
@@ -229,6 +287,108 @@ function App() {
             ? "sessionExpired"
             : "logoutUnconfirmed",
       );
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function showSessions() {
+    if (busy) return;
+    setBusy(true);
+    setStatus(null);
+    setSessionToClose(null);
+    const generation = sessionListGeneration.current;
+    try {
+      let result = await listSessions();
+      if (generation !== sessionListGeneration.current) {
+        if (result.status === "unauthorized") {
+          clearLocalSession();
+          setVerified(false);
+          setStatus("sessionExpired");
+        }
+        return;
+      }
+      if (result.status === "unauthorized") {
+        const renewal = await refreshSession();
+        if (renewal.status === "uncertain") {
+          clearLocalSession();
+          setVerified(false);
+          setActiveSessions(null);
+          setStatus("sessionUncertain");
+          return;
+        }
+        if (renewal.status === "unauthorized") {
+          clearLocalSession();
+          setVerified(false);
+          setActiveSessions(null);
+          setStatus("sessionExpired");
+          return;
+        }
+        if (generation !== sessionListGeneration.current) return;
+        if (renewal.status === "refreshed") result = await listSessions();
+        else if (renewal.status === "coordination-unavailable") {
+          setActiveSessions(null);
+          setStatus("coordinationUnavailable");
+          return;
+        } else {
+          setActiveSessions(null);
+          setStatus("unavailable");
+          return;
+        }
+      }
+      if (generation !== sessionListGeneration.current) {
+        if (result.status === "unauthorized") {
+          clearLocalSession();
+          setVerified(false);
+          setStatus("sessionExpired");
+        }
+        return;
+      }
+      if (result.status === "ok") setActiveSessions(result.sessions);
+      else if (result.status === "unauthorized") {
+        clearLocalSession();
+        setVerified(false);
+        setActiveSessions(null);
+        setStatus("sessionExpired");
+      } else {
+        setActiveSessions(null);
+        setStatus("unavailable");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function closeSelectedSession() {
+    if (busy || !sessionToClose) return;
+    setBusy(true);
+    setStatus(null);
+    const generation = sessionListGeneration.current;
+    try {
+      const result = await revokeSession(sessionToClose.id);
+      setSessionToClose(null);
+      if (result.status === "revoked") {
+        if (generation === sessionListGeneration.current)
+          setActiveSessions(result.sessions);
+        setStatus("sessionClosed");
+        activeSessionsTitle.current?.focus();
+      } else if (
+        result.status === "unauthorized" ||
+        result.status === "actor-unavailable"
+      ) {
+        clearLocalSession();
+        setVerified(false);
+        setActiveSessions(null);
+        setStatus("sessionExpired");
+      } else if (result.status === "uncertain") {
+        clearLocalSession();
+        setVerified(false);
+        setActiveSessions(null);
+        setStatus("sessionUncertain");
+      } else {
+        setActiveSessions(null);
+        setStatus(
+          result.status === "not-found" ? "sessionNotFound" : "unavailable",
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -265,10 +425,77 @@ function App() {
               <button type="button" disabled={busy} onClick={renewSession}>
                 {text.renew}
               </button>
+              <button type="button" disabled={busy} onClick={showSessions}>
+                {text.manageSessions}
+              </button>
               <button type="button" disabled={busy} onClick={signOut}>
                 {text.logout}
               </button>
             </div>
+            {activeSessions && (
+              <section aria-labelledby="active-sessions-title">
+                <h2
+                  id="active-sessions-title"
+                  ref={activeSessionsTitle}
+                  tabIndex={-1}
+                >
+                  {text.sessionsHeading}
+                </h2>
+                {activeSessions.length === 0 ? (
+                  <p>{text.noSessions}</p>
+                ) : (
+                  <ul>
+                    {activeSessions.map((session) => (
+                      <li key={session.id}>
+                        {session.deviceLabel || text.unnamedSession} —{" "}
+                        {text.lastActivity}{" "}
+                        {new Intl.DateTimeFormat(locale, {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        }).format(new Date(session.lastActivityAt))}{" "}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={(event) => {
+                            sessionCloseTrigger.current = event.currentTarget;
+                            setSessionToClose(session);
+                          }}
+                          aria-label={`${text.closeSession}: ${session.deviceLabel || text.unnamedSession}, ${text.lastActivity} ${new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(session.lastActivityAt))}`}
+                        >
+                          {text.closeSession}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {sessionToClose && (
+                  <div role="group" aria-labelledby="confirm-session-close">
+                    <p id="confirm-session-close">
+                      {text.confirmCloseSession}{" "}
+                      {sessionToClose.deviceLabel || text.unnamedSession}
+                    </p>
+                    <button
+                      ref={confirmSessionClose}
+                      type="button"
+                      disabled={busy}
+                      onClick={closeSelectedSession}
+                    >
+                      {text.confirmClose}
+                    </button>{" "}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        sessionCloseTrigger.current?.focus();
+                        setSessionToClose(null);
+                      }}
+                    >
+                      {text.cancel}
+                    </button>
+                  </div>
+                )}
+              </section>
+            )}
             {status && <p role="status">{text[status]}</p>}
           </div>
         ) : proof ? (

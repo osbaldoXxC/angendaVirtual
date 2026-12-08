@@ -2,10 +2,42 @@ const AUTH_ROOT = "/api/v1/auth";
 let refreshPending = null;
 let logoutPending = null;
 let refreshUncertain = false;
+const sessionIdPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parseSessions(sessions, allowEmpty = false) {
+  if (
+    !Array.isArray(sessions) ||
+    (!allowEmpty && sessions.length === 0) ||
+    sessions.length > 5 ||
+    !sessions.every(
+      (session) =>
+        typeof session?.id === "string" &&
+        sessionIdPattern.test(session.id) &&
+        (session.deviceLabel === null ||
+          typeof session.deviceLabel === "string") &&
+        typeof session.lastActivityAt === "string" &&
+        Number.isFinite(Date.parse(session.lastActivityAt)),
+    ) ||
+    new Set(sessions.map((session) => session.id.toLowerCase())).size !==
+      sessions.length
+  ) {
+    return null;
+  }
+  return sessions.map(({ id, deviceLabel, lastActivityAt }) => ({
+    id,
+    deviceLabel,
+    lastActivityAt,
+  }));
+}
 
 // Called only after the server has issued a new authenticated session.
 export function markLoginSucceeded() {
   refreshUncertain = false;
+}
+
+export function clearLocalSession() {
+  refreshUncertain = true;
 }
 
 async function sessionCsrf() {
@@ -107,6 +139,65 @@ export function logoutSession() {
   return logoutPending;
 }
 
+export async function listSessions() {
+  try {
+    const response = await fetch(`${AUTH_ROOT}/sessions`, {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+    });
+    if (response.status === 401) return { status: "unauthorized" };
+    if (response.status !== 200) return { status: "unavailable" };
+    const body = await response.json();
+    const sessions = parseSessions(body?.sessions, true);
+    return sessions ? { status: "ok", sessions } : { status: "unavailable" };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
+export async function revokeSession(sessionId) {
+  if (typeof sessionId !== "string" || !sessionIdPattern.test(sessionId))
+    return { status: "invalid" };
+  if (logoutPending) return { status: "unavailable" };
+  if (refreshPending) await refreshPending;
+  return withSessionLock(async () => {
+    let csrf;
+    try {
+      csrf = await sessionCsrf();
+    } catch {
+      return { status: "unavailable" };
+    }
+    if (csrf.status !== "ok") return { status: csrf.status };
+    try {
+      const response = await fetch(`${AUTH_ROOT}/sessions/${sessionId}`, {
+        method: "DELETE",
+        credentials: "include",
+        cache: "no-store",
+        headers: { "X-Agenda-CSRF": csrf.token },
+      });
+      if (response.status === 401) return { status: "unauthorized" };
+      if (response.status === 404) return { status: "not-found" };
+      if (response.status !== 204) return { status: "unavailable" };
+      // The wire response does not identify the current session. Revalidate it.
+      const current = await listSessions();
+      if (current.status === "unauthorized") {
+        clearLocalSession();
+        return { status: "actor-unavailable" };
+      }
+      if (current.status !== "ok") {
+        clearLocalSession();
+        return { status: "uncertain" };
+      }
+      return { status: "revoked", sessions: current.sessions };
+    } catch {
+      // A lost DELETE response may follow a committed revocation.
+      clearLocalSession();
+      return { status: "uncertain" };
+    }
+  }, false);
+}
+
 async function post(path, body, signal) {
   return fetch(`${AUTH_ROOT}${path}`, {
     method: "POST",
@@ -151,34 +242,11 @@ export async function verifyLogin(proof, code, signal, selectedSessionId) {
   if (response.status === 409) {
     try {
       const result = await response.json();
-      const uuid =
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-      if (
-        result?.status === "selection-required" &&
-        Array.isArray(result.sessions) &&
-        result.sessions.length > 0 &&
-        result.sessions.length <= 5 &&
-        result.sessions.every(
-          (session) =>
-            typeof session?.id === "string" &&
-            uuid.test(session.id) &&
-            (session.deviceLabel === null ||
-              typeof session.deviceLabel === "string") &&
-            typeof session.lastActivityAt === "string" &&
-            Number.isFinite(Date.parse(session.lastActivityAt)),
-        ) &&
-        new Set(result.sessions.map((session) => session.id.toLowerCase()))
-          .size === result.sessions.length
-      ) {
+      const sessions = parseSessions(result?.sessions);
+      if (result?.status === "selection-required" && sessions) {
         return {
           status: "selection-required",
-          sessions: result.sessions.map(
-            ({ id, deviceLabel, lastActivityAt }) => ({
-              id,
-              deviceLabel,
-              lastActivityAt,
-            }),
-          ),
+          sessions,
         };
       }
     } catch {
