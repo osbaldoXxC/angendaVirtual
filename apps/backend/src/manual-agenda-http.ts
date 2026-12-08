@@ -74,6 +74,12 @@ function respond(response: Response, result: Result): void {
     case "conflict":
       sendAuthJson(response, 409, result);
       break;
+    case "preview":
+      sendAuthJson(response, 200, {
+        confirmation: result.confirmation,
+        effects: result.effects,
+      });
+      break;
     default:
       sendAuthJson(response, errorCodes[result.status], {
         status: result.status,
@@ -555,6 +561,46 @@ export function createManualAgendaRouter({
     )
     .delete(protectAuthRequest(webOrigin, "DELETE", writes), mutate("delete"));
 
+  for (const preview of [true, false]) {
+    router
+      .route(eventItemPath + (preview ? "/privatize/preview" : "/privatize"))
+      .options(handleAuthPreflight(webOrigin, "POST", writes))
+      .post(
+        protectAuthRequest(webOrigin, "POST", writes),
+        readAuthJson,
+        withAccess(transport.kind, async (request, response, token) => {
+          const version = singleHeader(request, "if-match");
+          if (version === undefined) {
+            response.status(428).end();
+            return;
+          }
+          const supplied = version && revision.exec(version)?.[1];
+          const body = preview
+            ? emptyObject.safeParse(request.body)
+            : z
+                .strictObject({ confirmation: z.string().regex(confirmation) })
+                .safeParse(request.body);
+          if (!supplied || !body.success) {
+            response.status(400).end();
+            return;
+          }
+          const calendarId = String(request.params.calendarId);
+          const target = {
+            eventId: request.params.eventId,
+            revision: Number(supplied),
+          };
+          const result = preview
+            ? await service.previewPrivatization(token, calendarId, target)
+            : await service.confirmPrivatization(
+                token,
+                calendarId,
+                target,
+                (body.data as { confirmation: string }).confirmation,
+              );
+          respond(response, result);
+        }),
+      );
+  }
   router
     .route(eventItemPath + "/complete")
     .options(handleAuthPreflight(webOrigin, "POST", writes))

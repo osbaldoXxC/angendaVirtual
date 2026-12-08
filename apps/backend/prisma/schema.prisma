@@ -308,6 +308,7 @@ enum EventOperation {
   PURGED
   COMPLETED
   HISTORICAL_CORRECTED
+  PRIVATIZED
 }
 
 model EventChange {

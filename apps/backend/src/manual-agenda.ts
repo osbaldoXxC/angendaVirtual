@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
@@ -108,6 +108,13 @@ function matchesSearch(column: Prisma.Sql, value: string) {
 }
 const retentionMs = 90 * 24 * 60 * 60 * 1000;
 class CategorySessionExpiredError extends Error {}
+class PrivatizationChangedError extends Error {}
+const privatizationEffectsSchema = z.strictObject({
+  fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+  assignments: z.int().nonnegative(),
+  requests: z.int().nonnegative(),
+  reminders: z.int().nonnegative(),
+});
 const eventProjection = {
   id: true,
   calendarId: true,
@@ -147,6 +154,17 @@ type Dependencies = {
   clock: () => Date;
   isWriteProtected: (transaction: Prisma.TransactionClient) => Promise<boolean>;
   conflictConfirmationKey: Uint8Array;
+  privatizationEffects?: {
+    inspect: (
+      tx: Prisma.TransactionClient,
+      scope: { calendarId: string; eventId: string },
+    ) => Promise<z.infer<typeof privatizationEffectsSchema> | null>;
+    revoke: (
+      tx: Prisma.TransactionClient,
+      scope: { calendarId: string; eventId: string },
+      fingerprint: string,
+    ) => Promise<boolean>;
+  };
 };
 
 async function lockCalendarAccess(
@@ -272,6 +290,7 @@ export function createManualAgendaService({
   clock,
   isWriteProtected,
   conflictConfirmationKey,
+  privatizationEffects,
 }: Dependencies) {
   async function resolveModality(
     tx: Prisma.TransactionClient,
@@ -800,7 +819,159 @@ export function createManualAgendaService({
     } as const;
   }
 
+  async function privatize(
+    accessToken: unknown,
+    calendarId: string,
+    mutation: unknown,
+    confirmation?: string,
+  ) {
+    const targetData = mutationTarget.safeParse(mutation);
+    if (
+      !target.safeParse(calendarId).success ||
+      !targetData.success ||
+      (confirmation !== undefined && !/^[A-Za-z0-9_-]{43}$/.test(confirmation))
+    )
+      return { status: "invalid" } as const;
+    const { eventId, revision } = targetData.data;
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const session = await authenticateAccessToken(tx, accessToken, clock);
+        if (!session) return { status: "unauthorized" } as const;
+        const [owned] = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM calendars WHERE id = ${calendarId}::uuid
+          AND owner_id = ${session.userId}::uuid FOR UPDATE
+        `;
+        if (!(await authenticateAccessToken(tx, accessToken, clock)))
+          return { status: "unauthorized" } as const;
+        if (!owned) return { status: "not-found" } as const;
+        const previous = await tx.event.findFirst({
+          where: { id: eventId, calendarId },
+          select: eventProjection,
+        });
+        if (!(await authenticateAccessToken(tx, accessToken, clock)))
+          return { status: "unauthorized" } as const;
+        if (!previous) return { status: "not-found" } as const;
+        if (previous.revision !== revision)
+          return { status: "stale-revision" } as const;
+        if (
+          previous.visibility !== "SHARED" ||
+          previous.deletedAt ||
+          previous.cancelledAt ||
+          previous.completedAt
+        )
+          return { status: "invalid-state" } as const;
+        if (!privatizationEffects)
+          return { status: "write-unavailable" } as const;
+        const scope = { calendarId, eventId };
+        const parsed = privatizationEffectsSchema.safeParse(
+          await privatizationEffects.inspect(tx, scope),
+        );
+        if (!(await authenticateAccessToken(tx, accessToken, clock)))
+          return { status: "unauthorized" } as const;
+        if (!parsed.success) return { status: "write-unavailable" } as const;
+        const effects = parsed.data;
+        const expected = createHmac("sha256", conflictConfirmationKey)
+          .update(
+            JSON.stringify([
+              "privatization",
+              session.sessionId,
+              calendarId,
+              eventId,
+              revision,
+              effects,
+            ]),
+          )
+          .digest("base64url");
+        if (confirmation === undefined)
+          return {
+            status: "preview",
+            confirmation: expected,
+            effects: {
+              assignments: effects.assignments,
+              requests: effects.requests,
+              reminders: effects.reminders,
+            },
+          } as const;
+        if (!timingSafeEqual(Buffer.from(confirmation), Buffer.from(expected)))
+          return { status: "conflict-changed" } as const;
+        const protectedWrite = await isWriteProtected(tx);
+        if (!(await authenticateAccessToken(tx, accessToken, clock)))
+          return { status: "unauthorized" } as const;
+        if (!protectedWrite) return { status: "write-unavailable" } as const;
+        if (
+          !(await privatizationEffects.revoke(tx, scope, effects.fingerprint))
+        )
+          throw new PrivatizationChangedError();
+        const categories = await tx.eventCategory.findMany({
+          where: { eventId },
+          select: { categoryId: true },
+          orderBy: { categoryId: "asc" },
+        });
+        const event = await tx.event.update({
+          where: { id: eventId, calendarId, revision },
+          data: { visibility: "PRIVATE", revision: { increment: 1 } },
+          select: eventProjection,
+        });
+        await tx.eventRevisionSnapshot.create({
+          data: {
+            eventId,
+            revision,
+            content: {
+              ...previous,
+              categoryIds: categories.map(({ categoryId }) => categoryId),
+              civilDate: previous.civilDate.toISOString(),
+              civilEndExclusive:
+                previous.civilEndExclusive?.toISOString() ?? null,
+              startsAt: previous.startsAt?.toISOString() ?? null,
+              endsAt: previous.endsAt?.toISOString() ?? null,
+              cancelledAt: null,
+              deletedAt: null,
+              completedAt: null,
+            },
+          },
+        });
+        await tx.eventChange.create({
+          data: {
+            eventId,
+            revision: event.revision,
+            operation: "PRIVATIZED",
+            actorId: session.userId,
+            occurredAt: clock(),
+          },
+        });
+        const customModalityName = await currentModalityName(
+          tx,
+          calendarId,
+          event,
+        );
+        if (!(await authenticateAccessToken(tx, accessToken, clock)))
+          throw new CategorySessionExpiredError();
+        return {
+          status: "ok",
+          event: { ...event, customModalityName },
+        } as const;
+      });
+    } catch (error) {
+      if (error instanceof CategorySessionExpiredError)
+        return { status: "unauthorized" } as const;
+      if (error instanceof PrivatizationChangedError)
+        return { status: "conflict-changed" } as const;
+      throw error;
+    }
+  }
+
   return {
+    previewPrivatization: (
+      accessToken: unknown,
+      calendarId: string,
+      mutation: unknown,
+    ) => privatize(accessToken, calendarId, mutation),
+    confirmPrivatization: (
+      accessToken: unknown,
+      calendarId: string,
+      mutation: unknown,
+      confirmation: string,
+    ) => privatize(accessToken, calendarId, mutation, confirmation),
     async availability(
       accessToken: unknown,
       calendarId: string,

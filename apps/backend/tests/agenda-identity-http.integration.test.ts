@@ -37,6 +37,15 @@ it("uses an HTTP LOGIN session for agenda reads and CSRF-protected writes", asyn
     transport: { kind: "web", origin, csrfKey: randomBytes(32) },
     isWriteProtected: async () => true,
     isCategoryColorAllowed: (color) => color === "fixture-color",
+    privatizationEffects: {
+      inspect: async () => ({
+        fingerprint: "a".repeat(64),
+        assignments: 0,
+        requests: 0,
+        reminders: 0,
+      }),
+      revoke: async () => true,
+    },
     registration: {
       hmacKey: randomBytes(32),
       readVerifiedRange: async () => `${"A".repeat(35)}:1`,
@@ -599,6 +608,76 @@ it("uses an HTTP LOGIN session for agenda reads and CSRF-protected writes", asyn
     expect(corrected.status).toBe(200);
     expect(await corrected.json()).toMatchObject({
       event: { title: "Título corregido", revision: 4, completedById: userId },
+    });
+    const shared = await fetch(events, {
+      method: "POST",
+      headers: categoryHeaders,
+      body: JSON.stringify({
+        title: "Compartida",
+        reason: "Prueba",
+        location: "Lugar",
+        modality: "VIRTUAL",
+        civilDate: "2026-12-15",
+        timeZone: "America/Mexico_City",
+        timeKind: "DATE_ONLY",
+        visibility: "SHARED",
+      }),
+    });
+    expect(shared.status).toBe(201);
+    const sharedEvent = (await shared.json()).event;
+    const privateUrl = events + "/" + sharedEvent.id + "/privatize";
+    expect(
+      (
+        await fetch(privateUrl + "/preview", {
+          method: "POST",
+          headers: {
+            ...headers,
+            "Content-Type": "application/json",
+            "If-Match": '"1"',
+          },
+          body: "{}",
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(privateUrl + "/preview", {
+          method: "POST",
+          headers: categoryHeaders,
+          body: "{}",
+        })
+      ).status,
+    ).toBe(428);
+    const privacyPreview = await fetch(privateUrl + "/preview", {
+      method: "POST",
+      headers: { ...categoryHeaders, "If-Match": '"1"' },
+      body: "{}",
+    });
+    expect(privacyPreview.status).toBe(200);
+    const previewBody = await privacyPreview.json();
+    expect(previewBody.effects).toEqual({
+      assignments: 0,
+      requests: 0,
+      reminders: 0,
+    });
+    expect(previewBody.fingerprint).toBeUndefined();
+    expect(
+      (
+        await fetch(privateUrl, {
+          method: "POST",
+          headers: { ...categoryHeaders, "If-Match": '"1"' },
+          body: JSON.stringify({ confirmation: "a".repeat(43) }),
+        })
+      ).status,
+    ).toBe(409);
+    const privatized = await fetch(privateUrl, {
+      method: "POST",
+      headers: { ...categoryHeaders, "If-Match": '"1"' },
+      body: JSON.stringify({ confirmation: previewBody.confirmation }),
+    });
+    expect(privatized.status).toBe(200);
+    expect(await privatized.json()).toMatchObject({
+      event: { visibility: "PRIVATE", revision: 2 },
     });
   } finally {
     await new Promise<void>((resolve, reject) =>

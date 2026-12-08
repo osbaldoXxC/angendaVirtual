@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, type Prisma } from "@prisma/client";
 import { afterAll, describe, expect, it } from "vitest";
 import { createManualAgendaService } from "../src/manual-agenda.js";
 import { createAgendaCatalogService } from "../src/agenda-catalog.js";
@@ -1593,4 +1593,224 @@ it("rolls back completion and audit when the session expires before commit", asy
       where: { eventId: created.event.id, operation: "COMPLETED" },
     }),
   ).toBe(0);
+});
+
+it("privatizes only after a verified preview and atomically revokes synthetic effects", async () => {
+  const [ownerId, assistantId, calendarId, linkId] = Array.from(
+    { length: 4 },
+    () => randomUUID(),
+  );
+  const tokens = await prisma.$transaction(async (tx) => {
+    await tx.user.createMany({ data: [{ id: ownerId }, { id: assistantId }] });
+    await tx.calendar.create({ data: { id: calendarId, ownerId } });
+    await tx.ownerAssistantLink.create({
+      data: { id: linkId, ownerId, assistantId, status: "ACTIVE", revision: 1 },
+    });
+    const results = await Promise.all(
+      [ownerId, assistantId].map((id) =>
+        issueAuthenticatedSession(tx, id, null, now),
+      ),
+    );
+    return results.map((result) => {
+      if (result.status !== "issued") throw new Error("session");
+      return result.accessToken;
+    });
+  });
+  await prisma.$executeRaw`CREATE TABLE IF NOT EXISTS synthetic_privatization_effects (event_id UUID PRIMARY KEY, fingerprint TEXT NOT NULL, active BOOLEAN NOT NULL)`;
+  const adapter = {
+    inspect: async (
+      tx: Prisma.TransactionClient,
+      scope: { eventId: string },
+    ) => {
+      const [row] = await tx.$queryRaw<
+        Array<{ fingerprint: string; active: boolean }>
+      >`SELECT fingerprint, active FROM synthetic_privatization_effects WHERE event_id = ${scope.eventId}::uuid FOR UPDATE`;
+      if (!row) return null;
+      return {
+        fingerprint: row.fingerprint,
+        assignments: row.active ? 1 : 0,
+        requests: 0,
+        reminders: row.active ? 1 : 0,
+      };
+    },
+    revoke: async (
+      tx: Prisma.TransactionClient,
+      scope: { eventId: string },
+      fingerprint: string,
+    ) =>
+      (await tx.$executeRaw`UPDATE synthetic_privatization_effects SET active = false WHERE event_id = ${scope.eventId}::uuid AND fingerprint = ${fingerprint}`) ===
+      1,
+  };
+  const agenda = createManualAgendaService({
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => true,
+    conflictConfirmationKey: randomBytes(32),
+    privatizationEffects: adapter,
+  });
+  const withoutAdapter = createManualAgendaService({
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => true,
+    conflictConfirmationKey: randomBytes(32),
+  });
+  const body = {
+    ...fields,
+    visibility: "SHARED",
+    civilDate: "2026-12-22",
+    startsAt: "2026-12-22T09:00:00-06:00",
+    endsAt: "2026-12-22T10:00:00-06:00",
+  };
+  const created = await agenda.create(tokens[0], calendarId, body);
+  if (created.status !== "created") throw new Error("fixture");
+  const eventId = created.event.id,
+    target = { eventId, revision: 1 };
+  await prisma.$executeRaw`INSERT INTO synthetic_privatization_effects (event_id, fingerprint, active) VALUES (${eventId}::uuid, ${"a".repeat(64)}, true)`;
+  expect(
+    await withoutAdapter.previewPrivatization(tokens[0], calendarId, target),
+  ).toEqual({ status: "write-unavailable" });
+  expect(
+    await agenda.previewPrivatization(tokens[1], calendarId, target),
+  ).toEqual({ status: "not-found" });
+  const failing = createManualAgendaService({
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => true,
+    conflictConfirmationKey: randomBytes(32),
+    privatizationEffects: {
+      inspect: adapter.inspect,
+      revoke: async (tx, scope) => {
+        await tx.$executeRaw`UPDATE synthetic_privatization_effects SET active = false WHERE event_id = ${scope.eventId}::uuid`;
+        return false;
+      },
+    },
+  });
+  const failingPreview = await failing.previewPrivatization(
+    tokens[0],
+    calendarId,
+    target,
+  );
+  if (failingPreview.status !== "preview") throw new Error("preview");
+  expect(
+    await failing.confirmPrivatization(
+      tokens[0],
+      calendarId,
+      target,
+      failingPreview.confirmation,
+    ),
+  ).toEqual({ status: "conflict-changed" });
+  expect(
+    await prisma.$queryRaw<
+      Array<{ active: boolean }>
+    >`SELECT active FROM synthetic_privatization_effects WHERE event_id = ${eventId}::uuid`,
+  ).toEqual([{ active: true }]);
+  expect(
+    await prisma.event.findUnique({ where: { id: eventId } }),
+  ).toMatchObject({ visibility: "SHARED", revision: 1 });
+  let armed = false;
+  let clockReads = 0;
+  const expiring = createManualAgendaService({
+    prisma,
+    clock: () =>
+      !armed || ++clockReads < 7
+        ? now
+        : new Date(now.getTime() + 15 * 60 * 1000),
+    isWriteProtected: async () => true,
+    conflictConfirmationKey: randomBytes(32),
+    privatizationEffects: adapter,
+  });
+  const expiringPreview = await expiring.previewPrivatization(
+    tokens[0],
+    calendarId,
+    target,
+  );
+  if (expiringPreview.status !== "preview") throw new Error("preview");
+  armed = true;
+  expect(
+    await expiring.confirmPrivatization(
+      tokens[0],
+      calendarId,
+      target,
+      expiringPreview.confirmation,
+    ),
+  ).toEqual({ status: "unauthorized" });
+  expect(
+    await prisma.$queryRaw<
+      Array<{ active: boolean }>
+    >`SELECT active FROM synthetic_privatization_effects WHERE event_id = ${eventId}::uuid`,
+  ).toEqual([{ active: true }]);
+  expect(
+    await prisma.event.findUnique({ where: { id: eventId } }),
+  ).toMatchObject({ visibility: "SHARED", revision: 1 });
+  const preview = await agenda.previewPrivatization(
+    tokens[0],
+    calendarId,
+    target,
+  );
+  if (preview.status !== "preview") throw new Error("preview");
+  expect(preview.effects).toEqual({
+    assignments: 1,
+    requests: 0,
+    reminders: 1,
+  });
+  await prisma.$executeRaw`UPDATE synthetic_privatization_effects SET fingerprint = ${"b".repeat(64)} WHERE event_id = ${eventId}::uuid`;
+  expect(
+    await agenda.confirmPrivatization(
+      tokens[0],
+      calendarId,
+      target,
+      preview.confirmation,
+    ),
+  ).toEqual({ status: "conflict-changed" });
+  const next = await agenda.previewPrivatization(tokens[0], calendarId, target);
+  if (next.status !== "preview") throw new Error("preview");
+  expect(
+    await agenda.confirmPrivatization(
+      tokens[0],
+      calendarId,
+      target,
+      next.confirmation,
+    ),
+  ).toMatchObject({
+    status: "ok",
+    event: { visibility: "PRIVATE", revision: 2 },
+  });
+  expect(
+    await prisma.$queryRaw<
+      Array<{ active: boolean }>
+    >`SELECT active FROM synthetic_privatization_effects WHERE event_id = ${eventId}::uuid`,
+  ).toEqual([{ active: false }]);
+  expect(
+    await prisma.eventChange.findUnique({
+      where: { eventId_revision: { eventId, revision: 2 } },
+    }),
+  ).toMatchObject({ operation: "PRIVATIZED" });
+  expect(
+    await prisma.eventRevisionSnapshot.findUnique({
+      where: { eventId_revision: { eventId, revision: 1 } },
+    }),
+  ).toMatchObject({ content: { visibility: "SHARED" } });
+  expect(await agenda.get(tokens[1], calendarId, eventId)).toEqual({
+    status: "not-found",
+  });
+  expect(
+    await agenda.confirmPrivatization(
+      tokens[0],
+      calendarId,
+      target,
+      next.confirmation,
+    ),
+  ).toEqual({ status: "stale-revision" });
+  expect(
+    await agenda.edit(tokens[0], calendarId, { eventId, revision: 2 }, body),
+  ).toMatchObject({
+    status: "ok",
+    event: { visibility: "SHARED", revision: 3 },
+  });
+  expect(await agenda.get(tokens[1], calendarId, eventId)).toMatchObject({
+    status: "ok",
+  });
+  expect(await agenda.history(tokens[1], calendarId, eventId, {})).toEqual({
+    status: "not-found",
+  });
 });
