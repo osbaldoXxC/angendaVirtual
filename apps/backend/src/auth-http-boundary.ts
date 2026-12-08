@@ -48,6 +48,7 @@ function allowWebOrigin(response: Response, origin: string): void {
 export function protectAuthRequest(
   webOrigin: string | null,
   method: AuthHttpMethod,
+  csrf: "login" | "session" = "login",
 ): RequestHandler {
   return (request, response, next) => {
     disableCaching(response);
@@ -65,7 +66,12 @@ export function protectAuthRequest(
         return;
       }
       if (origin !== undefined) allowWebOrigin(response, webOrigin);
-      if (method === "POST" && request.get("X-Agenda-CSRF") !== "1") {
+      if (
+        method === "POST" &&
+        (csrf === "login"
+          ? request.get("X-Agenda-CSRF") !== "1"
+          : request.headersDistinct["x-agenda-csrf"]?.length !== 1)
+      ) {
         response.status(403).end();
         return;
       }
