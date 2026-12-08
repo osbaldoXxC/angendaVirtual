@@ -61,9 +61,11 @@ function respond(response: Response, result: Result): void {
         200,
         "events" in result
           ? { events: result.events }
-          : "history" in result
-            ? { history: result.history }
-            : { event: result.event },
+          : "occupied" in result
+            ? { occupied: result.occupied }
+            : "history" in result
+              ? { history: result.history }
+              : { event: result.event },
       );
       break;
     case "created":
@@ -185,11 +187,11 @@ export function createManualAgendaRouter({
       handleAuthPreflight(
         webOrigin,
         method,
-        method === "GET" ? catalogReads : catalogWrites,
+        method === "GET" ? reads : catalogWrites,
       )(request, response, next);
     })
     .get(
-      protectAuthRequest(webOrigin, "GET", catalogReads),
+      protectAuthRequest(webOrigin, "GET", reads),
       withAccess(transport.kind, async (request, response, token) => {
         const result = await catalog.list(
           token,
@@ -339,9 +341,9 @@ export function createManualAgendaRouter({
     );
   router
     .route("/calendars/:calendarId/deleted-events")
-    .options(handleAuthPreflight(webOrigin, "GET", catalogReads))
+    .options(handleAuthPreflight(webOrigin, "GET", reads))
     .get(
-      protectAuthRequest(webOrigin, "GET", catalogReads),
+      protectAuthRequest(webOrigin, "GET", reads),
       withAccess(transport.kind, async (request, response, token) => {
         const result = await service.deleted(
           token,
@@ -354,6 +356,22 @@ export function createManualAgendaRouter({
       }),
     );
 
+  router
+    .route("/calendars/:calendarId/availability")
+    .options(handleAuthPreflight(webOrigin, "GET", reads))
+    .get(
+      protectAuthRequest(webOrigin, "GET", reads),
+      withAccess(transport.kind, async (request, response, token) => {
+        const result = await service.availability(
+          token,
+          String(request.params.calendarId),
+          request.query,
+        );
+        if (csrfKey && result.status === "ok")
+          response.set("X-Agenda-CSRF", csrf(token));
+        respond(response, result);
+      }),
+    );
   router
     .route(eventItemPath + "/categories")
     .options(handleAuthPreflight(webOrigin, "PATCH", writes))
@@ -384,9 +402,9 @@ export function createManualAgendaRouter({
     );
   router
     .route(eventItemPath + "/history")
-    .options(handleAuthPreflight(webOrigin, "GET", catalogReads))
+    .options(handleAuthPreflight(webOrigin, "GET", reads))
     .get(
-      protectAuthRequest(webOrigin, "GET", catalogReads),
+      protectAuthRequest(webOrigin, "GET", reads),
       withAccess(transport.kind, async (request, response, token) => {
         const result = await service.history(
           token,

@@ -1087,3 +1087,157 @@ it("keeps assigned custom modality names historical and enforces ownership", asy
     event: { customModalityName: "Nombre histórico" },
   });
 });
+
+it("projects authorized availability without exposing private event details", async () => {
+  const [ownerId, assistantId, otherId, calendarId, linkId] = Array.from(
+    { length: 5 },
+    () => randomUUID(),
+  );
+  const tokens = await prisma.$transaction(async (tx) => {
+    await tx.user.createMany({
+      data: [ownerId, assistantId, otherId].map((id) => ({ id })),
+    });
+    await tx.calendar.create({ data: { id: calendarId, ownerId } });
+    await tx.ownerAssistantLink.create({
+      data: { id: linkId, ownerId, assistantId, status: "ACTIVE", revision: 1 },
+    });
+    const results = await Promise.all(
+      [ownerId, assistantId, otherId].map((id) =>
+        issueAuthenticatedSession(tx, id, null, now),
+      ),
+    );
+    return results.map((result) => {
+      if (result.status !== "issued") throw new Error("fixture session");
+      return result.accessToken;
+    });
+  });
+  const service = createManualAgendaService({
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => true,
+    conflictConfirmationKey: randomBytes(32),
+  });
+  const privateTimed = await service.create(tokens[0], calendarId, {
+    ...fields,
+    startsAt: "2026-12-09T09:00:00-06:00",
+    endsAt: "2026-12-09T10:00:00-06:00",
+    civilDate: "2026-12-09",
+  });
+  expect(privateTimed.status).toBe("created");
+  const point = await service.create(tokens[0], calendarId, {
+    ...fields,
+    startsAt: "2026-12-09T11:00:00-06:00",
+    endsAt: undefined,
+    civilDate: "2026-12-09",
+  });
+  expect(point.status).toBe("created");
+  const dateOnly = await service.create(tokens[0], calendarId, {
+    title: "Sin hora",
+    reason: "Motivo",
+    location: "Lugar",
+    address: "Dirección",
+    visibility: "PRIVATE",
+    timeKind: "DATE_ONLY",
+    civilDate: "2026-12-09",
+    timeZone: "America/Mexico_City",
+  });
+  expect(dateOnly.status).toBe("created");
+  const query = { start: "2026-12-09T00:00:00Z", end: "2026-12-10T00:00:00Z" };
+  const result = await service.availability(tokens[1], calendarId, query);
+  expect(result).toEqual({
+    status: "ok",
+    occupied: [
+      {
+        start: new Date("2026-12-09T15:00:00Z"),
+        end: new Date("2026-12-09T16:00:00Z"),
+      },
+      { start: new Date("2026-12-09T17:00:00Z"), end: null },
+    ],
+  });
+  expect(
+    await service.availability(tokens[1], calendarId, {
+      ...query,
+      page: "2",
+      pageSize: "1",
+    }),
+  ).toEqual({
+    status: "ok",
+    occupied: [{ start: new Date("2026-12-09T17:00:00Z"), end: null }],
+  });
+  for (const invalid of [
+    { ...query, page: "0" },
+    { ...query, pageSize: "101" },
+    { ...query, extra: "unexpected" },
+    { ...query, start: [query.start, query.start] },
+  ])
+    expect(await service.availability(tokens[1], calendarId, invalid)).toEqual({
+      status: "invalid",
+    });
+  expect(await service.availability(tokens[2], calendarId, query)).toEqual({
+    status: "not-found",
+  });
+  expect(
+    await service.availability(tokens[0], calendarId, {
+      ...query,
+      end: query.start,
+    }),
+  ).toEqual({ status: "invalid" });
+  const allDay = {
+    title: "Completa",
+    reason: "Motivo",
+    location: "Lugar",
+    address: "Dirección",
+    visibility: "PRIVATE",
+    timeKind: "ALL_DAY",
+    civilDate: "2026-12-10",
+    timeZone: "America/Mexico_City",
+  };
+  expect((await service.create(tokens[0], calendarId, allDay)).status).toBe(
+    "created",
+  );
+  expect(
+    (
+      await service.create(tokens[0], calendarId, {
+        ...allDay,
+        allDayBusy: false,
+      })
+    ).status,
+  ).toBe("created");
+  expect(
+    await service.availability(tokens[1], calendarId, {
+      start: "2026-12-10T06:00:00Z",
+      end: "2026-12-11T06:00:00Z",
+    }),
+  ).toEqual({
+    status: "ok",
+    occupied: [
+      {
+        start: new Date("2026-12-10T06:00:00Z"),
+        end: new Date("2026-12-11T06:00:00Z"),
+      },
+    ],
+  });
+  let pending: ReturnType<typeof service.availability> | undefined;
+  await prisma.$transaction(async (tx) => {
+    await tx.ownerAssistantLink.update({
+      where: { id: linkId },
+      data: { status: "REVOKED", revision: 2 },
+    });
+    pending = service.availability(tokens[1], calendarId, query);
+    let blocked = false;
+    for (let attempt = 0; attempt < 100 && !blocked; attempt += 1) {
+      await tx.$executeRaw`SELECT pg_stat_clear_snapshot()`;
+      const [row] = await tx.$queryRaw<Array<{ blocked: boolean }>>`
+        SELECT EXISTS (
+          SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+            AND wait_event_type = 'Lock'
+            AND query LIKE '%SELECT id, revision FROM owner_assistant_links%'
+        ) AS blocked
+      `;
+      blocked = row.blocked;
+      if (!blocked) await tx.$executeRaw`SELECT pg_sleep(0.02)`;
+    }
+    expect(blocked).toBe(true);
+  });
+  expect(await pending).toEqual({ status: "not-found" });
+});

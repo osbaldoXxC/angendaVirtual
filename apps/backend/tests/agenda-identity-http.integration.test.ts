@@ -368,6 +368,12 @@ it("uses an HTTP LOGIN session for agenda reads and CSRF-protected writes", asyn
       ).status,
     ).toBe(200);
     expect(
+      (await fetch(modalities + "?includeRetired=true", { headers })).status,
+    ).toBe(200);
+    expect(
+      (await fetch(modalities + "?includeRetired=invalid", { headers })).status,
+    ).toBe(400);
+    expect(
       (await fetch(categories, { headers: { Origin: origin } })).status,
     ).toBe(401);
     const created = await fetch(events, {
@@ -448,6 +454,61 @@ it("uses an HTTP LOGIN session for agenda reads and CSRF-protected writes", asyn
       },
     });
     expect(detail.headers.get("X-Agenda-CSRF")).toBeTruthy();
+    await prisma.event.create({
+      data: {
+        id: randomUUID(),
+        calendarId,
+        createdById: userId,
+        title: "Privada",
+        reason: "Dato reservado",
+        location: "Lugar",
+        modality: "VIRTUAL",
+        visibility: "PRIVATE",
+        timeKind: "TIMED",
+        civilDate: new Date("2026-12-09"),
+        timeZone: "America/Mexico_City",
+        startsAt: new Date("2026-12-09T15:00:00Z"),
+        endsAt: new Date("2026-12-09T16:00:00Z"),
+      },
+    });
+    const availabilityQuery = new URLSearchParams({
+      start: "2026-12-09T00:00:00Z",
+      end: "2026-12-10T00:00:00Z",
+    });
+    const availability = await fetch(
+      base + "/calendars/" + calendarId + "/availability?" + availabilityQuery,
+      { headers },
+    );
+    expect(availability.status).toBe(200);
+    expect(await availability.json()).toEqual({
+      occupied: [
+        { start: "2026-12-09T15:00:00.000Z", end: "2026-12-09T16:00:00.000Z" },
+      ],
+    });
+    expect(availability.headers.get("X-Agenda-CSRF")).toBeTruthy();
+    const availabilityUrl =
+      base + "/calendars/" + calendarId + "/availability?";
+    expect(
+      (
+        await fetch(availabilityUrl + availabilityQuery + "&extra=1", {
+          headers,
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await fetch(availabilityUrl + availabilityQuery + "&pageSize=101", {
+          headers,
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await fetch(availabilityUrl + availabilityQuery + "&page=1&page=2", {
+          headers,
+        })
+      ).status,
+    ).toBe(400);
     const search = new URLSearchParams({
       title: "CÍTA   FICTICIA",
       reason: "seguimiento",

@@ -143,9 +143,22 @@ it("limits deleted events and historical snapshots to the original owner", async
   try {
     const deleted = await mobileRequest(deletedUrl, headers(tokens[0]));
     expect(deleted.status).toBe(200);
+    expect(
+      (await mobileRequest(deletedUrl + "?page=1", headers(tokens[0]))).status,
+    ).toBe(200);
+    expect(
+      (await mobileRequest(deletedUrl + "?page=0", headers(tokens[0]))).status,
+    ).toBe(400);
     expect(JSON.parse(deleted.body).events).toMatchObject([{ id: eventId }]);
     const history = await mobileRequest(historyUrl, headers(tokens[0]));
     expect(history.status).toBe(200);
+    expect(
+      (await mobileRequest(historyUrl + "?page=1", headers(tokens[0]))).status,
+    ).toBe(200);
+    expect(
+      (await mobileRequest(historyUrl + "?pageSize=101", headers(tokens[0])))
+        .status,
+    ).toBe(400);
     expect(JSON.parse(history.body).history).toEqual([
       { revision: 1, content: { title: "Contenido anterior privado" } },
     ]);

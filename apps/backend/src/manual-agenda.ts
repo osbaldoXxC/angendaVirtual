@@ -67,6 +67,10 @@ const paginationInput = z.strictObject({
   page: pageNumber.default(1),
   pageSize: pageNumber.pipe(z.number().max(100)).default(25),
 });
+const availabilityInput = paginationInput.extend({
+  start: instant,
+  end: instant,
+});
 const searchInput = z.strictObject({
   text: text.optional(),
   title: text.optional(),
@@ -675,6 +679,50 @@ export function createManualAgendaService({
   }
 
   return {
+    async availability(
+      accessToken: unknown,
+      calendarId: string,
+      query: unknown,
+    ) {
+      const parsed = availabilityInput.safeParse(query);
+      if (!target.safeParse(calendarId).success || !parsed.success)
+        return { status: "invalid" } as const;
+      const start = new Date(parsed.data.start);
+      const end = new Date(parsed.data.end);
+      const offset = (parsed.data.page - 1) * parsed.data.pageSize;
+      if (
+        end <= start ||
+        !Number.isSafeInteger(offset) ||
+        offset > 2_147_483_647
+      )
+        return { status: "invalid" } as const;
+      return prisma.$transaction(async (tx) => {
+        const session = await authenticateAccessToken(tx, accessToken, clock);
+        if (!session) return { status: "unauthorized" } as const;
+        const access = await lockCalendarAccess(tx, calendarId, session.userId);
+        if (!(await authenticateAccessToken(tx, accessToken, clock)))
+          return { status: "unauthorized" } as const;
+        if (!access) return { status: "not-found" } as const;
+        const occupied = await tx.$queryRaw<
+          Array<{ start: Date; end: Date | null }>
+        >`
+          WITH slots AS (
+            SELECT id,
+              CASE WHEN time_kind = 'ALL_DAY' THEN civil_date::timestamp AT TIME ZONE time_zone ELSE starts_at END AS start,
+              CASE WHEN time_kind = 'ALL_DAY' THEN COALESCE(civil_end_exclusive, civil_date + 1)::timestamp AT TIME ZONE time_zone ELSE ends_at END AS "end"
+            FROM events
+            WHERE calendar_id = ${calendarId}::uuid AND deleted_at IS NULL AND cancelled_at IS NULL
+              AND (time_kind = 'TIMED' OR (time_kind = 'ALL_DAY' AND all_day_busy))
+          )
+          SELECT start, "end" FROM slots
+          WHERE start < ${end} AND ("end" > ${start} OR ("end" IS NULL AND start >= ${start}))
+          ORDER BY start, id LIMIT ${parsed.data.pageSize} OFFSET ${offset}
+        `;
+        if (!(await authenticateAccessToken(tx, accessToken, clock)))
+          return { status: "unauthorized" } as const;
+        return { status: "ok", occupied } as const;
+      });
+    },
     async setCategories(
       accessToken: unknown,
       calendarId: string,
