@@ -262,6 +262,8 @@ model Event {
   title                      String              @db.Text
   reason                     String              @db.Text
   location                   String              @db.Text
+  personName                 String?             @map("person_name") @db.Text
+  caseReference              String?             @map("case_reference") @db.Text
   address                    String?             @db.Text
   visibility                 EventVisibility
   priority                   EventPriority       @default(NORMAL)

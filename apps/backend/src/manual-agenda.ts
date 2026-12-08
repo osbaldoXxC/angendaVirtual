@@ -8,11 +8,17 @@ const instant = z.iso
   .datetime({ offset: true, precision: 3 })
   .or(z.iso.datetime({ offset: true, precision: 0 }));
 const text = z.string().refine((value) => value.trim().length > 0);
+const optionalPrivateText = text
+  .refine((value) => !value.includes("\0"))
+  .nullable()
+  .optional();
 
 const eventFields = {
   title: text,
   reason: text,
   location: text,
+  personName: optionalPrivateText,
+  caseReference: optionalPrivateText,
   address: text.optional(),
   civilDate,
   timeZone: text,
@@ -72,10 +78,12 @@ const availabilityInput = paginationInput.extend({
   end: instant,
 });
 const searchInput = z.strictObject({
-  text: text.optional(),
+  text: text.refine((value) => !value.includes("\0")).optional(),
   title: text.optional(),
   reason: text.optional(),
   location: text.optional(),
+  personName: text.refine((value) => !value.includes("\0")).optional(),
+  caseReference: text.refine((value) => !value.includes("\0")).optional(),
   date: civilDate.optional(),
   priority: eventFields.priority.unwrap().optional(),
   category: z.uuid().optional(),
@@ -106,6 +114,8 @@ const eventProjection = {
   title: true,
   reason: true,
   location: true,
+  personName: true,
+  caseReference: true,
   address: true,
   timeKind: true,
   civilDate: true,
@@ -331,6 +341,8 @@ export function createManualAgendaService({
       title,
       reason,
       location,
+      personName,
+      caseReference,
       date,
       priority,
       category,
@@ -369,13 +381,21 @@ export function createManualAgendaService({
       if (title) filters.push(matchesSearch(Prisma.sql`title`, title));
       if (reason) filters.push(matchesSearch(Prisma.sql`reason`, reason));
       if (location) filters.push(matchesSearch(Prisma.sql`location`, location));
+      if (personName)
+        filters.push(matchesSearch(Prisma.sql`person_name`, personName));
+      if (caseReference)
+        filters.push(matchesSearch(Prisma.sql`case_reference`, caseReference));
       if (term) {
         filters.push(
           Prisma.sql`(${Prisma.join(
             [
-              ...["title", "reason", "location"].map((column) =>
-                matchesSearch(Prisma.raw(column), term),
-              ),
+              ...[
+                "title",
+                "reason",
+                "location",
+                "person_name",
+                "case_reference",
+              ].map((column) => matchesSearch(Prisma.raw(column), term)),
               Prisma.sql`EXISTS (
                 SELECT 1 FROM event_categories ec
                 JOIN agenda_catalog_entries cat ON cat.id = ec.category_id
@@ -390,6 +410,7 @@ export function createManualAgendaService({
         Array<Prisma.EventGetPayload<{ select: typeof eventProjection }>>
       >`
         SELECT id, calendar_id AS "calendarId", title, reason, location, address,
+          person_name AS "personName", case_reference AS "caseReference",
           time_kind AS "timeKind", civil_date AS "civilDate",
           civil_end_exclusive AS "civilEndExclusive", time_zone AS "timeZone",
           starts_at AS "startsAt", ends_at AS "endsAt", all_day_busy AS "allDayBusy",
@@ -527,6 +548,14 @@ export function createManualAgendaService({
                 title: input.title,
                 reason: input.reason,
                 location: input.location,
+                personName:
+                  input.personName === undefined
+                    ? previous.personName
+                    : input.personName,
+                caseReference:
+                  input.caseReference === undefined
+                    ? previous.caseReference
+                    : input.caseReference,
                 address: input.address ?? null,
                 timeKind: input.timeKind,
                 civilDate: new Date(input.civilDate),
@@ -1034,6 +1063,8 @@ export function createManualAgendaService({
               title: input.title,
               reason: input.reason,
               location: input.location,
+              personName: input.personName ?? null,
+              caseReference: input.caseReference ?? null,
               address: input.address,
               visibility: input.visibility,
               priority: input.priority,

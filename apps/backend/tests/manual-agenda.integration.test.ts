@@ -1241,3 +1241,136 @@ it("projects authorized availability without exposing private event details", as
   });
   expect(await pending).toEqual({ status: "not-found" });
 });
+
+it("searches related person and case only within authorized event scope and preserves omitted edits", async () => {
+  const [ownerId, assistantId, outsiderId, calendarId, linkId] = Array.from(
+    { length: 5 },
+    () => randomUUID(),
+  );
+  const tokens = await prisma.$transaction(async (tx) => {
+    await tx.user.createMany({
+      data: [ownerId, assistantId, outsiderId].map((id) => ({ id })),
+    });
+    await tx.calendar.create({ data: { id: calendarId, ownerId } });
+    await tx.ownerAssistantLink.create({
+      data: {
+        id: linkId,
+        ownerId,
+        assistantId,
+        status: "ACTIVE",
+        revision: 1,
+      },
+    });
+    const results = await Promise.all(
+      [ownerId, assistantId, outsiderId].map((id) =>
+        issueAuthenticatedSession(tx, id, null, now),
+      ),
+    );
+    return results.map((result) => {
+      if (result.status !== "issued") throw new Error("session");
+      return result.accessToken;
+    });
+  });
+  const agenda = createManualAgendaService({
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => true,
+    conflictConfirmationKey: randomBytes(32),
+  });
+  const data = {
+    ...fields,
+    visibility: "SHARED",
+    personName: "  Ána   López  ",
+    caseReference: "EXP-2026",
+    civilDate: "2026-12-12",
+    startsAt: "2026-12-12T09:00:00-06:00",
+    endsAt: "2026-12-12T10:00:00-06:00",
+  };
+  const created = await agenda.create(tokens[0], calendarId, data);
+  if (created.status !== "created") throw new Error("event fixture");
+  expect(
+    await agenda.create(tokens[0], calendarId, { ...data, personName: "\0" }),
+  ).toEqual({ status: "invalid" });
+  expect(
+    await agenda.search(tokens[0], calendarId, { caseReference: "\0" }),
+  ).toEqual({ status: "invalid" });
+  expect(
+    (
+      await agenda.create(tokens[0], calendarId, {
+        ...data,
+        visibility: "PRIVATE",
+        civilDate: "2026-12-13",
+        startsAt: "2026-12-13T09:00:00-06:00",
+        endsAt: "2026-12-13T10:00:00-06:00",
+      })
+    ).status,
+  ).toBe("created");
+  expect(
+    await agenda.search(tokens[1], calendarId, {
+      personName: "ana lopez",
+      caseReference: "exp-2026",
+      title: "consulta",
+    }),
+  ).toMatchObject({
+    status: "ok",
+    events: [
+      {
+        id: created.event.id,
+        personName: data.personName,
+        caseReference: data.caseReference,
+      },
+    ],
+  });
+  expect(
+    await agenda.search(tokens[1], calendarId, { text: "ANA   LOPEZ" }),
+  ).toMatchObject({ status: "ok", events: [{ id: created.event.id }] });
+  expect(
+    await agenda.search(tokens[2], calendarId, { text: "EXP-2026" }),
+  ).toEqual({ status: "not-found" });
+  const { personName, caseReference, ...legacy } = data;
+  const edited = await agenda.edit(
+    tokens[0],
+    calendarId,
+    { eventId: created.event.id, revision: 1 },
+    { ...legacy, title: "Editada" },
+  );
+  expect(edited).toMatchObject({
+    status: "ok",
+    event: { personName, caseReference },
+  });
+  expect(
+    await prisma.eventRevisionSnapshot.findUnique({
+      where: { eventId_revision: { eventId: created.event.id, revision: 1 } },
+    }),
+  ).toMatchObject({
+    content: { personName: data.personName, caseReference: data.caseReference },
+  });
+  expect(
+    await agenda.edit(
+      tokens[1],
+      calendarId,
+      { eventId: created.event.id, revision: 2 },
+      { ...legacy, personName: "Ajeno" },
+    ),
+  ).toEqual({ status: "not-found" });
+  const cleared = await agenda.edit(
+    tokens[0],
+    calendarId,
+    { eventId: created.event.id, revision: 2 },
+    { ...legacy, personName: null, caseReference: null },
+  );
+  expect(cleared).toMatchObject({
+    status: "ok",
+    event: { personName: null, caseReference: null },
+  });
+  expect(
+    await agenda.search(tokens[1], calendarId, { text: "EXP-2026" }),
+  ).toEqual({ status: "ok", events: [] });
+  await prisma.ownerAssistantLink.update({
+    where: { id: linkId },
+    data: { status: "REVOKED", revision: 2 },
+  });
+  expect(
+    await agenda.search(tokens[1], calendarId, { text: "ANA LOPEZ" }),
+  ).toEqual({ status: "not-found" });
+});
