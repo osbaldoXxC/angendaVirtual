@@ -85,8 +85,10 @@ function allowWebOrigin(response: Response, origin: string): void {
 export function protectAuthRequest(
   webOrigin: string | null,
   method: AuthHttpMethod,
-  options: AuthBoundaryOptions = {},
+  boundary: AuthBoundaryOptions | "login" | "session" = {},
 ): RequestHandler {
+  const options = typeof boundary === "string" ? {} : boundary;
+  const sessionCsrf = boundary === "session";
   return (request, response, next) => {
     disableCaching(response);
     if (webOrigin !== null) {
@@ -110,9 +112,11 @@ export function protectAuthRequest(
       }
       if (
         method !== "GET" &&
-        !(options.verifyCsrf
-          ? options.verifyCsrf(request)
-          : request.get("X-Agenda-CSRF") === "1")
+        (sessionCsrf
+          ? request.headersDistinct["x-agenda-csrf"]?.length !== 1
+          : !(options.verifyCsrf
+              ? options.verifyCsrf(request)
+              : request.get("X-Agenda-CSRF") === "1"))
       ) {
         response.status(403).end();
         return;

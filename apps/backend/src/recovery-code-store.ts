@@ -195,18 +195,18 @@ export async function consumeRecoveryCode(
   const rows = await transaction.$queryRaw<
     Array<{
       id: string;
-      user_id: string;
       consumed_at: Date | null;
       revoked_at: Date | null;
     }>
   >`
-    SELECT id, user_id, consumed_at, revoked_at
-    FROM recovery_codes WHERE digest = ${digest} FOR UPDATE
+    SELECT id, consumed_at, revoked_at
+    FROM recovery_codes
+    WHERE user_id = ${userId}::uuid AND digest = ${digest}
+    FOR UPDATE
   `;
   const recoveryCode = rows[0];
   if (
     recoveryCode === undefined ||
-    recoveryCode.user_id !== userId ||
     recoveryCode.consumed_at !== null ||
     recoveryCode.revoked_at !== null
   ) {

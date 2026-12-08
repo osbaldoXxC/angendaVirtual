@@ -43,6 +43,19 @@ export async function issueAuthenticatedSession(
   if (users.length === 0) return { status: "unknown-user" };
   const now = typeof clock === "function" ? clock() : clock;
 
+  if (selectedSessionId !== null) {
+    if (!UUID_PATTERN.test(selectedSessionId)) {
+      return { status: "invalid-selection" };
+    }
+    const selected = await transaction.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM auth_sessions
+      WHERE id = ${selectedSessionId}::uuid AND user_id = ${userId}::uuid
+      FOR UPDATE
+    `;
+    if (selected.length !== 1) return { status: "invalid-selection" };
+  }
+
+  const now = typeof clock === "function" ? clock() : clock;
   const [active] = await transaction.$queryRaw<Array<{ count: number }>>`
     SELECT COUNT(*)::int AS count
     FROM auth_sessions
@@ -56,9 +69,6 @@ export async function issueAuthenticatedSession(
   }
   if (activeCount === MAX_ACTIVE_SESSIONS) {
     if (selectedSessionId === null) return { status: "selection-required" };
-    if (!UUID_PATTERN.test(selectedSessionId)) {
-      return { status: "invalid-selection" };
-    }
     const revoked = await transaction.$queryRaw<Array<{ id: string }>>`
       UPDATE auth_sessions
       SET revoked_at = ${now}

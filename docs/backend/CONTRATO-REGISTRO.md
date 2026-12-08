@@ -108,3 +108,27 @@ con servicio real en ese checkpoint; la evidencia nueva se registra arriba.
 AP109 y AP1131 siguen pendientes de recuperación segura y deben probarse en
 su alcance aplicable. El checkpoint no cerraba G05, que permanece PARTIAL hasta
 la agregación exigible por etapa.
+
+## Composición HTTP de identidad
+
+La fábrica `createSessionHttpApp` admite las dependencias de registro para
+servir registro, LOGIN y recuperación inicial desde la misma aplicación.
+El parser de registro se aplica a sus tres POST. LOGIN y recuperación
+aplican sus propios controles de canal, origen y cuerpo. La verificación de
+correo responde 204 sin cookies de sesión en ambas fábricas.
+
+Verificación dirigida sobre `549961d` con el cambio local de composición,
+Windows, Node 24.22.3 y PostgreSQL 18.7 sintético con 17 migraciones aplicadas.
+
+- AP109 y AP1131 vinculados a D1/D2.
+  `pnpm test:integration apps/backend/tests/login-http.integration.test.ts -t "registers an account"`
+  pasó el caso de registro, verificación, LOGIN y entrega única de diez
+  códigos en la misma aplicación. Quedaron cuatro casos fuera del filtro.
+- `pnpm test:integration apps/backend/tests/registration-http.integration.test.ts`
+  pasó los cuatro casos del contrato de registro en su fábrica independiente.
+
+Esta evidencia corresponde al flujo sintético y a la composición HTTP.
+
+### CORS de registro en aplicación compuesta
+
+La app compuesta aplica el origen configurado y responde preflight en las tres rutas de registro. La fábrica aislada conserva su interfaz. En PostgreSQL 18.7 sintético con 17 migraciones y Node 24.22.3, la prueba dirigida de registro en login-http PASS y registration-http.integration.test.ts PASS (4 pruebas). ESLint, Prettier y diff check dirigidos PASS. Evidencia parcial, no cierre de A04.

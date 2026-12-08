@@ -5,6 +5,12 @@ import express, {
   type RequestHandler,
 } from "express";
 import { z } from "zod";
+import {
+  getAuthWebOrigin,
+  handleAuthPreflight,
+  protectAuthRequest,
+  type AuthHttpChannel,
+} from "./auth-http-boundary.js";
 import { parseRegistrationEmail } from "./registration-email-input.js";
 import { preparePasswordInput } from "./password-input.js";
 
@@ -43,13 +49,26 @@ export type RegistrationTransportService = {
  * to an approved service. No default service, listener or credential storage. */
 export function createRegistrationRouter(
   service: RegistrationTransportService,
+  channel?: AuthHttpChannel,
 ) {
   const router = Router();
-  router.use((_request, response, next) => {
+  const readRegistrationJson = json();
+  const setNoStore: RequestHandler = (_request, response, next) => {
     response.set("Cache-Control", "no-store");
     next();
-  });
-  router.use(json());
+  };
+  const webOrigin = channel && getAuthWebOrigin(channel);
+  const protect =
+    webOrigin === undefined
+      ? setNoStore
+      : protectAuthRequest(webOrigin, "POST");
+  if (webOrigin !== undefined) {
+    router.options(
+      ["/register", "/email/resend", "/email/verify"],
+      handleAuthPreflight(webOrigin, "POST"),
+    );
+  }
+
   function handle<T>(
     schema: z.ZodType<T>,
     execute: (input: T) => Promise<void | boolean>,
@@ -73,14 +92,20 @@ export function createRegistrationRouter(
   }
   router.post(
     "/register",
+    protect,
+    readRegistrationJson,
     handle(register, (input) => service.register(input), 202),
   );
   router.post(
     "/email/resend",
+    protect,
+    readRegistrationJson,
     handle(resend, (input) => service.resend(input), 202),
   );
   router.post(
     "/email/verify",
+    protect,
+    readRegistrationJson,
     handle(verify, (input) => service.verify(input), 204),
   );
   const errors: ErrorRequestHandler = (
@@ -109,6 +134,13 @@ export function createRegistrationRouter(
 export function createRegistrationApp(service: RegistrationTransportService) {
   const app = express();
   app.disable("x-powered-by");
-  app.use("/api/v1/auth", createRegistrationRouter(service));
+  app.use(
+    "/api/v1/auth",
+    createRegistrationRouter(service),
+    (_request, response, next) => {
+      response.set("Cache-Control", "no-store");
+      next();
+    },
+  );
   return app;
 }

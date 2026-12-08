@@ -76,3 +76,16 @@ intentos y reenvíos. Emitir los diez nuevos códigos atómicamente y retirar el
 anterior solo tras completar con éxito. El paso por correo no es MFA conforme
 a NIST. Contratos detallados y límites operativos adicionales siguen por
 concretar. Véase [decisión canónica](SEGUNDO-FACTOR-Y-RESEND.md#decisiones-aprobadas-d1d2d3--2026-12-06).
+
+### Evidencia de concurrencia D3
+
+Verificación local dirigida de AP1132 y AP1133, base
+`41bdb7ab554820c1d3f4d39a03f024c8deb264f3` con el cambio de pruebas de A04.
+Windows, Node 24.22.3 y PostgreSQL 18.7 sintético, con las 17 migraciones
+aplicadas. `pnpm test:integration apps/backend/tests/recovery-reauth.integration.test.ts -t "serializes regeneration"`
+dio PASS en los dos escenarios. Si un consumo previo mantiene el bloqueo
+del código anterior, la regeneración con comprobante vigente espera y
+reemplaza el conjunto. Si el comprobante vence durante esa espera, el
+consumo anterior se conserva y se rechaza la regeneración sin retirar el
+conjunto ni consumir el comprobante. Evidencia parcial del servicio, con
+cobertura, frontera HTTP y CI pendientes de verificación de módulo.

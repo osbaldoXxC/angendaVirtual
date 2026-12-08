@@ -1,18 +1,28 @@
 import type { PrismaClient } from "@prisma/client";
 import { verifyAndConsumeLoginChallenge } from "./login-challenge.js";
 import type { SessionIssueResult } from "./session-tokens.js";
-import { issueAuthenticatedSession } from "./session-tokens.js";
+import {
+  issueAuthenticatedSession,
+  listOwnedActiveSessions,
+} from "./session-tokens.js";
+
+type SelectableSession = {
+  id: string;
+  deviceLabel: string | null;
+  lastActivityAt: Date;
+};
 
 export type LoginCompletionResult =
   | Extract<SessionIssueResult, { status: "issued" }>
   | { status: "denied" }
-  | { status: "selection-required" }
+  | { status: "selection-required"; sessions: SelectableSession[] }
   | { status: "invalid-selection" };
 
 class SessionIssueAbort extends Error {
   constructor(
     readonly status:
-      "selection-required" | "invalid-selection" | "unknown-user",
+      "selection-required" | "invalid-selection" | "unknown-user" | "denied",
+    readonly sessions: SelectableSession[] = [],
   ) {
     super("Session issuance could not complete");
   }
@@ -46,14 +56,43 @@ export async function completeLoginAndIssueSession(
         selectedSessionId,
         now,
       );
+      let selectableSessions: SelectableSession[] = [];
+      if (issued.status === "selection-required") {
+        const selectedAt = typeof now === "function" ? now() : now;
+        const sessions = await listOwnedActiveSessions(
+          transaction,
+          userId,
+          selectedAt,
+        );
+        selectableSessions = sessions.map(
+          ({ id, deviceLabel, lastActivityAt }) => ({
+            id,
+            deviceLabel,
+            lastActivityAt,
+          }),
+        );
+      }
+      if (typeof now === "function") {
+        // The account or a session selected for replacement can block issuance.
+        const { expiresAt } =
+          await transaction.loginChallenge.findUniqueOrThrow({
+            where: { id: challengeId },
+            select: { expiresAt: true },
+          });
+        if (!(now().getTime() < expiresAt.getTime())) {
+          throw new SessionIssueAbort("denied");
+        }
+      }
       if (issued.status !== "issued")
-        throw new SessionIssueAbort(issued.status);
+        throw new SessionIssueAbort(issued.status, selectableSessions);
       return issued;
     });
   } catch (error) {
     if (!(error instanceof SessionIssueAbort)) throw error;
-    return error.status === "unknown-user"
-      ? { status: "denied" }
-      : { status: error.status };
+    if (error.status === "unknown-user") return { status: "denied" };
+    if (error.status === "selection-required") {
+      return { status: error.status, sessions: error.sessions };
+    }
+    return { status: error.status };
   }
 }
