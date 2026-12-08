@@ -11,9 +11,19 @@
 - **Granularidad de cambios:** conservar `UPDATE_EVENT` y `RESCHEDULE_EVENT` como intenciones separadas.
 - **Solicitud de eliminación:** conservar `DELETE_EVENT` y `CANCEL_EVENT` como intenciones separadas. `DELETE_EVENT` expresa una solicitud de eliminación lógica; no autoriza purga física, ni ejecución o autorización por el modelo.
 - **Varias instrucciones en una entrada:** representar cada instrucción mediante una intención por segmento y mantener el contexto compartido fuera del modelo. No truncar ni ejecutar un subconjunto; pedir aclaración o rechazar cuando no se pueda representar de forma segura.
-- **Entidades de dominio adicionales:** proponer etiquetas explícitas para categoría, modalidad y alcance de recurrencia. No se han aprobado nombres concretos, etiquetas BIO ni fronteras de anotación; deben definirse en la propuesta pendiente.
+- **Entidades de dominio adicionales:** queda autorizada la elaboración de una propuesta explícita para categoría, modalidad y alcance de recurrencia. La propuesta siguiente no aprueba nombres, etiquetas BIO ni fronteras finales.
 
 Estas decisiones no cierran las demás opciones ni aprueban la especificación final.
+
+### Propuesta de etiquetas (pendiente de aprobación)
+
+| Nombre candidato | Definición propuesta | Frontera BIO candidata | Ejemplo ficticio mínimo |
+|---|---|---|---|
+| `EVENT_CATEGORY` | Mención textual de una categoría para una cita; no contiene ni resuelve su ID. | Marcar solo el nombre expresado de la categoría, incluyendo palabras internas contiguas; excluir el marcador relacional (p. ej. «categoría»). | «categoría **trabajo**» |
+| `EVENT_MODALITY` | Modalidad explícitamente expresada para la cita. | Marcar solo el valor expresado, no «modalidad» ni información de lugar, dirección o conexión. Los nombres personalizados se etiquetan como mención, sin inferir que estén disponibles. | «por **videollamada**» |
+| `RECURRENCE_SCOPE` | Alcance de una operación sobre una serie recurrente, no su patrón o frecuencia. | Marcar solo la frase que expresa el alcance, excluyendo fecha/hora o referencia de ocurrencia si tienen spans propios. | «cambia **esta y las siguientes**» |
+
+Son nombres y definiciones de trabajo, no etiquetas añadidas al catálogo aprobado. `EVENT_CATEGORY` puede confundirse con `EVENT_TYPE`; modalidad personalizada puede parecer categoría o lugar; `RECURRENCE_SCOPE` puede solaparse semánticamente con `RECURRENCE` (patrón/frecuencia), `EVENT_REFERENCE` y spans temporales. La regla general de anotación mantiene spans BIO no solapados: si una misma frase no permite asignar fronteras distintas sin ambigüedad, no duplicar el span; solicitar aclaración o dejar el caso pendiente de adjudicación. La resolución de categorías/modalidades, IDs, disponibilidad, permisos y efectos sigue siendo determinista en backend; el NLU no inventa valores ni decide comportamiento. La forma final, sinónimos, fronteras en ejemplos límite y compatibilidad con el esquema BIO están pendientes de revisión/aprobación.
 
 | Decisión pendiente | Opción A | Opción B | Consecuencia de la elección |
 |---|---|---|---|
