@@ -22,7 +22,7 @@ export const ACCESS_COOKIE_NAME = "__Host-agenda_access";
 export type AuthHttpChannel =
   { kind: "web"; origin: string } | { kind: "mobile" };
 
-type AuthHttpMethod = "GET" | "POST";
+type AuthHttpMethod = "GET" | "POST" | "DELETE";
 
 export function getAuthWebOrigin(channel: AuthHttpChannel): string | null {
   if (channel.kind === "mobile") return null;
@@ -67,7 +67,7 @@ export function protectAuthRequest(
       }
       if (origin !== undefined) allowWebOrigin(response, webOrigin);
       if (
-        method === "POST" &&
+        method !== "GET" &&
         (csrf === "login"
           ? request.get("X-Agenda-CSRF") !== "1"
           : request.headersDistinct["x-agenda-csrf"]?.length !== 1)
