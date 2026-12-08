@@ -4,4 +4,3 @@ model_reasoning_effort = "medium"
 [agents]
 default_subagent_model = "gpt-6.1-terra"
 max_concurrent_threads_per_session = 8
-
