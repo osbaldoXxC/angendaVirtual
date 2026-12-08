@@ -4,19 +4,19 @@
 
 ## Revisión ML01 — opciones para aprobación
 
-**Estado: DRAFT / PARCIALMENTE DECIDIDO; catálogo y contrato completos pendientes.** Se registran abajo dos decisiones explícitas del usuario; las demás opciones continúan pendientes. Esto no aprueba el catálogo completo, no autoriza corpus ni entrenamiento y no modifica permisos, confirmaciones o conducta de Agenda Virtual. Base revisada: `develop` `16af19534eb21c2c95b39b80c1a13e681b7b689e`. El artefacto previo `CATALOGO-CANDIDATO-REVISION.md` sigue siendo candidato y cita una base anterior; esta revisión usa las fuentes vigentes de ML01.
+**Estado: DRAFT / PARCIALMENTE DECIDIDO; catálogo y contrato completos pendientes.** Se registran abajo cuatro decisiones explícitas del usuario; las demás opciones continúan pendientes. Esto no aprueba el catálogo completo, no autoriza corpus ni entrenamiento y no modifica permisos, confirmaciones o conducta de Agenda Virtual. Base revisada: `develop` `16af19534eb21c2c95b39b80c1a13e681b7b689e`. El artefacto previo `CATALOGO-CANDIDATO-REVISION.md` sigue siendo candidato y cita una base anterior; esta revisión usa las fuentes vigentes de ML01.
 
 ### Decisiones explícitas recibidas
 
 - **Granularidad de cambios:** conservar `UPDATE_EVENT` y `RESCHEDULE_EVENT` como intenciones separadas.
 - **Solicitud de eliminación:** conservar `DELETE_EVENT` y `CANCEL_EVENT` como intenciones separadas. `DELETE_EVENT` expresa una solicitud de eliminación lógica; no autoriza purga física, ni ejecución o autorización por el modelo.
+- **Varias instrucciones en una entrada:** representar cada instrucción mediante una intención por segmento y mantener el contexto compartido fuera del modelo. No truncar ni ejecutar un subconjunto; pedir aclaración o rechazar cuando no se pueda representar de forma segura.
+- **Entidades de dominio adicionales:** proponer etiquetas explícitas para categoría, modalidad y alcance de recurrencia. No se han aprobado nombres concretos, etiquetas BIO ni fronteras de anotación; deben definirse en la propuesta pendiente.
 
-Estas dos decisiones no cierran las demás opciones ni aprueban la especificación final.
+Estas decisiones no cierran las demás opciones ni aprueban la especificación final.
 
 | Decisión pendiente | Opción A | Opción B | Consecuencia de la elección |
 |---|---|---|---|
-| Varias instrucciones en una entrada | Emitir un registro de intención por segmento, manteniendo contexto compartido fuera del modelo. | Emitir una lista ordenada de hasta cinco registros con sus spans y dependencias. | A hace explícita la segmentación y separa el contexto; B conserva relaciones entre instrucciones en una salida. Ambas deben rechazar o aclarar el exceso sin truncar ni ejecutar un subconjunto; cada mutación conserva confirmación individual. |
-| Entidades de dominio adicionales | Mantener las 19 etiquetas BIO candidatas actuales y pedir aclaración/resolución determinista cuando categoría, modalidad o alcance no queden representados. | Proponer etiquetas explícitas para categoría, modalidad y alcance, sujetas a revisión de nombres y fronteras. | A limita el inventario y puede requerir más aclaraciones; B puede mejorar extracción específica, pero amplía anotación y riesgo de solapamiento. En ambas, el backend resuelve IDs y permisos; el modelo no los infiere. |
 | Comandos desconocidos | Evaluar una clase explícita `OUT_OF_SCOPE` con confianza calibrada. | Evaluar detección estadística OOD sin clase cerrada. | A facilita ejemplos de rechazo, pero depende de calibración y cobertura de datos; B evita una clase cerrada, pero exige elegir y evaluar un método estadístico. La fuente exige comparar ambos: no se selecciona método ni umbral. Cualquiera debe rechazar/aclarar sin mutación ante incertidumbre. |
 | Representación de salida | Devolver spans exactos con `intent`, `entities`, `confidence`, `flags` y `modelVersion`. | Producir tags BIO internamente y convertirlos determinísticamente a spans para el consumidor. | A simplifica el contrato de consumo; B sigue la cabeza BIO candidata, pero añade tokenizador y conversión que requieren pruebas. La anotación candidata conserva offsets Unicode por puntos de código `[start,end)` en ambas opciones; el esquema wire y tipos aún requieren cierre. |
 
