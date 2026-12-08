@@ -653,3 +653,89 @@ it("rolls back retirement on session expiry and serializes concurrent revisions"
     }),
   ).toMatchObject({ action: "RETIRED" });
 });
+
+it("renames categories only for their owner and preserves historical names", async () => {
+  const now = new Date("2026-12-07T12:00:00Z");
+  const ownerId = randomUUID();
+  const assistantId = randomUUID();
+  const calendarId = randomUUID();
+  const tokens = await prisma.$transaction(async (tx) => {
+    await tx.user.createMany({ data: [{ id: ownerId }, { id: assistantId }] });
+    await tx.calendar.create({ data: { id: calendarId, ownerId } });
+    await tx.ownerAssistantLink.create({
+      data: {
+        id: randomUUID(),
+        ownerId,
+        assistantId,
+        status: "ACTIVE",
+        revision: 1,
+      },
+    });
+    const sessions = await Promise.all(
+      [ownerId, assistantId].map((id) =>
+        issueAuthenticatedSession(tx, id, null, now),
+      ),
+    );
+    return sessions.map((session) => {
+      if (session.status !== "issued") throw new Error("session fixture");
+      return session.accessToken;
+    });
+  });
+  let protectedWrite = true;
+  const service = createAgendaCatalogService({
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => protectedWrite,
+    isCategoryColorAllowed: () => true,
+  });
+  const first = await service.create(tokens[0], calendarId, {
+    kind: "CATEGORY",
+    name: "Original",
+    color: "test",
+  });
+  const second = await service.create(tokens[0], calendarId, {
+    kind: "CATEGORY",
+    name: "Médica",
+    color: "test",
+  });
+  if (first.status !== "created" || second.status !== "created")
+    throw new Error("category fixture");
+  expect(
+    await service.renameCategory(tokens[1], calendarId, first.entry.id, {
+      name: "Ajena",
+      revision: 1,
+    }),
+  ).toEqual({ status: "not-found" });
+  expect(
+    await service.renameCategory(tokens[0], calendarId, first.entry.id, {
+      name: "medica",
+      revision: 1,
+    }),
+  ).toEqual({ status: "duplicate-name" });
+  protectedWrite = false;
+  expect(
+    await service.renameCategory(tokens[0], calendarId, first.entry.id, {
+      name: "Bloqueada",
+      revision: 1,
+    }),
+  ).toEqual({ status: "write-unavailable" });
+  protectedWrite = true;
+  const competing = await Promise.all([
+    service.renameCategory(tokens[0], calendarId, first.entry.id, {
+      name: "Actual",
+      revision: 1,
+    }),
+    service.renameCategory(tokens[0], calendarId, first.entry.id, {
+      name: "Alterna",
+      revision: 1,
+    }),
+  ]);
+  expect(competing.map((result) => result.status).sort()).toEqual([
+    "ok",
+    "stale-revision",
+  ]);
+  const history = await prisma.$queryRaw<
+    Array<{ name: string; revision: number }>
+  >`SELECT name, revision FROM agenda_catalog_name_history WHERE entry_id = ${first.entry.id}::uuid`;
+  expect(history).toEqual([{ name: "Original", revision: 1 }]);
+});

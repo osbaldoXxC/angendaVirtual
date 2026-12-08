@@ -264,6 +264,51 @@ it("uses an HTTP LOGIN session for agenda reads and CSRF-protected writes", asyn
         }),
       });
       expect(response.status).toBe(201);
+      if (index === 9) {
+        const category = (await response.json()).entry;
+        const categoryUrl = categories + "/" + category.id;
+        const renamedBody = JSON.stringify({ name: "Categoría actualizada" });
+        expect(
+          (
+            await fetch(categoryUrl, {
+              method: "PATCH",
+              headers: {
+                ...headers,
+                "Content-Type": "application/json",
+                "If-Match": '"1"',
+              },
+              body: renamedBody,
+            })
+          ).status,
+        ).toBe(403);
+        expect(
+          (
+            await fetch(categoryUrl, {
+              method: "PATCH",
+              headers: categoryHeaders,
+              body: renamedBody,
+            })
+          ).status,
+        ).toBe(428);
+        expect(
+          (
+            await fetch(categoryUrl, {
+              method: "PATCH",
+              headers: { ...categoryHeaders, "If-Match": '"1"' },
+              body: renamedBody,
+            })
+          ).status,
+        ).toBe(200);
+        expect(
+          (
+            await fetch(categoryUrl, {
+              method: "PATCH",
+              headers: { ...categoryHeaders, "If-Match": '"1"' },
+              body: renamedBody,
+            })
+          ).status,
+        ).toBe(412);
+      }
     }
     const overLimit = await fetch(categories, {
       method: "POST",

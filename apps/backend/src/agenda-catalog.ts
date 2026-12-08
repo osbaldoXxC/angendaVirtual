@@ -92,6 +92,95 @@ export function createAgendaCatalogService({
     return { status: "ok", actorId: session.userId, link } as const;
   }
 
+  function renameEntry(
+    accessToken: unknown,
+    calendarId: string,
+    entryId: string,
+    body: unknown,
+    kind: Kind,
+  ) {
+    const parsed = renameInput.safeParse(body);
+    if (
+      !uuid.safeParse(calendarId).success ||
+      !uuid.safeParse(entryId).success ||
+      !parsed.success
+    )
+      return Promise.resolve({ status: "invalid" } as const);
+
+    return prisma
+      .$transaction(async (tx) => {
+        const access = await getAccess(
+          tx,
+          accessToken,
+          calendarId,
+          kind === "CATEGORY",
+        );
+        if (access.status !== "ok") return access;
+        const protectedWrite = await isWriteProtected(tx);
+        if (!(await authenticateAccessToken(tx, accessToken, clock)))
+          return { status: "unauthorized" } as const;
+        if (!protectedWrite) return { status: "write-unavailable" } as const;
+
+        const entries = await tx.agendaCatalogEntry.findMany({
+          where: { calendarId, kind },
+          select: { id: true, name: true, revision: true, retiredAt: true },
+        });
+        const previous = entries.find((entry) => entry.id === entryId);
+        if (!previous || previous.retiredAt)
+          return { status: "not-found" } as const;
+        if (previous.revision !== parsed.data.revision)
+          return { status: "stale-revision" } as const;
+        if (
+          entries.some(
+            (entry) =>
+              entry.id !== entryId &&
+              (kind === "MODALITY" || entry.retiredAt === null) &&
+              normalizedCatalogName(entry.name) ===
+                normalizedCatalogName(parsed.data.name),
+          )
+        )
+          return { status: "duplicate-name" } as const;
+        if (!(await authenticateAccessToken(tx, accessToken, clock)))
+          return { status: "unauthorized" } as const;
+
+        await tx.$executeRaw`
+          INSERT INTO agenda_catalog_name_history (entry_id, revision, name)
+          VALUES (${entryId}::uuid, ${previous.revision}, ${previous.name})
+        `;
+        const entry = await tx.agendaCatalogEntry.update({
+          where: { id: entryId },
+          data: { name: parsed.data.name, revision: { increment: 1 } },
+          select: {
+            id: true,
+            kind: true,
+            name: true,
+            color: true,
+            revision: true,
+          },
+        });
+        await tx.agendaCatalogChange.create({
+          data: {
+            entryId,
+            revision: entry.revision,
+            action: "RENAMED",
+            calendarId,
+            actorId: access.actorId,
+            linkId: access.link?.id,
+            linkRevision: access.link?.revision,
+            occurredAt: clock(),
+          },
+        });
+        if (!(await authenticateAccessToken(tx, accessToken, clock)))
+          throw new CatalogSessionExpiredError();
+        return { status: "ok", entry } as const;
+      })
+      .catch((error: unknown) => {
+        if (error instanceof CatalogSessionExpiredError)
+          return { status: "unauthorized" } as const;
+        throw error;
+      });
+  }
+
   return {
     list(
       accessToken: unknown,
@@ -270,80 +359,15 @@ export function createAgendaCatalogService({
       entryId: string,
       body: unknown,
     ) {
-      const parsed = renameInput.safeParse(body);
-      if (
-        !uuid.safeParse(calendarId).success ||
-        !uuid.safeParse(entryId).success ||
-        !parsed.success
-      )
-        return Promise.resolve({ status: "invalid" } as const);
-
-      return prisma
-        .$transaction(async (tx) => {
-          const access = await getAccess(tx, accessToken, calendarId, false);
-          if (access.status !== "ok") return access;
-          const protectedWrite = await isWriteProtected(tx);
-          if (!(await authenticateAccessToken(tx, accessToken, clock)))
-            return { status: "unauthorized" } as const;
-          if (!protectedWrite) return { status: "write-unavailable" } as const;
-
-          const entries = await tx.agendaCatalogEntry.findMany({
-            where: { calendarId, kind: "MODALITY" },
-            select: { id: true, name: true, revision: true, retiredAt: true },
-          });
-          const previous = entries.find((entry) => entry.id === entryId);
-          if (!previous || previous.retiredAt)
-            return { status: "not-found" } as const;
-          if (previous.revision !== parsed.data.revision)
-            return { status: "stale-revision" } as const;
-          if (
-            entries.some(
-              (entry) =>
-                entry.id !== entryId &&
-                normalizedCatalogName(entry.name) ===
-                  normalizedCatalogName(parsed.data.name),
-            )
-          )
-            return { status: "duplicate-name" } as const;
-          if (!(await authenticateAccessToken(tx, accessToken, clock)))
-            return { status: "unauthorized" } as const;
-
-          await tx.$executeRaw`
-          INSERT INTO agenda_catalog_name_history (entry_id, revision, name)
-          VALUES (${entryId}::uuid, ${previous.revision}, ${previous.name})
-        `;
-          const entry = await tx.agendaCatalogEntry.update({
-            where: { id: entryId },
-            data: { name: parsed.data.name, revision: { increment: 1 } },
-            select: {
-              id: true,
-              kind: true,
-              name: true,
-              color: true,
-              revision: true,
-            },
-          });
-          await tx.agendaCatalogChange.create({
-            data: {
-              entryId,
-              revision: entry.revision,
-              action: "RENAMED",
-              calendarId,
-              actorId: access.actorId,
-              linkId: access.link?.id,
-              linkRevision: access.link?.revision,
-              occurredAt: clock(),
-            },
-          });
-          if (!(await authenticateAccessToken(tx, accessToken, clock)))
-            throw new CatalogSessionExpiredError();
-          return { status: "ok", entry } as const;
-        })
-        .catch((error: unknown) => {
-          if (error instanceof CatalogSessionExpiredError)
-            return { status: "unauthorized" } as const;
-          throw error;
-        });
+      return renameEntry(accessToken, calendarId, entryId, body, "MODALITY");
+    },
+    renameCategory(
+      accessToken: unknown,
+      calendarId: string,
+      entryId: string,
+      body: unknown,
+    ) {
+      return renameEntry(accessToken, calendarId, entryId, body, "CATEGORY");
     },
 
     create(accessToken: unknown, calendarId: string, body: unknown) {

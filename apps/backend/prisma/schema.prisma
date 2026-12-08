@@ -360,6 +360,8 @@ model EventCategory {
   eventId String @map("event_id") @db.Uuid
   calendarId String @map("calendar_id") @db.Uuid
   categoryId String @map("category_id") @db.Uuid
+  nameAtRevision String? @map("name_at_revision") @db.Text
+  catalogRevisionAtRevision Int? @map("catalog_revision_at_revision")
   categoryKind AgendaCatalogKind @default(CATEGORY) @map("category_kind")
   event Event @relation(fields: [eventId, calendarId], references: [id, calendarId], onDelete: Restrict, onUpdate: Restrict)
   category AgendaCatalogEntry @relation(fields: [categoryId, calendarId, categoryKind], references: [id, calendarId, kind], onDelete: Restrict, onUpdate: Restrict)

@@ -1440,6 +1440,13 @@ it("only the owner completes and corrects a completed event without reopening it
   });
   if (created.status !== "created") throw new Error("event fixture");
   const eventId = created.event.id;
+  await prisma.eventRevisionSnapshot.create({
+    data: {
+      eventId,
+      revision: 1,
+      content: { categoryIds: [oldCategory.entry.id] },
+    },
+  });
   expect(
     await agenda.complete(tokens[1], calendarId, { eventId, revision: 1 }),
   ).toEqual({ status: "not-found" });
@@ -1468,6 +1475,12 @@ it("only the owner completes and corrects a completed event without reopening it
     status: "ok",
     event: { completedAt: now, revision: 2 },
   });
+  expect(
+    await catalog.renameCategory(tokens[0], calendarId, oldCategory.entry.id, {
+      name: "Intermedia",
+      revision: 1,
+    }),
+  ).toMatchObject({ status: "ok" });
   expect(
     await prisma.eventChange.count({
       where: { eventId, operation: "COMPLETED" },
@@ -1549,8 +1562,41 @@ it("only the owner completes and corrects a completed event without reopening it
       title: body.title,
       completedById: ownerId,
       categoryIds: [oldCategory.entry.id],
+      categoryNames: [
+        { id: oldCategory.entry.id, name: "Original", revision: 1 },
+      ],
     },
   });
+  expect(
+    await catalog.renameCategory(tokens[0], calendarId, oldCategory.entry.id, {
+      name: "Renombrada",
+      revision: 2,
+    }),
+  ).toMatchObject({ status: "ok" });
+  for (const token of tokens) {
+    expect(await agenda.history(token, calendarId, eventId, {})).toMatchObject({
+      status: "ok",
+      history: expect.arrayContaining([
+        {
+          revision: 2,
+          content: expect.objectContaining({
+            categoryNames: [
+              { id: oldCategory.entry.id, name: "Original", revision: 1 },
+            ],
+          }),
+        },
+      ]),
+    });
+  }
+  expect(
+    await prisma.eventRevisionSnapshot.findUnique({
+      where: { eventId_revision: { eventId, revision: 1 } },
+    }),
+  ).toMatchObject({ content: { categoryIds: [oldCategory.entry.id] } });
+  const legacy = await prisma.eventRevisionSnapshot.findUniqueOrThrow({
+    where: { eventId_revision: { eventId, revision: 1 } },
+  });
+  expect(legacy.content).not.toHaveProperty("categoryNames");
   expect(await agenda.get(tokens[0], calendarId, eventId)).toMatchObject({
     status: "ok",
     event: { categoryIds: [newCategory.entry.id] },
@@ -1869,4 +1915,96 @@ it("treats a timed event without end as past only after its local date", async (
       today,
     ),
   ).toEqual({ status: "invalid-state" });
+});
+
+it("preserves the category name from an event revision created before a rename", async () => {
+  const ownerId = randomUUID();
+  const calendarId = randomUUID();
+  const token = await prisma.$transaction(async (tx) => {
+    await tx.user.create({ data: { id: ownerId } });
+    await tx.calendar.create({ data: { id: calendarId, ownerId } });
+    const session = await issueAuthenticatedSession(tx, ownerId, null, now);
+    if (session.status !== "issued") throw new Error("session fixture");
+    return session.accessToken;
+  });
+  const options = {
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => true,
+  };
+  const catalog = createAgendaCatalogService({
+    ...options,
+    isCategoryColorAllowed: () => true,
+  });
+  const agenda = createManualAgendaService({
+    ...options,
+    conflictConfirmationKey: randomBytes(32),
+  });
+  const category = await catalog.create(token, calendarId, {
+    kind: "CATEGORY",
+    name: "Original",
+    color: "fixture",
+  });
+  if (category.status !== "created") throw new Error("category fixture");
+  const event = await agenda.create(token, calendarId, {
+    ...fields,
+    categoryIds: [category.entry.id],
+  });
+  if (event.status !== "created") throw new Error("event fixture");
+  expect(
+    await catalog.renameCategory(token, calendarId, category.entry.id, {
+      name: "Renombrada",
+      revision: 1,
+    }),
+  ).toMatchObject({ status: "ok" });
+  expect(
+    await agenda.edit(
+      token,
+      calendarId,
+      { eventId: event.event.id, revision: 1 },
+      { ...fields, title: "Actualizada" },
+    ),
+  ).toMatchObject({ status: "ok" });
+  const snapshot = await prisma.eventRevisionSnapshot.findUniqueOrThrow({
+    where: { eventId_revision: { eventId: event.event.id, revision: 1 } },
+  });
+  expect(snapshot.content).toMatchObject({
+    categoryIds: [category.entry.id],
+    categoryNames: [{ id: category.entry.id, name: "Original", revision: 1 }],
+  });
+  const legacyFields = {
+    ...fields,
+    civilDate: "2026-12-08",
+    startsAt: "2026-12-08T09:00:00-06:00",
+    endsAt: "2026-12-08T10:00:00-06:00",
+  };
+  const legacy = await agenda.create(token, calendarId, {
+    ...legacyFields,
+    categoryIds: [category.entry.id],
+  });
+  if (legacy.status !== "created") throw new Error("legacy event fixture");
+  await prisma.eventCategory.update({
+    where: {
+      eventId_categoryId: {
+        eventId: legacy.event.id,
+        categoryId: category.entry.id,
+      },
+    },
+    data: { nameAtRevision: null, catalogRevisionAtRevision: null },
+  });
+  expect(
+    await agenda.edit(
+      token,
+      calendarId,
+      { eventId: legacy.event.id, revision: 1 },
+      { ...legacyFields, title: "Corregida" },
+    ),
+  ).toMatchObject({ status: "ok" });
+  const legacySnapshot = await prisma.eventRevisionSnapshot.findUniqueOrThrow({
+    where: { eventId_revision: { eventId: legacy.event.id, revision: 1 } },
+  });
+  expect(legacySnapshot.content).toMatchObject({
+    categoryIds: [category.entry.id],
+    categoryNames: null,
+  });
 });

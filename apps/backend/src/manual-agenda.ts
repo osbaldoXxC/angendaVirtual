@@ -203,6 +203,28 @@ async function lockCalendarAccess(
     : null;
 }
 
+function snapshotCategoryNames(
+  categories: Array<{
+    categoryId: string;
+    nameAtRevision: string | null;
+    catalogRevisionAtRevision: number | null;
+  }>,
+) {
+  if (
+    categories.some(
+      (category) =>
+        category.nameAtRevision === null ||
+        category.catalogRevisionAtRevision === null,
+    )
+  )
+    return null;
+  return categories.map((category) => ({
+    id: category.categoryId,
+    name: category.nameAtRevision,
+    revision: category.catalogRevisionAtRevision,
+  }));
+}
+
 function localTimestamp(value: string) {
   return value.replace(/(?:Z|[+-][0-9]{2}:[0-9]{2})$/, "");
 }
@@ -693,15 +715,20 @@ export function createManualAgendaService({
         const capturesSnapshot =
           operation.kind === "EDITED" ||
           operation.kind === "HISTORICAL_CORRECTED";
-        const previousCategoryIds = capturesSnapshot
-          ? (
-              await tx.eventCategory.findMany({
-                where: { eventId },
-                select: { categoryId: true },
-                orderBy: { categoryId: "asc" },
-              })
-            ).map(({ categoryId }) => categoryId)
+        const previousCategories = capturesSnapshot
+          ? await tx.eventCategory.findMany({
+              where: { eventId },
+              select: {
+                categoryId: true,
+                nameAtRevision: true,
+                catalogRevisionAtRevision: true,
+              },
+              orderBy: { categoryId: "asc" },
+            })
           : [];
+        const previousCategoryIds = previousCategories.map(
+          ({ categoryId }) => categoryId,
+        );
         const addedCategoryIds =
           categoryIds?.filter((id) => !previousCategoryIds.includes(id)) ?? [];
         if (addedCategoryIds.length) {
@@ -754,6 +781,7 @@ export function createManualAgendaService({
               content: {
                 ...previous,
                 categoryIds: previousCategoryIds,
+                categoryNames: snapshotCategoryNames(previousCategories),
                 civilDate: previous.civilDate.toISOString(),
                 civilEndExclusive:
                   previous.civilEndExclusive?.toISOString() ?? null,
@@ -930,7 +958,11 @@ export function createManualAgendaService({
           throw new PrivatizationChangedError();
         const categories = await tx.eventCategory.findMany({
           where: { eventId },
-          select: { categoryId: true },
+          select: {
+            categoryId: true,
+            nameAtRevision: true,
+            catalogRevisionAtRevision: true,
+          },
           orderBy: { categoryId: "asc" },
         });
         const event = await tx.event.update({
@@ -945,6 +977,7 @@ export function createManualAgendaService({
             content: {
               ...previous,
               categoryIds: categories.map(({ categoryId }) => categoryId),
+              categoryNames: snapshotCategoryNames(categories),
               civilDate: previous.civilDate.toISOString(),
               civilEndExclusive:
                 previous.civilEndExclusive?.toISOString() ?? null,
@@ -1104,7 +1137,11 @@ export function createManualAgendaService({
             return { status: "invalid" } as const;
           const previousCategories = await tx.eventCategory.findMany({
             where: { eventId },
-            select: { categoryId: true },
+            select: {
+              categoryId: true,
+              nameAtRevision: true,
+              catalogRevisionAtRevision: true,
+            },
             orderBy: { categoryId: "asc" },
           });
           const protectedWrite = await isWriteProtected(tx);
@@ -1142,6 +1179,7 @@ export function createManualAgendaService({
                 categoryIds: previousCategories.map(
                   ({ categoryId }) => categoryId,
                 ),
+                categoryNames: snapshotCategoryNames(previousCategories),
               },
             },
           });
