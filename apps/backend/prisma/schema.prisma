@@ -332,6 +332,7 @@ model AgendaCatalogEntry {
   name       String            @db.Text
   color      String?           @db.Text
   revision   Int               @default(1)
+  retiredAt  DateTime?         @map("retired_at") @db.Timestamptz(3)
   calendar   Calendar          @relation(fields: [calendarId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   nameHistory AgendaCatalogNameHistory[]
   events EventCategory[]
@@ -365,6 +366,7 @@ model AgendaCatalogNameHistory {
 model AgendaCatalogChange {
   entryId      String   @map("entry_id") @db.Uuid
   revision     Int
+  action       String? @db.Text
   calendarId   String   @map("calendar_id") @db.Uuid
   actorId      String   @map("actor_id") @db.Uuid
   linkId       String?  @map("link_id") @db.Uuid

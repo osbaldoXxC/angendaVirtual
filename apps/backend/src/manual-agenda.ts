@@ -628,6 +628,7 @@ export function createManualAgendaService({
             where: {
               calendarId,
               kind: "CATEGORY",
+              retiredAt: null,
               id: { in: categories.data.categoryIds },
             },
           });
@@ -837,7 +838,12 @@ export function createManualAgendaService({
           }
           const categoryIds = input.categoryIds ?? [];
           const categoryCount = await tx.agendaCatalogEntry.count({
-            where: { calendarId, kind: "CATEGORY", id: { in: categoryIds } },
+            where: {
+              calendarId,
+              kind: "CATEGORY",
+              retiredAt: null,
+              id: { in: categoryIds },
+            },
           });
           if (categoryCount !== categoryIds.length)
             return { status: "invalid" } as const;

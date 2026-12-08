@@ -93,23 +93,47 @@ export function createAgendaCatalogService({
   }
 
   return {
-    list(accessToken: unknown, calendarId: string, kind: unknown) {
+    list(
+      accessToken: unknown,
+      calendarId: string,
+      kind: unknown,
+      query: unknown = {},
+    ) {
       const parsed = kindSchema.safeParse(kind);
-      if (!uuid.safeParse(calendarId).success || !parsed.success)
+      const options = z
+        .strictObject({ includeRetired: z.enum(["true", "false"]).optional() })
+        .safeParse(query);
+      if (
+        !uuid.safeParse(calendarId).success ||
+        !parsed.success ||
+        !options.success
+      )
         return Promise.resolve({ status: "invalid" } as const);
 
       return prisma.$transaction(async (tx) => {
-        const access = await getAccess(tx, accessToken, calendarId, false);
+        const access = await getAccess(
+          tx,
+          accessToken,
+          calendarId,
+          options.data.includeRetired === "true",
+        );
         if (access.status !== "ok") return access;
 
         const entries = await tx.agendaCatalogEntry.findMany({
-          where: { calendarId, kind: parsed.data },
+          where: {
+            calendarId,
+            kind: parsed.data,
+            ...(options.data.includeRetired === "true"
+              ? {}
+              : { retiredAt: null }),
+          },
           select: {
             id: true,
             kind: true,
             name: true,
             color: true,
             revision: true,
+            retiredAt: true,
           },
           orderBy: [{ name: "asc" }, { id: "asc" }],
         });
@@ -117,6 +141,124 @@ export function createAgendaCatalogService({
           return { status: "unauthorized" } as const;
         return { status: "ok", entries } as const;
       });
+    },
+
+    changeRetirement(
+      accessToken: unknown,
+      calendarId: string,
+      entryId: string,
+      kind: unknown,
+      revision: unknown,
+      mode: "retire" | "restore",
+    ) {
+      const parsedKind = kindSchema.safeParse(kind);
+      const parsedRevision = z.int32().positive().safeParse(revision);
+      if (
+        !uuid.safeParse(calendarId).success ||
+        !uuid.safeParse(entryId).success ||
+        !parsedKind.success ||
+        !parsedRevision.success
+      )
+        return Promise.resolve({ status: "invalid" } as const);
+      return prisma
+        .$transaction(async (tx) => {
+          const access = await getAccess(
+            tx,
+            accessToken,
+            calendarId,
+            parsedKind.data === "CATEGORY",
+          );
+          if (access.status !== "ok") return access;
+          const entry = await tx.agendaCatalogEntry.findFirst({
+            where: { id: entryId, calendarId, kind: parsedKind.data },
+          });
+          if (!(await authenticateAccessToken(tx, accessToken, clock)))
+            return { status: "unauthorized" } as const;
+          if (!entry) return { status: "not-found" } as const;
+          if (entry.revision !== parsedRevision.data)
+            return { status: "stale-revision" } as const;
+          if ((mode === "retire") === (entry.retiredAt !== null))
+            return { status: "invalid-state" } as const;
+          if (mode === "retire" && parsedKind.data === "CATEGORY") {
+            const [active] = await tx.$queryRaw<Array<{ exists: boolean }>>`
+            SELECT EXISTS (
+              SELECT 1 FROM event_categories ec JOIN events e ON e.id = ec.event_id
+              WHERE ec.category_id = ${entryId}::uuid
+                AND e.deleted_at IS NULL AND e.cancelled_at IS NULL
+                AND (
+                  (e.time_kind = 'TIMED' AND (e.ends_at IS NULL OR e.ends_at > ${clock()}))
+                  OR (e.time_kind <> 'TIMED' AND COALESCE(e.civil_end_exclusive, e.civil_date + 1) > (${clock()}::timestamptz AT TIME ZONE e.time_zone)::date)
+                )
+            ) AS "exists"
+          `;
+            if (!(await authenticateAccessToken(tx, accessToken, clock)))
+              return { status: "unauthorized" } as const;
+            if (active.exists)
+              return { status: "active-associations" } as const;
+          }
+          if (mode === "restore") {
+            const others = await tx.agendaCatalogEntry.findMany({
+              where: {
+                calendarId,
+                kind: parsedKind.data,
+                retiredAt: null,
+                NOT: { id: entryId },
+              },
+              select: { name: true },
+            });
+            if (!(await authenticateAccessToken(tx, accessToken, clock)))
+              return { status: "unauthorized" } as const;
+            if (
+              others.some(
+                (other) =>
+                  normalizedCatalogName(other.name) ===
+                  normalizedCatalogName(entry.name),
+              )
+            )
+              return { status: "duplicate-name" } as const;
+            if (others.length >= 10)
+              return { status: "limit-reached" } as const;
+          }
+          const protectedWrite = await isWriteProtected(tx);
+          if (!(await authenticateAccessToken(tx, accessToken, clock)))
+            return { status: "unauthorized" } as const;
+          if (!protectedWrite) return { status: "write-unavailable" } as const;
+          const updated = await tx.agendaCatalogEntry.update({
+            where: { id: entryId },
+            data: {
+              retiredAt: mode === "retire" ? clock() : null,
+              revision: { increment: 1 },
+            },
+            select: {
+              id: true,
+              kind: true,
+              name: true,
+              color: true,
+              revision: true,
+              retiredAt: true,
+            },
+          });
+          await tx.agendaCatalogChange.create({
+            data: {
+              entryId,
+              revision: updated.revision,
+              action: mode === "retire" ? "RETIRED" : "RESTORED",
+              calendarId,
+              actorId: access.actorId,
+              linkId: access.link?.id,
+              linkRevision: access.link?.revision,
+              occurredAt: clock(),
+            },
+          });
+          if (!(await authenticateAccessToken(tx, accessToken, clock)))
+            throw new CatalogSessionExpiredError();
+          return { status: "ok", entry: updated } as const;
+        })
+        .catch((error: unknown) => {
+          if (error instanceof CatalogSessionExpiredError)
+            return { status: "unauthorized" } as const;
+          throw error;
+        });
     },
 
     renameModality(
@@ -144,10 +286,11 @@ export function createAgendaCatalogService({
 
           const entries = await tx.agendaCatalogEntry.findMany({
             where: { calendarId, kind: "MODALITY" },
-            select: { id: true, name: true, revision: true },
+            select: { id: true, name: true, revision: true, retiredAt: true },
           });
           const previous = entries.find((entry) => entry.id === entryId);
-          if (!previous) return { status: "not-found" } as const;
+          if (!previous || previous.retiredAt)
+            return { status: "not-found" } as const;
           if (previous.revision !== parsed.data.revision)
             return { status: "stale-revision" } as const;
           if (
@@ -181,6 +324,7 @@ export function createAgendaCatalogService({
             data: {
               entryId,
               revision: entry.revision,
+              action: "RENAMED",
               calendarId,
               actorId: access.actorId,
               linkId: access.link?.id,
@@ -227,24 +371,26 @@ export function createAgendaCatalogService({
           // Check existing names without rewriting historical entries.
           const existing = await tx.agendaCatalogEntry.findMany({
             where: { calendarId, kind: input.kind },
-            select: { name: true },
+            select: { name: true, retiredAt: true },
           });
           if (!(await authenticateAccessToken(tx, accessToken, clock)))
             return { status: "unauthorized" } as const;
           const normalizedName = normalizedCatalogName(input.name);
           if (
             existing.some(
-              ({ name }) => normalizedCatalogName(name) === normalizedName,
+              ({ name, retiredAt }) =>
+                (input.kind === "MODALITY" || retiredAt === null) &&
+                normalizedCatalogName(name) === normalizedName,
             )
           )
             return { status: "duplicate-name" } as const;
-          if (existing.length >= 10)
+          if (existing.filter((entry) => entry.retiredAt === null).length >= 10)
             return { status: "limit-reached" } as const;
 
           const [entry] = await tx.$queryRaw<Entry[]>`
           INSERT INTO agenda_catalog_entries (id, calendar_id, kind, name, color)
           VALUES (${randomUUID()}::uuid, ${calendarId}::uuid, ${input.kind}::"AgendaCatalogKind", ${input.name}, ${color})
-          ON CONFLICT (calendar_id, kind, lower(name)) DO NOTHING
+          ON CONFLICT (calendar_id, kind, lower(name)) WHERE retired_at IS NULL DO NOTHING
           RETURNING id, kind, name, color, revision
         `;
           if (!entry) return { status: "duplicate-name" } as const;
@@ -253,6 +399,7 @@ export function createAgendaCatalogService({
             data: {
               entryId: entry.id,
               revision: entry.revision,
+              action: "CREATED",
               calendarId,
               actorId: access.actorId,
               linkId: access.link?.id,

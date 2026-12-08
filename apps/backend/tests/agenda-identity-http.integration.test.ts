@@ -316,6 +316,57 @@ it("uses an HTTP LOGIN session for agenda reads and CSRF-protected writes", asyn
         })
       ).status,
     ).toBe(412);
+    const retireUrl = modalityUrl + "/retire";
+    const restoreUrl = modalityUrl + "/restore";
+    expect(
+      (
+        await fetch(retireUrl, {
+          method: "POST",
+          headers: {
+            ...headers,
+            "Content-Type": "application/json",
+            "If-Match": '"2"',
+          },
+          body: "{}",
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(retireUrl, {
+          method: "POST",
+          headers: categoryHeaders,
+          body: "{}",
+        })
+      ).status,
+    ).toBe(428);
+    expect(
+      (
+        await fetch(retireUrl, {
+          method: "POST",
+          headers: { ...categoryHeaders, "If-Match": '"2"' },
+          body: "{}",
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await fetch(retireUrl, {
+          method: "POST",
+          headers: { ...categoryHeaders, "If-Match": '"2"' },
+          body: "{}",
+        })
+      ).status,
+    ).toBe(412);
+    expect(
+      (
+        await fetch(restoreUrl, {
+          method: "POST",
+          headers: { ...categoryHeaders, "If-Match": '"3"' },
+          body: "{}",
+        })
+      ).status,
+    ).toBe(200);
     expect(
       (await fetch(categories, { headers: { Origin: origin } })).status,
     ).toBe(401);

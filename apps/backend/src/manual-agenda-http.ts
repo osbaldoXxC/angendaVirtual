@@ -195,6 +195,7 @@ export function createManualAgendaRouter({
           token,
           String(request.params.calendarId),
           request.params.kind,
+          request.query,
         );
         if (result.status === "ok") {
           if (csrfKey) response.set("X-Agenda-CSRF", csrf(token));
@@ -240,6 +241,57 @@ export function createManualAgendaRouter({
         sendAuthJson(response, codes[result.status], { status: result.status });
       }),
     );
+  const retirementWrites = {
+    requestHeaders: ["Content-Type", "If-Match", "X-Agenda-CSRF"],
+    verifyCsrf,
+  };
+  for (const mode of ["retire", "restore"] as const) {
+    router
+      .route(catalogPath + "/:entryId/" + mode)
+      .options(handleAuthPreflight(webOrigin, "POST", retirementWrites))
+      .post(
+        protectAuthRequest(webOrigin, "POST", retirementWrites),
+        readAuthJson,
+        withAccess(transport.kind, async (request, response, token) => {
+          const version = singleHeader(request, "if-match");
+          if (version === undefined) {
+            response.status(428).end();
+            return;
+          }
+          const supplied = version && revision.exec(version)?.[1];
+          if (!supplied || !emptyObject.safeParse(request.body).success) {
+            response.status(400).end();
+            return;
+          }
+          const result = await catalog.changeRetirement(
+            token,
+            String(request.params.calendarId),
+            String(request.params.entryId),
+            request.params.kind,
+            Number(supplied),
+            mode,
+          );
+          if (result.status === "ok") {
+            sendAuthJson(response, 200, { entry: result.entry });
+            return;
+          }
+          const codes = {
+            invalid: 400,
+            unauthorized: 401,
+            "not-found": 404,
+            "stale-revision": 412,
+            "invalid-state": 409,
+            "active-associations": 409,
+            "duplicate-name": 409,
+            "limit-reached": 409,
+            "write-unavailable": 503,
+          } as const;
+          sendAuthJson(response, codes[result.status], {
+            status: result.status,
+          });
+        }),
+      );
+  }
   const renameModalityWrites = {
     requestHeaders: ["Content-Type", "If-Match", "X-Agenda-CSRF"],
     verifyCsrf,

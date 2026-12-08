@@ -3,6 +3,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, expect, it } from "vitest";
 import { createAgendaCatalogService } from "../src/agenda-catalog.js";
+import { createManualAgendaService } from "../src/manual-agenda.js";
 import { issueAuthenticatedSession } from "../src/session-tokens.js";
 
 const url = process.env.DATABASE_URL;
@@ -342,4 +343,300 @@ it("renames modalities atomically while retaining their previous names", async (
     SELECT count(*) FROM agenda_catalog_name_history WHERE entry_id = ${created.entry.id}::uuid
   `;
   expect(snapshots[0].count).toBe(2n);
+});
+
+it("retires catalogs without removing historical associations or reusing retired modality names", async () => {
+  const now = new Date("2026-12-07T12:00:00Z");
+  const [ownerId, assistantId, calendarId, eventId] = Array.from(
+    { length: 4 },
+    () => randomUUID(),
+  );
+  const tokens = await prisma.$transaction(async (tx) => {
+    await tx.user.createMany({ data: [{ id: ownerId }, { id: assistantId }] });
+    await tx.calendar.create({ data: { id: calendarId, ownerId } });
+    await tx.ownerAssistantLink.create({
+      data: {
+        id: randomUUID(),
+        ownerId,
+        assistantId,
+        status: "ACTIVE",
+        revision: 1,
+      },
+    });
+    const results = await Promise.all(
+      [ownerId, assistantId].map((id) =>
+        issueAuthenticatedSession(tx, id, null, now),
+      ),
+    );
+    return results.map((result) => {
+      if (result.status !== "issued") throw new Error("session");
+      return result.accessToken;
+    });
+  });
+  const service = createAgendaCatalogService({
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => true,
+    isCategoryColorAllowed: () => true,
+  });
+  const category = await service.create(tokens[0], calendarId, {
+    kind: "CATEGORY",
+    name: "Antigua",
+    color: "blue",
+  });
+  const modality = await service.create(tokens[0], calendarId, {
+    kind: "MODALITY",
+    name: "Reserva",
+  });
+  if (category.status !== "created" || modality.status !== "created")
+    throw new Error("catalog fixture");
+  await prisma.event.create({
+    data: {
+      id: eventId,
+      calendarId,
+      createdById: ownerId,
+      title: "Prueba",
+      reason: "Prueba",
+      location: "Prueba",
+      address: "Prueba",
+      visibility: "PRIVATE",
+      timeKind: "TIMED",
+      civilDate: now,
+      timeZone: "America/Mexico_City",
+      startsAt: new Date(now.getTime() + 3600000),
+      endsAt: new Date(now.getTime() + 7200000),
+    },
+  });
+  await prisma.eventCategory.create({
+    data: { eventId, calendarId, categoryId: category.entry.id },
+  });
+  await expect(
+    prisma.eventCategory.create({
+      data: { eventId, calendarId, categoryId: modality.entry.id },
+    }),
+  ).rejects.toThrow();
+  await expect(
+    prisma.eventCategory.create({
+      data: {
+        eventId,
+        calendarId,
+        categoryId: modality.entry.id,
+        categoryKind: "MODALITY",
+      },
+    }),
+  ).rejects.toThrow();
+  expect(
+    await service.changeRetirement(
+      tokens[1],
+      calendarId,
+      category.entry.id,
+      "CATEGORY",
+      1,
+      "retire",
+    ),
+  ).toEqual({ status: "not-found" });
+  expect(
+    await service.changeRetirement(
+      tokens[0],
+      calendarId,
+      category.entry.id,
+      "CATEGORY",
+      1,
+      "retire",
+    ),
+  ).toEqual({ status: "active-associations" });
+  await prisma.event.update({
+    where: { id: eventId },
+    data: { startsAt: new Date(now.getTime() - 7200000), endsAt: null },
+  });
+  expect(
+    await service.changeRetirement(
+      tokens[0],
+      calendarId,
+      category.entry.id,
+      "CATEGORY",
+      1,
+      "retire",
+    ),
+  ).toEqual({ status: "active-associations" });
+  await prisma.event.update({
+    where: { id: eventId },
+    data: {
+      startsAt: new Date(now.getTime() - 7200000),
+      endsAt: new Date(now.getTime() - 3600000),
+    },
+  });
+  expect(
+    await service.changeRetirement(
+      tokens[0],
+      calendarId,
+      category.entry.id,
+      "CATEGORY",
+      1,
+      "retire",
+    ),
+  ).toMatchObject({ status: "ok", entry: { revision: 2 } });
+  expect(
+    await service.list(tokens[0], calendarId, "CATEGORY", {
+      includeRetired: "true",
+    }),
+  ).toMatchObject({ entries: [{ id: category.entry.id, revision: 2 }] });
+  expect(
+    await service.list(tokens[1], calendarId, "CATEGORY", {
+      includeRetired: "true",
+    }),
+  ).toEqual({ status: "not-found" });
+  expect(
+    await prisma.eventCategory.count({
+      where: { eventId, categoryId: category.entry.id },
+    }),
+  ).toBe(1);
+  const agenda = createManualAgendaService({
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => true,
+    conflictConfirmationKey: new Uint8Array(32).fill(7),
+  });
+  expect(
+    await agenda.setCategories(
+      tokens[0],
+      calendarId,
+      { eventId, revision: 1 },
+      { categoryIds: [category.entry.id] },
+    ),
+  ).toEqual({ status: "invalid" });
+  expect(
+    await agenda.create(tokens[0], calendarId, {
+      title: "Otra cita",
+      reason: "Prueba",
+      location: "Prueba",
+      address: "Prueba",
+      visibility: "PRIVATE",
+      timeKind: "DATE_ONLY",
+      civilDate: "2026-12-09",
+      timeZone: "America/Mexico_City",
+      categoryIds: [category.entry.id],
+    }),
+  ).toEqual({ status: "invalid" });
+  expect(
+    await service.create(tokens[0], calendarId, {
+      kind: "CATEGORY",
+      name: "ANTIGUA",
+      color: "blue",
+    }),
+  ).toMatchObject({ status: "created" });
+  expect(
+    await service.changeRetirement(
+      tokens[0],
+      calendarId,
+      category.entry.id,
+      "CATEGORY",
+      2,
+      "restore",
+    ),
+  ).toEqual({ status: "duplicate-name" });
+  expect(
+    await service.changeRetirement(
+      tokens[1],
+      calendarId,
+      modality.entry.id,
+      "MODALITY",
+      1,
+      "retire",
+    ),
+  ).toMatchObject({ status: "ok" });
+  expect(
+    await service.create(tokens[0], calendarId, {
+      kind: "MODALITY",
+      name: "RESERVA",
+    }),
+  ).toEqual({ status: "duplicate-name" });
+  expect(
+    await service.changeRetirement(
+      tokens[0],
+      calendarId,
+      modality.entry.id,
+      "MODALITY",
+      2,
+      "restore",
+    ),
+  ).toMatchObject({ status: "ok", entry: { revision: 3 } });
+});
+
+it("rolls back retirement on session expiry and serializes concurrent revisions", async () => {
+  const now = new Date("2026-12-07T12:00:00Z");
+  const ownerId = randomUUID(),
+    calendarId = randomUUID();
+  const token = await prisma.$transaction(async (tx) => {
+    await tx.user.create({ data: { id: ownerId } });
+    await tx.calendar.create({ data: { id: calendarId, ownerId } });
+    const session = await issueAuthenticatedSession(tx, ownerId, null, now);
+    if (session.status !== "issued") throw new Error("session");
+    return session.accessToken;
+  });
+  const stable = createAgendaCatalogService({
+    prisma,
+    clock: () => now,
+    isWriteProtected: async () => true,
+    isCategoryColorAllowed: () => true,
+  });
+  const entry = await stable.create(token, calendarId, {
+    kind: "MODALITY",
+    name: "Prueba",
+  });
+  if (entry.status !== "created") throw new Error("fixture");
+  let reads = 0;
+  const expiring = createAgendaCatalogService({
+    prisma,
+    clock: () => (++reads < 5 ? now : new Date(now.getTime() + 15 * 60 * 1000)),
+    isWriteProtected: async () => true,
+    isCategoryColorAllowed: () => true,
+  });
+  expect(
+    await expiring.changeRetirement(
+      token,
+      calendarId,
+      entry.entry.id,
+      "MODALITY",
+      1,
+      "retire",
+    ),
+  ).toEqual({ status: "unauthorized" });
+  expect(
+    await prisma.agendaCatalogEntry.findUnique({
+      where: { id: entry.entry.id },
+    }),
+  ).toMatchObject({ revision: 1, retiredAt: null });
+  expect(
+    await prisma.agendaCatalogChange.count({
+      where: { entryId: entry.entry.id },
+    }),
+  ).toBe(1);
+  const results = await Promise.all([
+    stable.changeRetirement(
+      token,
+      calendarId,
+      entry.entry.id,
+      "MODALITY",
+      1,
+      "retire",
+    ),
+    stable.changeRetirement(
+      token,
+      calendarId,
+      entry.entry.id,
+      "MODALITY",
+      1,
+      "retire",
+    ),
+  ]);
+  expect(results.map((result) => result.status).sort()).toEqual([
+    "ok",
+    "stale-revision",
+  ]);
+  expect(
+    await prisma.agendaCatalogChange.findUnique({
+      where: { entryId_revision: { entryId: entry.entry.id, revision: 2 } },
+    }),
+  ).toMatchObject({ action: "RETIRED" });
 });
