@@ -4,12 +4,17 @@
 
 ## Revisión ML01 — opciones para aprobación
 
-**Estado: DRAFT / PENDIENTE DE APROBACIÓN DEL USUARIO.** Este apartado prepara decisiones para ML01; no aprueba etiquetas, no autoriza corpus ni entrenamiento y no modifica permisos, confirmaciones o conducta de Agenda Virtual. Base revisada: `develop` `16af19534eb21c2c95b39b80c1a13e681b7b689e`. El artefacto previo `CATALOGO-CANDIDATO-REVISION.md` sigue siendo candidato y cita una base anterior; esta revisión usa las fuentes vigentes de ML01.
+**Estado: DRAFT / PARCIALMENTE DECIDIDO; catálogo y contrato completos pendientes.** Se registran abajo dos decisiones explícitas del usuario; las demás opciones continúan pendientes. Esto no aprueba el catálogo completo, no autoriza corpus ni entrenamiento y no modifica permisos, confirmaciones o conducta de Agenda Virtual. Base revisada: `develop` `16af19534eb21c2c95b39b80c1a13e681b7b689e`. El artefacto previo `CATALOGO-CANDIDATO-REVISION.md` sigue siendo candidato y cita una base anterior; esta revisión usa las fuentes vigentes de ML01.
+
+### Decisiones explícitas recibidas
+
+- **Granularidad de cambios:** conservar `UPDATE_EVENT` y `RESCHEDULE_EVENT` como intenciones separadas.
+- **Solicitud de eliminación:** conservar `DELETE_EVENT` y `CANCEL_EVENT` como intenciones separadas. `DELETE_EVENT` expresa una solicitud de eliminación lógica; no autoriza purga física, ni ejecución o autorización por el modelo.
+
+Estas dos decisiones no cierran las demás opciones ni aprueban la especificación final.
 
 | Decisión pendiente | Opción A | Opción B | Consecuencia de la elección |
 |---|---|---|---|
-| Granularidad de cambios | Mantener `UPDATE_EVENT` y `RESCHEDULE_EVENT` como intenciones separadas, como aparecen en el catálogo fuente. | Una intención de actualización con un campo que indique el tipo de cambio. | A distingue horario de otros cambios, pero exige fronteras de anotación consistentes; B reduce clases, pero aumenta la complejidad de validar el cambio solicitado. Ninguna opción permite al modelo modificar citas ni saltarse aprobación. |
-| Solicitud de eliminación | Añadir `DELETE_EVENT` como etiqueta distinta de `CANCEL_EVENT`. | Conservar `CANCEL_EVENT` y representar “eliminar” como una solicitud de eliminación lógica dentro de la misma intención. | A expresa la diferencia léxica, pero crea una etiqueta nueva y requiere aclarar su relación semántica; B evita otra clase, pero puede confundir cancelación con eliminación lógica. Ninguna opción autoriza purga física. |
 | Varias instrucciones en una entrada | Emitir un registro de intención por segmento, manteniendo contexto compartido fuera del modelo. | Emitir una lista ordenada de hasta cinco registros con sus spans y dependencias. | A hace explícita la segmentación y separa el contexto; B conserva relaciones entre instrucciones en una salida. Ambas deben rechazar o aclarar el exceso sin truncar ni ejecutar un subconjunto; cada mutación conserva confirmación individual. |
 | Entidades de dominio adicionales | Mantener las 19 etiquetas BIO candidatas actuales y pedir aclaración/resolución determinista cuando categoría, modalidad o alcance no queden representados. | Proponer etiquetas explícitas para categoría, modalidad y alcance, sujetas a revisión de nombres y fronteras. | A limita el inventario y puede requerir más aclaraciones; B puede mejorar extracción específica, pero amplía anotación y riesgo de solapamiento. En ambas, el backend resuelve IDs y permisos; el modelo no los infiere. |
 | Comandos desconocidos | Evaluar una clase explícita `OUT_OF_SCOPE` con confianza calibrada. | Evaluar detección estadística OOD sin clase cerrada. | A facilita ejemplos de rechazo, pero depende de calibración y cobertura de datos; B evita una clase cerrada, pero exige elegir y evaluar un método estadístico. La fuente exige comparar ambos: no se selecciona método ni umbral. Cualquiera debe rechazar/aclarar sin mutación ante incertidumbre. |
