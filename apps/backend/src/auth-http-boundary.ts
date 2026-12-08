@@ -1,5 +1,7 @@
 import express, {
   json,
+  type ErrorRequestHandler,
+  type Request,
   type RequestHandler,
   type Response,
   type Router,
@@ -16,13 +18,48 @@ const parseJson = json({
     if (bytes.length === 0) throw new Error("JSON body is required");
   },
 });
-const preflightHeaders = new Set(["content-type", "x-agenda-csrf"]);
+const defaultPreflightHeaders = ["Content-Type", "X-Agenda-CSRF"];
+const bearerToken = /^Bearer ([A-Za-z0-9_-]{43})$/i;
 
 export const ACCESS_COOKIE_NAME = "__Host-agenda_access";
 export type AuthHttpChannel =
   { kind: "web"; origin: string } | { kind: "mobile" };
 
-type AuthHttpMethod = "GET" | "POST";
+type AuthHttpMethod = "GET" | "POST" | "PATCH" | "DELETE";
+
+type AuthBoundaryOptions = {
+  allowQuery?: boolean;
+  requestHeaders?: readonly string[];
+  exposesCsrf?: boolean;
+  verifyCsrf?: (request: Request) => boolean;
+};
+
+function accessTokenCookie(header: string | undefined): string | null {
+  let token: string | null = null;
+  for (const pair of header?.split(";") ?? []) {
+    const separator = pair.indexOf("=");
+    const name = (separator === -1 ? pair : pair.slice(0, separator)).trim();
+    if (name !== ACCESS_COOKIE_NAME) continue;
+    if (token !== null || separator === -1) return null;
+    token = pair.slice(separator + 1);
+  }
+  return token;
+}
+
+export function readAccessToken(
+  request: Request,
+  channel: AuthHttpChannel["kind"],
+): string | null {
+  // Node's normalized headers can discard a duplicate Authorization field.
+  const authorization = request.headersDistinct.authorization;
+  if (channel === "web") {
+    return authorization === undefined
+      ? accessTokenCookie(request.headers.cookie)
+      : null;
+  }
+  if (authorization?.length !== 1) return null;
+  return bearerToken.exec(authorization[0])?.[1] ?? null;
+}
 
 export function getAuthWebOrigin(channel: AuthHttpChannel): string | null {
   if (channel.kind === "mobile") return null;
@@ -48,6 +85,7 @@ function allowWebOrigin(response: Response, origin: string): void {
 export function protectAuthRequest(
   webOrigin: string | null,
   method: AuthHttpMethod,
+  options: AuthBoundaryOptions = {},
 ): RequestHandler {
   return (request, response, next) => {
     disableCaching(response);
@@ -64,8 +102,18 @@ export function protectAuthRequest(
         response.status(403).end();
         return;
       }
-      if (origin !== undefined) allowWebOrigin(response, webOrigin);
-      if (method === "POST" && request.get("X-Agenda-CSRF") !== "1") {
+      if (origin !== undefined) {
+        allowWebOrigin(response, webOrigin);
+        if (options.exposesCsrf) {
+          response.set("Access-Control-Expose-Headers", "X-Agenda-CSRF");
+        }
+      }
+      if (
+        method !== "GET" &&
+        !(options.verifyCsrf
+          ? options.verifyCsrf(request)
+          : request.get("X-Agenda-CSRF") === "1")
+      ) {
         response.status(403).end();
         return;
       }
@@ -77,7 +125,7 @@ export function protectAuthRequest(
       response.status(403).end();
       return;
     }
-    if (request.url.includes("?")) {
+    if (!options.allowQuery && request.url.includes("?")) {
       response.status(400).end();
       return;
     }
@@ -88,7 +136,12 @@ export function protectAuthRequest(
 export function handleAuthPreflight(
   webOrigin: string | null,
   method: AuthHttpMethod,
+  options: AuthBoundaryOptions = {},
 ): RequestHandler {
+  const allowedHeaders = options.requestHeaders ?? defaultPreflightHeaders;
+  const preflightHeaders = new Set(
+    allowedHeaders.map((header) => header.toLowerCase()),
+  );
   return (request, response) => {
     disableCaching(response);
     response.vary(
@@ -106,14 +159,14 @@ export function handleAuthPreflight(
       response.status(403).end();
       return;
     }
-    if (request.url.includes("?")) {
+    if (!options.allowQuery && request.url.includes("?")) {
       response.status(400).end();
       return;
     }
     allowWebOrigin(response, webOrigin);
     response.set({
       "Access-Control-Allow-Methods": method,
-      "Access-Control-Allow-Headers": "Content-Type, X-Agenda-CSRF",
+      "Access-Control-Allow-Headers": allowedHeaders.join(", "),
     });
     response.status(204).end();
   };
@@ -150,11 +203,29 @@ export function sendAuthJson(
   response.status(status).type("application/json").end(JSON.stringify(body));
 }
 
-export function createAuthHttpApp(router: Router) {
+export const handleAuthRouterError: ErrorRequestHandler = (
+  error: unknown,
+  _request,
+  response,
+  next,
+) => {
+  // Express identifies error middleware by its four parameters.
+  void next;
+  if (response.headersSent) {
+    response.end();
+    return;
+  }
+  disableCaching(response);
+  const malformedParameter =
+    error instanceof URIError && "status" in error && error.status === 400;
+  response.status(malformedParameter ? 400 : 503).end();
+};
+
+export function createAuthHttpApp(router: Router, prefix = AUTH_PREFIX) {
   const app = express();
   app.disable("x-powered-by");
   app.enable("case sensitive routing");
-  app.use(AUTH_PREFIX, router);
+  app.use(prefix, router);
   app.use((_request, response) => {
     disableCaching(response);
     response.status(404).end();

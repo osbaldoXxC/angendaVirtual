@@ -1,0 +1,1 @@
+ALTER TYPE "EventOperation" ADD VALUE 'PURGED';

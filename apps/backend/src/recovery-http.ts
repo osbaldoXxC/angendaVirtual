@@ -7,11 +7,11 @@ import {
 } from "express";
 import { z } from "zod";
 import {
-  ACCESS_COOKIE_NAME,
   createAuthHttpApp,
   getAuthWebOrigin,
   handleAuthPreflight,
   protectAuthRequest,
+  readAccessToken,
   readAuthJson,
   sendAuthJson,
   type AuthHttpChannel,
@@ -22,40 +22,12 @@ import {
 } from "./recovery-code-store.js";
 
 const initializeInput = z.strictObject({});
-const bearerToken = /^Bearer ([A-Za-z0-9_-]{43})$/i;
 
 export type RecoveryHttpDependencies = {
   prisma: PrismaClient;
   clock: () => Date;
   channel: AuthHttpChannel;
 };
-
-function accessTokenCookie(header: string | undefined): string | null {
-  let token: string | null = null;
-  for (const pair of header?.split(";") ?? []) {
-    const separator = pair.indexOf("=");
-    const name = (separator === -1 ? pair : pair.slice(0, separator)).trim();
-    if (name !== ACCESS_COOKIE_NAME) continue;
-    if (token !== null || separator === -1) return null;
-    token = pair.slice(separator + 1);
-  }
-  return token;
-}
-
-function readAccessToken(
-  request: Request,
-  channel: AuthHttpChannel["kind"],
-): string | null {
-  // Node's normalized headers can discard a duplicate Authorization field.
-  const authorization = request.headersDistinct.authorization;
-  if (channel === "web") {
-    return authorization === undefined
-      ? accessTokenCookie(request.headers.cookie)
-      : null;
-  }
-  if (authorization?.length !== 1) return null;
-  return bearerToken.exec(authorization[0])?.[1] ?? null;
-}
 
 function handleRecoveryRequest(
   channel: AuthHttpChannel["kind"],

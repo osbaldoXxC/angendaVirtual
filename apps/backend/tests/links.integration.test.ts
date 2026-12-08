@@ -3,6 +3,11 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findOwnedCalendar } from "../src/calendar-repository.js";
+import { listCalendarContexts } from "../src/calendar-context.js";
+import {
+  issueAuthenticatedSession,
+  revokeOwnedSession,
+} from "../src/session-tokens.js";
 
 const url = process.env.DATABASE_URL;
 if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1") {
@@ -134,6 +139,128 @@ describe("owner and assistant link constraints", () => {
       await expect(prisma.user.delete({ where: { id } })).rejects.toMatchObject(
         { code: "P2003" },
       );
+    }
+  });
+
+  it("lists personal and active work contexts for the current session", async () => {
+    const [actorId, activeOwnerId, revokedOwnerId, unrelatedId] = users;
+    const calendars = users.map((ownerId) => ({ id: randomUUID(), ownerId }));
+    const activeLinkId = randomUUID();
+    const revokedLinkId = randomUUID();
+    const now = new Date("2026-01-01T12:00:00.000Z");
+    const clock = () => now;
+    const session = await prisma.$transaction((tx) =>
+      issueAuthenticatedSession(tx, actorId, null, now),
+    );
+    if (session.status !== "issued") throw new Error("Synthetic login failed");
+
+    try {
+      await prisma.calendar.createMany({ data: calendars });
+      await prisma.ownerAssistantLink.createMany({
+        data: [
+          {
+            id: activeLinkId,
+            ownerId: activeOwnerId,
+            assistantId: actorId,
+            ...initial,
+          },
+          {
+            id: revokedLinkId,
+            ownerId: revokedOwnerId,
+            assistantId: actorId,
+            ...initial,
+          },
+        ],
+      });
+      await prisma.ownerAssistantLink.update({
+        where: { id: revokedLinkId },
+        data: { status: "REVOKED", revision: 2 },
+      });
+      expect(calendars[3].ownerId).toBe(unrelatedId);
+      expect(
+        await listCalendarContexts(prisma, session.accessToken, clock),
+      ).toEqual([
+        { kind: "personal", calendarId: calendars[0].id },
+        {
+          kind: "work",
+          calendarId: calendars[1].id,
+          linkId: activeLinkId,
+          linkRevision: 1,
+        },
+      ]);
+      await prisma.$transaction((tx) =>
+        revokeOwnedSession(tx, actorId, session.sessionId, now),
+      );
+      expect(
+        await listCalendarContexts(prisma, session.accessToken, clock),
+      ).toBeNull();
+    } finally {
+      await prisma.refreshToken.deleteMany({
+        where: { sessionId: session.sessionId },
+      });
+      await prisma.authSession.delete({ where: { id: session.sessionId } });
+      await prisma.ownerAssistantLink.deleteMany({
+        where: { id: { in: [activeLinkId, revokedLinkId] } },
+      });
+      await prisma.calendar.deleteMany({
+        where: { id: { in: calendars.map(({ id }) => id) } },
+      });
+    }
+  });
+
+  it("excludes a work context when revocation commits while the read waits", async () => {
+    const ownerId = randomUUID();
+    const assistantId = randomUUID();
+    const calendarId = randomUUID();
+    const linkId = randomUUID();
+    const now = new Date("2026-01-01T12:00:00.000Z");
+    let read:
+      Promise<Awaited<ReturnType<typeof listCalendarContexts>>> | undefined;
+    await prisma.user.createMany({
+      data: [{ id: ownerId }, { id: assistantId }],
+    });
+    await prisma.calendar.create({ data: { id: calendarId, ownerId } });
+    await prisma.ownerAssistantLink.create({
+      data: { id: linkId, ownerId, assistantId, ...initial },
+    });
+    const session = await prisma.$transaction((tx) =>
+      issueAuthenticatedSession(tx, assistantId, null, now),
+    );
+    if (session.status !== "issued") throw new Error("Synthetic login failed");
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.ownerAssistantLink.update({
+          where: { id: linkId },
+          data: { status: "REVOKED", revision: 2 },
+        });
+        read = listCalendarContexts(prisma, session.accessToken, () => now);
+        let blocked = false;
+        for (let attempt = 0; attempt < 100 && !blocked; attempt += 1) {
+          await tx.$executeRaw`SELECT pg_stat_clear_snapshot()`;
+          const rows = await tx.$queryRaw<Array<{ blocked: boolean }>>`
+            SELECT EXISTS (
+              SELECT 1 FROM pg_stat_activity
+              WHERE datname = current_database()
+                AND wait_event_type = 'Lock'
+                AND query LIKE '%WITH active_links AS MATERIALIZED%'
+            ) AS blocked
+          `;
+          blocked = rows[0].blocked;
+          if (!blocked) await tx.$executeRaw`SELECT pg_sleep(0.02)`;
+        }
+        expect(blocked).toBe(true);
+      });
+      expect(await read).toEqual([]);
+    } finally {
+      await prisma.refreshToken.deleteMany({
+        where: { sessionId: session.sessionId },
+      });
+      await prisma.authSession.delete({ where: { id: session.sessionId } });
+      await prisma.ownerAssistantLink.delete({ where: { id: linkId } });
+      await prisma.calendar.delete({ where: { id: calendarId } });
+      await prisma.user.deleteMany({
+        where: { id: { in: [ownerId, assistantId] } },
+      });
     }
   });
 

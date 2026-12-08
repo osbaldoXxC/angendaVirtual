@@ -1,0 +1,1 @@
+ALTER TYPE "EventModality" ADD VALUE 'CUSTOM';
