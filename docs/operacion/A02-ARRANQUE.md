@@ -44,3 +44,14 @@ La exclusión recursiva en `.dockerignore` evita incorporar dependencias instala
 Verificación dirigida en Windows y Docker Engine 28.5.1 sobre la base `cb10a93` con el cambio local. Un contexto sintético incluyó un manifiesto y un archivo de prueba en `apps/backend/node_modules/`. Se ejecutó `docker build --output type=local,dest=<directorio-temporal> <contexto-temporal>` con una imagen `scratch` que copia `apps`. El patrón anterior incluyó ambos archivos. Con el cambio se conservó el manifiesto y se excluyó la dependencia local. Resultado **PASS** para el aislamiento del contexto en AP654.
 
 Docker Scout CLI 1.18.3 solicitó iniciar sesión al ejecutar `docker scout cves --only-severity critical,high local://agenda-a02-verify-41bdb7a-verify:latest` y devolvió código 1. El escaneo queda **NO EJECUTADO** para AP753.
+
+## Verificación del contenedor — 8 de diciembre de 2026
+
+Esta campaña parte de `afd892e` e incluye los cambios locales en `Dockerfile` y `pnpm-workspace.yaml`. Entorno: Windows, Node.js 24.22.3, pnpm 11.25.0; PostgreSQL no aplica a esta verificación. La imagen final usada fue `sha256:294c152846442ad9e2ac3d9ff82be272d243a8d4b12f76bb301539d9b963f8ca`.
+
+- **PASS:** build final con caché; ejecución del verificador como `node`, con red desactivada: 83 pruebas en 14 archivos. Se omitió una prueba específica de Windows.
+- **PASS:** ejecución con perfil read-only y `/tmp` en tmpfs; typecheck, lint y format:check sin red.
+- **FAIL:** build con red desactivada; la instalación de pnpm no pudo resolver `registry.npmjs.org` (`EAI_AGAIN`).
+- **NO EJECUTADO:** instalación fría normal, prueba ARM64 nativa, CI y Docker Scout. Prisma mostró advertencia de detección de OpenSSL.
+
+El resultado confirma estas comprobaciones locales del contenedor, pero no cierra A02 ni acredita criterios AP o gates globales. El build final reutilizó caché; la instalación fría sigue pendiente.
