@@ -339,10 +339,59 @@ it("uses an HTTP LOGIN session for agenda reads and CSRF-protected writes", asyn
     });
     expect(created.status).toBe(201);
     const { event } = await created.json();
+    const category = await prisma.agendaCatalogEntry.findFirstOrThrow({
+      where: { calendarId, kind: "CATEGORY", name: "Categoría ficticia" },
+    });
+    const eventCategories = events + "/" + event.id + "/categories";
+    const categoryBody = JSON.stringify({ categoryIds: [category.id] });
+    expect(
+      (
+        await fetch(eventCategories, {
+          method: "PATCH",
+          headers: {
+            ...headers,
+            "Content-Type": "application/json",
+            "If-Match": '"1"',
+          },
+          body: categoryBody,
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(eventCategories, {
+          method: "PATCH",
+          headers: categoryHeaders,
+          body: categoryBody,
+        })
+      ).status,
+    ).toBe(428);
+    expect(
+      (
+        await fetch(eventCategories, {
+          method: "PATCH",
+          headers: { ...categoryHeaders, "If-Match": '"1"' },
+          body: categoryBody,
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await fetch(eventCategories, {
+          method: "PATCH",
+          headers: { ...categoryHeaders, "If-Match": '"1"' },
+          body: categoryBody,
+        })
+      ).status,
+    ).toBe(412);
     const detail = await fetch(events + "/" + event.id, { headers });
     expect(detail.status).toBe(200);
     expect(await detail.json()).toMatchObject({
-      event: { id: event.id, title: "Cita ficticia" },
+      event: {
+        id: event.id,
+        title: "Cita ficticia",
+        categoryIds: [category.id],
+      },
     });
     expect(detail.headers.get("X-Agenda-CSRF")).toBeTruthy();
     const search = new URLSearchParams({

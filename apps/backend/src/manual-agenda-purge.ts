@@ -78,6 +78,7 @@ export function createManualAgendaPurge({
       if (mode === "preview") return { status: "eligible" } as const;
       if (!writeProtected) return { status: "write-unavailable" } as const;
 
+      await tx.eventCategory.deleteMany({ where: { eventId } });
       await tx.eventRevisionSnapshot.deleteMany({ where: { eventId } });
       await tx.event.delete({ where: { id: eventId, calendarId, revision } });
       await tx.eventChange.create({

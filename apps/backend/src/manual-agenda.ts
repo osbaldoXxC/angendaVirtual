@@ -19,6 +19,11 @@ const eventFields = {
   visibility: z.enum(["PRIVATE", "SHARED"]),
   priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).default("NORMAL"),
   modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE"]).default("IN_PERSON"),
+  categoryIds: z
+    .array(z.uuid())
+    .max(10)
+    .refine((ids) => new Set(ids).size === ids.length)
+    .optional(),
 };
 
 const eventInput = z.discriminatedUnion("timeKind", [
@@ -66,6 +71,7 @@ const searchInput = z.strictObject({
   location: text.optional(),
   date: civilDate.optional(),
   priority: eventFields.priority.unwrap().optional(),
+  category: z.uuid().optional(),
   page: pageNumber.default(1),
   pageSize: pageNumber.pipe(z.number().max(100)).default(25),
 });
@@ -85,6 +91,7 @@ function matchesSearch(column: Prisma.Sql, value: string) {
   return Prisma.sql`trim(regexp_replace(regexp_replace(lower(normalize(${column}, NFD)), '[̀-ͯ]', '', 'g'), '[[:space:]]+', ' ', 'g')) LIKE ${pattern} ESCAPE E'\\\\'`;
 }
 const retentionMs = 90 * 24 * 60 * 60 * 1000;
+class CategorySessionExpiredError extends Error {}
 const eventProjection = {
   id: true,
   calendarId: true,
@@ -265,6 +272,7 @@ export function createManualAgendaService({
       location,
       date,
       priority,
+      category,
       page,
       pageSize,
     } = search.data;
@@ -290,15 +298,26 @@ export function createManualAgendaService({
       if (access.linkId) filters.push(Prisma.sql`visibility = 'SHARED'`);
       if (date) filters.push(Prisma.sql`civil_date = ${date}::date`);
       if (priority) filters.push(Prisma.sql`priority::text = ${priority}`);
+      if (category)
+        filters.push(
+          Prisma.sql`EXISTS (SELECT 1 FROM event_categories ec WHERE ec.event_id = events.id AND ec.category_id = ${category}::uuid)`,
+        );
       if (title) filters.push(matchesSearch(Prisma.sql`title`, title));
       if (reason) filters.push(matchesSearch(Prisma.sql`reason`, reason));
       if (location) filters.push(matchesSearch(Prisma.sql`location`, location));
       if (term) {
         filters.push(
           Prisma.sql`(${Prisma.join(
-            ["title", "reason", "location"].map((column) =>
-              matchesSearch(Prisma.raw(column), term),
-            ),
+            [
+              ...["title", "reason", "location"].map((column) =>
+                matchesSearch(Prisma.raw(column), term),
+              ),
+              Prisma.sql`EXISTS (
+                SELECT 1 FROM event_categories ec
+                JOIN agenda_catalog_entries cat ON cat.id = ec.category_id
+                WHERE ec.event_id = events.id AND ${matchesSearch(Prisma.sql`cat.name`, term)}
+              )`,
+            ],
             " OR ",
           )})`,
         );
@@ -311,7 +330,8 @@ export function createManualAgendaService({
           civil_end_exclusive AS "civilEndExclusive", time_zone AS "timeZone",
           starts_at AS "startsAt", ends_at AS "endsAt", all_day_busy AS "allDayBusy",
           visibility, priority, modality, revision,
-          cancelled_at AS "cancelledAt", deleted_at AS "deletedAt"
+          cancelled_at AS "cancelledAt", deleted_at AS "deletedAt",
+          ARRAY(SELECT ec.category_id FROM event_categories ec WHERE ec.event_id = events.id ORDER BY ec.category_id) AS "categoryIds"
         FROM events
         WHERE ${Prisma.join(filters, " AND ")}
         ORDER BY civil_date ASC, starts_at ASC, id ASC
@@ -345,7 +365,8 @@ export function createManualAgendaService({
       !parsed.success ||
       (edited &&
         (!edited.success ||
-          (edited.data.modality === "IN_PERSON" && !edited.data.address)))
+          (edited.data.modality === "IN_PERSON" && !edited.data.address) ||
+          edited.data.categoryIds !== undefined))
     ) {
       return { status: "invalid" } as const;
     }
@@ -500,12 +521,18 @@ export function createManualAgendaService({
         },
       });
       if (operation.kind === "EDITED") {
+        const categories = await tx.eventCategory.findMany({
+          where: { eventId },
+          select: { categoryId: true },
+          orderBy: { categoryId: "asc" },
+        });
         await tx.eventRevisionSnapshot.create({
           data: {
             eventId,
             revision: previous.revision,
             content: {
               ...previous,
+              categoryIds: categories.map(({ categoryId }) => categoryId),
               civilDate: previous.civilDate.toISOString(),
               civilEndExclusive:
                 previous.civilEndExclusive?.toISOString() ?? null,
@@ -555,6 +582,122 @@ export function createManualAgendaService({
   }
 
   return {
+    async setCategories(
+      accessToken: unknown,
+      calendarId: string,
+      mutation: unknown,
+      body: unknown,
+    ) {
+      const targetData = mutationTarget.safeParse(mutation);
+      const categories = z
+        .strictObject({
+          categoryIds: z
+            .array(z.uuid())
+            .max(10)
+            .refine((ids) => new Set(ids).size === ids.length),
+        })
+        .safeParse(body);
+      if (
+        !target.safeParse(calendarId).success ||
+        !targetData.success ||
+        !categories.success
+      )
+        return { status: "invalid" } as const;
+      const { eventId, revision } = targetData.data;
+      try {
+        return await prisma.$transaction(async (tx) => {
+          const session = await authenticateAccessToken(tx, accessToken, clock);
+          if (!session) return { status: "unauthorized" } as const;
+          const [owned] = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM calendars WHERE id = ${calendarId}::uuid
+            AND owner_id = ${session.userId}::uuid FOR UPDATE
+          `;
+          if (!(await authenticateAccessToken(tx, accessToken, clock)))
+            return { status: "unauthorized" } as const;
+          if (!owned) return { status: "not-found" } as const;
+          const previous = await tx.event.findFirst({
+            where: { id: eventId, calendarId },
+            select: eventProjection,
+          });
+          if (!previous) return { status: "not-found" } as const;
+          if (previous.revision !== revision)
+            return { status: "stale-revision" } as const;
+          if (previous.deletedAt || previous.cancelledAt)
+            return { status: "invalid-state" } as const;
+          const validCount = await tx.agendaCatalogEntry.count({
+            where: {
+              calendarId,
+              kind: "CATEGORY",
+              id: { in: categories.data.categoryIds },
+            },
+          });
+          if (validCount !== categories.data.categoryIds.length)
+            return { status: "invalid" } as const;
+          const previousCategories = await tx.eventCategory.findMany({
+            where: { eventId },
+            select: { categoryId: true },
+            orderBy: { categoryId: "asc" },
+          });
+          const protectedWrite = await isWriteProtected(tx);
+          if (!(await authenticateAccessToken(tx, accessToken, clock)))
+            return { status: "unauthorized" } as const;
+          if (!protectedWrite) return { status: "write-unavailable" } as const;
+          await tx.eventCategory.deleteMany({ where: { eventId } });
+          if (categories.data.categoryIds.length) {
+            await tx.eventCategory.createMany({
+              data: categories.data.categoryIds.map((categoryId) => ({
+                eventId,
+                calendarId,
+                categoryId,
+              })),
+            });
+          }
+          const event = await tx.event.update({
+            where: { id: eventId, calendarId, revision },
+            data: { revision: { increment: 1 } },
+            select: eventProjection,
+          });
+          await tx.eventRevisionSnapshot.create({
+            data: {
+              eventId,
+              revision,
+              content: {
+                ...previous,
+                civilDate: previous.civilDate.toISOString(),
+                civilEndExclusive:
+                  previous.civilEndExclusive?.toISOString() ?? null,
+                startsAt: previous.startsAt?.toISOString() ?? null,
+                endsAt: previous.endsAt?.toISOString() ?? null,
+                deletedAt: null,
+                cancelledAt: null,
+                categoryIds: previousCategories.map(
+                  ({ categoryId }) => categoryId,
+                ),
+              },
+            },
+          });
+          await tx.eventChange.create({
+            data: {
+              eventId,
+              revision: event.revision,
+              operation: "EDITED",
+              actorId: session.userId,
+              occurredAt: clock(),
+            },
+          });
+          if (!(await authenticateAccessToken(tx, accessToken, clock)))
+            throw new CategorySessionExpiredError();
+          return {
+            status: "ok",
+            event: { ...event, categoryIds: categories.data.categoryIds },
+          } as const;
+        });
+      } catch (error) {
+        if (error instanceof CategorySessionExpiredError)
+          return { status: "unauthorized" } as const;
+        throw error;
+      }
+    },
     list: (accessToken: unknown, calendarId: string) =>
       readEvents(accessToken, calendarId, {}),
     search: readEvents,
@@ -677,75 +820,105 @@ export function createManualAgendaService({
       if (input.modality === "IN_PERSON" && !input.address)
         return { status: "invalid" } as const;
 
-      return prisma.$transaction(async (tx) => {
-        const session = await authenticateAccessToken(tx, accessToken, clock);
-        if (!session) return { status: "unauthorized" } as const;
-        const access = await lockCalendarAccess(tx, calendarId, session.userId);
-        if (!(await authenticateAccessToken(tx, accessToken, clock))) {
-          return { status: "unauthorized" } as const;
-        }
-        if (!access || (access.linkId && input.visibility !== "SHARED")) {
-          return { status: "not-found" } as const;
-        }
-
-        const resolved = await resolveEventTime(tx, input);
-        if (!resolved) return { status: "invalid" } as const;
-        const { busyStart, busyEnd, ...time } = resolved;
-        const conflict = await checkConflicts(
-          tx,
-          accessToken,
-          session.sessionId,
-          calendarId,
-          ["CREATED", access, input],
-          null,
-          busyStart,
-          busyEnd,
-          confirmation,
-        );
-        if (conflict) return conflict;
-
-        const writeProtected = await isWriteProtected(tx);
-        if (!(await authenticateAccessToken(tx, accessToken, clock))) {
-          return { status: "unauthorized" } as const;
-        }
-        if (!writeProtected) return { status: "write-unavailable" } as const;
-
-        const occurredAt = clock();
-        const event = await tx.event.create({
-          data: {
-            ...time,
-            id: randomUUID(),
+      return prisma
+        .$transaction(async (tx) => {
+          const session = await authenticateAccessToken(tx, accessToken, clock);
+          if (!session) return { status: "unauthorized" } as const;
+          const access = await lockCalendarAccess(
+            tx,
             calendarId,
-            createdById: session.userId,
-            createdThroughLinkId: access.linkId,
-            createdThroughLinkRevision: access.linkRevision,
-            title: input.title,
-            reason: input.reason,
-            location: input.location,
-            address: input.address,
-            visibility: input.visibility,
-            priority: input.priority,
-            modality: input.modality,
-            timeKind: input.timeKind,
-            civilDate: new Date(input.civilDate),
-            timeZone: input.timeZone,
-            createdAt: occurredAt,
-          },
-          select: eventProjection,
+            session.userId,
+          );
+          if (!(await authenticateAccessToken(tx, accessToken, clock))) {
+            return { status: "unauthorized" } as const;
+          }
+          if (!access || (access.linkId && input.visibility !== "SHARED")) {
+            return { status: "not-found" } as const;
+          }
+          const categoryIds = input.categoryIds ?? [];
+          const categoryCount = await tx.agendaCatalogEntry.count({
+            where: { calendarId, kind: "CATEGORY", id: { in: categoryIds } },
+          });
+          if (categoryCount !== categoryIds.length)
+            return { status: "invalid" } as const;
+
+          const resolved = await resolveEventTime(tx, input);
+          if (!resolved) return { status: "invalid" } as const;
+          const { busyStart, busyEnd, ...time } = resolved;
+          const conflict = await checkConflicts(
+            tx,
+            accessToken,
+            session.sessionId,
+            calendarId,
+            ["CREATED", access, input],
+            null,
+            busyStart,
+            busyEnd,
+            confirmation,
+          );
+          if (conflict) return conflict;
+
+          const writeProtected = await isWriteProtected(tx);
+          if (!(await authenticateAccessToken(tx, accessToken, clock))) {
+            return { status: "unauthorized" } as const;
+          }
+          if (!writeProtected) return { status: "write-unavailable" } as const;
+
+          const occurredAt = clock();
+          const event = await tx.event.create({
+            data: {
+              ...time,
+              id: randomUUID(),
+              calendarId,
+              createdById: session.userId,
+              createdThroughLinkId: access.linkId,
+              createdThroughLinkRevision: access.linkRevision,
+              title: input.title,
+              reason: input.reason,
+              location: input.location,
+              address: input.address,
+              visibility: input.visibility,
+              priority: input.priority,
+              modality: input.modality,
+              timeKind: input.timeKind,
+              civilDate: new Date(input.civilDate),
+              timeZone: input.timeZone,
+              createdAt: occurredAt,
+            },
+            select: eventProjection,
+          });
+          if (categoryIds.length) {
+            await tx.eventCategory.createMany({
+              data: categoryIds.map((categoryId) => ({
+                eventId: event.id,
+                calendarId,
+                categoryId,
+              })),
+            });
+          }
+          await tx.eventChange.create({
+            data: {
+              eventId: event.id,
+              revision: event.revision,
+              operation: "CREATED",
+              actorId: session.userId,
+              linkId: access.linkId,
+              linkRevision: access.linkRevision,
+              occurredAt,
+            },
+          });
+          if (!(await authenticateAccessToken(tx, accessToken, clock)))
+            throw new CategorySessionExpiredError();
+          return {
+            status: "created",
+            event: { ...event, categoryIds },
+          } as const;
+        })
+        .catch((error: unknown) => {
+          if (error instanceof CategorySessionExpiredError)
+            return { status: "unauthorized" } as const;
+          throw error;
         });
-        await tx.eventChange.create({
-          data: {
-            eventId: event.id,
-            revision: event.revision,
-            operation: "CREATED",
-            actorId: session.userId,
-            linkId: access.linkId,
-            linkRevision: access.linkRevision,
-            occurredAt,
-          },
-        });
-        return { status: "created", event } as const;
-      });
     },
   };
 }

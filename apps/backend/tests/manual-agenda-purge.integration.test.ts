@@ -46,6 +46,19 @@ async function fixture() {
     await tx.eventRevisionSnapshot.create({
       data: { eventId, revision: 1, content: { title: "Título anterior" } },
     });
+    const categoryId = randomUUID();
+    await tx.agendaCatalogEntry.create({
+      data: {
+        id: categoryId,
+        calendarId,
+        kind: "CATEGORY",
+        name: "Categoría ficticia",
+        color: "blue",
+      },
+    });
+    await tx.eventCategory.create({
+      data: { eventId, calendarId, categoryId },
+    });
     await tx.eventChange.create({
       data: {
         eventId,
@@ -145,6 +158,9 @@ describe("controlled manual agenda purge", () => {
     await expect(purge(target)).rejects.toMatchObject({ code: "P2002" });
     expect(await prisma.event.count({ where })).toBe(1);
     expect(
+      await prisma.eventCategory.count({ where: { eventId: target.eventId } }),
+    ).toBe(1);
+    expect(
       await prisma.eventRevisionSnapshot.count({
         where: { eventId: target.eventId },
       }),
@@ -156,6 +172,9 @@ describe("controlled manual agenda purge", () => {
     expect(await purge(target)).toEqual({ status: "purged" });
     expect(await purge(target)).toEqual({ status: "not-eligible" });
     expect(await prisma.event.count({ where })).toBe(0);
+    expect(
+      await prisma.eventCategory.count({ where: { eventId: target.eventId } }),
+    ).toBe(0);
     expect(
       await prisma.eventRevisionSnapshot.count({
         where: { eventId: target.eventId },

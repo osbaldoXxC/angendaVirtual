@@ -303,6 +303,34 @@ export function createManualAgendaRouter({
     );
 
   router
+    .route(eventItemPath + "/categories")
+    .options(handleAuthPreflight(webOrigin, "PATCH", writes))
+    .patch(
+      protectAuthRequest(webOrigin, "PATCH", writes),
+      readAuthJson,
+      withAccess(transport.kind, async (request, response, token) => {
+        const version = singleHeader(request, "if-match");
+        if (version === undefined) {
+          response.status(428).end();
+          return;
+        }
+        const supplied = version && revision.exec(version)?.[1];
+        if (!supplied) {
+          response.status(400).end();
+          return;
+        }
+        respond(
+          response,
+          await service.setCategories(
+            token,
+            String(request.params.calendarId),
+            { eventId: request.params.eventId, revision: Number(supplied) },
+            request.body,
+          ),
+        );
+      }),
+    );
+  router
     .route(eventItemPath + "/history")
     .options(handleAuthPreflight(webOrigin, "GET", catalogReads))
     .get(
