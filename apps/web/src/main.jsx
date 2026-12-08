@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { resendLogin, startLogin, verifyLogin } from "./auth-client.js";
 import "./style.css";
@@ -27,6 +27,12 @@ const messages = {
       "No se pudo verificar el código. Revisa los datos e inténtalo de nuevo.",
     sessionLimit:
       "Es necesario gestionar una sesión existente antes de continuar.",
+    selectSession: "Selecciona una sesión que deseas cerrar",
+    selectionHelp:
+      "Para iniciar esta sesión se cerrará la sesión seleccionada.",
+    unnamedSession: "Dispositivo sin nombre",
+    lastActivity: "Última actividad",
+    confirmSession: "Cerrar la sesión seleccionada y continuar",
     unavailable:
       "No se pudo completar la solicitud. Inténtalo de nuevo más tarde.",
     verified:
@@ -53,6 +59,11 @@ const messages = {
     sent: "If applicable, a code will be sent to your email.",
     denied: "The code could not be verified. Check your details and try again.",
     sessionLimit: "An existing session must be managed before continuing.",
+    selectSession: "Choose a session to close",
+    selectionHelp: "The selected session will be closed when you sign in.",
+    unnamedSession: "Unnamed device",
+    lastActivity: "Last activity",
+    confirmSession: "Close the selected session and continue",
     unavailable: "The request could not be completed. Please try again later.",
     verified:
       "Signed in. Your schedule will be available when the secure connection is complete.",
@@ -69,7 +80,15 @@ function App() {
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
   const [verified, setVerified] = useState(false);
+  const [sessions, setSessions] = useState(null);
+  const [selectedSessionId, setSelectedSessionId] = useState("");
+  const firstSessionInput = useRef(null);
   const text = messages[locale];
+
+  useEffect(() => {
+    firstSessionInput.current?.focus();
+  }, [sessions]);
+
   async function submitCredentials(event) {
     event.preventDefault();
     if (busy) return;
@@ -97,18 +116,29 @@ function App() {
     setBusy(true);
     setStatus(null);
     try {
-      const result = await verifyLogin(proof, code.trim().toUpperCase());
+      const result = await verifyLogin(
+        proof,
+        code.trim().toUpperCase(),
+        undefined,
+        sessions ? selectedSessionId : undefined,
+      );
+      setSessions(null);
+      setSelectedSessionId("");
       if (result.status === "verified") {
         setProof(null);
         setCode("");
         setEmail("");
         setVerified(true);
+      } else if (result.status === "selection-required") {
+        setSessions(result.sessions);
       } else {
         setStatus(
           result.status === "session-limit" ? "sessionLimit" : result.status,
         );
       }
     } catch {
+      setSessions(null);
+      setSelectedSessionId("");
       setStatus("unavailable");
     } finally {
       setBusy(false);
@@ -118,6 +148,8 @@ function App() {
     if (busy || !proof) return;
     setBusy(true);
     setStatus(null);
+    setSessions(null);
+    setSelectedSessionId("");
     try {
       const result = await resendLogin(proof, crypto.randomUUID());
       setStatus(result.status === "sent" ? "sent" : "unavailable");
@@ -132,6 +164,8 @@ function App() {
     setCode("");
     setPassword("");
     setStatus(null);
+    setSessions(null);
+    setSelectedSessionId("");
   }
   function changeLanguage(event) {
     const next = event.target.value;
@@ -172,13 +206,49 @@ function App() {
               pattern="[A-HJ-NP-Za-hj-np-z2-9]{8}"
               maxLength={8}
               required
+              disabled={busy}
               aria-describedby="login-code-help"
               value={code}
-              onChange={(event) => setCode(event.target.value)}
+              onChange={(event) => {
+                setCode(event.target.value);
+                setSessions(null);
+                setSelectedSessionId("");
+              }}
             />
+            {sessions && (
+              <fieldset aria-describedby="session-selection-help">
+                <legend>{text.selectSession}</legend>
+                <p id="session-selection-help">{text.selectionHelp}</p>
+                {sessions.map((session, index) => (
+                  <label key={session.id}>
+                    <input
+                      ref={index === 0 ? firstSessionInput : null}
+                      type="radio"
+                      name="selected-session"
+                      value={session.id}
+                      checked={selectedSessionId === session.id}
+                      disabled={busy}
+                      onChange={(event) =>
+                        setSelectedSessionId(event.target.value)
+                      }
+                      required
+                    />
+                    {session.deviceLabel || text.unnamedSession} —{" "}
+                    {text.lastActivity}{" "}
+                    {new Intl.DateTimeFormat(locale, {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    }).format(new Date(session.lastActivityAt))}
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <div className="auth-actions">
-              <button type="submit" disabled={busy}>
-                {text.verify}
+              <button
+                type="submit"
+                disabled={busy || (sessions && !selectedSessionId)}
+              >
+                {sessions ? text.confirmSession : text.verify}
               </button>
               <button type="button" disabled={busy} onClick={resendCode}>
                 {text.resend}

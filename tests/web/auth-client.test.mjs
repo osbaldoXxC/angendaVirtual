@@ -71,3 +71,66 @@ test("resend supplies the request ID and preserves neutral responses", async () 
   };
   assert.deepEqual(await resendLogin(proof, "request-id"), { status: "sent" });
 });
+
+test("session selection requires an authenticated server list and explicit selection", async () => {
+  const sessions = [
+    {
+      id: "4b7aa7b8-8338-45eb-b589-b2049c02b90c",
+      deviceLabel: "Synthetic device",
+      lastActivityAt: "2026-12-08T12:00:00.000Z",
+    },
+  ];
+  globalThis.fetch = async () => ({
+    status: 409,
+    json: async () => ({ status: "selection-required", sessions }),
+  });
+  assert.deepEqual(await verifyLogin(proof, "ABCDEFGH"), {
+    status: "selection-required",
+    sessions,
+  });
+  globalThis.fetch = async (_path, request) => {
+    assert.deepEqual(JSON.parse(request.body), {
+      ...proof,
+      code: "ABCDEFGH",
+      selectedSessionId: sessions[0].id,
+    });
+    return { status: 204 };
+  };
+  assert.deepEqual(
+    await verifyLogin(proof, "ABCDEFGH", undefined, sessions[0].id),
+    {
+      status: "verified",
+    },
+  );
+});
+
+test("invalid or empty session-limit responses never offer a selection", async () => {
+  const badLists = [
+    [],
+    [{ id: "bad", deviceLabel: null, lastActivityAt: "2026-12-08T12:00:00Z" }],
+    [{ id: proof.challengeId, deviceLabel: null, lastActivityAt: "bad" }],
+    Array.from({ length: 6 }, () => ({
+      id: proof.challengeId,
+      deviceLabel: null,
+      lastActivityAt: "2026-12-08T12:00:00Z",
+    })),
+  ];
+  for (const sessions of badLists) {
+    globalThis.fetch = async () => ({
+      status: 409,
+      json: async () => ({ status: "selection-required", sessions }),
+    });
+    assert.deepEqual(await verifyLogin(proof, "ABCDEFGH"), {
+      status: "session-limit",
+    });
+  }
+  globalThis.fetch = async () => ({
+    status: 409,
+    json: async () => {
+      throw new Error("empty");
+    },
+  });
+  assert.deepEqual(await verifyLogin(proof, "ABCDEFGH"), {
+    status: "session-limit",
+  });
+});
