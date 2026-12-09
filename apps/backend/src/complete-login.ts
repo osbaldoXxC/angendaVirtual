@@ -55,6 +55,7 @@ export async function completeLoginAndIssueSession(
         userId,
         selectedSessionId,
         now,
+        { userId, sessionId: null },
       );
       let selectableSessions: SelectableSession[] = [];
       if (issued.status === "selection-required") {

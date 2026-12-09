@@ -56,9 +56,7 @@ async function authenticate(token: unknown) {
 }
 
 async function rotate(token: unknown, now = new Date()) {
-  return prisma.$transaction((transaction) =>
-    rotateSessionTokens(transaction, token, now),
-  );
+  return rotateSessionTokens(prisma, token, now);
 }
 
 describe("refresh rotation and replay detection", () => {

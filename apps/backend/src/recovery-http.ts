@@ -42,7 +42,7 @@ function accessTokenCookie(header: string | undefined): string | null {
   return token;
 }
 
-function readAccessToken(
+export function readAccessToken(
   request: Request,
   channel: AuthHttpChannel["kind"],
 ): string | null {
