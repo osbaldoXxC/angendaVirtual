@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { Prisma } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { digestRefreshToken, generateRefreshToken } from "./refresh-token.js";
 import { digestOpaqueToken, generateOpaqueToken } from "./opaque-token.js";
+import {
+  containSession,
+  reconcileSessionContainment,
+} from "./session-containment.js";
 
 const ACCESS_LIFETIME_MS = 15 * 60_000;
 
@@ -13,11 +17,12 @@ export type RotatedTokens = {
 
 /** Rotates tokens; replay revokes the family. Live callers must pass a clock
  * callback; a fixed Date is retained for deterministic fixtures only. */
-export async function rotateSessionTokens(
+async function rotateInTransaction(
   transaction: Prisma.TransactionClient,
   presentedRefreshToken: unknown,
   clock: Date | (() => Date),
-): Promise<RotatedTokens | null> {
+  permitReplayContainment: boolean,
+): Promise<RotatedTokens | { replaySessionId: string } | null> {
   if (typeof presentedRefreshToken !== "string") return null;
   let digest: string;
   try {
@@ -39,25 +44,32 @@ export async function rotateSessionTokens(
   if (refresh === undefined) return null;
 
   const [session] = await transaction.$queryRaw<
-    Array<{ id: string; expires_at: Date; revoked_at: Date | null }>
+    Array<{
+      id: string;
+      user_id: string;
+      expires_at: Date;
+      revoked_at: Date | null;
+      containment_action: string | null;
+    }>
   >`
-    SELECT id, expires_at, revoked_at
+    SELECT id, user_id, expires_at, revoked_at, containment_action
     FROM auth_sessions WHERE id = ${refresh.session_id}::uuid FOR UPDATE
   `;
   const now = typeof clock === "function" ? clock() : clock;
   if (
     session === undefined ||
     session.revoked_at !== null ||
+    session.containment_action !== null ||
     session.expires_at.getTime() <= now.getTime()
   ) {
     return null;
   }
   if (refresh.consumed_at !== null) {
-    await transaction.authSession.updateMany({
-      where: { id: session.id, revokedAt: null },
-      data: { revokedAt: now },
-    });
-    return null;
+    if (!permitReplayContainment) {
+      throw new Error("Replay must be contained by the transaction owner");
+    }
+    await containSession(transaction, session.id, "REFRESH_REPLAY", now, null);
+    return { replaySessionId: session.id };
   }
 
   const nextRefreshToken = generateRefreshToken();
@@ -91,4 +103,32 @@ export async function rotateSessionTokens(
     accessToken: nextAccessToken,
     refreshToken: nextRefreshToken,
   };
+}
+
+/** Owns the commit that contains replay before attempting audit reconciliation. */
+export async function rotateSessionTokens(
+  prisma: PrismaClient,
+  presentedRefreshToken: unknown,
+  clock: Date | (() => Date),
+): Promise<RotatedTokens | null> {
+  const result = await prisma.$transaction((tx) =>
+    rotateInTransaction(tx, presentedRefreshToken, clock, true),
+  );
+  if (result && "replaySessionId" in result) {
+    await reconcileSessionContainment(prisma, result.replaySessionId);
+    return null;
+  }
+  return result;
+}
+
+/** HTTP caller has already locked and checked replay; never silently handles it. */
+export async function rotateUnconsumedSessionTokens(
+  tx: Prisma.TransactionClient,
+  token: unknown,
+  clock: Date | (() => Date),
+): Promise<RotatedTokens | null> {
+  const result = await rotateInTransaction(tx, token, clock, false);
+  if (result && "replaySessionId" in result)
+    throw new Error("Unexpected replay");
+  return result;
 }

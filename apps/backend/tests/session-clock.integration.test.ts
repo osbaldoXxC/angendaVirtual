@@ -3,7 +3,7 @@ import { setTimeout } from "node:timers/promises";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, describe, expect, it } from "vitest";
-import { rotateSessionTokens } from "../src/session-refresh.js";
+import { rotateUnconsumedSessionTokens } from "../src/session-refresh.js";
 import {
   authenticateAccessToken,
   issueAuthenticatedSession,
@@ -103,7 +103,11 @@ describe("session expiry evaluated after row lock (AP475/AP476)", () => {
           started.resolve(backend!.pid);
           return kind === "access"
             ? authenticateAccessToken(tx, issued.accessToken, () => clock)
-            : rotateSessionTokens(tx, issued.refreshToken, () => clock);
+            : rotateUnconsumedSessionTokens(
+                tx,
+                issued.refreshToken,
+                () => clock,
+              );
         });
         void pending.catch(() => undefined);
         const consumerPid = await Promise.race([
