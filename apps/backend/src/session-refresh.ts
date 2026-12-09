@@ -143,7 +143,7 @@ export async function rotateSessionTokens(
     throw new Error("Session protection unavailable");
   const result = guarded.value;
   if (result && "replaySessionId" in result) {
-    await reconcileSessionContainment(prisma, result.replaySessionId);
+    await reconcileSessionContainment(prisma, result.replaySessionId, journal);
     return null;
   }
   return result;

@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { assertExperimentalJournalGuard } from "./durable-experimental-closure.js";
 import type { NormalizedEmailIdentity } from "./email-identity.js";
 
 type LockedReservation = {
@@ -17,6 +18,7 @@ export async function lockLiveRegistrationReservation(
   identity: NormalizedEmailIdentity,
   clock: () => Date,
 ): Promise<LockedReservation | null> {
+  assertExperimentalJournalGuard(transaction);
   const [reservation] = await transaction.$queryRaw<LockedReservation[]>`
     SELECT id, code_digest, attempt_count, expires_at, code_expires_at, consumed_at
     FROM registration_reservations

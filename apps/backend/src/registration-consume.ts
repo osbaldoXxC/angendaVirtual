@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { assertExperimentalJournalGuard } from "./durable-experimental-closure.js";
 import type { NormalizedEmailIdentity } from "./email-identity.js";
 import { verifyRegistrationCode } from "./registration-code.js";
 import { lockLiveRegistrationReservation } from "./registration-reservation.js";
@@ -13,6 +14,7 @@ export async function verifyAndConsumeRegistrationCode(
   key: Uint8Array,
   clock: () => Date,
 ): Promise<boolean> {
+  assertExperimentalJournalGuard(transaction);
   if (!/^[A-Z2-9]{8}$/.test(canonicalCode))
     throw new TypeError("Canonical registration code required");
   let verifiedAt = new Date(NaN);

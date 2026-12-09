@@ -1,4 +1,5 @@
 import {
+  assertExperimentalJournalGuard,
   withExperimentalJournalGuard,
   type ExperimentalJournalOptions,
 } from "./durable-experimental-closure.js";
@@ -153,6 +154,7 @@ export async function replaceRecoveryCodeSet(
   userId: string,
   now: Date,
 ): Promise<string[] | null> {
+  assertExperimentalJournalGuard(transaction);
   if (!UUID_PATTERN.test(userId)) return null;
   if (!(await lockRecoveryCodeOwner(transaction, userId))) return null;
 
@@ -204,6 +206,7 @@ export async function consumeRecoveryCode(
   code: unknown,
   now: Date,
 ): Promise<boolean> {
+  assertExperimentalJournalGuard(transaction);
   if (!UUID_PATTERN.test(userId) || typeof code !== "string") return false;
   let digest: string;
   try {

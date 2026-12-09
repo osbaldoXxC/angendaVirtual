@@ -259,7 +259,11 @@ export function createSessionLifecycleRouter({
             }
             const result = guarded.value;
             if (result.status === "contained") {
-              await reconcileSessionContainment(prisma, result.sessionId);
+              await reconcileSessionContainment(
+                prisma,
+                result.sessionId,
+                journal,
+              );
               if (result.replay) {
                 response.status(401).end();
                 return;

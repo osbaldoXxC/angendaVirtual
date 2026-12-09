@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { assertExperimentalJournalGuard } from "./durable-experimental-closure.js";
 import {
   recordSessionSecurityEvent,
   type SessionAuditActor,
@@ -17,6 +18,7 @@ export async function revokeAllUserSessions(
   now: Date,
   actor: SessionAuditActor | null = null,
 ): Promise<number> {
+  assertExperimentalJournalGuard(transaction);
   if (!UUID_PATTERN.test(userId)) return 0;
   const users = await transaction.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE

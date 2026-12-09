@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Prisma } from "@prisma/client";
+import { assertExperimentalJournalGuard } from "./durable-experimental-closure.js";
 import { verifyLoginCode } from "./login-code.js";
 import { digestOpaqueToken } from "./opaque-token.js";
 
@@ -29,6 +30,7 @@ export async function verifyAndConsumeLoginChallenge(
   key: Uint8Array,
   now: Date | (() => Date),
 ): Promise<string | null> {
+  assertExperimentalJournalGuard(transaction);
   if (!UUID_PATTERN.test(challengeId) || typeof attemptToken !== "string")
     return null;
 

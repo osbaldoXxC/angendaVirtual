@@ -1,5 +1,10 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import {
+  assertExperimentalJournalGuard,
+  type ExperimentalJournalOptions,
+} from "./durable-experimental-closure.js";
+import { guardedRegistrationTransaction } from "./registration-guard.js";
+import {
   recordSessionSecurityEvent,
   type SessionAuditActor,
 } from "./session-security-audit.js";
@@ -14,6 +19,7 @@ export async function containSession(
   now: Date,
   actor: SessionAuditActor | null,
 ): Promise<void> {
+  assertExperimentalJournalGuard(tx);
   await tx.$executeRaw`
     UPDATE auth_sessions SET containment_action = ${action}, containment_at = ${now},
       containment_actor_user_id = ${actor?.userId ?? null}::uuid,
@@ -22,12 +28,13 @@ export async function containSession(
   `;
 }
 
-/** Retryable: revocation, audit and consumption either all commit or none do. */
+/** Retryable under the journal guard; revocation, audit and consumption commit together. */
 export async function reconcileSessionContainment(
   prisma: PrismaClient,
   sessionId: string,
+  journal?: ExperimentalJournalOptions,
 ): Promise<void> {
-  await prisma.$transaction(async (tx) => {
+  await guardedRegistrationTransaction(prisma, journal, async (tx) => {
     const [session] = await tx.$queryRaw<
       Array<{
         user_id: string;
@@ -62,19 +69,22 @@ export async function reconcileSessionContainment(
 export async function reconcilePendingSessionContainments(
   prisma: PrismaClient,
   limit: number,
+  journal?: ExperimentalJournalOptions,
 ): Promise<{ selected: number; processed: number; failed: number }> {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new RangeError("Containment batch size must be between 1 and 100");
   }
-  const sessions = await prisma.$queryRaw<Array<{ id: string }>>`
+  const sessions = await guardedRegistrationTransaction(prisma, journal, (tx) =>
+    tx.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM auth_sessions WHERE containment_action IS NOT NULL
     ORDER BY containment_at, id LIMIT ${limit}
-  `;
+  `,
+  );
   let processed = 0;
   let failed = 0;
   for (const { id } of sessions) {
     try {
-      await reconcileSessionContainment(prisma, id);
+      await reconcileSessionContainment(prisma, id, journal);
       processed += 1;
     } catch {
       // The transaction rolls back and leaves the durable intention retryable.
