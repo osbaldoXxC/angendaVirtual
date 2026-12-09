@@ -64,7 +64,9 @@ const messages = {
       "No se pudo confirmar el inicio de sesión. Vuelve a iniciar el proceso.",
     coordinationUnavailable:
       "Este navegador no permite coordinar la renovación entre pestañas.",
-    logoutUnconfirmed: "No se pudo confirmar el cierre en el servidor.",
+    logoutUnconfirmed: "No se pudo confirmar el cierre en el servidor; la sesión podría seguir activa.",
+    offline: "No hay conexión. Vuelve a conectarte para consultar tu agenda.",
+    reconnected: "Se interrumpió la conexión. Si estabas guardando, consulta el resultado antes de volver a intentarlo.",
     manageSessions: "Administrar sesiones",
     sessionsHeading: "Sesiones activas",
     noSessions: "No hay sesiones activas disponibles.",
@@ -118,7 +120,9 @@ const messages = {
       "Sign-in could not be confirmed. Start the sign-in process again.",
     coordinationUnavailable:
       "This browser cannot coordinate session refresh across tabs.",
-    logoutUnconfirmed: "Sign-out could not be confirmed by the server.",
+    logoutUnconfirmed: "Sign-out could not be confirmed; the server session may still be active.",
+    offline: "You are offline. Reconnect to view your schedule.",
+    reconnected: "The connection was interrupted. If you were saving, check the result before trying again.",
     manageSessions: "Manage sessions",
     sessionsHeading: "Active sessions",
     noSessions: "No active sessions are available.",
@@ -142,6 +146,8 @@ function App() {
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
   const [verified, setVerified] = useState(false);
+  const [online, setOnline] = useState(() => navigator.onLine);
+  const [connectionInterrupted, setConnectionInterrupted] = useState(false);
   const [sessions, setSessions] = useState(null);
   const [selectedSessionId, setSelectedSessionId] = useState("");
   const [activeSessions, setActiveSessions] = useState(null);
@@ -175,6 +181,25 @@ function App() {
     return () => {
       window.removeEventListener("blur", discardSessionList);
       document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    function updateConnection() {
+      const connected = navigator.onLine;
+      setOnline(connected);
+      if (!connected) {
+        setConnectionInterrupted(true);
+        sessionListGeneration.current += 1;
+        setActiveSessions(null);
+        setSessionToClose(null);
+      }
+    }
+    window.addEventListener("online", updateConnection);
+    window.addEventListener("offline", updateConnection);
+    return () => {
+      window.removeEventListener("online", updateConnection);
+      window.removeEventListener("offline", updateConnection);
     };
   }, []);
 
@@ -297,11 +322,12 @@ function App() {
     if (busy) return;
     setBusy(true);
     setStatus(null);
+    setVerified(false);
+    setActiveSessions(null);
+    setSessionToClose(null);
+    sessionListGeneration.current += 1;
     try {
       const result = await logoutSession();
-      setVerified(false);
-      setActiveSessions(null);
-      setSessionToClose(null);
       setStatus(
         result.status === "logged-out"
           ? "loggedOut"
@@ -455,17 +481,19 @@ function App() {
           <div className="auth-form">
             <p>{text.verified}</p>
             <div className="auth-actions">
-              <button type="button" disabled={busy} onClick={renewSession}>
+              <button type="button" disabled={busy || !online} onClick={renewSession}>
                 {text.renew}
               </button>
-              <button type="button" disabled={busy} onClick={showSessions}>
+              <button type="button" disabled={busy || !online} onClick={showSessions}>
                 {text.manageSessions}
               </button>
               <button type="button" disabled={busy} onClick={signOut}>
                 {text.logout}
               </button>
             </div>
-            <RecoveryCodes locale={locale} onUnauthorized={() => {
+            {!online && <p role="status">{text.offline}</p>}
+            {online && connectionInterrupted && <p role="status">{text.reconnected}</p>}
+            {online && <><RecoveryCodes locale={locale} onUnauthorized={() => {
               clearLocalSession();
               setVerified(false);
               setActiveSessions(null);
@@ -478,7 +506,7 @@ function App() {
               setActiveSessions(null);
               setSessionToClose(null);
               setStatus("sessionExpired");
-            }} />
+            }} /></>}
             {activeSessions && (
               <section aria-labelledby="active-sessions-title">
                 <h2
