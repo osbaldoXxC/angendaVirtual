@@ -2,6 +2,7 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
+import { cacheScopeKey } from "./cache-scope-key.js";
 
 const civilDate = z.iso.date().refine((value) => !value.startsWith("0000"));
 const instant = z.iso
@@ -495,7 +496,21 @@ export function createManualAgendaService({
       if (!(await authenticateAccessToken(tx, accessToken, clock))) {
         return { status: "unauthorized" } as const;
       }
-      return { status: "ok", events } as const;
+      const etag = `"${cacheScopeKey({
+        sessionId: session.sessionId,
+        actorId: session.userId,
+        ownerId: access.ownerId,
+        representation: eventId ? "event:v1" : "events-search:v1",
+        parameters: JSON.stringify([
+          calendarId.toLowerCase(),
+          eventId?.toLowerCase() ?? null,
+          search.data,
+          access.linkId,
+          access.linkRevision,
+        ]),
+        revision: JSON.stringify({ events }),
+      })}"`;
+      return { status: "ok", events, etag } as const;
     });
   }
 
@@ -1319,7 +1334,7 @@ export function createManualAgendaService({
       if (result.status !== "ok") return result;
       const [event] = result.events;
       return event
-        ? ({ status: "ok", event } as const)
+        ? ({ status: "ok", event, etag: result.etag } as const)
         : ({ status: "not-found" } as const);
     },
     edit: (

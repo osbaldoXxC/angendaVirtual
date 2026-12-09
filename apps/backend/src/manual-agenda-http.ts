@@ -187,6 +187,7 @@ export function createManualAgendaRouter({
     exposesCsrf: true,
     exposesEtag: true,
   };
+  const revalidatedItemReads = { ...revalidatedCatalogReads, allowQuery: false };
   const catalogWrites = {
     requestHeaders: ["Content-Type", "X-Agenda-CSRF"],
     verifyCsrf,
@@ -488,19 +489,30 @@ export function createManualAgendaRouter({
       handleAuthPreflight(
         webOrigin,
         isRead ? "GET" : "POST",
-        isRead ? reads : writes,
+        isRead ? revalidatedCatalogReads : writes,
       )(request, response, next);
     })
     .get(
-      protectAuthRequest(webOrigin, "GET", reads),
+      protectAuthRequest(webOrigin, "GET", revalidatedCatalogReads),
       withAccess(transport.kind, async (request, response, token) => {
+        const validator = singleHeader(request, "if-none-match");
+        if (validator === null) {
+          response.status(400).end();
+          return;
+        }
         const result = await service.search(
           token,
           String(request.params.calendarId),
           request.query,
         );
-        if (csrfKey && result.status === "ok")
-          response.set("X-Agenda-CSRF", csrf(token));
+        if (result.status === "ok") {
+          if (csrfKey) response.set("X-Agenda-CSRF", csrf(token));
+          response.set("ETag", result.etag);
+          if (validator === result.etag) {
+            response.status(304).end();
+            return;
+          }
+        }
         respond(response, result);
       }),
     )
@@ -595,19 +607,30 @@ export function createManualAgendaRouter({
       handleAuthPreflight(
         webOrigin,
         method,
-        method === "GET" ? catalogReads : writes,
+        method === "GET" ? revalidatedItemReads : writes,
       )(request, response, next);
     })
     .get(
-      protectAuthRequest(webOrigin, "GET", catalogReads),
+      protectAuthRequest(webOrigin, "GET", revalidatedItemReads),
       withAccess(transport.kind, async (request, response, token) => {
+        const validator = singleHeader(request, "if-none-match");
+        if (validator === null) {
+          response.status(400).end();
+          return;
+        }
         const result = await service.get(
           token,
           String(request.params.calendarId),
           String(request.params.eventId),
         );
-        if (csrfKey && result.status === "ok")
-          response.set("X-Agenda-CSRF", csrf(token));
+        if (result.status === "ok") {
+          if (csrfKey) response.set("X-Agenda-CSRF", csrf(token));
+          response.set("ETag", result.etag);
+          if (validator === result.etag) {
+            response.status(304).end();
+            return;
+          }
+        }
         respond(response, result);
       }),
     )
