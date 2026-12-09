@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "note": "Declarativo; no es config nativa. Cargar solo skills relevantes por tarea/subagente. Externas no instaladas por defecto: auditar e instalar solo bajo demanda y autorización cuando una tarea las necesite.",
+  "note": "Declarativo; no es config nativa. Durante la fase actual de programación se posponen pruebas, lint, typecheck, compilación de verificación y CI a validación posterior; tester está suspendido. Cargar solo skills relevantes por tarea/subagente. Externas no instaladas por defecto: auditar e instalar solo bajo demanda y autorización cuando una tarea las necesite.",
   "local": [
     {
       "name": "scope-guard",

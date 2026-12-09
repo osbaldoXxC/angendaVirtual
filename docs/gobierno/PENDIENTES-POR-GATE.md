@@ -4,6 +4,7 @@ Fuente íntegra: `PREGUNTAS.md` (P1–P164). Este índice agrupa, no elimina ni 
 | Bloque | Impide | Qué verificar o decidir | Momento |
 |---|---|---|---|
 | Repositorio (P161–162) | Integración/publicación remota | Identidad remota final, protección de ramas, método de merge y autorizaciones de push/merge; repo local y `develop` ya activos | Antes de push/PR/merge remoto |
+| Secuencia de CI | Validación posterior / integración | Confirmar disparadores actuales de CI y que pruebas automáticas no se ejecuten dentro de la fase de implementación; CI continúa limitado a pruebas/verificaciones, sin cambiar workflows en esta actualización | Antes de abrir/actualizar PR en fase de validación |
 | Runtimes, dependencias, skills | Nuevas instalaciones o skills externas | Versiones exactas, lockfiles, ARM, licencias, auditoría periódica cada 15 días y críticas; externas solo al usarlas | Antes de instalar nueva dependencia o skill externa |
 | G05 cobertura | Cierre integral / gate I02 | V8 backend supera los cuatro umbrales y fixtures del agregador pasan; verificación del alcance al cierre del módulo y agregación Jest/Istanbul real con matriz AP763 en integración | Aplicación progresiva al completar módulos; completo antes de cerrar `I02` |
 | Contratos y permisos | Operación afectada en A03–A07 | Implementar los contratos aprobados (incluida contraseña en verify A04); resolver lo aún pendiente de modelo completo A03, retención/restauración/avisos | Antes de operación afectada (sin frenar trabajo independiente) |

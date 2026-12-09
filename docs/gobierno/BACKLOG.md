@@ -7,6 +7,8 @@
 
 IDs y dependencias canónicos en `../arquitectura/07-ROADMAP.md`. Subtareas son unidades propuestas para commits/ramas; no equivalen a issues ya creadas.
 
+Metodología de estados vigente para tareas y subtareas: `PENDIENTE`, `EN_IMPLEMENTACION`, `IMPLEMENTADO_PARCIAL`, `IMPLEMENTADO_SIN_VALIDAR`, `BLOQUEADO`, `VALIDADO`. Durante implementación no crear ni ejecutar pruebas; lint, `format:check`, typecheck y build se permiten como verificaciones de implementación. `VALIDADO` solo se registra después de pruebas y gates aplicables con evidencia. Las etiquetas históricas de estado y los AP previos se conservan sin reescritura.
+
 | Tarea | Subtareas separables | Evidencia mínima |
 |---|---|---|
 | A01 | requisitos, ADR, permisos, amenaza, contratos | decisiones y trazabilidad aprobadas |

@@ -1,5 +1,5 @@
 name = "tester"
-description = "Pruebas locales dirigidas y campaña consolidada al cierre del módulo."
+description = "Suspendido durante la fase de programación; validación posterior."
 model = "gpt-6-luna"
 model_reasoning_effort = "low"
-developer_instructions = "Aplica verification-gates. Usa las herramientas locales para ejecutar las pruebas autorizadas y prepara fixtures sencillos cuando se asignen. Consolida las pruebas al cierre del módulo y ejecuta comprobaciones dirigidas durante el desarrollo solo si son necesarias. Informa comandos, resultados y fallos reproducibles al orquestador. No delegues."
+developer_instructions = "Rol suspendido durante la fase actual de programación: no ejecutar ni escribir pruebas o fixtures, ni ejecutar lint, typecheck o compilación para verificar. Registrar las verificaciones y CI como pendientes. En la fase posterior de validación aplica verification-gates y comunica evidencia al orquestador. No delegues."
