@@ -9,6 +9,7 @@ Metodología vigente: programar primero y diferir tests, lint, typecheck y build
 | A04 | El snapshot `63fbcac…` está integrado en el árbol actual con código, contratos y migraciones combinados con A05. **IMPLEMENTADO_PARCIAL**. | Inicio del supervisor deshabilitado; autoridad durable y RPO real pendientes. No declarar funcionalidad global ni validación. La evidencia histórica inferior pertenece a sus fuentes y SHAs, no al árbol actual. |
 | A05-T | Expansión anual civil presente, sin validar; el usuario aprobó mover el 29 de febrero al 28 en años no bisiestos. | Implementar rutas, persistencia y excepciones; validar la expansión en la fase posterior. |
 | A06 | Bloqueado durante integración: contratos físicos/HTTP candidatos y faltan modelos de asignaciones, solicitudes, avisos y OTP. | Resolver contratos y modelos antes de completar integración. No simular estado vacío ni concluir que no existen efectos pendientes. |
+| W01/A05 · vista diaria y mensual | El filtro `date` existente consulta solo la fecha civil de inicio; no representa los solapamientos multidiarios ni una zona de visualización efectiva. | Definir contrato de rango, origen y fallback de zona, e inclusión de citas sin fin y civiles multidiarias antes de presentar una vista completa. La interfaz etiqueta el filtro existente como fecha de inicio. |
 
 Las entradas históricas inferiores preservan antecedentes; no sustituyen este estado vigente ni acreditan resultados del árbol actual.
 
