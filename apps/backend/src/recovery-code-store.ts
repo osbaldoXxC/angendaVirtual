@@ -1,3 +1,7 @@
+import {
+  withExperimentalJournalGuard,
+  type ExperimentalJournalOptions,
+} from "./durable-experimental-closure.js";
 import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { digestOpaqueToken } from "./opaque-token.js";
@@ -13,8 +17,14 @@ export async function issueInitialRecoveryCodeSet(
   prisma: PrismaClient,
   accessToken: unknown,
   clock: () => Date,
+  journal?: ExperimentalJournalOptions,
 ): Promise<string[] | null> {
-  const result = await initializeRecoveryCodeSet(prisma, accessToken, clock);
+  const result = await initializeRecoveryCodeSet(
+    prisma,
+    accessToken,
+    clock,
+    journal,
+  );
   return result.status === "issued" ? result.codes : null;
 }
 
@@ -28,11 +38,13 @@ export async function initializeRecoveryCodeSet(
   prisma: PrismaClient,
   accessToken: unknown,
   clock: () => Date,
+  journal?: ExperimentalJournalOptions,
 ): Promise<RecoveryInitializationResult> {
   const result = await withRecoveryCodeOwner<RecoveryInitializationResult>(
     prisma,
     accessToken,
     clock,
+    journal,
     async (transaction, userId, now) => {
       if (await hasRecoveryCodeHistory(transaction, userId)) {
         return { status: "already-initialized" };
@@ -50,11 +62,13 @@ export async function getRecoveryCodeInitializationStatus(
   prisma: PrismaClient,
   accessToken: unknown,
   clock: () => Date,
+  journal?: ExperimentalJournalOptions,
 ): Promise<boolean | null> {
   return withRecoveryCodeOwner(
     prisma,
     accessToken,
     clock,
+    journal,
     hasRecoveryCodeHistory,
   );
 }
@@ -63,12 +77,15 @@ async function withRecoveryCodeOwner<Result>(
   prisma: PrismaClient,
   accessToken: unknown,
   clock: () => Date,
+  journal: ExperimentalJournalOptions | undefined,
   operation: (
     transaction: Prisma.TransactionClient,
     userId: string,
     checkedAt: Date,
   ) => Promise<Result>,
 ): Promise<Result | null> {
+  if (!journal || journal.prisma !== prisma)
+    throw new Error("Journal authority unavailable");
   if (typeof accessToken !== "string") return null;
   let digest: string;
   try {
@@ -85,8 +102,9 @@ async function withRecoveryCodeOwner<Result>(
   });
   if (candidate === undefined || duplicate !== undefined) return null;
 
-  return prisma.$transaction(
-    async (transaction) => {
+  const guarded = await withExperimentalJournalGuard({
+    ...journal,
+    work: async (transaction) => {
       const { id: sessionId, userId } = candidate;
       if (!(await lockRecoveryCodeOwner(transaction, userId))) return null;
 
@@ -103,8 +121,9 @@ async function withRecoveryCodeOwner<Result>(
 
       return operation(transaction, userId, readClock());
     },
-    { isolationLevel: "ReadCommitted" },
-  );
+  });
+  if (guarded.status !== "ok") throw new Error("Journal authority unavailable");
+  return guarded.value;
 }
 
 async function hasRecoveryCodeHistory(

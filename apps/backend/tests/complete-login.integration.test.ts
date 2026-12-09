@@ -1,7 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
 import {
   afterAll,
   beforeAll,
@@ -11,28 +9,31 @@ import {
   it,
   vi,
 } from "vitest";
-import { completeLoginAndIssueSession } from "../src/complete-login.js";
+import { completeLoginAndIssueSession as completeLogin } from "../src/complete-login.js";
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { digestLoginCode, generateLoginCode } from "../src/login-code.js";
 import { digestRefreshToken } from "../src/refresh-token.js";
 import { digestOpaqueToken, generateOpaqueToken } from "../src/opaque-token.js";
 
-const url = process.env.DATABASE_URL;
-if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1") {
-  throw new Error("Synthetic database consent and DATABASE_URL are required");
-}
-const endpoint = new URL(url);
-if (endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/agenda_test") {
-  throw new Error(
-    "Integration tests require the isolated local agenda_test database",
-  );
-}
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: url }),
-});
+import { createIntegratedJournalFixture } from "./fixtures/integrated-journal.js";
+
+const { prisma, journal, setup, teardown } = createIntegratedJournalFixture();
 const userId = randomUUID();
 const hmacKey = Buffer.alloc(32, 7);
 
-beforeAll(async () => prisma.user.create({ data: { id: userId } }));
+const completeLoginAndIssueSession = (
+  ...args: Parameters<typeof completeLogin>
+) =>
+  completeLogin(
+    ...(args.slice(0, 7) as Parameters<typeof completeLogin>),
+    journal(),
+  );
+
+beforeAll(async () => {
+  await setup();
+  await prisma.user.create({ data: { id: userId } });
+});
 beforeEach(async () => {
   await prisma.loginChallenge.deleteMany({ where: { userId } });
   const sessions = await prisma.authSession.findMany({
@@ -44,13 +45,7 @@ beforeEach(async () => {
   });
   await prisma.authSession.deleteMany({ where: { userId } });
 });
-afterAll(async () => {
-  await prisma.loginChallenge.deleteMany({ where: { userId } });
-  await prisma.refreshToken.deleteMany({ where: { session: { userId } } });
-  await prisma.authSession.deleteMany({ where: { userId } });
-  await prisma.user.delete({ where: { id: userId } });
-  await prisma.$disconnect();
-});
+afterAll(teardown);
 
 async function createChallenge(now: Date) {
   const id = randomUUID();
@@ -88,6 +83,46 @@ async function createActiveSessions(count: number, now: Date) {
 }
 
 describe("atomic LOGIN completion", () => {
+  it("fails closed without authority or with pending journal without consuming the challenge", async () => {
+    const now = new Date();
+    const challenge = await createChallenge(now);
+    const args = [
+      prisma,
+      challenge.id,
+      challenge.attemptToken,
+      challenge.code,
+      hmacKey,
+      null,
+      now,
+    ] as const;
+    await expect(completeLogin(...args)).rejects.toThrow(
+      "Journal authority unavailable",
+    );
+    const pending = {
+      id: randomUUID(),
+      sessionId: randomUUID(),
+      action: "LOGOUT",
+      occurredAt: now.toISOString(),
+      actorUserId: null,
+      actorSessionId: null,
+    };
+    await writeFile(
+      join(journal().directory, `${pending.id}.json`),
+      JSON.stringify(pending),
+      { mode: 0o600 },
+    );
+    try {
+      await expect(completeLogin(...args, journal())).rejects.toThrow(
+        "Journal authority unavailable",
+      );
+      const saved = await prisma.loginChallenge.findUniqueOrThrow({
+        where: { id: challenge.id },
+      });
+      expect(saved.consumedAt).toBeNull();
+    } finally {
+      await rm(join(journal().directory, `${pending.id}.json`));
+    }
+  });
   it("consumes a valid challenge and persists only token digests", async () => {
     const now = new Date();
     const challenge = await createChallenge(now);

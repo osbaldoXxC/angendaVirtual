@@ -12,7 +12,15 @@ import {
   type AuthHttpChannel,
 } from "./auth-http-boundary.js";
 import { digestRefreshToken } from "./refresh-token.js";
-import { rotateSessionTokens } from "./session-refresh.js";
+import { rotateUnconsumedSessionTokens } from "./session-refresh.js";
+import {
+  withExperimentalJournalGuard,
+  type ExperimentalJournalOptions,
+} from "./durable-experimental-closure.js";
+import {
+  containSession,
+  reconcileSessionContainment,
+} from "./session-containment.js";
 
 const refreshCookie = "__Host-agenda_refresh";
 const cookieOptions = {
@@ -29,6 +37,7 @@ export type SessionLifecycleDependencies = {
   csrfKey: Uint8Array;
   isWriteProtected: (transaction: Prisma.TransactionClient) => Promise<boolean>;
   channel: AuthHttpChannel;
+  journal?: ExperimentalJournalOptions;
 };
 
 function readRefresh(request: Request, channel: AuthHttpChannel["kind"]) {
@@ -53,6 +62,7 @@ function readRefresh(request: Request, channel: AuthHttpChannel["kind"]) {
 
 type RefreshSession = {
   session_id: string;
+  user_id: string;
   consumed_at: Date | null;
   expires_at: Date;
   revoked_at: Date | null;
@@ -69,16 +79,26 @@ async function lockRefresh(
   } catch {
     return null;
   }
-  // Keep the same lock order as rotateSessionTokens.
+  // Keep the same lock order as rotateUnconsumedSessionTokens.
   const [refresh] = await tx.$queryRaw<
     Array<{ session_id: string; consumed_at: Date | null }>
   >`SELECT session_id, consumed_at FROM refresh_tokens WHERE digest = ${digest} FOR UPDATE`;
   if (!refresh) return null;
   const [session] = await tx.$queryRaw<
-    Array<{ expires_at: Date; revoked_at: Date | null }>
-  >`SELECT expires_at, revoked_at FROM auth_sessions
+    Array<{
+      user_id: string;
+      expires_at: Date;
+      revoked_at: Date | null;
+      containment_action: string | null;
+    }>
+  >`SELECT user_id, expires_at, revoked_at, containment_action FROM auth_sessions
     WHERE id = ${refresh.session_id}::uuid FOR UPDATE`;
-  if (!session || session.revoked_at || session.expires_at <= clock())
+  if (
+    !session ||
+    session.revoked_at ||
+    session.containment_action ||
+    session.expires_at <= clock()
+  )
     return null;
   return { ...refresh, ...session };
 }
@@ -90,7 +110,11 @@ function csrfToken(key: Uint8Array, sessionId: string) {
     .digest("base64url");
 }
 
-function validCsrf(request: Request, key: Uint8Array, sessionId: string) {
+export function validCsrf(
+  request: Request,
+  key: Uint8Array,
+  sessionId: string,
+) {
   const value = request.headersDistinct["x-agenda-csrf"]?.[0];
   if (!value || !/^[A-Za-z0-9_-]{43}$/.test(value)) return false;
   return timingSafeEqual(
@@ -109,6 +133,7 @@ export function createSessionLifecycleRouter({
   csrfKey,
   isWriteProtected,
   channel,
+  journal,
 }: SessionLifecycleDependencies) {
   if (csrfKey.byteLength < 32)
     throw new TypeError("CSRF key must have at least 32 bytes");
@@ -131,11 +156,19 @@ export function createSessionLifecycleRouter({
         return;
       }
       try {
-        const result = await prisma.$transaction(async (tx) => {
-          const session = await lockRefresh(tx, token, clock);
-          if (!session || session.consumed_at) return null;
-          return csrfToken(key, session.session_id);
+        if (!journal || journal.prisma !== prisma)
+          throw new ProtectionUnavailable();
+        const guarded = await withExperimentalJournalGuard({
+          ...journal,
+          prisma,
+          work: async (tx) => {
+            const session = await lockRefresh(tx, token, clock);
+            if (!session || session.consumed_at) return null;
+            return csrfToken(key, session.session_id);
+          },
         });
+        if (guarded.status !== "ok") throw new ProtectionUnavailable();
+        const result = guarded.value;
         if (result === null) {
           response.status(401).end();
           return;
@@ -164,36 +197,80 @@ export function createSessionLifecycleRouter({
             return;
           }
           try {
-            const result = await prisma.$transaction(async (tx) => {
-              const session = await lockRefresh(tx, token, clock);
-              if (!session) return { status: "unauthorized" } as const;
-              if (
-                channel.kind === "web" &&
-                !validCsrf(request, key, session.session_id)
-              )
-                return { status: "forbidden" } as const;
-              if (session.consumed_at) {
-                await rotateSessionTokens(tx, token, clock);
-                return { status: "unauthorized" } as const;
-              }
-              if (action === "logout") {
-                await tx.authSession.update({
-                  where: { id: session.session_id },
-                  data: { revokedAt: clock() },
-                });
-                return { status: "logout" } as const;
-              }
-              if (!(await isWriteProtected(tx)))
-                return { status: "unavailable" } as const;
-              const rotated = await rotateSessionTokens(tx, token, clock);
-              if (!rotated) return { status: "unauthorized" } as const;
-              if (!(await isWriteProtected(tx)))
-                throw new ProtectionUnavailable();
-              const remaining =
-                session.expires_at.getTime() - clock().getTime();
-              if (remaining <= 0) throw new SessionExpired();
-              return { status: "rotated", rotated, remaining } as const;
+            if (!journal || journal.prisma !== prisma)
+              throw new ProtectionUnavailable();
+            let expiredDuringRotation = false;
+            const guarded = await withExperimentalJournalGuard({
+              ...journal,
+              prisma,
+              work: async (tx) => {
+                const session = await lockRefresh(tx, token, clock);
+                if (!session) return { status: "unauthorized" } as const;
+                if (
+                  channel.kind === "web" &&
+                  !validCsrf(request, key, session.session_id)
+                )
+                  return { status: "forbidden" } as const;
+                if (session.consumed_at || action === "logout") {
+                  const now = clock();
+                  if (session.expires_at <= now)
+                    return { status: "unauthorized" } as const;
+                  const replay = session.consumed_at !== null;
+                  await containSession(
+                    tx,
+                    session.session_id,
+                    replay ? "REFRESH_REPLAY" : "LOGOUT",
+                    now,
+                    replay
+                      ? null
+                      : {
+                          userId: session.user_id,
+                          sessionId: session.session_id,
+                        },
+                  );
+                  return {
+                    status: "contained",
+                    sessionId: session.session_id,
+                    replay,
+                  } as const;
+                }
+                if (!(await isWriteProtected(tx)))
+                  return { status: "unavailable" } as const;
+                const rotated = await rotateUnconsumedSessionTokens(
+                  tx,
+                  token,
+                  clock,
+                );
+                if (!rotated) return { status: "unauthorized" } as const;
+                if (!(await isWriteProtected(tx)))
+                  throw new ProtectionUnavailable();
+                const remaining =
+                  session.expires_at.getTime() - clock().getTime();
+                if (remaining <= 0) {
+                  expiredDuringRotation = true;
+                  throw new SessionExpired();
+                }
+                return { status: "rotated", rotated, remaining } as const;
+              },
             });
+            if (guarded.status !== "ok") {
+              if (expiredDuringRotation) throw new SessionExpired();
+              throw new ProtectionUnavailable();
+            }
+            const result = guarded.value;
+            if (result.status === "contained") {
+              await reconcileSessionContainment(prisma, result.sessionId);
+              if (result.replay) {
+                response.status(401).end();
+                return;
+              }
+              if (channel.kind === "web") {
+                response.clearCookie(ACCESS_COOKIE_NAME, cookieOptions);
+                response.clearCookie(refreshCookie, cookieOptions);
+              }
+              response.status(204).end();
+              return;
+            }
             if (result.status === "forbidden") {
               response.status(403).end();
               return;
@@ -204,14 +281,6 @@ export function createSessionLifecycleRouter({
             }
             if (result.status === "unavailable") {
               response.status(503).end();
-              return;
-            }
-            if (result.status === "logout") {
-              if (channel.kind === "web") {
-                response.clearCookie(ACCESS_COOKIE_NAME, cookieOptions);
-                response.clearCookie(refreshCookie, cookieOptions);
-              }
-              response.status(204).end();
               return;
             }
             if (channel.kind === "mobile") {

@@ -1,9 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { request as httpRequest } from "node:http";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
-import { afterAll, describe, expect, it, vi } from "vitest";
-import { completeLoginAndIssueSession } from "../src/complete-login.js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { completeLoginAndIssueSession as completeLogin } from "../src/complete-login.js";
 import {
   createLoginHttpApp,
   type LoginHttpDependencies,
@@ -13,60 +11,28 @@ import { createLoginStartService } from "../src/login-start.js";
 import { hashPasswordBytes } from "../src/password-hash.js";
 import { createSessionHttpApp } from "../src/session-http.js";
 
-const url = process.env.DATABASE_URL;
-if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1")
-  throw new Error("Synthetic database consent and DATABASE_URL are required");
-const endpoint = new URL(url);
-if (endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/agenda_test")
-  throw new Error("Integration tests require isolated local agenda_test");
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: url }),
-});
+import { createIntegratedJournalFixture } from "./fixtures/integrated-journal.js";
+
+const { prisma, journal, setup, teardown } = createIntegratedJournalFixture();
 const hmacKey = randomBytes(32);
-const userIds: string[] = [];
-const registrationEmails: Array<{ localPart: string; domainAscii: string }> =
-  [];
+const completeLoginAndIssueSession = (
+  ...args: Parameters<typeof completeLogin>
+) =>
+  completeLogin(
+    ...(args.slice(0, 7) as Parameters<typeof completeLogin>),
+    journal(),
+  );
+beforeAll(setup);
 const password = "Synthetic LOGIN password 93!";
 const webOrigin = "https://agenda.example.invalid";
 
 afterAll(async () => {
-  if (registrationEmails.length > 0) {
-    const registeredCredentials = await prisma.userCredential.findMany({
-      where: { OR: registrationEmails },
-      select: { userId: true },
-    });
-    userIds.push(...registeredCredentials.map(({ userId }) => userId));
-    await prisma.registrationReservation.deleteMany({
-      where: { OR: registrationEmails },
-    });
-  }
-  await prisma.recoveryCode.deleteMany({ where: { userId: { in: userIds } } });
-  await prisma.loginResendEvent.deleteMany({
-    where: { challenge: { userId: { in: userIds } } },
-  });
-  await prisma.loginChallenge.deleteMany({
-    where: { userId: { in: userIds } },
-  });
-  const sessions = await prisma.authSession.findMany({
-    where: { userId: { in: userIds } },
-    select: { id: true },
-  });
-  await prisma.refreshToken.deleteMany({
-    where: { sessionId: { in: sessions.map(({ id }) => id) } },
-  });
-  await prisma.authSession.deleteMany({ where: { userId: { in: userIds } } });
-  await prisma.userCredential.deleteMany({
-    where: { userId: { in: userIds } },
-  });
-  await prisma.calendar.deleteMany({ where: { ownerId: { in: userIds } } });
-  await prisma.user.deleteMany({ where: { id: { in: userIds } } });
-  await prisma.$disconnect();
   hmacKey.fill(0);
+  await teardown();
 });
 
 async function fixture(channel: "web" | "mobile" = "web", seed = true) {
   const userId = randomUUID();
-  userIds.push(userId);
   const identity = {
     localPart: `http-login+${randomUUID()}`,
     domainAscii: "example.invalid",
@@ -105,7 +71,6 @@ async function fixture(channel: "web" | "mobile" = "web", seed = true) {
       },
     });
   } else {
-    registrationEmails.push(identity);
   }
   const login: LoginHttpDependencies = {
     start: start.start,
@@ -526,12 +491,14 @@ describe("LOGIN HTTP over synthetic PostgreSQL", () => {
       recovery: { prisma, clock: f.clock },
     };
     const app = createSessionHttpApp({
+      journal: journal(),
       ...dependencies,
       channel: f.login.channel,
     });
     const initializeRoute = "recovery-codes/initialize";
 
     const mobileApp = createSessionHttpApp({
+      journal: journal(),
       ...dependencies,
       channel: { kind: "mobile" },
     });
