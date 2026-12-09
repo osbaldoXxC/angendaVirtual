@@ -1,3 +1,7 @@
+import {
+  withExperimentalJournalGuard,
+  type ExperimentalJournalOptions,
+} from "./durable-experimental-closure.js";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { z } from "zod";
@@ -152,6 +156,7 @@ type CalendarAccess = {
 
 type Dependencies = {
   prisma: PrismaClient;
+  journal?: ExperimentalJournalOptions;
   clock: () => Date;
   isWriteProtected: (transaction: Prisma.TransactionClient) => Promise<boolean>;
   conflictConfirmationKey: Uint8Array;
@@ -329,11 +334,35 @@ async function isPastEvent(
 
 export function createManualAgendaService({
   prisma,
+  journal,
   clock,
   isWriteProtected,
   conflictConfirmationKey,
   privatizationEffects,
 }: Dependencies) {
+  async function guardedTransaction<T>(
+    work: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    if (!journal || journal.prisma !== prisma)
+      throw new Error("Journal authority unavailable");
+    let workFailed = false;
+    let workError: unknown;
+    const result = await withExperimentalJournalGuard({
+      ...journal,
+      work: async (tx) => {
+        try {
+          return await work(tx);
+        } catch (error) {
+          workFailed = true;
+          workError = error;
+          throw error;
+        }
+      },
+    });
+    if (workFailed) throw workError;
+    if (result.status !== "ok") throw new Error("Journal unavailable");
+    return result.value;
+  }
   async function resolveModality(
     tx: Prisma.TransactionClient,
     calendarId: string,
@@ -417,7 +446,7 @@ export function createManualAgendaService({
     if (!Number.isSafeInteger(offset) || offset > 2_147_483_647)
       return { status: "invalid" } as const;
 
-    return prisma.$transaction(async (tx) => {
+    return guardedTransaction(async (tx) => {
       const session = await authenticateAccessToken(tx, accessToken, clock);
       if (!session) return { status: "unauthorized" } as const;
 
@@ -547,8 +576,7 @@ export function createManualAgendaService({
     }
 
     const { eventId, revision } = parsed.data;
-    return prisma
-      .$transaction(async (tx) => {
+    return guardedTransaction(async (tx) => {
         const session = await authenticateAccessToken(tx, accessToken, clock);
         if (!session) return { status: "unauthorized" } as const;
 
@@ -903,7 +931,7 @@ export function createManualAgendaService({
       return { status: "invalid" } as const;
     const { eventId, revision } = targetData.data;
     try {
-      return await prisma.$transaction(async (tx) => {
+      return await guardedTransaction(async (tx) => {
         const session = await authenticateAccessToken(tx, accessToken, clock);
         if (!session) return { status: "unauthorized" } as const;
         const [owned] = await tx.$queryRaw<Array<{ id: string }>>`
@@ -1063,7 +1091,7 @@ export function createManualAgendaService({
         offset > 2_147_483_647
       )
         return { status: "invalid" } as const;
-      return prisma.$transaction(async (tx) => {
+      return guardedTransaction(async (tx) => {
         const session = await authenticateAccessToken(tx, accessToken, clock);
         if (!session) return { status: "unauthorized" } as const;
         const access = await lockCalendarAccess(tx, calendarId, session.userId);
@@ -1113,7 +1141,7 @@ export function createManualAgendaService({
         return { status: "invalid" } as const;
       const { eventId, revision } = targetData.data;
       try {
-        return await prisma.$transaction(async (tx) => {
+        return await guardedTransaction(async (tx) => {
           const session = await authenticateAccessToken(tx, accessToken, clock);
           if (!session) return { status: "unauthorized" } as const;
           const [owned] = await tx.$queryRaw<Array<{ id: string }>>`
@@ -1240,7 +1268,7 @@ export function createManualAgendaService({
       if (!Number.isSafeInteger(offset) || offset > 2_147_483_647)
         return { status: "invalid" } as const;
 
-      return prisma.$transaction(async (tx) => {
+      return guardedTransaction(async (tx) => {
         const session = await authenticateAccessToken(tx, accessToken, clock);
         if (!session) return { status: "unauthorized" } as const;
         const access = await lockCalendarAccess(tx, calendarId, session.userId);
@@ -1275,7 +1303,7 @@ export function createManualAgendaService({
       const offset = (page.data.page - 1) * page.data.pageSize;
       if (!Number.isSafeInteger(offset) || offset > 2_147_483_647)
         return { status: "invalid" } as const;
-      return prisma.$transaction(async (tx) => {
+      return guardedTransaction(async (tx) => {
         const session = await authenticateAccessToken(tx, accessToken, clock);
         if (!session) return { status: "unauthorized" } as const;
         const access = await lockCalendarAccess(tx, calendarId, session.userId);
@@ -1390,8 +1418,7 @@ export function createManualAgendaService({
       if (input.modality === "IN_PERSON" && !input.address)
         return { status: "invalid" } as const;
 
-      return prisma
-        .$transaction(async (tx) => {
+      return guardedTransaction(async (tx) => {
           const session = await authenticateAccessToken(tx, accessToken, clock);
           if (!session) return { status: "unauthorized" } as const;
           const access = await lockCalendarAccess(

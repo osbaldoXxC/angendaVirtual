@@ -122,7 +122,7 @@ export function createAgendaIdentityHttpApp({
     }),
     createRecoveryRouter({ prisma, clock, channel: transport, journal: sharedJournal }),
   );
-  router.use(createManualAgendaRouter(agenda));
+  router.use(createManualAgendaRouter({ ...agenda, journal: sharedJournal }));
   router.use(handleAuthRouterError);
 
   return createAuthHttpApp(router, "/api/v1");

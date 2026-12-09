@@ -127,6 +127,7 @@ export function createManualAgendaRouter({
   const service = createManualAgendaService(dependencies);
   const catalog = createAgendaCatalogService({
     prisma: dependencies.prisma,
+    journal: dependencies.journal,
     clock: dependencies.clock,
     isWriteProtected: dependencies.isWriteProtected,
     isCategoryColorAllowed,
@@ -165,6 +166,7 @@ export function createManualAgendaRouter({
           dependencies.prisma,
           token,
           dependencies.clock,
+          dependencies.journal,
         );
         if (!contexts) {
           response.status(401).end();

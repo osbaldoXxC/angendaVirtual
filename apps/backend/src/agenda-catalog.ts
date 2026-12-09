@@ -1,3 +1,7 @@
+import {
+  withExperimentalJournalGuard,
+  type ExperimentalJournalOptions,
+} from "./durable-experimental-closure.js";
 import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
@@ -28,6 +32,7 @@ type Entry = {
 };
 type Dependencies = {
   prisma: PrismaClient;
+  journal?: ExperimentalJournalOptions;
   clock: () => Date;
   isWriteProtected: (tx: Prisma.TransactionClient) => Promise<boolean>;
   isCategoryColorAllowed: (color: string) => boolean;
@@ -41,10 +46,34 @@ function normalizedCatalogName(name: string) {
 
 export function createAgendaCatalogService({
   prisma,
+  journal,
   clock,
   isWriteProtected,
   isCategoryColorAllowed,
 }: Dependencies) {
+  async function guardedTransaction<T>(
+    work: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    if (!journal || journal.prisma !== prisma)
+      throw new Error("Journal authority unavailable");
+    let workFailed = false;
+    let workError: unknown;
+    const result = await withExperimentalJournalGuard({
+      ...journal,
+      work: async (tx) => {
+        try {
+          return await work(tx);
+        } catch (error) {
+          workFailed = true;
+          workError = error;
+          throw error;
+        }
+      },
+    });
+    if (workFailed) throw workError;
+    if (result.status !== "ok") throw new Error("Journal unavailable");
+    return result.value;
+  }
   async function getAccess(
     tx: Prisma.TransactionClient,
     accessToken: unknown,
@@ -114,8 +143,7 @@ export function createAgendaCatalogService({
     )
       return Promise.resolve({ status: "invalid" } as const);
 
-    return prisma
-      .$transaction(async (tx) => {
+    return guardedTransaction(async (tx) => {
         const access = await getAccess(
           tx,
           accessToken,
@@ -206,7 +234,7 @@ export function createAgendaCatalogService({
       )
         return Promise.resolve({ status: "invalid" } as const);
 
-      return prisma.$transaction(async (tx) => {
+      return guardedTransaction(async (tx) => {
         const access = await getAccess(
           tx,
           accessToken,
@@ -272,8 +300,7 @@ export function createAgendaCatalogService({
         !parsedRevision.success
       )
         return Promise.resolve({ status: "invalid" } as const);
-      return prisma
-        .$transaction(async (tx) => {
+      return guardedTransaction(async (tx) => {
           const access = await getAccess(
             tx,
             accessToken,
@@ -404,8 +431,7 @@ export function createAgendaCatalogService({
 
       const input = parsed.data;
       const color = input.kind === "CATEGORY" ? input.color : null;
-      return prisma
-        .$transaction(async (tx) => {
+      return guardedTransaction(async (tx) => {
           const access = await getAccess(
             tx,
             accessToken,
