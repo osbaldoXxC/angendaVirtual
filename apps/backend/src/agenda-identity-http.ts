@@ -54,6 +54,7 @@ export function createAgendaIdentityHttpApp({
   const loginStart = createLoginStartService({
     prisma,
     clock,
+    journal: sharedJournal,
     hmacKey,
     issuanceIpKey,
     provider,
@@ -62,6 +63,7 @@ export function createAgendaIdentityHttpApp({
   const loginResend = createLoginResendService({
     prisma,
     clock,
+    journal: sharedJournal,
     hmacKey,
     provider,
     admit: admitResend,

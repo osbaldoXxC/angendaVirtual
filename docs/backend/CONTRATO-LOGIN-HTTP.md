@@ -35,6 +35,16 @@ o vence el desafío, no se crea una sesión.
 Fallos inesperados de dependencia: `503` vacío. Rutas no montadas: `404`.
 No se exponen errores internos ni detalles de identidad.
 
+La emisión inicial y las fases de reserva, toma para envío y registro de
+resultado del reenvío usan la misma autoridad journal y fence experimental
+asociada al cliente PostgreSQL. Si falta esa autoridad, no se emite ni envía;
+la respuesta de inicio o reenvío sigue siendo neutra. Si el commit de emisión,
+reserva o toma es incierto, no se invoca al proveedor. La toma se confirma antes
+del envío, fuera de la transacción; repetir el mismo `requestId` no reenvía,
+incluso si el resultado del proveedor o su registro queda incierto. La aceptación
+del proveedor no demuestra entrega. Esta integración está implementada sin
+validar y no acredita protección RPO ni habilita el supervisor.
+
 ## Frontera web y móvil
 
 El canal lo elige el servidor. Web requiere origen HTTPS exacto configurado y

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
+import type { ExperimentalJournalOptions } from "./durable-experimental-closure.js";
 import type { NormalizedEmailIdentity } from "./email-identity.js";
 import { digestLoginCode, generateLoginCode } from "./login-code.js";
 import {
@@ -12,6 +13,7 @@ import { digestOpaqueToken, generateOpaqueToken } from "./opaque-token.js";
 import { hashPasswordBytes, verifyPasswordBytes } from "./password-hash.js";
 import { preparePasswordInput } from "./password-input.js";
 import { parseRegistrationEmail } from "./registration-email-input.js";
+import { guardedRegistrationTransaction } from "./registration-guard.js";
 
 const LOGIN_WINDOW_MS = 600_000;
 
@@ -34,6 +36,7 @@ export type LoginStartDependencies = {
   hmacKey: Uint8Array;
   issuanceIpKey: Uint8Array;
   clock: () => Date;
+  journal?: ExperimentalJournalOptions;
 };
 
 /**
@@ -66,7 +69,13 @@ export function createLoginStartService(deps: LoginStartDependencies) {
     }): Promise<{ challengeId: string; attemptToken: string } | null> {
       const identity = parseRegistrationEmail(input.email);
       const ip = canonicalLoginIp(input.ip);
-      if (!identity || ip === null || typeof reserveAdmission !== "function")
+      if (
+        !identity ||
+        ip === null ||
+        typeof reserveAdmission !== "function" ||
+        !deps.journal ||
+        deps.journal.prisma !== prisma
+      )
         return null;
 
       try {
@@ -105,59 +114,71 @@ export function createLoginStartService(deps: LoginStartDependencies) {
 
       const { userId, passwordHash } = credential;
       const issuanceIpDigest = digestLoginIssuanceIp(ip, issuanceIpKey);
-      const issued = await prisma.$transaction(
-        async (tx) => {
-          await lockLoginIssuanceIp(tx, issuanceIpDigest);
-          const [account] = await tx.$queryRaw<Array<{ id: string }>>`
-          SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE
-        `;
-          if (!account) return null;
-
-          const [current] = await tx.$queryRaw<Array<{ passwordHash: string }>>`
-          SELECT password_hash AS "passwordHash"
-          FROM user_credentials
-          WHERE user_id = ${userId}::uuid
-            AND local_part = ${identity.localPart}
-            AND domain_ascii = ${identity.domainAscii}
-          FOR UPDATE
-        `;
-          if (current?.passwordHash !== passwordHash) return null;
-
-          const now = new Date(clock());
-          if (!Number.isFinite(now.getTime())) return null;
-          const active = await tx.loginChallenge.findFirst({
-            where: {
-              userId,
-              expiresAt: { gt: now },
-              OR: [{ consumedAt: null }, { attemptCount: { gte: 5 } }],
-            },
-            select: { id: true },
-          });
-          if (active) return null;
-          if (
-            !(await hasLoginIssuanceCapacity(tx, userId, issuanceIpDigest, now))
-          )
-            return null;
-
-          const challengeId = randomUUID();
-          const expiresAt = new Date(now.getTime() + LOGIN_WINDOW_MS);
-          const code = generateLoginCode();
-          const attemptToken = generateOpaqueToken();
-          await tx.loginChallenge.create({
-            data: {
-              id: challengeId,
-              userId,
-              codeDigest: digestLoginCode(challengeId, code, key),
-              attemptDigest: digestOpaqueToken(attemptToken),
-              issuanceIpDigest,
-              createdAt: now,
-              expiresAt,
-            },
-          });
-          return { challengeId, expiresAt, code, attemptToken };
-        },
-        { isolationLevel: "ReadCommitted" },
-      );
+      let issued: {
+        challengeId: string;
+        expiresAt: Date;
+        code: string;
+        attemptToken: string;
+      } | null;
+      try {
+        issued = await guardedRegistrationTransaction(
+          prisma,
+          deps.journal,
+          async (tx) => {
+            await lockLoginIssuanceIp(tx, issuanceIpDigest);
+            const [account] = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE
+          `;
+            if (!account) return null;
+  
+            const [current] = await tx.$queryRaw<Array<{ passwordHash: string }>>`
+            SELECT password_hash AS "passwordHash"
+            FROM user_credentials
+            WHERE user_id = ${userId}::uuid
+              AND local_part = ${identity.localPart}
+              AND domain_ascii = ${identity.domainAscii}
+            FOR UPDATE
+          `;
+            if (current?.passwordHash !== passwordHash) return null;
+  
+            const now = new Date(clock());
+            if (!Number.isFinite(now.getTime())) return null;
+            const active = await tx.loginChallenge.findFirst({
+              where: {
+                userId,
+                expiresAt: { gt: now },
+                OR: [{ consumedAt: null }, { attemptCount: { gte: 5 } }],
+              },
+              select: { id: true },
+            });
+            if (active) return null;
+            if (
+              !(await hasLoginIssuanceCapacity(tx, userId, issuanceIpDigest, now))
+            )
+              return null;
+  
+            const challengeId = randomUUID();
+            const expiresAt = new Date(now.getTime() + LOGIN_WINDOW_MS);
+            const code = generateLoginCode();
+            const attemptToken = generateOpaqueToken();
+            await tx.loginChallenge.create({
+              data: {
+                id: challengeId,
+                userId,
+                codeDigest: digestLoginCode(challengeId, code, key),
+                attemptDigest: digestOpaqueToken(attemptToken),
+                issuanceIpDigest,
+                createdAt: now,
+                expiresAt,
+              },
+            });
+            return { challengeId, expiresAt, code, attemptToken };
+          },
+        );
+      } catch {
+        // A failed or uncertain commit must not trigger delivery or reveal identity.
+        return null;
+      }
 
       if (!issued) return null;
 

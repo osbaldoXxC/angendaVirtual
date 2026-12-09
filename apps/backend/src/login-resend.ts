@@ -6,6 +6,7 @@ import type { NormalizedEmailIdentity } from "./email-identity.js";
 import { digestLoginCode, generateLoginCode } from "./login-code.js";
 import type { LoginStartDependencies } from "./login-start.js";
 import { digestOpaqueToken } from "./opaque-token.js";
+import { guardedRegistrationTransaction } from "./registration-guard.js";
 
 const RESEND_INTERVAL_MS = 120_000;
 const RESEND_WINDOW_MS = 1_800_000;
@@ -27,7 +28,7 @@ type LoginResendInput = z.input<typeof resendInput>;
 
 export type LoginResendDependencies = Pick<
   LoginStartDependencies,
-  "prisma" | "clock" | "hmacKey" | "provider"
+  "prisma" | "clock" | "hmacKey" | "provider" | "journal"
 > & {
   /** If admission consumes quota, it must deduplicate by the canonical
    * challengeId and requestId pair supplied for retries of the same action. */
@@ -131,7 +132,9 @@ async function reserveResend(
   key: Uint8Array,
 ): Promise<ResendReservation | null> {
   const { challengeId, userId } = attempt;
-  return deps.prisma.$transaction(
+  return guardedRegistrationTransaction(
+    deps.prisma,
+    deps.journal,
     async (tx) => {
       const authorized = await lockAuthorizedAttempt(tx, attempt);
       if (!authorized) return null;
@@ -181,7 +184,6 @@ async function reserveResend(
       });
       return { id, code, codeDigest, expiresAt: challenge.expiresAt };
     },
-    { isolationLevel: "ReadCommitted" },
   );
 }
 
@@ -190,8 +192,9 @@ async function claimResend(
   attempt: AuthorizedAttempt,
   reservation: ResendReservation,
   clock: () => Date,
+  journal: LoginResendDependencies["journal"],
 ): Promise<boolean> {
-  return prisma.$transaction(async (tx) => {
+  return guardedRegistrationTransaction(prisma, journal, async (tx) => {
     const authorized = await lockAuthorizedAttempt(tx, attempt);
     if (!authorized) return false;
 
@@ -235,7 +238,13 @@ export function createLoginResendService(deps: LoginResendDependencies) {
   return {
     async resend(input: LoginResendInput): Promise<void> {
       const parsed = resendInput.safeParse(input);
-      if (!parsed.success || typeof admit !== "function") return;
+      if (
+        !parsed.success ||
+        typeof admit !== "function" ||
+        !deps.journal ||
+        deps.journal.prisma !== prisma
+      )
+        return;
       const { challengeId, requestId, ip, attemptToken } = parsed.data;
       let attemptDigest: string;
       try {
@@ -295,12 +304,18 @@ export function createLoginResendService(deps: LoginResendDependencies) {
         attemptDigest,
         identity,
       };
-      const reservation = await reserveResend(deps, attempt, requestId, key);
-      if (
-        !reservation ||
-        !(await claimResend(prisma, attempt, reservation, clock))
-      )
+      let reservation: ResendReservation | null;
+      try {
+        reservation = await reserveResend(deps, attempt, requestId, key);
+        if (
+          !reservation ||
+          !(await claimResend(prisma, attempt, reservation, clock, deps.journal))
+        )
+          return;
+      } catch {
+        // No transport when reservation or claim acknowledgement is uncertain.
         return;
+      }
 
       // Claim is committed before transport. An interrupted send cannot be retried
       // by replaying the request UUID, and acceptance only records provider state.
@@ -316,10 +331,16 @@ export function createLoginResendService(deps: LoginResendDependencies) {
       } catch {
         // Store only the outcome, without provider errors or message contents.
       }
-      await prisma.loginResendEvent.updateMany({
-        where: { id: reservation.id, status: "SENDING" },
-        data: { status: accepted ? "PROVIDER_ACCEPTED" : "PROVIDER_FAILED" },
-      });
+      try {
+        await guardedRegistrationTransaction(prisma, deps.journal, (tx) =>
+          tx.loginResendEvent.updateMany({
+            where: { id: reservation.id, status: "SENDING" },
+            data: { status: accepted ? "PROVIDER_ACCEPTED" : "PROVIDER_FAILED" },
+          }),
+        );
+      } catch {
+        // The durable claim prevents replay even if recording is unconfirmed.
+      }
     },
   };
 }
