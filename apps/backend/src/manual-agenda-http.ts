@@ -181,6 +181,12 @@ export function createManualAgendaRouter({
     z.strictObject({ name: z.string() }),
   ]);
   const catalogReads = { requestHeaders: [], exposesCsrf: true };
+  const revalidatedCatalogReads = {
+    allowQuery: true,
+    requestHeaders: ["If-None-Match"],
+    exposesCsrf: true,
+    exposesEtag: true,
+  };
   const catalogWrites = {
     requestHeaders: ["Content-Type", "X-Agenda-CSRF"],
     verifyCsrf,
@@ -193,12 +199,17 @@ export function createManualAgendaRouter({
       handleAuthPreflight(
         webOrigin,
         method,
-        method === "GET" ? reads : catalogWrites,
+        method === "GET" ? revalidatedCatalogReads : catalogWrites,
       )(request, response, next);
     })
     .get(
-      protectAuthRequest(webOrigin, "GET", reads),
+      protectAuthRequest(webOrigin, "GET", revalidatedCatalogReads),
       withAccess(transport.kind, async (request, response, token) => {
+        const validator = singleHeader(request, "if-none-match");
+        if (validator === null) {
+          response.status(400).end();
+          return;
+        }
         const result = await catalog.list(
           token,
           String(request.params.calendarId),
@@ -207,6 +218,11 @@ export function createManualAgendaRouter({
         );
         if (result.status === "ok") {
           if (csrfKey) response.set("X-Agenda-CSRF", csrf(token));
+          response.set("ETag", result.etag);
+          if (validator === result.etag) {
+            response.status(304).end();
+            return;
+          }
           sendAuthJson(response, 200, { entries: result.entries });
           return;
         }

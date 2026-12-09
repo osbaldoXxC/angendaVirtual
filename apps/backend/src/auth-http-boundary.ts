@@ -31,6 +31,7 @@ type AuthBoundaryOptions = {
   allowQuery?: boolean;
   requestHeaders?: readonly string[];
   exposesCsrf?: boolean;
+  exposesEtag?: boolean;
   verifyCsrf?: (request: Request) => boolean;
 };
 
@@ -106,8 +107,12 @@ export function protectAuthRequest(
       }
       if (origin !== undefined) {
         allowWebOrigin(response, webOrigin);
-        if (options.exposesCsrf) {
-          response.set("Access-Control-Expose-Headers", "X-Agenda-CSRF");
+        const exposed = [
+          ...(options.exposesCsrf ? ["X-Agenda-CSRF"] : []),
+          ...(options.exposesEtag ? ["ETag"] : []),
+        ];
+        if (exposed.length) {
+          response.set("Access-Control-Expose-Headers", exposed.join(", "));
         }
       }
       if (

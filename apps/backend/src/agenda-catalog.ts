@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
+import { cacheScopeKey } from "./cache-scope-key.js";
 
 const uuid = z.uuid();
 const kindSchema = z.enum(["CATEGORY", "MODALITY"]);
@@ -89,7 +90,13 @@ export function createAgendaCatalogService({
       }
       link = current;
     }
-    return { status: "ok", actorId: session.userId, link } as const;
+    return {
+      status: "ok",
+      actorId: session.userId,
+      sessionId: session.sessionId,
+      ownerId: calendar.owner_id,
+      link,
+    } as const;
   }
 
   function renameEntry(
@@ -228,7 +235,23 @@ export function createAgendaCatalogService({
         });
         if (!(await authenticateAccessToken(tx, accessToken, clock)))
           return { status: "unauthorized" } as const;
-        return { status: "ok", entries } as const;
+        // Hash the exact projected representation, including revisions and ordering,
+        // under the same locks used for authorization and catalog writes.
+        const etag = `"${cacheScopeKey({
+          sessionId: access.sessionId,
+          actorId: access.actorId,
+          ownerId: access.ownerId,
+          representation: "catalog:v1",
+          parameters: JSON.stringify([
+            calendarId.toLowerCase(),
+            parsed.data,
+            options.data.includeRetired === "true",
+            access.link?.id ?? null,
+            access.link?.revision ?? null,
+          ]),
+          revision: JSON.stringify({ entries }),
+        })}"`;
+        return { status: "ok", entries, etag } as const;
       });
     },
 
