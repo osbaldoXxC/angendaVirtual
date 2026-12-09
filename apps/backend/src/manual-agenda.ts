@@ -1278,6 +1278,20 @@ export function createManualAgendaService({
           (access.linkId && (event.visibility !== "SHARED" || event.deletedAt))
         )
           return { status: "not-found" } as const;
+        if (access.linkId) {
+          const [grant] = await tx.$queryRaw<Array<{ exists: boolean }>>`
+            SELECT EXISTS (
+              SELECT 1 FROM event_history_access
+              WHERE event_id = ${eventId}::uuid AND link_id = ${access.linkId}::uuid
+                AND link_revision = ${access.linkRevision} AND revoked_at_event_revision IS NULL
+            ) AS exists
+          `;
+          if (!grant?.exists) {
+            if (!(await authenticateAccessToken(tx, accessToken, clock)))
+              return { status: "unauthorized" } as const;
+            return { status: "not-found" } as const;
+          }
+        }
         const history = access.linkId
           ? await tx.$queryRaw<Array<{ revision: number; content: unknown }>>`
               SELECT s.revision, s.content
@@ -1285,6 +1299,7 @@ export function createManualAgendaService({
               JOIN event_history_access a ON a.event_id = s.event_id AND a.event_revision = s.revision
               WHERE s.event_id = ${eventId}::uuid
                 AND a.link_id = ${access.linkId}::uuid AND a.link_revision = ${access.linkRevision}
+                AND a.revoked_at_event_revision IS NULL
               ORDER BY s.revision DESC LIMIT ${page.data.pageSize} OFFSET ${offset}
             `
           : await tx.eventRevisionSnapshot.findMany({
