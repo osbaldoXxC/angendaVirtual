@@ -13,7 +13,7 @@ const copy = {
     hidden: "Consulta de nuevo la agenda. Si estabas guardando, revisa el resultado antes de intentarlo otra vez.", cancelled: "Cancelada",
     completed: "Realizada", date: "Fecha", time: "Inicio", zone: "Zona horaria",
     create: "Nueva cita", edit: "Editar", saved: "Cita guardada. Consulta la agenda para ver el resultado.",
-    deleted: "Ver citas eliminadas", active: "Ver citas vigentes", reload: "Actualizar citas", cancelEvent: "Cancelar cita", restore: "Restaurar", done: "Operación completada. Consulta la agenda para ver el resultado.",
+    deleted: "Ver citas eliminadas", active: "Ver citas vigentes", reload: "Actualizar citas", cancelEvent: "Cancelar cita", deleteEvent: "Eliminar cita", restore: "Restaurar", done: "Operación completada. Consulta la agenda para ver el resultado.",
   },
   "en-US": {
     heading: "Schedule", load: "Load calendars", loading: "Loading…",
@@ -25,7 +25,7 @@ const copy = {
     hidden: "Load the schedule again. If you were saving, check the result before trying again.", cancelled: "Cancelled",
     completed: "Completed", date: "Date", time: "Starts", zone: "Time zone",
     create: "New event", edit: "Edit", saved: "Event saved. Load the schedule to see the result.",
-    deleted: "View deleted events", active: "View current events", reload: "Refresh events", cancelEvent: "Cancel event", restore: "Restore", done: "Operation completed. Load the schedule to see the result.",
+    deleted: "View deleted events", active: "View current events", reload: "Refresh events", cancelEvent: "Cancel event", deleteEvent: "Delete event", restore: "Restore", done: "Operation completed. Load the schedule to see the result.",
   },
 };
 
@@ -132,6 +132,7 @@ export default function AgendaView({ locale, onUnauthorized }) {
           {event.startsAt && <>; {t.time}: {event.startsAt}</>}; {t.zone}: {event.timeZone}
           {event.cancelledAt && <> — {t.cancelled}</>}{event.completedAt && <> — {t.completed}</>}
           {contexts.find((item) => item.calendarId === selected)?.kind === "personal" && !deleted && !event.cancelledAt && !event.completedAt && <><button type="button" onClick={() => setEditor({ eventId: event.id })} aria-label={`${t.edit}: ${event.title}`}>{t.edit}</button><button type="button" onClick={() => setAction({ kind: "cancel", event })} aria-label={`${t.cancelEvent}: ${event.title}`}>{t.cancelEvent}</button></>}
+          {contexts.find((item) => item.calendarId === selected)?.kind === "personal" && !deleted && !event.completedAt && <button type="button" onClick={() => setAction({ kind: "delete", event })} aria-label={`${t.deleteEvent}: ${event.title}`}>{t.deleteEvent}</button>}
           {deleted && <button type="button" onClick={() => setAction({ kind: "restore", event })} aria-label={`${t.restore}: ${event.title}`}>{t.restore}</button>}
         </li>)}</ul>}
         <div className="auth-actions">

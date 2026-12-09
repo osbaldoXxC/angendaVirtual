@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 
 const copy = {
-  "es-MX": { cancelTitle: "Cancelar cita", restoreTitle: "Restaurar cita", cancelQuestion: "¿Cancelar esta cita?", restoreQuestion: "¿Restaurar esta cita? La restauración no reactiva asignaciones, acuses ni avisos.", confirm: "Confirmar", back: "Volver", loading: "Consultando…", stale: "La cita cambió o ya no está disponible. Consulta la agenda de nuevo.", error: "No se pudo completar la operación. Consulta la agenda de nuevo.", uncertain: "No se pudo confirmar el resultado. Consulta la agenda antes de volver a intentarlo.", conflict: "La restauración se cruza con estos períodos ocupados:", confirmConflict: "Confirmar cruce y restaurar", noEnd: "Sin fin indicado" },
-  "en-US": { cancelTitle: "Cancel event", restoreTitle: "Restore event", cancelQuestion: "Cancel this event?", restoreQuestion: "Restore this event? Restoration does not reactivate assignments, acknowledgements or reminders.", confirm: "Confirm", back: "Back", loading: "Loading…", stale: "The event changed or is no longer available. Load the schedule again.", error: "Could not complete the request. Load the schedule again.", uncertain: "The result could not be confirmed. Check the schedule before trying again.", conflict: "Restoring overlaps these busy periods:", confirmConflict: "Confirm overlap and restore", noEnd: "No end specified" },
+  "es-MX": { cancelTitle: "Cancelar cita", restoreTitle: "Restaurar cita", deleteTitle: "Eliminar cita", cancelQuestion: "¿Cancelar esta cita?", restoreQuestion: "¿Restaurar esta cita? La restauración no reactiva asignaciones, acuses ni avisos.", deleteQuestion: "¿Eliminar esta cita? Se retirará de la agenda y podrá restaurarse durante el plazo permitido antes de la purga.", confirm: "Confirmar", back: "Volver", loading: "Consultando…", stale: "La cita cambió o ya no está disponible. Consulta la agenda de nuevo.", error: "No se pudo completar la operación. Consulta la agenda de nuevo.", uncertain: "No se pudo confirmar el resultado. Consulta la agenda antes de volver a intentarlo.", conflict: "La restauración se cruza con estos períodos ocupados:", confirmConflict: "Confirmar cruce y restaurar", noEnd: "Sin fin indicado" },
+  "en-US": { cancelTitle: "Cancel event", restoreTitle: "Restore event", deleteTitle: "Delete event", cancelQuestion: "Cancel this event?", restoreQuestion: "Restore this event? Restoration does not reactivate assignments, acknowledgements or reminders.", deleteQuestion: "Delete this event? It will be removed from the schedule and can be restored during the allowed period before purging.", confirm: "Confirm", back: "Back", loading: "Loading…", stale: "The event changed or is no longer available. Load the schedule again.", error: "Could not complete the request. Load the schedule again.", uncertain: "The result could not be confirmed. Check the schedule before trying again.", conflict: "Restoring overlaps these busy periods:", confirmConflict: "Confirm overlap and restore", noEnd: "No end specified" },
 };
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 
@@ -29,11 +29,13 @@ export default function EventAction({ locale, calendarId, event, action, page, o
       const body = await read.json();
       if (!mounted.current) return;
       const current = action === "restore" ? (Array.isArray(body.events) && body.events.find((item) => item.id === event.id)) : body.event;
-      if (!tokenPattern.test(token || "") || !current || current.id !== event.id || current.revision !== event.revision || !Number.isInteger(current.revision) || current.revision < 1 || (action === "restore" ? !current.deletedAt : !!current.cancelledAt || !!current.deletedAt || !!current.completedAt)) { setState("stale"); return; }
-      const headers = { "Content-Type": "application/json", "X-Agenda-CSRF": token, "If-Match": `"${current.revision}"` };
+      if (!tokenPattern.test(token || "") || !current || current.id !== event.id || current.revision !== event.revision || !Number.isInteger(current.revision) || current.revision < 1 || (action === "restore" ? !current.deletedAt : !!current.deletedAt || !!current.completedAt || (action === "cancel" && !!current.cancelledAt))) { setState("stale"); return; }
+      const headers = { "X-Agenda-CSRF": token, "If-Match": `"${current.revision}"` };
+      if (action !== "delete") headers["Content-Type"] = "application/json";
       if (proof) headers["X-Agenda-Conflict-Confirmation"] = proof;
       sent = true;
-      const response = await fetch(`${base}/events/${encodeURIComponent(event.id)}/${action}`, { method: "POST", credentials: "include", cache: "no-store", headers, body: "{}" });
+      const path = `${base}/events/${encodeURIComponent(event.id)}`;
+      const response = await fetch(action === "delete" ? path : `${path}/${action}`, { method: action === "delete" ? "DELETE" : "POST", credentials: "include", cache: "no-store", headers, ...(action === "delete" ? {} : { body: "{}" }) });
       if (!mounted.current) return;
       if (response.status === 401) { onUnauthorized(); return; }
       if (response.status === 200) { onDone(); return; }
@@ -51,8 +53,8 @@ export default function EventAction({ locale, calendarId, event, action, page, o
   }
 
   return <section aria-labelledby="event-action-title">
-    <h3 id="event-action-title">{action === "restore" ? t.restoreTitle : t.cancelTitle}</h3>
-    <p>{action === "restore" ? t.restoreQuestion : t.cancelQuestion} <strong>{event.title}</strong></p>
+    <h3 id="event-action-title">{action === "restore" ? t.restoreTitle : action === "delete" ? t.deleteTitle : t.cancelTitle}</h3>
+    <p>{action === "restore" ? t.restoreQuestion : action === "delete" ? t.deleteQuestion : t.cancelQuestion} <strong>{event.title}</strong></p>
     <p role="status">{state === "idle" ? "" : t[state]}</p>
     {state === "idle" && !conflict && <button type="button" onClick={() => perform()}>{t.confirm}</button>}
     {state === "idle" && conflict && <div><p>{t.conflict}</p><ul>{conflict.occupied.map((slot, index) => <li key={index}>{slot.start} — {slot.end || t.noEnd}</li>)}</ul><button type="button" onClick={() => perform(conflict.confirmation)}>{t.confirmConflict}</button></div>}
