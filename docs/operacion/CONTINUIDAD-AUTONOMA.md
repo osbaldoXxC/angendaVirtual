@@ -1,5 +1,15 @@
 # Continuidad autónoma
 
+## Actualización de estado — 9 de diciembre de 2026
+
+Metodología vigente: primero programar; diferir tests, lint, typecheck y build a la fase de verificación. Consultar y mantener `docs/gobierno/PLAN-PRUEBAS-PENDIENTES.md`; el workflow `.github/workflows/verify.yml` vigente se dispara en PR y `push` a `develop`. El workflow no se modificó y no se comprobó la configuración remota de protecciones.
+
+- **A04:** el snapshot `63fbcac…` está integrado en este árbol de trabajo junto con código, contratos y migraciones combinados con A05. Estado **IMPLEMENTADO_PARCIAL**. El inicio del supervisor sigue deshabilitado; la autoridad durable y el RPO real siguen pendientes. Esto no declara A04 funcional globalmente ni validado. Los resultados históricos que siguen abajo corresponden a sus ramas/SHAs de origen y no se atribuyen a este árbol.
+- **A05-T:** hay un slice de expansión anual civil, todavía sin validar. Antes de completarlo se debe decidir cómo tratar el 29 de febrero en años no bisiestos. También siguen pendientes rutas, persistencia y excepciones; no inferir cobertura funcional más amplia.
+- **A06:** bloqueado durante integración por contratos físicos/HTTP candidatos y por ausencia de modelos para asignaciones, solicitudes, avisos y OTP. No representar estas entidades como estado vacío ni derivar de ello que no hay efectos pendientes.
+
+Este apartado registra el estado actual; las secciones posteriores conservan evidencia histórica y no deben leerse como resultados de esta versión.
+
 Actualizado el 8 de diciembre de 2026. Este checkpoint describe la rama de respaldo local `codex/respaldo-consolidado-20261208`, árbol `e5812c8324f1a05d4e5dd0bef6d13b170874dff5`. El snapshot `39dcf002bee8422f5e47fedb4c4fef6f8374ec43` se agregará como padre histórico sin aplicar su árbol. Los snapshots `1a86ef069777cd3046cbf1dc9d4d10729cd1bd41`, `0f9734a161d7f927d6df6aed93972f1e3f843297` y `a45e4ae6a595ff55d284d39f9cc9e5507c77b959` también se agregarán como padres históricos sin aplicar sus árboles. La rama reúne avances de varios worktrees para preservar y revisar el trabajo. No significa que los módulos estén integrados funcionalmente, cerrados ni listos para publicar. Los worktrees de origen se conservaron intactos.
 
 ## Estado reunido en el árbol

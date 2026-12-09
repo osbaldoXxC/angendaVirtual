@@ -1,5 +1,17 @@
 # Bloqueos autónomos
 
+## Estado actual — 9 de diciembre de 2026
+
+Metodología vigente: programar primero y diferir tests, lint, typecheck y build a la fase de verificación. Mantener escenarios en [`PLAN-PRUEBAS-PENDIENTES.md`](PLAN-PRUEBAS-PENDIENTES.md). El workflow existente `.github/workflows/verify.yml` se dispara en PR y `push` a `develop`; no se modificó y no se comprobó la configuración remota de protecciones.
+
+| Módulo | Estado y evidencia vigente | Bloqueo / siguiente condición |
+|---|---|---|
+| A04 | El snapshot `63fbcac…` está integrado en el árbol actual con código, contratos y migraciones combinados con A05. **IMPLEMENTADO_PARCIAL**. | Inicio del supervisor deshabilitado; autoridad durable y RPO real pendientes. No declarar funcionalidad global ni validación. La evidencia histórica inferior pertenece a sus fuentes y SHAs, no al árbol actual. |
+| A05-T | Slice de expansión anual civil presente, sin validar. | Decidir tratamiento del 29 de febrero en años no bisiestos antes de completar. Rutas, persistencia y excepciones siguen pendientes. |
+| A06 | Bloqueado durante integración: contratos físicos/HTTP candidatos y faltan modelos de asignaciones, solicitudes, avisos y OTP. | Resolver contratos y modelos antes de completar integración. No simular estado vacío ni concluir que no existen efectos pendientes. |
+
+Las entradas históricas inferiores preservan antecedentes; no sustituyen este estado vigente ni acreditan resultados del árbol actual.
+
 Estado al 8 de diciembre de 2026 para la rama `codex/respaldo-consolidado-20261208`, árbol `e5812c8324f1a05d4e5dd0bef6d13b170874dff5`. El snapshot `39dcf002bee8422f5e47fedb4c4fef6f8374ec43` y los snapshots `1a86ef069777cd3046cbf1dc9d4d10729cd1bd41`, `0f9734a161d7f927d6df6aed93972f1e3f843297` y `a45e4ae6a595ff55d284d39f9cc9e5507c77b959` se agregarán como padres históricos sin aplicar sus árboles. La consolidación conserva avances, pero no demuestra integración, cierre de módulo ni CI. Los bloqueos siguientes describen lo que falta antes de declarar cada capacidad verificada.
 
 | Subtarea | Causa y dependencia | Trabajo pendiente y condición de desbloqueo |
