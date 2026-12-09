@@ -1,0 +1,7 @@
+# Supervisor de admisión experimental
+
+Esta pieza aislada mantiene una única reserva `armed` por generación. Tras sincronizar el marcador, permite operaciones consecutivas únicamente cuando la anterior devuelve `clear` después de completar y conciliar todo su trabajo, incluido cualquier commit. Rechaza concurrencia inmediatamente. Una excepción, resultado incierto o pérdida observable de autoridad envenena la generación antes de responder. `stop()` sella la admisión de inmediato y espera la finalización real de la operación activa; no cancela commits y no garantiza una respuesta exitosa tardía. Una generación detenida o envenenada no vuelve a servir.
+
+La reserva nunca se elimina online, ni tras una parada limpia. SIGKILL y reinicio requieren recuperación offline: detener todos los participantes, conciliar el estado autoritativo y aplicar un procedimiento independiente y durable antes de retirar el marcador. No existe aquí tal procedimiento.
+
+La comprobación de identidad y marcador detecta pérdidas locales observables, pero no constituye fence distribuido ni protege frente a sustitución o rollback del volumen, reutilización de identidad de inodo o cambios entre comprobaciones. No demuestra interbloqueo global, protección RPO ni seguridad operativa; requiere almacenamiento y participantes confiables, fencing y antirollback externos antes de una integración real. No está conectado a rutas ni autoriza escrituras.

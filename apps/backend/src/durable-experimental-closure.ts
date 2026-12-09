@@ -1,0 +1,202 @@
+import { randomUUID } from "node:crypto";
+import type { Prisma, PrismaClient } from "@prisma/client";
+import {
+  ClosureIntentJournal,
+  parseClosureIntent,
+  type AuthorizedClosureIntent,
+  type ClosureIntent,
+  type ClosureJournalCoordinator,
+} from "./closure-intent-journal.js";
+
+type Options = {
+  prisma: PrismaClient;
+  directory: string;
+  expectedStoreId: string;
+  expectedDbEpoch: string;
+};
+
+type Outcome =
+  | { status: "committed"; intent: ClosureIntent }
+  | { status: "declined" | "unavailable" | "indeterminate" | "conflict" };
+
+async function lookup(tx: Prisma.TransactionClient, intent: ClosureIntent) {
+  const rows = await tx.$queryRaw<
+    Array<{ content: string; valid: boolean | null }>
+  >`
+    SELECT o.content, (a.session_id = ${intent.sessionId}::uuid
+      AND a.owner_id = s.user_id
+      AND s.revoked_at = ${new Date(intent.occurredAt)}
+      AND a.action = ${intent.action}
+      AND a.occurred_at = ${new Date(intent.occurredAt)}
+      AND a.actor_user_id IS NOT DISTINCT FROM ${intent.actorUserId}::uuid
+      AND a.actor_session_id IS NOT DISTINCT FROM ${intent.actorSessionId}::uuid) AS valid
+    FROM closure_operation o
+    LEFT JOIN session_security_audit a ON a.id = o.audit_id
+    LEFT JOIN auth_sessions s ON s.id = a.session_id
+    WHERE o.id = ${intent.id}::uuid`;
+  if (!rows[0]) return "absent" as const;
+  return rows[0].content === JSON.stringify(intent) && rows[0].valid
+    ? ("committed" as const)
+    : ("conflict" as const);
+}
+
+async function withJournal<T>(
+  options: Options,
+  callback: (
+    tx: Prisma.TransactionClient,
+    access: Parameters<
+      Parameters<ClosureIntentJournal["withExclusivePublisher"]>[0]
+    >[0],
+  ) => Promise<T>,
+): Promise<T> {
+  let active: Prisma.TransactionClient | undefined;
+  const coordinator: ClosureJournalCoordinator = {
+    withExclusiveLock(fn) {
+      return options.prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(1094927428, 1129074515)`;
+          active = tx;
+          try {
+            return await fn({
+              isIntentCommitted: async (intent) =>
+                (await lookup(tx, intent)) === "committed",
+            });
+          } finally {
+            active = undefined;
+          }
+        },
+        { timeout: 30000 },
+      );
+    },
+  };
+  const opened = await ClosureIntentJournal.openExisting({
+    ...options,
+    coordinator,
+  });
+  if (opened.status !== "ok") throw new Error("Journal unavailable");
+  return opened.value.withExclusivePublisher(async (access) => {
+    if (!active) throw new Error("Transaction unavailable");
+    return callback(active, access);
+  });
+}
+
+/** Experimental only: no HTTP entry point or global write interlock is installed. */
+export async function durableExperimentalClosure(
+  options: Options & {
+    intent: AuthorizedClosureIntent;
+    authorize: (
+      tx: Prisma.TransactionClient,
+      intent: Readonly<ClosureIntent>,
+      ownerId: string,
+    ) => Promise<boolean>;
+    apply: (
+      revokeTarget: () => void,
+      intent: Readonly<ClosureIntent>,
+    ) => void | Promise<void>;
+  },
+): Promise<Outcome> {
+  let published = false;
+  try {
+    const intent = Object.freeze(parseClosureIntent(options.intent));
+    const occurredAt = new Date(intent.occurredAt);
+    if (
+      occurredAt.toISOString() !== intent.occurredAt ||
+      (intent.actorSessionId !== null && intent.actorUserId === null)
+    )
+      return { status: "unavailable" };
+    return await withJournal(options, async (tx, access): Promise<Outcome> => {
+      if ((await access.syncStore()).status !== "ok")
+        return { status: "unavailable" };
+      const state = await lookup(tx, intent);
+      if (state === "conflict") return { status: "conflict" };
+      const pending = await access.scanRecover();
+      if (pending.status === "unavailable") return { status: "unavailable" };
+      if (pending.status === "pending") {
+        const same = pending.intents.find((item) => item.id === intent.id);
+        if (same && JSON.stringify(same) !== JSON.stringify(intent))
+          return { status: "conflict" };
+        if (pending.intents.some((item) => item.id !== intent.id))
+          return { status: "unavailable" };
+      }
+      if (state === "committed") {
+        // Sync even if the entry is absent after an uncertain prior unlink.
+        const ack = await access.ackExact(intent);
+        if (ack.status !== "ok") return { status: "indeterminate" };
+        return { status: "committed", intent };
+      }
+      const [target] = await tx.$queryRaw<Array<{ ownerId: string }>>`
+        SELECT user_id AS "ownerId" FROM auth_sessions
+        WHERE id = ${intent.sessionId}::uuid AND revoked_at IS NULL
+        FOR UPDATE`;
+      if (!target || !(await options.authorize(tx, intent, target.ownerId)))
+        return { status: "declined" };
+      // Use live database time after the row lock and authorization have completed.
+      const [eligible] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM auth_sessions
+        WHERE id = ${intent.sessionId}::uuid AND user_id = ${target.ownerId}::uuid
+          AND revoked_at IS NULL AND containment_action IS NULL
+          AND expires_at > clock_timestamp()`;
+      if (!eligible) return { status: "declined" };
+      published = true;
+      const recorded = await access.publish(intent);
+      if (recorded.status === "conflict") return { status: "conflict" };
+      if (recorded.status !== "ok") throw new Error("Publication uncertain");
+      let requested = false;
+      await options.apply(() => {
+        requested = true;
+      }, intent);
+      if (!requested) throw new Error("Target revocation was not requested");
+      const [revoked] = await tx.$queryRaw<Array<{ ownerId: string }>>`
+        UPDATE auth_sessions SET revoked_at = ${occurredAt}
+        WHERE id = ${intent.sessionId}::uuid AND user_id = ${target.ownerId}::uuid
+          AND revoked_at IS NULL AND containment_action IS NULL
+          AND expires_at > clock_timestamp()
+        RETURNING user_id AS "ownerId"`;
+      if (revoked?.ownerId !== target.ownerId)
+        throw new Error("Target revocation was not confirmed");
+      const auditId = randomUUID();
+      await tx.$executeRaw`INSERT INTO session_security_audit
+        (id, owner_id, session_id, actor_user_id, actor_session_id, action, occurred_at)
+        VALUES (${auditId}::uuid, ${revoked.ownerId}::uuid, ${intent.sessionId}::uuid,
+          ${intent.actorUserId}::uuid, ${intent.actorSessionId}::uuid, ${intent.action}, ${occurredAt})`;
+      await tx.$executeRaw`INSERT INTO closure_operation (id, content, audit_id)
+        VALUES (${intent.id}::uuid, ${JSON.stringify(intent)}, ${auditId}::uuid)`;
+      if ((await lookup(tx, intent)) !== "committed")
+        throw new Error("Target revocation and audit did not match");
+      // The file remains pending until a later transaction confirms this commit.
+      return { status: "committed", intent };
+    });
+  } catch {
+    return { status: published ? "indeterminate" : "unavailable" };
+  }
+}
+
+/** Reconcile only confirmed operations. Uncommitted operations remain pending. */
+export async function reconcileExperimentalClosures(options: Options): Promise<{
+  status: "clear" | "pending" | "unavailable" | "indeterminate" | "conflict";
+}> {
+  let removing = false;
+  try {
+    return await withJournal(options, async (tx, access) => {
+      if ((await access.syncStore()).status !== "ok")
+        return { status: "unavailable" };
+      const pending = await access.scanRecover();
+      if (pending.status !== "pending") return { status: pending.status };
+      let remaining = false;
+      for (const intent of pending.intents) {
+        const state = await lookup(tx, intent);
+        if (state === "conflict") return { status: "conflict" };
+        if (state === "absent") {
+          remaining = true;
+          continue;
+        }
+        removing = true;
+        if ((await access.ackExact(intent)).status !== "ok")
+          return { status: "indeterminate" };
+      }
+      return { status: remaining ? "pending" : "clear" };
+    });
+  } catch {
+    return { status: removing ? "indeterminate" : "unavailable" };
+  }
+}
