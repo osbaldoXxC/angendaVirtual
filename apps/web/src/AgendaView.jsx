@@ -34,6 +34,25 @@ const copy = {
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+function formatCivilDate(value, locale) {
+  const civil = value.slice(0, 10);
+  const date = new Date(`${civil}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== civil) return civil;
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(date);
+}
+
+function formatStart(value, timeZone, locale) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  try {
+    return new Intl.DateTimeFormat(locale, {
+      dateStyle: "medium", timeStyle: "short", timeZone, hour12: true,
+    }).format(date);
+  } catch {
+    return value;
+  }
+}
+
 export default function AgendaView({ locale, onUnauthorized }) {
   const t = copy[locale];
   const [contexts, setContexts] = useState(null);
@@ -190,8 +209,8 @@ export default function AgendaView({ locale, onUnauthorized }) {
       </form>}
       {events && !editor && !action && !history && <>
         {events.length === 0 ? <p>{t.empty}</p> : <ul>{events.map((event) => <li key={event.id}>
-          <strong>{event.title}</strong> — {t.date}: {event.civilDate.slice(0, 10)}
-          {event.startsAt && <>; {t.time}: {event.startsAt}</>}; {t.zone}: {event.timeZone}
+          <strong>{event.title}</strong> — {t.date}: {formatCivilDate(event.civilDate, locale)}
+          {event.startsAt && <>; {t.time}: {formatStart(event.startsAt, event.timeZone, locale)}</>}; {t.zone}: {event.timeZone}
           {event.cancelledAt && <> — {t.cancelled}</>}{event.completedAt && <> — {t.completed}</>}
           <button type="button" onClick={() => { setCatalogOpen(false); setHistory(event.id); }} aria-label={`${locale === "es-MX" ? "Ver historial" : "View history"}: ${event.title}`}>{locale === "es-MX" ? "Ver historial" : "View history"}</button>
           {contexts.find((item) => item.calendarId === selected)?.kind === "personal" && !deleted && !event.cancelledAt && <button type="button" onClick={() => { setCatalogOpen(false); setEditor({ eventId: event.id, historical: true }); }} aria-label={`${locale === "es-MX" ? "Corregir cita histórica" : "Correct historical event"}: ${event.title}`}>{locale === "es-MX" ? "Corregir cita histórica" : "Correct historical event"}</button>}
