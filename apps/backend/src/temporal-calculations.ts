@@ -64,6 +64,34 @@ export function monthlyCivilOccurrences(
 }
 
 /**
+ * Generate annual civil dates within caller-supplied bounds. The policy for a
+ * February 29 anniversary in a non-leap year is not defined, so reject the
+ * entire expansion rather than silently moving or skipping that occurrence.
+ */
+export function annualCivilOccurrences(
+  start: CivilDate,
+  through: CivilDate,
+  maxOccurrences: number,
+): CivilDate[] {
+  validateCivilDate(start);
+  validateCivilDate(through);
+  if (!Number.isSafeInteger(maxOccurrences) || maxOccurrences < 1) {
+    throw new RangeError('Maximum occurrences must be a positive safe integer');
+  }
+
+  const result: CivilDate[] = [];
+  for (let year = start.year; year <= through.year && result.length < maxOccurrences; year++) {
+    const occurrence = { year, month: start.month, day: start.day };
+    if (compareCivilDates(occurrence, through) > 0) break;
+    if (monthlyNominalDay(year, start.month, start.day) !== start.day) {
+      throw new RangeError('Annual occurrence requires a policy for an invalid civil date');
+    }
+    result.push(occurrence);
+  }
+  return result;
+}
+
+/**
  * Lazily generate simple daily or weekly civil dates, bounded by the caller's
  * inclusive horizon and occurrence count. No time zone or exceptions apply.
  */

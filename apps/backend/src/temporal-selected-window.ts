@@ -1,7 +1,7 @@
-import { monthlyCivilOccurrences, simpleCivilOccurrences, type CivilDate } from './temporal-calculations.ts';
+import { annualCivilOccurrences, monthlyCivilOccurrences, simpleCivilOccurrences, type CivilDate } from './temporal-calculations.ts';
 import { matchesExplicitInstant } from './temporal-instant-choice.ts';
 
-type Frequency = 'daily' | 'weekly' | 'monthly';
+type Frequency = 'daily' | 'weekly' | 'monthly' | 'yearly';
 type SelectedOccurrence = { civil: string; instant: string };
 
 /**
@@ -33,6 +33,8 @@ export function preflightSelectedOccurrences(input: {
   let dates: CivilDate[];
   if (frequency === 'monthly') {
     dates = monthlyCivilOccurrences(start, through, probeCount);
+  } else if (frequency === 'yearly') {
+    dates = annualCivilOccurrences(start, through, probeCount);
   } else if (frequency === 'daily' || frequency === 'weekly') {
     dates = [...simpleCivilOccurrences(start, through, probeCount, frequency)];
   } else {
