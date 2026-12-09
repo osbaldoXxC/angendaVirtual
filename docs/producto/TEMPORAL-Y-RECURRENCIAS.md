@@ -1,5 +1,7 @@
 # D19/D20 — Citas sin hora, día completo y recurrencias
 
+Decisión explícita del usuario: una recurrencia anual iniciada el 29 de febrero ocurre el 28 de febrero en años no bisiestos y conserva el día nominal 29 para los años bisiestos posteriores. La implementación local de cálculo civil queda sin validar; esta decisión no resuelve límites, excepciones ni integración de series.
+
 > Consulta v2.0: `docs/vigente/01-DOMINIO-Y-DATOS.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 Estado: capacidades confirmadas; contrato técnico candidato, P25–P26 y P29/P32 pendientes en detalles; decisiones v1.15 vigentes.

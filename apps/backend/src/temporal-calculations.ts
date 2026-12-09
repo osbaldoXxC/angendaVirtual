@@ -64,9 +64,9 @@ export function monthlyCivilOccurrences(
 }
 
 /**
- * Generate annual civil dates within caller-supplied bounds. The policy for a
- * February 29 anniversary in a non-leap year is not defined, so reject the
- * entire expansion rather than silently moving or skipping that occurrence.
+ * Generate annual civil dates within caller-supplied bounds. A February 29
+ * anniversary falls on February 28 in non-leap years, retaining the original
+ * nominal day for subsequent years.
  */
 export function annualCivilOccurrences(
   start: CivilDate,
@@ -81,11 +81,8 @@ export function annualCivilOccurrences(
 
   const result: CivilDate[] = [];
   for (let year = start.year; year <= through.year && result.length < maxOccurrences; year++) {
-    const occurrence = { year, month: start.month, day: start.day };
+    const occurrence = { year, month: start.month, day: monthlyNominalDay(year, start.month, start.day) };
     if (compareCivilDates(occurrence, through) > 0) break;
-    if (monthlyNominalDay(year, start.month, start.day) !== start.day) {
-      throw new RangeError('Annual occurrence requires a policy for an invalid civil date');
-    }
     result.push(occurrence);
   }
   return result;

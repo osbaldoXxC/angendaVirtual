@@ -7,7 +7,7 @@ Metodología vigente: programar primero y diferir tests, lint, typecheck y build
 | Módulo | Estado y evidencia vigente | Bloqueo / siguiente condición |
 |---|---|---|
 | A04 | El snapshot `63fbcac…` está integrado en el árbol actual con código, contratos y migraciones combinados con A05. **IMPLEMENTADO_PARCIAL**. | Inicio del supervisor deshabilitado; autoridad durable y RPO real pendientes. No declarar funcionalidad global ni validación. La evidencia histórica inferior pertenece a sus fuentes y SHAs, no al árbol actual. |
-| A05-T | Slice de expansión anual civil presente, sin validar. | Decidir tratamiento del 29 de febrero en años no bisiestos antes de completar. Rutas, persistencia y excepciones siguen pendientes. |
+| A05-T | Expansión anual civil presente, sin validar; el usuario aprobó mover el 29 de febrero al 28 en años no bisiestos. | Implementar rutas, persistencia y excepciones; validar la expansión en la fase posterior. |
 | A06 | Bloqueado durante integración: contratos físicos/HTTP candidatos y faltan modelos de asignaciones, solicitudes, avisos y OTP. | Resolver contratos y modelos antes de completar integración. No simular estado vacío ni concluir que no existen efectos pendientes. |
 
 Las entradas históricas inferiores preservan antecedentes; no sustituyen este estado vigente ni acreditan resultados del árbol actual.
