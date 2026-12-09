@@ -14,6 +14,7 @@ Metodología vigente: primero programar; diferir tests, lint, typecheck y build 
 - **A05:** la conservación de concesiones históricas revocadas y el filtrado por vínculo se incorporaron sin validar. La migración no recupera concesiones que el trigger anterior ya hubiera eliminado.
 - **A07:** se incorporó revalidación condicional ETag/304 para catálogos, lista y detalle de citas después de autorizar y leer la representación, junto con una caché RAM del cliente que revalida antes de reutilizar, sin validar. Los contextos y las listas de eliminados no usan esa caché.
 - **A03/A05:** contextos, agenda y catálogos ahora reciben el diario compartido y usan su guard transaccional, sin validar. La ausencia de autoridad debe cerrar la operación; las pruebas de revocación, 200/304 y concurrencia están diferidas.
+- **A02/I02:** se recuperaron el verificador del plan y las herramientas de inventario de fuentes y recopilación de cobertura de ramas históricas, sin ejecutarlos. El cambio histórico de OpenSSL no se incorporó porque su evidencia registra riesgos pendientes.
 
 Este apartado registra el estado actual; las secciones posteriores conservan evidencia histórica y no deben leerse como resultados de esta versión.
 
