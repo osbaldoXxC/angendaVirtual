@@ -236,9 +236,16 @@ export async function verifyLogin(proof, code, signal, selectedSessionId) {
   const body = { ...proof, code };
   if (selectedSessionId !== undefined)
     body.selectedSessionId = selectedSessionId;
-  const response = await post("/login/verify", body, signal);
+  let response;
+  try {
+    response = await post("/login/verify", body, signal);
+  } catch {
+    // The server may have issued a session even if the response was lost.
+    return { status: "uncertain" };
+  }
   if (response.status === 204) return { status: "verified" };
   if (response.status === 401) return { status: "denied" };
+  if (response.status >= 500) return { status: "uncertain" };
   if (response.status === 409) {
     try {
       const result = await response.json();

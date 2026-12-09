@@ -60,6 +60,8 @@ const messages = {
     sessionExpired: "La sesión ya no está disponible. Inicia sesión de nuevo.",
     sessionUncertain:
       "No se pudo confirmar el estado de la sesión. Inicia sesión de nuevo.",
+    loginUncertain:
+      "No se pudo confirmar el inicio de sesión. Vuelve a iniciar el proceso.",
     coordinationUnavailable:
       "Este navegador no permite coordinar la renovación entre pestañas.",
     logoutUnconfirmed: "No se pudo confirmar el cierre en el servidor.",
@@ -112,6 +114,8 @@ const messages = {
     sessionExpired: "Your session is no longer available. Sign in again.",
     sessionUncertain:
       "Your session status could not be confirmed. Sign in again.",
+    loginUncertain:
+      "Sign-in could not be confirmed. Start the sign-in process again.",
     coordinationUnavailable:
       "This browser cannot coordinate session refresh across tabs.",
     logoutUnconfirmed: "Sign-out could not be confirmed by the server.",
@@ -219,6 +223,11 @@ function App() {
         setVerified(true);
       } else if (result.status === "selection-required") {
         setSessions(result.sessions);
+      } else if (result.status === "uncertain") {
+        clearLocalSession();
+        setProof(null);
+        setCode("");
+        setStatus("loginUncertain");
       } else {
         setStatus(
           result.status === "session-limit" ? "sessionLimit" : result.status,
@@ -227,7 +236,10 @@ function App() {
     } catch {
       setSessions(null);
       setSelectedSessionId("");
-      setStatus("unavailable");
+      clearLocalSession();
+      setProof(null);
+      setCode("");
+      setStatus("loginUncertain");
     } finally {
       setBusy(false);
     }
