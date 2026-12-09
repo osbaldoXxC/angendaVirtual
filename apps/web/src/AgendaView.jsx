@@ -2,6 +2,7 @@ import { createAgendaReadCache } from "./agenda-read-cache.js";
 import React, { useEffect, useRef, useState } from "react";
 import EventEditor from "./EventEditor.jsx";
 import EventAction from "./EventAction.jsx";
+import EventHistory from "./EventHistory.jsx";
 import CatalogManager from "./CatalogManager.jsx";
 
 const copy = {
@@ -44,6 +45,7 @@ export default function AgendaView({ locale, onUnauthorized }) {
   const [state, setState] = useState("idle");
   const [editor, setEditor] = useState(null);
   const [action, setAction] = useState(null);
+  const [history, setHistory] = useState(null);
   const [deleted, setDeleted] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const generation = useRef(0);
@@ -57,7 +59,7 @@ export default function AgendaView({ locale, onUnauthorized }) {
       setContexts(null); setSelected(""); setEvents(null);
       setQuery(""); setAppliedQuery(""); setPage(1); setState("hidden");
       setEditor(null);
-      setAction(null); setDeleted(false); setCatalogOpen(false);
+      setAction(null); setHistory(null); setDeleted(false); setCatalogOpen(false);
     }
     function visibility() { if (document.visibilityState !== "visible") discard(); }
     window.addEventListener("blur", discard);
@@ -113,12 +115,12 @@ export default function AgendaView({ locale, onUnauthorized }) {
 
   return <section className="agenda-view" aria-labelledby="agenda-heading">
     <h2 id="agenda-heading">{t.heading}</h2>
-    <button type="button" disabled={state === "loading" || !!editor || !!action} onClick={loadContexts}>{t.load}</button>
+    <button type="button" disabled={state === "loading" || !!editor || !!action || !!history} onClick={loadContexts}>{t.load}</button>
     <p role="status">{state === "loading" ? t.loading : state === "error" ? t.error : state === "hidden" ? t.hidden : state === "saved" ? t.saved : state === "done" ? t.done : ""}</p>
     {contexts && contexts.length === 0 && <p>{t.emptyContexts}</p>}
     {contexts && contexts.length > 0 && <>
       <label htmlFor="calendar-context">{t.choose}</label>
-      <select id="calendar-context" value={selected} disabled={state === "loading" || !!editor || !!action} onChange={(event) => {
+      <select id="calendar-context" value={selected} disabled={state === "loading" || !!editor || !!action || !!history} onChange={(event) => {
         cache.current.clear();
         const id = event.target.value; setCatalogOpen(false); setSelected(id); setEvents(null); setQuery(""); setAppliedQuery(""); setPage(1); setDeleted(false);
         if (id) loadEvents(id, "", 1);
@@ -128,23 +130,26 @@ export default function AgendaView({ locale, onUnauthorized }) {
           {context.kind === "personal" ? t.personal : `${t.work} ${index + 1}`}
         </option>)}
       </select>
-      {selected && !editor && !action && contexts.find((item) => item.calendarId === selected)?.kind === "personal" && !catalogOpen && <button type="button" disabled={state === "loading"} onClick={() => setCatalogOpen(true)}>{t.catalogs}</button>}
+      {selected && !editor && !action && !history && contexts.find((item) => item.calendarId === selected)?.kind === "personal" && !catalogOpen && <button type="button" disabled={state === "loading"} onClick={() => setCatalogOpen(true)}>{t.catalogs}</button>}
       {catalogOpen && <CatalogManager cache={cache.current} key={selected} calendarId={selected} locale={locale} onClose={() => setCatalogOpen(false)} onUnauthorized={onUnauthorized} />}
-      {selected && !editor && !action && !deleted && <button type="button" disabled={state === "loading"} onClick={() => { setCatalogOpen(false); setEditor({}); }}>{t.create}</button>}
-      {selected && !editor && !action && <button type="button" disabled={state === "loading"} onClick={() => loadEvents(selected, appliedQuery, page, deleted)}>{t.reload}</button>}
-      {selected && !editor && !action && contexts.find((item) => item.calendarId === selected)?.kind === "personal" && <button type="button" disabled={state === "loading"} onClick={() => { const next = !deleted; setDeleted(next); setQuery(""); setAppliedQuery(""); loadEvents(selected, "", 1, next); }}>{deleted ? t.active : t.deleted}</button>}
-      {editor && <EventEditor cache={cache.current} locale={locale} calendarId={selected} isWork={contexts.find((item) => item.calendarId === selected)?.kind === "work"} eventId={editor.eventId} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); setEvents(null); setState("saved"); }} onUnauthorized={onUnauthorized} />}
+      {selected && !editor && !action && !history && !deleted && <button type="button" disabled={state === "loading"} onClick={() => { setCatalogOpen(false); setEditor({}); }}>{t.create}</button>}
+      {selected && !editor && !action && !history && <button type="button" disabled={state === "loading"} onClick={() => loadEvents(selected, appliedQuery, page, deleted)}>{t.reload}</button>}
+      {selected && !editor && !action && !history && contexts.find((item) => item.calendarId === selected)?.kind === "personal" && <button type="button" disabled={state === "loading"} onClick={() => { const next = !deleted; setDeleted(next); setQuery(""); setAppliedQuery(""); loadEvents(selected, "", 1, next); }}>{deleted ? t.active : t.deleted}</button>}
+      {editor && <EventEditor cache={cache.current} locale={locale} calendarId={selected} isWork={contexts.find((item) => item.calendarId === selected)?.kind === "work"} eventId={editor.eventId} historical={!!editor.historical} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); setEvents(null); setState("saved"); }} onUnauthorized={onUnauthorized} />}
+      {history && <EventHistory calendarId={selected} eventId={history} locale={locale} onClose={() => setHistory(null)} onUnauthorized={onUnauthorized} />}
       {action && <EventAction cache={cache.current} locale={locale} calendarId={selected} event={action.event} action={action.kind} page={page} onClose={() => setAction(null)} onDone={() => { setAction(null); setEvents(null); setState("done"); }} onUnauthorized={onUnauthorized} />}
-      {selected && !editor && !action && !deleted && <form onSubmit={(event) => { event.preventDefault(); loadEvents(selected, query.trim(), 1); }}>
+      {selected && !editor && !action && !history && !deleted && <form onSubmit={(event) => { event.preventDefault(); loadEvents(selected, query.trim(), 1); }}>
         <label htmlFor="agenda-query">{t.query}</label>
         <input id="agenda-query" value={query} onChange={(event) => setQuery(event.target.value)} disabled={state === "loading"} />
         <button type="submit" disabled={state === "loading"}>{t.search}</button>
       </form>}
-      {events && !editor && !action && <>
+      {events && !editor && !action && !history && <>
         {events.length === 0 ? <p>{t.empty}</p> : <ul>{events.map((event) => <li key={event.id}>
           <strong>{event.title}</strong> — {t.date}: {event.civilDate.slice(0, 10)}
           {event.startsAt && <>; {t.time}: {event.startsAt}</>}; {t.zone}: {event.timeZone}
           {event.cancelledAt && <> — {t.cancelled}</>}{event.completedAt && <> — {t.completed}</>}
+          <button type="button" onClick={() => { setCatalogOpen(false); setHistory(event.id); }} aria-label={`${locale === "es-MX" ? "Ver historial" : "View history"}: ${event.title}`}>{locale === "es-MX" ? "Ver historial" : "View history"}</button>
+          {contexts.find((item) => item.calendarId === selected)?.kind === "personal" && !deleted && !event.cancelledAt && <button type="button" onClick={() => { setCatalogOpen(false); setEditor({ eventId: event.id, historical: true }); }} aria-label={`${locale === "es-MX" ? "Corregir cita histórica" : "Correct historical event"}: ${event.title}`}>{locale === "es-MX" ? "Corregir cita histórica" : "Correct historical event"}</button>}
           {contexts.find((item) => item.calendarId === selected)?.kind === "personal" && !deleted && !event.cancelledAt && !event.completedAt && <><button type="button" onClick={() => { setCatalogOpen(false); setEditor({ eventId: event.id }); }} aria-label={`${t.edit}: ${event.title}`}>{t.edit}</button><button type="button" onClick={() => { setCatalogOpen(false); setAction({ kind: "cancel", event }); }} aria-label={`${t.cancelEvent}: ${event.title}`}>{t.cancelEvent}</button></>}
           {contexts.find((item) => item.calendarId === selected)?.kind === "personal" && !deleted && !event.completedAt && <button type="button" onClick={() => { setCatalogOpen(false); setAction({ kind: "delete", event }); }} aria-label={`${t.deleteEvent}: ${event.title}`}>{t.deleteEvent}</button>}
           {deleted && <button type="button" onClick={() => { setCatalogOpen(false); setAction({ kind: "restore", event }); }} aria-label={`${t.restore}: ${event.title}`}>{t.restore}</button>}

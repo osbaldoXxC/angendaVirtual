@@ -8,13 +8,14 @@ const validCategoryIds = (ids) => Array.isArray(ids) && ids.length <= 10 && ids.
 const csrfPattern = /^[A-Za-z0-9_-]{43}$/;
 const instantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/;
 
-export default function EventEditor({ cache, locale, calendarId, isWork, eventId, onClose, onSaved, onUnauthorized }) {
+export default function EventEditor({ cache, locale, calendarId, isWork, eventId, historical = false, onClose, onSaved, onUnauthorized }) {
   const t = words[locale];
   const [event, setEvent] = useState(eventId ? null : {});
   const [kind, setKind] = useState("TIMED");
   const [modality, setModality] = useState("IN_PERSON");
   const [state, setState] = useState(eventId ? "loading" : "idle");
   const [conflict, setConflict] = useState(null);
+  const [historyConfirmation, setHistoryConfirmation] = useState(null);
   const [catalogs, setCatalogs] = useState(null);
   const [catalogError, setCatalogError] = useState(false);
   const [customModalityId, setCustomModalityId] = useState("");
@@ -80,7 +81,7 @@ export default function EventEditor({ cache, locale, calendarId, isWork, eventId
       if (proof) headers["X-Agenda-Conflict-Confirmation"] = proof;
       cache.clear();
       sent = true;
-      const response = await fetch(eventId ? `${base}/${encodeURIComponent(eventId)}` : base, { method: eventId ? "PATCH" : "POST", credentials: "include", cache: "no-store", headers, body: JSON.stringify(payload) });
+      const response = await fetch(eventId ? `${base}/${encodeURIComponent(eventId)}${historical ? "/historical-correction" : ""}` : base, { method: eventId ? "PATCH" : "POST", credentials: "include", cache: "no-store", headers, body: JSON.stringify(payload) });
       if (!mounted.current) return;
       if (response.status === 401) { onUnauthorized(); return; }
       if (response.status === (eventId ? 200 : 201)) { onSaved(); return; }
@@ -130,21 +131,23 @@ export default function EventEditor({ cache, locale, calendarId, isWork, eventId
     e.preventDefault();
     const data = new FormData(e.currentTarget);
     const value = (name) => String(data.get(name) || "").trim();
-    const payload = { title: value("title"), reason: value("reason"), location: value("location"), civilDate: value("date"), timeZone: value("zone"), visibility: value("visibility"), priority: value("priority"), modality, timeKind: kind, personName: value("person") || null, caseReference: value("reference") || null };
+    const payload = { title: value("title"), reason: value("reason"), location: value("location"), civilDate: value("date"), timeZone: value("zone"), visibility: historical ? event.visibility : value("visibility"), priority: value("priority"), modality, timeKind: kind, personName: value("person") || null, caseReference: value("reference") || null };
     if (value("address")) payload.address = value("address");
     if (modality === "CUSTOM") payload.customModalityId = customModalityId;
     if (!eventId) payload.categoryIds = categoryIds;
     if (kind === "TIMED") { payload.startsAt = value("start"); if (value("end")) payload.endsAt = value("end"); }
     else { if (value("civilEnd")) payload.civilEndExclusive = value("civilEnd"); if (kind === "ALL_DAY") payload.allDayBusy = data.has("busy"); }
     if ((modality === "CUSTOM" && !customModalityId) || categoryIds.length > 10 || ![payload.title, payload.reason, payload.location, payload.civilDate, payload.timeZone].every(Boolean) || (modality === "IN_PERSON" && !payload.address) || (kind === "TIMED" && (!instantPattern.test(payload.startsAt) || !Number.isFinite(Date.parse(payload.startsAt)) || (payload.endsAt && (!instantPattern.test(payload.endsAt) || !Number.isFinite(Date.parse(payload.endsAt)) || Date.parse(payload.endsAt) <= Date.parse(payload.startsAt))))) || (payload.civilEndExclusive && payload.civilEndExclusive <= payload.civilDate) || [payload.personName, payload.caseReference].some((v) => v?.includes("\0"))) { setState("invalid"); return; }
-    save(payload);
+    if (historical) setHistoryConfirmation(payload);
+    else save(payload);
   }
 
   return <section aria-labelledby="event-editor-heading">
-    <h3 id="event-editor-heading">{eventId ? t.edit : t.create}</h3>
+    <h3 id="event-editor-heading">{historical ? (locale === "es-MX" ? "Corregir cita histórica" : "Correct historical event") : eventId ? t.edit : t.create}</h3>
+    {historical && <p>{locale === "es-MX" ? "Solo se pueden corregir citas realizadas o pasadas. El servidor comprueba su estado y conserva la visibilidad y las categorías." : "Only completed or past events can be corrected. The server checks their state and retains visibility and categories."}</p>}
     <p role="status">{state === "idle" ? "" : t[state] || t.error}</p>
     {event && <form onSubmit={submit}>
-      <fieldset disabled={state === "loading" || state === "uncertain" || state === "stale" || !!conflict}>
+      <fieldset disabled={state === "loading" || state === "uncertain" || state === "stale" || !!conflict || !!historyConfirmation}>
         {[['title', t.title], ['reason', t.reason], ['location', t.location]].map(([name, label]) => <label key={name}>{label}<input name={name} defaultValue={event[name] || ""} required /></label>)}
         <label>{t.person}<input name="person" defaultValue={event.personName || ""} /></label>
         <label>{t.reference}<input name="reference" defaultValue={event.caseReference || ""} /></label>
@@ -152,7 +155,7 @@ export default function EventEditor({ cache, locale, calendarId, isWork, eventId
         <label>{t.zone}<input name="zone" defaultValue={event.timeZone || ""} required /></label>
         <label>{t.kind}<select value={kind} onChange={(e) => setKind(e.target.value)}><option value="TIMED">{t.timed}</option><option value="DATE_ONLY">{t.dateOnly}</option><option value="ALL_DAY">{t.allDay}</option></select></label>
         {kind === "TIMED" ? <><p id="event-time-help">{t.timeHelp}</p><label>{t.start}<input name="start" aria-describedby="event-time-help" required /></label><label>{t.end}<input name="end" aria-describedby="event-time-help" /></label></> : <><label>{t.civilEnd}<input type="date" name="civilEnd" defaultValue={event.civilEndExclusive?.slice(0, 10) || ""} /></label>{kind === "ALL_DAY" && <label><input type="checkbox" name="busy" defaultChecked={event.allDayBusy ?? true} />{t.busy}</label>}</>}
-        <label>{t.visibility}<select name="visibility" defaultValue={isWork ? "SHARED" : event.visibility || "PRIVATE"}>{!isWork && <option value="PRIVATE">{t.private}</option>}<option value="SHARED">{t.shared}</option></select></label>
+        <label>{t.visibility}<select name="visibility" disabled={historical} defaultValue={isWork ? "SHARED" : event.visibility || "PRIVATE"}>{!isWork && <option value="PRIVATE">{t.private}</option>}<option value="SHARED">{t.shared}</option></select></label>
         <label>{t.priority}<select name="priority" defaultValue={event.priority || "NORMAL"}><option value="LOW">{t.low}</option><option value="NORMAL">{t.normal}</option><option value="HIGH">{t.high}</option><option value="URGENT">{t.urgent}</option></select></label>
         <p role="status">{catalogError ? (locale === "es-MX" ? "No se pudieron consultar los catálogos." : "Could not load the catalogs.") : !catalogs ? t.loading : ""}</p>
         <label>{t.modality}<select value={modality === "CUSTOM" ? `CUSTOM:${customModalityId}` : modality} onChange={(e) => { const value = e.target.value; if (value.startsWith("CUSTOM:")) { setModality("CUSTOM"); setCustomModalityId(value.slice(7)); } else { setModality(value); setCustomModalityId(""); } }}><option value="IN_PERSON">{t.inPerson}</option><option value="VIRTUAL">{t.virtual}</option><option value="PHONE">{t.phone}</option>{event.modality === "CUSTOM" && !catalogs?.modalities.some((entry) => entry.id === event.customModalityId) && <option value={`CUSTOM:${event.customModalityId}`}>{t.custom}: {event.customModalityName}</option>}{catalogs?.modalities.map((entry) => <option key={entry.id} value={`CUSTOM:${entry.id}`}>{entry.name}</option>)}</select></label>
@@ -161,7 +164,7 @@ export default function EventEditor({ cache, locale, calendarId, isWork, eventId
         <button type="submit">{t.save}</button>
       </fieldset>
     </form>}
-    {eventId && !isWork && event && catalogs && <fieldset disabled={state === "loading" || state === "uncertain" || state === "stale" || !!conflict || !validCategoryIds(event.categoryIds)}>
+    {eventId && !historical && !isWork && event && catalogs && <fieldset disabled={state === "loading" || state === "uncertain" || state === "stale" || !!conflict || !validCategoryIds(event.categoryIds)}>
       <legend>{locale === "es-MX" ? "Administrar categorías" : "Manage categories"}</legend>
       <p>{locale === "es-MX" ? "Esta acción guarda solo las categorías y cierra el editor; los demás cambios sin guardar se perderán." : "This action saves only categories and closes the editor; other unsaved changes will be lost."}</p>
       {!validCategoryIds(event.categoryIds) ? <p>{locale === "es-MX" ? "No se pudieron consultar las categorías de la cita." : "Could not load the event categories."}</p> : null}
@@ -170,6 +173,7 @@ export default function EventEditor({ cache, locale, calendarId, isWork, eventId
       <button type="button" onClick={() => { setCategoryIds((ids) => ids.filter((id) => catalogs.categories.some((entry) => entry.id === id))); }} disabled={!categoryIds.some((id) => !catalogs.categories.some((entry) => entry.id === id))}>{locale === "es-MX" ? "Retirar categorías no disponibles" : "Remove unavailable categories"}</button>
       <button type="button" onClick={saveCategories} disabled={categoryIds.some((id) => !catalogs.categories.some((entry) => entry.id === id))}>{locale === "es-MX" ? "Guardar categorías" : "Save categories"}</button>
     </fieldset>}
+    {historyConfirmation && <div><p>{locale === "es-MX" ? "¿Confirmas esta corrección histórica? Se guardará una revisión auditada." : "Confirm this historical correction? An audited revision will be saved."}</p><button type="button" disabled={state === "loading" || state === "uncertain" || state === "stale"} onClick={() => { const payload = historyConfirmation; setHistoryConfirmation(null); save(payload); }}>{locale === "es-MX" ? "Confirmar corrección" : "Confirm correction"}</button> <button type="button" disabled={state === "loading"} onClick={() => setHistoryConfirmation(null)}>{t.back}</button></div>}
     {conflict && <div><p>{t.conflict}</p><ul>{conflict.occupied.map((slot, index) => <li key={index}>{slot.start} — {slot.end || t.noEnd}</li>)}</ul><button type="button" disabled={state === "loading"} onClick={() => save(conflict.payload, conflict.confirmation)}>{t.confirm}</button> <button type="button" disabled={state === "loading"} onClick={() => setConflict(null)}>{t.back}</button></div>}
     <button type="button" disabled={state === "loading"} onClick={onClose}>{t.cancel}</button>
   </section>;
