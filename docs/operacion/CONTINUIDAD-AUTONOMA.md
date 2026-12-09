@@ -12,7 +12,8 @@ Metodología vigente: primero programar; diferir tests, lint, typecheck y build 
 - **M01/S01:** hay navegación civil mensual independiente, sin validar ni conectar a Expo. La integración offline cifrada sigue bloqueada por la selección y diseño aprobados del almacenamiento, las claves y el reloj confiable.
 - **A06/A07:** existe una primitiva aislada de unión de recordatorios que rechaza más de 20 instantes efectivos, sin programación ni entrega. La caché y las rutas de colaboración siguen pendientes de integración y autorización completas.
 - **A05:** la conservación de concesiones históricas revocadas y el filtrado por vínculo se incorporaron sin validar. La migración no recupera concesiones que el trigger anterior ya hubiera eliminado.
-- **A07:** se incorporó revalidación condicional ETag/304 para la lectura de catálogos después de autorizar y leer la representación, sin validar. La caché de otras lecturas y su integración en el cliente siguen pendientes.
+- **A07:** se incorporó revalidación condicional ETag/304 para catálogos, lista y detalle de citas después de autorizar y leer la representación, sin validar. La integración de caché RAM en el cliente sigue pendiente.
+- **A03/A05:** contextos, agenda y catálogos ahora reciben el diario compartido y usan su guard transaccional, sin validar. La ausencia de autoridad debe cerrar la operación; las pruebas de revocación, 200/304 y concurrencia están diferidas.
 
 Este apartado registra el estado actual; las secciones posteriores conservan evidencia histórica y no deben leerse como resultados de esta versión.
 
