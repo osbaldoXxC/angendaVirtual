@@ -16,6 +16,7 @@ export type CoverageReport = {
   files: Record<string, IstanbulFileCoverage>;
 };
 export type CoverageMetric = { covered: number; total: number; pct: number };
+export function validateFile(file: IstanbulFileCoverage): void;
 export function aggregateCoverageReports(
   reports: CoverageReport[],
   expectedSourceDigests: Record<string, string>,

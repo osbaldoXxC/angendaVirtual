@@ -35,7 +35,7 @@ function validCounters(counts, map, label) {
   }
 }
 
-function validateFile(file) {
+export function validateFile(file) {
   validCounters(file.s, file.statementMap, "statement");
   validCounters(file.f, file.fnMap, "function");
   validCounters(file.b, file.branchMap, "branch");
