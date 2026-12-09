@@ -14,6 +14,10 @@ export default function EventEditor({ locale, calendarId, isWork, eventId, onClo
   const [modality, setModality] = useState("IN_PERSON");
   const [state, setState] = useState(eventId ? "loading" : "idle");
   const [conflict, setConflict] = useState(null);
+  const [catalogs, setCatalogs] = useState(null);
+  const [catalogError, setCatalogError] = useState(false);
+  const [customModalityId, setCustomModalityId] = useState("");
+  const [categoryIds, setCategoryIds] = useState([]);
   const mounted = useRef(true);
   const inFlight = useRef(false);
   const base = `/api/v1/calendars/${encodeURIComponent(calendarId)}/events`;
@@ -30,16 +34,28 @@ export default function EventEditor({ locale, calendarId, isWork, eventId, onClo
 
   useEffect(() => {
     mounted.current = true;
+    let active = true;
+    setCatalogs(null); setCatalogError(false); setCategoryIds([]);
     if (eventId) (async () => {
       try {
         const result = await read(`${base}/${encodeURIComponent(eventId)}`);
-        if (!mounted.current || !result) return;
+        if (!active || !mounted.current || !result) return;
         const value = result.body.event;
         if (!value || value.id !== eventId || !Number.isInteger(value.revision) || value.revision < 1 || !["TIMED", "DATE_ONLY", "ALL_DAY"].includes(value.timeKind)) throw new Error("invalid");
-        setEvent(value); setKind(value.timeKind); setModality(value.modality); setState("idle");
-      } catch { if (mounted.current) setState("error"); }
+        setEvent(value); setKind(value.timeKind); setModality(value.modality); setCustomModalityId(value.customModalityId || ""); setState("idle");
+      } catch { if (active && mounted.current) setState("error"); }
     })();
-    return () => { mounted.current = false; };
+    (async () => {
+      try {
+        const root = `/api/v1/calendars/${encodeURIComponent(calendarId)}/catalog`;
+        const [categories, modalities] = await Promise.all([read(`${root}/CATEGORY`), read(`${root}/MODALITY`)]);
+        if (!active || !mounted.current || !categories || !modalities) return;
+        const valid = (result, kind) => Array.isArray(result.body.entries) && result.body.entries.every((entry) => entry.kind === kind && typeof entry.id === "string" && typeof entry.name === "string" && entry.retiredAt === null);
+        if (!valid(categories, "CATEGORY") || !valid(modalities, "MODALITY")) throw new Error("invalid");
+        setCatalogs({ categories: categories.body.entries, modalities: modalities.body.entries });
+      } catch { if (active && mounted.current) setCatalogError(true); }
+    })();
+    return () => { active = false; mounted.current = false; };
   }, [calendarId, eventId]);
 
   async function save(payload, proof) {
@@ -85,10 +101,11 @@ export default function EventEditor({ locale, calendarId, isWork, eventId, onClo
     const value = (name) => String(data.get(name) || "").trim();
     const payload = { title: value("title"), reason: value("reason"), location: value("location"), civilDate: value("date"), timeZone: value("zone"), visibility: value("visibility"), priority: value("priority"), modality, timeKind: kind, personName: value("person") || null, caseReference: value("reference") || null };
     if (value("address")) payload.address = value("address");
-    if (modality === "CUSTOM") payload.customModalityId = event.customModalityId;
+    if (modality === "CUSTOM") payload.customModalityId = customModalityId;
+    if (!eventId) payload.categoryIds = categoryIds;
     if (kind === "TIMED") { payload.startsAt = value("start"); if (value("end")) payload.endsAt = value("end"); }
     else { if (value("civilEnd")) payload.civilEndExclusive = value("civilEnd"); if (kind === "ALL_DAY") payload.allDayBusy = data.has("busy"); }
-    if (![payload.title, payload.reason, payload.location, payload.civilDate, payload.timeZone].every(Boolean) || (modality === "IN_PERSON" && !payload.address) || (kind === "TIMED" && (!instantPattern.test(payload.startsAt) || !Number.isFinite(Date.parse(payload.startsAt)) || (payload.endsAt && (!instantPattern.test(payload.endsAt) || !Number.isFinite(Date.parse(payload.endsAt)) || Date.parse(payload.endsAt) <= Date.parse(payload.startsAt))))) || (payload.civilEndExclusive && payload.civilEndExclusive <= payload.civilDate) || [payload.personName, payload.caseReference].some((v) => v?.includes("\0"))) { setState("invalid"); return; }
+    if ((modality === "CUSTOM" && !customModalityId) || categoryIds.length > 10 || ![payload.title, payload.reason, payload.location, payload.civilDate, payload.timeZone].every(Boolean) || (modality === "IN_PERSON" && !payload.address) || (kind === "TIMED" && (!instantPattern.test(payload.startsAt) || !Number.isFinite(Date.parse(payload.startsAt)) || (payload.endsAt && (!instantPattern.test(payload.endsAt) || !Number.isFinite(Date.parse(payload.endsAt)) || Date.parse(payload.endsAt) <= Date.parse(payload.startsAt))))) || (payload.civilEndExclusive && payload.civilEndExclusive <= payload.civilDate) || [payload.personName, payload.caseReference].some((v) => v?.includes("\0"))) { setState("invalid"); return; }
     save(payload);
   }
 
@@ -106,7 +123,9 @@ export default function EventEditor({ locale, calendarId, isWork, eventId, onClo
         {kind === "TIMED" ? <><p id="event-time-help">{t.timeHelp}</p><label>{t.start}<input name="start" aria-describedby="event-time-help" required /></label><label>{t.end}<input name="end" aria-describedby="event-time-help" /></label></> : <><label>{t.civilEnd}<input type="date" name="civilEnd" defaultValue={event.civilEndExclusive?.slice(0, 10) || ""} /></label>{kind === "ALL_DAY" && <label><input type="checkbox" name="busy" defaultChecked={event.allDayBusy ?? true} />{t.busy}</label>}</>}
         <label>{t.visibility}<select name="visibility" defaultValue={isWork ? "SHARED" : event.visibility || "PRIVATE"}>{!isWork && <option value="PRIVATE">{t.private}</option>}<option value="SHARED">{t.shared}</option></select></label>
         <label>{t.priority}<select name="priority" defaultValue={event.priority || "NORMAL"}><option value="LOW">{t.low}</option><option value="NORMAL">{t.normal}</option><option value="HIGH">{t.high}</option><option value="URGENT">{t.urgent}</option></select></label>
-        <label>{t.modality}<select value={modality} onChange={(e) => setModality(e.target.value)}><option value="IN_PERSON">{t.inPerson}</option><option value="VIRTUAL">{t.virtual}</option><option value="PHONE">{t.phone}</option>{event.modality === "CUSTOM" && <option value="CUSTOM">{t.custom}: {event.customModalityName}</option>}</select></label>
+        <p role="status">{catalogError ? (locale === "es-MX" ? "No se pudieron consultar los catálogos." : "Could not load the catalogs.") : !catalogs ? t.loading : ""}</p>
+        <label>{t.modality}<select value={modality === "CUSTOM" ? `CUSTOM:${customModalityId}` : modality} onChange={(e) => { const value = e.target.value; if (value.startsWith("CUSTOM:")) { setModality("CUSTOM"); setCustomModalityId(value.slice(7)); } else { setModality(value); setCustomModalityId(""); } }}><option value="IN_PERSON">{t.inPerson}</option><option value="VIRTUAL">{t.virtual}</option><option value="PHONE">{t.phone}</option>{event.modality === "CUSTOM" && !catalogs?.modalities.some((entry) => entry.id === event.customModalityId) && <option value={`CUSTOM:${event.customModalityId}`}>{t.custom}: {event.customModalityName}</option>}{catalogs?.modalities.map((entry) => <option key={entry.id} value={`CUSTOM:${entry.id}`}>{entry.name}</option>)}</select></label>
+        {!eventId && catalogs && <fieldset><legend>{locale === "es-MX" ? "Categorías (hasta 10)" : "Categories (up to 10)"}</legend>{catalogs.categories.length === 0 ? <p>{locale === "es-MX" ? "No hay categorías disponibles." : "No categories available."}</p> : catalogs.categories.map((entry) => <label key={entry.id}><input type="checkbox" checked={categoryIds.includes(entry.id)} disabled={!categoryIds.includes(entry.id) && categoryIds.length >= 10} onChange={(e) => { const checked = e.target.checked; setCategoryIds((ids) => checked ? [...ids, entry.id] : ids.filter((id) => id !== entry.id)); }} />{entry.name}</label>)}</fieldset>}
         <label>{t.address}<input name="address" defaultValue={event.address || ""} required={modality === "IN_PERSON"} /></label>
         <button type="submit">{t.save}</button>
       </fieldset>
