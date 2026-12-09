@@ -112,6 +112,11 @@ function matchesSearch(column: Prisma.Sql, value: string) {
   return Prisma.sql`trim(regexp_replace(regexp_replace(lower(normalize(${column}, NFD)), '[̀-ͯ]', '', 'g'), '[[:space:]]+', ' ', 'g')) LIKE ${pattern} ESCAPE E'\\\\'`;
 }
 const retentionMs = 90 * 24 * 60 * 60 * 1000;
+// These transitions require transactional assignment and reminder authorities
+// that are not integrated yet. Do not infer their absence from missing models.
+function lifecycleEffectsUnavailable(kind: string): boolean {
+  return ["COMPLETED", "CANCELLED", "DELETED", "RESTORED"].includes(kind);
+}
 class CategorySessionExpiredError extends Error {}
 class PrivatizationChangedError extends Error {}
 const privatizationEffectsSchema = z.strictObject({
@@ -598,6 +603,8 @@ export function createManualAgendaService({
           return { status: "unauthorized" } as const;
         }
         if (!previous) return { status: "not-found" } as const;
+        if (lifecycleEffectsUnavailable(operation.kind))
+          return { status: "write-unavailable" } as const;
         if (previous.completedAt && operation.kind === "COMPLETED") {
           const customModalityName = await currentModalityName(
             tx,

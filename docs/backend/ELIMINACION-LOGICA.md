@@ -1,5 +1,12 @@
 # Eliminación lógica e historial — v1.4
 
+Implementación local sin validar: cierre manual, cancelación, eliminación lógica
+y restauración responden `write-unavailable` (HTTP 503) tras comprobar sesión y
+propiedad. Permanecen bloqueados hasta integrar las autoridades transaccionales
+de responsables y efectos aplicables; la restauración también requiere resolver
+su estado y conflictos pendientes. No se infiere que falten relaciones o avisos
+porque sus modelos aún no estén integrados. Este bloqueo no modifica el requisito.
+
 > Consulta v2.0: `docs/vigente/01-DOMINIO-Y-DATOS.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 **Confirmado:** eliminar de la agenda activa conservando historial. Asistente solicita aprobación del propietario original antes de efectuar eliminación. Purga controlada tras 90 días desde eliminación lógica confirmada v1.30; no purga inmediata ni restauración implícita. Restauración funcional exclusivamente por propietario original.
