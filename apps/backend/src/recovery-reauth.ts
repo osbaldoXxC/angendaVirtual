@@ -1,3 +1,7 @@
+import {
+  withExperimentalJournalGuard,
+  type ExperimentalJournalOptions,
+} from "./durable-experimental-closure.js";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import type { NormalizedEmailIdentity } from "./email-identity.js";
@@ -64,6 +68,7 @@ type RecoveryVerificationMail = {
 
 export type RecoveryReauthDependencies = {
   prisma: PrismaClient;
+  journal?: ExperimentalJournalOptions;
   hmacKey: Uint8Array;
   clock: () => Date;
   provider: (mail: RecoveryVerificationMail) => Promise<"accepted">;
@@ -285,13 +290,18 @@ export function createRecoveryReauthService(deps: RecoveryReauthDependencies) {
       context: Context,
     ) => Promise<T | null>,
   ): Promise<T | null> {
-    return prisma.$transaction(
-      async (tx) => {
+    if (!deps.journal || deps.journal.prisma !== prisma)
+      throw new Error("Journal authority unavailable");
+    const guarded = await withExperimentalJournalGuard({
+      ...deps.journal,
+      work: async (tx) => {
         const context = await lockContext(tx, candidate, accessToken, clock);
         return context ? operation(tx, context) : null;
       },
-      { isolationLevel: "ReadCommitted" },
-    );
+    });
+    if (guarded.status !== "ok")
+      throw new Error("Journal authority unavailable");
+    return guarded.value;
   }
 
   async function dispatch(mail: RecoveryVerificationMail): Promise<void> {

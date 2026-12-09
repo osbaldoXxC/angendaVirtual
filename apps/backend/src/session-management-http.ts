@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
@@ -10,12 +11,16 @@ import {
   type AuthHttpChannel,
 } from "./auth-http-boundary.js";
 import { digestOpaqueToken } from "./opaque-token.js";
+import type { ExperimentalSupervisedClosure } from "./experimental-supervised-closure.js";
+import {
+  withExperimentalJournalGuard,
+  type ExperimentalJournalOptions,
+} from "./durable-experimental-closure.js";
 import { readAccessToken } from "./recovery-http.js";
 import { validCsrf } from "./session-lifecycle-http.js";
 import {
   authenticateAccessToken,
   listOwnedActiveSessions,
-  revokeOwnedSession,
 } from "./session-tokens.js";
 
 type SessionManagementDependencies = {
@@ -23,9 +28,9 @@ type SessionManagementDependencies = {
   clock: () => Date;
   csrfKey: Uint8Array;
   channel: AuthHttpChannel;
+  supervisedClosure?: ExperimentalSupervisedClosure;
+  journal?: ExperimentalJournalOptions;
 };
-
-class CsrfRejected extends Error {}
 
 /** Lists and revokes sessions using only the authenticated account. */
 export function createSessionManagementRouter({
@@ -33,6 +38,8 @@ export function createSessionManagementRouter({
   clock,
   csrfKey,
   channel,
+  supervisedClosure,
+  journal,
 }: SessionManagementDependencies) {
   if (csrfKey.byteLength < 32)
     throw new TypeError("CSRF key must have at least 32 bytes");
@@ -75,8 +82,13 @@ export function createSessionManagementRouter({
         response.status(401).end();
         return;
       }
-      const result = await prisma.$transaction(
-        async (tx: Prisma.TransactionClient) => {
+      if (!journal || journal.prisma !== prisma) {
+        response.status(503).end();
+        return;
+      }
+      const guarded = await withExperimentalJournalGuard({
+        ...journal,
+        work: async (tx: Prisma.TransactionClient) => {
           const accounts = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT id FROM users WHERE id = ${candidate.userId}::uuid FOR UPDATE
         `;
@@ -92,7 +104,7 @@ export function createSessionManagementRouter({
             channel.kind === "web" &&
             !validCsrf(request, key, session.sessionId)
           )
-            throw new CsrfRejected();
+            return { status: "csrf-rejected" } as const;
 
           if (operation === "list") {
             const lockTime = clock();
@@ -120,8 +132,14 @@ export function createSessionManagementRouter({
           }
 
           if (!id?.success) return { status: "not-found" } as const;
-          const [target] = await tx.$queryRaw<Array<{ expires_at: Date }>>`
-          SELECT expires_at FROM auth_sessions
+          const [target] = await tx.$queryRaw<
+            Array<{
+              expires_at: Date;
+              revoked_at: Date | null;
+              containment_action: string | null;
+            }>
+          >`
+          SELECT expires_at, revoked_at, containment_action FROM auth_sessions
           WHERE id = ${id.data}::uuid AND user_id = ${session.userId}::uuid
           FOR UPDATE
         `;
@@ -129,22 +147,29 @@ export function createSessionManagementRouter({
           if (!(await authenticateAccessToken(tx, token, clock)))
             return { status: "unauthorized" } as const;
           const now = clock();
-          if (target.expires_at <= now) return { status: "not-found" } as const;
-          const revoked = await revokeOwnedSession(
-            tx,
-            session.userId,
-            id.data,
-            now,
-            { userId: session.userId, sessionId: session.sessionId },
-          );
-          return revoked
-            ? ({
-                status: "revoked",
-                current: id.data.toLowerCase() === session.sessionId,
-              } as const)
-            : ({ status: "not-found" } as const);
+          if (
+            target.expires_at <= now ||
+            target.revoked_at ||
+            target.containment_action
+          )
+            return { status: "not-found" } as const;
+          return {
+            status: "authorized",
+            sessionId: id.data.toLowerCase(),
+            actorUserId: session.userId,
+            actorSessionId: session.sessionId,
+          } as const;
         },
-      );
+      });
+      if (guarded.status !== "ok") {
+        response.status(503).end();
+        return;
+      }
+      const result = guarded.value;
+      if (result.status === "csrf-rejected") {
+        response.status(403).end();
+        return;
+      }
       if (result.status === "unauthorized") {
         response.status(401).end();
         return;
@@ -157,7 +182,30 @@ export function createSessionManagementRouter({
         sendAuthJson(response, 200, { sessions: result.sessions });
         return;
       }
-      if (result.current && channel.kind === "web") {
+      if (!supervisedClosure) {
+        response.status(503).end();
+        return;
+      }
+      const self = result.sessionId === result.actorSessionId;
+      const input = {
+        accessToken: token,
+        intent: {
+          id: randomUUID(),
+          action: self ? ("LOGOUT" as const) : ("REMOTE_REVOKE" as const),
+          sessionId: result.sessionId,
+          actorUserId: result.actorUserId,
+          actorSessionId: result.actorSessionId,
+          occurredAt: clock().toISOString(),
+        },
+      };
+      const closure = self
+        ? await supervisedClosure.logoutCurrent(input)
+        : await supervisedClosure.revokeRemote(input);
+      if (closure.status !== "committed") {
+        response.status(closure.status === "declined" ? 404 : 503).end();
+        return;
+      }
+      if (self && channel.kind === "web") {
         const options = {
           secure: true,
           httpOnly: true,
@@ -168,8 +216,8 @@ export function createSessionManagementRouter({
         response.clearCookie("__Host-agenda_refresh", options);
       }
       response.status(204).end();
-    } catch (error) {
-      response.status(error instanceof CsrfRejected ? 403 : 503).end();
+    } catch {
+      response.status(503).end();
     }
   }
 

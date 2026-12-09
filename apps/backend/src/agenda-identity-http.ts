@@ -1,3 +1,4 @@
+import type { ExperimentalJournalOptions } from "./durable-experimental-closure.js";
 import { Router } from "express";
 import {
   createAuthHttpApp,
@@ -27,6 +28,7 @@ import {
 import { parseRegistrationEmail } from "./registration-email-input.js";
 
 type Dependencies = Parameters<typeof createManualAgendaRouter>[0] & {
+  journal?: ExperimentalJournalOptions;
   registration?: Omit<
     RegistrationServiceDependencies,
     "prisma" | "clock" | "parseEmail"
@@ -40,9 +42,13 @@ type Dependencies = Parameters<typeof createManualAgendaRouter>[0] & {
 export function createAgendaIdentityHttpApp({
   login,
   registration,
+  journal,
   ...agenda
 }: Dependencies) {
   const { prisma, clock, transport } = agenda;
+  const sharedJournal = journal ?? registration?.journal;
+  if (registration?.journal && registration.journal !== sharedJournal)
+    throw new Error("Identity HTTP requires a single journal authority");
   const { hmacKey, issuanceIpKey, provider, reserveAdmission, admitResend } =
     login;
   const loginStart = createLoginStartService({
@@ -65,6 +71,7 @@ export function createAgendaIdentityHttpApp({
   if (registration) {
     const service = createRegistrationService({
       ...registration,
+      journal: sharedJournal,
       prisma,
       clock,
       parseEmail: (email) => {
@@ -108,9 +115,10 @@ export function createAgendaIdentityHttpApp({
           hmacKey,
           selectedSessionId,
           clock,
+          sharedJournal,
         ),
     }),
-    createRecoveryRouter({ prisma, clock, channel: transport }),
+    createRecoveryRouter({ prisma, clock, channel: transport, journal: sharedJournal }),
   );
   router.use(createManualAgendaRouter(agenda));
   router.use(handleAuthRouterError);

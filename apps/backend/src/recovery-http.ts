@@ -1,3 +1,4 @@
+import type { ExperimentalJournalOptions } from "./durable-experimental-closure.js";
 import type { PrismaClient } from "@prisma/client";
 import {
   Router,
@@ -22,12 +23,12 @@ import {
 } from "./recovery-code-store.js";
 
 const initializeInput = z.strictObject({});
-
-// Preserve the existing recovery module API while sharing the boundary parser.
+// Keep the recovery module API while sharing the agenda boundary parser.
 export { readAccessToken };
 
 export type RecoveryHttpDependencies = {
   prisma: PrismaClient;
+  journal?: ExperimentalJournalOptions;
   clock: () => Date;
   channel: AuthHttpChannel;
 };
@@ -60,6 +61,7 @@ export function createRecoveryRouter({
   prisma,
   clock,
   channel,
+  journal,
 }: RecoveryHttpDependencies) {
   const router = Router({ caseSensitive: true, strict: true });
   const webOrigin = getAuthWebOrigin(channel);
@@ -74,6 +76,7 @@ export function createRecoveryRouter({
           prisma,
           token,
           clock,
+          journal,
         );
         if (initialized === null) {
           response.status(401).end();
@@ -99,7 +102,12 @@ export function createRecoveryRouter({
           return;
         }
 
-        const result = await initializeRecoveryCodeSet(prisma, token, clock);
+        const result = await initializeRecoveryCodeSet(
+          prisma,
+          token,
+          clock,
+          journal,
+        );
         if (result.status !== "issued") {
           response.status(result.status === "unauthorized" ? 401 : 409).end();
           return;

@@ -1,5 +1,10 @@
 # A04 — transporte de renovación y cierre
 
+**Estado de implementación: WIP.** La tabla siguiente conserva el contrato
+objetivo aprobado; no describe por completo el comportamiento actualmente
+implementado. En particular, el cierre de la sesión actual tiene una brecha
+entre el objetivo y la integración experimental indicada al final.
+
 El router opcional se monta mediante `createSessionHttpApp` al recibir sus
 dependencias de ciclo de sesión. Sin ellas, sus rutas no están disponibles.
 El servidor configura el canal, el reloj, una clave CSRF dedicada de al menos
@@ -95,3 +100,53 @@ invocación de Prisma desde la raíz no localizó el esquema; desde
 `apps/backend` con la configuración correspondiente pasó. La revisión de
 seguridad mantiene pendiente demostrar que el control RPO real conserva los
 bloqueos necesarios hasta el commit.
+
+
+La revocación HTTP por logout, reutilización de refresh o cierre remoto confirma
+primero una intención durable por sesión bajo bloqueo. Mientras exista, se
+rechazan acceso, refresh y emisión CSRF y la sesión queda excluida de la lista
+y del límite de sesiones activas. La emisión y sustitución se serializan bajo
+el bloqueo de cuenta; una sesión contenida no puede seleccionarse para
+sustitución. La entrada pública `rotateSessionTokens` también confirma la
+contención de un replay en su propia transacción antes de intentar auditarlo.
+La primitiva transaccional usada por HTTP rechaza un replay inesperado.
+
+Una segunda transacción revoca, audita y consume la intención; la reconciliación
+por SID es idempotente y existe una operación interna acotada para reintentar
+pendientes. Un fallo de auditoría devuelve error y conserva la contención. La
+operación por lotes aún requiere integración y supervisión operativa; no existe
+un proceso automático demostrado. El lote acepta entre 1 y 100 sesiones y
+devuelve conteos agregados de seleccionadas, procesadas y fallidas. Cada fallo
+individual conserva su intención y no impide procesar las demás seleccionadas;
+un fallo de selección aborta el lote. Procesada incluye una intención ya
+consumida por otra ejecución concurrente. Un fallo persistente puede ocupar un
+lugar en lotes posteriores; no se garantiza progreso de pendientes fuera del
+límite sin supervisión y resolución del fallo. Si falla la escritura inicial de contención,
+no se puede garantizar el bloqueo: requiere una autoridad durable independiente
+o bloqueo operativo de autenticación hasta resolver el incidente. La sustitución
+de quinta sesión y los cambios de credenciales conservan su transacción previa.
+
+Verificación dirigida sobre el diff local: 19 migraciones aplicadas y 23 pruebas
+PASS en cuatro suites de sesiones, auditoría, reloj y HTTP, con PostgreSQL 18.7
+sintético. Incluye fallo de auditoría en replay directo, rechazo de credenciales,
+límite concurrente de cinco sesiones y reconciliación concurrente idempotente.
+No demuestra disponibilidad de la autoridad independiente, proceso automático,
+cobertura del módulo ni preparación de producción.
+
+## Integración experimental del cierre de sesión
+
+El ensamblado HTTP acepta una dependencia explícita `ExperimentalSupervisedClosure` para `DELETE /sessions/:id`. Si no se configura o la autoridad no confirma el resultado, responde `503` sin recurrir a contención local. El cierre propio confirmado responde `204` y, en web, expira ambas cookies; exige CSRF y access vigentes y registra `LOGOUT` con actor y destino idénticos. Una sesión ajena o no revocable responde `404`. La autoridad revalida actor y propietario antes de confirmar y verifica la operación y el vínculo del token después del cierre propio. Un reintento con el token revocado recibe `401`; no se garantiza idempotencia entre peticiones HTTP. Un `503` puede representar un resultado indeterminado y no confirma que la revocación haya fallado; el cliente no debe reintentar automáticamente.
+
+Esto es una integración experimental parcial, no una garantía global: la composición supervisada no cubre logout, reutilización de refresh, rotación ni las demás rutas y consumidores. Las rutas lifecycle existentes siguen usando contención y protección local, sin una barrera de admisión compartida demostrada; su descripción anterior no acredita protección independiente ante caída de PostgreSQL. La puesta en producción requiere integrar y verificar el control común, antirollback y los demás gates pendientes.
+
+### Consumidores experimentales de LOGIN y recuperaci�n
+
+La finalizaci�n de LOGIN y la inicializaci�n, consulta y reautenticaci�n de c�digos de recuperaci�n requieren `ExperimentalJournalOptions` asociado al mismo cliente Prisma. El guard abre la �nica transacci�n, verifica el diario y la generaci�n antes de bloquear la cuenta y la sesi�n; la ausencia de autoridad, un diario pendiente o un resultado indeterminado rechazan la operaci�n. Los adaptadores HTTP de recuperaci�n responden 503 ante esa indisponibilidad. Esto es una integraci�n experimental parcial y no demuestra una barrera global ni antirollback.
+
+`createSessionHttpApp` usa un solo diario para los routers de recuperación,
+ciclo de vida y gestión de sesiones. La configuración principal es
+`journal`; si se omite, se usa `recovery.journal` y, si también se omite,
+`lifecycle.journal`. Si se especifica en varios niveles, deben referirse al
+mismo objeto de configuración. El ensamblado rechaza autoridades distintas al
+construir la aplicación. Sin diario, las operaciones protegidas siguen
+rechazándose.

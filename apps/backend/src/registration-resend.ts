@@ -1,3 +1,5 @@
+import { guardedRegistrationTransaction } from "./registration-guard.js";
+import type { ExperimentalJournalOptions } from "./durable-experimental-closure.js";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import type { NormalizedEmailIdentity } from "./email-identity.js";
@@ -22,8 +24,9 @@ export async function reserveRegistrationResend(
   identity: NormalizedEmailIdentity,
   key: Uint8Array,
   clock: () => Date,
+  journal?: ExperimentalJournalOptions,
 ): Promise<RegistrationResendResult> {
-  return prisma.$transaction(async (tx) => {
+  return guardedRegistrationTransaction(prisma, journal, async (tx) => {
     await tx.$executeRaw`INSERT INTO registration_resend_quotas (local_part, domain_ascii)
       VALUES (${identity.localPart}, ${identity.domainAscii}) ON CONFLICT DO NOTHING`;
     await tx.$queryRaw`SELECT local_part FROM registration_resend_quotas

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
+import { assertExperimentalJournalGuard } from "./durable-experimental-closure.js";
 import { digestRefreshToken, generateRefreshToken } from "./refresh-token.js";
 import { digestOpaqueToken, generateOpaqueToken } from "./opaque-token.js";
 import {
@@ -32,8 +33,7 @@ export type OwnedSessionSummary = {
   expiresAt: Date;
 };
 
-/** Creates a full session in the caller's LOGIN transaction.
- * A clock callback is read after locking the account. */
+/** Creates a full session only after successful LOGIN, in the caller's transaction. */
 export async function issueAuthenticatedSession(
   transaction: Prisma.TransactionClient,
   userId: string,
@@ -41,12 +41,12 @@ export async function issueAuthenticatedSession(
   clock: Date | (() => Date),
   actor: SessionAuditActor | null = null,
 ): Promise<SessionIssueResult> {
+  assertExperimentalJournalGuard(transaction);
   if (!UUID_PATTERN.test(userId)) return { status: "unknown-user" };
   const users = await transaction.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE
   `;
   if (users.length === 0) return { status: "unknown-user" };
-  const now = typeof clock === "function" ? clock() : clock;
 
   if (selectedSessionId !== null) {
     if (!UUID_PATTERN.test(selectedSessionId)) {
@@ -66,6 +66,7 @@ export async function issueAuthenticatedSession(
     FROM auth_sessions
     WHERE user_id = ${userId}::uuid
       AND revoked_at IS NULL
+      AND containment_action IS NULL
       AND expires_at > ${now}
   `;
   const activeCount = active?.count ?? 0;
@@ -80,6 +81,7 @@ export async function issueAuthenticatedSession(
       WHERE id = ${selectedSessionId}::uuid
         AND user_id = ${userId}::uuid
         AND revoked_at IS NULL
+        AND containment_action IS NULL
         AND expires_at > ${now}
       RETURNING id
     `;
@@ -141,9 +143,15 @@ export async function listOwnedActiveSessions(
   userId: string,
   now: Date,
 ): Promise<OwnedSessionSummary[]> {
+  assertExperimentalJournalGuard(transaction);
   if (!UUID_PATTERN.test(userId)) return [];
   return transaction.authSession.findMany({
-    where: { userId, revokedAt: null, expiresAt: { gt: now } },
+    where: {
+      userId,
+      revokedAt: null,
+      containmentAction: null,
+      expiresAt: { gt: now },
+    },
     select: {
       id: true,
       deviceLabel: true,
@@ -162,6 +170,7 @@ export async function authenticateAccessToken(
   token: unknown,
   clock: Date | (() => Date),
 ): Promise<{ userId: string; sessionId: string } | null> {
+  assertExperimentalJournalGuard(transaction);
   if (typeof token !== "string") return null;
   let digest: string;
   try {
@@ -185,6 +194,7 @@ export async function authenticateAccessToken(
       AND access_expires_at > ${now}
       AND expires_at > ${now}
       AND revoked_at IS NULL
+      AND containment_action IS NULL
     RETURNING user_id, id
   `;
   return session ? { userId: session.user_id, sessionId: session.id } : null;
@@ -198,6 +208,7 @@ export async function revokeOwnedSession(
   now: Date,
   actor: SessionAuditActor | null = null,
 ): Promise<boolean> {
+  assertExperimentalJournalGuard(transaction);
   if (!UUID_PATTERN.test(userId) || !UUID_PATTERN.test(sessionId)) return false;
   const result = await transaction.authSession.updateMany({
     where: { id: sessionId, userId, revokedAt: null },
