@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import EventEditor from "./EventEditor.jsx";
+import EventAction from "./EventAction.jsx";
 
 const copy = {
   "es-MX": {
@@ -12,6 +13,7 @@ const copy = {
     hidden: "Consulta de nuevo la agenda. Si estabas guardando, revisa el resultado antes de intentarlo otra vez.", cancelled: "Cancelada",
     completed: "Realizada", date: "Fecha", time: "Inicio", zone: "Zona horaria",
     create: "Nueva cita", edit: "Editar", saved: "Cita guardada. Consulta la agenda para ver el resultado.",
+    deleted: "Ver citas eliminadas", active: "Ver citas vigentes", reload: "Actualizar citas", cancelEvent: "Cancelar cita", restore: "Restaurar", done: "Operación completada. Consulta la agenda para ver el resultado.",
   },
   "en-US": {
     heading: "Schedule", load: "Load calendars", loading: "Loading…",
@@ -23,6 +25,7 @@ const copy = {
     hidden: "Load the schedule again. If you were saving, check the result before trying again.", cancelled: "Cancelled",
     completed: "Completed", date: "Date", time: "Starts", zone: "Time zone",
     create: "New event", edit: "Edit", saved: "Event saved. Load the schedule to see the result.",
+    deleted: "View deleted events", active: "View current events", reload: "Refresh events", cancelEvent: "Cancel event", restore: "Restore", done: "Operation completed. Load the schedule to see the result.",
   },
 };
 
@@ -38,6 +41,8 @@ export default function AgendaView({ locale, onUnauthorized }) {
   const [page, setPage] = useState(1);
   const [state, setState] = useState("idle");
   const [editor, setEditor] = useState(null);
+  const [action, setAction] = useState(null);
+  const [deleted, setDeleted] = useState(false);
   const generation = useRef(0);
 
   useEffect(() => {
@@ -46,6 +51,7 @@ export default function AgendaView({ locale, onUnauthorized }) {
       setContexts(null); setSelected(""); setEvents(null);
       setQuery(""); setAppliedQuery(""); setPage(1); setState("hidden");
       setEditor(null);
+      setAction(null); setDeleted(false);
     }
     function visibility() { if (document.visibilityState !== "visible") discard(); }
     window.addEventListener("blur", discard);
@@ -77,14 +83,14 @@ export default function AgendaView({ locale, onUnauthorized }) {
     } catch { if (current === generation.current) setState("error"); }
   }
 
-  async function loadEvents(calendarId, text, requestedPage) {
+  async function loadEvents(calendarId, text, requestedPage, showDeleted = false) {
     if (!uuid.test(calendarId)) return;
     const current = ++generation.current;
     setEvents(null); setState("loading");
     const params = new URLSearchParams({ page: String(requestedPage), pageSize: "25" });
-    if (text) params.set("text", text);
+    if (text && !showDeleted) params.set("text", text);
     try {
-      const body = await get(`/calendars/${encodeURIComponent(calendarId)}/events?${params}`, current);
+      const body = await get(`/calendars/${encodeURIComponent(calendarId)}/${showDeleted ? "deleted-events" : "events"}?${params}`, current);
       if (current !== generation.current || !body) return;
       if (!Array.isArray(body.events) || !body.events.every((event) =>
         typeof event.id === "string" && typeof event.title === "string" &&
@@ -96,13 +102,13 @@ export default function AgendaView({ locale, onUnauthorized }) {
 
   return <section className="agenda-view" aria-labelledby="agenda-heading">
     <h2 id="agenda-heading">{t.heading}</h2>
-    <button type="button" disabled={state === "loading" || !!editor} onClick={loadContexts}>{t.load}</button>
-    <p role="status">{state === "loading" ? t.loading : state === "error" ? t.error : state === "hidden" ? t.hidden : state === "saved" ? t.saved : ""}</p>
+    <button type="button" disabled={state === "loading" || !!editor || !!action} onClick={loadContexts}>{t.load}</button>
+    <p role="status">{state === "loading" ? t.loading : state === "error" ? t.error : state === "hidden" ? t.hidden : state === "saved" ? t.saved : state === "done" ? t.done : ""}</p>
     {contexts && contexts.length === 0 && <p>{t.emptyContexts}</p>}
     {contexts && contexts.length > 0 && <>
       <label htmlFor="calendar-context">{t.choose}</label>
-      <select id="calendar-context" value={selected} disabled={state === "loading" || !!editor} onChange={(event) => {
-        const id = event.target.value; setSelected(id); setEvents(null); setQuery(""); setAppliedQuery(""); setPage(1);
+      <select id="calendar-context" value={selected} disabled={state === "loading" || !!editor || !!action} onChange={(event) => {
+        const id = event.target.value; setSelected(id); setEvents(null); setQuery(""); setAppliedQuery(""); setPage(1); setDeleted(false);
         if (id) loadEvents(id, "", 1);
       }}>
         <option value="">{t.choose}</option>
@@ -110,24 +116,28 @@ export default function AgendaView({ locale, onUnauthorized }) {
           {context.kind === "personal" ? t.personal : `${t.work} ${index + 1}`}
         </option>)}
       </select>
-      {selected && !editor && <button type="button" onClick={() => setEditor({})}>{t.create}</button>}
+      {selected && !editor && !action && !deleted && <button type="button" disabled={state === "loading"} onClick={() => setEditor({})}>{t.create}</button>}
+      {selected && !editor && !action && <button type="button" disabled={state === "loading"} onClick={() => loadEvents(selected, appliedQuery, page, deleted)}>{t.reload}</button>}
+      {selected && !editor && !action && contexts.find((item) => item.calendarId === selected)?.kind === "personal" && <button type="button" disabled={state === "loading"} onClick={() => { const next = !deleted; setDeleted(next); setQuery(""); setAppliedQuery(""); loadEvents(selected, "", 1, next); }}>{deleted ? t.active : t.deleted}</button>}
       {editor && <EventEditor locale={locale} calendarId={selected} isWork={contexts.find((item) => item.calendarId === selected)?.kind === "work"} eventId={editor.eventId} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); setEvents(null); setState("saved"); }} onUnauthorized={onUnauthorized} />}
-      {selected && !editor && <form onSubmit={(event) => { event.preventDefault(); loadEvents(selected, query.trim(), 1); }}>
+      {action && <EventAction locale={locale} calendarId={selected} event={action.event} action={action.kind} page={page} onClose={() => setAction(null)} onDone={() => { setAction(null); setEvents(null); setState("done"); }} onUnauthorized={onUnauthorized} />}
+      {selected && !editor && !action && !deleted && <form onSubmit={(event) => { event.preventDefault(); loadEvents(selected, query.trim(), 1); }}>
         <label htmlFor="agenda-query">{t.query}</label>
         <input id="agenda-query" value={query} onChange={(event) => setQuery(event.target.value)} disabled={state === "loading"} />
         <button type="submit" disabled={state === "loading"}>{t.search}</button>
       </form>}
-      {events && !editor && <>
+      {events && !editor && !action && <>
         {events.length === 0 ? <p>{t.empty}</p> : <ul>{events.map((event) => <li key={event.id}>
           <strong>{event.title}</strong> — {t.date}: {event.civilDate.slice(0, 10)}
           {event.startsAt && <>; {t.time}: {event.startsAt}</>}; {t.zone}: {event.timeZone}
           {event.cancelledAt && <> — {t.cancelled}</>}{event.completedAt && <> — {t.completed}</>}
-          {contexts.find((item) => item.calendarId === selected)?.kind === "personal" && !event.cancelledAt && !event.completedAt && <button type="button" onClick={() => setEditor({ eventId: event.id })} aria-label={`${t.edit}: ${event.title}`}>{t.edit}</button>}
+          {contexts.find((item) => item.calendarId === selected)?.kind === "personal" && !deleted && !event.cancelledAt && !event.completedAt && <><button type="button" onClick={() => setEditor({ eventId: event.id })} aria-label={`${t.edit}: ${event.title}`}>{t.edit}</button><button type="button" onClick={() => setAction({ kind: "cancel", event })} aria-label={`${t.cancelEvent}: ${event.title}`}>{t.cancelEvent}</button></>}
+          {deleted && <button type="button" onClick={() => setAction({ kind: "restore", event })} aria-label={`${t.restore}: ${event.title}`}>{t.restore}</button>}
         </li>)}</ul>}
         <div className="auth-actions">
-          <button type="button" disabled={state === "loading" || page === 1} onClick={() => loadEvents(selected, appliedQuery, page - 1)}>{t.previous}</button>
+          <button type="button" disabled={state === "loading" || page === 1} onClick={() => loadEvents(selected, appliedQuery, page - 1, deleted)}>{t.previous}</button>
           <span>{t.page} {page}</span>
-          <button type="button" disabled={state === "loading" || events.length < 25} onClick={() => loadEvents(selected, appliedQuery, page + 1)}>{t.next}</button>
+          <button type="button" disabled={state === "loading" || events.length < 25} onClick={() => loadEvents(selected, appliedQuery, page + 1, deleted)}>{t.next}</button>
         </div>
       </>}
     </>}
