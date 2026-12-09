@@ -36,6 +36,12 @@
   margin-inline-end: 0.5rem;
 }
 
+.auth-form input[type="checkbox"] {
+  width: auto;
+  min-height: auto;
+  margin-inline-end: 0.5rem;
+}
+
 .auth-form fieldset label {
   margin-block: 0.75rem;
 }
@@ -61,4 +67,26 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.agenda-view {
+  display: grid;
+  gap: 0.65rem;
+  margin-block: 1rem;
+}
+
+.agenda-view form {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.agenda-view select {
+  min-height: 2.75rem;
+  padding: 0.65rem 0.8rem;
+  font: inherit;
+}
+
+.agenda-view select:focus-visible {
+  outline: 3px solid #4f46e5;
+  outline-offset: 2px;
 }

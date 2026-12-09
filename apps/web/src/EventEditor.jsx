@@ -1,0 +1,117 @@
+import React, { useEffect, useRef, useState } from "react";
+
+const words = {
+  "es-MX": { create: "Nueva cita", edit: "Editar cita", title: "Título", reason: "Motivo", location: "Lugar", address: "Dirección", person: "Persona (opcional)", reference: "Expediente (opcional)", date: "Fecha", zone: "Zona horaria IANA", kind: "Tipo de fecha", timed: "Con horario", dateOnly: "Sin hora", allDay: "Todo el día", start: "Inicio ISO con offset", end: "Fin ISO con offset (opcional)", timeHelp: "Ejemplo de formato: 2027-01-15T09:00:00-06:00. Al editar, vuelve a introducir inicio y fin con el offset de la zona de la cita.", civilEnd: "Fecha de fin exclusiva (opcional)", busy: "Ocupar el día completo", visibility: "Visibilidad", private: "Privada", shared: "Compartida", priority: "Prioridad", low: "Baja", normal: "Normal", high: "Alta", urgent: "Urgente", modality: "Modalidad", inPerson: "Presencial", virtual: "Virtual", phone: "Telefónica", custom: "Modalidad personalizada actual", save: "Guardar", cancel: "Cancelar", loading: "Consultando…", error: "No se pudo completar la operación. Revisa los datos o consulta de nuevo.", invalid: "Revisa los campos y el formato de fecha y hora.", stale: "La cita cambió o dejó de estar disponible. Vuelve a consultarla antes de editar.", conflict: "La cita se cruza con los siguientes períodos ocupados:", confirm: "Confirmar y guardar", back: "Volver a editar", uncertain: "No se pudo confirmar el resultado. Consulta la agenda antes de intentar de nuevo.", privatize: "Para hacer privada una cita compartida se necesita el flujo de privatización, que aún no está disponible aquí.", saved: "Cita guardada.", noEnd: "Sin fin indicado" },
+  "en-US": { create: "New event", edit: "Edit event", title: "Title", reason: "Reason", location: "Location", address: "Address", person: "Person (optional)", reference: "Case reference (optional)", date: "Date", zone: "IANA time zone", kind: "Date type", timed: "Timed", dateOnly: "Date only", allDay: "All day", start: "Start ISO with offset", end: "End ISO with offset (optional)", timeHelp: "Format example: 2027-01-15T09:00:00-06:00. When editing, enter the start and end again with the event time zone offset.", civilEnd: "Exclusive end date (optional)", busy: "Mark all day as busy", visibility: "Visibility", private: "Private", shared: "Shared", priority: "Priority", low: "Low", normal: "Normal", high: "High", urgent: "Urgent", modality: "Modality", inPerson: "In person", virtual: "Virtual", phone: "Phone", custom: "Current custom modality", save: "Save", cancel: "Cancel", loading: "Loading…", error: "Could not complete the request. Check the fields or load the schedule again.", invalid: "Check the fields and date and time format.", stale: "The event changed or is no longer available. Load it again before editing.", conflict: "The event overlaps these busy periods:", confirm: "Confirm and save", back: "Back to editing", uncertain: "The result could not be confirmed. Check the schedule before trying again.", privatize: "Making a shared event private requires the privatization flow, which is not yet available here.", saved: "Event saved.", noEnd: "No end specified" },
+};
+const csrfPattern = /^[A-Za-z0-9_-]{43}$/;
+const instantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+export default function EventEditor({ locale, calendarId, isWork, eventId, onClose, onSaved, onUnauthorized }) {
+  const t = words[locale];
+  const [event, setEvent] = useState(eventId ? null : {});
+  const [kind, setKind] = useState("TIMED");
+  const [modality, setModality] = useState("IN_PERSON");
+  const [state, setState] = useState(eventId ? "loading" : "idle");
+  const [conflict, setConflict] = useState(null);
+  const mounted = useRef(true);
+  const inFlight = useRef(false);
+  const base = `/api/v1/calendars/${encodeURIComponent(calendarId)}/events`;
+
+  async function read(path) {
+    const response = await fetch(path, { credentials: "include", cache: "no-store" });
+    if (!mounted.current) return null;
+    if (response.status === 401) { onUnauthorized(); return null; }
+    if (response.status !== 200) throw new Error("unavailable");
+    const token = response.headers.get("X-Agenda-CSRF");
+    if (!token || !csrfPattern.test(token)) throw new Error("unavailable");
+    return { body: await response.json(), token };
+  }
+
+  useEffect(() => {
+    mounted.current = true;
+    if (eventId) (async () => {
+      try {
+        const result = await read(`${base}/${encodeURIComponent(eventId)}`);
+        if (!mounted.current || !result) return;
+        const value = result.body.event;
+        if (!value || value.id !== eventId || !Number.isInteger(value.revision) || value.revision < 1 || !["TIMED", "DATE_ONLY", "ALL_DAY"].includes(value.timeKind)) throw new Error("invalid");
+        setEvent(value); setKind(value.timeKind); setModality(value.modality); setState("idle");
+      } catch { if (mounted.current) setState("error"); }
+    })();
+    return () => { mounted.current = false; };
+  }, [calendarId, eventId]);
+
+  async function save(payload, proof) {
+    if (inFlight.current) return;
+    inFlight.current = true; setState("loading");
+    let sent = false;
+    try {
+      const context = await read("/api/v1/calendar-contexts");
+      if (!mounted.current || !context) return;
+      if (!Array.isArray(context.body.contexts) || !context.body.contexts.some((item) => item.calendarId === calendarId && item.kind === (isWork ? "work" : "personal"))) { setState("stale"); return; }
+      let token = context.token;
+      if (eventId) {
+        const current = await read(`${base}/${encodeURIComponent(eventId)}`);
+        if (!mounted.current || !current) return;
+        if (current.body.event?.revision !== event.revision) { setState("stale"); return; }
+        token = current.token;
+      }
+      const headers = { "Content-Type": "application/json", "X-Agenda-CSRF": token };
+      if (eventId) headers["If-Match"] = `"${event.revision}"`;
+      if (proof) headers["X-Agenda-Conflict-Confirmation"] = proof;
+      sent = true;
+      const response = await fetch(eventId ? `${base}/${encodeURIComponent(eventId)}` : base, { method: eventId ? "PATCH" : "POST", credentials: "include", cache: "no-store", headers, body: JSON.stringify(payload) });
+      if (!mounted.current) return;
+      if (response.status === 401) { onUnauthorized(); return; }
+      if (response.status === (eventId ? 200 : 201)) { onSaved(); return; }
+      if (response.status === 412 || response.status === 404) { setState("stale"); setConflict(null); return; }
+      if (response.status === 409) {
+        const body = await response.json();
+        if (!mounted.current) return;
+        if (body.status === "conflict" && csrfPattern.test(body.confirmation) && Array.isArray(body.occupied) && body.occupied.every((slot) => typeof slot.start === "string" && (slot.end === null || typeof slot.end === "string"))) {
+          setConflict({ payload, confirmation: body.confirmation, occupied: body.occupied }); setState("idle"); return;
+        }
+        setConflict(null); setState(body.status === "privatization-required" ? "privatize" : "stale"); return;
+      }
+      setConflict(null); setState(response.status >= 500 ? "uncertain" : "error");
+    } catch { if (mounted.current) { setConflict(null); setState(sent ? "uncertain" : "error"); } }
+    finally { inFlight.current = false; }
+  }
+
+  function submit(e) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    const value = (name) => String(data.get(name) || "").trim();
+    const payload = { title: value("title"), reason: value("reason"), location: value("location"), civilDate: value("date"), timeZone: value("zone"), visibility: value("visibility"), priority: value("priority"), modality, timeKind: kind, personName: value("person") || null, caseReference: value("reference") || null };
+    if (value("address")) payload.address = value("address");
+    if (modality === "CUSTOM") payload.customModalityId = event.customModalityId;
+    if (kind === "TIMED") { payload.startsAt = value("start"); if (value("end")) payload.endsAt = value("end"); }
+    else { if (value("civilEnd")) payload.civilEndExclusive = value("civilEnd"); if (kind === "ALL_DAY") payload.allDayBusy = data.has("busy"); }
+    if (![payload.title, payload.reason, payload.location, payload.civilDate, payload.timeZone].every(Boolean) || (modality === "IN_PERSON" && !payload.address) || (kind === "TIMED" && (!instantPattern.test(payload.startsAt) || !Number.isFinite(Date.parse(payload.startsAt)) || (payload.endsAt && (!instantPattern.test(payload.endsAt) || !Number.isFinite(Date.parse(payload.endsAt)) || Date.parse(payload.endsAt) <= Date.parse(payload.startsAt))))) || (payload.civilEndExclusive && payload.civilEndExclusive <= payload.civilDate) || [payload.personName, payload.caseReference].some((v) => v?.includes("\0"))) { setState("invalid"); return; }
+    save(payload);
+  }
+
+  return <section aria-labelledby="event-editor-heading">
+    <h3 id="event-editor-heading">{eventId ? t.edit : t.create}</h3>
+    <p role="status">{state === "idle" ? "" : t[state] || t.error}</p>
+    {event && <form onSubmit={submit}>
+      <fieldset disabled={state === "loading" || state === "uncertain" || state === "stale" || !!conflict}>
+        {[['title', t.title], ['reason', t.reason], ['location', t.location]].map(([name, label]) => <label key={name}>{label}<input name={name} defaultValue={event[name] || ""} required /></label>)}
+        <label>{t.person}<input name="person" defaultValue={event.personName || ""} /></label>
+        <label>{t.reference}<input name="reference" defaultValue={event.caseReference || ""} /></label>
+        <label>{t.date}<input type="date" name="date" defaultValue={event.civilDate?.slice(0, 10) || ""} required /></label>
+        <label>{t.zone}<input name="zone" defaultValue={event.timeZone || ""} required /></label>
+        <label>{t.kind}<select value={kind} onChange={(e) => setKind(e.target.value)}><option value="TIMED">{t.timed}</option><option value="DATE_ONLY">{t.dateOnly}</option><option value="ALL_DAY">{t.allDay}</option></select></label>
+        {kind === "TIMED" ? <><p id="event-time-help">{t.timeHelp}</p><label>{t.start}<input name="start" aria-describedby="event-time-help" required /></label><label>{t.end}<input name="end" aria-describedby="event-time-help" /></label></> : <><label>{t.civilEnd}<input type="date" name="civilEnd" defaultValue={event.civilEndExclusive?.slice(0, 10) || ""} /></label>{kind === "ALL_DAY" && <label><input type="checkbox" name="busy" defaultChecked={event.allDayBusy ?? true} />{t.busy}</label>}</>}
+        <label>{t.visibility}<select name="visibility" defaultValue={isWork ? "SHARED" : event.visibility || "PRIVATE"}>{!isWork && <option value="PRIVATE">{t.private}</option>}<option value="SHARED">{t.shared}</option></select></label>
+        <label>{t.priority}<select name="priority" defaultValue={event.priority || "NORMAL"}><option value="LOW">{t.low}</option><option value="NORMAL">{t.normal}</option><option value="HIGH">{t.high}</option><option value="URGENT">{t.urgent}</option></select></label>
+        <label>{t.modality}<select value={modality} onChange={(e) => setModality(e.target.value)}><option value="IN_PERSON">{t.inPerson}</option><option value="VIRTUAL">{t.virtual}</option><option value="PHONE">{t.phone}</option>{event.modality === "CUSTOM" && <option value="CUSTOM">{t.custom}: {event.customModalityName}</option>}</select></label>
+        <label>{t.address}<input name="address" defaultValue={event.address || ""} required={modality === "IN_PERSON"} /></label>
+        <button type="submit">{t.save}</button>
+      </fieldset>
+    </form>}
+    {conflict && <div><p>{t.conflict}</p><ul>{conflict.occupied.map((slot, index) => <li key={index}>{slot.start} — {slot.end || t.noEnd}</li>)}</ul><button type="button" disabled={state === "loading"} onClick={() => save(conflict.payload, conflict.confirmation)}>{t.confirm}</button> <button type="button" disabled={state === "loading"} onClick={() => setConflict(null)}>{t.back}</button></div>}
+    <button type="button" disabled={state === "loading"} onClick={onClose}>{t.cancel}</button>
+  </section>;
+}

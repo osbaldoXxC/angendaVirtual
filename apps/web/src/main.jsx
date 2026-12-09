@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import AgendaView from "./AgendaView.jsx";
 import {
   clearLocalSession,
   listSessions,
@@ -50,8 +51,7 @@ const messages = {
     confirmSession: "Cerrar la sesión seleccionada y continuar",
     unavailable:
       "No se pudo completar la solicitud. Inténtalo de nuevo más tarde.",
-    verified:
-      "Sesión iniciada. La agenda estará disponible cuando se complete la conexión segura.",
+    verified: "Sesión iniciada.",
     renew: "Renovar sesión",
     renewed: "Sesión renovada.",
     logout: "Cerrar sesión",
@@ -103,8 +103,7 @@ const messages = {
     lastActivity: "Last activity",
     confirmSession: "Close the selected session and continue",
     unavailable: "The request could not be completed. Please try again later.",
-    verified:
-      "Signed in. Your schedule will be available when the secure connection is complete.",
+    verified: "Signed in.",
     renew: "Refresh session",
     renewed: "Session refreshed.",
     logout: "Sign out",
@@ -453,6 +452,13 @@ function App() {
                 {text.logout}
               </button>
             </div>
+            <AgendaView locale={locale} onUnauthorized={() => {
+              clearLocalSession();
+              setVerified(false);
+              setActiveSessions(null);
+              setSessionToClose(null);
+              setStatus("sessionExpired");
+            }} />
             {activeSessions && (
               <section aria-labelledby="active-sessions-title">
                 <h2
