@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import AgendaView from "./AgendaView.jsx";
+import RecoveryCodes from "./RecoveryCodes.jsx";
 import {
   clearLocalSession,
   listSessions,
@@ -452,6 +453,13 @@ function App() {
                 {text.logout}
               </button>
             </div>
+            <RecoveryCodes locale={locale} onUnauthorized={() => {
+              clearLocalSession();
+              setVerified(false);
+              setActiveSessions(null);
+              setSessionToClose(null);
+              setStatus("sessionExpired");
+            }} />
             <AgendaView locale={locale} onUnauthorized={() => {
               clearLocalSession();
               setVerified(false);
