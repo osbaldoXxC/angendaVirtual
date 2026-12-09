@@ -12,11 +12,10 @@ const civilDate = z.iso.date().refine((value) => !value.startsWith("0000"));
 const instant = z.iso
   .datetime({ offset: true, precision: 3 })
   .or(z.iso.datetime({ offset: true, precision: 0 }));
-const text = z.string().refine((value) => value.trim().length > 0);
-const optionalPrivateText = text
-  .refine((value) => !value.includes("\0"))
-  .nullable()
-  .optional();
+const text = z
+  .string()
+  .refine((value) => value.trim().length > 0 && !value.includes("\0"));
+const optionalPrivateText = text.nullable().optional();
 
 const eventFields = {
   title: text,
@@ -83,12 +82,12 @@ const availabilityInput = paginationInput.extend({
   end: instant,
 });
 const searchInput = z.strictObject({
-  text: text.refine((value) => !value.includes("\0")).optional(),
+  text: text.optional(),
   title: text.optional(),
   reason: text.optional(),
   location: text.optional(),
-  personName: text.refine((value) => !value.includes("\0")).optional(),
-  caseReference: text.refine((value) => !value.includes("\0")).optional(),
+  personName: text.optional(),
+  caseReference: text.optional(),
   date: civilDate.optional(),
   priority: eventFields.priority.unwrap().optional(),
   category: z.uuid().optional(),
