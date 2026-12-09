@@ -17,6 +17,8 @@ import {
   createSessionLifecycleRouter,
   type SessionLifecycleDependencies,
 } from "./session-lifecycle-http.js";
+import { createSessionManagementRouter } from "./session-management-http.js";
+import type { ExperimentalSupervisedClosure } from "./experimental-supervised-closure.js";
 
 type SessionHttpDependencies = {
   channel: AuthHttpChannel;
@@ -24,6 +26,7 @@ type SessionHttpDependencies = {
   registration?: RegistrationHttpDependencies;
   recovery: Omit<RecoveryHttpDependencies, "channel">;
   lifecycle?: Omit<SessionLifecycleDependencies, "channel">;
+  supervisedClosure?: ExperimentalSupervisedClosure;
 };
 
 /** Serves the identity routes through one API origin and channel. */
@@ -33,13 +36,22 @@ export function createSessionHttpApp({
   registration,
   recovery,
   lifecycle,
+  supervisedClosure,
 }: SessionHttpDependencies) {
   const router = Router({ caseSensitive: true, strict: true });
   if (registration)
     router.use(createRegistrationHttpRouter(registration, channel));
   router.use(createLoginRouter({ ...login, channel }));
   router.use(createRecoveryRouter({ ...recovery, channel }));
-  if (lifecycle)
+  if (lifecycle) {
     router.use(createSessionLifecycleRouter({ ...lifecycle, channel }));
+    router.use(
+      createSessionManagementRouter({
+        ...lifecycle,
+        channel,
+        supervisedClosure,
+      }),
+    );
+  }
   return createAuthHttpApp(router);
 }
