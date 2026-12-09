@@ -4,6 +4,7 @@ const words = {
   "es-MX": { create: "Nueva cita", edit: "Editar cita", title: "Título", reason: "Motivo", location: "Lugar", address: "Dirección", person: "Persona (opcional)", reference: "Expediente (opcional)", date: "Fecha", zone: "Zona horaria IANA", kind: "Tipo de fecha", timed: "Con horario", dateOnly: "Sin hora", allDay: "Todo el día", start: "Inicio ISO con offset", end: "Fin ISO con offset (opcional)", timeHelp: "Ejemplo de formato: 2027-01-15T09:00:00-06:00. Al editar, vuelve a introducir inicio y fin con el offset de la zona de la cita.", civilEnd: "Fecha de fin exclusiva (opcional)", busy: "Ocupar el día completo", visibility: "Visibilidad", private: "Privada", shared: "Compartida", priority: "Prioridad", low: "Baja", normal: "Normal", high: "Alta", urgent: "Urgente", modality: "Modalidad", inPerson: "Presencial", virtual: "Virtual", phone: "Telefónica", custom: "Modalidad personalizada actual", save: "Guardar", cancel: "Cancelar", loading: "Consultando…", error: "No se pudo completar la operación. Revisa los datos o consulta de nuevo.", invalid: "Revisa los campos y el formato de fecha y hora.", stale: "La cita cambió o dejó de estar disponible. Vuelve a consultarla antes de editar.", conflict: "La cita se cruza con los siguientes períodos ocupados:", confirm: "Confirmar y guardar", back: "Volver a editar", uncertain: "No se pudo confirmar el resultado. Consulta la agenda antes de intentar de nuevo.", privatize: "Para hacer privada una cita compartida se necesita el flujo de privatización, que aún no está disponible aquí.", saved: "Cita guardada.", noEnd: "Sin fin indicado" },
   "en-US": { create: "New event", edit: "Edit event", title: "Title", reason: "Reason", location: "Location", address: "Address", person: "Person (optional)", reference: "Case reference (optional)", date: "Date", zone: "IANA time zone", kind: "Date type", timed: "Timed", dateOnly: "Date only", allDay: "All day", start: "Start ISO with offset", end: "End ISO with offset (optional)", timeHelp: "Format example: 2027-01-15T09:00:00-06:00. When editing, enter the start and end again with the event time zone offset.", civilEnd: "Exclusive end date (optional)", busy: "Mark all day as busy", visibility: "Visibility", private: "Private", shared: "Shared", priority: "Priority", low: "Low", normal: "Normal", high: "High", urgent: "Urgent", modality: "Modality", inPerson: "In person", virtual: "Virtual", phone: "Phone", custom: "Current custom modality", save: "Save", cancel: "Cancel", loading: "Loading…", error: "Could not complete the request. Check the fields or load the schedule again.", invalid: "Check the fields and date and time format.", stale: "The event changed or is no longer available. Load it again before editing.", conflict: "The event overlaps these busy periods:", confirm: "Confirm and save", back: "Back to editing", uncertain: "The result could not be confirmed. Check the schedule before trying again.", privatize: "Making a shared event private requires the privatization flow, which is not yet available here.", saved: "Event saved.", noEnd: "No end specified" },
 };
+const validCategoryIds = (ids) => Array.isArray(ids) && ids.length <= 10 && ids.every((id) => typeof id === "string") && new Set(ids).size === ids.length;
 const csrfPattern = /^[A-Za-z0-9_-]{43}$/;
 const instantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/;
 
@@ -42,7 +43,7 @@ export default function EventEditor({ locale, calendarId, isWork, eventId, onClo
         if (!active || !mounted.current || !result) return;
         const value = result.body.event;
         if (!value || value.id !== eventId || !Number.isInteger(value.revision) || value.revision < 1 || !["TIMED", "DATE_ONLY", "ALL_DAY"].includes(value.timeKind)) throw new Error("invalid");
-        setEvent(value); setKind(value.timeKind); setModality(value.modality); setCustomModalityId(value.customModalityId || ""); setState("idle");
+        setEvent(value); setCategoryIds(validCategoryIds(value.categoryIds) ? value.categoryIds : []); setKind(value.timeKind); setModality(value.modality); setCustomModalityId(value.customModalityId || ""); setState("idle");
       } catch { if (active && mounted.current) setState("error"); }
     })();
     (async () => {
@@ -95,6 +96,33 @@ export default function EventEditor({ locale, calendarId, isWork, eventId, onClo
     finally { inFlight.current = false; }
   }
 
+  async function saveCategories() {
+    if (inFlight.current || !eventId || isWork || !validCategoryIds(event?.categoryIds)) return;
+    inFlight.current = true; setState("loading");
+    let sent = false;
+    try {
+      const context = await read("/api/v1/calendar-contexts");
+      if (!mounted.current || !context) return;
+      if (!Array.isArray(context.body.contexts) || !context.body.contexts.some((item) => item.calendarId === calendarId && item.kind === "personal")) { setState("stale"); return; }
+      const current = await read(`${base}/${encodeURIComponent(eventId)}`);
+      if (!mounted.current || !current) return;
+      if (current.body.event?.id !== eventId || current.body.event.revision !== event.revision) { setState("stale"); return; }
+      const catalog = await read(`/api/v1/calendars/${encodeURIComponent(calendarId)}/catalog/CATEGORY`);
+      if (!mounted.current || !catalog) return;
+      const entries = catalog.body.entries;
+      if (!Array.isArray(entries) || !entries.every((entry) => entry.kind === "CATEGORY" && typeof entry.id === "string" && typeof entry.name === "string" && entry.retiredAt === null)) throw new Error("invalid catalog");
+      if (categoryIds.length > 10 || new Set(categoryIds).size !== categoryIds.length || categoryIds.some((id) => !entries.some((entry) => entry.id === id))) { setState("stale"); return; }
+      sent = true;
+      const response = await fetch(`${base}/${encodeURIComponent(eventId)}/categories`, { method: "PATCH", credentials: "include", cache: "no-store", headers: { "Content-Type": "application/json", "X-Agenda-CSRF": catalog.token, "If-Match": `"${event.revision}"` }, body: JSON.stringify({ categoryIds }) });
+      if (!mounted.current) return;
+      if (response.status === 401) { onUnauthorized(); return; }
+      if (response.status === 200) { onSaved(); return; }
+      if ([404, 409, 412].includes(response.status)) { setState("stale"); return; }
+      setState(response.status >= 500 ? "uncertain" : "error");
+    } catch { if (mounted.current) setState(sent ? "uncertain" : "error"); }
+    finally { inFlight.current = false; }
+  }
+
   function submit(e) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
@@ -130,6 +158,15 @@ export default function EventEditor({ locale, calendarId, isWork, eventId, onClo
         <button type="submit">{t.save}</button>
       </fieldset>
     </form>}
+    {eventId && !isWork && event && catalogs && <fieldset disabled={state === "loading" || state === "uncertain" || state === "stale" || !!conflict || !validCategoryIds(event.categoryIds)}>
+      <legend>{locale === "es-MX" ? "Administrar categorías" : "Manage categories"}</legend>
+      <p>{locale === "es-MX" ? "Esta acción guarda solo las categorías y cierra el editor; los demás cambios sin guardar se perderán." : "This action saves only categories and closes the editor; other unsaved changes will be lost."}</p>
+      {!validCategoryIds(event.categoryIds) ? <p>{locale === "es-MX" ? "No se pudieron consultar las categorías de la cita." : "Could not load the event categories."}</p> : null}
+      {categoryIds.some((id) => !catalogs.categories.some((entry) => entry.id === id)) && <p>{locale === "es-MX" ? "La cita tiene categorías que ya no están disponibles. Al guardar se retirarán de esta cita." : "The event has categories that are no longer available. Saving will remove them from this event."}</p>}
+      {catalogs.categories.length === 0 ? <p>{locale === "es-MX" ? "No hay categorías disponibles." : "No categories available."}</p> : catalogs.categories.map((entry) => <label key={entry.id}><input type="checkbox" checked={categoryIds.includes(entry.id)} disabled={!categoryIds.includes(entry.id) && categoryIds.filter((id) => catalogs.categories.some((item) => item.id === id)).length >= 10} onChange={(e) => { const checked = e.target.checked; setCategoryIds((ids) => checked ? [...ids, entry.id] : ids.filter((id) => id !== entry.id)); }} />{entry.name}</label>)}
+      <button type="button" onClick={() => { setCategoryIds((ids) => ids.filter((id) => catalogs.categories.some((entry) => entry.id === id))); }} disabled={!categoryIds.some((id) => !catalogs.categories.some((entry) => entry.id === id))}>{locale === "es-MX" ? "Retirar categorías no disponibles" : "Remove unavailable categories"}</button>
+      <button type="button" onClick={saveCategories} disabled={categoryIds.some((id) => !catalogs.categories.some((entry) => entry.id === id))}>{locale === "es-MX" ? "Guardar categorías" : "Save categories"}</button>
+    </fieldset>}
     {conflict && <div><p>{t.conflict}</p><ul>{conflict.occupied.map((slot, index) => <li key={index}>{slot.start} — {slot.end || t.noEnd}</li>)}</ul><button type="button" disabled={state === "loading"} onClick={() => save(conflict.payload, conflict.confirmation)}>{t.confirm}</button> <button type="button" disabled={state === "loading"} onClick={() => setConflict(null)}>{t.back}</button></div>}
     <button type="button" disabled={state === "loading"} onClick={onClose}>{t.cancel}</button>
   </section>;
