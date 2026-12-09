@@ -6,7 +6,7 @@ const copy = {
 };
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 
-export default function EventAction({ locale, calendarId, event, action, page, onClose, onDone, onUnauthorized }) {
+export default function EventAction({ cache, locale, calendarId, event, action, page, onClose, onDone, onUnauthorized }) {
   const t = copy[locale];
   const [state, setState] = useState("idle");
   const [conflict, setConflict] = useState(null);
@@ -21,7 +21,7 @@ export default function EventAction({ locale, calendarId, event, action, page, o
     try {
       const base = `/api/v1/calendars/${encodeURIComponent(calendarId)}`;
       const readPath = action === "restore" ? `${base}/deleted-events?page=${page}&pageSize=25` : `${base}/events/${encodeURIComponent(event.id)}`;
-      const read = await fetch(readPath, { credentials: "include", cache: "no-store" });
+      const read = action === "restore" ? await fetch(readPath, { credentials: "include", cache: "no-store" }) : await cache.get(readPath);
       if (!mounted.current) return;
       if (read.status === 401) { onUnauthorized(); return; }
       if (read.status !== 200) { setState("stale"); return; }
@@ -33,6 +33,7 @@ export default function EventAction({ locale, calendarId, event, action, page, o
       const headers = { "X-Agenda-CSRF": token, "If-Match": `"${current.revision}"` };
       if (action !== "delete") headers["Content-Type"] = "application/json";
       if (proof) headers["X-Agenda-Conflict-Confirmation"] = proof;
+      cache.clear();
       sent = true;
       const path = `${base}/events/${encodeURIComponent(event.id)}`;
       const response = await fetch(action === "delete" ? path : `${path}/${action}`, { method: action === "delete" ? "DELETE" : "POST", credentials: "include", cache: "no-store", headers, ...(action === "delete" ? {} : { body: "{}" }) });

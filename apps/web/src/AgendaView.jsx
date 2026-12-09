@@ -1,3 +1,4 @@
+import { createAgendaReadCache } from "./agenda-read-cache.js";
 import React, { useEffect, useRef, useState } from "react";
 import EventEditor from "./EventEditor.jsx";
 import EventAction from "./EventAction.jsx";
@@ -46,10 +47,13 @@ export default function AgendaView({ locale, onUnauthorized }) {
   const [deleted, setDeleted] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const generation = useRef(0);
+  const cache = useRef(null);
+  if (!cache.current) cache.current = createAgendaReadCache();
 
   useEffect(() => {
     function discard() {
       generation.current += 1;
+      cache.current.clear();
       setContexts(null); setSelected(""); setEvents(null);
       setQuery(""); setAppliedQuery(""); setPage(1); setState("hidden");
       setEditor(null);
@@ -60,13 +64,17 @@ export default function AgendaView({ locale, onUnauthorized }) {
     document.addEventListener("visibilitychange", visibility);
     return () => {
       generation.current += 1;
+      cache.current.clear();
       window.removeEventListener("blur", discard);
       document.removeEventListener("visibilitychange", visibility);
     };
   }, []);
 
   async function get(path, current) {
-    const response = await fetch(`/api/v1${path}`, { credentials: "include", cache: "no-store" });
+    const url = `/api/v1${path}`;
+    const response = /^\/calendars\/[^/]+\/events\?/.test(path)
+      ? await cache.current.get(url)
+      : await fetch(url, { credentials: "include", cache: "no-store" });
     if (current !== generation.current) return null;
     if (response.status === 401) { onUnauthorized(); return null; }
     if (response.status !== 200) throw new Error("unavailable");
@@ -75,6 +83,7 @@ export default function AgendaView({ locale, onUnauthorized }) {
 
   async function loadContexts() {
     const current = ++generation.current;
+    cache.current.clear();
     setCatalogOpen(false); setContexts(null); setSelected(""); setEvents(null); setState("loading");
     try {
       const body = await get("/calendar-contexts", current);
@@ -110,6 +119,7 @@ export default function AgendaView({ locale, onUnauthorized }) {
     {contexts && contexts.length > 0 && <>
       <label htmlFor="calendar-context">{t.choose}</label>
       <select id="calendar-context" value={selected} disabled={state === "loading" || !!editor || !!action} onChange={(event) => {
+        cache.current.clear();
         const id = event.target.value; setCatalogOpen(false); setSelected(id); setEvents(null); setQuery(""); setAppliedQuery(""); setPage(1); setDeleted(false);
         if (id) loadEvents(id, "", 1);
       }}>
@@ -119,12 +129,12 @@ export default function AgendaView({ locale, onUnauthorized }) {
         </option>)}
       </select>
       {selected && !editor && !action && contexts.find((item) => item.calendarId === selected)?.kind === "personal" && !catalogOpen && <button type="button" disabled={state === "loading"} onClick={() => setCatalogOpen(true)}>{t.catalogs}</button>}
-      {catalogOpen && <CatalogManager key={selected} calendarId={selected} locale={locale} onClose={() => setCatalogOpen(false)} onUnauthorized={onUnauthorized} />}
+      {catalogOpen && <CatalogManager cache={cache.current} key={selected} calendarId={selected} locale={locale} onClose={() => setCatalogOpen(false)} onUnauthorized={onUnauthorized} />}
       {selected && !editor && !action && !deleted && <button type="button" disabled={state === "loading"} onClick={() => { setCatalogOpen(false); setEditor({}); }}>{t.create}</button>}
       {selected && !editor && !action && <button type="button" disabled={state === "loading"} onClick={() => loadEvents(selected, appliedQuery, page, deleted)}>{t.reload}</button>}
       {selected && !editor && !action && contexts.find((item) => item.calendarId === selected)?.kind === "personal" && <button type="button" disabled={state === "loading"} onClick={() => { const next = !deleted; setDeleted(next); setQuery(""); setAppliedQuery(""); loadEvents(selected, "", 1, next); }}>{deleted ? t.active : t.deleted}</button>}
-      {editor && <EventEditor locale={locale} calendarId={selected} isWork={contexts.find((item) => item.calendarId === selected)?.kind === "work"} eventId={editor.eventId} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); setEvents(null); setState("saved"); }} onUnauthorized={onUnauthorized} />}
-      {action && <EventAction locale={locale} calendarId={selected} event={action.event} action={action.kind} page={page} onClose={() => setAction(null)} onDone={() => { setAction(null); setEvents(null); setState("done"); }} onUnauthorized={onUnauthorized} />}
+      {editor && <EventEditor cache={cache.current} locale={locale} calendarId={selected} isWork={contexts.find((item) => item.calendarId === selected)?.kind === "work"} eventId={editor.eventId} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); setEvents(null); setState("saved"); }} onUnauthorized={onUnauthorized} />}
+      {action && <EventAction cache={cache.current} locale={locale} calendarId={selected} event={action.event} action={action.kind} page={page} onClose={() => setAction(null)} onDone={() => { setAction(null); setEvents(null); setState("done"); }} onUnauthorized={onUnauthorized} />}
       {selected && !editor && !action && !deleted && <form onSubmit={(event) => { event.preventDefault(); loadEvents(selected, query.trim(), 1); }}>
         <label htmlFor="agenda-query">{t.query}</label>
         <input id="agenda-query" value={query} onChange={(event) => setQuery(event.target.value)} disabled={state === "loading"} />

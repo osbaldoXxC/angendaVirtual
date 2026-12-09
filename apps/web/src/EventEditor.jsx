@@ -8,7 +8,7 @@ const validCategoryIds = (ids) => Array.isArray(ids) && ids.length <= 10 && ids.
 const csrfPattern = /^[A-Za-z0-9_-]{43}$/;
 const instantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/;
 
-export default function EventEditor({ locale, calendarId, isWork, eventId, onClose, onSaved, onUnauthorized }) {
+export default function EventEditor({ cache, locale, calendarId, isWork, eventId, onClose, onSaved, onUnauthorized }) {
   const t = words[locale];
   const [event, setEvent] = useState(eventId ? null : {});
   const [kind, setKind] = useState("TIMED");
@@ -24,7 +24,8 @@ export default function EventEditor({ locale, calendarId, isWork, eventId, onClo
   const base = `/api/v1/calendars/${encodeURIComponent(calendarId)}/events`;
 
   async function read(path) {
-    const response = await fetch(path, { credentials: "include", cache: "no-store" });
+    const cacheable = /^\/api\/v1\/calendars\/[^/]+\/(?:catalog\/(?:CATEGORY|MODALITY)|events\/[^/]+)$/.test(path);
+    const response = cacheable ? await cache.get(path) : await fetch(path, { credentials: "include", cache: "no-store" });
     if (!mounted.current) return null;
     if (response.status === 401) { onUnauthorized(); return null; }
     if (response.status !== 200) throw new Error("unavailable");
@@ -77,6 +78,7 @@ export default function EventEditor({ locale, calendarId, isWork, eventId, onClo
       const headers = { "Content-Type": "application/json", "X-Agenda-CSRF": token };
       if (eventId) headers["If-Match"] = `"${event.revision}"`;
       if (proof) headers["X-Agenda-Conflict-Confirmation"] = proof;
+      cache.clear();
       sent = true;
       const response = await fetch(eventId ? `${base}/${encodeURIComponent(eventId)}` : base, { method: eventId ? "PATCH" : "POST", credentials: "include", cache: "no-store", headers, body: JSON.stringify(payload) });
       if (!mounted.current) return;
@@ -112,6 +114,7 @@ export default function EventEditor({ locale, calendarId, isWork, eventId, onClo
       const entries = catalog.body.entries;
       if (!Array.isArray(entries) || !entries.every((entry) => entry.kind === "CATEGORY" && typeof entry.id === "string" && typeof entry.name === "string" && entry.retiredAt === null)) throw new Error("invalid catalog");
       if (categoryIds.length > 10 || new Set(categoryIds).size !== categoryIds.length || categoryIds.some((id) => !entries.some((entry) => entry.id === id))) { setState("stale"); return; }
+      cache.clear();
       sent = true;
       const response = await fetch(`${base}/${encodeURIComponent(eventId)}/categories`, { method: "PATCH", credentials: "include", cache: "no-store", headers: { "Content-Type": "application/json", "X-Agenda-CSRF": catalog.token, "If-Match": `"${event.revision}"` }, body: JSON.stringify({ categoryIds }) });
       if (!mounted.current) return;

@@ -7,7 +7,7 @@ const words = {
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const csrf = /^[A-Za-z0-9_-]{43}$/;
 
-export default function CatalogManager({ calendarId, locale, onClose, onUnauthorized }) {
+export default function CatalogManager({ cache, calendarId, locale, onClose, onUnauthorized }) {
   const t = words[locale];
   const [kind, setKind] = useState("CATEGORY");
   const [entries, setEntries] = useState(null);
@@ -38,7 +38,7 @@ export default function CatalogManager({ calendarId, locale, onClose, onUnauthor
     const current = ++generation.current;
     setEntries(null); setToken(null); setAction(null); setState("loading");
     try {
-      const response = await fetch(`${base}?includeRetired=true`, { credentials: "include", cache: "no-store" });
+      const response = await cache.get(`${base}?includeRetired=true`);
       if (current !== generation.current) return;
       if (response.status === 401) { onUnauthorized(); return; }
       if (response.status !== 200) throw new Error();
@@ -60,6 +60,7 @@ export default function CatalogManager({ calendarId, locale, onClose, onUnauthor
     const suffix = mode === "add" ? "" : `/${encodeURIComponent(entry.id)}${mode === "rename" ? "" : `/${mode}`}`;
     const headers = { "Content-Type": "application/json", "X-Agenda-CSRF": token };
     if (entry) headers["If-Match"] = `"${entry.revision}"`;
+    cache.clear();
     pending.current = true; setState("loading");
     try {
       const response = await fetch(base + suffix, { method: mode === "rename" ? "PATCH" : "POST", credentials: "include", cache: "no-store", headers, body: JSON.stringify(payload) });
@@ -77,7 +78,7 @@ export default function CatalogManager({ calendarId, locale, onClose, onUnauthor
 
   return <section aria-labelledby="catalog-heading">
     <h3 id="catalog-heading">{t.heading}</h3>
-    <label>{t.heading} <select value={kind} disabled={state === "loading"} onChange={(e) => { generation.current += 1; setKind(e.target.value); setEntries(null); setToken(null); setAction(null); setState("idle"); }}><option value="CATEGORY">{t.category}</option><option value="MODALITY">{t.modality}</option></select></label>{" "}
+    <label>{t.heading} <select value={kind} disabled={state === "loading"} onChange={(e) => { generation.current += 1; cache.clear(); setKind(e.target.value); setEntries(null); setToken(null); setAction(null); setState("idle"); }}><option value="CATEGORY">{t.category}</option><option value="MODALITY">{t.modality}</option></select></label>{" "}
     <button type="button" disabled={state === "loading"} onClick={load}>{t.load}</button>{" "}
     <button type="button" disabled={state === "loading"} onClick={onClose}>{t.close}</button>
     <p role="status">{t[state] || ""}</p>
