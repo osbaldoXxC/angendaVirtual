@@ -1,30 +1,16 @@
+import { createIntegratedJournalFixture } from "./fixtures/integrated-journal.js";
+import { withExperimentalJournalGuard } from "../src/durable-experimental-closure.js";
 import { randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
-import { afterAll, describe, expect, it } from "vitest";
-import { rotateSessionTokens } from "../src/session-refresh.js";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { rotateUnconsumedSessionTokens } from "../src/session-refresh.js";
 import {
   authenticateAccessToken,
   issueAuthenticatedSession,
 } from "../src/session-tokens.js";
 
-const url = process.env.DATABASE_URL;
-if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1") {
-  throw new Error("Synthetic database consent and DATABASE_URL are required");
-}
-const endpoint = new URL(url);
-if (endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/agenda_test") {
-  throw new Error(
-    "Integration tests require the isolated local agenda_test database",
-  );
-}
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: url }),
-});
-const consumer = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: url }),
-});
+const { prisma, journal, setup, teardown } = createIntegratedJournalFixture();
+beforeAll(setup);
 const userIds: string[] = [];
 
 afterAll(async () => {
@@ -33,7 +19,7 @@ afterAll(async () => {
   });
   await prisma.authSession.deleteMany({ where: { userId: { in: userIds } } });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
-  await Promise.all([prisma.$disconnect(), consumer.$disconnect()]);
+  await teardown();
 });
 
 function deferred<T>() {
@@ -64,9 +50,12 @@ describe("session expiry evaluated after row lock (AP475/AP476)", () => {
       userIds.push(userId);
       await prisma.user.create({ data: { id: userId } });
       const issuedAt = new Date();
-      const issued = await prisma.$transaction((tx) =>
-        issueAuthenticatedSession(tx, userId, null, issuedAt),
-      );
+      const issueResult = await withExperimentalJournalGuard({
+        ...journal(),
+        work: (tx) => issueAuthenticatedSession(tx, userId, null, issuedAt),
+      });
+      if (issueResult.status !== "ok") throw new Error("Journal unavailable");
+      const issued = issueResult.value;
       expect(issued.status).toBe("issued");
       if (issued.status !== "issued")
         throw new Error("Synthetic session was not issued");
@@ -96,14 +85,24 @@ describe("session expiry evaluated after row lock (AP475/AP476)", () => {
             throw new Error("Holder ended before lock");
           }),
         ]);
-        pending = consumer.$transaction(async (tx) => {
-          const [backend] = await tx.$queryRaw<
-            Array<{ pid: number }>
-          >`SELECT pg_backend_pid() AS pid`;
-          started.resolve(backend!.pid);
-          return kind === "access"
-            ? authenticateAccessToken(tx, issued.accessToken, () => clock)
-            : rotateSessionTokens(tx, issued.refreshToken, () => clock);
+        pending = withExperimentalJournalGuard({
+          ...journal(),
+          work: async (tx) => {
+            const [backend] = await tx.$queryRaw<
+              Array<{ pid: number }>
+            >`SELECT pg_backend_pid() AS pid`;
+            started.resolve(backend!.pid);
+            return kind === "access"
+              ? authenticateAccessToken(tx, issued.accessToken, () => clock)
+              : rotateUnconsumedSessionTokens(
+                  tx,
+                  issued.refreshToken,
+                  () => clock,
+                );
+          },
+        }).then((result) => {
+          if (result.status !== "ok") throw new Error("Journal unavailable");
+          return result.value;
         });
         void pending.catch(() => undefined);
         const consumerPid = await Promise.race([

@@ -1,21 +1,14 @@
+import { createIntegratedJournalFixture } from "./fixtures/integrated-journal.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { normalizeEmailIdentity } from "../src/email-identity.js";
 import { verifyPasswordBytes } from "../src/password-hash.js";
 import { createRegistrationService } from "../src/registration-service.js";
 import type { RegistrationVerificationMail } from "../src/registration-resend-request.js";
 
-const url = process.env.DATABASE_URL;
-if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1")
-  throw new Error("Synthetic database consent required");
-const endpoint = new URL(url);
-if (endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/agenda_test")
-  throw new Error("Only isolated local agenda_test database is allowed");
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: url }),
-});
+const journalFixture = createIntegratedJournalFixture();
+const { prisma } = journalFixture;
+beforeAll(() => journalFixture.setup(), 60000);
 const locals: string[] = [];
 afterAll(async () => {
   const credentials = await prisma.userCredential.findMany({
@@ -36,7 +29,7 @@ afterAll(async () => {
   await prisma.registrationReservation.deleteMany({
     where: { localPart: { in: locals } },
   });
-  await prisma.$disconnect();
+  await journalFixture.teardown();
 });
 function fixture() {
   const localPart = `Synthetic+${randomUUID()}`;
@@ -54,6 +47,7 @@ function fixture() {
   const reader = vi.fn(async () => `${"A".repeat(35)}:1`);
   const deps = {
     prisma,
+    journal: journalFixture.journal(),
     parseEmail: (value: string) => {
       const parts = value.split("@");
       const result = normalizeEmailIdentity(parts[0]!, parts[1]!);

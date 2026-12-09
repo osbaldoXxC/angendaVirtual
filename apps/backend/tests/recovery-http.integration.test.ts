@@ -1,57 +1,40 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { request as httpRequest } from "node:http";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
-import { afterAll, describe, expect, it } from "vitest";
-import { completeLoginAndIssueSession } from "../src/complete-login.js";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { completeLoginAndIssueSession as completeLogin } from "../src/complete-login.js";
 import { digestLoginCode, generateLoginCode } from "../src/login-code.js";
 import { createRecoveryHttpApp } from "../src/recovery-http.js";
+import { createSessionHttpApp } from "../src/session-http.js";
 import { digestRecoveryCode } from "../src/recovery-codes.js";
 import { digestOpaqueToken, generateOpaqueToken } from "../src/opaque-token.js";
 
-const url = process.env.DATABASE_URL;
-if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1") {
-  throw new Error("Synthetic database consent and DATABASE_URL are required");
-}
-const endpoint = new URL(url);
-if (endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/agenda_test") {
-  throw new Error(
-    "Integration tests require the isolated local agenda_test database",
-  );
-}
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: url }),
-});
+import { createIntegratedJournalFixture } from "./fixtures/integrated-journal.js";
+
+const { prisma, journal, setup, teardown } = createIntegratedJournalFixture();
 const hmacKey = randomBytes(32);
-const userIds: string[] = [];
-const sessionIds: string[] = [];
-const challengeIds: string[] = [];
+const completeLoginAndIssueSession = (
+  ...args: Parameters<typeof completeLogin>
+) =>
+  completeLogin(
+    ...(args.slice(0, 7) as Parameters<typeof completeLogin>),
+    journal(),
+  );
+beforeAll(setup);
 const webOrigin = "https://agenda.example.invalid";
 
 afterAll(async () => {
-  await prisma.recoveryCode.deleteMany({ where: { userId: { in: userIds } } });
-  await prisma.loginChallenge.deleteMany({
-    where: { id: { in: challengeIds } },
-  });
-  await prisma.refreshToken.deleteMany({
-    where: { sessionId: { in: sessionIds } },
-  });
-  await prisma.authSession.deleteMany({ where: { id: { in: sessionIds } } });
-  await prisma.user.deleteMany({ where: { id: { in: userIds } } });
-  await prisma.$disconnect();
   hmacKey.fill(0);
+  await teardown();
 });
 
 async function fixture(channel: "web" | "mobile" = "web") {
   const userId = randomUUID();
-  userIds.push(userId);
   const now = new Date("2026-07-08T09:10:11.000Z");
   await prisma.user.create({ data: { id: userId } });
 
   const challengeId = randomUUID();
   const code = generateLoginCode();
   const attemptToken = generateOpaqueToken();
-  challengeIds.push(challengeId);
   await prisma.loginChallenge.create({
     data: {
       id: challengeId,
@@ -74,11 +57,11 @@ async function fixture(channel: "web" | "mobile" = "web") {
   if (session.status !== "issued") {
     throw new Error("Synthetic LOGIN did not issue an access session");
   }
-  sessionIds.push(session.sessionId);
 
   return {
     app: createRecoveryHttpApp({
       prisma,
+      journal: journal(),
       clock: () => new Date(now),
       channel:
         channel === "web"
@@ -86,6 +69,7 @@ async function fixture(channel: "web" | "mobile" = "web") {
           : { kind: "mobile" },
     }),
     userId,
+    clock: () => new Date(now),
     accessToken: session.accessToken,
   };
 }
@@ -193,6 +177,87 @@ const statusRoute = "recovery-codes/status";
 const initializeRoute = "recovery-codes/initialize";
 
 describe("recovery HTTP over synthetic PostgreSQL", () => {
+  it("uses the journal supplied through recovery in the composed session app", async () => {
+    const f = await fixture();
+    const unusedLogin = async () => {
+      throw new Error("Unexpected login route");
+    };
+    const dependencies = {
+      channel: { kind: "web", origin: webOrigin } as const,
+      login: { start: unusedLogin, resend: unusedLogin, complete: unusedLogin },
+      recovery: { prisma, clock: f.clock },
+      lifecycle: {
+        prisma,
+        clock: f.clock,
+        csrfKey: hmacKey,
+        isWriteProtected: async () => true,
+      },
+    };
+    await withServer(createSessionHttpApp(dependencies), async (base) => {
+      const response = await webRequest(
+        base,
+        initializeRoute,
+        "POST",
+        f.accessToken,
+        {},
+      );
+      expect(response.status).toBe(503);
+    });
+    expect(
+      await prisma.recoveryCode.count({ where: { userId: f.userId } }),
+    ).toBe(0);
+
+    const authority = journal();
+    const composed = createSessionHttpApp({
+      ...dependencies,
+      recovery: { ...dependencies.recovery, journal: authority },
+    });
+    await withServer(composed, async (base) => {
+      const response = await webRequest(
+        base,
+        initializeRoute,
+        "POST",
+        f.accessToken,
+        {},
+      );
+      expect(response.status).toBe(201);
+    });
+    expect(
+      await prisma.recoveryCode.count({ where: { userId: f.userId } }),
+    ).toBe(10);
+
+    expect(() =>
+      createSessionHttpApp({
+        ...dependencies,
+        recovery: { ...dependencies.recovery, journal: authority },
+        journal: authority,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      createSessionHttpApp({
+        ...dependencies,
+        recovery: { ...dependencies.recovery, journal: authority },
+        journal: {
+          ...authority,
+          directory: authority.directory + "-different",
+        },
+      }),
+    ).toThrow("Session HTTP requires a single journal authority");
+    expect(() =>
+      createSessionHttpApp({
+        ...dependencies,
+        recovery: { ...dependencies.recovery, journal: authority },
+        lifecycle: {
+          ...dependencies.lifecycle,
+          journal: {
+            ...authority,
+            directory: authority.directory + "-different",
+          },
+        },
+      }),
+    ).toThrow("Session HTTP requires a single journal authority");
+  });
+
   it("returns only initialization status and issues one set through the web cookie boundary", async () => {
     const f = await fixture();
     await withServer(f.app, async (base) => {

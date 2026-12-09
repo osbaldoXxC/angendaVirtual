@@ -1,26 +1,71 @@
+import { createIntegratedJournalFixture } from "./fixtures/integrated-journal.js";
 import { randomBytes, randomUUID } from "node:crypto";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
-import { afterAll, describe, expect, it } from "vitest";
-import { reserveRegistrationIdentity } from "../src/registration-reserve.js";
-import { reserveRegistrationResend } from "../src/registration-resend.js";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { reserveRegistrationIdentity as reserveIdentity } from "../src/registration-reserve.js";
+import { reserveRegistrationResend as reserveResend } from "../src/registration-resend.js";
 import { verifyRegistrationCode } from "../src/registration-code.js";
-import { dispatchRegistrationResend } from "../src/registration-email-dispatch.js";
+import { dispatchRegistrationResend as dispatchResend } from "../src/registration-email-dispatch.js";
 import { verifyAndConsumeRegistrationCode } from "../src/registration-consume.js";
 import {
-  requestRegistrationResend,
+  requestRegistrationResend as requestResend,
   type RegistrationVerificationMail,
 } from "../src/registration-resend-request.js";
 
-const url = process.env.DATABASE_URL;
-if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1")
-  throw new Error("Synthetic DB consent required");
-const endpoint = new URL(url);
-if (endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/agenda_test")
-  throw new Error("Only local agenda_test allowed");
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: url }),
-});
+function reserveRegistrationIdentity(
+  prisma: Parameters<typeof reserveIdentity>[0],
+  identity: Parameters<typeof reserveIdentity>[1],
+  key: Uint8Array,
+  clock: () => Date,
+) {
+  return reserveIdentity(
+    prisma,
+    identity,
+    key,
+    clock,
+    journalFixture.journal(),
+  );
+}
+function reserveRegistrationResend(
+  prisma: Parameters<typeof reserveResend>[0],
+  identity: Parameters<typeof reserveResend>[1],
+  key: Uint8Array,
+  clock: () => Date,
+) {
+  return reserveResend(prisma, identity, key, clock, journalFixture.journal());
+}
+function dispatchRegistrationResend(
+  prisma: Parameters<typeof dispatchResend>[0],
+  eventId: string,
+  provider: Parameters<typeof dispatchResend>[2],
+  clock?: () => Date,
+) {
+  return dispatchResend(
+    prisma,
+    eventId,
+    provider,
+    clock,
+    journalFixture.journal(),
+  );
+}
+function requestRegistrationResend(
+  prisma: Parameters<typeof requestResend>[0],
+  identity: Parameters<typeof requestResend>[1],
+  key: Uint8Array,
+  provider: Parameters<typeof requestResend>[3],
+  clock: () => Date,
+) {
+  return requestResend(
+    prisma,
+    identity,
+    key,
+    provider,
+    clock,
+    journalFixture.journal(),
+  );
+}
+const journalFixture = createIntegratedJournalFixture();
+const { prisma } = journalFixture;
+beforeAll(() => journalFixture.setup(), 60000);
 const locals: string[] = [];
 const key = randomBytes(32);
 function identity() {
@@ -33,7 +78,7 @@ afterAll(async () => {
   await prisma.registrationResendEvent.deleteMany({ where });
   await prisma.registrationResendQuota.deleteMany({ where });
   await prisma.registrationReservation.deleteMany({ where });
-  await prisma.$disconnect();
+  await journalFixture.teardown();
 });
 describe("durable registration resend reservations", () => {
   it.each(["correct", "fifth-failure"] as const)(
@@ -99,7 +144,7 @@ describe("durable registration resend reservations", () => {
       );
     },
   );
-  it("returns no account state for absent, throttled, accepted or provider-failed requests", async () => {
+  it("returns no account state for absent, throttled, accepted or unconfirmed requests", async () => {
     const email = identity(),
       absent = identity(),
       start = new Date();
@@ -146,7 +191,7 @@ describe("durable registration resend reservations", () => {
     });
     expect(events.map((event) => event.status)).toEqual([
       "PROVIDER_ACCEPTED",
-      "PROVIDER_FAILED",
+      "SENDING",
     ]);
     expect(
       events.some((event) =>
@@ -154,7 +199,7 @@ describe("durable registration resend reservations", () => {
       ),
     ).toBe(false);
   });
-  it("does not refund any of three failed provider attempts", async () => {
+  it("charges all three attempts when provider acceptance is unconfirmed", async () => {
     const email = identity(),
       start = new Date();
     await reserveRegistrationIdentity(prisma, email, key, () => start);
@@ -176,7 +221,7 @@ describe("durable registration resend reservations", () => {
           },
           () => now,
         ),
-      ).toBe("provider-failed");
+      ).toBe("unconfirmed");
     }
     expect(
       await reserveRegistrationResend(
@@ -188,7 +233,7 @@ describe("durable registration resend reservations", () => {
     ).toEqual({ status: "denied" });
     expect(
       await prisma.registrationResendEvent.count({
-        where: { ...email, status: "PROVIDER_FAILED" },
+        where: { ...email, status: "SENDING" },
       }),
     ).toBe(3);
   });
@@ -413,7 +458,7 @@ describe("durable registration resend reservations", () => {
       ).rejects.toThrow();
     },
   );
-  it("records provider failure once without restoring quota or the old code", async () => {
+  it("never redispatches an unconfirmed claim after the provider accepts and throws", async () => {
     const email = identity(),
       start = new Date();
     await reserveRegistrationIdentity(prisma, email, key, () => start);
@@ -427,12 +472,10 @@ describe("durable registration resend reservations", () => {
     const before = await prisma.registrationReservation.findUniqueOrThrow({
       where: { id: slot.challengeId },
     });
-    let calls = 0;
-    const providerKeys: string[] = [];
+    const acceptedKeys: string[] = [];
     const provider = async (id: string): Promise<"accepted"> => {
-      calls++;
-      providerKeys.push(id);
-      throw new Error("synthetic provider failure");
+      acceptedKeys.push(id);
+      throw new Error("synthetic acknowledgement lost after acceptance");
     };
     const results = await Promise.all([
       dispatchRegistrationResend(
@@ -448,9 +491,7 @@ describe("durable registration resend reservations", () => {
         () => new Date(start.getTime() + 120000),
       ),
     ]);
-    expect(results.sort()).toEqual(["not-attempted", "provider-failed"]);
-    expect(calls).toBe(1);
-    expect(providerKeys).toEqual([slot.eventId]);
+    expect(results.sort()).toEqual(["not-attempted", "unconfirmed"]);
     expect(await prisma.registrationResendEvent.count({ where: email })).toBe(
       1,
     );
@@ -460,7 +501,7 @@ describe("durable registration resend reservations", () => {
           where: { id: slot.eventId },
         })
       ).status,
-    ).toBe("PROVIDER_FAILED");
+    ).toBe("SENDING");
     expect(
       await prisma.registrationReservation.findUnique({
         where: { id: slot.challengeId },
@@ -475,8 +516,14 @@ describe("durable registration resend reservations", () => {
       ),
     ).toEqual({ status: "denied" });
     expect(
-      await dispatchRegistrationResend(prisma, slot.eventId, provider),
+      await dispatchRegistrationResend(
+        prisma,
+        slot.eventId,
+        provider,
+        () => new Date(start.getTime() + 240000),
+      ),
     ).toBe("not-attempted");
+    expect(acceptedKeys).toEqual([slot.eventId]);
   });
   it("records provider acceptance without claiming delivery", async () => {
     const email = identity(),

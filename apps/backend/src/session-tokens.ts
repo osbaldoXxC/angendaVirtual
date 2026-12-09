@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
+import { assertExperimentalJournalGuard } from "./durable-experimental-closure.js";
 import { digestRefreshToken, generateRefreshToken } from "./refresh-token.js";
 import { digestOpaqueToken, generateOpaqueToken } from "./opaque-token.js";
+import {
+  recordSessionSecurityEvent,
+  type SessionAuditActor,
+} from "./session-security-audit.js";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -34,7 +39,9 @@ export async function issueAuthenticatedSession(
   userId: string,
   selectedSessionId: string | null,
   clock: Date | (() => Date),
+  actor: SessionAuditActor | null = null,
 ): Promise<SessionIssueResult> {
+  assertExperimentalJournalGuard(transaction);
   if (!UUID_PATTERN.test(userId)) return { status: "unknown-user" };
   const users = await transaction.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE
@@ -59,6 +66,7 @@ export async function issueAuthenticatedSession(
     FROM auth_sessions
     WHERE user_id = ${userId}::uuid
       AND revoked_at IS NULL
+      AND containment_action IS NULL
       AND expires_at > ${now}
   `;
   const activeCount = active?.count ?? 0;
@@ -73,10 +81,18 @@ export async function issueAuthenticatedSession(
       WHERE id = ${selectedSessionId}::uuid
         AND user_id = ${userId}::uuid
         AND revoked_at IS NULL
+        AND containment_action IS NULL
         AND expires_at > ${now}
       RETURNING id
     `;
     if (revoked.length !== 1) return { status: "invalid-selection" };
+    await recordSessionSecurityEvent(transaction, {
+      ownerId: userId,
+      sessionId: selectedSessionId,
+      actor,
+      action: "REPLACED",
+      occurredAt: now,
+    });
   } else if (selectedSessionId !== null) {
     return { status: "invalid-selection" };
   }
@@ -111,6 +127,13 @@ export async function issueAuthenticatedSession(
       createdAt: now,
     },
   });
+  await recordSessionSecurityEvent(transaction, {
+    ownerId: userId,
+    sessionId,
+    actor,
+    action: "ISSUED",
+    occurredAt: now,
+  });
   return { status: "issued", sessionId, accessToken, refreshToken };
 }
 
@@ -120,9 +143,15 @@ export async function listOwnedActiveSessions(
   userId: string,
   now: Date,
 ): Promise<OwnedSessionSummary[]> {
+  assertExperimentalJournalGuard(transaction);
   if (!UUID_PATTERN.test(userId)) return [];
   return transaction.authSession.findMany({
-    where: { userId, revokedAt: null, expiresAt: { gt: now } },
+    where: {
+      userId,
+      revokedAt: null,
+      containmentAction: null,
+      expiresAt: { gt: now },
+    },
     select: {
       id: true,
       deviceLabel: true,
@@ -141,6 +170,7 @@ export async function authenticateAccessToken(
   token: unknown,
   clock: Date | (() => Date),
 ): Promise<{ userId: string; sessionId: string } | null> {
+  assertExperimentalJournalGuard(transaction);
   if (typeof token !== "string") return null;
   let digest: string;
   try {
@@ -164,6 +194,7 @@ export async function authenticateAccessToken(
       AND access_expires_at > ${now}
       AND expires_at > ${now}
       AND revoked_at IS NULL
+      AND containment_action IS NULL
     RETURNING user_id, id
   `;
   return session ? { userId: session.user_id, sessionId: session.id } : null;
@@ -175,11 +206,21 @@ export async function revokeOwnedSession(
   userId: string,
   sessionId: string,
   now: Date,
+  actor: SessionAuditActor | null = null,
 ): Promise<boolean> {
+  assertExperimentalJournalGuard(transaction);
   if (!UUID_PATTERN.test(userId) || !UUID_PATTERN.test(sessionId)) return false;
   const result = await transaction.authSession.updateMany({
     where: { id: sessionId, userId, revokedAt: null },
     data: { revokedAt: now },
   });
-  return result.count === 1;
+  if (result.count !== 1) return false;
+  await recordSessionSecurityEvent(transaction, {
+    ownerId: userId,
+    sessionId,
+    actor,
+    action: "REMOTE_REVOKE",
+    occurredAt: now,
+  });
+  return true;
 }

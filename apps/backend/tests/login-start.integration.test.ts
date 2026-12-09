@@ -1,30 +1,25 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
-import { afterAll, describe, expect, it, vi } from "vitest";
-import { completeLoginAndIssueSession } from "../src/complete-login.js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { completeLoginAndIssueSession as completeLogin } from "../src/complete-login.js";
 import { digestLoginCode } from "../src/login-code.js";
 import { digestLoginIssuanceIp } from "../src/login-issuance-quota.js";
 import { createLoginStartService } from "../src/login-start.js";
 import { digestOpaqueToken, generateOpaqueToken } from "../src/opaque-token.js";
 import { hashPasswordBytes } from "../src/password-hash.js";
 
-const url = process.env.DATABASE_URL;
-if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1") {
-  throw new Error("Synthetic database consent and DATABASE_URL are required");
-}
-const endpoint = new URL(url);
-if (endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/agenda_test") {
-  throw new Error(
-    "Integration tests require the isolated local agenda_test database",
-  );
-}
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: url }),
-});
+import { createIntegratedJournalFixture } from "./fixtures/integrated-journal.js";
+
+const { prisma, journal, setup, teardown } = createIntegratedJournalFixture();
 const hmacKey = randomBytes(32);
 const issuanceIpKey = randomBytes(32);
-const userIds: string[] = [];
+const completeLoginAndIssueSession = (
+  ...args: Parameters<typeof completeLogin>
+) =>
+  completeLogin(
+    ...(args.slice(0, 7) as Parameters<typeof completeLogin>),
+    journal(),
+  );
+beforeAll(setup);
 let testIpSequence = 1;
 let fixtureClockMs = Date.parse("2026-01-02T03:04:05.000Z");
 
@@ -45,7 +40,6 @@ async function seedHistoricalIssuances(
 ) {
   const ownerId = userId ?? randomUUID();
   if (userId === undefined) {
-    userIds.push(ownerId);
     await prisma.user.create({ data: { id: ownerId } });
   }
   await prisma.loginChallenge.createMany({
@@ -63,25 +57,9 @@ async function seedHistoricalIssuances(
 }
 
 afterAll(async () => {
-  await prisma.loginChallenge.deleteMany({
-    where: { userId: { in: userIds } },
-  });
-  const sessions = await prisma.authSession.findMany({
-    where: { userId: { in: userIds } },
-    select: { id: true },
-  });
-  await prisma.refreshToken.deleteMany({
-    where: { sessionId: { in: sessions.map(({ id }) => id) } },
-  });
-  await prisma.authSession.deleteMany({ where: { userId: { in: userIds } } });
-  await prisma.userCredential.deleteMany({
-    where: { userId: { in: userIds } },
-  });
-  await prisma.calendar.deleteMany({ where: { ownerId: { in: userIds } } });
-  await prisma.user.deleteMany({ where: { id: { in: userIds } } });
-  await prisma.$disconnect();
   hmacKey.fill(0);
   issuanceIpKey.fill(0);
+  await teardown();
 });
 
 const password = "Synthetic LOGIN password 47!";
@@ -89,7 +67,6 @@ const wrongPassword = "Synthetic wrong password 48!";
 
 async function fixture(now = nextFixtureTime()) {
   const userId = randomUUID();
-  userIds.push(userId);
   const localPart = `login+${randomUUID()}`;
   const identity = { localPart, domainAscii: "example.invalid" };
   const email = `${localPart}@example.invalid`;

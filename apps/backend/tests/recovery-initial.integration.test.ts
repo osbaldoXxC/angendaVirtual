@@ -1,8 +1,7 @@
+import { withExperimentalJournalGuard } from "../src/durable-experimental-closure.js";
 import { randomUUID } from "node:crypto";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
-import { afterAll, describe, expect, it } from "vitest";
-import { completeLoginAndIssueSession } from "../src/complete-login.js";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { completeLoginAndIssueSession as completeLogin } from "../src/complete-login.js";
 import { digestLoginCode, generateLoginCode } from "../src/login-code.js";
 import { digestOpaqueToken, generateOpaqueToken } from "../src/opaque-token.js";
 import {
@@ -10,43 +9,40 @@ import {
   revokeOwnedSession,
 } from "../src/session-tokens.js";
 import { digestRecoveryCode } from "../src/recovery-codes.js";
-import { issueInitialRecoveryCodeSet } from "../src/recovery-code-store.js";
+import { issueInitialRecoveryCodeSet as issueInitial } from "../src/recovery-code-store.js";
 
-const url = process.env.DATABASE_URL;
-if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1") {
-  throw new Error("Synthetic database consent and DATABASE_URL are required");
-}
-const endpoint = new URL(url);
-if (endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/agenda_test") {
-  throw new Error(
-    "Integration tests require the isolated local agenda_test database",
+import { createIntegratedJournalFixture } from "./fixtures/integrated-journal.js";
+
+const { prisma, journal, setup, teardown } = createIntegratedJournalFixture();
+const completeLoginAndIssueSession = (
+  ...args: Parameters<typeof completeLogin>
+) =>
+  completeLogin(
+    ...(args.slice(0, 7) as Parameters<typeof completeLogin>),
+    journal(),
   );
+async function guarded<T>(
+  work: Parameters<typeof withExperimentalJournalGuard<T>>[0]["work"],
+): Promise<T> {
+  const result = await withExperimentalJournalGuard({ ...journal(), work });
+  if (result.status !== "ok") throw new Error("Journal unavailable");
+  return result.value;
 }
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: url }),
-});
-const userIds: string[] = [];
-const sessionIds: string[] = [];
-const challengeIds: string[] = [];
+beforeAll(setup);
+const issueInitialRecoveryCodeSet = (
+  client: typeof prisma,
+  token: unknown,
+  clock: () => Date,
+) => issueInitial(client, token, clock, journal());
 const hmacKey = Buffer.alloc(32, 7);
 
 afterAll(async () => {
-  await prisma.recoveryCode.deleteMany({ where: { userId: { in: userIds } } });
-  await prisma.loginChallenge.deleteMany({
-    where: { id: { in: challengeIds } },
-  });
-  await prisma.refreshToken.deleteMany({
-    where: { sessionId: { in: sessionIds } },
-  });
-  await prisma.authSession.deleteMany({ where: { id: { in: sessionIds } } });
-  await prisma.user.deleteMany({ where: { id: { in: userIds } } });
-  await prisma.$disconnect();
   hmacKey.fill(0);
+  await teardown();
 });
 
 async function createUser() {
   const userId = randomUUID();
-  userIds.push(userId);
   await prisma.user.create({ data: { id: userId } });
   return userId;
 }
@@ -55,7 +51,6 @@ async function issueSession(userId: string, now: Date) {
   const id = randomUUID();
   const code = generateLoginCode();
   const attemptToken = generateOpaqueToken();
-  challengeIds.push(id);
   await prisma.loginChallenge.create({
     data: {
       id,
@@ -78,7 +73,6 @@ async function issueSession(userId: string, now: Date) {
   expect(result.status).toBe("issued");
   if (result.status !== "issued")
     throw new Error("Synthetic LOGIN did not issue a session");
-  sessionIds.push(result.sessionId);
   return result;
 }
 
@@ -106,7 +100,7 @@ describe("initial recovery codes (synthetic PostgreSQL)", () => {
       ),
     ).resolves.toBeNull();
 
-    await prisma.$transaction((tx) =>
+    await guarded((tx) =>
       revokeOwnedSession(tx, userId, session.sessionId, now),
     );
     await expect(
@@ -134,7 +128,9 @@ describe("initial recovery codes (synthetic PostgreSQL)", () => {
     const userId = await createUser();
     const session = await issueSession(userId, now);
     expect(
-      await authenticateAccessToken(prisma, session.accessToken, now),
+      await guarded((tx) =>
+        authenticateAccessToken(tx, session.accessToken, now),
+      ),
     ).not.toBeNull();
 
     const outcomes = await Promise.all(

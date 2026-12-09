@@ -17,6 +17,9 @@ import {
   createSessionLifecycleRouter,
   type SessionLifecycleDependencies,
 } from "./session-lifecycle-http.js";
+import { createSessionManagementRouter } from "./session-management-http.js";
+import type { ExperimentalSupervisedClosure } from "./experimental-supervised-closure.js";
+import type { ExperimentalJournalOptions } from "./durable-experimental-closure.js";
 
 type SessionHttpDependencies = {
   channel: AuthHttpChannel;
@@ -24,6 +27,8 @@ type SessionHttpDependencies = {
   registration?: RegistrationHttpDependencies;
   recovery: Omit<RecoveryHttpDependencies, "channel">;
   lifecycle?: Omit<SessionLifecycleDependencies, "channel">;
+  supervisedClosure?: ExperimentalSupervisedClosure;
+  journal?: ExperimentalJournalOptions;
 };
 
 /** Serves the identity routes through one API origin and channel. */
@@ -33,13 +38,41 @@ export function createSessionHttpApp({
   registration,
   recovery,
   lifecycle,
+  supervisedClosure,
+  journal,
 }: SessionHttpDependencies) {
+  const sharedJournal = journal ?? recovery.journal ?? lifecycle?.journal ?? registration?.journal;
+  if (
+    (recovery.journal !== undefined && recovery.journal !== sharedJournal) ||
+    (lifecycle?.journal !== undefined && lifecycle.journal !== sharedJournal) ||
+    (registration?.journal !== undefined && registration.journal !== sharedJournal)
+  ) {
+    throw new Error("Session HTTP requires a single journal authority");
+  }
+
   const router = Router({ caseSensitive: true, strict: true });
   if (registration)
-    router.use(createRegistrationHttpRouter(registration, channel));
+    router.use(createRegistrationHttpRouter({ ...registration, journal: sharedJournal }, channel));
   router.use(createLoginRouter({ ...login, channel }));
-  router.use(createRecoveryRouter({ ...recovery, channel }));
-  if (lifecycle)
-    router.use(createSessionLifecycleRouter({ ...lifecycle, channel }));
+  router.use(
+    createRecoveryRouter({ ...recovery, channel, journal: sharedJournal }),
+  );
+  if (lifecycle) {
+    router.use(
+      createSessionLifecycleRouter({
+        ...lifecycle,
+        channel,
+        journal: sharedJournal,
+      }),
+    );
+    router.use(
+      createSessionManagementRouter({
+        ...lifecycle,
+        channel,
+        supervisedClosure,
+        journal: sharedJournal,
+      }),
+    );
+  }
   return createAuthHttpApp(router);
 }

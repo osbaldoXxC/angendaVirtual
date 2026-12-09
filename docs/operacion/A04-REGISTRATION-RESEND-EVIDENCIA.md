@@ -83,3 +83,31 @@ proveedor real autorizado, pruebas E2E y restantes operaciones de identidad.
 G05 sigue PARTIAL: esta V8 no demuestra agregación real con Jest/Istanbul ni
 matriz completa de escenarios críticos. No se declara producción, RPO/RTO,
 seguridad global ni porcentaje funcional por cobertura.
+
+## Regresión P150 del acuse indeterminado
+
+En `feature/a04-identidad-autorizacion` sobre `64530502f3f831e87fa92a1267fe19591dcd9fd7`
+con los cambios locales, el proveedor sintético registra la aceptación y luego
+lanza una excepción. El despacho devuelve `unconfirmed` y conserva `SENDING`
+en PostgreSQL. Dos llamadas concurrentes y una posterior a la espera mínima
+invocan al proveedor una sola vez para el mismo evento. HTTP devuelve 202 vacío
+con `Cache-Control: no-store`, sin cookies, `Location` ni `Retry-After`, también
+al repetir la solicitud de inmediato o consultar una identidad inexistente.
+
+Linux, Node 24.22.3, pnpm 11.25.0, Prisma 7.10.1 y PostgreSQL 18.7 sintético.
+El fixture aplica 21 migraciones en un esquema aislado. Contenedores con
+`--pull never` y red `none` compartida para la conexión por loopback.
+
+```sh
+pnpm exec vitest run --config apps/backend/vitest.integration.config.mjs \
+  apps/backend/tests/registration-http.integration.test.ts \
+  apps/backend/tests/registration-resend.integration.test.ts \
+  apps/backend/tests/registration-guard.integration.test.ts
+```
+
+PASS, 26 pruebas en tres archivos. ESLint, Prettier y `git diff --check`
+dirigidos PASS. Al restaurar el estado `PROVIDER_FAILED` en una copia temporal
+dentro del contenedor y filtrar por `provider accepts and throws`, ambas
+regresiones fallaron por recibir `PROVIDER_FAILED` donde esperaban `SENDING`.
+Evidencia dirigida a P150. CI, cobertura consolidada y proveedor real
+NO EJECUTADOS.

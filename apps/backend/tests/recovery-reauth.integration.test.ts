@@ -1,8 +1,9 @@
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { withExperimentalJournalGuard } from "../src/durable-experimental-closure.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   issueAuthenticatedSession,
   revokeOwnedSession,
@@ -16,44 +17,25 @@ import { createRecoveryReauthService } from "../src/recovery-reauth.js";
 import { hashPasswordBytes } from "../src/password-hash.js";
 import { generateOpaqueToken } from "../src/opaque-token.js";
 
-const url = process.env.DATABASE_URL;
-if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1") {
-  throw new Error("Synthetic database consent and DATABASE_URL are required");
-}
-const endpoint = new URL(url);
-if (endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/agenda_test") {
-  throw new Error(
-    "Integration tests require the isolated local agenda_test database",
-  );
-}
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: url }),
-});
-const hmacKey = randomBytes(32);
-const userIds: string[] = [];
-const sessionIds: string[] = [];
+import { createIntegratedJournalFixture } from "./fixtures/integrated-journal.js";
 
+const { prisma, journal, setup, teardown } = createIntegratedJournalFixture();
+const hmacKey = randomBytes(32);
+
+async function guarded<T>(
+  work: Parameters<typeof withExperimentalJournalGuard<T>>[0]["work"],
+): Promise<T> {
+  const result = await withExperimentalJournalGuard({ ...journal(), work });
+  if (result.status !== "ok") throw new Error("Journal unavailable");
+  return result.value;
+}
+beforeAll(setup);
 const password = "Synthetic recovery password 73!";
 const wrongPassword = "Synthetic incorrect password 74!";
 
 afterAll(async () => {
-  await prisma.recoveryRegenerationResendEvent.deleteMany({
-    where: { challenge: { session: { userId: { in: userIds } } } },
-  });
-  await prisma.recoveryRegenerationChallenge.deleteMany({
-    where: { sessionId: { in: sessionIds } },
-  });
-  await prisma.recoveryCode.deleteMany({ where: { userId: { in: userIds } } });
-  await prisma.refreshToken.deleteMany({
-    where: { sessionId: { in: sessionIds } },
-  });
-  await prisma.authSession.deleteMany({ where: { id: { in: sessionIds } } });
-  await prisma.userCredential.deleteMany({
-    where: { userId: { in: userIds } },
-  });
-  await prisma.user.deleteMany({ where: { id: { in: userIds } } });
-  await prisma.$disconnect();
   hmacKey.fill(0);
+  await teardown();
 });
 
 async function fixture(
@@ -64,7 +46,6 @@ async function fixture(
   } = {},
 ) {
   const userId = randomUUID();
-  userIds.push(userId);
   const now = new Date("2026-02-05T06:07:08.000Z");
   const identity = {
     localPart: `recovery+${randomUUID()}`,
@@ -100,12 +81,11 @@ async function fixture(
     accessToken: string;
   }> = [];
   for (let index = 0; index < (options.sessionCount ?? 1); index += 1) {
-    const session = await prisma.$transaction((tx) =>
+    const session = await guarded((tx) =>
       issueAuthenticatedSession(tx, userId, null, now),
     );
     if (session.status !== "issued")
       throw new Error("Synthetic LOGIN session was not issued");
-    sessionIds.push(session.sessionId);
     sessions.push({
       sessionId: session.sessionId,
       accessToken: session.accessToken,
@@ -125,6 +105,7 @@ async function fixture(
   const admit = vi.fn(async () => true);
   const service = createRecoveryReauthService({
     prisma,
+    journal: journal(),
     hmacKey,
     clock: () => now,
     provider,
@@ -155,6 +136,46 @@ async function start(f: Awaited<ReturnType<typeof fixture>>, index = 0) {
 }
 
 describe("recovery regeneration reauthentication (synthetic PostgreSQL)", () => {
+  it("rejects a missing or pending journal before creating a challenge", async () => {
+    const f = await fixture();
+    const service = createRecoveryReauthService({
+      prisma,
+      hmacKey,
+      clock: () => f.now,
+      provider: f.provider,
+      admit: f.admit,
+    });
+    const input = {
+      accessToken: f.sessions[0]!.accessToken,
+      password,
+      ip: "127.0.0.1",
+    };
+    await expect(service.start(input)).rejects.toThrow(
+      "Journal authority unavailable",
+    );
+    const pending = {
+      id: randomUUID(),
+      sessionId: randomUUID(),
+      action: "LOGOUT",
+      occurredAt: f.now.toISOString(),
+      actorUserId: null,
+      actorSessionId: null,
+    };
+    const path = join(journal().directory, `${pending.id}.json`);
+    await writeFile(path, JSON.stringify(pending), { mode: 0o600 });
+    try {
+      await expect(f.service.start(input)).rejects.toThrow(
+        "Journal authority unavailable",
+      );
+      expect(
+        await prisma.recoveryRegenerationChallenge.count({
+          where: { sessionId: f.sessions[0]!.sessionId },
+        }),
+      ).toBe(0);
+    } finally {
+      await rm(path);
+    }
+  });
   it("requires a current session and the account's current password", async () => {
     const f = await fixture();
     const accessToken = f.sessions[0]!.accessToken;
@@ -650,7 +671,7 @@ describe("recovery regeneration reauthentication (synthetic PostgreSQL)", () => 
           accessToken: f.sessions[0]!.accessToken,
           proof: verified!.proof,
         }),
-      ).rejects.toThrow("synthetic recovery insert failure");
+      ).rejects.toThrow("Journal authority unavailable");
     } finally {
       await prisma.$executeRawUnsafe(
         `DROP TRIGGER IF EXISTS "${triggerName}" ON recovery_codes`,
@@ -694,7 +715,7 @@ describe("recovery regeneration reauthentication (synthetic PostgreSQL)", () => 
     });
     expect(verified).not.toBeNull();
 
-    await prisma.$transaction((tx) =>
+    await guarded((tx) =>
       revokeOwnedSession(tx, f.userId, f.sessions[0]!.sessionId, f.now),
     );
     await expect(

@@ -1,3 +1,5 @@
+import { guardedRegistrationTransaction } from "./registration-guard.js";
+import type { ExperimentalJournalOptions } from "./durable-experimental-closure.js";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import type { NormalizedEmailIdentity } from "./email-identity.js";
@@ -18,6 +20,7 @@ class RegistrationExpiredError extends Error {}
 
 export type RegistrationServiceDependencies = {
   prisma: PrismaClient;
+  journal?: ExperimentalJournalOptions;
   parseEmail: (email: string) => NormalizedEmailIdentity;
   provider: (mail: RegistrationVerificationMail) => Promise<"accepted">;
   readVerifiedRange: VerifiedSha1RangeReader;
@@ -47,17 +50,29 @@ export function createRegistrationService(
   return {
     async register(input: { email: string }): Promise<void> {
       const identity = parseEmail(input.email);
+      await guardedRegistrationTransaction(
+        prisma,
+        deps.journal,
+        async () => undefined,
+      );
       if (await existingAccount(identity)) return;
       const result = await reserveRegistrationIdentity(
         prisma,
         identity,
         key,
         clock,
+        deps.journal,
       );
       if (result.status !== "created") return;
       const challenge = await prisma.registrationReservation.findUniqueOrThrow({
         where: { id: result.challengeId },
       });
+      // Recheck admission after the reservation commits and before transport.
+      await guardedRegistrationTransaction(
+        prisma,
+        deps.journal,
+        async () => undefined,
+      );
       try {
         await provider({
           identity,
@@ -66,15 +81,27 @@ export function createRegistrationService(
           idempotencyKey: result.challengeId,
         });
       } catch {
-        // Acceptance is not delivery. A failure never creates credentials and
-        // the reservation remains available to the quota-controlled resend.
+        // The neutral HTTP response does not establish provider acceptance.
+        // The reservation prevents a duplicate initial send on retry.
       }
     },
 
     async resend(input: { email: string }): Promise<void> {
       const identity = parseEmail(input.email);
+      await guardedRegistrationTransaction(
+        prisma,
+        deps.journal,
+        async () => undefined,
+      );
       if (await existingAccount(identity)) return;
-      await requestRegistrationResend(prisma, identity, key, provider, clock);
+      await requestRegistrationResend(
+        prisma,
+        identity,
+        key,
+        provider,
+        clock,
+        deps.journal,
+      );
     },
 
     async verify(input: {
@@ -84,7 +111,9 @@ export function createRegistrationService(
     }): Promise<boolean> {
       const identity = parseEmail(input.email);
       if (!/^[A-Z2-9]{8}$/.test(input.code)) return false;
-      const verification = prisma.$transaction(
+      const verification = guardedRegistrationTransaction(
+        prisma,
+        deps.journal,
         async (tx) => {
           const reservation = await lockLiveRegistrationReservation(
             tx,
@@ -134,7 +163,6 @@ export function createRegistrationService(
           });
           return true;
         },
-        { timeout: 30000 },
       );
       return verification.catch((error: unknown) => {
         // Classify denials only after PostgreSQL has rolled back consumption.

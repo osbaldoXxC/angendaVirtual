@@ -1,19 +1,12 @@
+import { createIntegratedJournalFixture } from "./fixtures/integrated-journal.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createRegistrationHttpApp } from "../src/registration-http.js";
 import type { RegistrationVerificationMail } from "../src/registration-resend-request.js";
 
-const url = process.env.DATABASE_URL;
-if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1")
-  throw new Error("Synthetic database consent required");
-const endpoint = new URL(url);
-if (endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/agenda_test")
-  throw new Error("Only isolated local agenda_test database is allowed");
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: url }),
-});
+const journalFixture = createIntegratedJournalFixture();
+const { prisma } = journalFixture;
+beforeAll(() => journalFixture.setup(), 60000);
 const locals: string[] = [];
 afterAll(async () => {
   const credentials = await prisma.userCredential.findMany({
@@ -34,7 +27,7 @@ afterAll(async () => {
   await prisma.registrationReservation.deleteMany({
     where: { localPart: { in: locals } },
   });
-  await prisma.$disconnect();
+  await journalFixture.teardown();
 });
 
 const password = "Synthetic titular password 47!";
@@ -53,6 +46,7 @@ function fixture(readVerifiedRange = vi.fn(async () => `${"A".repeat(35)}:1`)) {
   let now = new Date();
   const app = createRegistrationHttpApp({
     prisma,
+    journal: journalFixture.journal(),
     provider,
     readVerifiedRange,
     hmacKey: randomBytes(32),
@@ -210,6 +204,40 @@ describe("registration HTTP over synthetic PostgreSQL", () => {
       });
     },
   );
+
+  it("keeps a resend unconfirmed after the provider accepts and throws", async () => {
+    const f = fixture();
+    await withServer(f.app, async (base) => {
+      const body = { email: f.email };
+      expect((await post(base, "register", body)).status).toBe(202);
+      f.advance(120_000);
+      f.provider.mockImplementationOnce(async (mail) => {
+        f.mails.push(mail);
+        throw new Error(
+          `Synthetic transport error after accepting ${mail.code}`,
+        );
+      });
+
+      for (const request of [body, body, { email: `Absent-${f.email}` }]) {
+        const response = await post(base, "email/resend", request);
+        expect(response.status).toBe(202);
+        expect(await response.text()).toBe("");
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(response.headers.get("set-cookie")).toBeNull();
+        expect(response.headers.get("retry-after")).toBeNull();
+        expect(response.headers.get("location")).toBeNull();
+      }
+
+      expect(f.provider).toHaveBeenCalledTimes(2);
+      expect(f.mails).toHaveLength(2);
+      expect(
+        await prisma.registrationResendEvent.findMany({
+          where: f.identity,
+          select: { id: true, status: true },
+        }),
+      ).toEqual([{ id: f.mails[1]!.idempotencyKey, status: "SENDING" }]);
+    });
+  });
 
   it("sets no-store and emits no cookies on valid and malformed requests", async () => {
     const f = fixture();

@@ -1,8 +1,7 @@
+import { createIntegratedJournalFixture } from "./fixtures/integrated-journal.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { lockLiveRegistrationReservation } from "../src/registration-reservation.js";
 import { reserveRegistrationIdentity } from "../src/registration-reserve.js";
 import {
@@ -11,24 +10,17 @@ import {
 } from "../src/registration-code.js";
 import { verifyAndConsumeRegistrationCode } from "../src/registration-consume.js";
 
-const url = process.env.DATABASE_URL;
-if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1")
-  throw new Error("Synthetic database consent required");
-const endpoint = new URL(url);
-if (endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/agenda_test")
-  throw new Error("Only isolated local agenda_test database is allowed");
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: url }),
-});
-const consumer = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: url, max: 1 }),
-});
+const journalFixture = createIntegratedJournalFixture();
+const { prisma } = journalFixture;
+const consumer = journalFixture.createClient(1);
+beforeAll(() => journalFixture.setup(), 60000);
 const identities: string[] = [];
 afterAll(async () => {
   await prisma.registrationReservation.deleteMany({
     where: { localPart: { in: identities } },
   });
-  await Promise.all([prisma.$disconnect(), consumer.$disconnect()]);
+  await consumer.$disconnect();
+  await journalFixture.teardown();
 });
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -118,7 +110,13 @@ describe("registration reservation races", () => {
                     () => now,
                   ),
                 )
-              : reserveRegistrationIdentity(consumer, identity, key, () => now);
+              : reserveRegistrationIdentity(
+                  consumer,
+                  identity,
+                  key,
+                  () => now,
+                  { ...journalFixture.journal(), prisma: consumer },
+                );
         void pending.catch(() => undefined);
         await waitForBlock(backend!.pid, holderPid);
         if (kind !== "rollback") now = expiresAt;

@@ -1,21 +1,28 @@
+import { createIntegratedJournalFixture } from "./fixtures/integrated-journal.js";
 import { randomBytes, randomUUID } from "node:crypto";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { lockLiveRegistrationReservation } from "../src/registration-reservation.js";
-import { reserveRegistrationIdentity } from "../src/registration-reserve.js";
+import { reserveRegistrationIdentity as reserveIdentity } from "../src/registration-reserve.js";
 import { verifyRegistrationCode } from "../src/registration-code.js";
 import { verifyAndConsumeRegistrationCode } from "../src/registration-consume.js";
 
-const url = process.env.DATABASE_URL;
-if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1")
-  throw new Error("Synthetic database consent required");
-const endpoint = new URL(url);
-if (endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/agenda_test")
-  throw new Error("Only isolated local agenda_test database is allowed");
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: url }),
-});
+function reserveRegistrationIdentity(
+  prisma: Parameters<typeof reserveIdentity>[0],
+  identity: Parameters<typeof reserveIdentity>[1],
+  key: Uint8Array,
+  clock: () => Date,
+) {
+  return reserveIdentity(
+    prisma,
+    identity,
+    key,
+    clock,
+    journalFixture.journal(),
+  );
+}
+const journalFixture = createIntegratedJournalFixture();
+const { prisma } = journalFixture;
+beforeAll(() => journalFixture.setup(), 60000);
 const ids: string[] = [];
 const key = randomBytes(32);
 function fixture() {
@@ -36,7 +43,7 @@ afterAll(async () => {
   await prisma.registrationReservation.deleteMany({
     where: { id: { in: ids } },
   });
-  await prisma.$disconnect();
+  await journalFixture.teardown();
 });
 async function reserve(
   data: ReturnType<typeof fixture>,

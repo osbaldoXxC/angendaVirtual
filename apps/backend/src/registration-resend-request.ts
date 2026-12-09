@@ -1,3 +1,4 @@
+import type { ExperimentalJournalOptions } from "./durable-experimental-closure.js";
 import type { PrismaClient } from "@prisma/client";
 import type { NormalizedEmailIdentity } from "./email-identity.js";
 import { reserveRegistrationResend } from "./registration-resend.js";
@@ -11,7 +12,7 @@ export type RegistrationVerificationMail = {
 };
 
 /** Domain boundary for an already validated identity. Return no account state;
- * provider failure is recorded durably, not exposed as an account-specific error.
+ * the durable claim prevents another attempt of the same event if acceptance is uncertain.
  * The supplied provider owns transport only; no real provider is configured here. */
 export async function requestRegistrationResend(
   prisma: PrismaClient,
@@ -19,8 +20,15 @@ export async function requestRegistrationResend(
   key: Uint8Array,
   provider: (mail: RegistrationVerificationMail) => Promise<"accepted">,
   clock: () => Date,
+  journal?: ExperimentalJournalOptions,
 ): Promise<void> {
-  const slot = await reserveRegistrationResend(prisma, identity, key, clock);
+  const slot = await reserveRegistrationResend(
+    prisma,
+    identity,
+    key,
+    clock,
+    journal,
+  );
   if (slot.status !== "reserved") return;
   await dispatchRegistrationResend(
     prisma,
@@ -33,5 +41,6 @@ export async function requestRegistrationResend(
         idempotencyKey,
       }),
     clock,
+    journal,
   );
 }

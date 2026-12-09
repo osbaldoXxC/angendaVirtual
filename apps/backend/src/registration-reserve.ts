@@ -1,3 +1,5 @@
+import { guardedRegistrationTransaction } from "./registration-guard.js";
+import type { ExperimentalJournalOptions } from "./durable-experimental-closure.js";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import type { NormalizedEmailIdentity } from "./email-identity.js";
@@ -17,8 +19,9 @@ export async function reserveRegistrationIdentity(
   identity: NormalizedEmailIdentity,
   hmacKey: Uint8Array,
   clock: () => Date,
+  journal?: ExperimentalJournalOptions,
 ): Promise<RegistrationReserveResult> {
-  return prisma.$transaction(async (tx) => {
+  return guardedRegistrationTransaction(prisma, journal, async (tx) => {
     const [existing] = await tx.$queryRaw<
       Array<{ id: string; expires_at: Date }>
     >`

@@ -132,3 +132,25 @@ Esta evidencia corresponde al flujo sintético y a la composición HTTP.
 ### CORS de registro en aplicación compuesta
 
 La app compuesta aplica el origen configurado y responde preflight en las tres rutas de registro. La fábrica aislada conserva su interfaz. En PostgreSQL 18.7 sintético con 17 migraciones y Node 24.22.3, la prueba dirigida de registro en login-http PASS y registration-http.integration.test.ts PASS (4 pruebas). ESLint, Prettier y diff check dirigidos PASS. Evidencia parcial, no cierre de A04.
+
+### Guardia experimental y resultado del correo
+
+Las escrituras de reserva, verificación y reenvío usan la transacción de la
+misma autoridad de journal y generación experimental; su ausencia, generación
+sellada o un cierre pendiente impiden admitir la escritura. La reserva y el
+claim del reenvío se confirman antes de invocar al proveedor, fuera del bloqueo.
+El contrato del proveedor ofrece un único acuse explícito, `accepted`, que se
+registra como `PROVIDER_ACCEPTED` en una transacción protegida independiente.
+Si el proveedor lanza una excepción, el resultado queda indeterminado y el
+evento conserva el estado durable `SENDING`. Si la base de datos no confirma
+la escritura del acuse, el resultado también queda indeterminado para quien
+invocó el despacho. El despacho solo admite eventos `RESERVED`, por lo que no
+vuelve a enviar ese evento. Según P150, registro y reenvío responden con 202
+vacío, incluso con resultado indeterminado. Una falla de admisión previa se
+rechaza.
+
+El envío inicial no cuenta con un claim o acuse durable separado: una caída tras
+la reserva puede dejar incierto si se invocó al proveedor. La repetición no
+vuelve a enviar esa reserva, pero no permite determinar su entrega. Esta
+composición experimental no acredita protección RPO global ni habilita el
+supervisor o proveedor real.
