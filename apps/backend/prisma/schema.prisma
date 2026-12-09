@@ -155,6 +155,10 @@ model AuthSession {
   createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   lastActivityAt    DateTime       @default(now()) @map("last_activity_at") @db.Timestamptz(3)
   revokedAt         DateTime?      @map("revoked_at") @db.Timestamptz(3)
+  containmentAction String?        @map("containment_action") @db.Text
+  containmentAt DateTime? @map("containment_at") @db.Timestamptz(3)
+  containmentActorUserId String? @map("containment_actor_user_id") @db.Uuid
+  containmentActorSessionId String? @map("containment_actor_session_id") @db.Uuid
   expiresAt         DateTime       @map("expires_at") @db.Timestamptz(3)
   user              User           @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   refreshTokens     RefreshToken[]
@@ -174,6 +178,29 @@ model RefreshToken {
 
   @@index([sessionId, createdAt])
   @@map("refresh_tokens")
+}
+
+model SessionSecurityAudit {
+  id             String   @id @db.Uuid
+  ownerId        String   @map("owner_id") @db.Uuid
+  sessionId      String   @map("session_id") @db.Uuid
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  actorSessionId String?  @map("actor_session_id") @db.Uuid
+  action         String   @db.Text
+  occurredAt     DateTime @map("occurred_at") @db.Timestamptz(3)
+  closureOperation ClosureOperation?
+
+  @@index([ownerId, occurredAt], map: "session_security_audit_owner_time_idx")
+  @@map("session_security_audit")
+}
+
+model ClosureOperation {
+  id      String               @id @db.Uuid
+  content String               @db.Text
+  auditId String               @unique @map("audit_id") @db.Uuid
+  audit   SessionSecurityAudit @relation(fields: [auditId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("closure_operation")
 }
 
 model RecoveryCode {
