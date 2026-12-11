@@ -1,0 +1,86 @@
+export type RefreshStore = {
+  read(): Promise<string | null>;
+  write(value: string): Promise<void>;
+  remove(): Promise<void>;
+};
+type Tokens = { accessToken: string; refreshToken: string };
+const tokenPattern = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
+
+/** No URLs, cookies, credentials or private payloads are persisted here. */
+export function createMobileSession(origin: string, store: RefreshStore) {
+  const base = new URL(origin);
+  if (base.protocol !== "https:" || base.origin !== origin || base.username || base.password) throw new TypeError("HTTPS API origin required");
+  let accessToken: string | null = null;
+  let generation = 0;
+  let refreshInFlight: Promise<boolean> | null = null;
+  let writes = Promise.resolve();
+  const locked = () => { generation++; accessToken = null; };
+  const serialize = (work: () => Promise<void>) => {
+    const next = writes.then(work, work); writes = next.catch(() => {}); return next;
+  };
+  function request(path: string, options: RequestInit = {}) {
+    if (!path.startsWith("/api/v1/") || path.startsWith("//") || /[?#]/.test(path)) throw new TypeError("Invalid API path");
+    return fetch(new URL(path, base).toString(), {
+      ...options, credentials: "omit", cache: "no-store", redirect: "error",
+      headers: { Accept: "application/json", ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers },
+    });
+  }
+  async function install(tokens: Tokens, turn: number) {
+    if (!tokenPattern.test(tokens.accessToken) || !tokenPattern.test(tokens.refreshToken) || generation !== turn) throw new Error("Session unavailable");
+    await serialize(async () => { if (generation !== turn) throw new Error("Session locked"); await store.write(tokens.refreshToken); });
+    if (generation !== turn) throw new Error("Session locked");
+    accessToken = tokens.accessToken;
+  }
+  async function refresh() {
+    if (refreshInFlight) return refreshInFlight;
+    const turn = generation;
+    refreshInFlight = (async () => {
+      const refreshToken = await store.read();
+      if (!refreshToken || generation !== turn) return false;
+      const response = await request("/api/v1/auth/refresh", { method: "POST", body: JSON.stringify({ refreshToken }) });
+      if (response.status === 401) { await serialize(async () => { if (generation === turn) await store.remove(); }); return false; }
+      if (response.status !== 200) throw new Error("Refresh unavailable");
+      await install(await response.json(), turn);
+      return true;
+    })().finally(() => { refreshInFlight = null; });
+    return refreshInFlight;
+  }
+  async function read(path: string) {
+    const turn = generation;
+    if (!accessToken && !(await refresh())) return null;
+    if (generation !== turn || !accessToken) return null;
+    let response = await request(path, { headers: { Authorization: `Bearer ${accessToken}` } });
+    if (response.status === 401 && generation === turn) {
+      accessToken = null;
+      if (!(await refresh()) || generation !== turn || !accessToken) return null;
+      response = await request(path, { headers: { Authorization: `Bearer ${accessToken}` } });
+    }
+    if (generation !== turn) return null;
+    return response;
+  }
+  return {
+    lock: locked,
+    async start(email: string, password: string) {
+      return request("/api/v1/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+    },
+    async verify(input: { challengeId: string; attemptToken: string; code: string; selectedSessionId?: string }) {
+      const turn = generation;
+      const response = await request("/api/v1/auth/login/verify", { method: "POST", body: JSON.stringify(input) });
+      if (response.status !== 200) return response;
+      await install(await response.json(), turn);
+      return response;
+    },
+    read,
+    async purge() { locked(); await serialize(() => store.remove()); },
+    async signOut(sessionId: string): Promise<boolean> {
+      if (!/^[0-9a-f-]{36}$/i.test(sessionId)) throw new TypeError("Invalid session");
+      const token = accessToken; locked();
+      await serialize(() => store.remove());
+      if (!token) return false;
+      return (await request(`/api/v1/auth/sessions/${sessionId}/revoke`, {
+        method: "POST", headers: { Authorization: `Bearer ${token}` }, body: "{}",
+      })).status === 204;
+    },
+  };
+}
+

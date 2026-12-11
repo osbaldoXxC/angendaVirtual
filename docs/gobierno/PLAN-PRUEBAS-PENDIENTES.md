@@ -38,3 +38,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-INV-01 | Invitaciones | Verificar sesión, anti-enumeración, correo verificado, caducidad, uso único y aislamiento entre propietarios. | Alta | NO EJECUTADA |
 | A06-INV-02 | Fallos y carreras | Comprobar admisión, proveedor, pérdida de entrega, RPO, idempotencia, rollback, revocación y reingreso. | Alta | NO EJECUTADA |
 | A06-REV-01 | Revocación integral | Comprobar cancelación de solicitudes, devolución de diligencias, conservación histórica y revocación de accesos. | Alta | NO EJECUTADA |
+| M01-APP-01 | Móvil y sesión | Validar login, OTP, selección, refresco single-flight y ausencia de tokens en almacenamiento inseguro. | Alta | NO EJECUTADA |
+| M01-APP-02 | Ciclo de vida | Probar bloqueo inmediato, diálogo biométrico, retorno de suspensión y purga de SecureStore en Android/iOS físicos. | Alta | NO EJECUTADA |
+| M02-APP-01 | Agenda móvil | Validar calendario civil, consulta autorizada, errores/red, idiomas y accesibilidad nativa con backend real. | Alta | NO EJECUTADA |

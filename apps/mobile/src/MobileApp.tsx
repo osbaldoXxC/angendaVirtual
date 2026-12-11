@@ -1,0 +1,135 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AppState, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import * as LocalAuthentication from "expo-local-authentication";
+import { createMobileSession } from "./session/mobile-session";
+import { secureRefreshStore } from "./session/secure-refresh-store";
+import { strings, type Locale } from "./strings";
+
+type Stage = "locked" | "login" | "code" | "selection" | "agenda" | "cleanup";
+type Challenge = { challengeId: string; attemptToken: string };
+type Session = { id: string; deviceLabel: string | null };
+type Appointment = { title: string; reason: string; place: string; startsAt: string; endsAt: string | null; cancelledAt: string | null };
+
+/** API origin is explicitly configured by the host; no production default. */
+export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
+  const transport = useMemo(() => { try { return createMobileSession(apiOrigin, secureRefreshStore); } catch { return null; } }, [apiOrigin]);
+  const [locale, setLocale] = useState<Locale>("es-MX"); const t = strings[locale];
+  const [stage, setStage] = useState<Stage>("locked"); const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<keyof typeof strings["es-MX"] | null>(null);
+  const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [code, setCode] = useState("");
+  const [challenge, setChallenge] = useState<Challenge | null>(null); const [sessions, setSessions] = useState<Session[]>([]);
+  const [currentSession, setCurrentSession] = useState(""); const [identifier, setIdentifier] = useState("");
+  const [appointment, setAppointment] = useState<Appointment | null>(null);
+  const [month, setMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1); });
+  const generation = useRef(0); const cleanupRequired = useRef(false);
+  function clearPrivate() { setEmail(""); setPassword(""); setCode(""); setChallenge(null); setSessions([]); setCurrentSession(""); setIdentifier(""); setAppointment(null); }
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (next) => {
+      if (next !== "active") { generation.current++; transport?.lock(); clearPrivate(); setBusy(false); setStage(cleanupRequired.current ? "cleanup" : "locked"); }
+    });
+    return () => { generation.current++; transport?.lock(); subscription.remove(); };
+  }, [transport]);
+  async function loadSession(turn: number) {
+    if (!transport) return;
+    const response = await transport.read("/api/v1/auth/sessions");
+    if (turn !== generation.current) return;
+    if (!response || response.status === 401) { setStage("login"); return; }
+    if (!response.ok) { setNotice("offline"); setStage("locked"); return; }
+    const data = await response.json();
+    if (turn !== generation.current) return;
+    if (typeof data.currentSessionId !== "string") { setNotice("error"); setStage("locked"); return; }
+    setCurrentSession(data.currentSessionId); setStage("agenda");
+  }
+  async function unlock() {
+    if (!transport) { setNotice("config"); return; }
+    setBusy(true); setNotice(null); const turn = generation.current;
+    try {
+      const result = await LocalAuthentication.authenticateAsync({ disableDeviceFallback: false });
+      if (turn !== generation.current) return;
+      if (!result.success) { setNotice("unlockFailed"); return; }
+      await loadSession(turn);
+    } catch { if (turn === generation.current) setNotice("offline"); }
+    finally { if (turn === generation.current) setBusy(false); }
+  }
+  async function start() {
+    if (!transport || !email || !password) return;
+    setBusy(true); setNotice(null); const turn = generation.current;
+    try {
+      const response = await transport.start(email, password); setPassword("");
+      if (turn !== generation.current) return;
+      if (response.status !== 202) { setNotice("error"); return; }
+      const data = await response.json(); if (turn !== generation.current) return;
+      if (typeof data.challengeId !== "string" || typeof data.attemptToken !== "string") { setNotice("error"); return; }
+      setChallenge({ challengeId: data.challengeId, attemptToken: data.attemptToken }); setStage("code");
+    } catch { if (turn === generation.current) setNotice("offline"); }
+    finally { if (turn === generation.current) setBusy(false); }
+  }
+  async function verify(selectedSessionId?: string) {
+    if (!transport || !challenge || !/^[A-HJ-NP-Z2-9]{8}$/.test(code)) { setNotice("error"); return; }
+    setBusy(true); setNotice(null); const turn = generation.current;
+    try {
+      const response = await transport.verify({ ...challenge, code, ...(selectedSessionId ? { selectedSessionId } : {}) });
+      if (turn !== generation.current) return;
+      if (response.status === 409) {
+        const body = await response.json().catch(() => null); if (turn !== generation.current) return;
+        if (body?.status === "selection-required" && Array.isArray(body.sessions)) { setSessions(body.sessions); setStage("selection"); return; }
+      }
+      if (response.status !== 200) { setNotice("error"); return; }
+      setCode(""); setChallenge(null); await loadSession(turn);
+    } catch { if (turn === generation.current) setNotice("error"); }
+    finally { if (turn === generation.current) setBusy(false); }
+  }
+  async function find() {
+    if (!transport || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identifier)) { setNotice("error"); return; }
+    setAppointment(null); setBusy(true); setNotice(null); const turn = generation.current;
+    try {
+      const response = await transport.read(`/api/v1/appointments/${identifier}`); if (turn !== generation.current) return;
+      if (!response || response.status === 401) { transport.lock(); clearPrivate(); setStage("locked"); return; }
+      if (response.status === 404) { setNotice("notFound"); return; }
+      if (!response.ok) { setNotice("error"); return; }
+      const data = await response.json(); if (turn === generation.current) setAppointment(data);
+    } catch { if (turn === generation.current) setNotice("offline"); }
+    finally { if (turn === generation.current) setBusy(false); }
+  }
+  async function signOut() {
+    if (!transport) return; const sid = currentSession; generation.current++; cleanupRequired.current = true;
+    clearPrivate(); setStage("cleanup"); setBusy(true); setNotice(null);
+    try { const revoked = await transport.signOut(sid); cleanupRequired.current = false; setStage("login"); if (!revoked) setNotice("logoutUnknown"); }
+    catch { setNotice("cleanup"); }
+    finally { setBusy(false); }
+  }
+  async function retryCleanup() {
+    if (!transport) return; setBusy(true);
+    try { await transport.purge(); cleanupRequired.current = false; setStage("login"); setNotice("logoutUnknown"); }
+    catch { setNotice("cleanup"); } finally { setBusy(false); }
+  }
+  const label = (key: string, value: string) => <Text style={styles.meta}><Text style={styles.strong}>{key}: </Text>{value}</Text>;
+  const button = (text: string, onPress: () => void, secondary = false) => <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={onPress} style={[styles.button, secondary && styles.secondary]}><Text style={secondary ? styles.secondaryText : styles.buttonText}>{text}</Text></Pressable>;
+  const fmt = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  const first = (month.getDay() + 6) % 7; const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const days = Array.from({ length: Math.ceil((first + count) / 7) * 7 }, (_, index) => index - first + 1);
+  return <SafeAreaView style={styles.screen}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+    <View style={styles.header}><Text accessibilityRole="header" style={styles.brand}>{t.app}</Text><View style={styles.row}><Text>{t.language}</Text>{button("ES", () => setLocale("es-MX"), true)}{button("EN", () => setLocale("en-US"), true)}</View></View>
+    {notice && <Text accessibilityRole="alert" style={styles.notice}>{t[notice]}</Text>}
+    {busy && <Text accessibilityLiveRegion="polite">{t.busy}</Text>}
+    {stage === "cleanup" && <View style={styles.panel}><Text>{t.cleanup}</Text>{button(t.retryCleanup, retryCleanup)}</View>}
+    {stage === "locked" && <View style={styles.panel}><Text style={styles.title}>{t.locked}</Text>{!transport && <Text>{t.config}</Text>}{button(t.unlock, unlock)}</View>}
+    {stage === "login" && <View style={styles.panel}><Text accessibilityRole="header" style={styles.title}>{t.signIn}</Text><Text>{t.email}</Text><TextInput accessibilityLabel={t.email} autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} style={styles.input} /><Text>{t.password}</Text><TextInput accessibilityLabel={t.password} secureTextEntry autoComplete="current-password" value={password} onChangeText={setPassword} style={styles.input} />{button(t.signIn, start)}</View>}
+    {stage === "code" && <View style={styles.panel}><Text accessibilityRole="header" style={styles.title}>{t.verifyTitle}</Text><Text>{t.hint}</Text><Text>{t.code}</Text><TextInput accessibilityLabel={t.code} autoCapitalize="characters" autoCorrect={false} maxLength={8} value={code} onChangeText={(value) => setCode(value.toUpperCase())} style={styles.input} />{button(t.verify, () => verify())}{button(t.back, () => { clearPrivate(); setStage("login"); }, true)}</View>}
+    {stage === "selection" && <View style={styles.panel}><Text accessibilityRole="header" style={styles.title}>{t.choose}</Text>{sessions.map((session) => <View key={session.id}>{button(session.deviceLabel || t.unnamed, () => verify(session.id), true)}</View>)}{button(t.back, () => { clearPrivate(); setStage("login"); }, true)}</View>}
+    {stage === "agenda" && <><View style={styles.heading}><Text accessibilityRole="header" style={styles.title}>{t.agenda}</Text>{button(t.signOut, signOut, true)}</View><View style={styles.panel}><View style={styles.heading}><Text accessibilityRole="header" style={styles.subtitle}>{new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month)}</Text><View style={styles.row}>{button("‹", () => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1)), true)}{button("›", () => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1)), true)}</View></View><Text>{t.partial}</Text><View style={styles.grid}>{Array.from({ length: 7 }, (_, i) => <Text key={i} style={styles.day}>{new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(2024, 0, 1 + i))}</Text>)}{days.map((day, i) => <Text key={i} style={styles.day}>{day > 0 && day <= count ? day : ""}</Text>)}</View></View><View style={styles.panel}><Text accessibilityRole="header" style={styles.subtitle}>{t.detail}</Text><Text>{t.id}</Text><TextInput accessibilityLabel={t.id} autoCapitalize="none" value={identifier} onChangeText={setIdentifier} style={styles.input} />{button(t.search, find)}{appointment && <View><Text style={styles.subtitle}>{appointment.title}</Text>{appointment.cancelledAt && <Text>{t.cancelled}</Text>}{label(t.start, fmt(appointment.startsAt))}{label(t.end, appointment.endsAt ? fmt(appointment.endsAt) : t.noEnd)}{label(t.reason, appointment.reason)}{label(t.place, appointment.place)}</View>}</View></>}
+  </ScrollView></SafeAreaView>;
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "#f8fafc" }, content: { padding: 20, gap: 16 }, header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  brand: { fontSize: 22, fontWeight: "700", color: "#312e81" }, row: { flexDirection: "row", alignItems: "center", gap: 8 },
+  panel: { backgroundColor: "#fff", borderColor: "#d9dce8", borderWidth: 1, borderRadius: 8, padding: 18, gap: 12 },
+  title: { fontSize: 24, fontWeight: "700", color: "#1e1b4b" }, subtitle: { fontSize: 18, fontWeight: "700", color: "#1e1b4b" },
+  input: { borderWidth: 1, borderColor: "#9ca3b5", borderRadius: 6, minHeight: 48, paddingHorizontal: 12, color: "#1e1b4b" },
+  button: { minHeight: 44, minWidth: 44, backgroundColor: "#3730a3", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 6, alignItems: "center", justifyContent: "center" },
+  buttonText: { color: "#fff", fontWeight: "700" }, secondary: { backgroundColor: "#fff", borderColor: "#c7cad8", borderWidth: 1 }, secondaryText: { color: "#312e81", fontWeight: "600" },
+  notice: { padding: 12, borderLeftWidth: 3, borderColor: "#4338ca", backgroundColor: "#edeefe", color: "#1e1b4b" },
+  heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }, grid: { flexDirection: "row", flexWrap: "wrap" }, day: { width: "14.2857%", textAlign: "center", minHeight: 36, color: "#1e1b4b" },
+  meta: { color: "#1e1b4b", paddingTop: 5 }, strong: { fontWeight: "700" },
+});
