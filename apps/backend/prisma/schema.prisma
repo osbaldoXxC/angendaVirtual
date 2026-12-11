@@ -34,6 +34,7 @@ model User {
   assistantLinkAudit      AssistantLinkAudit[]
   appointmentAssignments AppointmentAssignment[] @relation("AssignedUser")
   assignmentAudit AppointmentAssignmentAudit[] @relation("AssignmentAuditActor")
+  scheduledReminders ScheduledReminder[] @relation("ReminderRecipient")
   recoveryCodes           RecoveryCode[]
   credential              UserCredential?
   timedAppointmentAudit   TimedAppointmentAudit[]
@@ -291,10 +292,42 @@ model TimedAppointment {
   revisions TimedAppointmentRevision[]
   changeRequests AppointmentChangeRequest[]
   assignments AppointmentAssignment[]
+  reminders ScheduledReminder[]
 
   @@unique([id, ownerId])
   @@index([ownerId, startsAt])
   @@map("timed_appointments")
+}
+
+model ScheduledReminder {
+  id            String @id @db.Uuid
+  ownerId       String @map("owner_id") @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  revision      Int
+  recipientId   String @map("recipient_id") @db.Uuid
+  dueAt         DateTime @map("due_at") @db.Timestamptz(3)
+  createdAt     DateTime @map("created_at") @db.Timestamptz(3)
+  processedAt   DateTime? @map("processed_at") @db.Timestamptz(3)
+  cancelledAt   DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  recipient     User @relation("ReminderRecipient", fields: [recipientId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  outbox        ReminderOutbox?
+
+  @@unique([ownerId, appointmentId, revision, recipientId, dueAt])
+  @@index([ownerId, recipientId, cancelledAt, processedAt])
+  @@map("scheduled_reminders")
+}
+
+model ReminderOutbox {
+  id           String @id @db.Uuid
+  reminderId   String @unique @map("reminder_id") @db.Uuid
+  createdAt    DateTime @map("created_at") @db.Timestamptz(3)
+  dispatchedAt DateTime? @map("dispatched_at") @db.Timestamptz(3)
+  cancelledAt  DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  reminder     ScheduledReminder @relation(fields: [reminderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([cancelledAt, dispatchedAt])
+  @@map("reminder_outbox")
 }
 
 model AppointmentAssignment {

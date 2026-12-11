@@ -45,3 +45,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-REV-03 | Estados no resueltos | Verificar rollback y error ante citas pasadas, canceladas, eliminadas o realizadas; comprobar avisos al integrar su modelo. | Alta | NO EJECUTADA |
 | W01-EDIT-01 | Formularios TIMED | Verificar creación, edición, cancelación, zona/offset, dirección, errores RPO y accesibilidad bilingüe. | Alta | NO EJECUTADA |
 | W01-EDIT-02 | Reintentos | Verificar idempotencia ante respuesta perdida, cambios de cruces y recarga; definir reconciliación posterior sin persistir secretos. | Alta | NO EJECUTADA |
+| A06-REM-01 | Recordatorios | Verificar deduplicación, privacidad, revisión, destinatario y consentimiento con datos ficticios. | Alta | NO EJECUTADA |
+| A06-REM-02 | Revocación y outbox | Comprobar rollback y carreras revocación/encolado/despacho sin afectar a otros destinatarios ni reenviar avisos vencidos. | Alta | NO EJECUTADA |

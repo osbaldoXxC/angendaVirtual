@@ -59,6 +59,21 @@ export async function revokeAssistantLink(
     if (appointments.some((a) => a.deleted_at || a.cancelled_at || a.starts_at <= now) ||
         assignments.some((a) => a.completed_at !== null)) return { status: "unavailable" };
 
+    // Cancel pending work for this owner/recipient, including reminders on
+    // appointments without an assignment. Never affect another owner or a
+    // completed dispatch; future dispatchers must lock/revalidate this link.
+    await tx.$executeRaw`
+      UPDATE reminder_outbox o SET cancelled_at = ${now}
+      FROM scheduled_reminders r
+      WHERE o.reminder_id = r.id AND r.owner_id = ${actor.userId}::uuid
+        AND r.recipient_id = ${assistant}::uuid AND o.dispatched_at IS NULL AND o.cancelled_at IS NULL
+    `;
+    await tx.$executeRaw`
+      UPDATE scheduled_reminders SET cancelled_at = ${now}
+      WHERE owner_id = ${actor.userId}::uuid AND recipient_id = ${assistant}::uuid
+        AND processed_at IS NULL AND cancelled_at IS NULL
+    `;
+
     for (const assignment of assignments) {
       if (assignment.assignee_id !== assistant) continue;
       await tx.$executeRaw`UPDATE appointment_assignments SET removed_at = ${now} WHERE id = ${assignment.id}::uuid`;
