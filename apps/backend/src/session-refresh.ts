@@ -9,6 +9,7 @@ export type RotatedTokens = {
   accessToken: string;
   refreshToken: string;
   sessionId: string;
+  expiresAt: Date;
 };
 
 /** Rotates tokens; replay revokes the family. Live callers must pass a clock
@@ -88,6 +89,7 @@ export async function rotateSessionTokens(
   });
   return {
     sessionId: session.id,
+    expiresAt: session.expires_at,
     accessToken: nextAccessToken,
     refreshToken: nextRefreshToken,
   };
