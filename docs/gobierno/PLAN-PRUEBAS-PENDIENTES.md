@@ -165,3 +165,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | ML04-MODEL-01 | Arquitecturas candidatas | Verificar formas, máscaras, padding, inicialización desde cero y ausencia de pesos externos. | Alta | NO EJECUTADA |
 | ML04-MODEL-02 | Reproducibilidad y recursos | Evaluar semillas, compatibilidad PyTorch/ARM64, exportación, memoria y calidad solo con corpus aprobado. | Alta | NO EJECUTADA |
 | W01-M02-REM-02 | Intervalos personalizados | Verificar unidades, conversión exacta, límites, duplicados y elección explícita sin valores predeterminados. | Alta | NO EJECUTADA |
+| ML04-TOKEN-01 | Tokenizadores candidatos | Verificar vocabulario entrenado solo con train, offsets Unicode, acentos, desconocidos y ausencia de truncado. | Alta | NO EJECUTADA |
+| ML04-TOKEN-02 | Alineación de entidades | Evaluar caracteres compuestos, grafemas, puntuación y BIO antes de utilizar corpus aprobado. | Alta | NO EJECUTADA |
