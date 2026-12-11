@@ -127,3 +127,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A04-REC-UI-02 | Resultado incierto | Comprobar pérdida de respuesta, consulta de estado, 409 y ausencia de códigos ficticios o persistidos en clientes. | Alta | NO EJECUTADA |
 | A05-CAT-01 | Categorías propias | Verificar aislamiento, unicidad, 0/10/11 categorías, validación, idempotencia y RPO. | Alta | NO EJECUTADA |
 | A05-CAT-02 | Historia y concurrencia | Comprobar conjuntos vacíos, revisión anterior, retiros, responsables/avisos pendientes y rollback. | Alta | NO EJECUTADA |
+| A05-SEARCH-01 | Búsqueda propia | Verificar aislamiento, filtros por tipo/categoría, cursores ajenos, coincidencia literal y sesión revocada. | Alta | NO EJECUTADA |
+| A05-SEARCH-02 | Paginación y cambios | Comprobar cambios concurrentes, categorías retiradas, citas borradas/canceladas y resultados por fechas civiles. | Alta | NO EJECUTADA |

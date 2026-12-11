@@ -1,0 +1,92 @@
+import type { PrismaClient } from "@prisma/client";
+import { Router } from "express";
+import { z } from "zod";
+import { getAuthWebOrigin, handleAuthPreflight, protectAuthRequest, readAuthJson, sendAuthJson, type AuthHttpChannel } from "./auth-http-boundary.js";
+import { authenticateAccessToken } from "./session-tokens.js";
+import { readAppointmentAccessToken } from "./timed-appointment-http.js";
+
+const uuid = z.uuid().transform((value) => value.toLowerCase());
+const common = { text: z.string().trim().min(1).max(256).optional(), cursor: uuid.optional() };
+const schema = z.discriminatedUnion("type", [
+  z.strictObject({ ...common, type: z.literal("TIMED"), categoryId: uuid.optional() })
+    .refine((value) => value.text !== undefined || value.categoryId !== undefined),
+  z.strictObject({ ...common, type: z.enum(["DATE_ONLY", "ALL_DAY"]), text: common.text.unwrap() }),
+]);
+const initial = "00000000-0000-0000-0000-000000000000";
+const pageSize = 50;
+
+/** Searches the signed-in owner's current appointments; no fuzzy matching or inference. */
+export function createOwnedAppointmentSearchRouter({ prisma, clock, channel }: {
+  prisma: PrismaClient; clock: () => Date; channel: AuthHttpChannel;
+}) {
+  const router = Router({ caseSensitive: true, strict: true });
+  const origin = getAuthWebOrigin(channel);
+  router.route("/").options(handleAuthPreflight(origin, "POST"))
+    .post(protectAuthRequest(origin, "POST"), readAuthJson, async (request, response) => {
+      const parsed = schema.safeParse(request.body);
+      if (!parsed.success) { response.status(400).end(); return; }
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) { response.status(401).end(); return; }
+      const input = parsed.data;
+      try {
+        const result = await prisma.$transaction(async (tx) => {
+          const actor = await authenticateAccessToken(tx, token, clock);
+          if (!actor) return { status: "unauthorized" as const };
+          const text = input.text ?? null;
+          const categoryId = input.type === "TIMED" ? input.categoryId ?? null : null;
+          if (categoryId) {
+            const [category] = await tx.$queryRaw<Array<{ id: string }>>`
+              SELECT id FROM categories WHERE id = ${categoryId}::uuid AND owner_id = ${actor.userId}::uuid
+            `;
+            if (!category) return { status: "not-found" as const };
+          }
+          if (input.type === "TIMED") {
+            if (input.cursor) {
+              const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`
+                SELECT a.id FROM timed_appointments a WHERE a.id = ${input.cursor}::uuid AND a.owner_id = ${actor.userId}::uuid
+                  AND a.deleted_at IS NULL AND (${text}::text IS NULL OR position(lower(${text}) in lower(a.title)) > 0 OR position(lower(${text}) in lower(a.reason)) > 0 OR position(lower(${text}) in lower(a.place)) > 0)
+                  AND (${categoryId}::uuid IS NULL OR EXISTS (SELECT 1 FROM timed_appointment_categories c WHERE c.owner_id = a.owner_id AND c.appointment_id = a.id AND c.category_id = ${categoryId}::uuid))
+              `;
+              if (!anchor) return { status: "invalid" as const };
+            }
+            const rows = await tx.$queryRaw<Array<{ id: string; title: string; starts_at: Date; ends_at: Date | null; cancelled_at: Date | null; version: number }>>`
+              SELECT a.id, a.title, a.starts_at, a.ends_at, a.cancelled_at, a.version FROM timed_appointments a
+              WHERE a.owner_id = ${actor.userId}::uuid AND a.deleted_at IS NULL AND a.id > ${input.cursor ?? initial}::uuid
+                AND (${text}::text IS NULL OR position(lower(${text}) in lower(a.title)) > 0 OR position(lower(${text}) in lower(a.reason)) > 0 OR position(lower(${text}) in lower(a.place)) > 0)
+                AND (${categoryId}::uuid IS NULL OR EXISTS (SELECT 1 FROM timed_appointment_categories c WHERE c.owner_id = a.owner_id AND c.appointment_id = a.id AND c.category_id = ${categoryId}::uuid))
+              ORDER BY a.id LIMIT ${pageSize + 1}
+            `;
+            const current = await authenticateAccessToken(tx, token, clock);
+            if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+            const page = rows.slice(0, pageSize);
+            return { status: "ok" as const, items: page.map((row) => ({ id: row.id, type: "TIMED", title: row.title,
+              startsAt: row.starts_at, endsAt: row.ends_at, cancelledAt: row.cancelled_at, version: row.version })), nextCursor: rows.length > pageSize ? page[page.length - 1].id : null };
+          }
+          if (input.cursor) {
+            const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`
+              SELECT id FROM civil_appointments WHERE id = ${input.cursor}::uuid AND owner_id = ${actor.userId}::uuid AND temporal_type = ${input.type}
+                AND (position(lower(${text}) in lower(title)) > 0 OR position(lower(${text}) in lower(reason)) > 0 OR position(lower(${text}) in lower(place)) > 0)
+            `;
+            if (!anchor) return { status: "invalid" as const };
+          }
+          const rows = await tx.$queryRaw<Array<{ id: string; title: string; start_date: string; end_date: string | null; version: number }>>`
+            SELECT id, title, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, version
+            FROM civil_appointments WHERE owner_id = ${actor.userId}::uuid AND temporal_type = ${input.type} AND id > ${input.cursor ?? initial}::uuid
+              AND (position(lower(${text}) in lower(title)) > 0 OR position(lower(${text}) in lower(reason)) > 0 OR position(lower(${text}) in lower(place)) > 0)
+            ORDER BY id LIMIT ${pageSize + 1}
+          `;
+          const current = await authenticateAccessToken(tx, token, clock);
+          if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+          const page = rows.slice(0, pageSize);
+          return { status: "ok" as const, items: page.map((row) => ({ id: row.id, type: input.type, title: row.title,
+            startDate: row.start_date, ...(input.type === "ALL_DAY" ? { endDate: row.end_date } : {}), version: row.version })),
+            nextCursor: rows.length > pageSize ? page[page.length - 1].id : null };
+        });
+        if (result.status === "unauthorized") { response.status(401).end(); return; }
+        if (result.status === "not-found") { response.status(404).end(); return; }
+        if (result.status === "invalid") { response.status(400).end(); return; }
+        sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });
+      } catch { response.status(503).end(); }
+    });
+  return router;
+}
