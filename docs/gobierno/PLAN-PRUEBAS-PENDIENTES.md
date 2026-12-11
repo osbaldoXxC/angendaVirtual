@@ -135,3 +135,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A04-ADM-01 | Admisión durable | Verificar límites configurados por identidad/IP/global, HMAC y ausencia de secretos o identificadores claros. | Alta | NO EJECUTADA |
 | A04-ADM-02 | Concurrencia y recuperación | Comprobar reenvíos idempotentes, reloj, rotación de claves/política, retención y fallo cerrado. | Alta | NO EJECUTADA |
 | W01-M02-CAL-CIVIL-01 | Calendario civil | Verificar paginación, días multidiarios, cambio de mes, limpieza de sesión y ausencia de horas inventadas. | Alta | NO EJECUTADA |
+| S01-CIPHER-01 | Candidato cifrado | Verificar en dispositivos soporte nativo de SQLCipher, clave, aislamiento por ámbito y rechazo sin cifrado. | Alta | NO EJECUTADA |
+| S01-CIPHER-02 | Ciclo offline | Comprobar segundo plano, reloj confiable, purga durable, WAL/copias y ausencia de datos sin cifrar antes de habilitar. | Alta | NO EJECUTADA |
+| A04-REC-UI-04 | Reenvío de reautenticación | Verificar límite de 120 segundos, requestId idempotente, respuestas inciertas y limpieza de secretos. | Alta | NO EJECUTADA |
