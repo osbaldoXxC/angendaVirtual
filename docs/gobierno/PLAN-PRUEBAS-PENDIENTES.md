@@ -132,3 +132,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-CAT-01 | Categorías en clientes | Verificar catálogo, 0/10/11, revisión, errores, reintento incierto y aislamiento. | Alta | NO EJECUTADA |
 | W01-M02-SEARCH-01 | Búsqueda en clientes | Verificar filtros, paginación, coincidencia literal, fechas civiles y datos privados. | Alta | NO EJECUTADA |
 | W01-M02-REC-03 | Regeneración de códigos | Verificar contraseña, OTP de propósito específico, reemplazo, limpieza en segundo plano y resultado incierto. | Alta | NO EJECUTADA |
+| A04-ADM-01 | Admisión durable | Verificar límites configurados por identidad/IP/global, HMAC y ausencia de secretos o identificadores claros. | Alta | NO EJECUTADA |
+| A04-ADM-02 | Concurrencia y recuperación | Comprobar reenvíos idempotentes, reloj, rotación de claves/política, retención y fallo cerrado. | Alta | NO EJECUTADA |
+| W01-M02-CAL-CIVIL-01 | Calendario civil | Verificar paginación, días multidiarios, cambio de mes, limpieza de sesión y ausencia de horas inventadas. | Alta | NO EJECUTADA |

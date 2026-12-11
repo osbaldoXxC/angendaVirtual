@@ -9,6 +9,7 @@ import { createRegistrationService, type RegistrationServiceDependencies } from 
 import { parseRegistrationEmail } from "./registration-email-input.js";
 import type { InvitationHttpDependencies } from "./assistant-invitations-http.js";
 import { createResendIdentityMail } from "./resend-identity-mail.js";
+import { createIdentityAdmission, type IdentityAdmissionPolicies } from "./identity-admission.js";
 
 /** Infrastructure is supplied by the host; missing providers are never replaced
  * by permissive defaults or fake delivery. Both clients use the same database,
@@ -79,5 +80,24 @@ export function createResendConnectedApplication(deps: Omit<ConnectedApplication
     registration: { ...registration, provider: mail.registration },
     recovery: { ...recovery, provider: mail.recovery },
     invitationDelivery: invitation ? { ...invitation, provider: mail.invitation } : undefined,
+  });
+}
+
+/** Deployment must provide the extra anti-abuse limits explicitly; these
+ * limits do not replace the LOGIN issuance and resend quotas in the domain. */
+export function createResendPostgresAdmissionApplication(deps: Omit<ConnectedApplicationDependencies, "login" | "registration" | "recovery" | "invitationDelivery"> & {
+  login: Omit<ConnectedApplicationDependencies["login"], "provider" | "reserveAdmission" | "admitResend">;
+  registration: Omit<ConnectedApplicationDependencies["registration"], "provider">;
+  recovery: Omit<ConnectedApplicationDependencies["recovery"], "provider" | "admit">;
+  invitation?: Omit<NonNullable<ConnectedApplicationDependencies["invitationDelivery"]>, "provider">;
+  resend: { apiKey: string; from: string };
+  admission: { hmacKey: Uint8Array; policies: IdentityAdmissionPolicies };
+}) {
+  const { admission, login, recovery, ...base } = deps;
+  const gate = createIdentityAdmission({ prisma: base.prisma, ...admission });
+  return createResendConnectedApplication({
+    ...base,
+    login: { ...login, reserveAdmission: gate.reserveLogin, admitResend: gate.admitLoginResend },
+    recovery: { ...recovery, admit: gate.admitRecovery },
   });
 }
