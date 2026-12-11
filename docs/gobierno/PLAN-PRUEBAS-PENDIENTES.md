@@ -188,3 +188,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | ML04-STEP-02 | Datos autorizados | Comprobar procedencia humana aprobada y separación de datos antes de ejecutar entrenamiento manual. | Alta | NO EJECUTADA |
 | S02-CONFLICT-01 | Resolución manual | Verificar revalidación, confirmación, nueva clave y revisión, conservación de trazabilidad y no envío automático. | Alta | NO EJECUTADA |
 | S02-CONFLICT-02 | Atomicidad y privacidad | Comprobar reemplazo cifrado, resultados inciertos no descartables, suspensión, revocación y rollback. | Alta | NO EJECUTADA |
+| ML02-SPLIT-01 | Partición por grupos | Verificar familias, hablantes y duplicados conectados sin fuga entre train, validación, test y holdout. | Alta | NO EJECUTADA |
+| ML02-SPLIT-02 | Holdout congelado | Verificar preservación de IDs, conflictos de grupos, hash externo y reproducibilidad sin procesar datos reales. | Alta | NO EJECUTADA |
