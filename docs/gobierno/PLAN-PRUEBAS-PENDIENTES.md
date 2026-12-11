@@ -119,3 +119,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-SHARE-01 | Compartir en clientes | Comprobar confirmación, versión, reintento, revocación, errores RPO y ausencia de reactivación de avisos. | Alta | NO EJECUTADA |
 | A06-INBOX-01 | Avisos internos | Verificar inserción transaccional, deduplicación, aislamiento de destinatario y proyección neutra. | Alta | NO EJECUTADA |
 | A06-INBOX-02 | Reintentos y privacidad | Comprobar rollback, sesión revocada, cursor ajeno, ausencia de entrega push ficticia y acceso a detalle. | Alta | NO EJECUTADA |
+| A06-INBOX-03 | Apertura autorizada | Verificar aviso ajeno, vínculo revocado, cita privada y sesión vencida antes de devolver detalle. | Alta | NO EJECUTADA |

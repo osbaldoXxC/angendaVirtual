@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getAuthWebOrigin, handleAuthPreflight, protectAuthRequest, sendAuthJson, type AuthHttpChannel } from "./auth-http-boundary.js";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { readAppointmentAccessToken } from "./timed-appointment-http.js";
+import { queryOwnChangeRequests } from "./collaboration-queries.js";
 
 const uuid = z.uuid();
 const initial = "00000000-0000-0000-0000-000000000000";
@@ -49,5 +50,32 @@ export function createInternalNotificationsRouter({ prisma, clock, channel }: {
   for (const path of ["/", "/page/:cursor"]) {
     router.route(path).options(handleAuthPreflight(origin, "GET")).get(protectAuthRequest(origin, "GET"), list);
   }
+  router.route("/:id/change-request").options(handleAuthPreflight(origin, "GET"))
+    .get(protectAuthRequest(origin, "GET"), async (request, response) => {
+      const id = uuid.safeParse(request.params.id);
+      if (!id.success) { response.status(400).end(); return; }
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) { response.status(401).end(); return; }
+      try {
+        const lookup = await prisma.$transaction(async (tx) => {
+          const actor = await authenticateAccessToken(tx, token, clock);
+          if (!actor) return { status: "unauthorized" as const };
+          const [notification] = await tx.$queryRaw<Array<{ change_request_id: string }>>`
+            SELECT change_request_id FROM internal_notifications
+            WHERE id = ${id.data}::uuid AND recipient_id = ${actor.userId}::uuid AND kind = 'CHANGE_REQUEST_CREATED'
+          `;
+          const current = await authenticateAccessToken(tx, token, clock);
+          if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+          return notification ? { status: "ok" as const, requestId: notification.change_request_id }
+            : { status: "not-found" as const };
+        });
+        if (lookup.status === "unauthorized") { response.status(401).end(); return; }
+        if (lookup.status === "not-found") { response.status(404).end(); return; }
+        const result = await queryOwnChangeRequests(prisma, token, clock, { kind: "detail", id: lookup.requestId });
+        if (result.status === "unauthorized") { response.status(401).end(); return; }
+        if (result.status !== "ok" || !result.items[0]) { response.status(404).end(); return; }
+        sendAuthJson(response, 200, result.items[0]);
+      } catch { response.status(503).end(); }
+    });
   return router;
 }

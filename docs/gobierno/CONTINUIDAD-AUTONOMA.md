@@ -41,3 +41,7 @@ citas civiles de creación/consulta, privatización y router NLU parcial prepara
 sin ejecutar migraciones. Los clientes de privacidad, recordatorios y fechas
 civiles están en integración. La recurrencia sigue pendiente de sus reglas de
 expansión/excepciones; el router NLU no se monta mientras no exista ejecución.
+Avance posterior: privatización y compartición explícitas, citas civiles,
+preferencias de recordatorios y avisos internos de solicitudes escritos;
+los envíos push y la ejecución de NLU siguen sin habilitarse. Las escrituras
+de negocio permanecen cerradas por RPO. Rama remota: codex/implementacion-intensiva.
