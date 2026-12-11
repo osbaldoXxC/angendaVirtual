@@ -23,3 +23,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-MUT-01 | Edición y cancelación | Comprobar autorización, sesión, idempotencia, revisión obsoleta y contención ante RPO no verificable. | Alta | NO EJECUTADA |
 | A05-MUT-02 | Concurrencia y auditoría | Verificar carreras crear/editar/cancelar, confirmaciones de cruces cambiantes y conservación atómica de revisiones. | Alta | NO EJECUTADA |
 | A05-MUT-03 | Integración | Comprobar efectos de citas editadas o canceladas en asignaciones, solicitudes, avisos y restauración. | Alta | NO EJECUTADA |
+| A04-CRED-01 | Cambio de credencial | Verificar reautenticación específica, invalidez de desafíos y todas las sesiones, rollback y aislamiento multiusuario. | Alta | NO EJECUTADA |
+| A04-CRED-02 | Concurrencia | Detectar y gestionar interbloqueos entre cambio de credencial, LOGIN y rotación sin reabrir accesos. | Alta | NO EJECUTADA |
