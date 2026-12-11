@@ -1,0 +1,39 @@
+# Arranque local del backend
+
+El punto de entrada `pnpm --filter @agenda-virtual/backend dev` requiere una
+base preparada y cliente Prisma generado previamente mediante el procedimiento
+de migraciones autorizado. No crea ni modifica el esquema automáticamente.
+Solo acepta conexiones en `127.0.0.1` o `::1` y usa HTTPS. El registro carece
+todavía de la política completa de admisión y este archivo no autoriza exponer
+el servicio a otras computadoras ni desplegarlo. El control RPO mantiene las
+escrituras ordinarias cerradas mientras no exista evidencia recuperable.
+
+La configuración debe suministrarse por el entorno, sin añadir secretos al
+repositorio:
+
+- `DATABASE_URL`, `AGENDA_CHANNEL` (`web` o `mobile`),
+  `AGENDA_HTTPS_ORIGIN`, `AGENDA_HTTPS_PORT` y opcional `AGENDA_BIND_HOST`.
+- `AGENDA_TLS_KEY_PATH` y `AGENDA_TLS_CERT_PATH`: rutas absolutas a clave y
+  certificado locales. Para web, el origen HTTPS debe coincidir con el origen
+  visible del navegador autorizado por el backend.
+- `AGENDA_PASSWORD_MANIFEST_PATH`, `AGENDA_PASSWORD_MANIFEST_SHA256`,
+  `AGENDA_PASSWORD_RANGES_DIR` y `AGENDA_PASSWORD_RANGE_MAX_BYTES`: manifiesto
+  local aprobado, su SHA-256, directorio y límite de tamaño por rango. El
+  manifiesto es un objeto JSON de prefijos SHA-1 de cinco caracteres a hashes
+  SHA-256 de cada archivo `<PREFIJO>.txt`; una entrada ausente o alterada falla
+  cerrada. El hash de un archivo no acredita por sí solo la aprobación del corpus.
+- `AGENDA_ADMISSION_POLICIES_PATH`: ruta absoluta a un JSON con las operaciones
+  `login-start`, `login-resend`, `recovery-start`, `recovery-resend`; cada una
+  exige listas no vacías `identity`, `ip` y `global`, con objetos numéricos
+  `{ "limit": ..., "windowMs": ... }`. Las cifras deben aprobarse para el
+  entorno y no sustituyen las cuotas de emisión de LOGIN existentes.
+- Cinco claves HMAC hexadecimales distintas de al menos 32 bytes:
+  `AGENDA_LOGIN_HMAC_HEX`, `AGENDA_LOGIN_IP_HMAC_HEX`,
+  `AGENDA_REGISTRATION_HMAC_HEX`, `AGENDA_RECOVERY_HMAC_HEX` y
+  `AGENDA_ADMISSION_HMAC_HEX`.
+- `RESEND_API_KEY` y `RESEND_FROM`: credenciales y remitente autorizados del
+  proveedor de correo. La aceptación por el proveedor no confirma entrega.
+
+No hay valores de desarrollo predeterminados ni proveedores ficticios. Si falta
+configuración, el arranque falla. El código y sus dependencias no han sido
+validados; los avisos sobre dependencias pares permanecen pendientes.

@@ -142,3 +142,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | S01-EXPO-01 | SQLCipher nativo | Comprobar que la app detecta cipher_version y falla cerrada en Expo Go o binario sin SQLCipher. | Alta | NO EJECUTADA |
 | W01-DEV-01 | Servidor web | Verificar arranque reproducible, respuesta 503 sin backend y proxy HTTPS con origen/certificado autorizados. | Alta | NO EJECUTADA |
 | I02-DEPS-01 | Dependencias de clientes | Revisar avisos de dependencias pares y compatibilidad real de Expo/React/Vite antes de compilar o distribuir. | Alta | NO EJECUTADA |
+| I02-SERVER-01 | Arranque HTTPS local | Verificar configuración obligatoria, certificados, bind loopback, cliente Prisma y cierre ordenado sin ejecutar migraciones automáticas. | Alta | NO EJECUTADA |
+| I02-SERVER-02 | Seguridad de identidad | Revisar admisión de registro, límites configurados, corpus aprobado, proveedor, claves independientes y ausencia de secretos en logs. | Alta | NO EJECUTADA |
