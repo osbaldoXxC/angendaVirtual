@@ -116,3 +116,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-CIVIL-01 | Citas civiles en clientes | Verificar fechas sin hora, fin exclusivo, paginación, reintento e interacción móvil accesible. | Alta | NO EJECUTADA |
 | A05-SHARE-01 | Compartir cita | Verificar propietario, confirmación, revisión, idempotencia y rechazo de citas pasadas o terminales. | Alta | NO EJECUTADA |
 | A05-SHARE-02 | Privacidad histórica | Comprobar audiencia de comentarios, ausencia de reactivación de responsables/avisos, solicitudes pendientes, concurrencia y RPO. | Alta | NO EJECUTADA |
+| W01-M02-SHARE-01 | Compartir en clientes | Comprobar confirmación, versión, reintento, revocación, errores RPO y ausencia de reactivación de avisos. | Alta | NO EJECUTADA |
