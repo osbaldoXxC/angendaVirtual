@@ -21,10 +21,11 @@ export function createResendIdentityMail(config: { apiKey: string; from: string;
   async function send(kind: Kind, mail: IdentityCodeMail | InvitationMail): Promise<"accepted"> {
     const address = `${mail.identity.localPart}@${mail.identity.domainAscii}`;
     const parsed = parseRegistrationEmail(address);
+    const now = config.clock().getTime();
     if (!parsed || parsed.localPart !== mail.identity.localPart || parsed.domainAscii !== mail.identity.domainAscii ||
         !idPattern.test(mail.idempotencyKey) || !(mail.expiresAt instanceof Date) ||
-        !Number.isFinite(mail.expiresAt.getTime()) || !Number.isFinite(config.clock().getTime()) ||
-        config.clock().getTime() >= mail.expiresAt.getTime()) throw new TypeError("Invalid or expired mail");
+        !Number.isFinite(mail.expiresAt.getTime()) || !Number.isFinite(now) ||
+        now >= mail.expiresAt.getTime()) throw new TypeError("Invalid or expired mail");
     const secret = "code" in mail ? mail.code : mail.token;
     if (!("code" in mail ? codePattern : tokenPattern).test(secret)) throw new TypeError("Invalid mail secret");
     const text = kind === "invitation"

@@ -95,3 +95,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-UI-01 | Asignación y agendas compartidas | Verificar cambio de propietario, respuestas tardías, paginación, revocación, acuse propio y accesibilidad. | Alta | NO EJECUTADA |
 | A06-DONE-01 | Realización individual | Verificar actor, acuse/revisión, confirmación, vínculo y repetición idempotente sin cerrar otras asignaciones. | Alta | NO EJECUTADA |
 | A06-DONE-02 | Cierre colectivo | Comprobar responsables concurrentes, solicitudes pendientes, revisión antigua, cancelación de avisos, rollback y RPO. | Alta | NO EJECUTADA |
+| A06-REMOVE-01 | Retiro de responsables | Verificar propietario, último responsable, revisión/idempotencia, estados terminales y ausencia de cierre o autoasignación. | Alta | NO EJECUTADA |
+| A06-REMOVE-02 | Avisos y concurrencia | Comprobar cancelación del retirado, conservación de otros, entregas inciertas, rollback y RPO. | Alta | NO EJECUTADA |
+| I02-OPTIONS-01 | Preflight HTTP | Verificar OPTIONS GET/POST de comentarios y solicitudes con origen/CSRF permitidos y rechazados. | Alta | NO EJECUTADA |

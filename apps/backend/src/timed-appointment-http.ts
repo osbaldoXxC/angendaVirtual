@@ -13,6 +13,7 @@ import { changeAppointmentDeletion } from "./appointment-soft-delete.js";
 import { listRecoverableAppointments } from "./recoverable-appointments.js";
 import { assignAppointment } from "./appointment-assignments.js";
 import { listAppointmentAssignments } from "./assignment-acknowledgments.js";
+import { removeAppointmentAssignment } from "./appointment-assignment-removal.js";
 
 const tokenPattern = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 const uuid = z.uuid();
@@ -150,6 +151,24 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       case "idempotency-conflict": sendAuthJson(response, 409, { code: "IDEMPOTENCY_CONFLICT" }); return;
     }
   }));
+
+  router.route("/:id/assignments/:assignmentId/remove").options(handleAuthPreflight(origin, "POST"))
+    .post(post, readAuthJson, handle(async (request, response) => {
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) { response.status(401).end(); return; }
+      const result = await removeAppointmentAssignment(prisma, token, request.params.id, request.params.assignmentId, request.body, clock);
+      switch (result.status) {
+        case "removed":
+        case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
+        case "invalid": response.status(400).end(); return;
+        case "unauthorized": response.status(401).end(); return;
+        case "not-found": response.status(404).end(); return;
+        case "unavailable": sendAuthJson(response, 503, { code: "ASSIGNMENT_REMOVAL_UNAVAILABLE" }); return;
+        case "version-conflict": response.status(412).end(); return;
+        case "state-conflict": sendAuthJson(response, 409, { code: "STATE_CONFLICT" }); return;
+        case "idempotency-conflict": sendAuthJson(response, 409, { code: "IDEMPOTENCY_CONFLICT" }); return;
+      }
+    }));
 
   router.route("/:id/complete").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
     const id = uuid.safeParse(request.params.id);

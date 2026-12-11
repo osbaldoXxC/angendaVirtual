@@ -28,12 +28,19 @@ export function createAppointmentCommentsRouter({ prisma, clock, channel }: { pr
       sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });
     } catch { response.status(503).end(); }
   };
-  for (const path of ["/:id/comments", "/:id/comments/page/:cursor"])
-    router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, authenticate, list);
+  // The collection supports both GET and POST; Express uses the first matching
+  // OPTIONS route, so choose the preflight policy from the requested method.
+  router.route("/:id/comments").options((request, response, next) => {
+    const method = request.get("Access-Control-Request-Method");
+    return handleAuthPreflight(origin, method === "POST" ? "POST" : "GET")(request, response, next);
+  }).get(get, authenticate, list);
+  router.route("/:id/comments/page/:cursor").options(handleAuthPreflight(origin, "GET")).get(get, authenticate, list);
 
   for (const action of ["CREATE", "EDIT", "DELETE"] as const) {
     const path = action === "CREATE" ? "/:id/comments" : action === "EDIT" ? "/:id/comments/:commentId/edit" : "/:id/comments/:commentId/delete";
-    router.route(path).options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, authenticate, async (request, response) => {
+    const route = router.route(path);
+    if (action !== "CREATE") route.options(handleAuthPreflight(origin, "POST"));
+    route.post(post, readAuthJson, authenticate, async (request, response) => {
       const token = readAppointmentAccessToken(request, channel);
       if (!token) { response.status(401).end(); return; }
       try {

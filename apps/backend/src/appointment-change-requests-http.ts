@@ -34,9 +34,13 @@ export function createAppointmentChangeRequestRouter(dependencies: TimedAppointm
     if (result.status !== "ok") { response.status(404).end(); return; }
     sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });
   });
-  for (const path of ["/", "/page/:cursor"]) {
-    router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, list);
-  }
+  // The collection accepts both GET and POST. A single OPTIONS handler must
+  // select the requested policy because Express stops at the first match.
+  router.route("/").options((request, response, next) => {
+    const method = request.get("Access-Control-Request-Method");
+    return handleAuthPreflight(origin, method === "POST" ? "POST" : "GET")(request, response, next);
+  }).get(get, list);
+  router.route("/page/:cursor").options(handleAuthPreflight(origin, "GET")).get(get, list);
 
   router.route("/:id").options(handleAuthPreflight(origin, "GET")).get(get, handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);
@@ -48,7 +52,7 @@ export function createAppointmentChangeRequestRouter(dependencies: TimedAppointm
     sendAuthJson(response, 200, result.items[0]);
   }));
 
-  router.route("/").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
+  router.route("/").post(post, readAuthJson, handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }
     const result = await createAppointmentChangeRequest(prisma, token, request.body, clock, verifyRecoverableRpo);
