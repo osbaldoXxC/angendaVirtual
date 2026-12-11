@@ -6,27 +6,41 @@ type Store = Awaited<ReturnType<typeof openSqlCipherCandidate>>;
 type Gate = ReturnType<typeof createOfflineGate>;
 type Session = ReturnType<typeof createMobileSession>;
 type State = "queued" | "sending" | "uncertain" | "conflict" | "rejected" | "applied";
-export type QueuedOwnedAction = {
-  format: 1; actorId: string; ownerId: string; sessionId: string; appointmentId: string;
-  action: "cancel" | "delete"; requestKey: string; baseVersion: number; state: State;
-};
+type TimedPayload = { title: string; reason: string; place: string; address?: string; modality: "IN_PERSON" | "VIRTUAL" | "PHONE"; priority: "LOW" | "NORMAL" | "HIGH" | "URGENT"; visibility: "PRIVATE" | "SHARED"; timeZone: string; startsAt: string; endsAt?: string };
+type Shared = { format: 1; actorId: string; ownerId: string; sessionId: string; requestKey: string; state: State };
+export type QueuedOwnedAction = Shared & (
+  | { action: "cancel" | "delete"; appointmentId: string; baseVersion: number }
+  | { action: "edit"; appointmentId: string; baseVersion: number; payload: TimedPayload }
+  | { action: "create"; calendarId: string; payload: TimedPayload; resultId?: string }
+);
 type Codec = { encode(value: string): Uint8Array; decode(value: Uint8Array): string };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const itemId = /^[a-f0-9]{32}$/;
 const states: readonly State[] = ["queued", "sending", "uncertain", "conflict", "rejected", "applied"];
+function validPayload(value: unknown): value is TimedPayload {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const row = value as TimedPayload; const allowed = ["title", "reason", "place", "address", "modality", "priority", "visibility", "timeZone", "startsAt", "endsAt"];
+  const text = (x: unknown) => typeof x === "string" && x.trim().length > 0 && x.trim().length <= 4096;
+  const instant = (x: unknown) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(x) && Number.isFinite(Date.parse(x));
+  return Object.keys(row).every(k => allowed.includes(k)) && text(row.title) && text(row.reason) && text(row.place) && text(row.timeZone) &&
+    (row.address === undefined || text(row.address)) && (row.modality !== "IN_PERSON" || !!row.address) && ["IN_PERSON", "VIRTUAL", "PHONE"].includes(row.modality) &&
+    ["LOW", "NORMAL", "HIGH", "URGENT"].includes(row.priority) && ["PRIVATE", "SHARED"].includes(row.visibility) && instant(row.startsAt) &&
+    (row.endsAt === undefined || (instant(row.endsAt) && Date.parse(row.endsAt) > Date.parse(row.startsAt)));
+}
 function valid(value: unknown): value is QueuedOwnedAction {
   if (!value || typeof value !== "object") return false;
   const row = value as QueuedOwnedAction;
-  return Object.keys(row).sort().join(",") === "action,actorId,appointmentId,baseVersion,format,ownerId,requestKey,sessionId,state" &&
-    row.format === 1 && [row.actorId, row.ownerId, row.sessionId, row.appointmentId, row.requestKey].every(x => typeof x === "string" && uuid.test(x)) &&
-    row.actorId.toLowerCase() === row.ownerId.toLowerCase() && (row.action === "cancel" || row.action === "delete") &&
-    Number.isInteger(row.baseVersion) && row.baseVersion > 0 && row.baseVersion < 2147483647 && states.includes(row.state);
+  const common = ["action", "actorId", "format", "ownerId", "requestKey", "sessionId", "state"];
+  if (row.format !== 1 || ![row.actorId, row.ownerId, row.sessionId, row.requestKey].every(x => typeof x === "string" && uuid.test(x)) || row.actorId.toLowerCase() !== row.ownerId.toLowerCase() || !states.includes(row.state)) return false;
+  if (row.action === "create") return Object.keys(row).every(k => [...common, "calendarId", "payload", "resultId"].includes(k)) && typeof row.calendarId === "string" && uuid.test(row.calendarId) && validPayload(row.payload) && (row.resultId === undefined ? row.state !== "applied" : row.state === "applied" && uuid.test(row.resultId));
+  if (row.action !== "edit" && row.action !== "cancel" && row.action !== "delete") return false;
+  return Object.keys(row).every(k => [...common, "appointmentId", "baseVersion", ...(row.action === "edit" ? ["payload"] : [])].includes(k)) && typeof row.appointmentId === "string" && uuid.test(row.appointmentId) && Number.isInteger(row.baseVersion) && row.baseVersion > 0 && row.baseVersion < 2147483647 && (row.action !== "edit" || validPayload(row.payload));
 }
 
 /**
  * Candidate only: callers must supply an unlocked gate with trusted lease and
  * durable purge, a SQLCipher store for exactly this account/owner and a live
- * session. Only owner cancellation/deletion have concrete transports here.
+ * session. Only owner TIMED creation, editing, cancellation and deletion have concrete transports here.
  * Shared changes, approval and other actions remain blocked until their own
  * authorization and mutation contracts are explicitly integrated.
  */
@@ -57,24 +71,38 @@ export function createOfflineSyncCoordinator(input: { gate: Gate; store: Store; 
       if (sessionResponse.status === 401) { await gate.purgeScope(); return "blocked"; }
       if (!sessionResponse.ok) return "blocked";
       const sessionData = await sessionResponse.json();
+      if (typeof sessionData.currentSessionId !== "string" || !uuid.test(sessionData.currentSessionId)) return "blocked";
       if (sessionData.currentSessionId !== row.sessionId) { await gate.purgeScope(); return "blocked"; }
-      const detailResponse = await session.read(`/api/v1/appointments/${row.appointmentId}`);
-      if (!detailResponse) return "blocked";
-      if (detailResponse.status === 401) { await gate.purgeScope(); return "blocked"; }
-      if (detailResponse.status === 403 || detailResponse.status === 404) { return await write(id, { ...row, state: "rejected" }) ? "rejected" : "blocked"; }
-      if (!detailResponse.ok) return "blocked";
-      const detail = await detailResponse.json();
-      if (typeof detail.id !== "string" || detail.id.toLowerCase() !== row.appointmentId.toLowerCase() || !Number.isInteger(detail.version)) return "blocked";
-      if (detail.version !== row.baseVersion) { return await write(id, { ...row, state: "conflict" }) ? "conflict" : "blocked"; }
+      if (row.action === "create") {
+        const list = await session.read("/api/v1/appointments/list", { limit: 1 });
+        if (!list) return "blocked";
+        if (list.status === 401) { await gate.purgeScope(); return "blocked"; }
+        if (!list.ok) return "blocked";
+        const data = await list.json();
+        if (typeof data.calendarId !== "string" || data.calendarId.toLowerCase() !== row.calendarId.toLowerCase()) return "blocked";
+      } else {
+        const detailResponse = await session.read(`/api/v1/appointments/${row.appointmentId}`);
+        if (!detailResponse) return "blocked";
+        if (detailResponse.status === 401) { await gate.purgeScope(); return "blocked"; }
+        if (detailResponse.status === 403 || detailResponse.status === 404) { return await write(id, { ...row, state: "rejected" }) ? "rejected" : "blocked"; }
+        if (!detailResponse.ok) return "blocked";
+        const detail = await detailResponse.json();
+        if (typeof detail.id !== "string" || detail.id.toLowerCase() !== row.appointmentId.toLowerCase() || !Number.isInteger(detail.version)) return "blocked";
+        if (detail.version !== row.baseVersion || (row.action === "edit" && detail.visibility !== row.payload.visibility)) { return await write(id, { ...row, state: "conflict" }) ? "conflict" : "blocked"; }
+      }
       if (stopped || gate.getState() !== "open" || !(await write(id, { ...row, state: "sending" }))) return "blocked";
       if (stopped || gate.getState() !== "open") return "uncertain";
-      const response = await session.write(`/api/v1/appointments/${row.appointmentId}/${row.action}`, { requestKey: row.requestKey, baseVersion: row.baseVersion, confirmed: true });
+      const path = row.action === "create" ? "/api/v1/appointments/" : `/api/v1/appointments/${row.appointmentId}/${row.action}`;
+      const body = row.action === "create" ? { requestKey: row.requestKey, calendarId: row.calendarId, ...row.payload } : row.action === "edit" ? { requestKey: row.requestKey, baseVersion: row.baseVersion, ...row.payload } : { requestKey: row.requestKey, baseVersion: row.baseVersion, confirmed: true };
+      const response = await session.write(path, body);
       let state: State = "uncertain";
-      if (response?.status === 200) { const result = await response.json(); if (Number.isInteger(result.version) && result.version === row.baseVersion + 1) state = "applied"; }
+      let resultId: string | undefined;
+      if (response && (response.status === 200 || (row.action === "create" && response.status === 201))) { const result = await response.json(); if (row.action === "create") { if (typeof result.id === "string" && uuid.test(result.id)) { resultId = result.id; state = "applied"; } } else if (Number.isInteger(result.version) && result.version === row.baseVersion + 1) state = "applied"; }
       else if (response?.status === 409 || response?.status === 412) state = "conflict";
       else if (response && [400, 403, 404].includes(response.status)) state = "rejected";
       else if (response?.status === 401) { await gate.purgeScope(); return "blocked"; }
-      if (!(await write(id, { ...row, state }))) return "uncertain";
+      const updated: QueuedOwnedAction = row.action === "create" && state === "applied" && resultId ? { ...row, state, resultId } : { ...row, state };
+      if (!(await write(id, updated))) return "uncertain";
       return state;
     } catch {
       const latest = await read(id).catch(() => null);

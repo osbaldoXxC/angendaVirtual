@@ -172,3 +172,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | S02-SYNC-01 | Cola offline candidata | Verificar autorización, revisión, requestKey, persistencia cifrada y estados inciertos sin reintentos automáticos. | Alta | NO EJECUTADA |
 | S02-SYNC-02 | Ciclo y conflictos | Comprobar desconexión, segundo plano, revocación, purga durable y decisión humana antes de habilitar. | Alta | NO EJECUTADA |
 | ML04-BIO-01 | Alineación BIO | Verificar offsets Unicode, límites exactos, acentos, espacios, solapamientos y rechazo de entidades no representables. | Alta | NO EJECUTADA |
+| S02-SYNC-03 | Crear y editar offline | Verificar payload cifrado, revisión, sesión, propietario, cruces, solicitud idempotente y resultado incierto. | Alta | NO EJECUTADA |
+| S02-SYNC-04 | Resolución manual | Comprobar conflictos y elección humana, sin aplicar cambios de asistente o aprobaciones sensibles automáticamente. | Alta | NO EJECUTADA |
