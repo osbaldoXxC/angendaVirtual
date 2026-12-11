@@ -41,3 +41,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | M01-APP-01 | Móvil y sesión | Validar login, OTP, selección, refresco single-flight y ausencia de tokens en almacenamiento inseguro. | Alta | NO EJECUTADA |
 | M01-APP-02 | Ciclo de vida | Probar bloqueo inmediato, diálogo biométrico, retorno de suspensión y purga de SecureStore en Android/iOS físicos. | Alta | NO EJECUTADA |
 | M02-APP-01 | Agenda móvil | Validar calendario civil, consulta autorizada, errores/red, idiomas y accesibilidad nativa con backend real. | Alta | NO EJECUTADA |
+| A06-REV-02 | Revocación de vínculo | Verificar devolución de diligencias, cancelación de solicitudes, aislamiento, auditoría e idempotencia con múltiples responsables. | Alta | NO EJECUTADA |
+| A06-REV-03 | Estados no resueltos | Verificar rollback y error ante citas pasadas, canceladas, eliminadas o realizadas; comprobar avisos al integrar su modelo. | Alta | NO EJECUTADA |

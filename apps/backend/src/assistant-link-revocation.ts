@@ -1,19 +1,99 @@
+import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { authenticateAccessToken } from "./session-tokens.js";
 
-/**
- * Deliberately disabled: revocation must atomically cancel pending requests and
- * return the assistant's outstanding duties to the owner, preserving other
- * assignees and history. The assignment model and its transfer transaction do
- * not exist yet. Do not mark a link revoked without performing those effects.
- */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+type Result = { status: "revoked" | "already-revoked" | "unauthorized" | "not-found" | "unavailable" | "invalid" };
+
+/** Containment is available without RPO admission. Terminal cases fail closed. */
 export async function revokeAssistantLink(
-  prisma: PrismaClient,
-  accessToken: unknown,
-  clock: () => Date,
-): Promise<{ status: "unauthorized" | "unavailable" }> {
-  return prisma.$transaction(async (tx) => {
+  prisma: PrismaClient, accessToken: unknown, assistantId: unknown, clock: () => Date,
+): Promise<Result> {
+  if (typeof assistantId !== "string" || !UUID.test(assistantId)) return { status: "invalid" };
+  const assistant = assistantId.toLowerCase();
+  return prisma.$transaction(async (tx): Promise<Result> => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
-    return { status: actor ? "unavailable" : "unauthorized" };
+    if (!actor) return { status: "unauthorized" };
+    const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE
+    `;
+    if (!calendar) return { status: "not-found" };
+    const [link] = await tx.$queryRaw<Array<{ id: string; status: string }>>`
+      SELECT id, status::text AS status FROM owner_assistant_links
+      WHERE owner_id = ${actor.userId}::uuid AND assistant_id = ${assistant}::uuid FOR UPDATE
+    `;
+    if (!link) return { status: "not-found" };
+    if (link.status !== "ACTIVE") {
+      const current = await authenticateAccessToken(tx, accessToken, clock);
+      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
+      const [evidence] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM assistant_link_audit WHERE link_id = ${link.id}::uuid AND operation = 'REVOKE' LIMIT 1
+      `;
+      return { status: evidence ? "already-revoked" : "unavailable" };
+    }
+    const appointments = await tx.$queryRaw<Array<{ id: string; starts_at: Date; deleted_at: Date | null; cancelled_at: Date | null }>>`
+      SELECT a.id, a.starts_at, a.deleted_at, a.cancelled_at FROM timed_appointments a
+      WHERE a.owner_id = ${actor.userId}::uuid AND EXISTS (
+        SELECT 1 FROM appointment_assignments x WHERE x.appointment_id = a.id
+          AND x.owner_id = a.owner_id AND x.assignee_id = ${assistant}::uuid AND x.removed_at IS NULL
+      ) ORDER BY a.id FOR UPDATE OF a
+    `;
+    const assignments = await tx.$queryRaw<Array<{ id: string; appointment_id: string; assignee_id: string; completed_at: Date | null }>>`
+      SELECT x.id, x.appointment_id, x.assignee_id, x.completed_at FROM appointment_assignments x
+      WHERE x.owner_id = ${actor.userId}::uuid AND x.removed_at IS NULL
+        AND x.appointment_id IN (
+          SELECT a.id FROM timed_appointments a WHERE a.owner_id = ${actor.userId}::uuid AND EXISTS (
+            SELECT 1 FROM appointment_assignments t WHERE t.appointment_id = a.id AND t.owner_id = a.owner_id
+              AND t.assignee_id = ${assistant}::uuid AND t.removed_at IS NULL
+          )
+        ) AND x.assignee_id IN (${actor.userId}::uuid, ${assistant}::uuid)
+      ORDER BY x.appointment_id, x.id FOR UPDATE OF x
+    `;
+    await tx.$queryRaw`
+      SELECT id FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
+        AND requester_id = ${assistant}::uuid AND status = 'PENDING' ORDER BY id FOR UPDATE
+    `;
+    const current = await authenticateAccessToken(tx, accessToken, clock);
+    const now = clock();
+    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
+    if (appointments.some((a) => a.deleted_at || a.cancelled_at || a.starts_at <= now) ||
+        assignments.some((a) => a.completed_at !== null)) return { status: "unavailable" };
+
+    for (const assignment of assignments) {
+      if (assignment.assignee_id !== assistant) continue;
+      await tx.$executeRaw`UPDATE appointment_assignments SET removed_at = ${now} WHERE id = ${assignment.id}::uuid`;
+      await tx.$executeRaw`
+        INSERT INTO appointment_assignment_audit (id, assignment_id, actor_id, operation, occurred_at)
+        VALUES (${randomUUID()}::uuid, ${assignment.id}::uuid, ${actor.userId}::uuid, 'REMOVE_ON_LINK_REVOCATION', ${now})
+      `;
+      if (!assignments.some((a) => a.appointment_id === assignment.appointment_id && a.assignee_id === actor.userId)) {
+        const ownerAssignment = randomUUID();
+        await tx.$executeRaw`
+          INSERT INTO appointment_assignments (id, appointment_id, owner_id, assignee_id, created_at)
+          VALUES (${ownerAssignment}::uuid, ${assignment.appointment_id}::uuid, ${actor.userId}::uuid, ${actor.userId}::uuid, ${now})
+        `;
+        await tx.$executeRaw`
+          INSERT INTO appointment_assignment_audit (id, assignment_id, actor_id, operation, occurred_at)
+          VALUES (${randomUUID()}::uuid, ${ownerAssignment}::uuid, ${actor.userId}::uuid, 'RETURN_TO_OWNER', ${now})
+        `;
+      }
+    }
+    const cancelled = await tx.$queryRaw<Array<{ id: string }>>`
+      UPDATE appointment_change_requests SET status = 'CANCELLED_LINK_REVOKED', resolved_at = ${now}, resolved_by = ${actor.userId}::uuid
+      WHERE owner_id = ${actor.userId}::uuid AND requester_id = ${assistant}::uuid AND status = 'PENDING' RETURNING id
+    `;
+    for (const request of cancelled) await tx.$executeRaw`
+      INSERT INTO appointment_change_request_audit (id, request_id, actor_id, operation, occurred_at)
+      VALUES (${randomUUID()}::uuid, ${request.id}::uuid, ${actor.userId}::uuid, 'CANCEL_LINK_REVOKED', ${now})
+    `;
+    await tx.$executeRaw`
+      UPDATE owner_assistant_links SET status = 'REVOKED', revision = revision + 1
+      WHERE id = ${link.id}::uuid AND status = 'ACTIVE'
+    `;
+    await tx.$executeRaw`
+      INSERT INTO assistant_link_audit (id, link_id, actor_id, operation, occurred_at)
+      VALUES (${randomUUID()}::uuid, ${link.id}::uuid, ${actor.userId}::uuid, 'REVOKE', ${now})
+    `;
+    return { status: "revoked" };
   });
 }
