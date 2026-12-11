@@ -5,6 +5,7 @@ import { createAppointmentChangeRequestRouter } from "./appointment-change-reque
 import { createTimedAppointmentRouter, type TimedAppointmentHttpDependencies } from "./timed-appointment-http.js";
 import { createAssistantInvitationRouter, type InvitationHttpDependencies } from "./assistant-invitations-http.js";
 import { createAssistantLinkRouter } from "./assistant-link-http.js";
+import { createAssignmentRouter } from "./assignment-http.js";
 
 type IdentityDependencies = Parameters<typeof createIdentityHttpApp>[0];
 
@@ -36,6 +37,11 @@ export function createApplicationHttpApp(deps: {
     delivery: deps.invitationDelivery,
   }));
   app.use("/api/v1/assistant-links", createAssistantLinkRouter({
+    prisma: deps.appointments.prisma,
+    clock: deps.appointments.clock,
+    channel: deps.identity.channel,
+  }));
+  app.use("/api/v1/assignments", createAssignmentRouter({
     prisma: deps.appointments.prisma,
     clock: deps.appointments.clock,
     channel: deps.identity.channel,

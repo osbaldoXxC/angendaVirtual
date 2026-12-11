@@ -83,3 +83,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | M01-REG-01 | Registro móvil | Verificar solicitud genérica, caducidad de OTP, interrupción de red y limpieza de credenciales en segundo plano. | Alta | NO EJECUTADA |
 | I02-APP-01 | Composición del backend | Comprobar que registro, LOGIN, recuperación, sesiones y agenda comparten Prisma/reloj y protegen cada canal. | Alta | NO EJECUTADA |
 | I02-APP-02 | Dependencias externas | Verificar rechazo seguro si faltan proveedor, admisión, corpus o evidencia RPO, sin emisión de credenciales ni escrituras no autorizadas. | Alta | NO EJECUTADA |
+| A06-ACK-01 | Consulta y acuse | Comprobar aislamiento de propietario/asistente, paginación, acuse propio repetido y rechazo de revisión anterior. | Alta | NO EJECUTADA |
+| A06-ACK-02 | Concurrencia del acuse | Verificar revocación/reingreso, edición semántica, estados terminales, rollback y bloqueo RPO. | Alta | NO EJECUTADA |

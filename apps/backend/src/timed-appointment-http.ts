@@ -12,6 +12,7 @@ import { completeUnassignedAppointment } from "./appointment-completion.js";
 import { changeAppointmentDeletion } from "./appointment-soft-delete.js";
 import { listRecoverableAppointments } from "./recoverable-appointments.js";
 import { assignAppointment } from "./appointment-assignments.js";
+import { listAppointmentAssignments } from "./assignment-acknowledgments.js";
 
 const tokenPattern = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 const uuid = z.uuid();
@@ -118,6 +119,19 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
     if (result.status === "not-found") { response.status(404).end(); return; }
     sendAuthJson(response, 200, result.appointment);
   }));
+  const listAssignments: RequestHandler = handle(async (request, response) => {
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    const result = await listAppointmentAssignments(prisma, token, request.params.id, request.params.cursor ?? null, clock);
+    if (result.status === "invalid") { response.status(400).end(); return; }
+    if (result.status === "unauthorized") { response.status(401).end(); return; }
+    if (result.status === "not-found") { response.status(404).end(); return; }
+    sendAuthJson(response, 200, { revision: result.revision, items: result.items, nextCursor: result.nextCursor });
+  });
+  for (const path of ["/:id/assignments", "/:id/assignments/page/:cursor"]) {
+    router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, listAssignments);
+  }
+
   router.route("/:id/assign").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
     const id = uuid.safeParse(request.params.id);
     if (!id.success) { response.status(400).end(); return; }

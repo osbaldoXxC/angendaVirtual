@@ -50,6 +50,14 @@ export async function mutateOwnedTimedAppointment(
     `;
     if (!rows[0]) return { status: "not-found" };
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    if (operation === "EDIT") {
+      const [terminalAssignment] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
+          AND appointment_id = ${appointmentId}::uuid AND removed_at IS NULL AND completed_at IS NOT NULL
+        LIMIT 1 FOR UPDATE
+      `;
+      if (terminalAssignment) return { status: "unavailable" };
+    }
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
     const prior = await tx.$queryRaw<Array<{ payload_digest: string; result_version: number }>>`
@@ -92,6 +100,15 @@ export async function mutateOwnedTimedAppointment(
       `;
     }
     const version = input.baseVersion + 1;
+    if (operation === "EDIT") {
+      // A semantic edit leaves older acknowledgments historical and requires
+      // a fresh acknowledgment for each current assignment.
+      await tx.$executeRaw`
+        INSERT INTO appointment_acknowledgments (assignment_id, revision, created_at)
+        SELECT id, ${version}, ${now} FROM appointment_assignments
+        WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${appointmentId}::uuid AND removed_at IS NULL
+      `;
+    }
     await tx.$executeRaw`
       INSERT INTO timed_appointment_mutation_receipts (owner_id, request_key, appointment_id, operation, payload_digest, result_version)
       VALUES (${actor.userId}::uuid, ${input.requestKey}::uuid, ${appointmentId}::uuid, ${operation}, ${digest}, ${version})
