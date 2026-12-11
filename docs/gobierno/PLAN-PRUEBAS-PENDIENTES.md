@@ -129,3 +129,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CAT-02 | Historia y concurrencia | Comprobar conjuntos vacíos, revisión anterior, retiros, responsables/avisos pendientes y rollback. | Alta | NO EJECUTADA |
 | A05-SEARCH-01 | Búsqueda propia | Verificar aislamiento, filtros por tipo/categoría, cursores ajenos, coincidencia literal y sesión revocada. | Alta | NO EJECUTADA |
 | A05-SEARCH-02 | Paginación y cambios | Comprobar cambios concurrentes, categorías retiradas, citas borradas/canceladas y resultados por fechas civiles. | Alta | NO EJECUTADA |
+| W01-M02-CAT-01 | Categorías en clientes | Verificar catálogo, 0/10/11, revisión, errores, reintento incierto y aislamiento. | Alta | NO EJECUTADA |
+| W01-M02-SEARCH-01 | Búsqueda en clientes | Verificar filtros, paginación, coincidencia literal, fechas civiles y datos privados. | Alta | NO EJECUTADA |
+| W01-M02-REC-03 | Regeneración de códigos | Verificar contraseña, OTP de propósito específico, reemplazo, limpieza en segundo plano y resultado incierto. | Alta | NO EJECUTADA |
