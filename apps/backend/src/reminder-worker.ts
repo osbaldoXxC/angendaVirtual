@@ -1,0 +1,126 @@
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { digestOpaqueToken, generateOpaqueToken } from "./opaque-token.js";
+import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** A future adapter must be authorized separately. This module never calls it. */
+export interface ReminderDeliveryProvider {
+  send(input: { opaqueReference: string; idempotencyKey: string }): Promise<unknown>;
+}
+
+type Scope = { owner_id: string; recipient_id: string; appointment_id: string };
+type Locked = {
+  due_at: Date; confirmed_at: Date | null; reminder_cancelled: Date | null; processed_at: Date | null;
+  revision: number; version: number; starts_at: Date; visibility: string; deleted_at: Date | null; cancelled_at: Date | null;
+  outbox_cancelled: Date | null; dispatched_at: Date | null; delivery_attempted_at: Date | null;
+  reservation_digest: string | null; reservation_session_id: string | null; reserved_until: Date | null;
+  session_expires: Date; session_revoked: Date | null; verified_at: Date;
+};
+
+/** The preliminary scope never authorizes access. Locks follow revocation's calendar/link order. */
+async function lockWork(tx: Prisma.TransactionClient, outboxId: string, sessionId: string): Promise<Locked | null> {
+  const [scope] = await tx.$queryRaw<Scope[]>`
+    SELECT r.owner_id, r.recipient_id, r.appointment_id FROM reminder_outbox o
+    JOIN scheduled_reminders r ON r.id = o.reminder_id WHERE o.id = ${outboxId}::uuid
+  `;
+  if (!scope) return null;
+  const [session] = await tx.$queryRaw<Array<{ expires_at: Date; revoked_at: Date | null }>>`
+    SELECT expires_at, revoked_at FROM auth_sessions
+    WHERE id = ${sessionId}::uuid AND user_id = ${scope.recipient_id}::uuid FOR UPDATE
+  `;
+  if (!session) return null;
+  const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM calendars WHERE owner_id = ${scope.owner_id}::uuid FOR UPDATE
+  `;
+  if (!calendar) return null;
+  if (scope.owner_id !== scope.recipient_id) {
+    const [link] = await tx.$queryRaw<Array<{ status: string }>>`
+      SELECT status::text AS status FROM owner_assistant_links
+      WHERE owner_id = ${scope.owner_id}::uuid AND assistant_id = ${scope.recipient_id}::uuid FOR UPDATE
+    `;
+    if (!link || link.status !== "ACTIVE") return null;
+  }
+  const [appointment] = await tx.$queryRaw<Array<{ version: number; visibility: string; starts_at: Date; deleted_at: Date | null; cancelled_at: Date | null }>>`
+    SELECT version, visibility, starts_at, deleted_at, cancelled_at FROM timed_appointments
+    WHERE id = ${scope.appointment_id}::uuid AND owner_id = ${scope.owner_id}::uuid FOR UPDATE
+  `;
+  if (!appointment) return null;
+  if (scope.owner_id !== scope.recipient_id) {
+    const [assignment] = await tx.$queryRaw<Array<{ completed_at: Date | null }>>`
+      SELECT completed_at FROM appointment_assignments WHERE owner_id = ${scope.owner_id}::uuid
+        AND appointment_id = ${scope.appointment_id}::uuid AND assignee_id = ${scope.recipient_id}::uuid
+        AND removed_at IS NULL FOR UPDATE
+    `;
+    if (!assignment || assignment.completed_at || appointment.visibility !== "SHARED") return null;
+  }
+  const [reminder] = await tx.$queryRaw<Array<{ revision: number; due_at: Date; confirmed_at: Date | null; cancelled_at: Date | null; processed_at: Date | null }>>`
+    SELECT revision, due_at, confirmed_at, cancelled_at, processed_at FROM scheduled_reminders
+    WHERE owner_id = ${scope.owner_id}::uuid AND recipient_id = ${scope.recipient_id}::uuid
+      AND appointment_id = ${scope.appointment_id}::uuid AND id = (SELECT reminder_id FROM reminder_outbox WHERE id = ${outboxId}::uuid) FOR UPDATE
+  `;
+  const [outbox] = await tx.$queryRaw<Array<{ cancelled_at: Date | null; dispatched_at: Date | null; delivery_attempted_at: Date | null; reservation_digest: string | null; reservation_session_id: string | null; reserved_until: Date | null }>>`
+    SELECT cancelled_at, dispatched_at, delivery_attempted_at, reservation_digest, reservation_session_id, reserved_until
+    FROM reminder_outbox WHERE id = ${outboxId}::uuid FOR UPDATE
+  `;
+  const [credential] = await tx.$queryRaw<Array<{ verified_at: Date }>>`
+    SELECT verified_at FROM user_credentials WHERE user_id = ${scope.recipient_id}::uuid FOR UPDATE
+  `;
+  if (!reminder || !outbox || !credential) return null;
+  return { version: appointment.version, visibility: appointment.visibility, starts_at: appointment.starts_at,
+    deleted_at: appointment.deleted_at, cancelled_at: appointment.cancelled_at,
+    revision: reminder.revision, due_at: reminder.due_at, confirmed_at: reminder.confirmed_at,
+    reminder_cancelled: reminder.cancelled_at, processed_at: reminder.processed_at,
+    outbox_cancelled: outbox.cancelled_at, dispatched_at: outbox.dispatched_at,
+    delivery_attempted_at: outbox.delivery_attempted_at, reservation_digest: outbox.reservation_digest,
+    reservation_session_id: outbox.reservation_session_id, reserved_until: outbox.reserved_until,
+    session_expires: session.expires_at, session_revoked: session.revoked_at, verified_at: credential.verified_at };
+}
+
+function isCurrent(work: Locked, now: Date): boolean {
+  return !work.session_revoked && work.session_expires > now && work.verified_at <= now &&
+    work.confirmed_at !== null && work.confirmed_at <= now && !work.reminder_cancelled && !work.processed_at &&
+    !work.outbox_cancelled && !work.dispatched_at && !work.delivery_attempted_at && !work.deleted_at &&
+    !work.cancelled_at && work.revision === work.version && work.starts_at > now && work.due_at > now;
+}
+
+/** Reserve future work only. Expired reservations can be reclaimed only while
+ * no delivery attempt exists. No provider is invoked and no message is sent. */
+export async function reserveReminder(
+  prisma: PrismaClient, outboxId: string, sessionId: string, reservedUntil: Date, clock: () => Date,
+): Promise<{ reservation: string } | null> {
+  if (!UUID.test(outboxId) || !UUID.test(sessionId) || !(reservedUntil instanceof Date) || !Number.isFinite(reservedUntil.getTime())) return null;
+  return prisma.$transaction(async (tx) => {
+    const work = await lockWork(tx, outboxId, sessionId);
+    if (!work || !(await holdRpoWriteAuthority(tx))) return null;
+    const now = clock();
+    if (!isCurrent(work, now) || reservedUntil <= now || reservedUntil > work.due_at || reservedUntil > work.session_expires ||
+        (work.reserved_until !== null && work.reserved_until > now)) return null;
+    const reservation = generateOpaqueToken();
+    await tx.$executeRaw`
+      UPDATE reminder_outbox SET reservation_digest = ${digestOpaqueToken(reservation)},
+        reservation_session_id = ${sessionId}::uuid, reserved_at = ${now}, reserved_until = ${reservedUntil}
+      WHERE id = ${outboxId}::uuid
+    `;
+    return { reservation };
+  });
+}
+
+/** Revalidates a reservation but intentionally cannot authorize dispatch. */
+export async function revalidateReminderReservation(
+  prisma: PrismaClient, outboxId: string, sessionId: string, reservation: unknown, clock: () => Date,
+): Promise<"denied" | "dispatch-unavailable"> {
+  if (!UUID.test(outboxId) || !UUID.test(sessionId) || typeof reservation !== "string") return "denied";
+  let digest: string;
+  try { digest = digestOpaqueToken(reservation); } catch { return "denied"; }
+  return prisma.$transaction(async (tx) => {
+    const work = await lockWork(tx, outboxId, sessionId);
+    if (!work || !(await holdRpoWriteAuthority(tx))) return "denied";
+    const now = clock();
+    if (!isCurrent(work, now) || work.reservation_session_id !== sessionId.toLowerCase() ||
+        work.reservation_digest !== digest || !work.reserved_until || work.reserved_until <= now) return "denied";
+    // Scheduling boundary, provider idempotency, delivery uncertainty, device
+    // consent and reauthorization at dispatch have not been approved.
+    return "dispatch-unavailable";
+  });
+}

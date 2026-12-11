@@ -206,6 +206,7 @@ model AuthSession {
   refreshTokens     RefreshToken[]
   recoveryRegenerationChallenges RecoveryRegenerationChallenge[]
   approvalChallenges ApprovalChallenge[]
+  reminderReservations ReminderOutbox[]
 
   @@index([userId, expiresAt, revokedAt])
   @@map("auth_sessions")
@@ -332,6 +333,7 @@ model ScheduledReminder {
   recipientId   String @map("recipient_id") @db.Uuid
   dueAt         DateTime @map("due_at") @db.Timestamptz(3)
   createdAt     DateTime @map("created_at") @db.Timestamptz(3)
+  confirmedAt   DateTime? @map("confirmed_at") @db.Timestamptz(3)
   processedAt   DateTime? @map("processed_at") @db.Timestamptz(3)
   cancelledAt   DateTime? @map("cancelled_at") @db.Timestamptz(3)
   appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
@@ -349,7 +351,13 @@ model ReminderOutbox {
   createdAt    DateTime @map("created_at") @db.Timestamptz(3)
   dispatchedAt DateTime? @map("dispatched_at") @db.Timestamptz(3)
   cancelledAt  DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  reservationDigest String? @map("reservation_digest") @db.Char(64)
+  reservationSessionId String? @map("reservation_session_id") @db.Uuid
+  reservedAt DateTime? @map("reserved_at") @db.Timestamptz(3)
+  reservedUntil DateTime? @map("reserved_until") @db.Timestamptz(3)
+  deliveryAttemptedAt DateTime? @map("delivery_attempted_at") @db.Timestamptz(3)
   reminder     ScheduledReminder @relation(fields: [reminderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reservationSession AuthSession? @relation(fields: [reservationSessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([cancelledAt, dispatchedAt])
   @@map("reminder_outbox")

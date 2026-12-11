@@ -51,3 +51,7 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | M02-EDIT-02 | Operación incierta | Verificar idempotencia ante pérdida de respuesta y conciliación tras bloqueo/reinicio sin persistir secretos. | Alta | NO EJECUTADA |
 | A06-REM-03 | Programación | Verificar extremos 1 minuto/365 días, unión y deduplicación de preferencias, límite 20/21 y confirmación. | Alta | NO EJECUTADA |
 | A06-REM-04 | Seguridad | Validar sesión, propietario, vínculo, revisión, RPO, aislamiento, concurrencia, cancelación y rollback. | Alta | NO EJECUTADA |
+| A05-LIST-01 | Listado de agenda | Validar owner, cursor ajeno, revocación, orden y paginación durante cambios concurrentes. | Alta | NO EJECUTADA |
+| A05-LIST-02 | Clientes y fechas | Verificar zona/DST, citas multidiarias, recarga, errores, accesibilidad y consistencia de páginas web/móvil. | Alta | NO EJECUTADA |
+| A06-REM-05 | Reserva de avisos | Verificar reservas concurrentes, límites, sesión/vínculo/revisión revocados, confirmación y RPO. | Alta | NO EJECUTADA |
+| A06-REM-06 | Entrega | Verificar consentimiento, vencimiento, idempotencia y tratamiento de entrega incierta antes de habilitar cualquier proveedor. | Alta | NO EJECUTADA |

@@ -87,8 +87,8 @@ export async function createConfirmedReminders(
       if (existing.has(due.getTime())) continue;
       const reminderId = randomUUID();
       await tx.$executeRaw`
-        INSERT INTO scheduled_reminders (id, owner_id, appointment_id, revision, recipient_id, due_at, created_at)
-        VALUES (${reminderId}::uuid, ${actor.userId}::uuid, ${input.appointmentId}::uuid, ${input.revision}, ${input.recipientId}::uuid, ${due}, ${committedAt})
+        INSERT INTO scheduled_reminders (id, owner_id, appointment_id, revision, recipient_id, due_at, created_at, confirmed_at)
+        VALUES (${reminderId}::uuid, ${actor.userId}::uuid, ${input.appointmentId}::uuid, ${input.revision}, ${input.recipientId}::uuid, ${due}, ${committedAt}, ${committedAt})
       `;
       await tx.$executeRaw`
         INSERT INTO reminder_outbox (id, reminder_id, created_at) VALUES (${randomUUID()}::uuid, ${reminderId}::uuid, ${committedAt})
