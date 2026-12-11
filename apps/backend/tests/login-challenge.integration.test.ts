@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { digestLoginCode } from "../src/login-code.js";
 import { verifyAndConsumeLoginChallenge } from "../src/login-challenge.js";
+import { digestOpaqueToken, generateOpaqueToken } from "../src/opaque-token.js";
 
 const url = process.env.DATABASE_URL;
 if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1") {
@@ -35,25 +36,35 @@ afterAll(async () => {
 async function seedChallenge(
   id = randomUUID(),
   expiresAt = new Date(Date.now() + 10 * 60_000),
-): Promise<string> {
+  attemptToken = generateOpaqueToken(),
+): Promise<{ id: string; attemptToken: string }> {
   await prisma.loginChallenge.create({
     data: {
       id,
       userId,
       codeDigest: digestLoginCode(id, validCode, key),
+      attemptDigest: digestOpaqueToken(attemptToken),
       expiresAt,
     },
   });
-  return id;
+  return { id, attemptToken };
 }
 
 function verify(
   id: string,
+  attemptToken: unknown,
   code: unknown,
   now: Date | (() => Date) = () => new Date(),
 ): Promise<string | null> {
   return prisma.$transaction((transaction) =>
-    verifyAndConsumeLoginChallenge(transaction, id, code, key, now),
+    verifyAndConsumeLoginChallenge(
+      transaction,
+      id,
+      attemptToken,
+      code,
+      key,
+      now,
+    ),
   );
 }
 
@@ -66,12 +77,14 @@ describe("PostgreSQL login challenge persistence", () => {
         id: challengeId,
         userId,
         codeDigest: "a".repeat(64),
+        attemptDigest: digestOpaqueToken(generateOpaqueToken()),
         expiresAt,
       },
     });
     expect(challenge).toMatchObject({
       id: challengeId,
       userId,
+      attemptDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
       attemptCount: 0,
       consumedAt: null,
     });
@@ -122,98 +135,173 @@ describe("PostgreSQL login challenge persistence", () => {
 
   it("consumes a valid code once before 600 seconds and rejects at and after expiry", async () => {
     const now = new Date();
-    const id = await seedChallenge(
-      randomUUID(),
-      new Date(now.getTime() + 600_000),
-    );
-    expect(await verify(id, validCode, new Date(now.getTime() + 599_999))).toBe(
-      userId,
-    );
-    expect(await verify(id, validCode, now)).toBeNull();
-
-    const expiredId = await seedChallenge(
+    const challenge = await seedChallenge(
       randomUUID(),
       new Date(now.getTime() + 600_000),
     );
     expect(
-      await verify(expiredId, validCode, new Date(now.getTime() + 600_000)),
+      await verify(
+        challenge.id,
+        challenge.attemptToken,
+        validCode,
+        new Date(now.getTime() + 599_999),
+      ),
+    ).toBe(userId);
+    expect(
+      await verify(challenge.id, challenge.attemptToken, validCode, now),
+    ).toBeNull();
+
+    const expired = await seedChallenge(
+      randomUUID(),
+      new Date(now.getTime() + 600_000),
+    );
+    expect(
+      await verify(
+        expired.id,
+        expired.attemptToken,
+        validCode,
+        new Date(now.getTime() + 600_000),
+      ),
     ).toBe(null);
     expect(
-      await verify(expiredId, validCode, new Date(now.getTime() + 600_001)),
+      await verify(
+        expired.id,
+        expired.attemptToken,
+        validCode,
+        new Date(now.getTime() + 600_001),
+      ),
     ).toBeNull();
   });
 
   it("rejects malformed and unknown challenge identifiers without granting access", async () => {
-    expect(await verify("not-a-uuid", validCode)).toBeNull();
-    expect(await verify(randomUUID(), validCode)).toBeNull();
+    const attemptToken = generateOpaqueToken();
+    expect(await verify("not-a-uuid", attemptToken, validCode)).toBeNull();
+    expect(await verify(randomUUID(), attemptToken, validCode)).toBeNull();
+  });
+
+  it("binds the code to the original authentication attempt before recording failures", async () => {
+    const challenge = await seedChallenge();
+    const before = await prisma.loginChallenge.findUniqueOrThrow({
+      where: { id: challenge.id },
+    });
+    const outsiderToken = generateOpaqueToken();
+
+    expect(await verify(challenge.id, outsiderToken, validCode)).toBeNull();
+    expect(await verify(challenge.id, undefined, validCode)).toBeNull();
+    expect(await verify(challenge.id, "malformed", validCode)).toBeNull();
+
+    const after = await prisma.loginChallenge.findUniqueOrThrow({
+      where: { id: challenge.id },
+    });
+    expect(after.attemptCount).toBe(before.attemptCount);
+    expect(after.consumedAt).toBeNull();
+    expect(await verify(challenge.id, challenge.attemptToken, validCode)).toBe(
+      userId,
+    );
+  });
+
+  it("denies historical challenges without an attempt verifier without mutating them", async () => {
+    const id = randomUUID();
+    await prisma.loginChallenge.create({
+      data: {
+        id,
+        userId,
+        codeDigest: digestLoginCode(id, validCode, key),
+        attemptDigest: null,
+        expiresAt: new Date(Date.now() + 10 * 60_000),
+      },
+    });
+    const attemptToken = generateOpaqueToken();
+
+    expect(await verify(id, attemptToken, validCode)).toBeNull();
+    expect(await verify(id, attemptToken, "ZZZZZZZZ")).toBeNull();
+    expect(
+      await prisma.loginChallenge.findUniqueOrThrow({ where: { id } }),
+    ).toMatchObject({ attemptCount: 0, consumedAt: null, attemptDigest: null });
   });
 
   it("allows a correct code after four failures but locks after the fifth", async () => {
-    const id = await seedChallenge();
+    const challenge = await seedChallenge();
     for (let attempt = 0; attempt < 4; attempt += 1) {
-      expect(await verify(id, "ZZZZZZZZ")).toBeNull();
+      expect(
+        await verify(challenge.id, challenge.attemptToken, "ZZZZZZZZ"),
+      ).toBeNull();
     }
-    expect(await verify(id, validCode)).toBe(userId);
+    expect(await verify(challenge.id, challenge.attemptToken, validCode)).toBe(
+      userId,
+    );
 
-    const lockedId = await seedChallenge();
+    const locked = await seedChallenge();
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      expect(await verify(lockedId, "ZZZZZZZZ")).toBeNull();
+      expect(
+        await verify(locked.id, locked.attemptToken, "ZZZZZZZZ"),
+      ).toBeNull();
     }
-    expect(await verify(lockedId, validCode)).toBeNull();
+    expect(await verify(locked.id, locked.attemptToken, validCode)).toBeNull();
   });
 
   it("serializes concurrent failed attempts and valid consumption", async () => {
-    const failuresId = await seedChallenge();
+    const failures = await seedChallenge();
     await Promise.all(
-      Array.from({ length: 8 }, () => verify(failuresId, "ZZZZZZZZ")),
+      Array.from({ length: 8 }, () =>
+        verify(failures.id, failures.attemptToken, "ZZZZZZZZ"),
+      ),
     );
     const failed = await prisma.loginChallenge.findUniqueOrThrow({
-      where: { id: failuresId },
+      where: { id: failures.id },
     });
     expect(failed.attemptCount).toBe(5);
     expect(failed.consumedAt).not.toBeNull();
 
-    const raceId = await seedChallenge();
+    const race = await seedChallenge();
     const results = await Promise.all([
-      verify(raceId, validCode),
-      verify(raceId, "ZZZZZZZZ"),
+      verify(race.id, race.attemptToken, validCode),
+      verify(race.id, race.attemptToken, "ZZZZZZZZ"),
     ]);
     expect(results.filter((result) => result === userId)).toHaveLength(1);
     const raced = await prisma.loginChallenge.findUniqueOrThrow({
-      where: { id: raceId },
+      where: { id: race.id },
     });
     expect(raced.consumedAt).not.toBeNull();
   });
 
   it("checks expiry after waiting to acquire the challenge lock", async () => {
-    const id = await seedChallenge();
+    const challenge = await seedChallenge();
     let announceLock!: () => void;
     const lockAcquired = new Promise<void>((resolve) => {
       announceLock = resolve;
     });
     const blocker = prisma.$transaction(async (transaction) => {
-      await transaction.$queryRaw`SELECT id FROM login_challenges WHERE id = ${id}::uuid FOR UPDATE`;
-      await transaction.$executeRaw`UPDATE login_challenges SET expires_at = ${new Date(Date.now() + 150)} WHERE id = ${id}::uuid`;
+      await transaction.$queryRaw`SELECT id FROM login_challenges WHERE id = ${challenge.id}::uuid FOR UPDATE`;
+      await transaction.$executeRaw`UPDATE login_challenges SET expires_at = ${new Date(Date.now() + 150)} WHERE id = ${challenge.id}::uuid`;
       announceLock();
       return new Promise<void>((resolve) => setTimeout(resolve, 300));
     });
     await lockAcquired;
-    const pending = verify(id, validCode, () => new Date());
+    const pending = verify(
+      challenge.id,
+      challenge.attemptToken,
+      validCode,
+      () => new Date(),
+    );
     await blocker;
     expect(await pending).toBeNull();
     expect(
-      await prisma.loginChallenge.findUniqueOrThrow({ where: { id } }),
+      await prisma.loginChallenge.findUniqueOrThrow({
+        where: { id: challenge.id },
+      }),
     ).toMatchObject({ consumedAt: null, attemptCount: 0 });
   });
 
   it("rolls back code consumption with the caller's session transaction", async () => {
-    const id = await seedChallenge();
+    const challenge = await seedChallenge();
     await expect(
       prisma.$transaction(async (transaction) => {
         expect(
           await verifyAndConsumeLoginChallenge(
             transaction,
-            id,
+            challenge.id,
+            challenge.attemptToken,
             validCode,
             key,
             new Date(),
@@ -223,8 +311,12 @@ describe("PostgreSQL login challenge persistence", () => {
       }),
     ).rejects.toThrow("synthetic session creation failure");
     expect(
-      await prisma.loginChallenge.findUniqueOrThrow({ where: { id } }),
+      await prisma.loginChallenge.findUniqueOrThrow({
+        where: { id: challenge.id },
+      }),
     ).toMatchObject({ consumedAt: null, attemptCount: 0 });
-    expect(await verify(id, validCode)).toBe(userId);
+    expect(await verify(challenge.id, challenge.attemptToken, validCode)).toBe(
+      userId,
+    );
   });
 });

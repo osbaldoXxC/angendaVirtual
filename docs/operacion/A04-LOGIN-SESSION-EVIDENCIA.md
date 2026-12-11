@@ -60,3 +60,69 @@ emisión de sesión toma su instante después del consumo del desafío.
 - Alcance: AP108 y expiración durante lock cubiertos a nivel de primitivas y
   transacción. No cierran LOGIN HTTP/E2E ni A04; G05 permanece PARTIAL por la
   agregación global V8/Istanbul y sus escenarios pendientes.
+
+## Vinculación del intento autorizado D2 — 2026-12-05
+
+Base de trabajo: `fa012b4`. Cambio en el worktree
+`feature/a04-login-attempt-bound`; SHA de cierre de rama no registrado en este
+reporte. La migración `20261205000200_login_attempt_binding` añade
+`attempt_digest` nullable para preservar filas históricas, con restricciones
+unique/check. No hace backfill ni borra desafíos existentes.
+
+El flujo persiste únicamente SHA-256 de un secreto opaco de 256 bits y compara
+el binding antes de verificar OTP o mutar el desafío. Binding ajeno, ausente o
+malformado, y fila histórica con `attempt_digest` NULL, no consume el desafío,
+no incrementa intentos y no emite sesión. El intento legítimo mantiene su
+posibilidad de completar LOGIN. Esto prueba binding en los servicios cubiertos;
+no incluye productor del intento, contrato HTTP, cuotas ni reenvío. D2 queda
+parcial, sin afirmar implementación integral.
+
+Entorno: Windows, Node `24.22.3`, pnpm `11.25.0`, PostgreSQL `18.7` sintético
+en loopback, datos ficticios.
+
+- `pnpm install --offline --frozen-lockfile --ignore-scripts`: PASS.
+- `pnpm --filter @agenda-virtual/backend exec prisma generate`: PASS.
+- `pnpm --filter @agenda-virtual/backend exec prisma migrate deploy`: PASS,
+  13 migraciones aplicadas.
+- `node node_modules/vitest/vitest.mjs run --config vitest.full-coverage.config.mjs --maxWorkers=1 --reporter=dot --coverage --coverage.include=apps/backend/src/login-challenge.ts --coverage.include=apps/backend/src/complete-login.ts apps/backend/tests/login-challenge.integration.test.ts apps/backend/tests/complete-login.integration.test.ts tests/login-code.test.ts tests/opaque-token.test.ts`: PASS, 23 pruebas en 4 archivos.
+- V8 del alcance: sentencias 34/36 (94.44%), ramas 30/35 (85.71%), funciones
+  4/4 y líneas 32/33 (96.96%). `complete-login.ts` aislado: 70% ramas.
+- `pnpm lint`,
+  `pnpm typecheck`,
+  `pnpm format:check` y `git diff --check`:
+  PASS.
+
+AP81/AP82/AP83/AP84: evidencia solo para el binding y los resultados
+demostrados por esta suite; no cierre de esos AP como flujos completos. G05 y
+A04 permanecen PARTIAL. Productor del intento, HTTP, cuotas y resend no
+ejecutados en este alcance.
+
+## Primera emisión de desafío LOGIN D2 — 2026-12-05
+
+Base del bloque: `02ee069`. `createLoginStartService` implementa emisión local
+de desafío, con una emisión por cuenta y vinculación al token opaco del intento.
+La admisión explícita por cuenta e IP falla cerrada cuando no está disponible o
+deniega; se usan proveedores y reloj ficticios, con TTL de 600 s. La evidencia
+es parcial para AP81/AP82: cubre la emisión y la asociación en el servicio, no
+el flujo completo de autenticación.
+
+No incluye HTTP ni reenvío, y no demuestra comportamiento en producción. La
+política de límites real y los umbrales adicionales siguen pendientes; tampoco
+se demuestra su configuración operativa. El alcance incluye la regresión de
+lectura de credencial obsoleta.
+
+Verificación local en HEAD `f6eee02`, sobre base `develop` `02ee069`:
+Windows, Node `24.22.3`, pnpm `11.25.0`, PostgreSQL `18.7` sintético en
+loopback, datos ficticios. `prisma migrate deploy` desde
+`apps/backend`: 13/13 migraciones PASS. Vitest con `vitest.full-coverage.config.mjs`,
+`--maxWorkers=1 --coverage`, incluyendo `login-start.ts`, `login-challenge.ts`
+y `complete-login.ts`, y filtros para las tres suites de integración además de
+`password-input.test.ts` y `password-hash.test.ts`: 38/38 pruebas PASS (10 de
+`login-start`).
+
+Cobertura V8 total del alcance: 81/87 sentencias (93.10%), 52/62 ramas
+(83.87%), 7/7 funciones (100%) y 75/79 líneas (94.93%). `login-start.ts`:
+47/51 sentencias (92.15%), 22/27 ramas (81.48%), 3/3 funciones (100%) y 43/46
+líneas (93.47%). `pnpm lint`, `pnpm typecheck`, `pnpm format:check` y
+`git diff --check`: PASS. Evidencia local del alcance; no cierra AP81/AP82 como
+flujos completos, G05 global ni A04.
