@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { editorStrings } from "./editor-strings";
 import type { Locale } from "./strings";
@@ -6,26 +6,33 @@ import type { createMobileSession } from "./session/mobile-session";
 
 export type EditableAppointment = { id: string; calendarId: string; title: string; reason: string; place: string; address: string | null; modality: string; priority: string; visibility: string; timeZone: string; startsAt: string; endsAt: string | null; version: number; cancelledAt: string | null; completedAt: string | null; completionRevision: number };
 type Draft = { calendarId: string; title: string; reason: string; place: string; address: string; modality: string; priority: string; visibility: string; timeZone: string; startsAt: string; endsAt: string };
-type Submission = { path: string; body: Record<string, unknown>; mode: "create" | "edit" | "cancel" | "complete" };
-type Outcome = "overlap" | "uncertain" | "unavailable" | "completeUnavailable" | "invalid" | "conflict" | "success" | "unavailableKey" | null;
+type Submission = { path: string; body: Record<string, unknown>; mode: "create" | "edit" | "cancel" | "complete" | "delete" | "restore"; targetId?: string };
+type Outcome = "overlap" | "uncertain" | "unavailable" | "completeUnavailable" | "transitionUnavailable" | "invalid" | "conflict" | "success" | "unavailableKey" | null;
 
-type Props = { locale: Locale; calendarId: string; mode: "create" | "edit" | "cancel" | "complete"; appointment: EditableAppointment | null; session: ReturnType<typeof createMobileSession>; onClose(): void; onUnauthorized(): void; onChanged(): void };
+type Props = { locale: Locale; calendarId: string; mode: "create" | "edit" | "cancel" | "complete" | "delete"; appointment: EditableAppointment | null; session: ReturnType<typeof createMobileSession>; onClose(): void; onUnauthorized(): void; onChanged(): void };
 
 export function AppointmentEditor({ locale, mode, appointment, calendarId, session, onClose, onUnauthorized, onChanged }: Props) {
   const t = editorStrings[locale];
   const [draft, setDraft] = useState<Draft>(() => ({ calendarId: appointment?.calendarId ?? calendarId, title: appointment?.title ?? "", reason: appointment?.reason ?? "", place: appointment?.place ?? "", address: appointment?.address ?? "", modality: appointment?.modality ?? "IN_PERSON", priority: appointment?.priority ?? "NORMAL", visibility: appointment?.visibility ?? "PRIVATE", timeZone: appointment?.timeZone ?? "", startsAt: "", endsAt: "" }));
   const [pending, setPending] = useState<Submission | null>(null); const [outcome, setOutcome] = useState<Outcome>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const [restoreTarget, setRestoreTarget] = useState<{ id: string; version: number } | null>(null); const [confirmingRestore, setConfirmingRestore] = useState(false);
   const [createdId, setCreatedId] = useState(""); const [removeEnd, setRemoveEnd] = useState(false);
   const update = (name: keyof Draft, value: string) => setDraft((old) => ({ ...old, [name]: value }));
   async function transmit(submission: Submission, token?: string) {
-    setBusy(true); setOutcome(null);
+    if (inFlight.current) return; inFlight.current = true; setBusy(true); setOutcome(null);
     try {
       const response = await session.write(submission.path, { ...submission.body, ...(token ? { overlapConfirmation: token } : {}) });
       if (!response || response.status === 401) { onUnauthorized(); return; }
       if (response.status === 200 || response.status === 201) {
         if (submission.mode === "create") { const data = await response.json(); if (typeof data.id === "string") setCreatedId(data.id); }
         if (submission.mode === "complete") { const data = await response.json(); if (!Number.isInteger(data.version) || !Number.isInteger(data.completionRevision) || data.completionRevision < 1) { setOutcome("uncertain"); return; } }
+        if (submission.mode === "delete" || submission.mode === "restore") {
+          const data = await response.json();
+          if (typeof submission.body.baseVersion !== "number" || !Number.isInteger(data.version) || data.version !== submission.body.baseVersion + 1 || !submission.targetId) { setOutcome("uncertain"); return; }
+          setRestoreTarget(submission.mode === "delete" ? { id: submission.targetId, version: data.version } : null); setConfirmingRestore(false);
+        }
         setPending(null); setConfirmation(null); setOutcome("success"); onChanged(); return;
       }
       if (response.status === 409) {
@@ -35,16 +42,17 @@ export function AppointmentEditor({ locale, mode, appointment, calendarId, sessi
       }
       if (response.status === 400) { setPending(null); setOutcome("invalid"); return; }
       if (response.status === 404 || response.status === 412) { setPending(null); setOutcome("conflict"); return; }
-      setOutcome(response.status === 503 ? (submission.mode === "complete" ? "completeUnavailable" : "unavailable") : "uncertain");
-    } catch { setOutcome("uncertain"); } finally { setBusy(false); }
+      setOutcome(response.status === 503 ? (submission.mode === "complete" ? "completeUnavailable" : submission.mode === "delete" || submission.mode === "restore" ? "transitionUnavailable" : "unavailable") : "uncertain");
+    } catch { setOutcome("uncertain"); } finally { inFlight.current = false; setBusy(false); }
   }
   function submit() {
-    if (busy || pending) return;
+    if (busy || pending || inFlight.current) return;
     if ((mode === "create" || mode === "edit") && (!draft.title.trim() || !draft.reason.trim() || !draft.place.trim() || !draft.timeZone.trim() || !draft.startsAt.trim() || (draft.modality === "IN_PERSON" && !draft.address.trim()) || (mode === "edit" && appointment?.endsAt && !removeEnd && !draft.endsAt.trim()))) { setOutcome("invalid"); return; }
     if (!globalThis.crypto?.randomUUID) { setOutcome("unavailableKey"); return; }
     const requestKey = globalThis.crypto.randomUUID();
     let submission: Submission;
-    if (mode === "complete" && appointment) submission = { mode, path: `/api/v1/appointments/${appointment.id}/complete`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
+    if (mode === "delete" && appointment) submission = { mode, targetId: appointment.id, path: `/api/v1/appointments/${appointment.id}/delete`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
+    else if (mode === "complete" && appointment) submission = { mode, path: `/api/v1/appointments/${appointment.id}/complete`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
     else if (mode === "cancel" && appointment) submission = { mode, path: `/api/v1/appointments/${appointment.id}/cancel`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
     else if (mode === "edit" && appointment) submission = { mode, path: `/api/v1/appointments/${appointment.id}/edit`, body: { requestKey, baseVersion: appointment.version, title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
     else if (mode === "create") submission = { mode, path: "/api/v1/appointments/", body: { requestKey, calendarId: draft.calendarId, title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
@@ -54,9 +62,9 @@ export function AppointmentEditor({ locale, mode, appointment, calendarId, sessi
   const button = (label: string, action: () => void, disabled = false, selected = false) => <Pressable accessibilityRole="button" accessibilityState={{ disabled, selected }} disabled={disabled} onPress={action} style={[styles.button, selected && styles.selected, disabled && styles.disabled]}><Text style={styles.buttonText}>{label}</Text></Pressable>;
   const input = (label: string, name: keyof Draft, disabled = false) => <View style={styles.field}><Text style={styles.label}>{label}</Text><TextInput accessibilityLabel={label} editable={!pending && !busy && !disabled} autoCorrect={false} value={draft[name]} onChangeText={(value) => update(name, value)} style={styles.input} /></View>;
   const choices = (label: string, name: keyof Draft, options: Array<[string, string]>, disabled = false) => <View style={styles.field}><Text style={styles.label}>{label}</Text><View style={styles.row}>{options.map(([value, labelText]) => <View key={value}>{button(labelText, () => update(name, value), Boolean(pending) || busy || disabled, draft[name] === value)}</View>)}</View></View>;
-  return <View style={styles.panel}><Text accessibilityRole="header" style={styles.heading}>{mode === "create" ? t.create : mode === "edit" ? t.edit : mode === "complete" ? t.complete : t.cancel}</Text>
+  return <View style={styles.panel}><Text accessibilityRole="header" style={styles.heading}>{mode === "create" ? t.create : mode === "edit" ? t.edit : mode === "complete" ? t.complete : mode === "delete" ? t.delete : t.cancel}</Text>
     {appointment && <><Text>{appointment.title} · {t.current} {appointment.version}</Text><Text>{t.startUTC}: {appointment.startsAt}</Text>{appointment.endsAt && <Text>{t.endUTC}: {appointment.endsAt}</Text>}</>}
-    {mode === "cancel" && <Text>{t.warning}</Text>}{mode === "complete" && <Text>{t.completeWarning}</Text>}
+    {mode === "cancel" && <Text>{t.warning}</Text>}{mode === "complete" && <Text>{t.completeWarning}</Text>}{mode === "delete" && <Text>{t.deleteWarning}</Text>}
     {outcome && <Text accessibilityRole={outcome === "success" ? "text" : "alert"} accessibilityLiveRegion="polite" style={styles.notice}>{t[outcome]}</Text>}
     {pending && <Text>{t.locked}</Text>}{createdId !== "" && <Text selectable>{t.id}: {createdId}</Text>}
     {(mode === "create" || mode === "edit") && outcome !== "success" && <>
@@ -67,13 +75,18 @@ export function AppointmentEditor({ locale, mode, appointment, calendarId, sessi
       {input(t.zone, "timeZone")}<Text>{t.hint}</Text>{input(t.start, "startsAt")}{input(t.end, "endsAt", removeEnd)}
       {mode === "edit" && appointment?.endsAt && button(removeEnd ? t.keepEnd : t.removeEnd, () => { setRemoveEnd(!removeEnd); if (!removeEnd) update("endsAt", ""); }, Boolean(pending) || busy, removeEnd)}
     </>}
-    {!pending && outcome !== "success" && button(mode === "cancel" ? t.confirmCancel : mode === "complete" ? t.confirmComplete : t.save, submit, busy)}
+    {!pending && outcome !== "success" && button(mode === "cancel" ? t.confirmCancel : mode === "complete" ? t.confirmComplete : mode === "delete" ? t.confirmDelete : t.save, submit, busy)}
     {pending && outcome === "overlap" && confirmation && button(t.confirmOverlap, () => void transmit(pending, confirmation), busy)}
-    {pending && (outcome === "uncertain" || outcome === "unavailable" || outcome === "completeUnavailable") && button(t.retry, () => void transmit(pending, confirmation ?? undefined), busy)}
+    {pending && (outcome === "uncertain" || outcome === "unavailable" || outcome === "completeUnavailable" || outcome === "transitionUnavailable") && button(t.retry, () => void transmit(pending, confirmation ?? undefined), busy)}
+    {restoreTarget && outcome === "success" && !confirmingRestore && button(t.restore, () => setConfirmingRestore(true), busy)}
+    {restoreTarget && outcome === "success" && confirmingRestore && <View><Text>{t.restoreWarning}</Text>{button(t.confirmRestore, () => { if (inFlight.current) return; if (!globalThis.crypto?.randomUUID) { setOutcome("unavailableKey"); return; } const submission: Submission = { mode: "restore", targetId: restoreTarget.id, path: `/api/v1/appointments/${restoreTarget.id}/restore`, body: { requestKey: globalThis.crypto.randomUUID(), baseVersion: restoreTarget.version, confirmed: true } }; setPending(submission); void transmit(submission); }, busy)}{button(t.back, () => setConfirmingRestore(false), busy)}</View>}
     {button(outcome === "success" ? t.close : t.back, onClose, busy || Boolean(pending && outcome !== "overlap"))}
   </View>;
 }
 const styles = StyleSheet.create({ panel: { borderTopWidth: 1, borderColor: "#c7cad8", paddingTop: 16, gap: 12 }, heading: { fontSize: 20, fontWeight: "700", color: "#1e1b4b" }, field: { gap: 5 }, label: { color: "#1e1b4b", fontWeight: "600" }, input: { borderWidth: 1, borderColor: "#9ca3b5", borderRadius: 6, minHeight: 48, paddingHorizontal: 12, color: "#1e1b4b" }, row: { flexDirection: "row", flexWrap: "wrap", gap: 6 }, button: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 6, borderColor: "#4338ca", borderWidth: 1, justifyContent: "center" }, selected: { backgroundColor: "#e0e7ff" }, disabled: { opacity: .6 }, buttonText: { color: "#312e81", fontWeight: "600" }, notice: { padding: 10, backgroundColor: "#edeefe", color: "#1e1b4b" } });
+
+
+
 
 
 
