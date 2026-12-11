@@ -106,3 +106,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-REM-HTTP-02 | Efectos y entrega | Comprobar límite de preferencias, reintentos, revocación y RPO; confirmar que registrar no afirma entrega. | Alta | NO EJECUTADA |
 | A05-CIVIL-01 | Citas sin hora y todo el día | Comprobar fechas civiles, fin exclusivo, datos requeridos, propietario e idempotencia sin convertir a instantes. | Alta | NO EJECUTADA |
 | A05-CIVIL-02 | Consulta civil | Verificar rangos, cursor, aislamiento, solapamientos multidiarios, RPO y migración sobre datos ficticios. | Alta | NO EJECUTADA |
+| A06-PREF-01 | Preferencias generales | Verificar límites, deduplicación, aislamiento de usuario, sesión y rechazo seguro sin protección RPO. | Alta | NO EJECUTADA |
+| A06-PREF-02 | Cambio concurrente | Comprobar creación simultánea, aviso pendiente o entrega incierta, idempotencia y rollback. | Alta | NO EJECUTADA |
