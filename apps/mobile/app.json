@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "Agenda Virtual",
+    "slug": "agenda-virtual",
+    "version": "0.0.0",
+    "platforms": ["android", "ios"],
+    "plugins": [
+      ["expo-sqlite", { "useSQLCipher": true }],
+      ["expo-secure-store", { "faceIDPermission": "Permitir el uso de Face ID para proteger el acceso a Agenda Virtual." }],
+      ["expo-local-authentication", { "faceIDPermission": "Permitir el uso de Face ID para proteger el acceso a Agenda Virtual." }]
+    ]
+  }
+}

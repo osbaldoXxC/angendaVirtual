@@ -138,3 +138,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | S01-CIPHER-01 | Candidato cifrado | Verificar en dispositivos soporte nativo de SQLCipher, clave, aislamiento por ámbito y rechazo sin cifrado. | Alta | NO EJECUTADA |
 | S01-CIPHER-02 | Ciclo offline | Comprobar segundo plano, reloj confiable, purga durable, WAL/copias y ausencia de datos sin cifrar antes de habilitar. | Alta | NO EJECUTADA |
 | A04-REC-UI-04 | Reenvío de reautenticación | Verificar límite de 120 segundos, requestId idempotente, respuestas inciertas y limpieza de secretos. | Alta | NO EJECUTADA |
+| M01-EXPO-01 | Configuración móvil | Verificar SDK y dependencias compatibles, permisos biométricos, origen HTTPS y compilación nativa en Android/iOS. | Alta | NO EJECUTADA |
+| S01-EXPO-01 | SQLCipher nativo | Comprobar que la app detecta cipher_version y falla cerrada en Expo Go o binario sin SQLCipher. | Alta | NO EJECUTADA |
