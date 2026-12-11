@@ -121,3 +121,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-INBOX-02 | Reintentos y privacidad | Comprobar rollback, sesión revocada, cursor ajeno, ausencia de entrega push ficticia y acceso a detalle. | Alta | NO EJECUTADA |
 | A06-INBOX-03 | Apertura autorizada | Verificar aviso ajeno, vínculo revocado, cita privada y sesión vencida antes de devolver detalle. | Alta | NO EJECUTADA |
 | A05-LIST-03 | Estado de realización | Verificar que lista y detalle muestran la misma revisión de realización sin confundirla con cancelación. | Alta | NO EJECUTADA |
+| W01-M02-INBOX-01 | Avisos en clientes | Verificar paginación, apertura autorizada, acceso perdido, sesión y ausencia de marcado de lectura ficticio. | Alta | NO EJECUTADA |
+| W01-M02-PREF-01 | Preferencias en clientes | Verificar límites, 409 con avisos pendientes, resultado incierto, accesibilidad y que no se promete envío. | Alta | NO EJECUTADA |
