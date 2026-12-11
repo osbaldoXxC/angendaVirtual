@@ -179,3 +179,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | S01-PURGE-01 | Purga reanudable | Verificar marcador durable, reinicios, cierre del almacén, borrado de clave y ausencia confirmada de base, WAL y respaldos. | Alta | NO EJECUTADA |
 | ML03-BASE-01 | Baselines clásicos | Verificar TF-IDF ajustado solo con train, CRF BIO, parámetros explícitos y ausencia de pesos preentrenados. | Alta | NO EJECUTADA |
 | ML03-BASE-02 | Reproducibilidad | Evaluar dependencias, licencias, semillas, separación de corpus y métricas solo tras aprobación humana. | Alta | NO EJECUTADA |
+| S02-SYNC-06 | Comentarios offline candidatos | Verificar cifrado, autoría, vínculo, revisión, idempotencia, conflictos y resultado incierto. | Alta | NO EJECUTADA |

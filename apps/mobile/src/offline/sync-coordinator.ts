@@ -13,6 +13,8 @@ export type QueuedOwnedAction = Shared & (
   | { action: "edit"; appointmentId: string; baseVersion: number; payload: TimedPayload }
   | { action: "create"; calendarId: string; payload: TimedPayload; resultId?: string }
   | { action: "acknowledge" | "completeAssignment"; appointmentId: string; assignmentId: string; baseVersion: number }
+  | { action: "createComment"; appointmentId: string; baseVersion: number; text: string; resultId?: string }
+  | { action: "editComment"; appointmentId: string; baseVersion: number; commentId: string; commentVersion: number; text: string }
 );
 type Codec = { encode(value: string): Uint8Array; decode(value: Uint8Array): string };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -34,6 +36,11 @@ function valid(value: unknown): value is QueuedOwnedAction {
   const common = ["action", "actorId", "format", "ownerId", "requestKey", "sessionId", "state"];
   if (row.format !== 1 || ![row.actorId, row.ownerId, row.sessionId, row.requestKey].every(x => typeof x === "string" && uuid.test(x)) || !states.includes(row.state)) return false;
   if (row.action === "acknowledge" || row.action === "completeAssignment") return Object.keys(row).every(k => [...common, "appointmentId", "assignmentId", "baseVersion"].includes(k)) && typeof row.appointmentId === "string" && uuid.test(row.appointmentId) && typeof row.assignmentId === "string" && uuid.test(row.assignmentId) && Number.isInteger(row.baseVersion) && row.baseVersion > 0 && row.baseVersion < 2147483647;
+  if (row.action === "createComment" || row.action === "editComment") {
+    const allowed = [...common, "appointmentId", "baseVersion", "text", ...(row.action === "editComment" ? ["commentId", "commentVersion"] : ["resultId"])];
+    if (!Object.keys(row).every(k => allowed.includes(k)) || typeof row.appointmentId !== "string" || !uuid.test(row.appointmentId) || !Number.isInteger(row.baseVersion) || row.baseVersion < 1 || row.baseVersion >= 2147483647 || typeof row.text !== "string" || !row.text.trim() || row.text.length > 4096) return false;
+    return row.action === "createComment" ? (row.resultId === undefined ? row.state !== "applied" : row.state === "applied" && uuid.test(row.resultId)) : typeof row.commentId === "string" && uuid.test(row.commentId) && Number.isInteger(row.commentVersion) && row.commentVersion > 0 && row.commentVersion < 2147483647;
+  }
   if (row.actorId.toLowerCase() !== row.ownerId.toLowerCase()) return false;
   if (row.action === "create") return Object.keys(row).every(k => [...common, "calendarId", "payload", "resultId"].includes(k)) && typeof row.calendarId === "string" && uuid.test(row.calendarId) && validPayload(row.payload) && (row.resultId === undefined ? row.state !== "applied" : row.state === "applied" && uuid.test(row.resultId));
   if (row.action !== "edit" && row.action !== "cancel" && row.action !== "delete") return false;
@@ -43,7 +50,7 @@ function valid(value: unknown): value is QueuedOwnedAction {
 /**
  * Candidate only: callers must supply an unlocked gate with trusted lease and
  * durable purge, a SQLCipher store for exactly this account/owner and a live
- * session. Owner TIMED mutations and the actor's own assignment actions have concrete transports here.
+ * session. Owner TIMED mutations, own comments and own assignment actions have concrete transports here.
  * Shared changes, approval and other actions remain blocked until their own
  * authorization and mutation contracts are explicitly integrated.
  */
@@ -85,9 +92,25 @@ export function createOfflineSyncCoordinator(input: { gate: Gate; store: Store; 
         if (typeof data.calendarId !== "string" || data.calendarId.toLowerCase() !== row.calendarId.toLowerCase()) return "blocked";
       } else {
         const assignmentAction = row.action === "acknowledge" || row.action === "completeAssignment";
+        const commentAction = row.action === "createComment" || row.action === "editComment";
         const delegated = row.actorId.toLowerCase() !== row.ownerId.toLowerCase();
-        if (delegated && !assignmentAction) return "blocked";
-        const detailPath = delegated ? `/api/v1/assigned-appointments/owner/${row.ownerId}/appointment/${row.appointmentId}` : `/api/v1/appointments/${row.appointmentId}`;
+        if (delegated && !assignmentAction && !commentAction) return "blocked";
+        if (delegated && commentAction) {
+          let cursor: string | null = null; let found = false; const visited = new Set<string>();
+          for (let page = 0; page < 100; page++) {
+            const response = await session.read(cursor ? `/api/v1/assistant-links/page/${cursor}` : "/api/v1/assistant-links/");
+            if (!response) return "blocked";
+            if (response.status === 401) { await gate.purgeScope(); return "blocked"; }
+            if (!response.ok) return "blocked";
+            const data = await response.json();
+            if (!Array.isArray(data.items) || !(data.nextCursor === null || typeof data.nextCursor === "string" && uuid.test(data.nextCursor))) return "blocked";
+            if (data.items.some((x: { ownerId?: unknown; assistantId?: unknown; role?: unknown; revision?: unknown }) => typeof x.ownerId === "string" && x.ownerId.toLowerCase() === row.ownerId.toLowerCase() && typeof x.assistantId === "string" && x.assistantId.toLowerCase() === row.actorId.toLowerCase() && x.role === "ASSISTANT" && Number.isInteger(x.revision))) { found = true; break; }
+            if (!data.nextCursor) break;
+            if (visited.has(data.nextCursor)) return "blocked"; visited.add(data.nextCursor); cursor = data.nextCursor;
+          }
+          if (!found) return "blocked";
+        }
+        const detailPath = !delegated ? `/api/v1/appointments/${row.appointmentId}` : assignmentAction ? `/api/v1/assigned-appointments/owner/${row.ownerId}/appointment/${row.appointmentId}` : `/api/v1/shared-agendas/${row.ownerId}/appointments/${row.appointmentId}`;
         const detailResponse = await session.read(detailPath);
         if (!detailResponse) return "blocked";
         if (detailResponse.status === 401) { await gate.purgeScope(); return "blocked"; }
@@ -95,8 +118,32 @@ export function createOfflineSyncCoordinator(input: { gate: Gate; store: Store; 
         if (!detailResponse.ok) return "blocked";
         const detail = await detailResponse.json();
         if (typeof detail.id !== "string" || detail.id.toLowerCase() !== row.appointmentId.toLowerCase() || !Number.isInteger(detail.version)) return "blocked";
-        if (delegated && (!assignmentAction || typeof detail.ownerId !== "string" || detail.ownerId.toLowerCase() !== row.ownerId.toLowerCase() || typeof detail.assignmentId !== "string" || detail.assignmentId.toLowerCase() !== row.assignmentId.toLowerCase())) return "blocked";
+        if (delegated && (typeof detail.ownerId !== "string" || detail.ownerId.toLowerCase() !== row.ownerId.toLowerCase())) return "blocked";
+        if (delegated && (row.action === "acknowledge" || row.action === "completeAssignment") && (typeof detail.assignmentId !== "string" || detail.assignmentId.toLowerCase() !== row.assignmentId.toLowerCase())) return "blocked";
         if (detail.version !== row.baseVersion || (row.action === "edit" && detail.visibility !== row.payload.visibility)) { return await write(id, { ...row, state: "conflict" }) ? "conflict" : "blocked"; }
+        if (row.action === "createComment" || row.action === "editComment") {
+          let cursor: string | null = null; let found = row.action === "createComment"; const visited = new Set<string>();
+          for (let page = 0; page < 100; page++) {
+            const path = `/api/v1/appointments/${row.appointmentId}/comments${cursor ? `/page/${cursor}` : ""}`;
+            const response = await session.read(path);
+            if (!response) return "blocked";
+            if (response.status === 401) { await gate.purgeScope(); return "blocked"; }
+            if (response.status === 403 || response.status === 404) return await write(id, { ...row, state: "rejected" }) ? "rejected" : "blocked";
+            if (!response.ok) return "blocked";
+            const data = await response.json();
+            if (!Array.isArray(data.items) || !(data.nextCursor === null || typeof data.nextCursor === "string" && uuid.test(data.nextCursor))) return "blocked";
+            if (row.action === "createComment") break;
+            const match = data.items.find((x: { id?: unknown }) => typeof x.id === "string" && x.id.toLowerCase() === row.commentId.toLowerCase());
+            if (match) {
+              if (typeof match.authorId !== "string" || match.authorId.toLowerCase() !== row.actorId.toLowerCase() || !Number.isInteger(match.version)) return "blocked";
+              if (match.version !== row.commentVersion) return await write(id, { ...row, state: "conflict" }) ? "conflict" : "blocked";
+              found = true; break;
+            }
+            if (!data.nextCursor) break;
+            if (visited.has(data.nextCursor)) return "blocked"; visited.add(data.nextCursor); cursor = data.nextCursor;
+          }
+          if (!found) return "blocked";
+        }
         if (row.action === "acknowledge" || row.action === "completeAssignment") {
           let cursor: string | null = null; let found = false; const visited = new Set<string>();
           for (let page = 0; page < 100; page++) {
@@ -124,17 +171,17 @@ export function createOfflineSyncCoordinator(input: { gate: Gate; store: Store; 
       }
       if (stopped || gate.getState() !== "open" || !(await write(id, { ...row, state: "sending" }))) return "blocked";
       if (stopped || gate.getState() !== "open") return "uncertain";
-      const path = row.action === "create" ? "/api/v1/appointments/" : row.action === "acknowledge" || row.action === "completeAssignment" ? `/api/v1/assignments/${row.assignmentId}/${row.action === "acknowledge" ? "acknowledge" : "complete"}` : `/api/v1/appointments/${row.appointmentId}/${row.action}`;
+      const path = row.action === "create" ? "/api/v1/appointments/" : row.action === "acknowledge" || row.action === "completeAssignment" ? `/api/v1/assignments/${row.assignmentId}/${row.action === "acknowledge" ? "acknowledge" : "complete"}` : row.action === "createComment" ? `/api/v1/appointments/${row.appointmentId}/comments` : row.action === "editComment" ? `/api/v1/appointments/${row.appointmentId}/comments/${row.commentId}/edit` : `/api/v1/appointments/${row.appointmentId}/${row.action}`;
       // Assignment endpoints are idempotent by assignment and revision, and do not accept requestKey.
-      const body = row.action === "create" ? { requestKey: row.requestKey, calendarId: row.calendarId, ...row.payload } : row.action === "edit" ? { requestKey: row.requestKey, baseVersion: row.baseVersion, ...row.payload } : row.action === "acknowledge" ? { revision: row.baseVersion } : row.action === "completeAssignment" ? { revision: row.baseVersion, confirmed: true } : { requestKey: row.requestKey, baseVersion: row.baseVersion, confirmed: true };
+      const body = row.action === "create" ? { requestKey: row.requestKey, calendarId: row.calendarId, ...row.payload } : row.action === "edit" ? { requestKey: row.requestKey, baseVersion: row.baseVersion, ...row.payload } : row.action === "acknowledge" ? { revision: row.baseVersion } : row.action === "completeAssignment" ? { revision: row.baseVersion, confirmed: true } : row.action === "createComment" ? { requestKey: row.requestKey, appointmentVersion: row.baseVersion, text: row.text } : row.action === "editComment" ? { requestKey: row.requestKey, appointmentVersion: row.baseVersion, commentVersion: row.commentVersion, text: row.text } : { requestKey: row.requestKey, baseVersion: row.baseVersion, confirmed: true };
       const response = await session.write(path, body);
       let state: State = "uncertain";
       let resultId: string | undefined;
-      if (response && (response.status === 200 || (row.action === "create" && response.status === 201))) { const result = await response.json(); if (row.action === "create") { if (typeof result.id === "string" && uuid.test(result.id)) { resultId = result.id; state = "applied"; } } else if (row.action === "acknowledge") { if (result.revision === row.baseVersion && typeof result.acknowledgedAt === "string" && Number.isFinite(Date.parse(result.acknowledgedAt))) state = "applied"; } else if (row.action === "completeAssignment") { if (result.revision === row.baseVersion && typeof result.completedAt === "string" && Number.isFinite(Date.parse(result.completedAt)) && typeof result.appointmentCompleted === "boolean") state = "applied"; } else if (Number.isInteger(result.version) && result.version === row.baseVersion + 1) state = "applied"; }
+      if (response && (response.status === 200 || ((row.action === "create" || row.action === "createComment") && response.status === 201))) { const result = await response.json(); if (row.action === "create") { if (typeof result.id === "string" && uuid.test(result.id)) { resultId = result.id; state = "applied"; } } else if (row.action === "createComment") { if (typeof result.id === "string" && uuid.test(result.id) && result.version === 1) { resultId = result.id; state = "applied"; } } else if (row.action === "editComment") { if (typeof result.id === "string" && result.id.toLowerCase() === row.commentId.toLowerCase() && result.version === row.commentVersion + 1) state = "applied"; } else if (row.action === "acknowledge") { if (result.revision === row.baseVersion && typeof result.acknowledgedAt === "string" && Number.isFinite(Date.parse(result.acknowledgedAt))) state = "applied"; } else if (row.action === "completeAssignment") { if (result.revision === row.baseVersion && typeof result.completedAt === "string" && Number.isFinite(Date.parse(result.completedAt)) && typeof result.appointmentCompleted === "boolean") state = "applied"; } else if (Number.isInteger(result.version) && result.version === row.baseVersion + 1) state = "applied"; }
       else if (response?.status === 409 || response?.status === 412) state = "conflict";
       else if (response && [400, 403, 404].includes(response.status)) state = "rejected";
       else if (response?.status === 401) { await gate.purgeScope(); return "blocked"; }
-      const updated: QueuedOwnedAction = row.action === "create" && state === "applied" && resultId ? { ...row, state, resultId } : { ...row, state };
+      const updated: QueuedOwnedAction = (row.action === "create" || row.action === "createComment") && state === "applied" && resultId ? { ...row, state, resultId } : { ...row, state };
       if (!(await write(id, updated))) return "uncertain";
       return state;
     } catch {
