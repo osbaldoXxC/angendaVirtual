@@ -38,8 +38,8 @@ export async function listAppointmentAssignments(
     `;
     if (!appointment || appointment.deleted_at || (scope.owner_id !== actor.userId && appointment.visibility !== "SHARED"))
       return { status: "not-found" as const };
-    const rows = await tx.$queryRaw<Array<{ id: string; assignee_id: string; created_at: Date; ack_revision: number | null; acknowledged_at: Date | null }>>`
-      SELECT x.id, x.assignee_id, x.created_at, k.revision AS ack_revision, k.acknowledged_at
+    const rows = await tx.$queryRaw<Array<{ id: string; assignee_id: string; created_at: Date; completed_at: Date | null; completed_revision: number | null; ack_revision: number | null; acknowledged_at: Date | null }>>`
+      SELECT x.id, x.assignee_id, x.created_at, x.completed_at, x.completed_revision, k.revision AS ack_revision, k.acknowledged_at
       FROM appointment_assignments x
       LEFT JOIN appointment_acknowledgments k ON k.assignment_id = x.id AND k.revision = ${appointment.version}
       LEFT JOIN owner_assistant_links l ON l.owner_id = x.owner_id AND l.assistant_id = x.assignee_id
@@ -54,6 +54,7 @@ export async function listAppointmentAssignments(
     const page = rows.slice(0, pageSize);
     return { status: "ok" as const, revision: appointment.version, items: page.map((row) => ({
       id: row.id, assigneeId: row.assignee_id, createdAt: row.created_at,
+      completedAt: row.completed_revision === appointment.version ? row.completed_at : null,
       acknowledgment: row.ack_revision === null ? "unavailable" : row.acknowledged_at ? "acknowledged" : "pending",
       acknowledgedAt: row.acknowledged_at,
     })), nextCursor: rows.length > pageSize ? page[page.length - 1].id : null };

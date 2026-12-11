@@ -93,3 +93,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-COM-01 | Comentarios de cita | Verificar autor, aislamiento multiowner, privacidad, vínculo vigente, revisión e idempotencia de alta, edición y borrado. | Alta | NO EJECUTADA |
 | A06-COM-02 | Audiencia e integridad | Comprobar revocación, reingreso, privatización/recompartición, historial, rollback, RPO y ausencia de cambios en acuses. | Alta | NO EJECUTADA |
 | A06-UI-01 | Asignación y agendas compartidas | Verificar cambio de propietario, respuestas tardías, paginación, revocación, acuse propio y accesibilidad. | Alta | NO EJECUTADA |
+| A06-DONE-01 | Realización individual | Verificar actor, acuse/revisión, confirmación, vínculo y repetición idempotente sin cerrar otras asignaciones. | Alta | NO EJECUTADA |
+| A06-DONE-02 | Cierre colectivo | Comprobar responsables concurrentes, solicitudes pendientes, revisión antigua, cancelación de avisos, rollback y RPO. | Alta | NO EJECUTADA |
