@@ -25,3 +25,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-MUT-03 | Integración | Comprobar efectos de citas editadas o canceladas en asignaciones, solicitudes, avisos y restauración. | Alta | NO EJECUTADA |
 | A04-CRED-01 | Cambio de credencial | Verificar reautenticación específica, invalidez de desafíos y todas las sesiones, rollback y aislamiento multiusuario. | Alta | NO EJECUTADA |
 | A04-CRED-02 | Concurrencia | Detectar y gestionar interbloqueos entre cambio de credencial, LOGIN y rotación sin reabrir accesos. | Alta | NO EJECUTADA |
+| A04-LOGIN-07 | Fábrica LOGIN | Verificar integración de inicio, reenvío, OTP y selección con proveedor, claves, cuotas y anti-enumeración. | Alta | NO EJECUTADA |
