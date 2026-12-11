@@ -71,3 +71,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-DEL-01 | Eliminación y restauración | Comprobar propietario, anti-IDOR, CSRF, revisión, idempotencia, rollback y protección RPO. | Alta | NO EJECUTADA |
 | A05-DEL-02 | Recuperación e historial | Verificar ventana de 90 días, reloj, privacidad, conflictos, estados terminales y ausencia de reactivación de responsables o avisos. | Alta | NO EJECUTADA |
 | A05-DEL-03 | Concurrencia | Comprobar carreras con purga, solicitudes, cancelación y despacho de avisos. | Alta | NO EJECUTADA |
+| A05-DEL-LIST-01 | Citas recuperables | Comprobar aislamiento de propietarios/asistentes, caducidad, cursores y carreras con restauración, edición y purga. | Alta | NO EJECUTADA |
