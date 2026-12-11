@@ -6,6 +6,8 @@ import { createTimedAppointmentRouter, type TimedAppointmentHttpDependencies } f
 import { createAssistantInvitationRouter, type InvitationHttpDependencies } from "./assistant-invitations-http.js";
 import { createAssistantLinkRouter } from "./assistant-link-http.js";
 import { createAssignmentRouter } from "./assignment-http.js";
+import { createAssignedAgendaRouter } from "./assigned-agenda-http.js";
+import { createSharedAgendaRouter } from "./shared-agenda-http.js";
 
 type IdentityDependencies = Parameters<typeof createIdentityHttpApp>[0];
 
@@ -42,6 +44,16 @@ export function createApplicationHttpApp(deps: {
     channel: deps.identity.channel,
   }));
   app.use("/api/v1/assignments", createAssignmentRouter({
+    prisma: deps.appointments.prisma,
+    clock: deps.appointments.clock,
+    channel: deps.identity.channel,
+  }));
+  app.use("/api/v1/assigned-appointments", createAssignedAgendaRouter({
+    prisma: deps.appointments.prisma,
+    clock: deps.appointments.clock,
+    channel: deps.identity.channel,
+  }));
+  app.use("/api/v1/shared-agendas", createSharedAgendaRouter({
     prisma: deps.appointments.prisma,
     clock: deps.appointments.clock,
     channel: deps.identity.channel,

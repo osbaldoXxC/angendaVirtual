@@ -87,3 +87,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-ACK-02 | Concurrencia del acuse | Verificar revocación/reingreso, edición semántica, estados terminales, rollback y bloqueo RPO. | Alta | NO EJECUTADA |
 | I02-MAIL-01 | Correo de identidad | Comprobar destinatario validado, código/caducidad, ámbitos de idempotencia y aceptación sin afirmar entrega. | Alta | NO EJECUTADA |
 | I02-MAIL-02 | Fallos de proveedor | Comprobar timeout, rechazos, secretos ausentes y ausencia de datos sensibles en logs o respuestas; no duplicar envíos. | Alta | NO EJECUTADA |
+| A04-PW-RANGE-01 | Archivo local de contraseñas | Verificar manifiesto aprobado, rango faltante o alterado, lectura concurrente, tamaño y rechazo sin acceso a red. | Alta | NO EJECUTADA |
+| A06-SHARED-01 | Agenda compartida | Comprobar aislamiento por propietario, anti-IDOR, cita privada, vínculo revocado y sesión vencida en listado y detalle. | Alta | NO EJECUTADA |
+| A06-SHARED-02 | Concurrencia y paginación | Verificar privatización/revocación durante lectura, cursores, ausencia de 304 sin autorización y que no se mezclen ámbitos. | Alta | NO EJECUTADA |
