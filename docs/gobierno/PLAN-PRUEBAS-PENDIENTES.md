@@ -102,3 +102,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-DONE-UI-01 | Realización en clientes | Comprobar acuse previo, confirmación, resultado individual o global, 503, reintentos y accesibilidad. | Alta | NO EJECUTADA |
 | A05-PRIVATE-01 | Privatización | Verificar propietario, confirmación/preview obsoleta, revisión, IDOR y revocación de accesos. | Alta | NO EJECUTADA |
 | A05-PRIVATE-02 | Efectos y concurrencia | Comprobar responsables, solicitudes, avisos inciertos, época de comentarios, rollback, idempotencia y RPO. | Alta | NO EJECUTADA |
+| A06-REM-HTTP-01 | API de recordatorios | Verificar lectura aislada del propietario, cursores, sesión, CSRF y control de revisión al crear y cancelar. | Alta | NO EJECUTADA |
+| A06-REM-HTTP-02 | Efectos y entrega | Comprobar límite de preferencias, reintentos, revocación y RPO; confirmar que registrar no afirma entrega. | Alta | NO EJECUTADA |

@@ -9,6 +9,7 @@ import { createAssignmentRouter } from "./assignment-http.js";
 import { createAssignedAgendaRouter } from "./assigned-agenda-http.js";
 import { createSharedAgendaRouter } from "./shared-agenda-http.js";
 import { createAppointmentCommentsRouter } from "./appointment-comments-http.js";
+import { createReminderRouter } from "./reminder-http.js";
 
 type IdentityDependencies = Parameters<typeof createIdentityHttpApp>[0];
 
@@ -50,6 +51,11 @@ export function createApplicationHttpApp(deps: {
     channel: deps.identity.channel,
   }));
   app.use("/api/v1/assignments", createAssignmentRouter({
+    prisma: deps.appointments.prisma,
+    clock: deps.appointments.clock,
+    channel: deps.identity.channel,
+  }));
+  app.use("/api/v1/reminders", createReminderRouter({
     prisma: deps.appointments.prisma,
     clock: deps.appointments.clock,
     channel: deps.identity.channel,
