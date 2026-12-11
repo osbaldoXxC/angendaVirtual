@@ -85,3 +85,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | I02-APP-02 | Dependencias externas | Verificar rechazo seguro si faltan proveedor, admisión, corpus o evidencia RPO, sin emisión de credenciales ni escrituras no autorizadas. | Alta | NO EJECUTADA |
 | A06-ACK-01 | Consulta y acuse | Comprobar aislamiento de propietario/asistente, paginación, acuse propio repetido y rechazo de revisión anterior. | Alta | NO EJECUTADA |
 | A06-ACK-02 | Concurrencia del acuse | Verificar revocación/reingreso, edición semántica, estados terminales, rollback y bloqueo RPO. | Alta | NO EJECUTADA |
+| I02-MAIL-01 | Correo de identidad | Comprobar destinatario validado, código/caducidad, ámbitos de idempotencia y aceptación sin afirmar entrega. | Alta | NO EJECUTADA |
+| I02-MAIL-02 | Fallos de proveedor | Comprobar timeout, rechazos, secretos ausentes y ausencia de datos sensibles en logs o respuestas; no duplicar envíos. | Alta | NO EJECUTADA |

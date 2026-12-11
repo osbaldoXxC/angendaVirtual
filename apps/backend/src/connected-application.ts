@@ -8,6 +8,7 @@ import { createRecoveryReauthService, type RecoveryReauthDependencies } from "./
 import { createRegistrationService, type RegistrationServiceDependencies } from "./registration-service.js";
 import { parseRegistrationEmail } from "./registration-email-input.js";
 import type { InvitationHttpDependencies } from "./assistant-invitations-http.js";
+import { createResendIdentityMail } from "./resend-identity-mail.js";
 
 /** Infrastructure is supplied by the host; missing providers are never replaced
  * by permissive defaults or fake delivery. Both clients use the same database,
@@ -58,5 +59,25 @@ export function createConnectedApplication(deps: ConnectedApplicationDependencie
     },
     appointments: { prisma, clock },
     invitationDelivery,
+  });
+}
+
+/** Host-side composition for the approved identity-mail provider. The host
+ * still supplies durable admission, keys, verified corpus, and sender/domain. */
+export function createResendConnectedApplication(deps: Omit<ConnectedApplicationDependencies, "login" | "registration" | "recovery" | "invitationDelivery"> & {
+  login: Omit<ConnectedApplicationDependencies["login"], "provider">;
+  registration: Omit<ConnectedApplicationDependencies["registration"], "provider">;
+  recovery: Omit<ConnectedApplicationDependencies["recovery"], "provider">;
+  invitation?: Omit<NonNullable<ConnectedApplicationDependencies["invitationDelivery"]>, "provider">;
+  resend: { apiKey: string; from: string };
+}) {
+  const { resend, login, registration, recovery, invitation, ...base } = deps;
+  const mail = createResendIdentityMail({ ...resend, clock: base.clock });
+  return createConnectedApplication({
+    ...base,
+    login: { ...login, provider: mail.login },
+    registration: { ...registration, provider: mail.registration },
+    recovery: { ...recovery, provider: mail.recovery },
+    invitationDelivery: invitation ? { ...invitation, provider: mail.invitation } : undefined,
   });
 }
