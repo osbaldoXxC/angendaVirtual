@@ -192,3 +192,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | ML02-SPLIT-02 | Holdout congelado | Verificar preservación de IDs, conflictos de grupos, hash externo y reproducibilidad sin procesar datos reales. | Alta | NO EJECUTADA |
 | ML04-BPE-01 | Subpalabras candidatas | Verificar ajuste solo con train, fusiones reproducibles, desconocidos, acentos y offsets Unicode. | Alta | NO EJECUTADA |
 | ML04-BPE-02 | Integridad y límites | Verificar vocabulario congelado, hash, grafemas, etiquetas BIO y ausencia de truncado o pesos externos. | Alta | NO EJECUTADA |
+| S01-CLOCK-01 | Reloj monotónico candidato | Verificar Android/iOS, suspensión, reinicio, continuidad y rechazo cuando no existe fuente nativa confiable. | Alta | NO EJECUTADA |
+| S01-CLOCK-02 | Lease y seguridad | Verificar ancla solo tras autorización exacta, ausencia de renovación por desbloqueo y límites ante dispositivo comprometido. | Alta | NO EJECUTADA |
