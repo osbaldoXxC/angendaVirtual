@@ -71,6 +71,13 @@ export function createMobileSession(origin: string, store: RefreshStore) {
       return response;
     },
     read,
+    async write(path: string, body: object) {
+      const turn = generation;
+      const token = accessToken;
+      if (!token) return null;
+      const response = await request(path, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+      return generation === turn ? response : null;
+    },
     async purge() { locked(); await serialize(() => store.remove()); },
     async signOut(sessionId: string): Promise<boolean> {
       if (!/^[0-9a-f-]{36}$/i.test(sessionId)) throw new TypeError("Invalid session");
@@ -83,4 +90,5 @@ export function createMobileSession(origin: string, store: RefreshStore) {
     },
   };
 }
+
 

@@ -4,11 +4,13 @@ import * as LocalAuthentication from "expo-local-authentication";
 import { createMobileSession } from "./session/mobile-session";
 import { secureRefreshStore } from "./session/secure-refresh-store";
 import { strings, type Locale } from "./strings";
+import { AppointmentEditor, type EditableAppointment } from "./AppointmentEditor";
+import { editorStrings } from "./editor-strings";
 
 type Stage = "locked" | "login" | "code" | "selection" | "agenda" | "cleanup";
 type Challenge = { challengeId: string; attemptToken: string };
 type Session = { id: string; deviceLabel: string | null };
-type Appointment = { title: string; reason: string; place: string; startsAt: string; endsAt: string | null; cancelledAt: string | null };
+type Appointment = EditableAppointment;
 
 /** API origin is explicitly configured by the host; no production default. */
 export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
@@ -20,9 +22,10 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
   const [challenge, setChallenge] = useState<Challenge | null>(null); const [sessions, setSessions] = useState<Session[]>([]);
   const [currentSession, setCurrentSession] = useState(""); const [identifier, setIdentifier] = useState("");
   const [appointment, setAppointment] = useState<Appointment | null>(null);
+  const [editor, setEditor] = useState<"create" | "edit" | "cancel" | null>(null);
   const [month, setMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1); });
   const generation = useRef(0); const cleanupRequired = useRef(false);
-  function clearPrivate() { setEmail(""); setPassword(""); setCode(""); setChallenge(null); setSessions([]); setCurrentSession(""); setIdentifier(""); setAppointment(null); }
+  function clearPrivate() { setEmail(""); setPassword(""); setCode(""); setChallenge(null); setSessions([]); setCurrentSession(""); setIdentifier(""); setAppointment(null); setEditor(null); }
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (next) => {
       if (next !== "active") { generation.current++; transport?.lock(); clearPrivate(); setBusy(false); setStage(cleanupRequired.current ? "cleanup" : "locked"); }
@@ -104,7 +107,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     catch { setNotice("cleanup"); } finally { setBusy(false); }
   }
   const label = (key: string, value: string) => <Text style={styles.meta}><Text style={styles.strong}>{key}: </Text>{value}</Text>;
-  const button = (text: string, onPress: () => void, secondary = false) => <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={onPress} style={[styles.button, secondary && styles.secondary]}><Text style={secondary ? styles.secondaryText : styles.buttonText}>{text}</Text></Pressable>;
+  const button = (text: string, onPress: () => void, secondary = false, disabled = false, accessibleLabel?: string) => <Pressable accessibilityLabel={accessibleLabel ?? text} accessibilityRole="button" accessibilityState={{ disabled: busy || disabled }} disabled={busy || disabled} onPress={onPress} style={[styles.button, secondary && styles.secondary]}><Text style={secondary ? styles.secondaryText : styles.buttonText}>{text}</Text></Pressable>;
   const fmt = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
   const first = (month.getDay() + 6) % 7; const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
   const days = Array.from({ length: Math.ceil((first + count) / 7) * 7 }, (_, index) => index - first + 1);
@@ -117,7 +120,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     {stage === "login" && <View style={styles.panel}><Text accessibilityRole="header" style={styles.title}>{t.signIn}</Text><Text>{t.email}</Text><TextInput accessibilityLabel={t.email} autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} style={styles.input} /><Text>{t.password}</Text><TextInput accessibilityLabel={t.password} secureTextEntry autoComplete="current-password" value={password} onChangeText={setPassword} style={styles.input} />{button(t.signIn, start)}</View>}
     {stage === "code" && <View style={styles.panel}><Text accessibilityRole="header" style={styles.title}>{t.verifyTitle}</Text><Text>{t.hint}</Text><Text>{t.code}</Text><TextInput accessibilityLabel={t.code} autoCapitalize="characters" autoCorrect={false} maxLength={8} value={code} onChangeText={(value) => setCode(value.toUpperCase())} style={styles.input} />{button(t.verify, () => verify())}{button(t.back, () => { clearPrivate(); setStage("login"); }, true)}</View>}
     {stage === "selection" && <View style={styles.panel}><Text accessibilityRole="header" style={styles.title}>{t.choose}</Text>{sessions.map((session) => <View key={session.id}>{button(session.deviceLabel || t.unnamed, () => verify(session.id), true)}</View>)}{button(t.back, () => { clearPrivate(); setStage("login"); }, true)}</View>}
-    {stage === "agenda" && <><View style={styles.heading}><Text accessibilityRole="header" style={styles.title}>{t.agenda}</Text>{button(t.signOut, signOut, true)}</View><View style={styles.panel}><View style={styles.heading}><Text accessibilityRole="header" style={styles.subtitle}>{new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month)}</Text><View style={styles.row}>{button("‹", () => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1)), true)}{button("›", () => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1)), true)}</View></View><Text>{t.partial}</Text><View style={styles.grid}>{Array.from({ length: 7 }, (_, i) => <Text key={i} style={styles.day}>{new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(2024, 0, 1 + i))}</Text>)}{days.map((day, i) => <Text key={i} style={styles.day}>{day > 0 && day <= count ? day : ""}</Text>)}</View></View><View style={styles.panel}><Text accessibilityRole="header" style={styles.subtitle}>{t.detail}</Text><Text>{t.id}</Text><TextInput accessibilityLabel={t.id} autoCapitalize="none" value={identifier} onChangeText={setIdentifier} style={styles.input} />{button(t.search, find)}{appointment && <View><Text style={styles.subtitle}>{appointment.title}</Text>{appointment.cancelledAt && <Text>{t.cancelled}</Text>}{label(t.start, fmt(appointment.startsAt))}{label(t.end, appointment.endsAt ? fmt(appointment.endsAt) : t.noEnd)}{label(t.reason, appointment.reason)}{label(t.place, appointment.place)}</View>}</View></>}
+    {stage === "agenda" && <><View style={styles.heading}><Text accessibilityRole="header" style={styles.title}>{t.agenda}</Text>{button(t.signOut, signOut, true)}</View><View style={styles.panel}><View style={styles.heading}><Text accessibilityRole="header" style={styles.subtitle}>{new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month)}</Text><View style={styles.row}>{button("‹", () => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1)), true, false, t.previous)}{button("›", () => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1)), true, false, t.next)}</View></View><Text>{t.partial}</Text><View style={styles.grid}>{Array.from({ length: 7 }, (_, i) => <Text key={i} style={styles.day}>{new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(2024, 0, 1 + i))}</Text>)}{days.map((day, i) => <Text key={i} style={styles.day}>{day > 0 && day <= count ? day : ""}</Text>)}</View></View><View style={styles.panel}><Text accessibilityRole="header" style={styles.subtitle}>{t.detail}</Text>{button(editorStrings[locale].create, () => setEditor("create"), false, editor !== null)}<Text>{t.id}</Text><TextInput accessibilityLabel={t.id} autoCapitalize="none" value={identifier} onChangeText={setIdentifier} style={styles.input} />{button(t.search, find, false, editor !== null)}{appointment && <View><Text style={styles.subtitle}>{appointment.title}</Text>{appointment.cancelledAt && <Text>{t.cancelled}</Text>}{label(t.start, fmt(appointment.startsAt))}{label(t.end, appointment.endsAt ? fmt(appointment.endsAt) : t.noEnd)}{label(t.reason, appointment.reason)}{label(t.place, appointment.place)}{!appointment.cancelledAt && <View style={styles.row}>{button(editorStrings[locale].edit, () => setEditor("edit"), true, editor !== null)}{button(editorStrings[locale].cancel, () => setEditor("cancel"), true, editor !== null)}</View>}</View>}{editor && transport && <AppointmentEditor key={editor} locale={locale} mode={editor} appointment={editor === "create" ? null : appointment} session={transport} onClose={() => setEditor(null)} onUnauthorized={() => { generation.current++; transport.lock(); clearPrivate(); setStage("locked"); }} onChanged={() => setAppointment(null)} />}</View></>}
   </ScrollView></SafeAreaView>;
 }
 
@@ -133,3 +136,5 @@ const styles = StyleSheet.create({
   heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }, grid: { flexDirection: "row", flexWrap: "wrap" }, day: { width: "14.2857%", textAlign: "center", minHeight: 36, color: "#1e1b4b" },
   meta: { color: "#1e1b4b", paddingTop: 5 }, strong: { fontWeight: "700" },
 });
+
+

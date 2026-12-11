@@ -47,3 +47,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-EDIT-02 | Reintentos | Verificar idempotencia ante respuesta perdida, cambios de cruces y recarga; definir reconciliación posterior sin persistir secretos. | Alta | NO EJECUTADA |
 | A06-REM-01 | Recordatorios | Verificar deduplicación, privacidad, revisión, destinatario y consentimiento con datos ficticios. | Alta | NO EJECUTADA |
 | A06-REM-02 | Revocación y outbox | Comprobar rollback y carreras revocación/encolado/despacho sin afectar a otros destinatarios ni reenviar avisos vencidos. | Alta | NO EJECUTADA |
+| M02-EDIT-01 | Editor móvil | Verificar creación/edición/cancelación, revisión, zona, accesibilidad, confirmaciones y errores RPO en dispositivos. | Alta | NO EJECUTADA |
+| M02-EDIT-02 | Operación incierta | Verificar idempotencia ante pérdida de respuesta y conciliación tras bloqueo/reinicio sin persistir secretos. | Alta | NO EJECUTADA |
