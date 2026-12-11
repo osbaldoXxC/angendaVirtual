@@ -190,3 +190,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | S02-CONFLICT-02 | Atomicidad y privacidad | Comprobar reemplazo cifrado, resultados inciertos no descartables, suspensión, revocación y rollback. | Alta | NO EJECUTADA |
 | ML02-SPLIT-01 | Partición por grupos | Verificar familias, hablantes y duplicados conectados sin fuga entre train, validación, test y holdout. | Alta | NO EJECUTADA |
 | ML02-SPLIT-02 | Holdout congelado | Verificar preservación de IDs, conflictos de grupos, hash externo y reproducibilidad sin procesar datos reales. | Alta | NO EJECUTADA |
+| ML04-BPE-01 | Subpalabras candidatas | Verificar ajuste solo con train, fusiones reproducibles, desconocidos, acentos y offsets Unicode. | Alta | NO EJECUTADA |
+| ML04-BPE-02 | Integridad y límites | Verificar vocabulario congelado, hash, grafemas, etiquetas BIO y ausencia de truncado o pesos externos. | Alta | NO EJECUTADA |
