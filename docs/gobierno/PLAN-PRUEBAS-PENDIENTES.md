@@ -160,3 +160,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A07-WEB-02 | Ciclo de vida | Comprobar logout, cierre de sesión remoto, segundo plano, respuestas tardías y ausencia de persistencia privada. | Alta | NO EJECUTADA |
 | A05-SEARCH-03 | Búsqueda tolerante | Verificar normalización de acentos, distancia elegida, aislamiento, páginas vacías con cursor y categoría ajena. | Alta | NO EJECUTADA |
 | A05-SEARCH-04 | Carga de búsqueda | Evaluar coste y memoria de cadenas largas, consultas adversariales y concurrencia antes de habilitar en producción. | Alta | NO EJECUTADA |
+| W01-M02-CAL-02 | Vistas de calendario | Verificar día/semana/mes, solapamiento de intervalos, fechas civiles, paginación y errores parciales. | Alta | NO EJECUTADA |
