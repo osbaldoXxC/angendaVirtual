@@ -78,3 +78,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A04-REG-HTTP-01 | Seguridad del registro | Comprobar origen, CSRF, preflight, límites JSON y separación web/móvil para las tres rutas de registro. | Alta | NO EJECUTADA |
 | S01-GATE-01 | Bloqueo offline | Comprobar expulsión por segundo plano, vencimiento, tiempo no confiable, purga fallida y carreras de lecturas en dispositivos físicos. | Alta | NO EJECUTADA |
 | S01-KEY-01 | Custodia de clave | Comprobar autenticación nativa, revocación, restauración de respaldo, pérdida de clave y purga durable de todos los archivos. | Alta | NO EJECUTADA |
+| A06-ASG-01 | Asignación de responsables | Comprobar propietario, anti-IDOR, destinatario verificado, cita compartida y vínculo vigente o revocado. | Alta | NO EJECUTADA |
+| A06-ASG-02 | Revisión e integridad | Verificar idempotencia, concurrencia, acuses pendientes por revisión, avisos cancelados, rollback y protección RPO. | Alta | NO EJECUTADA |

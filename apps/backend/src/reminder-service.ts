@@ -31,12 +31,14 @@ export async function createConfirmedReminders(
       SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!calendar) return { status: "not-found" };
+    let recipientLinkRevision: number | null = null;
     if (input.recipientId !== actor.userId) {
-      const [link] = await tx.$queryRaw<Array<{ status: string }>>`
-        SELECT status::text AS status FROM owner_assistant_links
+      const [link] = await tx.$queryRaw<Array<{ status: string; revision: number }>>`
+        SELECT status::text AS status, revision FROM owner_assistant_links
         WHERE owner_id = ${actor.userId}::uuid AND assistant_id = ${input.recipientId}::uuid FOR UPDATE
       `;
       if (!link || link.status !== "ACTIVE") return { status: "not-found" };
+      recipientLinkRevision = link.revision;
     }
     const [appointment] = await tx.$queryRaw<Array<{ version: number; visibility: string; starts_at: Date; cancelled_at: Date | null; deleted_at: Date | null; completed_at: Date | null }>>`
       SELECT version, visibility, starts_at, cancelled_at, deleted_at, completed_at FROM timed_appointments
@@ -44,12 +46,12 @@ export async function createConfirmedReminders(
     `;
     if (!appointment) return { status: "not-found" };
     if (input.recipientId !== actor.userId) {
-      const [assignment] = await tx.$queryRaw<Array<{ id: string; completed_at: Date | null }>>`
-        SELECT id, completed_at FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
+      const [assignment] = await tx.$queryRaw<Array<{ id: string; completed_at: Date | null; link_revision: number | null }>>`
+        SELECT id, completed_at, link_revision FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
           AND appointment_id = ${input.appointmentId}::uuid AND assignee_id = ${input.recipientId}::uuid
           AND removed_at IS NULL FOR UPDATE
       `;
-      if (!assignment || assignment.completed_at || appointment.visibility !== "SHARED") return { status: "not-found" };
+      if (!assignment || assignment.completed_at || assignment.link_revision !== recipientLinkRevision || appointment.visibility !== "SHARED") return { status: "not-found" };
     }
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     // Serialize even an empty general-preference set against future updates.

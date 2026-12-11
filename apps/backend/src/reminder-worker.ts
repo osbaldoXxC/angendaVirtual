@@ -34,12 +34,14 @@ async function lockWork(tx: Prisma.TransactionClient, outboxId: string, sessionI
     SELECT id FROM calendars WHERE owner_id = ${scope.owner_id}::uuid FOR UPDATE
   `;
   if (!calendar) return null;
+  let recipientLinkRevision: number | null = null;
   if (scope.owner_id !== scope.recipient_id) {
-    const [link] = await tx.$queryRaw<Array<{ status: string }>>`
-      SELECT status::text AS status FROM owner_assistant_links
+    const [link] = await tx.$queryRaw<Array<{ status: string; revision: number }>>`
+      SELECT status::text AS status, revision FROM owner_assistant_links
       WHERE owner_id = ${scope.owner_id}::uuid AND assistant_id = ${scope.recipient_id}::uuid FOR UPDATE
     `;
     if (!link || link.status !== "ACTIVE") return null;
+    recipientLinkRevision = link.revision;
   }
   const [appointment] = await tx.$queryRaw<Array<{ version: number; visibility: string; starts_at: Date; deleted_at: Date | null; cancelled_at: Date | null; completed_at: Date | null }>>`
     SELECT version, visibility, starts_at, deleted_at, cancelled_at, completed_at FROM timed_appointments
@@ -47,12 +49,12 @@ async function lockWork(tx: Prisma.TransactionClient, outboxId: string, sessionI
   `;
   if (!appointment) return null;
   if (scope.owner_id !== scope.recipient_id) {
-    const [assignment] = await tx.$queryRaw<Array<{ completed_at: Date | null }>>`
-      SELECT completed_at FROM appointment_assignments WHERE owner_id = ${scope.owner_id}::uuid
+    const [assignment] = await tx.$queryRaw<Array<{ completed_at: Date | null; link_revision: number | null }>>`
+      SELECT completed_at, link_revision FROM appointment_assignments WHERE owner_id = ${scope.owner_id}::uuid
         AND appointment_id = ${scope.appointment_id}::uuid AND assignee_id = ${scope.recipient_id}::uuid
         AND removed_at IS NULL FOR UPDATE
     `;
-    if (!assignment || assignment.completed_at || appointment.visibility !== "SHARED") return null;
+    if (!assignment || assignment.completed_at || assignment.link_revision !== recipientLinkRevision || appointment.visibility !== "SHARED") return null;
   }
   const [reminder] = await tx.$queryRaw<Array<{ revision: number; due_at: Date; confirmed_at: Date | null; cancelled_at: Date | null; processed_at: Date | null }>>`
     SELECT revision, due_at, confirmed_at, cancelled_at, processed_at FROM scheduled_reminders

@@ -370,15 +370,28 @@ model AppointmentAssignment {
   appointmentId String @map("appointment_id") @db.Uuid
   ownerId       String @map("owner_id") @db.Uuid
   assigneeId    String @map("assignee_id") @db.Uuid
+  linkRevision  Int? @map("link_revision")
   createdAt     DateTime @map("created_at") @db.Timestamptz(3)
   completedAt   DateTime? @map("completed_at") @db.Timestamptz(3)
   removedAt     DateTime? @map("removed_at") @db.Timestamptz(3)
   appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
   assignee      User @relation("AssignedUser", fields: [assigneeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   audit         AppointmentAssignmentAudit[]
+  acknowledgments AppointmentAcknowledgment[]
 
   @@index([ownerId, assigneeId, removedAt])
   @@map("appointment_assignments")
+}
+
+model AppointmentAcknowledgment {
+  assignmentId String @map("assignment_id") @db.Uuid
+  revision Int
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  acknowledgedAt DateTime? @map("acknowledged_at") @db.Timestamptz(3)
+  assignment AppointmentAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([assignmentId, revision])
+  @@map("appointment_acknowledgments")
 }
 
 model AppointmentAssignmentAudit {
@@ -516,6 +529,7 @@ model RpoWriteAuthority {
 
   @@map("rpo_write_authority")
 }
+
 
 model MlCoordinator {
   singleton Boolean @id @default(true)
