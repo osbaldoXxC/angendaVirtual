@@ -98,3 +98,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-REMOVE-01 | Retiro de responsables | Verificar propietario, último responsable, revisión/idempotencia, estados terminales y ausencia de cierre o autoasignación. | Alta | NO EJECUTADA |
 | A06-REMOVE-02 | Avisos y concurrencia | Comprobar cancelación del retirado, conservación de otros, entregas inciertas, rollback y RPO. | Alta | NO EJECUTADA |
 | I02-OPTIONS-01 | Preflight HTTP | Verificar OPTIONS GET/POST de comentarios y solicitudes con origen/CSRF permitidos y rechazados. | Alta | NO EJECUTADA |
+| A06-COM-UI-01 | Comentarios en clientes | Verificar autoría, texto sin HTML, alcance, confirmación, revocación, versiones y resultado incierto. | Alta | NO EJECUTADA |
+| A06-DONE-UI-01 | Realización en clientes | Comprobar acuse previo, confirmación, resultado individual o global, 503, reintentos y accesibilidad. | Alta | NO EJECUTADA |

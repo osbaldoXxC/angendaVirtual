@@ -1,0 +1,67 @@
+import { useEffect, useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { assignmentMessages } from "./assignment-messages";
+import type { Locale } from "./strings";
+import type { createMobileSession } from "./session/mobile-session";
+
+type Pending = { assigneeId: string; requestKey: string; baseVersion: number };
+type Link = { id: string; assistantId: string; role: "OWNER" | "ASSISTANT" };
+type Status = "invalid" | "unavailable" | "conflict" | "denied" | "uncertain" | "noKey" | "success" | null;
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function AssignResponsible({ locale, session, appointmentId, baseVersion, onUnauthorized, onChanged, onClose }: { locale: Locale; session: ReturnType<typeof createMobileSession>; appointmentId: string; baseVersion: number; onUnauthorized(): void; onChanged(): void; onClose(): void }) {
+  const t = assignmentMessages[locale]; const [assigneeId, setAssigneeId] = useState("");
+  const [pending, setPending] = useState<Pending | null>(null); const [status, setStatus] = useState<Status>(null);
+  const [links, setLinks] = useState<Link[]>([]); const [cursor, setCursor] = useState<string | null>(null);
+  const [linksState, setLinksState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [busy, setBusy] = useState(false); const flight = useRef(false); const generation = useRef(0);
+  useEffect(() => () => { generation.current++; }, []);
+  async function load(next?: string) {
+    const turn = ++generation.current; setLinksState("loading"); if (!next) { setLinks([]); setCursor(null); }
+    try {
+      const response = await session.read(next ? `/api/v1/assistant-links/page/${next}` : "/api/v1/assistant-links/");
+      if (turn !== generation.current) return;
+      if (!response || response.status === 401) { setLinks([]); onUnauthorized(); return; }
+      if (!response.ok) { setLinks([]); setCursor(null); setLinksState("error"); return; }
+      const data = await response.json(); if (turn !== generation.current) return;
+      if (!Array.isArray(data.items) || !data.items.every((item: Link) => typeof item.id === "string" && uuid.test(item.id) && typeof item.assistantId === "string" && uuid.test(item.assistantId) && (item.role === "OWNER" || item.role === "ASSISTANT")) || !(data.nextCursor === null || typeof data.nextCursor === "string" && uuid.test(data.nextCursor))) { setLinks([]); setCursor(null); setLinksState("error"); return; }
+      const own = data.items.filter((item: Link) => item.role === "OWNER"); setLinks((old) => next ? [...old, ...own] : own); setCursor(data.nextCursor); setLinksState("ready");
+    } catch { if (turn === generation.current) { setLinks([]); setCursor(null); setLinksState("error"); } }
+  }
+  function prepare() {
+    if (flight.current || pending) return;
+    if (!uuid.test(assigneeId)) { setStatus("invalid"); return; }
+    if (!globalThis.crypto?.randomUUID) { setStatus("noKey"); return; }
+    generation.current++; setStatus(null); setLinks([]); setCursor(null); setLinksState("idle");
+    setPending({ assigneeId, baseVersion, requestKey: globalThis.crypto.randomUUID() });
+  }
+  async function transmit() {
+    if (!pending || flight.current) return; flight.current = true; setBusy(true); setStatus(null); const turn = generation.current;
+    try {
+      const response = await session.write(`/api/v1/appointments/${appointmentId}/assign`, pending);
+      if (turn !== generation.current) return;
+      if (!response || response.status === 401) { onUnauthorized(); return; }
+      if (response.status === 200) {
+        const data = await response.json(); if (turn !== generation.current) return;
+        if (!Number.isInteger(data.version) || data.version !== pending.baseVersion + 1) { setStatus("uncertain"); return; }
+        setPending(null); setStatus("success"); onChanged(); return;
+      }
+      if (response.status === 400) { setPending(null); setStatus("invalid"); return; }
+      if (response.status === 404 || response.status === 403) { setPending(null); setStatus("denied"); return; }
+      if (response.status === 409 || response.status === 412) { setPending(null); setStatus("conflict"); return; }
+      setStatus(response.status === 503 ? "unavailable" : "uncertain");
+    } catch { if (turn === generation.current) setStatus("uncertain"); }
+    finally { flight.current = false; if (turn === generation.current) setBusy(false); }
+  }
+  const button = (label: string, action: () => void, disabled = false) => <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || disabled }} disabled={busy || disabled} onPress={action} style={[styles.button, (busy || disabled) && styles.disabled]}><Text style={styles.buttonText}>{label}</Text></Pressable>;
+  return <View style={styles.panel}><Text accessibilityRole="header" style={styles.heading}>{t.assign}</Text><Text>{t.description}</Text>
+    {status && <Text accessibilityRole={status === "success" ? "text" : "alert"} accessibilityLiveRegion="polite">{t[status]}</Text>}
+    {!pending && status !== "success" && <>{button(t.links, () => void load())}{linksState === "loading" && <Text accessibilityLiveRegion="polite">{t.loading}</Text>}{linksState === "error" && <Text accessibilityRole="alert">{t.linkError}</Text>}{linksState === "ready" && links.length === 0 && !cursor && <Text>{t.noLinks}</Text>}{linksState === "ready" && links.map((link) => <View key={link.id}><Text selectable>{link.assistantId}</Text>{button(t.select, () => setAssigneeId(link.assistantId))}</View>)}{cursor && linksState === "ready" && button(t.more, () => void load(cursor))}<Text>{t.id}</Text><TextInput accessibilityLabel={t.id} autoCapitalize="none" value={assigneeId} onChangeText={setAssigneeId} style={styles.input} />{button(t.assign, prepare)}</>}
+    {pending && !status && <><Text>{t.warning}</Text><Text selectable>{pending.assigneeId}</Text>{button(t.confirm, () => void transmit())}{button(t.back, () => setPending(null))}</>}
+    {pending && (status === "uncertain" || status === "unavailable") && button(t.retry, () => void transmit())}
+    {button(t.close, onClose, Boolean(pending && status !== null))}
+  </View>;
+}
+const styles = StyleSheet.create({ panel: { borderTopWidth: 1, borderColor: "#d9dce8", paddingTop: 12, gap: 10 }, heading: { fontSize: 18, fontWeight: "700", color: "#1e1b4b" }, input: { borderWidth: 1, borderColor: "#9ca3b5", borderRadius: 6, minHeight: 48, paddingHorizontal: 12, color: "#1e1b4b" }, button: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 6, borderColor: "#4338ca", borderWidth: 1, justifyContent: "center" }, disabled: { opacity: .6 }, buttonText: { color: "#312e81", fontWeight: "600" } });
+
+
