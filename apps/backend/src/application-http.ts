@@ -8,6 +8,7 @@ import { createAssistantLinkRouter } from "./assistant-link-http.js";
 import { createAssignmentRouter } from "./assignment-http.js";
 import { createAssignedAgendaRouter } from "./assigned-agenda-http.js";
 import { createSharedAgendaRouter } from "./shared-agenda-http.js";
+import { createAppointmentCommentsRouter } from "./appointment-comments-http.js";
 
 type IdentityDependencies = Parameters<typeof createIdentityHttpApp>[0];
 
@@ -23,6 +24,11 @@ export function createApplicationHttpApp(deps: {
   app.enable("case sensitive routing");
   app.use("/api/v1/appointments", createOwnedAgendaRouter({
     prisma: deps.appointments.prisma, clock: deps.appointments.clock, channel: deps.identity.channel,
+  }));
+  app.use("/api/v1/appointments", createAppointmentCommentsRouter({
+    prisma: deps.appointments.prisma,
+    clock: deps.appointments.clock,
+    channel: deps.identity.channel,
   }));
   app.use("/api/v1/appointments", createTimedAppointmentRouter({
     ...deps.appointments,

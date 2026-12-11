@@ -34,6 +34,10 @@ model User {
   assistantLinkAudit      AssistantLinkAudit[]
   appointmentAssignments AppointmentAssignment[] @relation("AssignedUser")
   assignmentAudit AppointmentAssignmentAudit[] @relation("AssignmentAuditActor")
+  comments AppointmentComment[] @relation("CommentAuthor")
+  commentAudience AppointmentCommentAudience[] @relation("CommentAudienceUser")
+  commentAudit AppointmentCommentAudit[] @relation("CommentAuditActor")
+  commentReceipts AppointmentCommentReceipt[] @relation("CommentReceiptActor")
   scheduledReminders ScheduledReminder[] @relation("ReminderRecipient")
   generalReminderPreferences GeneralReminderPreference[]
   appointmentReminderPreferences AppointmentReminderPreference[] @relation("ReminderPreferenceRecipient")
@@ -289,6 +293,7 @@ model TimedAppointment {
   cancelledAt  DateTime? @map("cancelled_at") @db.Timestamptz(3)
   completedAt  DateTime? @map("completed_at") @db.Timestamptz(3)
   completionRevision Int @default(0) @map("completion_revision")
+  visibilityEpoch Int @default(1) @map("visibility_epoch")
 
   calendar Calendar @relation(fields: [calendarId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
   request TimedAppointmentRequest?
@@ -299,10 +304,82 @@ model TimedAppointment {
   assignments AppointmentAssignment[]
   reminders ScheduledReminder[]
   reminderPreferences AppointmentReminderPreference[]
+  comments AppointmentComment[]
 
   @@unique([id, ownerId])
   @@index([ownerId, startsAt])
   @@map("timed_appointments")
+}
+
+model AppointmentComment {
+  id String @id @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  authorId String @map("author_id") @db.Uuid
+  visibilityEpoch Int @map("visibility_epoch")
+  body String @db.Text
+  version Int
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  appointment TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  author User @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  audience AppointmentCommentAudience[]
+  revisions AppointmentCommentRevision[]
+  audits AppointmentCommentAudit[]
+  receipts AppointmentCommentReceipt[]
+
+  @@index([ownerId, appointmentId, id])
+  @@map("appointment_comments")
+}
+
+model AppointmentCommentAudience {
+  commentId String @map("comment_id") @db.Uuid
+  assistantId String @map("assistant_id") @db.Uuid
+  linkRevision Int @map("link_revision")
+  comment AppointmentComment @relation(fields: [commentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  assistant User @relation("CommentAudienceUser", fields: [assistantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([commentId, assistantId, linkRevision])
+  @@map("appointment_comment_audience")
+}
+
+model AppointmentCommentRevision {
+  commentId String @map("comment_id") @db.Uuid
+  version Int
+  body String? @db.Text
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  comment AppointmentComment @relation(fields: [commentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([commentId, version])
+  @@map("appointment_comment_revisions")
+}
+
+model AppointmentCommentAudit {
+  id String @id @db.Uuid
+  commentId String @map("comment_id") @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  operation String @db.Text
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
+  comment AppointmentComment @relation(fields: [commentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor User @relation("CommentAuditActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([commentId])
+  @@map("appointment_comment_audit")
+}
+
+model AppointmentCommentReceipt {
+  actorId String @map("actor_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  commentId String @map("comment_id") @db.Uuid
+  operation String @db.Text
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  resultVersion Int @map("result_version")
+  comment AppointmentComment @relation(fields: [commentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor User @relation("CommentReceiptActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([actorId, requestKey])
+  @@map("appointment_comment_receipts")
 }
 
 model GeneralReminderPreference {

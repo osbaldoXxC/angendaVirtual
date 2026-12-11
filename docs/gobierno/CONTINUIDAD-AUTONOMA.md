@@ -25,7 +25,13 @@ esta rama se considera validado ni aprobado para producción.
 - No se efectuó push, PR, merge, despliegue, gasto ni ejecución de migraciones.
 
 Actualización: colaboración y gestión de sesiones en clientes preparadas; la
-aprobación continúa deshabilitada y las acciones requieren listados pendientes.
+aprobación continúa deshabilitada; se añadieron listados de vínculos y solicitudes.
 Finalización manual sin responsables y coordinación durable de cola ML escritas
 sin aplicar ni validar; la promoción y ejecución ML permanecen cerradas.
-PostgreSQL portable está instalado para uso manual y no se inició en esta etapa.
+Asignaciones, acuses y agendas compartidas se programaron sin validar; quedan sujetas a RPO y a integración de clientes. PostgreSQL portable permanece para uso manual y no se inició en esta etapa.
+
+La vista web está servida localmente en 127.0.0.1:5173 para inspección visual;
+el backend no está configurado ni activo y no existe login funcional demostrado.
+Se añadieron composición de backend, proveedor Resend y lector local de rangos
+de contraseñas; faltan credenciales, admisión durable y corpus aprobado.
+

@@ -90,3 +90,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A04-PW-RANGE-01 | Archivo local de contraseñas | Verificar manifiesto aprobado, rango faltante o alterado, lectura concurrente, tamaño y rechazo sin acceso a red. | Alta | NO EJECUTADA |
 | A06-SHARED-01 | Agenda compartida | Comprobar aislamiento por propietario, anti-IDOR, cita privada, vínculo revocado y sesión vencida en listado y detalle. | Alta | NO EJECUTADA |
 | A06-SHARED-02 | Concurrencia y paginación | Verificar privatización/revocación durante lectura, cursores, ausencia de 304 sin autorización y que no se mezclen ámbitos. | Alta | NO EJECUTADA |
+| A06-COM-01 | Comentarios de cita | Verificar autor, aislamiento multiowner, privacidad, vínculo vigente, revisión e idempotencia de alta, edición y borrado. | Alta | NO EJECUTADA |
+| A06-COM-02 | Audiencia e integridad | Comprobar revocación, reingreso, privatización/recompartición, historial, rollback, RPO y ausencia de cambios en acuses. | Alta | NO EJECUTADA |
+| A06-UI-01 | Asignación y agendas compartidas | Verificar cambio de propietario, respuestas tardías, paginación, revocación, acuse propio y accesibilidad. | Alta | NO EJECUTADA |
