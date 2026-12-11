@@ -52,3 +52,10 @@ ETag en RAM y vistas de calendario están implementadas sin validar. El router
 NLU sigue sin montar; no hay inferencia activa. Persistencia SQLCipher es solo
 candidata: no habilitar sin lease confiable y purga durable. La rama remota
 codex/implementacion-intensiva contiene los commits enviados, sin PR.
+
+Continuidad: la rama remota incluye candidatos NLU (tokenizadores, BIO,
+baselines y modelos sin entrenar), cifrado y sincronización offline aislados,
+y reloj/registro de purga candidatos. El modo offline sigue deshabilitado:
+lease confiable, purga total, exclusión de respaldos y validación nativa no
+están demostrados. No hay pesos, corpus aprobado ni inferencia activa.
+No se ejecutaron pruebas ni migraciones; quedan registradas como NO EJECUTADA.
