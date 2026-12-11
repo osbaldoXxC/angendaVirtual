@@ -32,8 +32,8 @@ const handlePattern = /^[a-f0-9]{32}$/;
  * A single owner must serialize all open/close/purge operations for a handle;
  * pending markers must be checked and resumed before opening that scope.
  */
-export function createPurgeCandidate(input: { handle: string; ledger: PurgeLedger; native: NativePurgeProvider; closeStore(): Promise<void> }) {
-  const { handle, ledger, native, closeStore } = input;
+export function createPurgeCandidate(input: { handle: string; ledger: PurgeLedger; native: NativePurgeProvider; closeStore(): Promise<void>; deleteClockAnchor(): Promise<boolean> }) {
+  const { handle, ledger, native, closeStore, deleteClockAnchor } = input;
   if (!handlePattern.test(handle)) throw new TypeError("Invalid offline scope handle");
   let serial = Promise.resolve();
   function run<T>(work: () => Promise<T>): Promise<T> { const next = serial.then(work, work); serial = next.then(() => {}, () => {}); return next; }
@@ -42,6 +42,7 @@ export function createPurgeCandidate(input: { handle: string; ledger: PurgeLedge
       if (!(await ledger.isMarked(handle))) return "no-pending-intent";
       // Close first so no live connection can recreate files after deletion.
       await closeStore();
+      if (!(await deleteClockAnchor())) return "pending";
       await deleteOfflineKey(handle);
       if (await readOfflineKey(handle) !== null) return "pending";
       const report = await native.removeAndConfirm(handle);

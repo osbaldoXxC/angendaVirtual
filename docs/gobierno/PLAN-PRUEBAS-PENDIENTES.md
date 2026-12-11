@@ -194,3 +194,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | ML04-BPE-02 | Integridad y límites | Verificar vocabulario congelado, hash, grafemas, etiquetas BIO y ausencia de truncado o pesos externos. | Alta | NO EJECUTADA |
 | S01-CLOCK-01 | Reloj monotónico candidato | Verificar Android/iOS, suspensión, reinicio, continuidad y rechazo cuando no existe fuente nativa confiable. | Alta | NO EJECUTADA |
 | S01-CLOCK-02 | Lease y seguridad | Verificar ancla solo tras autorización exacta, ausencia de renovación por desbloqueo y límites ante dispositivo comprometido. | Alta | NO EJECUTADA |
+| S01-CLOCK-03 | Continuidad Android | Verificar BOOT_COUNT, almacenamiento protegido, cambios de ámbito, reinicio y rechazo sin extender lease. | Alta | NO EJECUTADA |
+| S01-CLOCK-04 | Copias y revocación | Comprobar exclusión de backup, rollback, serialización entre procesos y eliminación del ancla al purgar. | Alta | NO EJECUTADA |
