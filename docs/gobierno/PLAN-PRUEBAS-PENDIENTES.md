@@ -1,0 +1,20 @@
+# Plan de pruebas pendientes
+
+Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierre.
+
+| ID | Funcionalidad | Escenario y resultado esperado | Prioridad | Estado |
+|---|---|---|---|---|
+| A07-W01-01 | Caché web | 200 seguido de 304 autorizado devuelve la representación en RAM; revocación o error no devuelve datos previos. | Alta | NO EJECUTADA |
+| A07-W01-02 | Aislamiento | Cambio de sesión, actor, propietario, ruta o parámetros no reutiliza datos de otro ámbito; logout invalida respuestas tardías. | Alta | NO EJECUTADA |
+| A07-W01-03 | Transporte | HTTPS y mismo origen obligatorios; rechazar redirección, cuerpo no JSON y falta de ETag; backend valida permisos en 200 y 304. | Alta | NO EJECUTADA |
+| S01-S02-01 | Offline | Validar vencimiento, reloj manipulado, cifrado, purga y aislamiento tras reinicio o cierre de sesión en Android/iOS. | Alta | NO EJECUTADA |
+| S01-S02-02 | Sincronización | Revalidar permisos, versión y conflictos; rechazar aprobación sin propietario/OTP, operaciones no admitidas y duplicados. | Alta | NO EJECUTADA |
+| S01-S02-03 | Clientes móviles | Probar bloqueo en segundo plano, pérdida de red, errores nativos, accesibilidad y purga en dispositivos físicos. | Alta | NO EJECUTADA |
+| A04-HTTP-01 | Identidad y sesiones | Contrastar contratos, fronteras móvil/web, cookies, CSRF, origen y respuestas de los routers combinados. | Alta | NO EJECUTADA |
+| A04-HTTP-02 | Renovación | Rotación concurrente, reutilización, revocación y expiración absoluta bajo transacciones PostgreSQL. | Alta | NO EJECUTADA |
+| A04-HTTP-03 | Recuperación | Emisión, reenvío, cuota, OTP, regeneración única y revocación bajo carreras. | Alta | NO EJECUTADA |
+| A04-HTTP-04 | Aislamiento | Listado y revocación de sesiones propias con anti-IDOR, parámetros inválidos y autorización revocada. | Alta | NO EJECUTADA |
+| A05-DB-01 | Citas TIMED | Aplicar migración en PostgreSQL ficticio y verificar constraints, rollback y pertenencia a agenda. | Alta | NO EJECUTADA |
+| A05-HTTP-01 | Crear y consultar | Validar campos, zona, sesión, propietario, anti-IDOR, orígenes y CSRF; escrituras fallan cerradas sin protección RPO. | Alta | NO EJECUTADA |
+| A05-CONC-01 | Cruces e idempotencia | Ejercer solicitudes concurrentes, confirmación obsoleta, versiones, reintento y auditoría atómica. | Alta | NO EJECUTADA |
+| A05-INT-01 | Composición | Contrastar routers de identidad y agenda, errores de transporte, respuestas y regresión de registro/login. | Alta | NO EJECUTADA |
