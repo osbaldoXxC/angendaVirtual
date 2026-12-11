@@ -30,3 +30,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-SOL-02 | HTTP y persistencia | Contrastar transporte web/móvil, RPO, auditoría, rollback y migración en PostgreSQL ficticio. | Alta | NO EJECUTADA |
 | A06-OTP-01 | APPROVAL | Probar generación HMAC, intentos, cuotas, reenvíos, vencimiento, aislamiento y carreras con cambios de revisión o revocación. | Alta | NO EJECUTADA |
 | A06-OTP-02 | Aprobación atómica | Verificar comprobante de propósito exclusivo, entrega, consumo único, idempotencia y aplicación atómica una vez definido P46. | Alta | NO EJECUTADA |
+| RPO-AUTH-01 | Protección durable | Verificar que ninguna ruta de escritura ordinaria se habilite sin evidencia válida y que llamadas antiguas no la eludan. | Alta | NO EJECUTADA |
+| RPO-AUTH-02 | Carreras y frescura | Verificar serialización de revocación y escritores, vencimiento durante espera/commit, rollback y fallo de base de datos. | Alta | NO EJECUTADA |

@@ -377,6 +377,14 @@ model ApprovalResendEvent {
   @@map("approval_resend_events")
 }
 
+model RpoWriteAuthority {
+  singleton Boolean @id @default(true)
+  generation BigInt @default(0)
+  revokedAt DateTime @default(now()) @map("revoked_at") @db.Timestamptz(3)
+
+  @@map("rpo_write_authority")
+}
+
 model AppointmentChangeRequestAudit {
   id         String @id @db.Uuid
   requestId  String @map("request_id") @db.Uuid

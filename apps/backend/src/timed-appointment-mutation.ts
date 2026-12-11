@@ -3,6 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { instantMatchesZone, type VerifyRecoverableRpo } from "./timed-appointment-service.js";
+import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
 
 const text = z.string().trim().min(1).max(4096);
 const instant = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/);
@@ -25,7 +26,7 @@ type MutationResult =
 /** Owner-only mutation. Calendar locking serializes conflict detection for this service. */
 export async function mutateOwnedTimedAppointment(
   database: PrismaClient, accessToken: unknown, appointmentId: string, operation: "EDIT" | "CANCEL",
-  body: unknown, clock: () => Date, verifyRecoverableRpo?: VerifyRecoverableRpo,
+  body: unknown, clock: () => Date, _verifyRecoverableRpo?: VerifyRecoverableRpo,
 ): Promise<MutationResult> {
   if (!z.uuid().safeParse(appointmentId).success) return { status: "invalid" };
   const parsed = operation === "EDIT" ? editSchema.safeParse(body) : cancelSchema.safeParse(body);
@@ -48,7 +49,7 @@ export async function mutateOwnedTimedAppointment(
       WHERE id = ${appointmentId}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!rows[0]) return { status: "not-found" };
-    if (!verifyRecoverableRpo || !(await verifyRecoverableRpo(tx))) return { status: "unavailable" };
+    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
     const prior = await tx.$queryRaw<Array<{ payload_digest: string; result_version: number }>>`

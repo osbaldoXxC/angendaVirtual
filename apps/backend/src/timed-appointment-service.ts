@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
+import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
 
 const nonempty = z.string().trim().min(1).max(4096);
 const instant = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/);
@@ -30,7 +31,7 @@ export function instantMatchesZone(value: string, zone: string): boolean {
   } catch { return false; }
 }
 
-/** Trusted infrastructure only: no client-controlled status or cached health flag. */
+/** Legacy parameter type retained for callers; it cannot authorize writes. */
 export type VerifyRecoverableRpo = (tx: Prisma.TransactionClient) => Promise<boolean>;
 export type CreateTimedResult =
   | { status: "invalid" | "unauthorized" | "unavailable" | "calendar-not-found" | "idempotency-conflict" }
@@ -38,16 +39,15 @@ export type CreateTimedResult =
   | { status: "created" | "replayed"; appointmentId: string };
 
 /**
- * Owner-only creation. No HTTP route is registered here. Until a durable,
- * transactionally sound RPO verifier is available, omit it to deny writes.
- * The verifier must fail closed on uncertainty and coordinate with the commit.
+ * Owner-only creation. The durable RPO authority currently denies all writes;
+ * the legacy callback is ignored and cannot override that authority.
  */
 export async function createOwnedTimedAppointment(
   database: PrismaClient,
   accessToken: unknown,
   body: unknown,
   clock: () => Date,
-  verifyRecoverableRpo?: VerifyRecoverableRpo,
+  _verifyRecoverableRpo?: VerifyRecoverableRpo,
 ): Promise<CreateTimedResult> {
   const parsed = inputSchema.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
@@ -69,7 +69,7 @@ export async function createOwnedTimedAppointment(
         AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (calendars.length !== 1) return { status: "calendar-not-found" };
-    if (!verifyRecoverableRpo || !(await verifyRecoverableRpo(tx))) return { status: "unavailable" };
+    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
 

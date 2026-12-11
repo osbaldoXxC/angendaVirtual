@@ -3,6 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import type { VerifyRecoverableRpo } from "./timed-appointment-service.js";
+import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
 
 const uuid = z.uuid();
 const field = z.string().trim().min(1).max(4096);
@@ -26,7 +27,7 @@ type Event = { version: number; visibility: string; starts_at: Date; cancelled_a
 /** Only shared, future, active appointments with an active assistant link. */
 export async function createAppointmentChangeRequest(
   database: PrismaClient, accessToken: unknown, body: unknown, clock: () => Date,
-  verifyRecoverableRpo?: VerifyRecoverableRpo,
+  _verifyRecoverableRpo?: VerifyRecoverableRpo,
 ): Promise<Result> {
   const parsed = createSchema.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
@@ -51,7 +52,7 @@ export async function createAppointmentChangeRequest(
       WHERE id = ${input.appointmentId}::uuid AND owner_id = ${ownerId}::uuid FOR UPDATE
     `;
     if (!links[0] || links[0].status !== "ACTIVE" || !events[0] || events[0].visibility !== "SHARED") return { status: "not-found" };
-    if (!verifyRecoverableRpo || !(await verifyRecoverableRpo(tx))) return { status: "unavailable" };
+    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
     const previous = await tx.$queryRaw<Array<{ id: string; payload_digest: string; expires_at: Date; link_revision: number }>>`
@@ -89,7 +90,7 @@ type LockedRequest = { status: string; expires_at: Date; base_version: number; l
 /** Reject as original owner or withdraw as requester, with no appointment mutation. */
 export async function resolveAppointmentChangeRequest(
   database: PrismaClient, accessToken: unknown, action: "REJECT" | "WITHDRAW", body: unknown,
-  clock: () => Date, verifyRecoverableRpo?: VerifyRecoverableRpo,
+  clock: () => Date, _verifyRecoverableRpo?: VerifyRecoverableRpo,
 ): Promise<Result> {
   const parsed = resolveSchema.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
@@ -120,7 +121,7 @@ export async function resolveAppointmentChangeRequest(
     `;
     if (!events[0] || !requests[0] || !links[0] || links[0].status !== "ACTIVE" ||
       links[0].revision !== requests[0].link_revision || events[0].visibility !== "SHARED") return { status: "not-found" };
-    if (!verifyRecoverableRpo || !(await verifyRecoverableRpo(tx))) return { status: "unavailable" };
+    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
     const request = requests[0];
