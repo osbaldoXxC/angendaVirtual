@@ -1,0 +1,8 @@
+# Propuesta aislada: cambiar color de categoría
+
+Copias basadas en `C:\Users\Baldo\.codex\worktrees\respaldo-consolidado\angendaVirtual`. Integrar mediante diff selectivo de los tres archivos bajo `apps/` sobre la rama autorizada; no sustituir archivos completos ni incorporar fragmentos ajenos. El checkout fuente no se modificó.
+
+`PATCH /api/v1/calendars/:calendarId/catalog/CATEGORY/:entryId/color` recibe JSON estricto `{ "color": "..." }`, cabecera `If-Match: "<revisión>"` y protección CSRF existente para web. Respuestas: 200 con `entry`; 400 entrada o color inválidos; 401 sesión inválida; 404 categoría o ámbito no autorizado; 412 revisión obsoleta; 428 falta If-Match; 503 protección de escritura no disponible. Se usa exclusivamente el validador de paleta inyectado existente: no se determina una paleta nueva. La sesión se revalida, la agenda se bloquea durante la transacción, se conserva el nombre de la revisión anterior y se audita `COLOR_CHANGED`. Acceso directo exclusivo al propietario; no se habilita modificación directa por asistentes.
+
+La interfaz agrega una acción bilingüe sobre categorías activas. Conserva el token CSRF en memoria, invalida caché antes de modificar y obliga a consultar de nuevo después de cualquier resultado. No crea pruebas ni ejecuta verificaciones por instrucción de la tarea. Revisar y probar autorización, concurrencia, revalidación, caché, paleta, auditoría e interfaz antes de integrar; no se ha demostrado su funcionamiento.
+Integrar y ensayar también la migración SQL incluida, que amplía el CHECK de acciones auditadas. Verificar su orden y nombre de constraint en la base de destino antes de aplicarla.

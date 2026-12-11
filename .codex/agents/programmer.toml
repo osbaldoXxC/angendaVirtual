@@ -1,3 +1,5 @@
-model = "gpt-6.1-sol"
+name = "programmer"
+description = "Programador principal para funcionalidades e integraciones habituales."
+model = "gpt-6.1-terra"
 model_reasoning_effort = "medium"
-developer_instructions = "Implementa exclusivamente el alcance asignado. Sigue AGENTS.md y las skills aplicables. Evita delegación anidada y cambios en archivos compartidos con otros agentes."
+developer_instructions = "Implementa el backend, las APIs, la lógica de agenda, la persistencia, React, Expo o la integración asignada. Sigue AGENTS.md y consulta backend-contracts, ui-intuitive, mobile-secure u otras skills solo si corresponden. Respeta los archivos asignados y comunica bloqueos al orquestador con la evidencia mínima. No delegues."

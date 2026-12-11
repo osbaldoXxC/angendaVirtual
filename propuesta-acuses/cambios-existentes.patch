@@ -1,0 +1,193 @@
+--- a/apps/backend/prisma/schema.prisma
++++ b/apps/backend/prisma/schema.prisma
+@@ -98,6 +98,7 @@
+   assistant   User       @relation("LinkAssistant", fields: [assistantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ 
+   createdEvents Event[]
++  assignments EventAssignment[]
+ 
+   @@unique([ownerId, assistantId])
+   @@map("owner_assistant_links")
+@@ -336,16 +337,31 @@
+   calendarId  String    @map("calendar_id") @db.Uuid
+   assigneeId  String    @map("assignee_id") @db.Uuid
+   assignedById String   @map("assigned_by_id") @db.Uuid
++  assigneeLinkId String? @map("assignee_link_id") @db.Uuid
++  assigneeLinkRevision Int? @map("assignee_link_revision")
+   createdAt   DateTime  @map("created_at") @db.Timestamptz(3)
+   removedAt   DateTime? @map("removed_at") @db.Timestamptz(3)
+   completedAt DateTime? @map("completed_at") @db.Timestamptz(3)
++  assigneeLink OwnerAssistantLink? @relation(fields: [assigneeLinkId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "event_assignments_link_fkey")
+   event       Event     @relation(fields: [eventId, calendarId], references: [id, calendarId], onDelete: Restrict, onUpdate: Restrict)
+   assignee    User      @relation("AssignmentAssignee", fields: [assigneeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+   assignedBy  User      @relation("AssignmentCreator", fields: [assignedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ 
++  acknowledgements EventAcknowledgement[]
++
+   @@index([eventId, calendarId], map: "event_assignments_event_idx")
+   @@map("event_assignments")
+ }
++model EventAcknowledgement {
++  assignmentId String          @map("assignment_id") @db.Uuid
++  revision     Int
++  acknowledgedAt DateTime      @map("acknowledged_at") @db.Timestamptz(3)
++  assignment   EventAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
++
++  @@id([assignmentId, revision])
++  @@map("event_acknowledgements")
++}
++
+ enum EventOperation {
+   CREATED
+   EDITED
+--- a/apps/backend/src/manual-agenda.ts
++++ b/apps/backend/src/manual-agenda.ts
+@@ -1405,26 +1405,32 @@
+         if (event.revision !== parsed.data.revision) return { status: "stale-revision" } as const;
+         if (event.visibility !== "SHARED" || event.deleted_at || event.cancelled_at || event.completed_at)
+           return { status: "invalid-state" } as const;
++        let linkEpoch: { id: string; revision: number } | null = null;
+         if (subject.data.assigneeId !== calendar.owner_id) {
+-          const [link] = await tx.$queryRaw<Array<{ id: string }>>`
+-            SELECT id FROM owner_assistant_links WHERE owner_id = ${calendar.owner_id}::uuid
++          const [link] = await tx.$queryRaw<Array<{ id: string; revision: number }>>`
++            SELECT id, revision FROM owner_assistant_links WHERE owner_id = ${calendar.owner_id}::uuid
+               AND assistant_id = ${subject.data.assigneeId}::uuid AND status = 'ACTIVE' FOR SHARE
+           `;
+           if (!link) return { status: "not-found" } as const;
++          linkEpoch = link;
+         }
+-        const [existing] = await tx.$queryRaw<Array<{ id: string }>>`
+-          SELECT id FROM event_assignments WHERE event_id = ${parsed.data.eventId}::uuid
++        const [existing] = await tx.$queryRaw<Array<{ id: string; assignee_link_id: string | null; assignee_link_revision: number | null }>>`
++          SELECT id, assignee_link_id, assignee_link_revision FROM event_assignments WHERE event_id = ${parsed.data.eventId}::uuid
+             AND calendar_id = ${calendarId}::uuid AND assignee_id = ${subject.data.assigneeId}::uuid
+             AND removed_at IS NULL
+         `;
+         if (!(await authenticateAccessToken(tx, accessToken, clock))) return { status: "unauthorized" } as const;
+-        if (existing) return { status: "ok", assignmentId: existing.id } as const;
++        if (existing) {
++          if (linkEpoch && (existing.assignee_link_id !== linkEpoch.id || existing.assignee_link_revision !== linkEpoch.revision))
++            return { status: "invalid-state" } as const;
++          return { status: "ok", assignmentId: existing.id } as const;
++        }
+         if (!(await isWriteProtected(tx))) return { status: "write-unavailable" } as const;
+         if (!(await authenticateAccessToken(tx, accessToken, clock))) return { status: "unauthorized" } as const;
+         const id = randomUUID();
+         await tx.$executeRaw`
+-          INSERT INTO event_assignments (id, event_id, calendar_id, assignee_id, assigned_by_id, created_at)
+-          VALUES (${id}::uuid, ${parsed.data.eventId}::uuid, ${calendarId}::uuid, ${subject.data.assigneeId}::uuid, ${session.userId}::uuid, ${clock()})
++          INSERT INTO event_assignments (id, event_id, calendar_id, assignee_id, assigned_by_id, created_at, assignee_link_id, assignee_link_revision)
++          VALUES (${id}::uuid, ${parsed.data.eventId}::uuid, ${calendarId}::uuid, ${subject.data.assigneeId}::uuid, ${session.userId}::uuid, ${clock()}, ${linkEpoch?.id ?? null}::uuid, ${linkEpoch?.revision ?? null})
+         `;
+         if (!(await authenticateAccessToken(tx, accessToken, clock))) throw new CategorySessionExpiredError();
+         return { status: "ok", assignmentId: id } as const;
+--- a/apps/backend/src/manual-agenda-http.ts
++++ b/apps/backend/src/manual-agenda-http.ts
+@@ -20,6 +20,7 @@
+ import { createManualAgendaService } from "./manual-agenda.js";
+ import { listCalendarContexts } from "./calendar-context.js";
+ import { createAgendaCatalogService } from "./agenda-catalog.js";
++import { createAcknowledgementService } from "./event-acknowledgement.js";
+ 
+ type Service = ReturnType<typeof createManualAgendaService>;
+ type Dependencies = Parameters<typeof createManualAgendaService>[0] & {
+@@ -129,6 +130,7 @@
+   ...dependencies
+ }: Dependencies) {
+   const service = createManualAgendaService(dependencies);
++  const acknowledgement = createAcknowledgementService(dependencies);
+   const catalog = createAgendaCatalogService({
+     prisma: dependencies.prisma,
+     journal: dependencies.journal,
+@@ -715,6 +717,46 @@
+       }),
+     );
+   router
++    .route(eventItemPath + "/my-assignment")
++    .options(handleAuthPreflight(webOrigin, "GET", reads))
++    .get(
++      protectAuthRequest(webOrigin, "GET", reads),
++      withAccess(transport.kind, async (request, response, token) => {
++        const result = await acknowledgement.getOwn(token, String(request.params.calendarId), String(request.params.eventId));
++        if (result.status === "ok") {
++          if (csrfKey) response.set("X-Agenda-CSRF", csrf(token));
++          sendAuthJson(response, 200, { revision: result.revision, assignment: result.assignment });
++          return;
++        }
++        sendAuthJson(response, errorCodes[result.status], { status: result.status });
++      }),
++    );
++  router
++    .route(eventItemPath + "/assignments/:assignmentId/acknowledgement")
++    .options(handleAuthPreflight(webOrigin, "POST", writes))
++    .post(
++      protectAuthRequest(webOrigin, "POST", writes),
++      readAuthJson,
++      withAccess(transport.kind, async (request, response, token) => {
++        const version = singleHeader(request, "if-match");
++        if (version === undefined) { response.status(428).end(); return; }
++        const match = version && revision.exec(version);
++        if (!match || !emptyObject.safeParse(request.body).success) {
++          response.status(400).end(); return;
++        }
++        const result = await acknowledgement.acknowledge(token, String(request.params.calendarId), {
++          eventId: request.params.eventId,
++          assignmentId: request.params.assignmentId,
++          revision: Number(match[1]),
++        });
++        if (result.status === "ok") {
++          sendAuthJson(response, 200, { acknowledgedAt: result.acknowledgedAt });
++          return;
++        }
++        sendAuthJson(response, errorCodes[result.status], { status: result.status });
++      }),
++    );
++  router
+     .route(eventItemPath + "/complete")
+     .options(handleAuthPreflight(webOrigin, "POST", writes))
+     .post(
+--- a/apps/backend/src/manual-agenda-purge.ts
++++ b/apps/backend/src/manual-agenda-purge.ts
+@@ -78,6 +78,10 @@
+       if (mode === "preview") return { status: "eligible" } as const;
+       if (!writeProtected) return { status: "write-unavailable" } as const;
+ 
++      await tx.$executeRaw`DELETE FROM event_acknowledgements
++        WHERE assignment_id IN (SELECT id FROM event_assignments
++          WHERE event_id = ${eventId}::uuid AND calendar_id = ${calendarId}::uuid)`;
++
+       await tx.$executeRaw`DELETE FROM event_assignments
+         WHERE event_id = ${eventId}::uuid AND calendar_id = ${calendarId}::uuid`;
+ 
+--- a/docs/backend/CONTRATO-AGENDA-HTTP.md
++++ b/docs/backend/CONTRATO-AGENDA-HTTP.md
+@@ -79,3 +79,12 @@
+ ## Evidencia de composición local
+ 
+ Base `1595fc6` con la fábrica y prueba nuevas y la migración de catálogos en el mismo árbol de trabajo. Windows, Node 24.22.3 y PostgreSQL 18.7 efímero con datos ficticios. `pnpm --filter @agenda-virtual/backend exec prisma migrate deploy` pasó con 21 migraciones. `pnpm test:integration apps/backend/tests/agenda-identity-http.integration.test.ts` pasó 1 prueba de LOGIN HTTP, cookie HttpOnly/Secure, consulta de recuperación y alta de cita con la prueba CSRF emitida por la agenda. Evidencia parcial de composición y alcance autenticado. Pasaron ESLint y Prettier dirigidos y `git diff --check`.
++
++
++## Acuse individual de asignación
++
++`POST /calendars/:calendarId/events/:eventId/assignments/:assignmentId/acknowledgement` exige cuerpo JSON `{}`, `If-Match` con revisión de cita y las mismas credenciales, protección de origen y CSRF de las demás mutaciones de agenda. Solo el titular de la asignación activa puede confirmar la revisión vigente; para un asistente se comprueba además que la asignación se creó durante la revisión actual de su vínculo. Asignaciones antiguas sin evidencia de vínculo se rechazan por omisión. El acuse repetido para la misma asignación y revisión es idempotente; responde 200 con `{ acknowledgedAt }`. No incrementa la revisión de cita ni implica realización. Cada revisión requiere su propio acuse.
++
++Devuelve 400 ante entrada inválida, 401 por sesión inválida, 404 ante recurso o autorización no disponible, 409 para estado no admitido, 412 para revisión obsoleta, 428 si falta `If-Match` y 503 si no puede verificarse la protección de escritura o la autoridad de transacción. Los estados terminados, cancelados, eliminados y pasados se mantienen bloqueados mientras su política permanezca sin definir. La persistencia y purga de acuses siguen el ciclo de vida autorizado de la cita. Implementación propuesta sin validar mediante pruebas.
++
++`GET /calendars/:calendarId/events/:eventId/my-assignment` revalida sesión, agenda, vínculo, visibilidad y asignación propia activa en cada lectura. Responde 200 con `{ revision, assignment }`, donde `assignment` es `null` si no existe asignación propia demostrablemente vigente, o `{ id, acknowledgedAt, canAcknowledge }`; el acuse solo corresponde a la revisión devuelta. No expone asignaciones ajenas. La respuesta web autorizada incluye `X-Agenda-CSRF`; no ofrece 304. Errores: 400 entrada inválida, 401 sesión inválida, 404 cita o acceso inexistente y 503 si la autoridad de transacción no está disponible.
+--- a/apps/web/src/EventDetail.jsx
++++ b/apps/web/src/EventDetail.jsx
+@@ -1,4 +1,5 @@
+ import React, { useEffect, useState } from "react";
++import MyAssignment from "./MyAssignment.jsx";
+ 
+ const labels = {
+   "es-MX": { heading: "Detalle de la cita", loading: "Consultando…", error: "No se pudo consultar la cita o ya no está disponible.", close: "Cerrar", title: "Título", reason: "Motivo", location: "Lugar", address: "Dirección", personName: "Persona", caseReference: "Expediente", civilDate: "Fecha", civilEndExclusive: "Fecha de fin exclusiva", timeZone: "Zona horaria", startsAt: "Inicio", endsAt: "Fin", visibility: "Visibilidad", priority: "Prioridad", modality: "Modalidad", timeKind: "Tipo de fecha", allDayBusy: "Ocupar el día completo", yes: "Sí", no: "No", PRIVATE: "Privada", SHARED: "Compartida", LOW: "Baja", NORMAL: "Normal", HIGH: "Alta", URGENT: "Urgente", IN_PERSON: "Presencial", VIRTUAL: "Virtual", PHONE: "Telefónica", CUSTOM: "Personalizada", TIMED: "Con horario", DATE_ONLY: "Sin hora", ALL_DAY: "Todo el día" },
+@@ -36,6 +37,7 @@
+       const display = ["civilDate", "civilEndExclusive"].includes(key) ? value.slice(0, 10) : ["timeKind", "visibility", "priority", "modality"].includes(key) && !(key === "modality" && event.modality === "CUSTOM" && event.customModalityName) ? t[value] || value : value;
+       return <React.Fragment key={key}><dt>{t[key]}</dt><dd>{display}</dd></React.Fragment>;
+     })}{event.timeKind === "ALL_DAY" && typeof event.allDayBusy === "boolean" && <><dt>{t.allDayBusy}</dt><dd>{event.allDayBusy ? t.yes : t.no}</dd></>}</dl>}
++    {event && <MyAssignment calendarId={calendarId} event={event} locale={locale} onUnauthorized={onUnauthorized} />}
+     <button type="button" onClick={onClose}>{t.close}</button>
+   </section>;
+ }

@@ -1,0 +1,5 @@
+# Propuesta: purga de asignaciones
+
+La migración local `20261209000200_event_assignments` agrega una FK RESTRICT hacia eventos. Eliminar las asignaciones de la cita y agenda identificadas en la misma transacción de purga, tras la autorización, retención y protección RPO, permite borrar la cita sin dejar responsables asociados. La auditoría se mantiene. El contrato de eliminación lógica prevé purga asociada de relaciones, sujeta a conservación justificada; la autorización existente de purga debe seguir comprobando impedimentos de conservación.
+
+Aplicar únicamente sobre el checkout que incluya dicha migración, revisando el diff y preservando sus cambios locales: `git apply --check <ruta-del-parche>` y después `git apply <ruta-del-parche>`. No aplicar antes de que la relación esté integrada: la tabla debe existir. La propuesta no se ha aplicado ni ejecutado, y no hay pruebas ni verificaciones nuevas. Se requiere cubrir en integración asignaciones vigentes y retiradas, aislamiento de otra cita, preview, bloqueo RPO y rollback ante fallo de auditoría antes de integrar.
