@@ -1,0 +1,62 @@
+import type { PrismaClient } from "@prisma/client";
+import { createApplicationHttpApp } from "./application-http.js";
+import type { AuthHttpChannel } from "./auth-http-boundary.js";
+import { completeLoginAndIssueSession } from "./complete-login.js";
+import { createLoginStartService, type LoginStartDependencies } from "./login-start.js";
+import { createLoginResendService, type LoginResendDependencies } from "./login-resend.js";
+import { createRecoveryReauthService, type RecoveryReauthDependencies } from "./recovery-reauth.js";
+import { createRegistrationService, type RegistrationServiceDependencies } from "./registration-service.js";
+import { parseRegistrationEmail } from "./registration-email-input.js";
+import type { InvitationHttpDependencies } from "./assistant-invitations-http.js";
+
+/** Infrastructure is supplied by the host; missing providers are never replaced
+ * by permissive defaults or fake delivery. Both clients use the same database,
+ * while the channel (and its transport protections) is chosen by the host. */
+export type ConnectedApplicationDependencies = {
+  prisma: PrismaClient;
+  clock: () => Date;
+  channel: AuthHttpChannel;
+  login: Omit<LoginStartDependencies, "prisma" | "clock"> & {
+    admitResend: LoginResendDependencies["admit"];
+  };
+  registration: Omit<RegistrationServiceDependencies, "prisma" | "clock" | "parseEmail">;
+  recovery: Omit<RecoveryReauthDependencies, "prisma" | "clock">;
+  invitationDelivery?: InvitationHttpDependencies["delivery"];
+};
+
+/** Creates the connected HTTP application only; it does not open a port,
+ * connect PostgreSQL, execute migrations, or enable writes without RPO proof. */
+export function createConnectedApplication(deps: ConnectedApplicationDependencies) {
+  const { prisma, clock, channel, registration, recovery, invitationDelivery } = deps;
+  const { admitResend, ...loginConfig } = deps.login;
+  const loginKey = Uint8Array.from(loginConfig.hmacKey);
+  const start = createLoginStartService({ ...loginConfig, hmacKey: loginKey, prisma, clock });
+  const resend = createLoginResendService({
+    prisma, clock, hmacKey: loginKey, provider: loginConfig.provider, admit: admitResend,
+  });
+  const registrationService = createRegistrationService({
+    ...registration, prisma, clock,
+    parseEmail: (input) => {
+      const parsed = parseRegistrationEmail(input);
+      if (!parsed) throw new TypeError("Invalid email");
+      return parsed;
+    },
+  });
+  const reauth = createRecoveryReauthService({ ...recovery, prisma, clock });
+  return createApplicationHttpApp({
+    identity: {
+      channel,
+      login: {
+        start: start.start,
+        resend: resend.resend,
+        complete: ({ challengeId, attemptToken, code, selectedSessionId }) =>
+          completeLoginAndIssueSession(prisma, challengeId, attemptToken, code, loginKey, selectedSessionId, clock),
+      },
+      recovery: { prisma, clock, reauth },
+      sessions: { prisma, clock },
+      registration: registrationService,
+    },
+    appointments: { prisma, clock },
+    invitationDelivery,
+  });
+}
