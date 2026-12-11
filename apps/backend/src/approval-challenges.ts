@@ -36,8 +36,8 @@ async function lockContext(tx: Prisma.TransactionClient, token: unknown, request
     SELECT status, revision FROM owner_assistant_links
     WHERE owner_id = ${actor.userId}::uuid AND assistant_id = ${scope.requester_id}::uuid FOR UPDATE
   `;
-  const [appointment] = await tx.$queryRaw<Array<{ version: number; visibility: string; starts_at: Date; cancelled_at: Date | null; deleted_at: Date | null }>>`
-    SELECT version, visibility, starts_at, cancelled_at, deleted_at FROM timed_appointments
+  const [appointment] = await tx.$queryRaw<Array<{ version: number; visibility: string; starts_at: Date; cancelled_at: Date | null; deleted_at: Date | null; completed_at: Date | null }>>`
+    SELECT version, visibility, starts_at, cancelled_at, deleted_at, completed_at FROM timed_appointments
     WHERE id = ${scope.appointment_id}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
   `;
   const [request] = await tx.$queryRaw<Array<{ status: string; expires_at: Date; base_version: number; link_revision: number }>>`
@@ -51,7 +51,7 @@ async function lockContext(tx: Prisma.TransactionClient, token: unknown, request
   const now = clock();
   if (!current || current.sessionId !== actor.sessionId || !credential || credential.verified_at > now ||
       !link || link.status !== "ACTIVE" || !appointment || appointment.visibility !== "SHARED" ||
-      appointment.cancelled_at || appointment.deleted_at || appointment.starts_at <= now || !request ||
+      appointment.cancelled_at || appointment.deleted_at || appointment.completed_at || appointment.starts_at <= now || !request ||
       request.status !== "PENDING" || request.expires_at <= now || request.base_version !== appointment.version ||
       request.link_revision !== link.revision) return null;
   return { userId: actor.userId, sessionId: actor.sessionId,

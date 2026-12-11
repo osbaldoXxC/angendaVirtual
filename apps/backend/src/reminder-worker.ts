@@ -12,7 +12,7 @@ export interface ReminderDeliveryProvider {
 type Scope = { owner_id: string; recipient_id: string; appointment_id: string };
 type Locked = {
   due_at: Date; confirmed_at: Date | null; reminder_cancelled: Date | null; processed_at: Date | null;
-  revision: number; version: number; starts_at: Date; visibility: string; deleted_at: Date | null; cancelled_at: Date | null;
+  revision: number; version: number; starts_at: Date; visibility: string; deleted_at: Date | null; cancelled_at: Date | null; completed_at: Date | null;
   outbox_cancelled: Date | null; dispatched_at: Date | null; delivery_attempted_at: Date | null;
   reservation_digest: string | null; reservation_session_id: string | null; reserved_until: Date | null;
   session_expires: Date; session_revoked: Date | null; verified_at: Date;
@@ -41,8 +41,8 @@ async function lockWork(tx: Prisma.TransactionClient, outboxId: string, sessionI
     `;
     if (!link || link.status !== "ACTIVE") return null;
   }
-  const [appointment] = await tx.$queryRaw<Array<{ version: number; visibility: string; starts_at: Date; deleted_at: Date | null; cancelled_at: Date | null }>>`
-    SELECT version, visibility, starts_at, deleted_at, cancelled_at FROM timed_appointments
+  const [appointment] = await tx.$queryRaw<Array<{ version: number; visibility: string; starts_at: Date; deleted_at: Date | null; cancelled_at: Date | null; completed_at: Date | null }>>`
+    SELECT version, visibility, starts_at, deleted_at, cancelled_at, completed_at FROM timed_appointments
     WHERE id = ${scope.appointment_id}::uuid AND owner_id = ${scope.owner_id}::uuid FOR UPDATE
   `;
   if (!appointment) return null;
@@ -68,7 +68,7 @@ async function lockWork(tx: Prisma.TransactionClient, outboxId: string, sessionI
   `;
   if (!reminder || !outbox || !credential) return null;
   return { version: appointment.version, visibility: appointment.visibility, starts_at: appointment.starts_at,
-    deleted_at: appointment.deleted_at, cancelled_at: appointment.cancelled_at,
+    deleted_at: appointment.deleted_at, cancelled_at: appointment.cancelled_at, completed_at: appointment.completed_at,
     revision: reminder.revision, due_at: reminder.due_at, confirmed_at: reminder.confirmed_at,
     reminder_cancelled: reminder.cancelled_at, processed_at: reminder.processed_at,
     outbox_cancelled: outbox.cancelled_at, dispatched_at: outbox.dispatched_at,
@@ -81,7 +81,7 @@ function isCurrent(work: Locked, now: Date): boolean {
   return !work.session_revoked && work.session_expires > now && work.verified_at <= now &&
     work.confirmed_at !== null && work.confirmed_at <= now && !work.reminder_cancelled && !work.processed_at &&
     !work.outbox_cancelled && !work.dispatched_at && !work.delivery_attempted_at && !work.deleted_at &&
-    !work.cancelled_at && work.revision === work.version && work.starts_at > now && work.due_at > now;
+    !work.cancelled_at && !work.completed_at && work.revision === work.version && work.starts_at > now && work.due_at > now;
 }
 
 /** Reserve future work only. Expired reservations can be reclaimed only while

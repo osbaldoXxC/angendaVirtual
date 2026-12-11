@@ -22,7 +22,7 @@ type Result =
 
 type EventScope = { owner_id: string; id: string };
 type Link = { revision: number; status: string };
-type Event = { version: number; visibility: string; starts_at: Date; cancelled_at: Date | null; deleted_at: Date | null };
+type Event = { version: number; visibility: string; starts_at: Date; cancelled_at: Date | null; deleted_at: Date | null; completed_at: Date | null };
 
 /** Only shared, future, active appointments with an active assistant link. */
 export async function createAppointmentChangeRequest(
@@ -48,7 +48,7 @@ export async function createAppointmentChangeRequest(
       WHERE owner_id = ${ownerId}::uuid AND assistant_id = ${actor.userId}::uuid FOR UPDATE
     `;
     const events = await tx.$queryRaw<Event[]>`
-      SELECT version, visibility, starts_at, cancelled_at, deleted_at FROM timed_appointments
+      SELECT version, visibility, starts_at, cancelled_at, deleted_at, completed_at FROM timed_appointments
       WHERE id = ${input.appointmentId}::uuid AND owner_id = ${ownerId}::uuid FOR UPDATE
     `;
     if (!links[0] || links[0].status !== "ACTIVE" || !events[0] || events[0].visibility !== "SHARED") return { status: "not-found" };
@@ -64,7 +64,7 @@ export async function createAppointmentChangeRequest(
       ? { status: "replayed", requestId: previous[0].id, expiresAt: previous[0].expires_at }
       : { status: "idempotency-conflict" };
     const now = clock();
-    if (events[0].cancelled_at || events[0].deleted_at || events[0].starts_at <= now) return { status: "state-conflict" };
+    if (events[0].cancelled_at || events[0].deleted_at || events[0].completed_at || events[0].starts_at <= now) return { status: "state-conflict" };
     if (events[0].version !== input.baseVersion) return { status: "version-conflict" };
     const requestId = randomUUID();
     const expiresAt = new Date(now.getTime() + LEASE_MS);
@@ -112,7 +112,7 @@ export async function resolveAppointmentChangeRequest(
       WHERE owner_id = ${ownerId}::uuid AND assistant_id = ${requesterId}::uuid FOR UPDATE
     `;
     const events = await tx.$queryRaw<Event[]>`
-      SELECT version, visibility, starts_at, cancelled_at, deleted_at FROM timed_appointments
+      SELECT version, visibility, starts_at, cancelled_at, deleted_at, completed_at FROM timed_appointments
       WHERE id = ${appointmentId}::uuid AND owner_id = ${ownerId}::uuid FOR UPDATE
     `;
     const requests = await tx.$queryRaw<LockedRequest[]>`
@@ -130,7 +130,7 @@ export async function resolveAppointmentChangeRequest(
       ? { status: "resolution-replayed" } : { status: "state-conflict" };
     const now = clock();
     if (request.expires_at <= now) return { status: "expired" };
-    if (events[0].cancelled_at || events[0].deleted_at) return { status: "state-conflict" };
+    if (events[0].cancelled_at || events[0].deleted_at || events[0].completed_at) return { status: "state-conflict" };
     if (action === "REJECT" && events[0].version !== request.base_version) return { status: "version-conflict" };
     await tx.$executeRaw`
       UPDATE appointment_change_requests SET status = ${desired}, resolved_at = ${now},

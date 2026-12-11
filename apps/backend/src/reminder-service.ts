@@ -38,8 +38,8 @@ export async function createConfirmedReminders(
       `;
       if (!link || link.status !== "ACTIVE") return { status: "not-found" };
     }
-    const [appointment] = await tx.$queryRaw<Array<{ version: number; visibility: string; starts_at: Date; cancelled_at: Date | null; deleted_at: Date | null }>>`
-      SELECT version, visibility, starts_at, cancelled_at, deleted_at FROM timed_appointments
+    const [appointment] = await tx.$queryRaw<Array<{ version: number; visibility: string; starts_at: Date; cancelled_at: Date | null; deleted_at: Date | null; completed_at: Date | null }>>`
+      SELECT version, visibility, starts_at, cancelled_at, deleted_at, completed_at FROM timed_appointments
       WHERE id = ${input.appointmentId}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!appointment) return { status: "not-found" };
@@ -58,7 +58,7 @@ export async function createConfirmedReminders(
     const now = clock();
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
     if (appointment.version !== input.revision) return { status: "version-conflict" };
-    if (appointment.cancelled_at || appointment.deleted_at || appointment.starts_at <= now) return { status: "unavailable" };
+    if (appointment.cancelled_at || appointment.deleted_at || appointment.completed_at || appointment.starts_at <= now) return { status: "unavailable" };
     const general = await tx.$queryRaw<Array<{ offset_ms: bigint }>>`
       SELECT offset_ms FROM general_reminder_preferences WHERE user_id = ${input.recipientId}::uuid ORDER BY offset_ms
     `;

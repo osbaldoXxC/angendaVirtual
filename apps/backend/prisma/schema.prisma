@@ -287,6 +287,8 @@ model TimedAppointment {
   createdAt    DateTime  @map("created_at") @db.Timestamptz(3)
   deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
   cancelledAt  DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(3)
+  completionRevision Int @default(0) @map("completion_revision")
 
   calendar Calendar @relation(fields: [calendarId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
   request TimedAppointmentRequest?
@@ -513,6 +515,34 @@ model RpoWriteAuthority {
   revokedAt DateTime @default(now()) @map("revoked_at") @db.Timestamptz(3)
 
   @@map("rpo_write_authority")
+}
+
+model MlCoordinator {
+  singleton Boolean @id @default(true)
+  generation BigInt @default(0)
+  activeJobId String? @map("active_job_id") @db.Uuid
+
+  @@map("ml_coordinator")
+}
+
+model MlJob {
+  id String @id @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  sessionId String @map("session_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  kind String @db.Text
+  status String @db.Text
+  admittedAt DateTime @map("admitted_at") @db.Timestamptz(3)
+  waitUntil DateTime @map("wait_until") @db.Timestamptz(3)
+  startedAt DateTime? @map("started_at") @db.Timestamptz(3)
+  executionUntil DateTime? @map("execution_until") @db.Timestamptz(3)
+  terminalAt DateTime? @map("terminal_at") @db.Timestamptz(3)
+  generation BigInt?
+  executionDigest String? @map("execution_digest") @db.Char(64)
+
+  @@index([status, waitUntil])
+  @@index([userId, status, waitUntil])
+  @@map("ml_jobs")
 }
 
 model AppointmentChangeRequestAudit {

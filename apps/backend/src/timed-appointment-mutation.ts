@@ -44,8 +44,8 @@ export async function mutateOwnedTimedAppointment(
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
     await tx.$queryRaw`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
-    const rows = await tx.$queryRaw<Array<{ version: number; starts_at: Date; cancelled_at: Date | null; deleted_at: Date | null; visibility: string }>>`
-      SELECT version, starts_at, cancelled_at, deleted_at, visibility FROM timed_appointments
+    const rows = await tx.$queryRaw<Array<{ version: number; starts_at: Date; cancelled_at: Date | null; deleted_at: Date | null; completed_at: Date | null; visibility: string }>>`
+      SELECT version, starts_at, cancelled_at, deleted_at, completed_at, visibility FROM timed_appointments
       WHERE id = ${appointmentId}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!rows[0]) return { status: "not-found" };
@@ -61,7 +61,7 @@ export async function mutateOwnedTimedAppointment(
       : { status: "idempotency-conflict" };
     if (rows[0].version !== input.baseVersion) return { status: "version-conflict" };
     const now = clock();
-    if (rows[0].deleted_at || rows[0].cancelled_at || rows[0].starts_at <= now ||
+    if (rows[0].deleted_at || rows[0].cancelled_at || rows[0].completed_at || rows[0].starts_at <= now ||
       (edit && (new Date(edit.startsAt) <= now || edit.visibility !== rows[0].visibility))) return { status: "state-conflict" };
     if (edit) {
       const start = new Date(edit.startsAt);

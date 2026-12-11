@@ -61,3 +61,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W02-COL-01 | Colaboración en clientes | Verificar invitación, aceptación, revocación y solicitudes con sesión vigente, aislamiento y confirmación explícita. | Alta | NO EJECUTADA |
 | W02-COL-02 | Resultado incierto | Comprobar reintentos idempotentes, respuesta perdida, expiración de sesión y ausencia de persistencia de datos privados. | Alta | NO EJECUTADA |
 | W02-COL-03 | Integración móvil | Verificar disponibilidad de identificadores aleatorios seguros, accesibilidad y manejo de tokens en dispositivos físicos. | Alta | NO EJECUTADA |
+| A05-COMP-01 | Finalización manual | Comprobar propietario, anti-IDOR, CSRF, confirmación, revisión vigente e idempotencia. | Alta | NO EJECUTADA |
+| A05-COMP-02 | Integridad y concurrencia | Comprobar carreras con responsables y solicitudes, aviso pendiente, control RPO y rollback transaccional. | Alta | NO EJECUTADA |
+| A04-SESS-UI-01 | Gestión de sesiones | Verificar revocación, refresco concurrente, respuesta incierta, expiración, accesibilidad y dispositivos físicos. | Alta | NO EJECUTADA |

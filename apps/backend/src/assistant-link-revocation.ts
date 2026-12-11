@@ -31,8 +31,8 @@ export async function revokeAssistantLink(
       `;
       return { status: evidence ? "already-revoked" : "unavailable" };
     }
-    const appointments = await tx.$queryRaw<Array<{ id: string; starts_at: Date; deleted_at: Date | null; cancelled_at: Date | null }>>`
-      SELECT a.id, a.starts_at, a.deleted_at, a.cancelled_at FROM timed_appointments a
+    const appointments = await tx.$queryRaw<Array<{ id: string; starts_at: Date; deleted_at: Date | null; cancelled_at: Date | null; completed_at: Date | null }>>`
+      SELECT a.id, a.starts_at, a.deleted_at, a.cancelled_at, a.completed_at FROM timed_appointments a
       WHERE a.owner_id = ${actor.userId}::uuid AND EXISTS (
         SELECT 1 FROM appointment_assignments x WHERE x.appointment_id = a.id
           AND x.owner_id = a.owner_id AND x.assignee_id = ${assistant}::uuid AND x.removed_at IS NULL
@@ -56,7 +56,7 @@ export async function revokeAssistantLink(
     const current = await authenticateAccessToken(tx, accessToken, clock);
     const now = clock();
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
-    if (appointments.some((a) => a.deleted_at || a.cancelled_at || a.starts_at <= now) ||
+    if (appointments.some((a) => a.deleted_at || a.cancelled_at || a.completed_at || a.starts_at <= now) ||
         assignments.some((a) => a.completed_at !== null)) return { status: "unavailable" };
 
     // Cancel pending work for this owner/recipient, including reminders on
