@@ -89,16 +89,17 @@ export function createResendPostgresAdmissionApplication(deps: Omit<ConnectedApp
   login: Omit<ConnectedApplicationDependencies["login"], "provider" | "reserveAdmission" | "admitResend">;
   registration: Omit<ConnectedApplicationDependencies["registration"], "provider" | "admit">;
   recovery: Omit<ConnectedApplicationDependencies["recovery"], "provider" | "admit">;
-  invitation?: Omit<NonNullable<ConnectedApplicationDependencies["invitationDelivery"]>, "provider">;
+  invitation?: Omit<NonNullable<ConnectedApplicationDependencies["invitationDelivery"]>, "provider" | "admit">;
   resend: { apiKey: string; from: string };
   admission: { hmacKey: Uint8Array; policies: IdentityAdmissionPolicies };
 }) {
-  const { admission, login, recovery, registration, ...base } = deps;
+  const { admission, login, recovery, registration, invitation, ...base } = deps;
   const gate = createIdentityAdmission({ prisma: base.prisma, ...admission });
   return createResendConnectedApplication({
     ...base,
     login: { ...login, reserveAdmission: gate.reserveLogin, admitResend: gate.admitLoginResend },
     registration: { ...registration, admit: gate.admitRegistration },
+    invitation: invitation ? { ...invitation, admit: gate.admitInvitation } : undefined,
     recovery: { ...recovery, admit: gate.admitRecovery },
   });
 }

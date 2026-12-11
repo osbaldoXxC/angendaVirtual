@@ -3,8 +3,8 @@
 El punto de entrada `pnpm --filter @agenda-virtual/backend dev` requiere una
 base preparada y cliente Prisma generado previamente mediante el procedimiento
 de migraciones autorizado. No crea ni modifica el esquema automáticamente.
-Usa HTTPS y escucha en `127.0.0.1` por defecto; un bind explícito distinto
-requiere autorización operativa. Este archivo no autoriza exponer
+Usa HTTPS y escucha en `127.0.0.1` por defecto; el arranque actual solo admite
+`127.0.0.1` o `::1`. Este archivo no autoriza exponer
 el servicio a otras computadoras ni desplegarlo. El control RPO mantiene las
 escrituras ordinarias cerradas mientras no exista evidencia recuperable.
 
@@ -28,14 +28,18 @@ repositorio:
   exige listas no vacías `identity`, `ip` y `global`, con objetos numéricos
   `{ "limit": ..., "windowMs": ... }`. Las cifras deben aprobarse para el
   entorno y no sustituyen las cuotas de emisión de LOGIN existentes.
+  Además, `invitation-issue` exige listas no vacías `owner`, `recipient` y
+  `global` con el mismo formato, sin IP inventada. La admisión usa HMAC de
+  propietario y destinatario, y no convierte la aceptación del proveedor en
+  entrega confirmada.
   Las operaciones de registro fallan cerradas antes de consultar cuentas,
   emitir correos o realizar derivación de contraseña. La IP procede del socket,
   no de cabeceras reenviadas; detrás de un proxy reflejaría al proxy, por lo que
   hace falta un diseño de confianza explícito antes de emplearlo.
-- Cinco claves HMAC hexadecimales distintas de al menos 32 bytes:
+- Seis claves HMAC hexadecimales distintas de al menos 32 bytes:
   `AGENDA_LOGIN_HMAC_HEX`, `AGENDA_LOGIN_IP_HMAC_HEX`,
   `AGENDA_REGISTRATION_HMAC_HEX`, `AGENDA_RECOVERY_HMAC_HEX` y
-  `AGENDA_ADMISSION_HMAC_HEX`.
+  `AGENDA_ADMISSION_HMAC_HEX` y `AGENDA_INVITATION_HMAC_HEX`.
 - `RESEND_API_KEY` y `RESEND_FROM`: credenciales y remitente autorizados del
   proveedor de correo. La aceptación por el proveedor no confirma entrega.
 

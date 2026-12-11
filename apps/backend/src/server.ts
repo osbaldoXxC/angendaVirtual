@@ -42,8 +42,7 @@ async function main(): Promise<void> {
   const channel: AuthHttpChannel = channelName === "web" ? { kind: "web", origin }
     : channelName === "mobile" ? { kind: "mobile" } : (() => { throw new Error("Channel configuration unavailable"); })();
   const host = process.env.AGENDA_BIND_HOST ?? "127.0.0.1";
-  // Registration admission and operational exposure are not yet complete.
-  // This entry point is for local use only until those controls are resolved.
+  // This entry point is restricted to local use pending operational review.
   if (!isIP(host) || (host !== "127.0.0.1" && host !== "::1")) throw new Error("Bind configuration unavailable");
   const port = positive("AGENDA_HTTPS_PORT", 65535);
   const manifestBytes = await readFile(path("AGENDA_PASSWORD_MANIFEST_PATH"));
@@ -60,7 +59,7 @@ async function main(): Promise<void> {
     approvedDigests: new Map(entries as Array<[string, string]>), maxRangeBytes: positive("AGENDA_PASSWORD_RANGE_MAX_BYTES", 2147483647) });
   const policies = JSON.parse(await readFile(path("AGENDA_ADMISSION_POLICIES_PATH"), "utf8")) as IdentityAdmissionPolicies;
   const keys = [key("AGENDA_LOGIN_HMAC_HEX"), key("AGENDA_LOGIN_IP_HMAC_HEX"), key("AGENDA_REGISTRATION_HMAC_HEX"),
-    key("AGENDA_RECOVERY_HMAC_HEX"), key("AGENDA_ADMISSION_HMAC_HEX")];
+    key("AGENDA_RECOVERY_HMAC_HEX"), key("AGENDA_ADMISSION_HMAC_HEX"), key("AGENDA_INVITATION_HMAC_HEX")];
   if (new Set(keys.map((value) => value.toString("hex"))).size !== keys.length) throw new Error("Independent keys required");
   const tlsKey = await readFile(path("AGENDA_TLS_KEY_PATH"));
   const tlsCert = await readFile(path("AGENDA_TLS_CERT_PATH"));
@@ -70,7 +69,7 @@ async function main(): Promise<void> {
     const app = createResendPostgresAdmissionApplication({ prisma, clock: () => new Date(), channel,
       login: { hmacKey: keys[0], issuanceIpKey: keys[1] },
       registration: { hmacKey: keys[2], readVerifiedRange }, recovery: { hmacKey: keys[3] },
-      admission: { hmacKey: keys[4], policies }, resend });
+      admission: { hmacKey: keys[4], policies }, invitation: { hmacKey: keys[5] }, resend });
     const server = createServer({ key: tlsKey, cert: tlsCert, minVersion: "TLSv1.2" }, app);
     await prisma.$connect();
     await new Promise<void>((resolve, reject) => {

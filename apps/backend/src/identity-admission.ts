@@ -6,11 +6,12 @@ import type { LoginStartDependencies } from "./login-start.js";
 import type { LoginResendDependencies } from "./login-resend.js";
 import type { RecoveryReauthDependencies } from "./recovery-reauth.js";
 import type { RegistrationServiceDependencies } from "./registration-service.js";
+import type { AssistantInvitationDependencies } from "./assistant-invitations.js";
 
 type Window = { limit: number; windowMs: number };
 type Policy = { identity: readonly Window[]; ip: readonly Window[]; global: readonly Window[] };
 type Operation = "login-start" | "login-resend" | "recovery-start" | "recovery-resend" | "registration-start" | "registration-resend" | "registration-verify";
-export type IdentityAdmissionPolicies = Record<Operation, Policy>;
+export type IdentityAdmissionPolicies = Record<Operation, Policy> & { "invitation-issue": { owner: readonly Window[]; recipient: readonly Window[]; global: readonly Window[] } };
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 
 /** Supplies extra admission controls, not the separate mandated issuance quotas. */
@@ -21,6 +22,7 @@ export function createIdentityAdmission({ prisma, hmacKey, policies }: {
   admitLoginResend: LoginResendDependencies["admit"];
   admitRecovery: RecoveryReauthDependencies["admit"];
   admitRegistration: RegistrationServiceDependencies["admit"];
+  admitInvitation: AssistantInvitationDependencies["admit"];
 } {
   if (!(hmacKey instanceof Uint8Array) || hmacKey.byteLength < 32) throw new TypeError("Admission key unavailable");
   const key = Buffer.from(hmacKey);
@@ -38,6 +40,13 @@ export function createIdentityAdmission({ prisma, hmacKey, policies }: {
       copy[scope] = windows.map((w) => ({ limit: w.limit, windowMs: w.windowMs }));
     }
     validated[operation] = copy;
+  }
+  const invitationPolicy = {} as { owner: Window[]; recipient: Window[]; global: Window[] };
+  for (const scope of ["owner", "recipient", "global"] as const) {
+    const windows = policies?.["invitation-issue"]?.[scope];
+    if (!Array.isArray(windows) || !windows.length || windows.some((w) => !Number.isSafeInteger(w.limit) || w.limit < 1 ||
+      !Number.isSafeInteger(w.windowMs) || w.windowMs < 1 || w.windowMs > 2147483647)) throw new TypeError("Admission policy unavailable");
+    invitationPolicy[scope] = windows.map((w) => ({ limit: w.limit, windowMs: w.windowMs }));
   }
   const digest = (parts: readonly string[]) => createHmac("sha256", key).update(JSON.stringify(["agenda-identity-admission-v1", ...parts])).digest("hex");
   async function admit(operation: Operation, identity: string, address: string, retry?: { challenge: string; request: string }): Promise<boolean> {
@@ -87,6 +96,34 @@ export function createIdentityAdmission({ prisma, hmacKey, policies }: {
   return {
     reserveLogin: ({ identity, ip }) => admit("login-start", emailKey(identity), ip),
     admitRegistration: ({ identity, ip, operation }) => admit(operation, emailKey(identity), ip),
+    admitInvitation: async ({ ownerId, identity }) => {
+      const owner = uuid.safeParse(ownerId);
+      if (!owner.success) return false;
+      const buckets = [
+        { id: digest(["bucket", "invitation-issue", "owner", owner.data]), windows: invitationPolicy.owner },
+        { id: digest(["bucket", "invitation-issue", "recipient", emailKey(identity)]), windows: invitationPolicy.recipient },
+        { id: digest(["bucket", "invitation-issue", "global"]), windows: invitationPolicy.global },
+      ];
+      try {
+        return await prisma.$transaction(async (tx) => {
+          for (const id of buckets.map((bucket) => bucket.id).sort()) {
+            await tx.$executeRaw`INSERT INTO identity_admission_locks (bucket_digest) VALUES (${id}) ON CONFLICT DO NOTHING`;
+            await tx.$queryRaw`SELECT bucket_digest FROM identity_admission_locks WHERE bucket_digest = ${id} FOR UPDATE`;
+          }
+          const [time] = await tx.$queryRaw<Array<{ now: Date }>>`SELECT clock_timestamp() AS now`;
+          if (!time || !Number.isFinite(time.now.getTime())) return false;
+          for (const bucket of buckets) for (const window of bucket.windows) {
+            const boundary = new Date(time.now.getTime() - window.windowMs);
+            const [count] = await tx.$queryRaw<Array<{ count: number }>>`
+              SELECT count(*)::int AS count FROM identity_admission_events WHERE bucket_digest = ${bucket.id} AND occurred_at > ${boundary}
+            `;
+            if (!count || count.count >= window.limit) return false;
+          }
+          for (const bucket of buckets) await tx.$executeRaw`INSERT INTO identity_admission_events (id, bucket_digest, occurred_at) VALUES (${randomUUID()}::uuid, ${bucket.id}, ${time.now})`;
+          return true;
+        });
+      } catch { return false; }
+    },
     admitLoginResend: ({ identity, ip, challengeId, requestId }) => {
       const challenge = uuid.safeParse(challengeId), request = uuid.safeParse(requestId);
       return challenge.success && request.success ? admit("login-resend", emailKey(identity), ip, { challenge: challenge.data, request: request.data }) : Promise.resolve(false);

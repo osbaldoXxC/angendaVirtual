@@ -152,3 +152,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CAT-MUT-01 | Editar y retirar categorías | Verificar propiedad, confirmación, versión, unicidad, idempotencia y RPO. | Alta | NO EJECUTADA |
 | A05-CAT-MUT-02 | Historia de categorías | Comprobar rechazo de referencias existentes, snapshots, concurrencia y futura política para referencias históricas. | Alta | NO EJECUTADA |
 | W01-M02-CAT-MUT-01 | Gestionar categorías | Verificar edición/retiro, confirmación, revisión, referencias históricas y reintentos inciertos en ambos clientes. | Alta | NO EJECUTADA |
+| A06-INV-ADM-01 | Admisión de invitaciones | Verificar cuotas configuradas por propietario/destinatario/global, anonimización y fallo cerrado. | Alta | NO EJECUTADA |
+| A06-INV-ADM-02 | Emisión y concurrencia | Comprobar sesión/revocación entre admisión y transacción, cuotas consumidas, idempotencia pendiente, RPO y respuesta neutral. | Alta | NO EJECUTADA |

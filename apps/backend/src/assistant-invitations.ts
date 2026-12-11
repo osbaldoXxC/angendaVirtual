@@ -36,15 +36,17 @@ export function createAssistantInvitationService(deps: AssistantInvitationDepend
       if (typeof email !== "string") return "invalid";
       const identity = parseRegistrationEmail(email);
       if (!identity) return "invalid";
+      const initial = await deps.prisma.$transaction((tx) => authenticateAccessToken(tx, accessToken, deps.clock));
+      if (!initial) return "unauthorized";
+      try { if (await deps.admit({ ownerId: initial.userId, identity }) !== true) return "accepted"; }
+      catch { return "unavailable"; }
       const result = await deps.prisma.$transaction(async (tx) => {
         const actor = await authenticateAccessToken(tx, accessToken, deps.clock);
-        if (!actor) return { status: "unauthorized" as const };
+        if (!actor || actor.sessionId !== initial.sessionId || actor.userId !== initial.userId) return { status: "unauthorized" as const };
         const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE
         `;
         if (!calendar || !(await holdRpoWriteAuthority(tx))) return { status: "unavailable" as const };
-        try { if (await deps.admit({ ownerId: actor.userId, identity }) !== true) return { status: "accepted" as const }; }
-        catch { return { status: "unavailable" as const }; }
         const current = await authenticateAccessToken(tx, accessToken, deps.clock);
         if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
         const now = deps.clock(), id = randomUUID(), token = generateOpaqueToken();
