@@ -11,6 +11,7 @@ import { createSharedAgendaRouter } from "./shared-agenda-http.js";
 import { createAppointmentCommentsRouter } from "./appointment-comments-http.js";
 import { createReminderRouter } from "./reminder-http.js";
 import { createGeneralReminderPreferencesRouter } from "./general-reminder-preferences-http.js";
+import { createInternalNotificationsRouter } from "./internal-notifications-http.js";
 
 type IdentityDependencies = Parameters<typeof createIdentityHttpApp>[0];
 
@@ -62,6 +63,11 @@ export function createApplicationHttpApp(deps: {
     channel: deps.identity.channel,
   }));
   app.use("/api/v1/reminder-preferences", createGeneralReminderPreferencesRouter({
+    prisma: deps.appointments.prisma,
+    clock: deps.appointments.clock,
+    channel: deps.identity.channel,
+  }));
+  app.use("/api/v1/notifications", createInternalNotificationsRouter({
     prisma: deps.appointments.prisma,
     clock: deps.appointments.clock,
     channel: deps.identity.channel,

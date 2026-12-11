@@ -1,0 +1,53 @@
+import type { PrismaClient } from "@prisma/client";
+import { Router } from "express";
+import { z } from "zod";
+import { getAuthWebOrigin, handleAuthPreflight, protectAuthRequest, sendAuthJson, type AuthHttpChannel } from "./auth-http-boundary.js";
+import { authenticateAccessToken } from "./session-tokens.js";
+import { readAppointmentAccessToken } from "./timed-appointment-http.js";
+
+const uuid = z.uuid();
+const initial = "00000000-0000-0000-0000-000000000000";
+const pageSize = 50;
+
+/** Neutral metadata only. Resource details require their own current authorization. */
+export function createInternalNotificationsRouter({ prisma, clock, channel }: {
+  prisma: PrismaClient; clock: () => Date; channel: AuthHttpChannel;
+}) {
+  const router = Router({ caseSensitive: true, strict: true });
+  const origin = getAuthWebOrigin(channel);
+  const list = async (request: import("express").Request, response: import("express").Response) => {
+    const cursor = request.params.cursor ? uuid.safeParse(request.params.cursor) : null;
+    if (cursor && !cursor.success) { response.status(400).end(); return; }
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const actor = await authenticateAccessToken(tx, token, clock);
+        if (!actor) return { status: "unauthorized" as const };
+        if (cursor?.success) {
+          const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM internal_notifications WHERE id = ${cursor.data}::uuid AND recipient_id = ${actor.userId}::uuid
+          `;
+          if (!anchor) return { status: "invalid" as const };
+        }
+        const rows = await tx.$queryRaw<Array<{ id: string; kind: string; created_at: Date }>>`
+          SELECT id, kind, created_at FROM internal_notifications
+          WHERE recipient_id = ${actor.userId}::uuid AND id > ${cursor?.success ? cursor.data : initial}::uuid
+          ORDER BY id LIMIT ${pageSize + 1}
+        `;
+        const current = await authenticateAccessToken(tx, token, clock);
+        if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+        const page = rows.slice(0, pageSize);
+        return { status: "ok" as const, items: page.map((row) => ({ id: row.id, kind: row.kind, createdAt: row.created_at })),
+          nextCursor: rows.length > pageSize ? page[page.length - 1].id : null };
+      });
+      if (result.status === "unauthorized") { response.status(401).end(); return; }
+      if (result.status === "invalid") { response.status(400).end(); return; }
+      sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });
+    } catch { response.status(503).end(); }
+  };
+  for (const path of ["/", "/page/:cursor"]) {
+    router.route(path).options(handleAuthPreflight(origin, "GET")).get(protectAuthRequest(origin, "GET"), list);
+  }
+  return router;
+}

@@ -80,6 +80,15 @@ export async function createAppointmentChangeRequest(
       INSERT INTO appointment_change_request_audit (id, request_id, actor_id, operation, occurred_at)
       VALUES (${randomUUID()}::uuid, ${requestId}::uuid, ${actor.userId}::uuid, 'CREATE', ${now})
     `;
+    const notificationId = randomUUID();
+    await tx.$executeRaw`
+      INSERT INTO internal_notifications (id, recipient_id, change_request_id, kind, created_at)
+      VALUES (${notificationId}::uuid, ${ownerId}::uuid, ${requestId}::uuid, 'CHANGE_REQUEST_CREATED', ${now})
+    `;
+    await tx.$executeRaw`
+      INSERT INTO internal_notification_outbox (notification_id, created_at)
+      VALUES (${notificationId}::uuid, ${now})
+    `;
     return { status: "created", requestId, expiresAt };
   });
 }
