@@ -184,3 +184,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-CAT-CREATE-01 | Categorías al crear | Verificar selección 0–10, paginación, categoría retirada, cruce y reintento del mismo payload. | Alta | NO EJECUTADA |
 | A06-APPROVE-PATCH-01 | Preparación de cambios | Verificar proyección de campos y rechazo de patch vacío o campos ajenos, sin autorizar ni aplicar. | Alta | NO EJECUTADA |
 | S02-SYNC-07 | Solicitudes delegadas offline | Verificar vínculo, propietario, versión, payload cifrado, idempotencia y que enviar solicitud no modifica la cita. | Alta | NO EJECUTADA |
+| ML04-STEP-01 | Paso de entrenamiento | Verificar pérdida, clipping, gradientes no finitos, optimizador y ausencia de efectos al importar. | Alta | NO EJECUTADA |
+| ML04-STEP-02 | Datos autorizados | Comprobar procedencia humana aprobada y separación de datos antes de ejecutar entrenamiento manual. | Alta | NO EJECUTADA |
