@@ -2,7 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import { getAuthWebOrigin, handleAuthPreflight, protectAuthRequest, readAuthJson, sendAuthJson, type AuthHttpChannel } from "./auth-http-boundary.js";
-import { createCategory, setTimedAppointmentCategories } from "./categories.js";
+import { createCategory, mutateCategory, setTimedAppointmentCategories } from "./categories.js";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { readAppointmentAccessToken } from "./timed-appointment-http.js";
 
@@ -59,6 +59,27 @@ export function createCategoriesRouter({ prisma, clock, channel }: { prisma: Pri
       } catch { response.status(503).end(); }
     });
   router.route("/page/:cursor").options(handleAuthPreflight(origin, "GET")).get(get, list);
+  for (const operation of ["EDIT", "RETIRE"] as const) {
+    router.route(operation === "EDIT" ? "/:id/edit" : "/:id/retire")
+      .options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, async (request, response) => {
+        const token = readAppointmentAccessToken(request, channel);
+        if (!token) { response.status(401).end(); return; }
+        try {
+          const result = await mutateCategory(prisma, token, request.params.id, operation, request.body, clock);
+          switch (result.status) {
+            case "applied": case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
+            case "invalid": response.status(400).end(); return;
+            case "unauthorized": response.status(401).end(); return;
+            case "not-found": response.status(404).end(); return;
+            case "unavailable": sendAuthJson(response, 503, { code: "CATEGORY_UNAVAILABLE" }); return;
+            case "version-conflict": response.status(412).end(); return;
+            case "state-conflict": sendAuthJson(response, 409, { code: "STATE_CONFLICT" }); return;
+            case "name-conflict": sendAuthJson(response, 409, { code: "NAME_CONFLICT" }); return;
+            case "idempotency-conflict": sendAuthJson(response, 409, { code: "IDEMPOTENCY_CONFLICT" }); return;
+          }
+        } catch { response.status(503).end(); }
+      });
+  }
   router.route("/appointments/:id").options((request, response, next) => handleAuthPreflight(origin, request.get("Access-Control-Request-Method") === "POST" ? "POST" : "GET")(request, response, next))
     .get(get, async (request, response) => {
       const id = uuid.safeParse(request.params.id);

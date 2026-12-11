@@ -149,3 +149,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-AVAIL-01 | Disponibilidad privada | Verificar vínculo, propietario, ausencia de IDs/metadatos y recorte de intervalos [inicio, fin). | Alta | NO EJECUTADA |
 | A05-AVAIL-02 | Cobertura y revocación | Comprobar fechas civiles/sin fin, más de 100 intervalos, concurrencia de revocación, sesión y falta de caché. | Alta | NO EJECUTADA |
 | W01-M02-AVAIL-01 | Disponibilidad en clientes | Verificar intervalo explícito, cambios de propietario, revocación, cobertura incompleta y ausencia de detalles privados. | Alta | NO EJECUTADA |
+| A05-CAT-MUT-01 | Editar y retirar categorías | Verificar propiedad, confirmación, versión, unicidad, idempotencia y RPO. | Alta | NO EJECUTADA |
+| A05-CAT-MUT-02 | Historia de categorías | Comprobar rechazo de referencias existentes, snapshots, concurrencia y futura política para referencias históricas. | Alta | NO EJECUTADA |
