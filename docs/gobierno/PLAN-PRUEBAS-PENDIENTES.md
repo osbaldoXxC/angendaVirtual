@@ -186,3 +186,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | S02-SYNC-07 | Solicitudes delegadas offline | Verificar vínculo, propietario, versión, payload cifrado, idempotencia y que enviar solicitud no modifica la cita. | Alta | NO EJECUTADA |
 | ML04-STEP-01 | Paso de entrenamiento | Verificar pérdida, clipping, gradientes no finitos, optimizador y ausencia de efectos al importar. | Alta | NO EJECUTADA |
 | ML04-STEP-02 | Datos autorizados | Comprobar procedencia humana aprobada y separación de datos antes de ejecutar entrenamiento manual. | Alta | NO EJECUTADA |
+| S02-CONFLICT-01 | Resolución manual | Verificar revalidación, confirmación, nueva clave y revisión, conservación de trazabilidad y no envío automático. | Alta | NO EJECUTADA |
+| S02-CONFLICT-02 | Atomicidad y privacidad | Comprobar reemplazo cifrado, resultados inciertos no descartables, suspensión, revocación y rollback. | Alta | NO EJECUTADA |

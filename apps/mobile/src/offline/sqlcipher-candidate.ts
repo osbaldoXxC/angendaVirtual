@@ -97,6 +97,26 @@ export async function openSqlCipherCandidate(input: {
         await assertOpen().runAsync("DELETE FROM payloads WHERE area = ? AND item_id = ?", area, itemId);
         assertOpen();
       },
+      async replaceIfUnchanged(itemId: string, expected: Uint8Array, replacement: Uint8Array): Promise<void> {
+        validate("queue", itemId);
+        if (!(expected instanceof Uint8Array) || !(replacement instanceof Uint8Array) || !expected.byteLength || !replacement.byteLength) throw new TypeError("Invalid queue transition");
+        const result = await assertOpen().runAsync("UPDATE payloads SET payload = ? WHERE area = 'queue' AND item_id = ? AND payload = ?", replacement, itemId, expected);
+        if (result.changes !== 1) throw new Error("Queue item changed");
+        assertOpen();
+      },
+      /** Compare-and-swap the old record and insert its successor atomically. */
+      async replaceAndInsert(oldId: string, expected: Uint8Array, replacement: Uint8Array, newId: string, successor: Uint8Array): Promise<void> {
+        validate("queue", oldId); validate("queue", newId);
+        if (oldId === newId || ![expected, replacement, successor].every(x => x instanceof Uint8Array && x.byteLength > 0)) throw new TypeError("Invalid queue transition");
+        const db = assertOpen();
+        await db.withTransactionAsync(async () => {
+          assertOpen();
+          const changed = await db.runAsync("UPDATE payloads SET payload = ? WHERE area = 'queue' AND item_id = ? AND payload = ?", replacement, oldId, expected);
+          if (changed.changes !== 1) throw new Error("Queue item changed");
+          await db.runAsync("INSERT INTO payloads (area, item_id, payload) VALUES ('queue', ?, ?)", newId, successor);
+        });
+        assertOpen();
+      },
     };
   } catch (error) {
     await close().catch(() => {});

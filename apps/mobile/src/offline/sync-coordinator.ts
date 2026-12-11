@@ -5,9 +5,9 @@ import type { openSqlCipherCandidate } from "./sqlcipher-candidate";
 type Store = Awaited<ReturnType<typeof openSqlCipherCandidate>>;
 type Gate = ReturnType<typeof createOfflineGate>;
 type Session = ReturnType<typeof createMobileSession>;
-type State = "queued" | "sending" | "uncertain" | "conflict" | "rejected" | "applied" | "submitted";
+type State = "queued" | "sending" | "uncertain" | "conflict" | "rejected" | "applied" | "submitted" | "resolved";
 type TimedPayload = { title: string; reason: string; place: string; address?: string; modality: "IN_PERSON" | "VIRTUAL" | "PHONE"; priority: "LOW" | "NORMAL" | "HIGH" | "URGENT"; visibility: "PRIVATE" | "SHARED"; timeZone: string; startsAt: string; endsAt?: string };
-type Shared = { format: 1; actorId: string; ownerId: string; sessionId: string; requestKey: string; state: State };
+type Shared = { format: 1; actorId: string; ownerId: string; sessionId: string; requestKey: string; state: State; supersedes?: string; resolution?: { choice: "keepServer" | "reprepare"; successorId?: string } };
 export type QueuedOwnedAction = Shared & (
   | { action: "cancel" | "delete"; appointmentId: string; baseVersion: number }
   | { action: "edit"; appointmentId: string; baseVersion: number; payload: TimedPayload }
@@ -20,7 +20,7 @@ export type QueuedOwnedAction = Shared & (
 type Codec = { encode(value: string): Uint8Array; decode(value: Uint8Array): string };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const itemId = /^[a-f0-9]{32}$/;
-const states: readonly State[] = ["queued", "sending", "uncertain", "conflict", "rejected", "applied", "submitted"];
+const states: readonly State[] = ["queued", "sending", "uncertain", "conflict", "rejected", "applied", "submitted", "resolved"];
 function validPayload(value: unknown): value is TimedPayload {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const row = value as TimedPayload; const allowed = ["title", "reason", "place", "address", "modality", "priority", "visibility", "timeZone", "startsAt", "endsAt"];
@@ -34,8 +34,12 @@ function validPayload(value: unknown): value is TimedPayload {
 function valid(value: unknown): value is QueuedOwnedAction {
   if (!value || typeof value !== "object") return false;
   const row = value as QueuedOwnedAction;
-  const common = ["action", "actorId", "format", "ownerId", "requestKey", "sessionId", "state"];
+  const common = ["action", "actorId", "format", "ownerId", "requestKey", "sessionId", "state", "supersedes", "resolution"];
   if (row.format !== 1 || ![row.actorId, row.ownerId, row.sessionId, row.requestKey].every(x => typeof x === "string" && uuid.test(x)) || !states.includes(row.state)) return false;
+  if (row.supersedes !== undefined && (typeof row.supersedes !== "string" || !itemId.test(row.supersedes))) return false;
+  if (row.state === "resolved") {
+    if (!row.resolution || Object.keys(row.resolution).some(k => k !== "choice" && k !== "successorId") || (row.resolution.choice !== "keepServer" && row.resolution.choice !== "reprepare") || (row.resolution.choice === "keepServer" ? row.resolution.successorId !== undefined : typeof row.resolution.successorId !== "string" || !itemId.test(row.resolution.successorId))) return false;
+  } else if (row.resolution !== undefined) return false;
   if (row.action === "delegatedChange") {
     if (!Object.keys(row).every(k => [...common, "appointmentId", "baseVersion", "patch", "resultId"].includes(k)) || row.actorId.toLowerCase() === row.ownerId.toLowerCase() || typeof row.appointmentId !== "string" || !uuid.test(row.appointmentId) || !Number.isInteger(row.baseVersion) || row.baseVersion < 1 || row.baseVersion >= 2147483647 || !row.patch || typeof row.patch !== "object" || Array.isArray(row.patch)) return false;
     const entries = Object.entries(row.patch);
@@ -77,6 +81,76 @@ export function createOfflineSyncCoordinator(input: { gate: Gate; store: Store; 
     if (stopped || !itemId.test(id) || !valid(row) || !inScope(row)) return false;
     const bytes = codec.encode(JSON.stringify(row));
     try { return await gate.write(() => store.write("queue", id, bytes)); } finally { bytes.fill(0); }
+  }
+  /** Revalidate without sending any mutation; incomplete pagination fails closed. */
+  async function currentVersions(row: QueuedOwnedAction): Promise<{ version: number | null; commentVersion?: number; appointment?: Record<string, unknown>; comment?: { id: string; text: string; version: number } } | null> {
+    const currentSession = await session.read("/api/v1/auth/sessions"); if (!currentSession || !currentSession.ok) return null;
+    const sessionData = await currentSession.json(); if (typeof sessionData.currentSessionId !== "string" || sessionData.currentSessionId.toLowerCase() !== row.sessionId.toLowerCase()) return null;
+    if (row.action === "create") {
+      const response = await session.read("/api/v1/appointments/list", { limit: 1 }); if (!response || !response.ok) return null; const data = await response.json();
+      return typeof data.calendarId === "string" && data.calendarId.toLowerCase() === row.calendarId.toLowerCase() ? { version: null } : null;
+    }
+    const delegated = row.actorId.toLowerCase() !== row.ownerId.toLowerCase();
+    if (delegated) {
+      let cursor: string | null = null; const seen = new Set<string>(); let found = false;
+      for (let page = 0; page < 100; page++) {
+        const response = await session.read(cursor ? `/api/v1/assistant-links/page/${cursor}` : "/api/v1/assistant-links/"); if (!response || !response.ok) return null; const data = await response.json();
+        if (!Array.isArray(data.items) || !(data.nextCursor === null || typeof data.nextCursor === "string" && uuid.test(data.nextCursor))) return null;
+        if (data.items.some((x: { ownerId?: unknown; assistantId?: unknown; role?: unknown; revision?: unknown }) => typeof x.ownerId === "string" && x.ownerId.toLowerCase() === row.ownerId.toLowerCase() && typeof x.assistantId === "string" && x.assistantId.toLowerCase() === row.actorId.toLowerCase() && x.role === "ASSISTANT" && Number.isInteger(x.revision))) { found = true; break; }
+        if (!data.nextCursor) break; if (seen.has(data.nextCursor)) return null; seen.add(data.nextCursor); cursor = data.nextCursor;
+      }
+      if (!found) return null;
+    }
+    const path = delegated ? `/api/v1/shared-agendas/${row.ownerId}/appointments/${row.appointmentId}` : `/api/v1/appointments/${row.appointmentId}`;
+    const response = await session.read(path); if (!response || !response.ok) return null; const detail = await response.json();
+    if (typeof detail.id !== "string" || detail.id.toLowerCase() !== row.appointmentId.toLowerCase() || !Number.isInteger(detail.version) || detail.version < 1 || (delegated && (typeof detail.ownerId !== "string" || detail.ownerId.toLowerCase() !== row.ownerId.toLowerCase()))) return null;
+    const appointment = Object.fromEntries(["id", "title", "reason", "place", "address", "modality", "priority", "visibility", "timeZone", "startsAt", "endsAt", "cancelledAt", "completedAt", "version"].filter(key => Object.prototype.hasOwnProperty.call(detail, key)).map(key => [key, detail[key]]));
+    if (row.action === "acknowledge" || row.action === "completeAssignment" || row.action === "editComment" || row.action === "createComment") {
+      const assignment = row.action === "acknowledge" || row.action === "completeAssignment"; let cursor: string | null = null; const seen = new Set<string>(); let found = row.action === "createComment";
+      let commentVersion: number | undefined;
+      let comment: { id: string; text: string; version: number } | undefined;
+      for (let page = 0; page < 100; page++) {
+        const root = `/api/v1/appointments/${row.appointmentId}/${assignment ? "assignments" : "comments"}`;
+        const pageResponse = await session.read(cursor ? `${root}/page/${cursor}` : root); if (!pageResponse || !pageResponse.ok) return null; const data = await pageResponse.json();
+        if (!Array.isArray(data.items) || !(data.nextCursor === null || typeof data.nextCursor === "string" && uuid.test(data.nextCursor)) || (assignment && data.revision !== detail.version)) return null;
+        if (row.action === "createComment") break;
+        if (row.action === "editComment") {
+          const item = data.items.find((x: { id?: unknown }) => typeof x.id === "string" && x.id.toLowerCase() === row.commentId.toLowerCase());
+          if (item) { if (typeof item.authorId !== "string" || item.authorId.toLowerCase() !== row.actorId.toLowerCase() || typeof item.text !== "string" || !Number.isInteger(item.version) || item.version < 1) return null; commentVersion = item.version; comment = { id: item.id, text: item.text, version: item.version }; found = true; break; }
+        } else if (row.action === "acknowledge" || row.action === "completeAssignment") {
+          const item = data.items.find((x: { id?: unknown }) => typeof x.id === "string" && x.id.toLowerCase() === row.assignmentId.toLowerCase());
+          if (item) { if (typeof item.assigneeId !== "string" || item.assigneeId.toLowerCase() !== row.actorId.toLowerCase()) return null; found = true; break; }
+        }
+        if (!data.nextCursor) break; if (seen.has(data.nextCursor)) return null; seen.add(data.nextCursor); cursor = data.nextCursor;
+      }
+      if (!found) return null;
+      return { version: detail.version, appointment, ...(commentVersion === undefined ? {} : { commentVersion }), ...(comment ? { comment } : {}) };
+    }
+    return { version: detail.version, appointment };
+  }
+  type Resolution = { kind: "keepServer"; confirmed: true } | { kind: "reprepare"; confirmed: true; successorId: string; successor: QueuedOwnedAction };
+  async function resolveConflict(id: string, choice: Resolution): Promise<"resolved" | "blocked"> {
+    if (stopped || !itemId.test(id) || !choice || choice.confirmed !== true || (choice.kind !== "keepServer" && choice.kind !== "reprepare")) return "blocked";
+    const raw = await gate.read(async () => { const bytes = await store.read("queue", id); if (!bytes) throw new Error("Queue item missing"); return bytes; }); if (!raw) return "blocked";
+    try {
+      const original: unknown = JSON.parse(codec.decode(raw)); if (!valid(original) || !inScope(original) || original.state !== "conflict") return "blocked";
+      const current = await currentVersions(original); if (!current || stopped || gate.getState() !== "open") return "blocked";
+      if (choice.kind === "keepServer") {
+        const resolved: QueuedOwnedAction = { ...original, state: "resolved", resolution: { choice: "keepServer" } }; const bytes = codec.encode(JSON.stringify(resolved));
+        try { return await gate.write(() => store.replaceIfUnchanged(id, raw, bytes)) ? "resolved" : "blocked"; } finally { bytes.fill(0); }
+      }
+      const next = choice.successor; if (!itemId.test(choice.successorId) || choice.successorId === id || !valid(next) || !inScope(next) || next.state !== "queued" || next.resolution !== undefined || next.supersedes !== undefined || next.action !== original.action || next.requestKey.toLowerCase() === original.requestKey.toLowerCase()) return "blocked";
+      if (original.action === "create") { if (next.action !== "create" || next.calendarId.toLowerCase() !== original.calendarId.toLowerCase()) return "blocked"; }
+      else {
+        if (next.action === "create" || next.appointmentId.toLowerCase() !== original.appointmentId.toLowerCase() || next.baseVersion !== current.version) return "blocked";
+        if (next.action === "edit" && next.payload.visibility !== current.appointment?.visibility) return "blocked";
+        if (original.action === "editComment" && (next.action !== "editComment" || next.commentId.toLowerCase() !== original.commentId.toLowerCase() || next.commentVersion !== current.commentVersion)) return "blocked";
+        if ((original.action === "acknowledge" || original.action === "completeAssignment") && (next.action !== original.action || next.assignmentId.toLowerCase() !== original.assignmentId.toLowerCase())) return "blocked";
+      }
+      const resolved: QueuedOwnedAction = { ...original, state: "resolved", resolution: { choice: "reprepare", successorId: choice.successorId } };
+      const successor: QueuedOwnedAction = { ...next, supersedes: id }; const resolvedBytes = codec.encode(JSON.stringify(resolved)); const successorBytes = codec.encode(JSON.stringify(successor));
+      try { return await gate.write(() => store.replaceAndInsert(id, raw, resolvedBytes, choice.successorId, successorBytes)) ? "resolved" : "blocked"; } finally { resolvedBytes.fill(0); successorBytes.fill(0); }
+    } catch { return "blocked"; } finally { raw.fill(0); }
   }
   async function sync(id: string): Promise<State | "blocked"> {
     const row = await read(id); if (!row) return "blocked";
@@ -204,9 +278,13 @@ export function createOfflineSyncCoordinator(input: { gate: Gate; store: Store; 
     list(): Promise<string[]> { return enqueueWork(async () => { let ids: string[] = []; const marker = await gate.read(async () => { ids = await store.list("queue"); return new Uint8Array([1]); }); if (!marker || stopped) return []; marker.fill(0); return ids; }); },
     get(id: string) { return enqueueWork(() => read(id)); },
     /** Explicitly prepared action, not server approval; never creates a request key. */
-    put(id: string, row: QueuedOwnedAction) { return enqueueWork(async () => { if (!valid(row) || row.state !== "queued" || !inScope(row) || !itemId.test(id)) return false; let occupied = true; const marker = await gate.read(async () => { const existing = await store.read("queue", id); occupied = existing !== null; existing?.fill(0); return new Uint8Array([1]); }); if (!marker) return false; marker.fill(0); return !occupied && write(id, row); }); },
+    put(id: string, row: QueuedOwnedAction) { return enqueueWork(async () => { if (!valid(row) || row.state !== "queued" || row.supersedes !== undefined || row.resolution !== undefined || !inScope(row) || !itemId.test(id)) return false; let occupied = true; const marker = await gate.read(async () => { const existing = await store.read("queue", id); occupied = existing !== null; existing?.fill(0); return new Uint8Array([1]); }); if (!marker) return false; marker.fill(0); return !occupied && write(id, row); }); },
     sync(id: string) { return enqueueWork(() => sync(id)); },
-    /** Explicit user disposal only; uncertain or in-flight requests cannot be discarded here. */
-    discard(id: string) { return enqueueWork(async () => { const row = await read(id); if (!row || row.state === "sending" || row.state === "uncertain") return false; return gate.write(() => store.remove("queue", id)); }); },
+    /** Fresh, authorized server data for a person to review; never a cached snapshot. */
+    inspectConflict(id: string) { return enqueueWork(async () => { try { const row = await read(id); if (!row || row.state !== "conflict") return null; const current = await currentVersions(row); if (!current || stopped || gate.getState() !== "open") return null; const latest = await read(id); return latest?.state === "conflict" && latest.requestKey === row.requestKey ? current : null; } catch { return null; } }); },
+    /** Only confirmed choices are recorded; a new operation is prepared, never sent here. */
+    resolveConflict(id: string, choice: Resolution) { return enqueueWork(() => resolveConflict(id, choice)); },
+    /** Conflict, uncertain and linked resolution history cannot be discarded here. */
+    discard(id: string) { return enqueueWork(async () => { const row = await read(id); if (!row || row.state === "sending" || row.state === "uncertain" || row.state === "conflict" || row.state === "resolved" || row.supersedes) return false; return gate.write(() => store.remove("queue", id)); }); },
   };
 }
