@@ -6,9 +6,10 @@ import { editorMessages } from "./editor-messages";
 import { Collaboration } from "./Collaboration";
 import { SessionManager } from "./SessionManager";
 import { DeletedAppointments } from "./DeletedAppointments";
+import { Registration } from "./Registration";
 import "./agenda.css";
 
-type Stage = "checking" | "login" | "code" | "selection" | "ready" | "offline";
+type Stage = "checking" | "login" | "register" | "code" | "selection" | "ready" | "offline";
 type Session = { id: string; deviceLabel: string | null; createdAt: string; lastActivityAt: string };
 type Appointment = EditableAppointment & { cancelledAt: string | null; completedAt: string | null; completionRevision: number };
 type Challenge = { challengeId: string; attemptToken: string };
@@ -139,10 +140,11 @@ export function AgendaApp() {
     <main className={stage === "ready" ? "workspace" : "auth-layout"}>
       {stage === "checking" && <p role="status">{t.checking}</p>}
       {stage === "offline" && <section className="auth-panel"><p role="alert">{t.offline}</p><button type="button" onClick={() => void checkSession()}>{t.continue}</button></section>}
+      {stage === "register" && <Registration locale={locale} onBack={() => { clearPrivate(); setStage("login"); }} />}
       {(stage === "login" || stage === "code" || stage === "selection") && <section className="auth-panel" aria-labelledby="auth-title">
         <p className="eyebrow">{t.app}</p><h1 id="auth-title">{stage === "login" ? t.welcome : stage === "code" ? t.verification : t.sessionsTitle}</h1><p className="muted">{stage === "login" ? t.intro : stage === "code" ? t.verificationHint : t.sessionsHint}</p>
         {notice && <p role="alert" className="notice">{t[notice]}</p>}
-        {stage === "login" ? <form onSubmit={start}><label>{t.email}<input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label><label>{t.password}<input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label><button className="primary" disabled={busy}>{busy ? t.signingIn : t.signIn}</button></form> : <form onSubmit={verify}>
+        {stage === "login" ? <form onSubmit={start}><label>{t.email}<input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label><label>{t.password}<input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label><button className="primary" disabled={busy}>{busy ? t.signingIn : t.signIn}</button><button type="button" disabled={busy} onClick={() => { clearPrivate(); setNotice(null); setStage("register"); }}>{locale === "es-MX" ? "Crear cuenta" : "Create account"}</button></form> : <form onSubmit={verify}>
           {stage === "code" ? <label>{t.code}<input autoComplete="one-time-code" required pattern="[A-HJ-NP-Z2-9]{8}" maxLength={8} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} /></label> : <label>{t.chooseSession}<select required value={selected} onChange={(e) => setSelected(e.target.value)}><option value="">—</option>{sessions.map((session) => <option key={session.id} value={session.id}>{session.deviceLabel || t.sessionFallback} · {new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(session.lastActivityAt))}</option>)}</select></label>}
           <button className="primary" disabled={busy || (stage === "selection" && !selected)}>{busy ? t.verifying : stage === "selection" ? t.continue : t.verify}</button>{stage === "code" && <button type="button" disabled={busy} onClick={resend}>{t.resend}</button>}<button type="button" disabled={busy} onClick={() => { clearPrivate(); setNotice(null); setStage("login"); }}>{t.back}</button></form>}
       </section>}

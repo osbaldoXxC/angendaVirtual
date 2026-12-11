@@ -1,12 +1,12 @@
 import express, {
   Router,
-  json,
   type ErrorRequestHandler,
   type RequestHandler,
 } from "express";
 import { z } from "zod";
 import { parseRegistrationEmail } from "./registration-email-input.js";
 import { preparePasswordInput } from "./password-input.js";
+import { getAuthWebOrigin, handleAuthPreflight, protectAuthRequest, readAuthJson, type AuthHttpChannel } from "./auth-http-boundary.js";
 
 const email = z.string().transform((value, context) => {
   const identity = parseRegistrationEmail(value);
@@ -43,13 +43,15 @@ export type RegistrationTransportService = {
  * to an approved service. No default service, listener or credential storage. */
 export function createRegistrationRouter(
   service: RegistrationTransportService,
+  channel: AuthHttpChannel,
 ) {
-  const router = Router();
+  const router = Router({ caseSensitive: true, strict: true });
+  const origin = getAuthWebOrigin(channel);
+  const post = protectAuthRequest(origin, "POST");
   router.use((_request, response, next) => {
     response.set("Cache-Control", "no-store");
     next();
   });
-  router.use(json());
   function handle<T>(
     schema: z.ZodType<T>,
     execute: (input: T) => Promise<void | boolean>,
@@ -71,18 +73,9 @@ export function createRegistrationRouter(
       }
     };
   }
-  router.post(
-    "/register",
-    handle(register, (input) => service.register(input), 202),
-  );
-  router.post(
-    "/email/resend",
-    handle(resend, (input) => service.resend(input), 202),
-  );
-  router.post(
-    "/email/verify",
-    handle(verify, (input) => service.verify(input), 204),
-  );
+  router.route("/register").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(register, (input) => service.register(input), 202));
+  router.route("/email/resend").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(resend, (input) => service.resend(input), 202));
+  router.route("/email/verify").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(verify, (input) => service.verify(input), 204));
   const errors: ErrorRequestHandler = (
     error: unknown,
     _request,
@@ -106,9 +99,9 @@ export function createRegistrationRouter(
   return router;
 }
 
-export function createRegistrationApp(service: RegistrationTransportService) {
+export function createRegistrationApp(service: RegistrationTransportService, channel: AuthHttpChannel) {
   const app = express();
   app.disable("x-powered-by");
-  app.use("/api/v1/auth", createRegistrationRouter(service));
+  app.use("/api/v1/auth", createRegistrationRouter(service, channel));
   return app;
 }

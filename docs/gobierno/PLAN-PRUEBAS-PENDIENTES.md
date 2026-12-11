@@ -74,3 +74,7 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-DEL-LIST-01 | Citas recuperables | Comprobar aislamiento de propietarios/asistentes, caducidad, cursores y carreras con restauración, edición y purga. | Alta | NO EJECUTADA |
 | A05-DEL-UI-01 | Papelera web y móvil | Verificar confirmación, paginación, privacidad, revocación, plazo, errores RPO y accesibilidad. | Alta | NO EJECUTADA |
 | A05-DEL-UI-02 | Resultado incierto | Comprobar reintentos idempotentes y conciliación después de bloqueo o reinicio, sin persistir datos privados. | Alta | NO EJECUTADA |
+| A04-REG-UI-01 | Registro y verificación | Comprobar solicitud genérica, reenvío, consumo único, claves no coincidentes, expiración y respuesta incierta sin revelar cuentas. | Alta | NO EJECUTADA |
+| A04-REG-HTTP-01 | Seguridad del registro | Comprobar origen, CSRF, preflight, límites JSON y separación web/móvil para las tres rutas de registro. | Alta | NO EJECUTADA |
+| S01-GATE-01 | Bloqueo offline | Comprobar expulsión por segundo plano, vencimiento, tiempo no confiable, purga fallida y carreras de lecturas en dispositivos físicos. | Alta | NO EJECUTADA |
+| S01-KEY-01 | Custodia de clave | Comprobar autenticación nativa, revocación, restauración de respaldo, pérdida de clave y purga durable de todos los archivos. | Alta | NO EJECUTADA |

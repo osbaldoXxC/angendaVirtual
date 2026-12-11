@@ -20,6 +20,6 @@ export function createIdentityHttpApp(deps: {
   router.use(createSessionRouter({ ...deps.sessions, channel: deps.channel }));
   // Registration uses its own JSON middleware and therefore follows all routers
   // with strict transport parsers; it must not consume their request bodies.
-  router.use(createRegistrationRouter(deps.registration));
+  router.use(createRegistrationRouter(deps.registration, deps.channel));
   return createAuthHttpApp(router);
 }
