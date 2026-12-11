@@ -43,3 +43,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | M02-APP-01 | Agenda móvil | Validar calendario civil, consulta autorizada, errores/red, idiomas y accesibilidad nativa con backend real. | Alta | NO EJECUTADA |
 | A06-REV-02 | Revocación de vínculo | Verificar devolución de diligencias, cancelación de solicitudes, aislamiento, auditoría e idempotencia con múltiples responsables. | Alta | NO EJECUTADA |
 | A06-REV-03 | Estados no resueltos | Verificar rollback y error ante citas pasadas, canceladas, eliminadas o realizadas; comprobar avisos al integrar su modelo. | Alta | NO EJECUTADA |
+| W01-EDIT-01 | Formularios TIMED | Verificar creación, edición, cancelación, zona/offset, dirección, errores RPO y accesibilidad bilingüe. | Alta | NO EJECUTADA |
+| W01-EDIT-02 | Reintentos | Verificar idempotencia ante respuesta perdida, cambios de cruces y recarga; definir reconciliación posterior sin persistir secretos. | Alta | NO EJECUTADA |

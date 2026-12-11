@@ -1,0 +1,94 @@
+import { useState, type FormEvent } from "react";
+import { post } from "./http";
+import { editorMessages } from "./editor-messages";
+import type { Locale } from "./messages";
+
+export type EditableAppointment = {
+  id: string; calendarId: string; title: string; reason: string; place: string; address: string | null;
+  modality: "IN_PERSON" | "VIRTUAL" | "PHONE"; priority: "LOW" | "NORMAL" | "HIGH" | "URGENT";
+  visibility: "PRIVATE" | "SHARED"; timeZone: string; startsAt: string; endsAt: string | null; version: number;
+};
+type Draft = { calendarId: string; title: string; reason: string; place: string; address: string; modality: string; priority: string; visibility: string; timeZone: string; startsAt: string; endsAt: string };
+type Submission = { path: string; body: Record<string, unknown>; action: "create" | "edit" | "cancel" };
+type Outcome = "overlap" | "uncertain" | "unavailable" | "conflict" | "invalid" | "success" | null;
+
+export function AppointmentEditor({ locale, appointment, mode, onClose, onUnauthorized, onChanged }: {
+  locale: Locale; appointment: EditableAppointment | null; mode: "create" | "edit" | "cancel";
+  onClose(): void; onUnauthorized(): void; onChanged(): void;
+}) {
+  const t = editorMessages[locale];
+  const [draft, setDraft] = useState<Draft>(() => ({
+    calendarId: appointment?.calendarId ?? "", title: appointment?.title ?? "", reason: appointment?.reason ?? "", place: appointment?.place ?? "", address: appointment?.address ?? "",
+    modality: appointment?.modality ?? "IN_PERSON", priority: appointment?.priority ?? "NORMAL", visibility: appointment?.visibility ?? "PRIVATE", timeZone: appointment?.timeZone ?? "",
+    // Server instants are UTC and preserve the instant, but the user must explicitly choose the zone-compatible local time and offset.
+    startsAt: "", endsAt: "",
+  }));
+  const [pending, setPending] = useState<Submission | null>(null);
+  const [outcome, setOutcome] = useState<Outcome>(null); const [overlapToken, setOverlapToken] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false); const [createdId, setCreatedId] = useState(""); const [removeEnd, setRemoveEnd] = useState(false);
+  const update = (key: keyof Draft, value: string) => setDraft((old) => ({ ...old, [key]: value }));
+  async function transmit(submission: Submission, confirmation?: string) {
+    setBusy(true); setOutcome(null);
+    try {
+      const response = await post(submission.path, { ...submission.body, ...(confirmation ? { overlapConfirmation: confirmation } : {}) });
+      if (response.status === 401) { onUnauthorized(); return; }
+      if (response.status === 200 || response.status === 201) {
+        if (submission.action === "create") { const data = await response.json(); setCreatedId(typeof data.id === "string" ? data.id : ""); }
+        setPending(null); setOutcome("success"); setOverlapToken(null); onChanged(); return;
+      }
+      if (response.status === 409) {
+        const data = await response.json().catch(() => null);
+        if (data?.code === "OVERLAP_CONFIRMATION_REQUIRED" && typeof data.confirmationToken === "string") {
+          setOverlapToken(data.confirmationToken); setOutcome("overlap"); return;
+        }
+        setPending(null); setOutcome("conflict"); return;
+      }
+      if (response.status === 400) { setPending(null); setOutcome("invalid"); return; }
+      if (response.status === 404 || response.status === 412) { setPending(null); setOutcome("conflict"); return; }
+      setOutcome(response.status === 503 ? "unavailable" : "uncertain");
+    } catch { setOutcome("uncertain"); }
+    finally { setBusy(false); }
+  }
+  function submit(event: FormEvent) {
+    event.preventDefault(); if (busy || pending) return;
+    if (mode !== "cancel" && (!draft.title.trim() || !draft.reason.trim() || !draft.place.trim() || !draft.timeZone.trim() || !draft.startsAt.trim() || (draft.modality === "IN_PERSON" && !draft.address.trim()) || (mode === "edit" && appointment?.endsAt && !removeEnd && !draft.endsAt.trim()))) { setOutcome("invalid"); return; }
+    const requestKey = crypto.randomUUID();
+    let submission: Submission;
+    if (mode === "cancel" && appointment) {
+      submission = { action: "cancel", path: `/api/v1/appointments/${appointment.id}/cancel`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
+    } else if (mode === "edit" && appointment) {
+      submission = { action: "edit", path: `/api/v1/appointments/${appointment.id}/edit`, body: { requestKey, baseVersion: appointment.version, title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
+    } else if (mode === "create") {
+      submission = { action: "create", path: "/api/v1/appointments/", body: { requestKey, calendarId: draft.calendarId, title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
+    } else return;
+    setPending(submission); void transmit(submission);
+  }
+  return <section className="editor" aria-labelledby="editor-title"><h2 id="editor-title">{mode === "create" ? t.newAppointment : mode === "edit" ? t.edit : t.cancel}</h2>
+    {appointment && <><p>{appointment.title} · {t.current} {appointment.version}</p><p>{t.existingStart}: {appointment.startsAt}{appointment.endsAt && <> · {t.existingEnd}: {appointment.endsAt}</>}</p></>}
+    {mode === "cancel" && <p>{t.cancelWarning}</p>}
+    {outcome && <p className="notice" role={outcome === "success" ? "status" : "alert"}>{t[outcome]}</p>}
+    {pending && <p className="muted">{t.inputLocked}</p>}
+    {createdId && <p>{t.id}: <code>{createdId}</code></p>}
+    {outcome !== "success" && <form onSubmit={submit}>
+      {mode !== "cancel" && <fieldset disabled={Boolean(pending) || busy}>
+        {mode === "create" && <label>{t.calendarId}<input required value={draft.calendarId} onChange={(e) => update("calendarId", e.target.value)} /></label>}
+        <label>{t.title}<input required value={draft.title} onChange={(e) => update("title", e.target.value)} /></label>
+        <label>{t.reason}<input required value={draft.reason} onChange={(e) => update("reason", e.target.value)} /></label>
+        <label>{t.place}<input required value={draft.place} onChange={(e) => update("place", e.target.value)} /></label>
+        <label>{t.modality}<select value={draft.modality} onChange={(e) => update("modality", e.target.value)}><option value="IN_PERSON">{t.inPerson}</option><option value="VIRTUAL">{t.virtual}</option><option value="PHONE">{t.phone}</option></select></label>
+        <label>{t.address}<input required={draft.modality === "IN_PERSON"} value={draft.address} onChange={(e) => update("address", e.target.value)} /></label>
+        <label>{t.priority}<select value={draft.priority} onChange={(e) => update("priority", e.target.value)}><option value="LOW">{t.low}</option><option value="NORMAL">{t.normal}</option><option value="HIGH">{t.high}</option><option value="URGENT">{t.urgent}</option></select></label>
+        <label>{t.visibility}<select disabled={mode === "edit"} value={draft.visibility} onChange={(e) => update("visibility", e.target.value)}><option value="PRIVATE">{t.private}</option><option value="SHARED">{t.shared}</option></select></label>
+        <label>{t.zone}<input required value={draft.timeZone} onChange={(e) => update("timeZone", e.target.value)} /></label>
+        <p className="muted">{t.timeHint}</p><label>{t.start}<input required value={draft.startsAt} onChange={(e) => update("startsAt", e.target.value)} /></label>
+        <label>{t.end}<input required={mode === "edit" && Boolean(appointment?.endsAt) && !removeEnd} disabled={removeEnd} value={draft.endsAt} onChange={(e) => update("endsAt", e.target.value)} /></label>{mode === "edit" && appointment?.endsAt && <label><input type="checkbox" checked={removeEnd} onChange={(e) => { setRemoveEnd(e.target.checked); if (e.target.checked) update("endsAt", ""); }} /> {t.removeEnd}</label>}
+      </fieldset>}
+      {!pending && <button className="primary" disabled={busy}>{busy ? t.sent : mode === "cancel" ? t.confirmCancel : t.save}</button>}
+    </form>}
+    {pending && outcome === "overlap" && overlapToken && <button className="primary" type="button" disabled={busy} onClick={() => void transmit(pending, overlapToken)}>{t.confirmOverlap}</button>}
+    {pending && (outcome === "uncertain" || outcome === "unavailable") && <button className="primary" type="button" disabled={busy} onClick={() => void transmit(pending, overlapToken ?? undefined)}>{t.retry}</button>}
+    <button type="button" disabled={busy || Boolean(pending && outcome !== "overlap")} onClick={onClose}>{outcome === "success" ? t.close : t.back}</button>
+  </section>;
+}
+
+

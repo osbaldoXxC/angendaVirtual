@@ -37,3 +37,9 @@
 .appointment dl { display: grid; grid-template-columns: auto 1fr; gap: .5rem 1rem; }
 .appointment dt { color: var(--muted); } .appointment dd { margin: 0; }
 @media (max-width: 780px) { .topbar { align-items: start; flex-direction: column; } .settings { justify-content: start; } .workspace { grid-template-columns: 1fr; } .workspace-heading { grid-column: auto; flex-direction: column; align-items: start; } .calendar td { height: 3rem; padding: .25rem; } .section-heading { flex-wrap: wrap; } }
+.editor { border-top: 1px solid var(--border); margin-top: 1.5rem; padding-top: 1.5rem; }
+.editor fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 1rem; min-width: 0; }
+.editor fieldset:disabled { opacity: .7; }
+.editor input[type="checkbox"] { width: auto; min-height: auto; }
+.editor > button { margin-top: 1rem; margin-right: .5rem; }
+.appointment-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
