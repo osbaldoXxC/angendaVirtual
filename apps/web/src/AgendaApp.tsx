@@ -1,0 +1,130 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { getWithSession, post } from "./http";
+import { messages, type Locale, type Messages } from "./messages";
+import "./agenda.css";
+
+type Stage = "checking" | "login" | "code" | "selection" | "ready" | "offline";
+type Session = { id: string; deviceLabel: string | null; createdAt: string; lastActivityAt: string };
+type Appointment = { id: string; title: string; reason: string; place: string; address: string | null; startsAt: string; endsAt: string | null; cancelledAt: string | null };
+type Challenge = { challengeId: string; attemptToken: string };
+
+function Calendar({ locale, t }: { locale: Locale; t: Messages }) {
+  const [month, setMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1); });
+  const first = (month.getDay() + 6) % 7;
+  const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const days = Array.from({ length: Math.ceil((first + count) / 7) * 7 }, (_, i) => i - first + 1);
+  const labels = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(2024, 0, 1 + i)));
+  return <section className="calendar" aria-labelledby="calendar-title">
+    <div className="section-heading"><div><p className="eyebrow">{t.calendar}</p><h2 id="calendar-title">{new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month)}</h2></div>
+      <div className="calendar-controls"><button type="button" onClick={() => setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>{t.today}</button><button type="button" aria-label={t.previousMonth} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>‹</button><button type="button" aria-label={t.nextMonth} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>›</button></div></div>
+    <p className="notice">{t.partial}</p>
+    <table aria-labelledby="calendar-title"><thead><tr>{labels.map((label, i) => <th scope="col" key={i}>{label}</th>)}</tr></thead><tbody>{Array.from({ length: days.length / 7 }, (_, row) => <tr key={row}>{days.slice(row * 7, row * 7 + 7).map((day, col) => <td key={col}>{day > 0 && day <= count ? day : ""}</td>)}</tr>)}</tbody></table>
+  </section>;
+}
+
+export function AgendaApp() {
+  const [locale, setLocale] = useState<Locale>("es-MX");
+  const [theme, setTheme] = useState<"auto" | "light" | "dark">("auto");
+  const t: Messages = messages[locale];
+  const [stage, setStage] = useState<Stage>("checking");
+  const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [code, setCode] = useState("");
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [sessions, setSessions] = useState<Session[]>([]); const [selected, setSelected] = useState("");
+  const [currentSession, setCurrentSession] = useState(""); const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<keyof Messages | null>(null);
+  const [identifier, setIdentifier] = useState(""); const [appointment, setAppointment] = useState<Appointment | null>(null);
+  const generation = useRef(0);
+
+  const clearPrivate = useCallback(() => { setAppointment(null); setIdentifier(""); setCurrentSession(""); setEmail(""); setPassword(""); setCode(""); setChallenge(null); setSessions([]); setSelected(""); }, []);
+  const checkSession = useCallback(async () => {
+    const turn = ++generation.current; clearPrivate(); setBusy(false); setStage("checking");
+    try {
+      const response = await getWithSession("/api/v1/auth/sessions");
+      if (turn !== generation.current || document.visibilityState !== "visible") return;
+      if (response.status === 401) { setStage("login"); return; }
+      if (!response.ok) { setStage("offline"); return; }
+      const data: unknown = await response.json();
+      if (turn !== generation.current || document.visibilityState !== "visible") return;
+      if (!data || typeof data !== "object" || !("currentSessionId" in data) || typeof data.currentSessionId !== "string") { setStage("offline"); return; }
+      setCurrentSession(data.currentSessionId); setNotice(null); setStage("ready");
+    } catch { if (turn === generation.current) setStage("offline"); }
+  }, [clearPrivate]);
+  useEffect(() => {
+    void checkSession();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void checkSession();
+      else { generation.current++; clearPrivate(); setStage("checking"); }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { generation.current++; document.removeEventListener("visibilitychange", onVisibility); };
+  }, [checkSession, clearPrivate]);
+
+  async function start(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setNotice(null); const turn = generation.current;
+    try {
+      const response = await post("/api/v1/auth/login", { email, password }); setPassword("");
+      if (turn !== generation.current) return;
+      if (response.status !== 202) { setNotice("invalid"); return; }
+      const data = await response.json();
+      if (turn !== generation.current) return;
+      if (typeof data.challengeId !== "string" || typeof data.attemptToken !== "string") { setNotice("error"); return; }
+      setChallenge({ challengeId: data.challengeId, attemptToken: data.attemptToken }); setStage("code");
+    } catch { if (turn === generation.current) setNotice("offline"); }
+    finally { if (turn === generation.current) setBusy(false); }
+  }
+  async function verify(event: FormEvent) {
+    event.preventDefault(); if (!challenge) return; setBusy(true); setNotice(null); const turn = generation.current;
+    try {
+      const response = await post("/api/v1/auth/login/verify", { ...challenge, code, ...(stage === "selection" && selected ? { selectedSessionId: selected } : {}) });
+      if (turn !== generation.current) return;
+      if (response.status === 409) {
+        const body = await response.json().catch(() => null);
+        if (turn !== generation.current) return;
+        if (body?.status === "selection-required" && Array.isArray(body.sessions)) { setSessions(body.sessions); setStage("selection"); return; }
+      }
+      if (response.status !== 204) { setNotice("invalid"); return; }
+      setCode(""); setChallenge(null); await checkSession();
+    } catch { if (turn === generation.current) setNotice("offline"); }
+    finally { if (turn === generation.current) setBusy(false); }
+  }
+  async function resend() {
+    if (!challenge) return; setBusy(true); setNotice(null); const turn = generation.current;
+    try { const response = await post("/api/v1/auth/login/resend", { ...challenge, requestId: crypto.randomUUID() }); if (turn === generation.current) setNotice(response.status === 202 ? "resent" : "error"); }
+    catch { if (turn === generation.current) setNotice("offline"); }
+    finally { if (turn === generation.current) setBusy(false); }
+  }
+  async function find(event: FormEvent) {
+    event.preventDefault(); setAppointment(null); setNotice(null); setBusy(true); const turn = generation.current;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identifier)) { setNotice("invalid"); setBusy(false); return; }
+    try {
+      const response = await getWithSession(`/api/v1/appointments/${identifier}`);
+      if (turn !== generation.current) return;
+      if (response.status === 401) { clearPrivate(); setStage("login"); setNotice("sessionExpired"); return; }
+      if (response.status === 404) { setNotice("noAccess"); return; }
+      if (!response.ok) { setNotice("error"); return; }
+      const data: Appointment = await response.json(); if (turn === generation.current) setAppointment(data);
+    } catch { if (turn === generation.current) { setAppointment(null); setNotice("offline"); } }
+    finally { if (turn === generation.current) setBusy(false); }
+  }
+  async function signOut() {
+    const session = currentSession; generation.current++; clearPrivate(); setStage("login"); setNotice(null);
+    try { const response = await post(`/api/v1/auth/sessions/${session}/revoke`, {}); if (response.status !== 204) setNotice("signOutUnconfirmed"); }
+    catch { setNotice("signOutUnconfirmed"); }
+  }
+  return <div className="agenda-app" data-theme={theme} lang={locale}>
+    <header className="topbar"><div className="brand"><span aria-hidden="true" className="brand-mark">A</span><span>{t.app}</span></div><div className="settings"><label>{t.language}<select value={locale} onChange={(e) => setLocale(e.target.value as Locale)}><option value="es-MX">Español</option><option value="en-US">English</option></select></label><label>{t.theme}<select value={theme} onChange={(e) => setTheme(e.target.value as typeof theme)}><option value="auto">{t.system}</option><option value="light">{t.light}</option><option value="dark">{t.dark}</option></select></label>{stage === "ready" && <button type="button" onClick={signOut}>{t.signOut}</button>}</div></header>
+    <main className={stage === "ready" ? "workspace" : "auth-layout"}>
+      {stage === "checking" && <p role="status">{t.checking}</p>}
+      {stage === "offline" && <section className="auth-panel"><p role="alert">{t.offline}</p><button type="button" onClick={() => void checkSession()}>{t.continue}</button></section>}
+      {(stage === "login" || stage === "code" || stage === "selection") && <section className="auth-panel" aria-labelledby="auth-title">
+        <p className="eyebrow">{t.app}</p><h1 id="auth-title">{stage === "login" ? t.welcome : stage === "code" ? t.verification : t.sessionsTitle}</h1><p className="muted">{stage === "login" ? t.intro : stage === "code" ? t.verificationHint : t.sessionsHint}</p>
+        {notice && <p role="alert" className="notice">{t[notice]}</p>}
+        {stage === "login" ? <form onSubmit={start}><label>{t.email}<input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label><label>{t.password}<input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label><button className="primary" disabled={busy}>{busy ? t.signingIn : t.signIn}</button></form> : <form onSubmit={verify}>
+          {stage === "code" ? <label>{t.code}<input autoComplete="one-time-code" required pattern="[A-HJ-NP-Z2-9]{8}" maxLength={8} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} /></label> : <label>{t.chooseSession}<select required value={selected} onChange={(e) => setSelected(e.target.value)}><option value="">—</option>{sessions.map((session) => <option key={session.id} value={session.id}>{session.deviceLabel || t.sessionFallback} · {new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(session.lastActivityAt))}</option>)}</select></label>}
+          <button className="primary" disabled={busy || (stage === "selection" && !selected)}>{busy ? t.verifying : stage === "selection" ? t.continue : t.verify}</button>{stage === "code" && <button type="button" disabled={busy} onClick={resend}>{t.resend}</button>}<button type="button" disabled={busy} onClick={() => { clearPrivate(); setNotice(null); setStage("login"); }}>{t.back}</button></form>}
+      </section>}
+      {stage === "ready" && <><div className="workspace-heading"><div><p className="eyebrow">{t.app}</p><h1>{t.agenda}</h1></div><p className="muted">{t.sessionProtected}</p></div><Calendar locale={locale} t={t} /><aside className="detail" aria-labelledby="detail-title"><h2 id="detail-title">{t.detail}</h2><form onSubmit={find}><label>{t.identifier}<input value={identifier} onChange={(e) => setIdentifier(e.target.value)} required /></label><button className="primary" disabled={busy}>{busy ? t.searching : t.search}</button></form>{notice && <p role="alert" className="notice">{t[notice]}</p>}{appointment && <article className="appointment"><h3>{appointment.title}</h3>{appointment.cancelledAt && <p>{t.cancelled}</p>}<dl><dt>{t.start}</dt><dd>{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(appointment.startsAt))}</dd><dt>{t.end}</dt><dd>{appointment.endsAt ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(appointment.endsAt)) : t.noEnd}</dd><dt>{t.reason}</dt><dd>{appointment.reason}</dd><dt>{t.place}</dt><dd>{appointment.place}</dd>{appointment.address && <><dt>{t.address}</dt><dd>{appointment.address}</dd></>}</dl></article>}</aside></>}
+    </main>
+  </div>;
+}
+

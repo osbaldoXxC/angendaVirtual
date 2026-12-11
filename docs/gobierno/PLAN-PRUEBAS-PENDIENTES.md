@@ -32,3 +32,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-OTP-02 | Aprobación atómica | Verificar comprobante de propósito exclusivo, entrega, consumo único, idempotencia y aplicación atómica una vez definido P46. | Alta | NO EJECUTADA |
 | RPO-AUTH-01 | Protección durable | Verificar que ninguna ruta de escritura ordinaria se habilite sin evidencia válida y que llamadas antiguas no la eludan. | Alta | NO EJECUTADA |
 | RPO-AUTH-02 | Carreras y frescura | Verificar serialización de revocación y escritores, vencimiento durante espera/commit, rollback y fallo de base de datos. | Alta | NO EJECUTADA |
+| W01-UI-01 | Inicio y sesiones | Validar inicio, OTP, reenvío, selección, renovación, cierre, revalidación y aislamiento sin persistir secretos. | Alta | NO EJECUTADA |
+| W01-UI-02 | Interfaz web | Verificar calendario, consulta autorizada, idiomas, errores, accesibilidad y navegadores con backend real. | Alta | NO EJECUTADA |
+| W01-UI-03 | Build e i18n | Definir y fijar dependencias autorizadas, integrar i18next/react-i18next y comprobar compilación reproducible. | Alta | NO EJECUTADA |
