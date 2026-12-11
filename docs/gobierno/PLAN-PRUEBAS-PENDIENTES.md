@@ -161,3 +161,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-SEARCH-03 | Búsqueda tolerante | Verificar normalización de acentos, distancia elegida, aislamiento, páginas vacías con cursor y categoría ajena. | Alta | NO EJECUTADA |
 | A05-SEARCH-04 | Carga de búsqueda | Evaluar coste y memoria de cadenas largas, consultas adversariales y concurrencia antes de habilitar en producción. | Alta | NO EJECUTADA |
 | W01-M02-CAL-02 | Vistas de calendario | Verificar día/semana/mes, solapamiento de intervalos, fechas civiles, paginación y errores parciales. | Alta | NO EJECUTADA |
+| W01-M02-SEARCH-FUZZY-01 | Búsqueda tolerante | Verificar selector explícito, filtros, paginación con página vacía, pérdida de sesión y carga. | Alta | NO EJECUTADA |
