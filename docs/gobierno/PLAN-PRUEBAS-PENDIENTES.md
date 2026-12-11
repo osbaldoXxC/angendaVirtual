@@ -49,3 +49,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-REM-02 | Revocación y outbox | Comprobar rollback y carreras revocación/encolado/despacho sin afectar a otros destinatarios ni reenviar avisos vencidos. | Alta | NO EJECUTADA |
 | M02-EDIT-01 | Editor móvil | Verificar creación/edición/cancelación, revisión, zona, accesibilidad, confirmaciones y errores RPO en dispositivos. | Alta | NO EJECUTADA |
 | M02-EDIT-02 | Operación incierta | Verificar idempotencia ante pérdida de respuesta y conciliación tras bloqueo/reinicio sin persistir secretos. | Alta | NO EJECUTADA |
+| A06-REM-03 | Programación | Verificar extremos 1 minuto/365 días, unión y deduplicación de preferencias, límite 20/21 y confirmación. | Alta | NO EJECUTADA |
+| A06-REM-04 | Seguridad | Validar sesión, propietario, vínculo, revisión, RPO, aislamiento, concurrencia, cancelación y rollback. | Alta | NO EJECUTADA |

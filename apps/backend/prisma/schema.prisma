@@ -35,6 +35,8 @@ model User {
   appointmentAssignments AppointmentAssignment[] @relation("AssignedUser")
   assignmentAudit AppointmentAssignmentAudit[] @relation("AssignmentAuditActor")
   scheduledReminders ScheduledReminder[] @relation("ReminderRecipient")
+  generalReminderPreferences GeneralReminderPreference[]
+  appointmentReminderPreferences AppointmentReminderPreference[] @relation("ReminderPreferenceRecipient")
   recoveryCodes           RecoveryCode[]
   credential              UserCredential?
   timedAppointmentAudit   TimedAppointmentAudit[]
@@ -293,10 +295,33 @@ model TimedAppointment {
   changeRequests AppointmentChangeRequest[]
   assignments AppointmentAssignment[]
   reminders ScheduledReminder[]
+  reminderPreferences AppointmentReminderPreference[]
 
   @@unique([id, ownerId])
   @@index([ownerId, startsAt])
   @@map("timed_appointments")
+}
+
+model GeneralReminderPreference {
+  userId  String @map("user_id") @db.Uuid
+  offsetMs BigInt @map("offset_ms")
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([userId, offsetMs])
+  @@map("general_reminder_preferences")
+}
+
+model AppointmentReminderPreference {
+  ownerId       String @map("owner_id") @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  recipientId   String @map("recipient_id") @db.Uuid
+  offsetMs      BigInt @map("offset_ms")
+  confirmedAt   DateTime @map("confirmed_at") @db.Timestamptz(3)
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  recipient     User @relation("ReminderPreferenceRecipient", fields: [recipientId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([ownerId, appointmentId, recipientId, offsetMs])
+  @@map("appointment_reminder_preferences")
 }
 
 model ScheduledReminder {
