@@ -87,17 +87,18 @@ export function createResendConnectedApplication(deps: Omit<ConnectedApplication
  * limits do not replace the LOGIN issuance and resend quotas in the domain. */
 export function createResendPostgresAdmissionApplication(deps: Omit<ConnectedApplicationDependencies, "login" | "registration" | "recovery" | "invitationDelivery"> & {
   login: Omit<ConnectedApplicationDependencies["login"], "provider" | "reserveAdmission" | "admitResend">;
-  registration: Omit<ConnectedApplicationDependencies["registration"], "provider">;
+  registration: Omit<ConnectedApplicationDependencies["registration"], "provider" | "admit">;
   recovery: Omit<ConnectedApplicationDependencies["recovery"], "provider" | "admit">;
   invitation?: Omit<NonNullable<ConnectedApplicationDependencies["invitationDelivery"]>, "provider">;
   resend: { apiKey: string; from: string };
   admission: { hmacKey: Uint8Array; policies: IdentityAdmissionPolicies };
 }) {
-  const { admission, login, recovery, ...base } = deps;
+  const { admission, login, recovery, registration, ...base } = deps;
   const gate = createIdentityAdmission({ prisma: base.prisma, ...admission });
   return createResendConnectedApplication({
     ...base,
     login: { ...login, reserveAdmission: gate.reserveLogin, admitResend: gate.admitLoginResend },
+    registration: { ...registration, admit: gate.admitRegistration },
     recovery: { ...recovery, admit: gate.admitRecovery },
   });
 }

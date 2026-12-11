@@ -3,8 +3,8 @@
 El punto de entrada `pnpm --filter @agenda-virtual/backend dev` requiere una
 base preparada y cliente Prisma generado previamente mediante el procedimiento
 de migraciones autorizado. No crea ni modifica el esquema automáticamente.
-Solo acepta conexiones en `127.0.0.1` o `::1` y usa HTTPS. El registro carece
-todavía de la política completa de admisión y este archivo no autoriza exponer
+Usa HTTPS y escucha en `127.0.0.1` por defecto; un bind explícito distinto
+requiere autorización operativa. Este archivo no autoriza exponer
 el servicio a otras computadoras ni desplegarlo. El control RPO mantiene las
 escrituras ordinarias cerradas mientras no exista evidencia recuperable.
 
@@ -23,10 +23,15 @@ repositorio:
   SHA-256 de cada archivo `<PREFIJO>.txt`; una entrada ausente o alterada falla
   cerrada. El hash de un archivo no acredita por sí solo la aprobación del corpus.
 - `AGENDA_ADMISSION_POLICIES_PATH`: ruta absoluta a un JSON con las operaciones
-  `login-start`, `login-resend`, `recovery-start`, `recovery-resend`; cada una
+  `login-start`, `login-resend`, `recovery-start`, `recovery-resend`,
+  `registration-start`, `registration-resend`, `registration-verify`; cada una
   exige listas no vacías `identity`, `ip` y `global`, con objetos numéricos
   `{ "limit": ..., "windowMs": ... }`. Las cifras deben aprobarse para el
   entorno y no sustituyen las cuotas de emisión de LOGIN existentes.
+  Las operaciones de registro fallan cerradas antes de consultar cuentas,
+  emitir correos o realizar derivación de contraseña. La IP procede del socket,
+  no de cabeceras reenviadas; detrás de un proxy reflejaría al proxy, por lo que
+  hace falta un diseño de confianza explícito antes de emplearlo.
 - Cinco claves HMAC hexadecimales distintas de al menos 32 bytes:
   `AGENDA_LOGIN_HMAC_HEX`, `AGENDA_LOGIN_IP_HMAC_HEX`,
   `AGENDA_REGISTRATION_HMAC_HEX`, `AGENDA_RECOVERY_HMAC_HEX` y

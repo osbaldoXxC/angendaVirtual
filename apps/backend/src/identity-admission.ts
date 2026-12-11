@@ -5,10 +5,11 @@ import { canonicalLoginIp } from "./login-issuance-quota.js";
 import type { LoginStartDependencies } from "./login-start.js";
 import type { LoginResendDependencies } from "./login-resend.js";
 import type { RecoveryReauthDependencies } from "./recovery-reauth.js";
+import type { RegistrationServiceDependencies } from "./registration-service.js";
 
 type Window = { limit: number; windowMs: number };
 type Policy = { identity: readonly Window[]; ip: readonly Window[]; global: readonly Window[] };
-type Operation = "login-start" | "login-resend" | "recovery-start" | "recovery-resend";
+type Operation = "login-start" | "login-resend" | "recovery-start" | "recovery-resend" | "registration-start" | "registration-resend" | "registration-verify";
 export type IdentityAdmissionPolicies = Record<Operation, Policy>;
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 
@@ -19,10 +20,11 @@ export function createIdentityAdmission({ prisma, hmacKey, policies }: {
   reserveLogin: LoginStartDependencies["reserveAdmission"];
   admitLoginResend: LoginResendDependencies["admit"];
   admitRecovery: RecoveryReauthDependencies["admit"];
+  admitRegistration: RegistrationServiceDependencies["admit"];
 } {
   if (!(hmacKey instanceof Uint8Array) || hmacKey.byteLength < 32) throw new TypeError("Admission key unavailable");
   const key = Buffer.from(hmacKey);
-  const operations: readonly Operation[] = ["login-start", "login-resend", "recovery-start", "recovery-resend"];
+  const operations: readonly Operation[] = ["login-start", "login-resend", "recovery-start", "recovery-resend", "registration-start", "registration-resend", "registration-verify"];
   const validated = {} as Record<Operation, Policy>;
   for (const operation of operations) {
     const source = policies?.[operation];
@@ -84,6 +86,7 @@ export function createIdentityAdmission({ prisma, hmacKey, policies }: {
   const emailKey = (identity: { localPart: string; domainAscii: string }) => JSON.stringify([identity.localPart, identity.domainAscii]);
   return {
     reserveLogin: ({ identity, ip }) => admit("login-start", emailKey(identity), ip),
+    admitRegistration: ({ identity, ip, operation }) => admit(operation, emailKey(identity), ip),
     admitLoginResend: ({ identity, ip, challengeId, requestId }) => {
       const challenge = uuid.safeParse(challengeId), request = uuid.safeParse(requestId);
       return challenge.success && request.success ? admit("login-resend", emailKey(identity), ip, { challenge: challenge.data, request: request.data }) : Promise.resolve(false);

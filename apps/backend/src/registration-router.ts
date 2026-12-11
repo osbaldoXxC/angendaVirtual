@@ -4,6 +4,7 @@ import express, {
   type RequestHandler,
 } from "express";
 import { z } from "zod";
+import { isIP } from "node:net";
 import { parseRegistrationEmail } from "./registration-email-input.js";
 import { preparePasswordInput } from "./password-input.js";
 import { getAuthWebOrigin, handleAuthPreflight, protectAuthRequest, readAuthJson, type AuthHttpChannel } from "./auth-http-boundary.js";
@@ -34,9 +35,9 @@ const verify = z.strictObject({
 });
 
 export type RegistrationTransportService = {
-  register(input: z.infer<typeof register>): Promise<void>;
-  resend(input: z.infer<typeof resend>): Promise<void>;
-  verify(input: z.infer<typeof verify>): Promise<boolean>;
+  register(input: z.infer<typeof register> & { ip: string }): Promise<void>;
+  resend(input: z.infer<typeof resend> & { ip: string }): Promise<void>;
+  verify(input: z.infer<typeof verify> & { ip: string }): Promise<boolean>;
 };
 
 /** Transport only: domain validation, quotas and credential ownership belong
@@ -54,7 +55,7 @@ export function createRegistrationRouter(
   });
   function handle<T>(
     schema: z.ZodType<T>,
-    execute: (input: T) => Promise<void | boolean>,
+    execute: (input: T, ip: string) => Promise<void | boolean>,
     success: number,
   ): RequestHandler {
     return async (request, response, next) => {
@@ -63,8 +64,10 @@ export function createRegistrationRouter(
         response.status(400).end();
         return;
       }
+      const ip = request.socket.remoteAddress;
+      if (!ip || !isIP(ip)) { response.status(503).end(); return; }
       try {
-        const result = await execute(parsed.data);
+        const result = await execute(parsed.data, ip);
         response
           .status(success === 204 && result !== true ? 400 : success)
           .end();
@@ -73,9 +76,9 @@ export function createRegistrationRouter(
       }
     };
   }
-  router.route("/register").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(register, (input) => service.register(input), 202));
-  router.route("/email/resend").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(resend, (input) => service.resend(input), 202));
-  router.route("/email/verify").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(verify, (input) => service.verify(input), 204));
+  router.route("/register").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(register, (input, ip) => service.register({ ...input, ip }), 202));
+  router.route("/email/resend").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(resend, (input, ip) => service.resend({ ...input, ip }), 202));
+  router.route("/email/verify").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(verify, (input, ip) => service.verify({ ...input, ip }), 204));
   const errors: ErrorRequestHandler = (
     error: unknown,
     _request,
