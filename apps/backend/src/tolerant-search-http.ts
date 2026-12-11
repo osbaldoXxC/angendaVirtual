@@ -1,0 +1,105 @@
+import type { PrismaClient } from "@prisma/client";
+import { Router } from "express";
+import { z } from "zod";
+import { getAuthWebOrigin, handleAuthPreflight, protectAuthRequest, readAuthJson, sendAuthJson, type AuthHttpChannel } from "./auth-http-boundary.js";
+import { authenticateAccessToken } from "./session-tokens.js";
+import { readAppointmentAccessToken } from "./timed-appointment-http.js";
+
+const uuid = z.uuid().transform((value) => value.toLowerCase());
+const common = { text: z.string().trim().min(1).max(256), maxEdits: z.number().int().min(0).max(2), cursor: uuid.optional() };
+const schema = z.discriminatedUnion("type", [
+  z.strictObject({ ...common, type: z.literal("TIMED"), categoryId: uuid.optional() }),
+  z.strictObject({ ...common, type: z.enum(["DATE_ONLY", "ALL_DAY"]) }),
+]);
+const first = "00000000-0000-0000-0000-000000000000";
+const scanLimit = 50;
+const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const words = (text: string) => text.match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** Bounded Levenshtein comparison; callers opt into the permitted distance. */
+function near(left: string, right: string, maxEdits: number): boolean {
+  const a = Array.from(left), b = Array.from(right);
+  if (Math.abs(a.length - b.length) > maxEdits || a.length > 256 || b.length > 256) return false;
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i++) {
+    const row = new Array<number>(b.length + 1).fill(maxEdits + 1);
+    if (i <= maxEdits) row[0] = i;
+    for (let j = Math.max(1, i - maxEdits); j <= Math.min(b.length, i + maxEdits); j++) {
+      row[j] = Math.min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    previous = row;
+  }
+  return previous[b.length] <= maxEdits;
+}
+
+function matches(query: string, queryWords: string[], fields: readonly string[], maxEdits: number): boolean {
+  const normalized = fields.map(normalize);
+  if (normalized.some((field) => field.includes(query))) return true;
+  const candidates = normalized.flatMap(words);
+  return queryWords.every((word) => candidates.some((candidate) => near(word, candidate, maxEdits)));
+}
+
+/** Explicit, bounded scan over the owner's data; no query text is persisted or logged. */
+export function createTolerantSearchRouter({ prisma, clock, channel }: { prisma: PrismaClient; clock: () => Date; channel: AuthHttpChannel }) {
+  const router = Router({ caseSensitive: true, strict: true });
+  const origin = getAuthWebOrigin(channel);
+  router.route("/").options(handleAuthPreflight(origin, "POST")).post(protectAuthRequest(origin, "POST"), readAuthJson, async (request, response) => {
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) { response.status(400).end(); return; }
+    const input = parsed.data, query = normalize(input.text), queryWords = words(query);
+    if (!queryWords.length) { response.status(400).end(); return; }
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const actor = await authenticateAccessToken(tx, token, clock);
+        if (!actor) return { status: "unauthorized" as const };
+        const category = input.type === "TIMED" ? input.categoryId ?? null : null;
+        if (category) {
+          const [owned] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM categories WHERE id = ${category}::uuid AND owner_id = ${actor.userId}::uuid`;
+          if (!owned) return { status: "not-found" as const };
+        }
+        type Common = { id: string; title: string; reason: string; place: string; version: number };
+        if (input.type === "TIMED") {
+          if (input.cursor) {
+            const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`SELECT a.id FROM timed_appointments a WHERE a.id = ${input.cursor}::uuid AND a.owner_id = ${actor.userId}::uuid AND a.deleted_at IS NULL
+              AND (${category}::uuid IS NULL OR EXISTS (SELECT 1 FROM timed_appointment_categories c WHERE c.appointment_id = a.id AND c.owner_id = a.owner_id AND c.category_id = ${category}::uuid))`;
+            if (!anchor) return { status: "invalid" as const };
+          }
+          const rows = await tx.$queryRaw<Array<Common & { starts_at: Date; ends_at: Date | null; cancelled_at: Date | null }>>`
+            SELECT a.id,a.title,a.reason,a.place,a.starts_at,a.ends_at,a.cancelled_at,a.version FROM timed_appointments a
+            WHERE a.owner_id = ${actor.userId}::uuid AND a.deleted_at IS NULL AND a.id > ${input.cursor ?? first}::uuid
+              AND (${category}::uuid IS NULL OR EXISTS (SELECT 1 FROM timed_appointment_categories c WHERE c.appointment_id = a.id AND c.owner_id = a.owner_id AND c.category_id = ${category}::uuid))
+            ORDER BY a.id LIMIT ${scanLimit + 1}
+          `;
+          const current = await authenticateAccessToken(tx, token, clock);
+          if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+          const scanned = rows.slice(0, scanLimit);
+          return { status: "ok" as const, items: scanned.filter((r) => matches(query, queryWords, [r.title, r.reason, r.place], input.maxEdits))
+            .map((r) => ({ id: r.id, type: "TIMED", title: r.title, startsAt: r.starts_at, endsAt: r.ends_at, cancelledAt: r.cancelled_at, version: r.version })),
+            nextCursor: rows.length > scanLimit ? scanned[scanned.length - 1].id : null };
+        }
+        if (input.cursor) {
+          const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM civil_appointments WHERE id = ${input.cursor}::uuid AND owner_id = ${actor.userId}::uuid AND temporal_type = ${input.type}`;
+          if (!anchor) return { status: "invalid" as const };
+        }
+        const rows = await tx.$queryRaw<Array<Common & { start_date: string; end_date: string | null }>>`
+          SELECT id,title,reason,place,to_char(start_date,'YYYY-MM-DD') AS start_date,to_char(end_date,'YYYY-MM-DD') AS end_date,version
+          FROM civil_appointments WHERE owner_id = ${actor.userId}::uuid AND temporal_type = ${input.type} AND id > ${input.cursor ?? first}::uuid
+          ORDER BY id LIMIT ${scanLimit + 1}
+        `;
+        const current = await authenticateAccessToken(tx, token, clock);
+        if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+        const scanned = rows.slice(0, scanLimit);
+        return { status: "ok" as const, items: scanned.filter((r) => matches(query, queryWords, [r.title, r.reason, r.place], input.maxEdits))
+          .map((r) => ({ id: r.id, type: input.type, title: r.title, startDate: r.start_date, ...(input.type === "ALL_DAY" ? { endDate: r.end_date } : {}), version: r.version })),
+          nextCursor: rows.length > scanLimit ? scanned[scanned.length - 1].id : null };
+      });
+      if (result.status === "unauthorized") { response.status(401).end(); return; }
+      if (result.status === "not-found") { response.status(404).end(); return; }
+      if (result.status === "invalid") { response.status(400).end(); return; }
+      sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });
+    } catch { response.status(503).end(); }
+  });
+  return router;
+}
