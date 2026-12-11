@@ -17,7 +17,7 @@ const inputSchema = z.strictObject({
 type Input = z.infer<typeof inputSchema>;
 
 /** The explicit offset must be a valid representation in the selected IANA zone. */
-function instantMatchesZone(value: string, zone: string): boolean {
+export function instantMatchesZone(value: string, zone: string): boolean {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return false;
   try {
@@ -83,7 +83,7 @@ export async function createOwnedTimedAppointment(
 
     const overlaps = await tx.$queryRaw<Array<{ id: string; version: number }>>`
         SELECT id, version FROM timed_appointments WHERE owner_id = ${actor.userId}::uuid
-          AND deleted_at IS NULL AND (
+          AND deleted_at IS NULL AND cancelled_at IS NULL AND (
             (ends_at IS NULL AND ${end}::timestamptz IS NULL AND starts_at = ${start}) OR
             (ends_at IS NULL AND ${end}::timestamptz IS NOT NULL AND starts_at >= ${start} AND starts_at < ${end}) OR
             (ends_at IS NOT NULL AND ${end}::timestamptz IS NULL AND ${start} >= starts_at AND ${start} < ends_at) OR
@@ -112,9 +112,16 @@ export async function createOwnedTimedAppointment(
       VALUES (${randomUUID()}::uuid, ${appointmentId}::uuid, ${actor.userId}::uuid,
         ${actor.userId}::uuid, 'CREATE', ${clock()})
     `;
+    await tx.$executeRaw`
+      INSERT INTO timed_appointment_revisions (appointment_id, owner_id, version, actor_id, operation, occurred_at, snapshot)
+      SELECT id, owner_id, version, ${actor.userId}::uuid, 'CREATE', ${clock()}, to_jsonb(a)
+      FROM timed_appointments a WHERE id = ${appointmentId}::uuid AND owner_id = ${actor.userId}::uuid
+    `;
     return { status: "created", appointmentId };
   });
 }
+
+
 
 
 

@@ -7,6 +7,7 @@ import {
 } from "./auth-http-boundary.js";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { createOwnedTimedAppointment, type VerifyRecoverableRpo } from "./timed-appointment-service.js";
+import { mutateOwnedTimedAppointment } from "./timed-appointment-mutation.js";
 
 const tokenPattern = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 const uuid = z.uuid();
@@ -80,10 +81,10 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       const rows = await tx.$queryRaw<Array<{
         id: string; calendar_id: string; title: string; reason: string; place: string;
         address: string | null; modality: string; priority: string; visibility: string;
-        time_zone: string; starts_at: Date; ends_at: Date | null; version: number;
+        time_zone: string; starts_at: Date; ends_at: Date | null; cancelled_at: Date | null; version: number;
       }>>`
         SELECT id, calendar_id, title, reason, place, address, modality, priority,
-               visibility, time_zone, starts_at, ends_at, version
+               visibility, time_zone, starts_at, ends_at, cancelled_at, version
         FROM timed_appointments WHERE id = ${id.data}::uuid
           AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL
       `;
@@ -93,13 +94,36 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
         id: row.id, calendarId: row.calendar_id, title: row.title, reason: row.reason,
         place: row.place, address: row.address, modality: row.modality, priority: row.priority,
         visibility: row.visibility, timeZone: row.time_zone, startsAt: row.starts_at,
-        endsAt: row.ends_at, version: row.version,
+        endsAt: row.ends_at, cancelledAt: row.cancelled_at, version: row.version,
       } };
     });
     if (result.status === "unauthorized") { response.status(401).end(); return; }
     if (result.status === "not-found") { response.status(404).end(); return; }
     sendAuthJson(response, 200, result.appointment);
   }));
+  for (const operation of ["EDIT", "CANCEL"] as const) {
+    const path = operation === "EDIT" ? "/:id/edit" : "/:id/cancel";
+    router.route(path).options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
+      const id = uuid.safeParse(request.params.id);
+      if (!id.success) { response.status(400).end(); return; }
+      const token = accessToken(request, channel);
+      if (!token) { response.status(401).end(); return; }
+      const result = await mutateOwnedTimedAppointment(prisma, token, id.data, operation, request.body, clock, verifyRecoverableRpo);
+      switch (result.status) {
+        case "applied":
+        case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
+        case "invalid": response.status(400).end(); return;
+        case "unauthorized": response.status(401).end(); return;
+        case "not-found": response.status(404).end(); return;
+        case "unavailable": response.status(503).end(); return;
+        case "overlap": sendAuthJson(response, 409, { code: "OVERLAP_CONFIRMATION_REQUIRED", confirmationToken: result.confirmationToken }); return;
+        case "version-conflict": response.status(412).end(); return;
+        case "state-conflict": sendAuthJson(response, 409, { code: "STATE_CONFLICT" }); return;
+        case "idempotency-conflict": sendAuthJson(response, 409, { code: "IDEMPOTENCY_CONFLICT" }); return;
+      }
+    }));
+  }
   return router;
 }
+
 

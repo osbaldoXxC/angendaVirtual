@@ -20,3 +20,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-INT-01 | Composición | Contrastar routers de identidad y agenda, errores de transporte, respuestas y regresión de registro/login. | Alta | NO EJECUTADA |
 | A04-LOGIN-05 | Sexta sesión | Después de OTP válido listar solo sesiones propias sin emitir credenciales; selección ajena, revocación, expiración y carreras nunca superan cinco sesiones. | Alta | NO EJECUTADA |
 | A04-LOGIN-06 | Desafío y cambios de credencial | Validar invalidación de desafíos y contextos durante cambio de contraseña/correo y concurrencia con LOGIN. | Alta | NO EJECUTADA |
+| A05-MUT-01 | Edición y cancelación | Comprobar autorización, sesión, idempotencia, revisión obsoleta y contención ante RPO no verificable. | Alta | NO EJECUTADA |
+| A05-MUT-02 | Concurrencia y auditoría | Verificar carreras crear/editar/cancelar, confirmaciones de cruces cambiantes y conservación atómica de revisiones. | Alta | NO EJECUTADA |
+| A05-MUT-03 | Integración | Comprobar efectos de citas editadas o canceladas en asignaciones, solicitudes, avisos y restauración. | Alta | NO EJECUTADA |

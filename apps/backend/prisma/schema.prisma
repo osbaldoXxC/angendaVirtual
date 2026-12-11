@@ -33,6 +33,7 @@ model User {
   recoveryCodes           RecoveryCode[]
   credential              UserCredential?
   timedAppointmentAudit   TimedAppointmentAudit[]
+  timedAppointmentRevisions TimedAppointmentRevision[]
 
   @@map("users")
 }
@@ -242,10 +243,13 @@ model TimedAppointment {
   version      Int       @default(1)
   createdAt    DateTime  @map("created_at") @db.Timestamptz(3)
   deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+  cancelledAt  DateTime? @map("cancelled_at") @db.Timestamptz(3)
 
   calendar Calendar @relation(fields: [calendarId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
   request TimedAppointmentRequest?
   auditEntries TimedAppointmentAudit[]
+  mutationReceipts TimedAppointmentMutationReceipt[]
+  revisions TimedAppointmentRevision[]
 
   @@unique([id, ownerId])
   @@index([ownerId, startsAt])
@@ -278,3 +282,32 @@ model TimedAppointmentAudit {
   @@map("timed_appointment_audit")
 }
 
+
+model TimedAppointmentMutationReceipt {
+  ownerId       String @map("owner_id") @db.Uuid
+  requestKey    String @map("request_key") @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  operation     String @db.Text
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  resultVersion Int @map("result_version")
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([ownerId, requestKey])
+  @@index([appointmentId, ownerId])
+  @@map("timed_appointment_mutation_receipts")
+}
+
+model TimedAppointmentRevision {
+  appointmentId String @map("appointment_id") @db.Uuid
+  ownerId       String @map("owner_id") @db.Uuid
+  version       Int
+  actorId       String @map("actor_id") @db.Uuid
+  operation     String @db.Text
+  occurredAt    DateTime @map("occurred_at") @db.Timestamptz(3)
+  snapshot      Json @db.JsonB
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  actor         User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([appointmentId, version])
+  @@map("timed_appointment_revisions")
+}
