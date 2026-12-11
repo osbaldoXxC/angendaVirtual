@@ -75,10 +75,17 @@ export async function cancelMlJob(prisma: PrismaClient, accessToken: unknown, jo
   return prisma.$transaction(async (tx): Promise<Result> => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
+    const [scope] = await tx.$queryRaw<Array<{ owner_id: string }>>`
+      SELECT owner_id FROM ml_jobs WHERE id = ${parsed.data}::uuid
+        AND user_id = ${actor.userId}::uuid AND session_id = ${actor.sessionId}::uuid
+    `;
+    if (!scope || !(await authorizedScope(tx, actor.userId, scope.owner_id))) return { status: "not-found" };
+    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     if (!(await lockCoordinator(tx))) return { status: "unavailable" };
     const [job] = await tx.$queryRaw<Array<{ status: string; owner_id: string; wait_until: Date; terminal_at: Date | null }>>`
       SELECT status, owner_id, wait_until, terminal_at FROM ml_jobs
-      WHERE id = ${parsed.data}::uuid AND user_id = ${actor.userId}::uuid AND session_id = ${actor.sessionId}::uuid FOR UPDATE
+      WHERE id = ${parsed.data}::uuid AND user_id = ${actor.userId}::uuid AND session_id = ${actor.sessionId}::uuid
+        AND owner_id = ${scope.owner_id}::uuid FOR UPDATE
     `;
     if (!job) return { status: "not-found" };
     const current = await authenticateAccessToken(tx, accessToken, clock);

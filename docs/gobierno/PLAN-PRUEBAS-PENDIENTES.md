@@ -108,3 +108,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CIVIL-02 | Consulta civil | Verificar rangos, cursor, aislamiento, solapamientos multidiarios, RPO y migración sobre datos ficticios. | Alta | NO EJECUTADA |
 | A06-PREF-01 | Preferencias generales | Verificar límites, deduplicación, aislamiento de usuario, sesión y rechazo seguro sin protección RPO. | Alta | NO EJECUTADA |
 | A06-PREF-02 | Cambio concurrente | Comprobar creación simultánea, aviso pendiente o entrega incierta, idempotencia y rollback. | Alta | NO EJECUTADA |
+| ML-HTTP-01 | Coordinación NLU | Verificar autorización de cuenta/ámbito, estados y cancelación sin liberar la plaza de un trabajo aún activo. | Alta | NO EJECUTADA |
+| ML-HTTP-02 | Integración de ejecución | Comprobar admisión y procesamiento reales antes de exponer el router; sin despachar modelos ni aceptar contenido hasta integración. | Alta | NO EJECUTADA |
