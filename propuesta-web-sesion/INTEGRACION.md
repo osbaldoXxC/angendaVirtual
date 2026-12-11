@@ -1,0 +1,9 @@
+# Propuesta W01: recuperar sesión tras recargar
+
+Fuente: checkout `respaldo-consolidado/angendaVirtual` en HEAD `a4975dc4254a7f6a0b16ad0656682a7de6d245a0`; `apps/web/src/main.jsx` sin modificaciones Git conocidas al consultarlo, SHA-256 `88bd24234dcebe1ee887ed541c7a54f61b017db3f81822ee551e5d219d8dc0bb`.
+
+La copia propuesta conecta una acción explícita en el formulario de entrada que usa `refreshSession()` del cliente existente. Este obtiene CSRF y coordina la rotación de cookie entre pestañas; únicamente una respuesta 204 permite mostrar la interfaz autenticada. No guarda credenciales ni tokens. Una denegación exige iniciar sesión; ante resultado incierto se bloquea el reintento de renovación en la instancia. La acción se deshabilita sin conexión o mientras hay otra acción activa. El cierre y la renovación de una sesión ya abierta conservan su comportamiento anterior.
+
+Integración: trasladar los cambios de `apps/web/src/main.jsx` a la rama correspondiente tras comparar con la copia de entrada; no sobrescribir cambios ajenos. El servidor debe tener habilitado el router opcional de ciclo de vida, cookies web y su origen/CSRF configurados. La coordinación requiere Web Locks; cuando no está disponible se muestra el estado existente y se puede iniciar sesión por el flujo normal. Una recarga nueva reinicia la memoria local de incertidumbre: el servidor sigue siendo autoridad para la rotación y detección de reutilización; verificar con los contratos y pruebas de sesión antes de integrar.
+
+Estado: propuesta no validada. Por instrucción no se crearon ni ejecutaron pruebas, lint, compilación o typecheck. Pendiente verificar con datos ficticios: refresh válido y expirado, CSRF, cookies, concurrencia entre pestañas, respuesta perdida, reconexión, logout previo, navegación y accesibilidad en ambos idiomas. No se declara cierre W01 ni gates.

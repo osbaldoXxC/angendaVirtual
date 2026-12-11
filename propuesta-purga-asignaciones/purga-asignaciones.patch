@@ -1,0 +1,13 @@
+diff --git a/apps/backend/src/manual-agenda-purge.ts b/apps/backend/src/manual-agenda-purge.ts
+--- a/apps/backend/src/manual-agenda-purge.ts
++++ b/apps/backend/src/manual-agenda-purge.ts
+@@ -82,6 +82,9 @@ export function createManualAgendaPurge({
+       if (mode === "preview") return { status: "eligible" } as const;
+       if (!writeProtected) return { status: "write-unavailable" } as const;
+ 
++      await tx.$executeRaw`DELETE FROM event_assignments
++        WHERE event_id = ${eventId}::uuid AND calendar_id = ${calendarId}::uuid`;
++
+       await tx.eventCategory.deleteMany({ where: { eventId } });
+       await tx.$executeRaw`DELETE FROM event_history_access WHERE event_id = ${eventId}::uuid`;
+       await tx.eventRevisionSnapshot.deleteMany({ where: { eventId } });

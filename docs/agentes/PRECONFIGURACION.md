@@ -2,7 +2,7 @@
 
 > Consulta v2.0: `docs/vigente/INDICE.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
-`AGENTS.md` es la política canónica; `config/skills-manifest.json` es un manifiesto de selección, no se afirma que un agente lo lea automáticamente. `.agents/skills/<nombre>/SKILL.md` usa frontmatter portable. Codex es el agente principal confirmado D15. Versión instalada, rutas globales y configuración nativa siguen pendientes de auditoría. El agente debe comprobar documentación de su versión antes de crear config nativa; no editar ~/.gemini, configuración global de Kilo/Antigravity/Codex ni hooks existentes por su cuenta.
+`AGENTS.md` define la política de delegación y selección de skills. La configuración del proyecto usa `.codex/config.toml` y perfiles autónomos en `.codex/agents/`, según el esquema de Codex CLI 0.174.0. Cada perfil fija su razonamiento, por lo que las revisiones y depuraciones de nivel alto tienen un perfil propio. `config/skills-manifest.json` es un manifiesto declarativo de selección. Las skills locales usan frontmatter en `.agents/skills/<nombre>/SKILL.md`. Codex es el agente principal confirmado D15.
 
 ## Arranque y auditoría diferencial
 1. Aplicar auditoría diferencial sobre el repositorio y herramientas/versiones (solo en lectura lo no autorizado a mutar), reutilizando evidencia válida cuando no hayan cambiado código relevante, contratos, dependencias, permisos, configuración ni estado Git.
