@@ -45,3 +45,10 @@ Avance posterior: privatización y compartición explícitas, citas civiles,
 preferencias de recordatorios y avisos internos de solicitudes escritos;
 los envíos push y la ejecución de NLU siguen sin habilitarse. Las escrituras
 de negocio permanecen cerradas por RPO. Rama remota: codex/implementacion-intensiva.
+Avance posterior: servidor HTTPS local preparado, admisión durable configurable
+para identidad/invitaciones y dependencias web/móvil fijadas; no se inició el
+backend ni se generó cliente Prisma ni se aplicaron migraciones. Búsqueda propia,
+ETag en RAM y vistas de calendario están implementadas sin validar. El router
+NLU sigue sin montar; no hay inferencia activa. Persistencia SQLCipher es solo
+candidata: no habilitar sin lease confiable y purga durable. La rama remota
+codex/implementacion-intensiva contiene los commits enviados, sin PR.
