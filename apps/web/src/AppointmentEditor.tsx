@@ -1,3 +1,4 @@
+import { CreateCategorySelector } from "./CreateCategorySelector";
 import { useRef, useState, type FormEvent } from "react";
 import { post } from "./http";
 import { editorMessages } from "./editor-messages";
@@ -10,7 +11,7 @@ export type EditableAppointment = {
 };
 type Draft = { calendarId: string; title: string; reason: string; place: string; address: string; modality: string; priority: string; visibility: string; timeZone: string; startsAt: string; endsAt: string };
 type Submission = { path: string; body: Record<string, unknown>; action: "create" | "edit" | "cancel" | "complete" | "delete" | "restore"; targetId?: string };
-type Outcome = "overlap" | "uncertain" | "unavailable" | "completeUnavailable" | "transitionUnavailable" | "conflict" | "invalid" | "success" | null;
+type Outcome = "overlap" | "uncertain" | "unavailable" | "completeUnavailable" | "transitionUnavailable" | "conflict" | "categoryUnavailable" | "invalid" | "success" | null;
 
 export function AppointmentEditor({ locale, appointment, mode, calendarId, onClose, onUnauthorized, onChanged }: {
   locale: Locale; appointment: EditableAppointment | null; calendarId: string; mode: "create" | "edit" | "cancel" | "complete" | "delete";
@@ -23,6 +24,7 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
     // Server instants are UTC and preserve the instant, but the user must explicitly choose the zone-compatible local time and offset.
     startsAt: "", endsAt: "",
   }));
+  const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [pending, setPending] = useState<Submission | null>(null);
   const [outcome, setOutcome] = useState<Outcome>(null); const [overlapToken, setOverlapToken] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -35,7 +37,7 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
       const response = await post(submission.path, { ...submission.body, ...(confirmation ? { overlapConfirmation: confirmation } : {}) });
       if (response.status === 401) { onUnauthorized(); return; }
       if (response.status === 200 || response.status === 201) {
-        if (submission.action === "create") { const data = await response.json(); setCreatedId(typeof data.id === "string" ? data.id : ""); }
+        if (submission.action === "create") { const data = await response.json(); if (typeof data.id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(data.id)) { setOutcome("uncertain"); return; } setCreatedId(data.id); }
         if (submission.action === "complete") { const data = await response.json(); if (!Number.isInteger(data.version) || !Number.isInteger(data.completionRevision) || data.completionRevision < 1) { setOutcome("uncertain"); return; } }
         if (submission.action === "delete" || submission.action === "restore") {
           const data = await response.json();
@@ -52,7 +54,7 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
         setPending(null); setOutcome("conflict"); return;
       }
       if (response.status === 400) { setPending(null); setOutcome("invalid"); return; }
-      if (response.status === 404 || response.status === 412) { setPending(null); setOutcome("conflict"); return; }
+      if (response.status === 404 || response.status === 412) { setPending(null); setOutcome(response.status === 404 && submission.action === "create" ? "categoryUnavailable" : "conflict"); return; }
       setOutcome(response.status === 503 ? (submission.action === "complete" ? "completeUnavailable" : submission.action === "delete" || submission.action === "restore" ? "transitionUnavailable" : "unavailable") : "uncertain");
     } catch { setOutcome("uncertain"); }
     finally { inFlight.current = false; setBusy(false); }
@@ -71,7 +73,7 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
     } else if (mode === "edit" && appointment) {
       submission = { action: "edit", path: `/api/v1/appointments/${appointment.id}/edit`, body: { requestKey, baseVersion: appointment.version, title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
     } else if (mode === "create") {
-      submission = { action: "create", path: "/api/v1/appointments/", body: { requestKey, calendarId: draft.calendarId, title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
+      submission = { action: "create", path: "/api/v1/appointments/", body: { requestKey, calendarId: draft.calendarId, ...(categoryIds.length ? { categoryIds: [...categoryIds] } : {}), title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
     } else return;
     setPending(submission); void transmit(submission);
   }
@@ -83,7 +85,7 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
     {createdId && <p>{t.id}: <code>{createdId}</code></p>}
     {outcome !== "success" && <form onSubmit={submit}>
       {(mode === "create" || mode === "edit") && <fieldset disabled={Boolean(pending) || busy}>
-        {mode === "create" && <label>{t.calendarId}<input required value={draft.calendarId} onChange={(e) => update("calendarId", e.target.value)} /></label>}
+        {mode === "create" && <><label>{t.calendarId}<input required value={draft.calendarId} onChange={(e) => update("calendarId", e.target.value)} /></label><CreateCategorySelector locale={locale} selected={categoryIds} onChange={setCategoryIds} disabled={Boolean(pending) || busy} onUnauthorized={onUnauthorized} /></>}
         <label>{t.title}<input required value={draft.title} onChange={(e) => update("title", e.target.value)} /></label>
         <label>{t.reason}<input required value={draft.reason} onChange={(e) => update("reason", e.target.value)} /></label>
         <label>{t.place}<input required value={draft.place} onChange={(e) => update("place", e.target.value)} /></label>

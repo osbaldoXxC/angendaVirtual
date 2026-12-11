@@ -181,3 +181,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | ML03-BASE-02 | Reproducibilidad | Evaluar dependencias, licencias, semillas, separación de corpus y métricas solo tras aprobación humana. | Alta | NO EJECUTADA |
 | S02-SYNC-06 | Comentarios offline candidatos | Verificar cifrado, autoría, vínculo, revisión, idempotencia, conflictos y resultado incierto. | Alta | NO EJECUTADA |
 | A05-CAT-CREATE-01 | Categorías al crear | Verificar 0/10/11, pertenencia y estado activo, idempotencia, confirmación de cruce y rollback. | Alta | NO EJECUTADA |
+| W01-M02-CAT-CREATE-01 | Categorías al crear | Verificar selección 0–10, paginación, categoría retirada, cruce y reintento del mismo payload. | Alta | NO EJECUTADA |
