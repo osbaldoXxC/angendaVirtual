@@ -168,3 +168,67 @@ export async function privatizeAppointment(prisma: PrismaClient, token: unknown,
     return { status: "applied" as const, version };
   });
 }
+
+const shareBody = z.strictObject({ requestKey: uuid, baseVersion: z.number().int().positive().max(2147483646), confirmed: z.literal(true) });
+
+/** Sharing is a separate owner action; no assignments, reminders, or historic audiences are restored. */
+export async function shareAppointment(prisma: PrismaClient, token: unknown, appointmentId: string, body: unknown, clock: () => Date) {
+  const target = uuid.safeParse(appointmentId), parsed = shareBody.safeParse(body);
+  if (!target.success || !parsed.success) return { status: "invalid" as const };
+  const { requestKey, baseVersion } = parsed.data;
+  const digest = createHash("sha256").update(JSON.stringify({ appointmentId: target.data, operation: "SHARE", ...parsed.data })).digest("hex");
+  return prisma.$transaction(async (tx) => {
+    const actor = await authenticateAccessToken(tx, token, clock);
+    if (!actor) return { status: "unauthorized" as const };
+    const data = await lockRows(tx, actor.userId, target.data);
+    if (!data) return { status: "not-found" as const };
+    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" as const };
+    const [prior] = await tx.$queryRaw<Array<{ operation: string; payload_digest: string; result_version: number }>>`
+      SELECT operation, payload_digest, result_version FROM timed_appointment_mutation_receipts
+      WHERE owner_id = ${actor.userId}::uuid AND request_key = ${requestKey}::uuid
+    `;
+    if (prior) {
+      const current = await authenticateAccessToken(tx, token, clock);
+      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+      return prior.operation === "SHARE" && prior.payload_digest === digest
+        ? { status: "replayed" as const, version: prior.result_version } : { status: "idempotency-conflict" as const };
+    }
+    const pending = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
+        AND appointment_id = ${target.data}::uuid AND status = 'PENDING' ORDER BY id FOR UPDATE
+    `;
+    const reminders = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM scheduled_reminders WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${target.data}::uuid
+        AND processed_at IS NULL AND cancelled_at IS NULL ORDER BY id FOR UPDATE
+    `;
+    const current = await authenticateAccessToken(tx, token, clock);
+    const now = clock();
+    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+    const row = data.row;
+    if (row.version !== baseVersion) return { status: "version-conflict" as const };
+    if (row.visibility !== "PRIVATE") return { status: "state-conflict" as const };
+    if (row.deleted_at || row.cancelled_at || row.completed_at || row.starts_at <= now || pending.length || reminders.length ||
+        data.assignments.some((a) => a.completed_at !== null || a.assignee_id !== actor.userId)) return { status: "unavailable" as const };
+    const version = baseVersion + 1;
+    await tx.$executeRaw`UPDATE timed_appointments SET visibility = 'SHARED', version = ${version} WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
+    await tx.$executeRaw`
+      INSERT INTO appointment_acknowledgments (assignment_id, revision, created_at)
+      SELECT id, ${version}, ${now} FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
+        AND appointment_id = ${target.data}::uuid AND removed_at IS NULL
+    `;
+    await tx.$executeRaw`
+      INSERT INTO timed_appointment_mutation_receipts (owner_id, request_key, appointment_id, operation, payload_digest, result_version)
+      VALUES (${actor.userId}::uuid, ${requestKey}::uuid, ${target.data}::uuid, 'SHARE', ${digest}, ${version})
+    `;
+    await tx.$executeRaw`
+      INSERT INTO timed_appointment_audit (id, appointment_id, owner_id, actor_id, operation, occurred_at)
+      VALUES (${randomUUID()}::uuid, ${target.data}::uuid, ${actor.userId}::uuid, ${actor.userId}::uuid, 'SHARE', ${now})
+    `;
+    await tx.$executeRaw`
+      INSERT INTO timed_appointment_revisions (appointment_id, owner_id, version, actor_id, operation, occurred_at, snapshot)
+      SELECT id, owner_id, version, ${actor.userId}::uuid, 'SHARE', ${now}, to_jsonb(a)
+      FROM timed_appointments a WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid
+    `;
+    return { status: "applied" as const, version };
+  });
+}
