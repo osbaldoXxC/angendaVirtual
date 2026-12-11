@@ -148,3 +148,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A04-ADM-REG-02 | Fallos y proxy | Comprobar fallo cerrado, ausencia de datos claros, concurrencia, reloj y tratamiento de IP detrás de proxy confiable. | Alta | NO EJECUTADA |
 | A05-AVAIL-01 | Disponibilidad privada | Verificar vínculo, propietario, ausencia de IDs/metadatos y recorte de intervalos [inicio, fin). | Alta | NO EJECUTADA |
 | A05-AVAIL-02 | Cobertura y revocación | Comprobar fechas civiles/sin fin, más de 100 intervalos, concurrencia de revocación, sesión y falta de caché. | Alta | NO EJECUTADA |
+| W01-M02-AVAIL-01 | Disponibilidad en clientes | Verificar intervalo explícito, cambios de propietario, revocación, cobertura incompleta y ausencia de detalles privados. | Alta | NO EJECUTADA |
