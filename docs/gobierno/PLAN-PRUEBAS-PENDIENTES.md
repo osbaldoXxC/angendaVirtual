@@ -68,3 +68,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-LIST-02 | Solicitudes y paginación | Verificar vencimiento, detalle privado, cursores, orden y ausencia de 304 sin autorización vigente. | Alta | NO EJECUTADA |
 | A05-COMP-UI-01 | Finalización en clientes | Verificar confirmación, revisión, reintento idempotente, responsables, solicitudes pendientes y error RPO. | Alta | NO EJECUTADA |
 | A06-LIST-UI-01 | Listados de colaboración | Verificar paginación, revocación entre lectura y acción, caducidad, aislamiento, red y accesibilidad. | Alta | NO EJECUTADA |
+| A05-DEL-01 | Eliminación y restauración | Comprobar propietario, anti-IDOR, CSRF, revisión, idempotencia, rollback y protección RPO. | Alta | NO EJECUTADA |
+| A05-DEL-02 | Recuperación e historial | Verificar ventana de 90 días, reloj, privacidad, conflictos, estados terminales y ausencia de reactivación de responsables o avisos. | Alta | NO EJECUTADA |
+| A05-DEL-03 | Concurrencia | Comprobar carreras con purga, solicitudes, cancelación y despacho de avisos. | Alta | NO EJECUTADA |

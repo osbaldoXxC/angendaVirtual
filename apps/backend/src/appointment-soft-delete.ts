@@ -1,0 +1,121 @@
+import { createHash, randomUUID } from "node:crypto";
+import type { PrismaClient } from "@prisma/client";
+import { z } from "zod";
+import { authenticateAccessToken } from "./session-tokens.js";
+import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+
+const id = z.uuid().transform((value) => value.toLowerCase());
+const bodySchema = z.strictObject({ requestKey: id, baseVersion: z.number().int().positive().max(2147483646), confirmed: z.literal(true) });
+const RETENTION = 90 * 24 * 60 * 60_000;
+type Result = { status: "applied" | "replayed"; version: number } |
+  { status: "invalid" | "unauthorized" | "not-found" | "unavailable" | "version-conflict" | "state-conflict" | "idempotency-conflict" };
+
+/** Owner-only logical deletion/restoration; this never performs physical purge. */
+export async function changeAppointmentDeletion(
+  prisma: PrismaClient, accessToken: unknown, appointmentId: string, action: "DELETE" | "RESTORE", body: unknown, clock: () => Date,
+): Promise<Result> {
+  const target = id.safeParse(appointmentId), parsed = bodySchema.safeParse(body);
+  if (!target.success || !parsed.success) return { status: "invalid" };
+  const { requestKey, baseVersion } = parsed.data;
+  const digest = createHash("sha256").update(JSON.stringify({ appointmentId: target.data, action, ...parsed.data })).digest("hex");
+  return prisma.$transaction(async (tx): Promise<Result> => {
+    const actor = await authenticateAccessToken(tx, accessToken, clock);
+    if (!actor) return { status: "unauthorized" };
+    const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
+    if (!calendar) return { status: "not-found" };
+    const [appointment] = await tx.$queryRaw<Array<{ version: number; starts_at: Date; ends_at: Date | null; visibility: string; deleted_at: Date | null; cancelled_at: Date | null; completed_at: Date | null }>>`
+      SELECT version, starts_at, ends_at, visibility, deleted_at, cancelled_at, completed_at FROM timed_appointments
+      WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
+    `;
+    if (!appointment) return { status: "not-found" };
+    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    const [prior] = await tx.$queryRaw<Array<{ operation: string; payload_digest: string; result_version: number }>>`
+      SELECT operation, payload_digest, result_version FROM timed_appointment_mutation_receipts
+      WHERE owner_id = ${actor.userId}::uuid AND request_key = ${requestKey}::uuid
+    `;
+    if (prior) {
+      const current = await authenticateAccessToken(tx, accessToken, clock);
+      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
+      return prior.operation === action && prior.payload_digest === digest
+        ? { status: "replayed", version: prior.result_version } : { status: "idempotency-conflict" };
+    }
+    const assignments = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
+        AND appointment_id = ${target.data}::uuid AND removed_at IS NULL ORDER BY id FOR UPDATE
+    `;
+    const pending = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
+        AND appointment_id = ${target.data}::uuid AND status = 'PENDING' ORDER BY id FOR UPDATE
+    `;
+    await tx.$queryRaw`
+      SELECT o.id FROM reminder_outbox o JOIN scheduled_reminders r ON r.id = o.reminder_id
+      WHERE r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${target.data}::uuid
+        AND o.cancelled_at IS NULL AND o.dispatched_at IS NULL ORDER BY o.id FOR UPDATE OF o
+    `;
+    await tx.$queryRaw`
+      SELECT id FROM scheduled_reminders WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${target.data}::uuid
+        AND cancelled_at IS NULL AND processed_at IS NULL ORDER BY id FOR UPDATE
+    `;
+    const current = await authenticateAccessToken(tx, accessToken, clock);
+    let now = clock();
+    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
+    if (appointment.version !== baseVersion) return { status: "version-conflict" };
+    if (appointment.cancelled_at || appointment.completed_at || appointment.starts_at <= now || assignments.length || pending.length)
+      return { status: "unavailable" };
+    if (action === "DELETE" && appointment.deleted_at !== null) return { status: "state-conflict" };
+    if (action === "RESTORE") {
+      if (!appointment.deleted_at) return { status: "state-conflict" };
+      const age = now.getTime() - appointment.deleted_at.getTime();
+      if (age < 0 || age >= RETENTION || appointment.visibility !== "PRIVATE") return { status: "unavailable" };
+      // Restore collision policy and historical shared access remain unresolved.
+      const [overlap] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM timed_appointments WHERE owner_id = ${actor.userId}::uuid AND id <> ${target.data}::uuid
+          AND deleted_at IS NULL AND cancelled_at IS NULL AND (
+            (ends_at IS NULL AND ${appointment.ends_at}::timestamptz IS NULL AND starts_at = ${appointment.starts_at}) OR
+            (ends_at IS NULL AND ${appointment.ends_at}::timestamptz IS NOT NULL AND starts_at >= ${appointment.starts_at} AND starts_at < ${appointment.ends_at}) OR
+            (ends_at IS NOT NULL AND ${appointment.ends_at}::timestamptz IS NULL AND ${appointment.starts_at} >= starts_at AND ${appointment.starts_at} < ends_at) OR
+            (ends_at IS NOT NULL AND ${appointment.ends_at}::timestamptz IS NOT NULL AND starts_at < ${appointment.ends_at} AND ends_at > ${appointment.starts_at})
+          ) LIMIT 1
+      `;
+      if (overlap) return { status: "unavailable" };
+    }
+    const finalActor = await authenticateAccessToken(tx, accessToken, clock);
+    now = clock();
+    if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };
+    if (appointment.starts_at <= now) return { status: "unavailable" };
+    if (action === "RESTORE" && appointment.deleted_at &&
+        (now.getTime() < appointment.deleted_at.getTime() || now.getTime() - appointment.deleted_at.getTime() >= RETENTION))
+      return { status: "unavailable" };
+    if (action === "DELETE") {
+      await tx.$executeRaw`
+        UPDATE reminder_outbox o SET cancelled_at = ${now} FROM scheduled_reminders r
+        WHERE o.reminder_id = r.id AND r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${target.data}::uuid
+          AND o.dispatched_at IS NULL AND o.cancelled_at IS NULL
+      `;
+      await tx.$executeRaw`
+        UPDATE scheduled_reminders SET cancelled_at = ${now} WHERE owner_id = ${actor.userId}::uuid
+          AND appointment_id = ${target.data}::uuid AND processed_at IS NULL AND cancelled_at IS NULL
+      `;
+    }
+    const deletedAt = action === "DELETE" ? now : null;
+    await tx.$executeRaw`
+      UPDATE timed_appointments SET deleted_at = ${deletedAt}, version = version + 1
+      WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid
+    `;
+    const version = baseVersion + 1;
+    await tx.$executeRaw`
+      INSERT INTO timed_appointment_mutation_receipts (owner_id, request_key, appointment_id, operation, payload_digest, result_version)
+      VALUES (${actor.userId}::uuid, ${requestKey}::uuid, ${target.data}::uuid, ${action}, ${digest}, ${version})
+    `;
+    await tx.$executeRaw`
+      INSERT INTO timed_appointment_audit (id, appointment_id, owner_id, actor_id, operation, occurred_at)
+      VALUES (${randomUUID()}::uuid, ${target.data}::uuid, ${actor.userId}::uuid, ${actor.userId}::uuid, ${action}, ${now})
+    `;
+    await tx.$executeRaw`
+      INSERT INTO timed_appointment_revisions (appointment_id, owner_id, version, actor_id, operation, occurred_at, snapshot)
+      SELECT id, owner_id, version, ${actor.userId}::uuid, ${action}, ${now}, to_jsonb(a)
+      FROM timed_appointments a WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid
+    `;
+    return { status: "applied", version };
+  });
+}
