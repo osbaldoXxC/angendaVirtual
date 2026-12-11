@@ -55,3 +55,9 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-LIST-02 | Clientes y fechas | Verificar zona/DST, citas multidiarias, recarga, errores, accesibilidad y consistencia de páginas web/móvil. | Alta | NO EJECUTADA |
 | A06-REM-05 | Reserva de avisos | Verificar reservas concurrentes, límites, sesión/vínculo/revisión revocados, confirmación y RPO. | Alta | NO EJECUTADA |
 | A06-REM-06 | Entrega | Verificar consentimiento, vencimiento, idempotencia y tratamiento de entrega incierta antes de habilitar cualquier proveedor. | Alta | NO EJECUTADA |
+| ML-QUEUE-01 | Coordinación global | Verificar admisión concurrente, límites 20/5/1, aislamiento de cuentas y espera/ejecución independientes. | Alta | NO EJECUTADA |
+| ML-QUEUE-02 | Cancelación y recuperación | Validar vencimiento, sesión/vínculo revocados, caída de procesos, parada incierta, fencing y liberación del cupo. | Alta | NO EJECUTADA |
+| ML-QUEUE-03 | Equidad y despacho | Definir política aprobada, probar selección y orden antes de habilitar promoción y ejecución. | Alta | NO EJECUTADA |
+| W02-COL-01 | Colaboración en clientes | Verificar invitación, aceptación, revocación y solicitudes con sesión vigente, aislamiento y confirmación explícita. | Alta | NO EJECUTADA |
+| W02-COL-02 | Resultado incierto | Comprobar reintentos idempotentes, respuesta perdida, expiración de sesión y ausencia de persistencia de datos privados. | Alta | NO EJECUTADA |
+| W02-COL-03 | Integración móvil | Verificar disponibilidad de identificadores aleatorios seguros, accesibilidad y manejo de tokens en dispositivos físicos. | Alta | NO EJECUTADA |

@@ -1,0 +1,64 @@
+import { useState, type FormEvent } from "react";
+import { post } from "./http";
+import { collaborationMessages } from "./collaboration-messages";
+import type { Locale } from "./messages";
+
+type Action = "invite" | "accept" | "revoke" | "create" | "reject" | "withdraw";
+type Prepared = { action: Action; path: string; body: Record<string, unknown>; replaySafe: boolean };
+type Status = "invalid" | "denied" | "conflict" | "unavailable" | "uncertain" | "success" | "genericInvite" | "created" | null;
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function Collaboration({ locale, onUnauthorized }: { locale: Locale; onUnauthorized(): void }) {
+  const t = collaborationMessages[locale];
+  const [action, setAction] = useState<Action>("invite"); const [email, setEmail] = useState(""); const [token, setToken] = useState("");
+  const [assistantId, setAssistantId] = useState(""); const [appointmentId, setAppointmentId] = useState(""); const [requestId, setRequestId] = useState("");
+  const [version, setVersion] = useState(""); const [title, setTitle] = useState(""); const [reason, setReason] = useState(""); const [place, setPlace] = useState("");
+  const [prepared, setPrepared] = useState<Prepared | null>(null); const [status, setStatus] = useState<Status>(null); const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ id: string; expiresAt: string } | null>(null);
+  function clear() { setPrepared(null); setStatus(null); setResult(null); setEmail(""); setToken(""); setAssistantId(""); setAppointmentId(""); setRequestId(""); setVersion(""); setTitle(""); setReason(""); setPlace(""); }
+  function prepare(event: FormEvent) {
+    event.preventDefault(); setStatus(null);
+    let value: Prepared;
+    if (action === "invite" && email.trim()) value = { action, path: "/api/v1/assistant-invitations/", body: { email: email.trim() }, replaySafe: false };
+    else if (action === "accept" && /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(token)) value = { action, path: "/api/v1/assistant-invitations/accept", body: { token }, replaySafe: false };
+    else if (action === "revoke" && uuid.test(assistantId)) value = { action, path: `/api/v1/assistant-links/${assistantId}/revoke`, body: {}, replaySafe: true };
+    else if (action === "create" && uuid.test(appointmentId) && /^[1-9]\d*$/.test(version) && Number.isSafeInteger(Number(version)) && (title.trim() || reason.trim() || place.trim()) && globalThis.crypto?.randomUUID) {
+      value = { action, path: "/api/v1/change-requests/", body: { appointmentId, requestKey: crypto.randomUUID(), baseVersion: Number(version), patch: { ...(title.trim() ? { title: title.trim() } : {}), ...(reason.trim() ? { reason: reason.trim() } : {}), ...(place.trim() ? { place: place.trim() } : {}) } }, replaySafe: true };
+    } else if ((action === "reject" || action === "withdraw") && uuid.test(requestId)) value = { action, path: `/api/v1/change-requests/${requestId}/${action}`, body: reason.trim() ? { reason: reason.trim() } : {}, replaySafe: true };
+    else { setStatus("invalid"); return; }
+    setPrepared(value);
+  }
+  async function transmit() {
+    if (!prepared || busy) return; setBusy(true); setStatus(null);
+    try {
+      const response = await post(prepared.path, prepared.body);
+      if (response.status === 401) { clear(); onUnauthorized(); return; }
+      if (prepared.action === "invite" && response.status === 202) { setStatus("genericInvite"); setToken(""); return; }
+      if (prepared.action === "create" && (response.status === 201 || response.status === 200)) {
+        const data = await response.json(); if (typeof data.id !== "string" || typeof data.expiresAt !== "string") { setStatus("uncertain"); return; }
+        setResult({ id: data.id, expiresAt: data.expiresAt }); setStatus("created"); return;
+      }
+      if (prepared.action !== "invite" && prepared.action !== "create" && response.status === 204) { setToken(""); setStatus("success"); return; }
+      if (response.status === 400) { setPrepared(null); setStatus("invalid"); return; }
+      if (response.status === 403 || response.status === 404) { setPrepared(null); setStatus("denied"); return; }
+      if (response.status === 409 || response.status === 412) { setPrepared(null); setStatus("conflict"); return; }
+      setStatus(response.status === 503 ? "unavailable" : "uncertain");
+    } catch { setStatus("uncertain"); } finally { setBusy(false); }
+  }
+  const finalized = status === "success" || status === "genericInvite" || status === "created";
+  return <section className="collaboration" aria-labelledby="collaboration-title"><h2 id="collaboration-title">{t.title}</h2><p className="muted">{t.missingList}</p><p className="muted">{t.approvalUnavailable}</p><button type="button" disabled>{t.approve}</button>
+    {status && <p role={finalized ? "status" : "alert"} className="notice">{t[status]}</p>}
+    {result && <p>{t.resultId}: <code>{result.id}</code><br />{t.expires}: {new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(result.expiresAt))}</p>}
+    {!prepared && <form onSubmit={prepare}><label>{t.choose}<select value={action} onChange={(e) => { setAction(e.target.value as Action); setStatus(null); }}><option value="invite">{t.invite}</option><option value="accept">{t.accept}</option><option value="revoke">{t.revoke}</option><option value="create">{t.create}</option><option value="reject">{t.reject}</option><option value="withdraw">{t.withdraw}</option></select></label>
+      {action === "invite" && <label>{t.email}<input type="email" required autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
+      {action === "accept" && <label>{t.token}<input required type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} /></label>}
+      {action === "revoke" && <label>{t.assistantId}<input required value={assistantId} onChange={(e) => setAssistantId(e.target.value)} /></label>}
+      {action === "create" && <><label>{t.appointmentId}<input required value={appointmentId} onChange={(e) => setAppointmentId(e.target.value)} /></label><label>{t.baseVersion}<input required inputMode="numeric" value={version} onChange={(e) => setVersion(e.target.value)} /></label><label>{t.titleField}<input value={title} onChange={(e) => setTitle(e.target.value)} /></label><label>{t.reasonField}<input value={reason} onChange={(e) => setReason(e.target.value)} /></label><label>{t.placeField}<input value={place} onChange={(e) => setPlace(e.target.value)} /></label></>}
+      {(action === "reject" || action === "withdraw") && <><label>{t.requestId}<input required value={requestId} onChange={(e) => setRequestId(e.target.value)} /></label><label>{t.resolutionReason}<input value={reason} onChange={(e) => setReason(e.target.value)} /></label></>}
+      <button className="primary">{t.review}</button></form>}
+    {prepared && !status && <div className="confirmation"><p>{t.warning}</p><p><strong>{t[prepared.action]}</strong> {prepared.action === "invite" ? email : prepared.action === "revoke" ? assistantId : prepared.action === "create" ? appointmentId : prepared.action === "reject" || prepared.action === "withdraw" ? requestId : ""}</p><button className="primary" disabled={busy} type="button" onClick={() => void transmit()}>{busy ? t.sending : t.confirm}</button><button type="button" disabled={busy} onClick={() => setPrepared(null)}>{t.back}</button></div>}
+    {prepared && (status === "uncertain" || status === "unavailable") && prepared.replaySafe && <button type="button" disabled={busy} onClick={() => void transmit()}>{t.retry}</button>}
+    {prepared && status && <button type="button" disabled={busy} onClick={clear}>{t.close}</button>}
+  </section>;
+}
+

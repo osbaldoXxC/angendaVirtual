@@ -1,0 +1,52 @@
+import { useEffect, useRef, useState } from "react";
+import { getWithSession, post } from "./http";
+import { sessionMessages } from "./session-messages";
+import type { Locale } from "./messages";
+
+type Session = { id: string; deviceLabel: string | null; createdAt: string; lastActivityAt: string };
+type Props = { locale: Locale; onUnauthorized(): void };
+
+export function SessionManager({ locale, onUnauthorized }: Props) {
+  const t = sessionMessages[locale];
+  const [open, setOpen] = useState(false); const [sessions, setSessions] = useState<Session[]>([]);
+  const [current, setCurrent] = useState(""); const [selected, setSelected] = useState<Session | null>(null);
+  const [status, setStatus] = useState<"idle" | "loading" | "error" | "uncertain" | "absent">("idle");
+  const [busy, setBusy] = useState(false); const generation = useRef(0);
+  useEffect(() => () => { generation.current++; }, []);
+  async function load(expectedAbsent?: string) {
+    const turn = ++generation.current; setSessions([]); setCurrent(""); setStatus("loading");
+    try {
+      const response = await getWithSession("/api/v1/auth/sessions"); if (turn !== generation.current) return;
+      if (response.status === 401) { setSessions([]); onUnauthorized(); return; }
+      if (!response.ok) { setStatus(expectedAbsent ? "uncertain" : "error"); return; }
+      const data = await response.json(); if (turn !== generation.current) return;
+      if (!Array.isArray(data.sessions) || typeof data.currentSessionId !== "string" || data.sessions.some((item: unknown) => !item || typeof item !== "object" || (typeof (item as Session).id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test((item as Session).id) || !((item as Session).deviceLabel === null || typeof (item as Session).deviceLabel === "string") || typeof (item as Session).createdAt !== "string" || typeof (item as Session).lastActivityAt !== "string"))) { setStatus(expectedAbsent ? "uncertain" : "error"); return; }
+      const rows = data.sessions as Session[]; setSessions(rows); setCurrent(data.currentSessionId);
+      setStatus(expectedAbsent ? (rows.some((item) => item.id === expectedAbsent) ? "uncertain" : "absent") : "idle");
+    } catch { if (turn === generation.current) setStatus(expectedAbsent ? "uncertain" : "error"); }
+  }
+  async function revoke() {
+    if (!selected || busy || selected.id === current) return;
+    setBusy(true); const id = selected.id; setSelected(null); const turn = generation.current;
+    try {
+      const response = await post(`/api/v1/auth/sessions/${id}/revoke`, {});
+      if (turn !== generation.current) return;
+      if (response.status === 401) { setSessions([]); onUnauthorized(); return; }
+      if (response.status !== 204) { setSessions([]); setCurrent(""); setStatus("uncertain"); return; }
+      await load(id);
+    } catch { if (turn === generation.current) { setSessions([]); setCurrent(""); setStatus("uncertain"); } }
+    finally { setBusy(false); }
+  }
+  const fmt = (value: string) => { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date) : "—"; };
+  return <section className="session-manager" aria-labelledby="sessions-title"><h2 id="sessions-title">{t.title}</h2>
+    {!open ? <button type="button" onClick={() => { setOpen(true); void load(); }}>{t.show}</button> : <>
+      <button type="button" disabled={busy} onClick={() => { generation.current++; setOpen(false); setSessions([]); setSelected(null); setCurrent(""); setStatus("idle"); }}>{t.hide}</button>
+      {status === "loading" && <p role="status">{t.loading}</p>}{status === "error" && <p role="alert">{t.error}</p>}{status === "uncertain" && <p role="alert">{t.uncertain}</p>}{status === "absent" && <p role="status">{t.absent}</p>}
+      {(status === "error" || status === "uncertain") && <button type="button" disabled={busy} onClick={() => void load()}>{t.refresh}</button>}
+      <ul>{sessions.map((item) => <li key={item.id}><strong>{item.deviceLabel || t.unnamed}</strong>{item.id === current && <> · {t.current}</>}<p>{t.created}: {fmt(item.createdAt)}<br />{t.activity}: {fmt(item.lastActivityAt)}</p>{item.id !== current && <button type="button" disabled={busy || selected !== null} onClick={() => setSelected(item)}>{t.closeOther}</button>}</li>)}</ul>
+      {selected && <div className="confirmation"><p>{t.confirmText} <strong>{selected.deviceLabel || t.unnamed}</strong><br />{t.created}: {fmt(selected.createdAt)}<br />{t.activity}: {fmt(selected.lastActivityAt)}</p><button type="button" disabled={busy} onClick={() => void revoke()}>{t.confirm}</button><button type="button" disabled={busy} onClick={() => setSelected(null)}>{t.cancel}</button></div>}
+    </>}
+  </section>;
+}
+
+

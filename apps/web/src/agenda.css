@@ -49,3 +49,9 @@
 .calendar-event { font-size: .75rem; color: var(--ink); overflow-wrap: anywhere; margin-top: .2rem; }
 .workspace .detail { grid-column: 2; grid-row: 2 / span 2; }
 @media (max-width: 780px) { .workspace .detail { grid-column: auto; grid-row: auto; } .agenda-list { grid-column: auto; } }
+.collaboration { grid-column: 1 / -1; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem; }
+.collaboration form { max-width: 560px; }
+.collaboration .confirmation { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.session-manager { grid-column: 1 / -1; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem; }
+.session-manager ul { display: grid; gap: 1rem; padding-left: 1.25rem; }
+.session-manager .confirmation { border-left: 3px solid var(--accent); padding-left: 1rem; }
