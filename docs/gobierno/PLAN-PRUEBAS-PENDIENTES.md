@@ -123,3 +123,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-LIST-03 | Estado de realización | Verificar que lista y detalle muestran la misma revisión de realización sin confundirla con cancelación. | Alta | NO EJECUTADA |
 | W01-M02-INBOX-01 | Avisos en clientes | Verificar paginación, apertura autorizada, acceso perdido, sesión y ausencia de marcado de lectura ficticio. | Alta | NO EJECUTADA |
 | W01-M02-PREF-01 | Preferencias en clientes | Verificar límites, 409 con avisos pendientes, resultado incierto, accesibilidad y que no se promete envío. | Alta | NO EJECUTADA |
+| A04-REC-UI-01 | Códigos de recuperación | Verificar emisión inicial única, sesión, presentación segura, cierre y limpieza en segundo plano. | Alta | NO EJECUTADA |
+| A04-REC-UI-02 | Resultado incierto | Comprobar pérdida de respuesta, consulta de estado, 409 y ausencia de códigos ficticios o persistidos en clientes. | Alta | NO EJECUTADA |
