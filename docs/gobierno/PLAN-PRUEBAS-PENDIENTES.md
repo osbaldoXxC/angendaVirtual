@@ -154,3 +154,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-CAT-MUT-01 | Gestionar categorías | Verificar edición/retiro, confirmación, revisión, referencias históricas y reintentos inciertos en ambos clientes. | Alta | NO EJECUTADA |
 | A06-INV-ADM-01 | Admisión de invitaciones | Verificar cuotas configuradas por propietario/destinatario/global, anonimización y fallo cerrado. | Alta | NO EJECUTADA |
 | A06-INV-ADM-02 | Emisión y concurrencia | Comprobar sesión/revocación entre admisión y transacción, cuotas consumidas, idempotencia pendiente, RPO y respuesta neutral. | Alta | NO EJECUTADA |
+| A07-ETAG-01 | Revalidación de cita | Verificar 200/304 solo tras autorización vigente, ETag de representación exacta, no-store y CORS. | Alta | NO EJECUTADA |
+| A07-ETAG-02 | Revocación y concurrencia | Comprobar expiración de sesión, revocación, edición concurrente y ausencia de 304 para errores. | Alta | NO EJECUTADA |

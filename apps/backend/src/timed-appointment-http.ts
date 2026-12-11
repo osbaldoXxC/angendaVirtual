@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { createHash } from "node:crypto";
 import { Router, type Request, type RequestHandler } from "express";
 import { z } from "zod";
 import {
@@ -202,21 +203,33 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
         SELECT id, calendar_id, title, reason, place, address, modality, priority,
                visibility, time_zone, starts_at, ends_at, cancelled_at, completed_at, completion_revision, version
         FROM timed_appointments WHERE id = ${id.data}::uuid
-          AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL
+          AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL FOR SHARE
       `;
+      const current = await authenticateAccessToken(tx, token, clock);
+      if (!current || current.sessionId !== actor.sessionId || current.userId !== actor.userId) return { status: "unauthorized" as const };
       if (!rows[0]) return { status: "not-found" as const };
       const row = rows[0];
-      return { status: "ok" as const, appointment: {
+      const appointment = {
         id: row.id, calendarId: row.calendar_id, title: row.title, reason: row.reason,
         place: row.place, address: row.address, modality: row.modality, priority: row.priority,
         visibility: row.visibility, timeZone: row.time_zone, startsAt: row.starts_at,
         endsAt: row.ends_at, cancelledAt: row.cancelled_at, completedAt: row.completed_at,
         completionRevision: row.completion_revision, version: row.version,
-      } };
+      };
+      const serialized = JSON.stringify(appointment);
+      const etag = `"${createHash("sha256").update(JSON.stringify(["owned-timed-detail-v1", actor.userId, serialized])).digest("hex")}"`;
+      return { status: "ok" as const, serialized, etag };
     });
     if (result.status === "unauthorized") { response.status(401).end(); return; }
     if (result.status === "not-found") { response.status(404).end(); return; }
-    sendAuthJson(response, 200, result.appointment);
+    response.set("ETag", result.etag);
+    if (origin !== null) response.set("Access-Control-Expose-Headers", "ETag");
+    const condition = request.get("If-None-Match");
+    if (condition && condition.split(",").some((value) => {
+      const tag = value.trim();
+      return tag === result.etag || tag === `W/${result.etag}`;
+    })) { response.status(304).end(); return; }
+    response.status(200).type("application/json").end(result.serialized);
   }));
   const listAssignments: RequestHandler = handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);
