@@ -18,3 +18,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-HTTP-01 | Crear y consultar | Validar campos, zona, sesión, propietario, anti-IDOR, orígenes y CSRF; escrituras fallan cerradas sin protección RPO. | Alta | NO EJECUTADA |
 | A05-CONC-01 | Cruces e idempotencia | Ejercer solicitudes concurrentes, confirmación obsoleta, versiones, reintento y auditoría atómica. | Alta | NO EJECUTADA |
 | A05-INT-01 | Composición | Contrastar routers de identidad y agenda, errores de transporte, respuestas y regresión de registro/login. | Alta | NO EJECUTADA |
+| A04-LOGIN-05 | Sexta sesión | Después de OTP válido listar solo sesiones propias sin emitir credenciales; selección ajena, revocación, expiración y carreras nunca superan cinco sesiones. | Alta | NO EJECUTADA |
+| A04-LOGIN-06 | Desafío y cambios de credencial | Validar invalidación de desafíos y contextos durante cambio de contraseña/correo y concurrencia con LOGIN. | Alta | NO EJECUTADA |
