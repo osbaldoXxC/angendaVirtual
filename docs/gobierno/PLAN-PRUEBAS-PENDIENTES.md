@@ -196,3 +196,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | S01-CLOCK-02 | Lease y seguridad | Verificar ancla solo tras autorización exacta, ausencia de renovación por desbloqueo y límites ante dispositivo comprometido. | Alta | NO EJECUTADA |
 | S01-CLOCK-03 | Continuidad Android | Verificar BOOT_COUNT, almacenamiento protegido, cambios de ámbito, reinicio y rechazo sin extender lease. | Alta | NO EJECUTADA |
 | S01-CLOCK-04 | Copias y revocación | Comprobar exclusión de backup, rollback, serialización entre procesos y eliminación del ancla al purgar. | Alta | NO EJECUTADA |
+| S01-LEDGER-01 | Registro de purgas | Verificar persistencia, corrupción, registro de handles, reinicio y rechazo sin evidencia durable. | Alta | NO EJECUTADA |
+| S01-LEDGER-02 | Copias móviles | Verificar backup Android, transferencias por fabricante, copias anteriores y exclusión iOS antes de habilitar offline. | Alta | NO EJECUTADA |
