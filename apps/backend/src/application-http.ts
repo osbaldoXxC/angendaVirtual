@@ -14,6 +14,7 @@ import { createGeneralReminderPreferencesRouter } from "./general-reminder-prefe
 import { createInternalNotificationsRouter } from "./internal-notifications-http.js";
 import { createCategoriesRouter } from "./categories-http.js";
 import { createOwnedAppointmentSearchRouter } from "./owned-appointment-search-http.js";
+import { createAvailabilityRouter } from "./availability-http.js";
 
 type IdentityDependencies = Parameters<typeof createIdentityHttpApp>[0];
 
@@ -80,6 +81,11 @@ export function createApplicationHttpApp(deps: {
     channel: deps.identity.channel,
   }));
   app.use("/api/v1/appointment-search", createOwnedAppointmentSearchRouter({
+    prisma: deps.appointments.prisma,
+    clock: deps.appointments.clock,
+    channel: deps.identity.channel,
+  }));
+  app.use("/api/v1/availability", createAvailabilityRouter({
     prisma: deps.appointments.prisma,
     clock: deps.appointments.clock,
     channel: deps.identity.channel,
