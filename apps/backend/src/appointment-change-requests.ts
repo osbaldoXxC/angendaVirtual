@@ -4,13 +4,13 @@ import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import type { VerifyRecoverableRpo } from "./timed-appointment-service.js";
 import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { changeRequestPatchSchema } from "./change-request-patch.js";
 
 const uuid = z.uuid();
 const field = z.string().trim().min(1).max(4096);
 const createSchema = z.strictObject({
   appointmentId: uuid, requestKey: uuid, baseVersion: z.number().int().positive(),
-  patch: z.strictObject({ title: field.optional(), reason: field.optional(), place: field.optional() })
-    .refine((patch) => Object.keys(patch).length > 0),
+  patch: changeRequestPatchSchema,
 });
 const resolveSchema = z.strictObject({ requestId: uuid, reason: field.optional() });
 const LEASE_MS = 168 * 60 * 60 * 1000;
