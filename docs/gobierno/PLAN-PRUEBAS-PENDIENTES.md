@@ -177,3 +177,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | ML04-BIO-02 | Decodificación BIO | Verificar IDs desconocidos, secuencias I inválidas, límites Unicode, subpalabras y preservación de espacios. | Alta | NO EJECUTADA |
 | S02-SYNC-05 | Acuse y realización offline | Comprobar vínculo, revisión, sesión, identificación del responsable y resultado incierto sin reintento automático. | Alta | NO EJECUTADA |
 | S01-PURGE-01 | Purga reanudable | Verificar marcador durable, reinicios, cierre del almacén, borrado de clave y ausencia confirmada de base, WAL y respaldos. | Alta | NO EJECUTADA |
+| ML03-BASE-01 | Baselines clásicos | Verificar TF-IDF ajustado solo con train, CRF BIO, parámetros explícitos y ausencia de pesos preentrenados. | Alta | NO EJECUTADA |
+| ML03-BASE-02 | Reproducibilidad | Evaluar dependencias, licencias, semillas, separación de corpus y métricas solo tras aprobación humana. | Alta | NO EJECUTADA |
