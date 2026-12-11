@@ -29,6 +29,10 @@ async function readWithSession(path: string, body?: object): Promise<Response> {
 }
 
 export function getWithSession(path: string): Promise<Response> { return readWithSession(path); }
+/** Conditional private reads are never replayed after a 401. */
+export function getConditionalAppointment(path: string, etag?: string): Promise<Response> {
+  return send(path, { headers: etag ? { "If-None-Match": etag } : {} });
+}
 /** This POST is read-only; ordinary mutations are never retried. */
 export function listAppointments(cursor?: string): Promise<Response> {
   return readWithSession("/api/v1/appointments/list", { limit: 25, ...(cursor ? { cursor } : {}) });

@@ -156,3 +156,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-INV-ADM-02 | Emisión y concurrencia | Comprobar sesión/revocación entre admisión y transacción, cuotas consumidas, idempotencia pendiente, RPO y respuesta neutral. | Alta | NO EJECUTADA |
 | A07-ETAG-01 | Revalidación de cita | Verificar 200/304 solo tras autorización vigente, ETag de representación exacta, no-store y CORS. | Alta | NO EJECUTADA |
 | A07-ETAG-02 | Revocación y concurrencia | Comprobar expiración de sesión, revocación, edición concurrente y ausencia de 304 para errores. | Alta | NO EJECUTADA |
+| A07-WEB-01 | Caché privada web | Verificar RAM, 200/304, revalidación de sesión, ausencia de ETag y purga ante errores o cambio de ámbito. | Alta | NO EJECUTADA |
+| A07-WEB-02 | Ciclo de vida | Comprobar logout, cierre de sesión remoto, segundo plano, respuestas tardías y ausencia de persistencia privada. | Alta | NO EJECUTADA |

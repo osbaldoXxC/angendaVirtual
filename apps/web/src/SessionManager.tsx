@@ -4,9 +4,9 @@ import { sessionMessages } from "./session-messages";
 import type { Locale } from "./messages";
 
 type Session = { id: string; deviceLabel: string | null; createdAt: string; lastActivityAt: string };
-type Props = { locale: Locale; onUnauthorized(): void };
+type Props = { locale: Locale; onUnauthorized(): void; onRevocation?(): void };
 
-export function SessionManager({ locale, onUnauthorized }: Props) {
+export function SessionManager({ locale, onUnauthorized, onRevocation }: Props) {
   const t = sessionMessages[locale];
   const [open, setOpen] = useState(false); const [sessions, setSessions] = useState<Session[]>([]);
   const [current, setCurrent] = useState(""); const [selected, setSelected] = useState<Session | null>(null);
@@ -27,7 +27,7 @@ export function SessionManager({ locale, onUnauthorized }: Props) {
   }
   async function revoke() {
     if (!selected || busy || selected.id === current) return;
-    setBusy(true); const id = selected.id; setSelected(null); const turn = generation.current;
+    onRevocation?.(); setBusy(true); const id = selected.id; setSelected(null); const turn = generation.current;
     try {
       const response = await post(`/api/v1/auth/sessions/${id}/revoke`, {});
       if (turn !== generation.current) return;
