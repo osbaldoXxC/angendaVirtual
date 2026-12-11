@@ -5,6 +5,7 @@ import {
 } from "./auth-http-boundary.js";
 import { readAppointmentAccessToken, type TimedAppointmentHttpDependencies } from "./timed-appointment-http.js";
 import { createAppointmentChangeRequest, resolveAppointmentChangeRequest } from "./appointment-change-requests.js";
+import { queryOwnChangeRequests } from "./collaboration-queries.js";
 
 const uuid = z.uuid();
 const resolutionBody = z.strictObject({ reason: z.string().trim().min(1).max(4096).optional() });
@@ -22,6 +23,30 @@ export function createAppointmentChangeRequestRouter(dependencies: TimedAppointm
   const origin = getAuthWebOrigin(channel);
   const router = Router({ caseSensitive: true, strict: true });
   const post = protectAuthRequest(origin, "POST");
+  const get = protectAuthRequest(origin, "GET");
+
+  const list: RequestHandler = handle(async (request, response) => {
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    const result = await queryOwnChangeRequests(prisma, token, clock, { kind: "list", cursor: request.params.cursor ?? null });
+    if (result.status === "invalid") { response.status(400).end(); return; }
+    if (result.status === "unauthorized") { response.status(401).end(); return; }
+    if (result.status !== "ok") { response.status(404).end(); return; }
+    sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });
+  });
+  for (const path of ["/", "/page/:cursor"]) {
+    router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, list);
+  }
+
+  router.route("/:id").options(handleAuthPreflight(origin, "GET")).get(get, handle(async (request, response) => {
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    const result = await queryOwnChangeRequests(prisma, token, clock, { kind: "detail", id: request.params.id });
+    if (result.status === "invalid") { response.status(400).end(); return; }
+    if (result.status === "unauthorized") { response.status(401).end(); return; }
+    if (result.status !== "ok") { response.status(404).end(); return; }
+    sendAuthJson(response, 200, result.items[0]);
+  }));
 
   router.route("/").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);

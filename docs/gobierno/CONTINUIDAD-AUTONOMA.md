@@ -23,3 +23,9 @@ esta rama se considera validado ni aprobado para producción.
   las agregadas en esta etapa figuran NO EJECUTADAS. No se mide porcentaje de
   implementación ni validación por falta de denominador verificable y mapeo.
 - No se efectuó push, PR, merge, despliegue, gasto ni ejecución de migraciones.
+
+Actualización: colaboración y gestión de sesiones en clientes preparadas; la
+aprobación continúa deshabilitada y las acciones requieren listados pendientes.
+Finalización manual sin responsables y coordinación durable de cola ML escritas
+sin aplicar ni validar; la promoción y ejecución ML permanecen cerradas.
+PostgreSQL portable está instalado para uso manual y no se inició en esta etapa.

@@ -64,3 +64,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-COMP-01 | Finalización manual | Comprobar propietario, anti-IDOR, CSRF, confirmación, revisión vigente e idempotencia. | Alta | NO EJECUTADA |
 | A05-COMP-02 | Integridad y concurrencia | Comprobar carreras con responsables y solicitudes, aviso pendiente, control RPO y rollback transaccional. | Alta | NO EJECUTADA |
 | A04-SESS-UI-01 | Gestión de sesiones | Verificar revocación, refresco concurrente, respuesta incierta, expiración, accesibilidad y dispositivos físicos. | Alta | NO EJECUTADA |
+| A06-LIST-01 | Consultas de colaboración | Comprobar aislamiento multiowner, anti-IDOR, sesión y revocación o privatización durante la lectura. | Alta | NO EJECUTADA |
+| A06-LIST-02 | Solicitudes y paginación | Verificar vencimiento, detalle privado, cursores, orden y ausencia de 304 sin autorización vigente. | Alta | NO EJECUTADA |
