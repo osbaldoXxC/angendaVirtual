@@ -62,6 +62,16 @@ export function createMobileSession(origin: string, store: RefreshStore) {
   }
   return {
     lock: locked,
+    /** Public registration routes are fixed; no bearer token or automatic retry. */
+    async registerAccount(email: string) {
+      return request("/api/v1/auth/register", { method: "POST", body: JSON.stringify({ email }) });
+    },
+    async resendRegistration(email: string) {
+      return request("/api/v1/auth/email/resend", { method: "POST", body: JSON.stringify({ email }) });
+    },
+    async verifyRegistration(email: string, code: string, password: string) {
+      return request("/api/v1/auth/email/verify", { method: "POST", body: JSON.stringify({ email, code, password }) });
+    },
     async start(email: string, password: string) {
       return request("/api/v1/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
     },
@@ -92,6 +102,7 @@ export function createMobileSession(origin: string, store: RefreshStore) {
     },
   };
 }
+
 
 
 

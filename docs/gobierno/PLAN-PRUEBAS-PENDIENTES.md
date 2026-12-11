@@ -80,3 +80,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | S01-KEY-01 | Custodia de clave | Comprobar autenticación nativa, revocación, restauración de respaldo, pérdida de clave y purga durable de todos los archivos. | Alta | NO EJECUTADA |
 | A06-ASG-01 | Asignación de responsables | Comprobar propietario, anti-IDOR, destinatario verificado, cita compartida y vínculo vigente o revocado. | Alta | NO EJECUTADA |
 | A06-ASG-02 | Revisión e integridad | Verificar idempotencia, concurrencia, acuses pendientes por revisión, avisos cancelados, rollback y protección RPO. | Alta | NO EJECUTADA |
+| M01-REG-01 | Registro móvil | Verificar solicitud genérica, caducidad de OTP, interrupción de red y limpieza de credenciales en segundo plano. | Alta | NO EJECUTADA |
