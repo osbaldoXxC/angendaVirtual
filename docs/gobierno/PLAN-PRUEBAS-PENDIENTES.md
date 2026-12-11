@@ -151,3 +151,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-AVAIL-01 | Disponibilidad en clientes | Verificar intervalo explícito, cambios de propietario, revocación, cobertura incompleta y ausencia de detalles privados. | Alta | NO EJECUTADA |
 | A05-CAT-MUT-01 | Editar y retirar categorías | Verificar propiedad, confirmación, versión, unicidad, idempotencia y RPO. | Alta | NO EJECUTADA |
 | A05-CAT-MUT-02 | Historia de categorías | Comprobar rechazo de referencias existentes, snapshots, concurrencia y futura política para referencias históricas. | Alta | NO EJECUTADA |
+| W01-M02-CAT-MUT-01 | Gestionar categorías | Verificar edición/retiro, confirmación, revisión, referencias históricas y reintentos inciertos en ambos clientes. | Alta | NO EJECUTADA |
