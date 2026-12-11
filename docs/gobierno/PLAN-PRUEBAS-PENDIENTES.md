@@ -110,3 +110,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-PREF-02 | Cambio concurrente | Comprobar creación simultánea, aviso pendiente o entrega incierta, idempotencia y rollback. | Alta | NO EJECUTADA |
 | ML-HTTP-01 | Coordinación NLU | Verificar autorización de cuenta/ámbito, estados y cancelación sin liberar la plaza de un trabajo aún activo. | Alta | NO EJECUTADA |
 | ML-HTTP-02 | Integración de ejecución | Comprobar admisión y procesamiento reales antes de exponer el router; sin despachar modelos ni aceptar contenido hasta integración. | Alta | NO EJECUTADA |
+| A05-CIVIL-03 | Rangos civiles | Verificar calendario gregoriano, años bisiestos, límites inclusivos/exclusivos, intervalos de varios días y paginación. | Alta | NO EJECUTADA |

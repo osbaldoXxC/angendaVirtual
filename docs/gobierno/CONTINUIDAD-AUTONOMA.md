@@ -35,3 +35,9 @@ el backend no está configurado ni activo y no existe login funcional demostrado
 Se añadieron composición de backend, proveedor Resend y lector local de rangos
 de contraseñas; faltan credenciales, admisión durable y corpus aprobado.
 
+
+Avance adicional: endpoints propios de recordatorios y preferencias generales,
+citas civiles de creación/consulta, privatización y router NLU parcial preparados
+sin ejecutar migraciones. Los clientes de privacidad, recordatorios y fechas
+civiles están en integración. La recurrencia sigue pendiente de sus reglas de
+expansión/excepciones; el router NLU no se monta mientras no exista ejecución.

@@ -3,12 +3,9 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { civilDate } from "./civil-temporal.js";
 
 const text = z.string().trim().min(1).max(4096);
-export const civilDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value && value.slice(0, 4) !== "0000";
-});
 const common = {
   calendarId: z.uuid(), requestKey: z.uuid(), title: text, reason: text, place: text,
   address: text.optional(), modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE"]).default("IN_PERSON"),

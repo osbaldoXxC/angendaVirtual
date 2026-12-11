@@ -6,7 +6,8 @@ import {
   readAuthJson, sendAuthJson, type AuthHttpChannel,
 } from "./auth-http-boundary.js";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { civilDate, createOwnedCivilAppointment } from "./civil-appointment-service.js";
+import { createOwnedCivilAppointment } from "./civil-appointment-service.js";
+import { civilAppointmentInRange, civilRange } from "./civil-temporal.js";
 import { createOwnedTimedAppointment, type VerifyRecoverableRpo } from "./timed-appointment-service.js";
 import { mutateOwnedTimedAppointment } from "./timed-appointment-mutation.js";
 import { completeUnassignedAppointment } from "./appointment-completion.js";
@@ -94,14 +95,14 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   }));
 
   const listCivil: RequestHandler = handle(async (request, response) => {
-    const start = civilDate.safeParse(request.params.start);
-    const end = civilDate.safeParse(request.params.end);
+    const range = civilRange.safeParse({ start: request.params.start, end: request.params.end });
     const cursor = request.params.cursor ? uuid.safeParse(request.params.cursor) : null;
-    if (!start.success || !end.success || start.data >= end.data || (cursor && !cursor.success)) {
+    if (!range.success || (cursor && !cursor.success)) {
       response.status(400).end(); return;
     }
     const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }
+    const inRange = civilAppointmentInRange(range.data.start, range.data.end);
     const result = await prisma.$transaction(async (tx) => {
       const actor = await authenticateAccessToken(tx, token, clock);
       if (!actor) return { status: "unauthorized" as const };
@@ -110,7 +111,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
         const [anchor] = await tx.$queryRaw<Array<{ start_date: string }>>`
           SELECT to_char(start_date, 'YYYY-MM-DD') AS start_date FROM civil_appointments
           WHERE id = ${cursor.data}::uuid AND owner_id = ${actor.userId}::uuid
-            AND start_date < ${end.data}::date AND COALESCE(end_date, start_date + 1) > ${start.data}::date
+            AND ${inRange}
         `;
         if (!anchor) return { status: "invalid" as const };
         cursorDate = anchor.start_date;
@@ -123,7 +124,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
         SELECT id, calendar_id, temporal_type, title, reason, place, address, modality, priority, visibility,
           to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version
         FROM civil_appointments WHERE owner_id = ${actor.userId}::uuid
-          AND start_date < ${end.data}::date AND COALESCE(end_date, start_date + 1) > ${start.data}::date
+          AND ${inRange}
           AND (${cursorDate}::date IS NULL OR (start_date, id) > (${cursorDate}::date, ${cursor?.success ? cursor.data : null}::uuid))
         ORDER BY start_date, id LIMIT 101
       `;
