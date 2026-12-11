@@ -198,3 +198,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | S01-CLOCK-04 | Copias y revocación | Comprobar exclusión de backup, rollback, serialización entre procesos y eliminación del ancla al purgar. | Alta | NO EJECUTADA |
 | S01-LEDGER-01 | Registro de purgas | Verificar persistencia, corrupción, registro de handles, reinicio y rechazo sin evidencia durable. | Alta | NO EJECUTADA |
 | S01-LEDGER-02 | Copias móviles | Verificar backup Android, transferencias por fabricante, copias anteriores y exclusión iOS antes de habilitar offline. | Alta | NO EJECUTADA |
+| A06-PUSH-01 | Transporte Expo | Verificar payload neutro, token protegido, ticket, receipt, DeviceNotRegistered y ausencia de secretos en logs. | Alta | NO EJECUTADA |
+| A06-PUSH-02 | Integración segura | Comprobar consentimiento, destinatario, revisión, outbox, entrega incierta y no reenvío de avisos vencidos antes de conectar worker. | Alta | NO EJECUTADA |
