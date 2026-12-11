@@ -12,11 +12,12 @@ function handle(action: RequestHandler): RequestHandler {
 
 type Row = { id: string; calendar_id: string; title: string; reason: string; place: string; address: string | null;
   modality: string; priority: string; visibility: string; time_zone: string; starts_at: Date; ends_at: Date | null;
-  cancelled_at: Date | null; version: number };
+  cancelled_at: Date | null; completed_at: Date | null; completion_revision: number; version: number };
 function project(row: Row) {
   return { id: row.id, calendarId: row.calendar_id, title: row.title, reason: row.reason, place: row.place,
     address: row.address, modality: row.modality, priority: row.priority, visibility: row.visibility,
-    timeZone: row.time_zone, startsAt: row.starts_at, endsAt: row.ends_at, cancelledAt: row.cancelled_at, version: row.version };
+    timeZone: row.time_zone, startsAt: row.starts_at, endsAt: row.ends_at, cancelledAt: row.cancelled_at,
+    completedAt: row.completed_at, completionRevision: row.completion_revision, version: row.version };
 }
 
 /** Owner-only reads, no ETag and no stale response. Mount before /:id routes. */
@@ -57,7 +58,7 @@ export function createOwnedAgendaRouter({ prisma, clock, channel }: { prisma: Pr
       const limit = parsed.data.limit + 1;
       const rows = await tx.$queryRaw<Row[]>`
         SELECT id, calendar_id, title, reason, place, address, modality, priority, visibility,
-          time_zone, starts_at, ends_at, cancelled_at, version
+          time_zone, starts_at, ends_at, cancelled_at, completed_at, completion_revision, version
         FROM timed_appointments
         WHERE owner_id = ${actor.userId}::uuid AND calendar_id = ${calendar.id}::uuid AND deleted_at IS NULL
           AND (${cursorStart}::timestamptz IS NULL OR (starts_at, id) > (${cursorStart}::timestamptz, ${parsed.data.cursor ?? null}::uuid))
