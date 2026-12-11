@@ -100,3 +100,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | I02-OPTIONS-01 | Preflight HTTP | Verificar OPTIONS GET/POST de comentarios y solicitudes con origen/CSRF permitidos y rechazados. | Alta | NO EJECUTADA |
 | A06-COM-UI-01 | Comentarios en clientes | Verificar autoría, texto sin HTML, alcance, confirmación, revocación, versiones y resultado incierto. | Alta | NO EJECUTADA |
 | A06-DONE-UI-01 | Realización en clientes | Comprobar acuse previo, confirmación, resultado individual o global, 503, reintentos y accesibilidad. | Alta | NO EJECUTADA |
+| A05-PRIVATE-01 | Privatización | Verificar propietario, confirmación/preview obsoleta, revisión, IDOR y revocación de accesos. | Alta | NO EJECUTADA |
+| A05-PRIVATE-02 | Efectos y concurrencia | Comprobar responsables, solicitudes, avisos inciertos, época de comentarios, rollback, idempotencia y RPO. | Alta | NO EJECUTADA |
