@@ -111,3 +111,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | ML-HTTP-01 | Coordinación NLU | Verificar autorización de cuenta/ámbito, estados y cancelación sin liberar la plaza de un trabajo aún activo. | Alta | NO EJECUTADA |
 | ML-HTTP-02 | Integración de ejecución | Comprobar admisión y procesamiento reales antes de exponer el router; sin despachar modelos ni aceptar contenido hasta integración. | Alta | NO EJECUTADA |
 | A05-CIVIL-03 | Rangos civiles | Verificar calendario gregoriano, años bisiestos, límites inclusivos/exclusivos, intervalos de varios días y paginación. | Alta | NO EJECUTADA |
+| W02-M02-REM-01 | Recordatorios en clientes | Verificar configuración, destinatario, límites, conflicto de revisión y aviso explícito de entrega deshabilitada. | Alta | NO EJECUTADA |
+| W02-M02-PRIV-01 | Privatización en clientes | Verificar impacto previo, confirmación, conflictos, reintento idempotente, aislamiento y accesibilidad. | Alta | NO EJECUTADA |
+| W01-M02-CIVIL-01 | Citas civiles en clientes | Verificar fechas sin hora, fin exclusivo, paginación, reintento e interacción móvil accesible. | Alta | NO EJECUTADA |
