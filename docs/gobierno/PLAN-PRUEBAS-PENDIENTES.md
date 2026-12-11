@@ -167,3 +167,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-REM-02 | Intervalos personalizados | Verificar unidades, conversión exacta, límites, duplicados y elección explícita sin valores predeterminados. | Alta | NO EJECUTADA |
 | ML04-TOKEN-01 | Tokenizadores candidatos | Verificar vocabulario entrenado solo con train, offsets Unicode, acentos, desconocidos y ausencia de truncado. | Alta | NO EJECUTADA |
 | ML04-TOKEN-02 | Alineación de entidades | Evaluar caracteres compuestos, grafemas, puntuación y BIO antes de utilizar corpus aprobado. | Alta | NO EJECUTADA |
+| ML04-TRAIN-01 | Componentes de entrenamiento | Verificar padding, máscaras, etiquetas y pérdidas sin incluir tokens vacíos ni datos fuera de train. | Alta | NO EJECUTADA |
+| ML04-TRAIN-02 | Reproducibilidad | Verificar semillas, pesos configurados, procedencia aprobada, límites de lote y ausencia de descarga de pesos. | Alta | NO EJECUTADA |
