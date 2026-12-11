@@ -6,6 +6,9 @@ import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
 
 const nonempty = z.string().trim().min(1).max(4096);
 const instant = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/);
+const categoryIds = z.array(z.uuid().transform((value) => value.toLowerCase())).max(10)
+  .refine((ids) => new Set(ids).size === ids.length)
+  .transform((ids) => [...ids].sort());
 const inputSchema = z.strictObject({
   calendarId: z.uuid(), requestKey: z.uuid(), title: nonempty, reason: nonempty,
   place: nonempty, address: nonempty.optional(),
@@ -13,6 +16,7 @@ const inputSchema = z.strictObject({
   priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).default("NORMAL"),
   visibility: z.enum(["PRIVATE", "SHARED"]), timeZone: nonempty,
   startsAt: instant, endsAt: instant.optional(), overlapConfirmation: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  categoryIds: categoryIds.optional(),
 });
 
 type Input = z.infer<typeof inputSchema>;
@@ -34,7 +38,7 @@ export function instantMatchesZone(value: string, zone: string): boolean {
 /** Legacy parameter type retained for callers; it cannot authorize writes. */
 export type VerifyRecoverableRpo = (tx: Prisma.TransactionClient) => Promise<boolean>;
 export type CreateTimedResult =
-  | { status: "invalid" | "unauthorized" | "unavailable" | "calendar-not-found" | "idempotency-conflict" }
+  | { status: "invalid" | "unauthorized" | "unavailable" | "calendar-not-found" | "category-not-found" | "idempotency-conflict" }
   | { status: "overlap"; confirmationToken: string }
   | { status: "created" | "replayed"; appointmentId: string };
 
@@ -56,7 +60,10 @@ export async function createOwnedTimedAppointment(
       !instantMatchesZone(input.startsAt, input.timeZone) ||
       (input.endsAt !== undefined && (!instantMatchesZone(input.endsAt, input.timeZone) ||
         Date.parse(input.endsAt) <= Date.parse(input.startsAt)))) return { status: "invalid" };
-  const { overlapConfirmation, ...operation } = input;
+  const { overlapConfirmation, categoryIds: selectedCategories, ...baseOperation } = input;
+  // Preserve the existing digest for a request without categories; an explicit
+  // empty set has identical semantics. Category order is not meaningful.
+  const operation = selectedCategories?.length ? { ...baseOperation, categoryIds: selectedCategories } : baseOperation;
   const digest = createHash("sha256").update(JSON.stringify(operation)).digest("hex");
   const start = new Date(input.startsAt);
   const end = input.endsAt ? new Date(input.endsAt) : null;
@@ -80,6 +87,15 @@ export async function createOwnedTimedAppointment(
     if (prior.length) return prior[0].payload_digest === digest
       ? { status: "replayed", appointmentId: prior[0].appointment_id }
       : { status: "idempotency-conflict" };
+
+    for (const categoryId of selectedCategories ?? []) {
+      const [category] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM categories WHERE id = ${categoryId}::uuid AND owner_id = ${actor.userId}::uuid AND retired_at IS NULL FOR UPDATE
+      `;
+      if (!category) return { status: "category-not-found" };
+    }
+    const finalActor = await authenticateAccessToken(tx, accessToken, clock);
+    if (!finalActor || finalActor.sessionId !== actor.sessionId || finalActor.userId !== actor.userId) return { status: "unauthorized" };
 
     const overlaps = await tx.$queryRaw<Array<{ id: string; version: number }>>`
         SELECT id, version FROM timed_appointments WHERE owner_id = ${actor.userId}::uuid
@@ -107,6 +123,20 @@ export async function createOwnedTimedAppointment(
       INSERT INTO timed_appointment_requests (owner_id, request_key, payload_digest, appointment_id)
       VALUES (${actor.userId}::uuid, ${input.requestKey}::uuid, ${digest}, ${appointmentId}::uuid)
     `;
+    await tx.$executeRaw`
+      INSERT INTO timed_appointment_category_sets (appointment_id, owner_id, revision)
+      VALUES (${appointmentId}::uuid, ${actor.userId}::uuid, 1)
+    `;
+    for (const categoryId of selectedCategories ?? []) {
+      await tx.$executeRaw`
+        INSERT INTO timed_appointment_categories (appointment_id, owner_id, category_id)
+        VALUES (${appointmentId}::uuid, ${actor.userId}::uuid, ${categoryId}::uuid)
+      `;
+      await tx.$executeRaw`
+        INSERT INTO timed_appointment_category_revisions (appointment_id, owner_id, revision, category_id)
+        VALUES (${appointmentId}::uuid, ${actor.userId}::uuid, 1, ${categoryId}::uuid)
+      `;
+    }
     await tx.$executeRaw`
       INSERT INTO timed_appointment_audit (id, appointment_id, owner_id, actor_id, operation, occurred_at)
       VALUES (${randomUUID()}::uuid, ${appointmentId}::uuid, ${actor.userId}::uuid,

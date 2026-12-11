@@ -74,6 +74,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       case "invalid": response.status(400).end(); return;
       case "unauthorized": response.status(401).end(); return;
       case "calendar-not-found": response.status(404).end(); return;
+      case "category-not-found": response.status(404).end(); return;
       case "overlap": sendAuthJson(response, 409, { code: "OVERLAP_CONFIRMATION_REQUIRED", confirmationToken: result.confirmationToken }); return;
       case "idempotency-conflict": sendAuthJson(response, 409, { code: "IDEMPOTENCY_CONFLICT" }); return;
       case "unavailable": response.status(503).end(); return;
