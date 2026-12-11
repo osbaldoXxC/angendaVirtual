@@ -26,3 +26,7 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A04-CRED-01 | Cambio de credencial | Verificar reautenticación específica, invalidez de desafíos y todas las sesiones, rollback y aislamiento multiusuario. | Alta | NO EJECUTADA |
 | A04-CRED-02 | Concurrencia | Detectar y gestionar interbloqueos entre cambio de credencial, LOGIN y rotación sin reabrir accesos. | Alta | NO EJECUTADA |
 | A04-LOGIN-07 | Fábrica LOGIN | Verificar integración de inicio, reenvío, OTP y selección con proveedor, claves, cuotas y anti-enumeración. | Alta | NO EJECUTADA |
+| A06-SOL-01 | Solicitudes | Verificar vínculo vigente, propietario, privacidad, revisión, idempotencia y vencimiento de siete días ante carreras de retiro, rechazo y revocación. | Alta | NO EJECUTADA |
+| A06-SOL-02 | HTTP y persistencia | Contrastar transporte web/móvil, RPO, auditoría, rollback y migración en PostgreSQL ficticio. | Alta | NO EJECUTADA |
+| A06-OTP-01 | APPROVAL | Probar generación HMAC, intentos, cuotas, reenvíos, vencimiento, aislamiento y carreras con cambios de revisión o revocación. | Alta | NO EJECUTADA |
+| A06-OTP-02 | Aprobación atómica | Verificar comprobante de propósito exclusivo, entrega, consumo único, idempotencia y aplicación atómica una vez definido P46. | Alta | NO EJECUTADA |

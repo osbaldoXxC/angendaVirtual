@@ -1,5 +1,6 @@
 import express from "express";
 import { createIdentityHttpApp } from "./identity-http.js";
+import { createAppointmentChangeRequestRouter } from "./appointment-change-requests-http.js";
 import { createTimedAppointmentRouter, type TimedAppointmentHttpDependencies } from "./timed-appointment-http.js";
 
 type IdentityDependencies = Parameters<typeof createIdentityHttpApp>[0];
@@ -17,6 +18,11 @@ export function createApplicationHttpApp(deps: {
     ...deps.appointments,
     channel: deps.identity.channel,
   }));
+  app.use("/api/v1/change-requests", createAppointmentChangeRequestRouter({
+    ...deps.appointments,
+    channel: deps.identity.channel,
+  }));
   app.use(createIdentityHttpApp(deps.identity));
   return app;
 }
+

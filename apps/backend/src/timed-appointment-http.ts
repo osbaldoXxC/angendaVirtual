@@ -12,7 +12,7 @@ import { mutateOwnedTimedAppointment } from "./timed-appointment-mutation.js";
 const tokenPattern = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 const uuid = z.uuid();
 
-function accessToken(request: Request, channel: AuthHttpChannel): string | null {
+export function readAppointmentAccessToken(request: Request, channel: AuthHttpChannel): string | null {
   const headers = request.headersDistinct.authorization;
   if (channel.kind === "mobile") {
     if (headers?.length !== 1) return null;
@@ -53,7 +53,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   const get = protectAuthRequest(origin, "GET");
 
   router.route("/").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
-    const token = accessToken(request, channel);
+    const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }
     const result = await createOwnedTimedAppointment(prisma, token, request.body, clock, verifyRecoverableRpo);
     switch (result.status) {
@@ -73,7 +73,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   router.route("/:id").options(handleAuthPreflight(origin, "GET")).get(get, handle(async (request, response) => {
     const id = uuid.safeParse(request.params.id);
     if (!id.success) { response.status(400).end(); return; }
-    const token = accessToken(request, channel);
+    const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }
     const result = await prisma.$transaction(async (tx) => {
       const actor = await authenticateAccessToken(tx, token, clock);
@@ -106,7 +106,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
     router.route(path).options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
       const id = uuid.safeParse(request.params.id);
       if (!id.success) { response.status(400).end(); return; }
-      const token = accessToken(request, channel);
+      const token = readAppointmentAccessToken(request, channel);
       if (!token) { response.status(401).end(); return; }
       const result = await mutateOwnedTimedAppointment(prisma, token, id.data, operation, request.body, clock, verifyRecoverableRpo);
       switch (result.status) {
@@ -125,5 +125,6 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   }
   return router;
 }
+
 
 

@@ -1,0 +1,151 @@
+import { createHash, randomUUID } from "node:crypto";
+import type { PrismaClient } from "@prisma/client";
+import { z } from "zod";
+import { authenticateAccessToken } from "./session-tokens.js";
+import type { VerifyRecoverableRpo } from "./timed-appointment-service.js";
+
+const uuid = z.uuid();
+const field = z.string().trim().min(1).max(4096);
+const createSchema = z.strictObject({
+  appointmentId: uuid, requestKey: uuid, baseVersion: z.number().int().positive(),
+  patch: z.strictObject({ title: field.optional(), reason: field.optional(), place: field.optional() })
+    .refine((patch) => Object.keys(patch).length > 0),
+});
+const resolveSchema = z.strictObject({ requestId: uuid, reason: field.optional() });
+const LEASE_MS = 168 * 60 * 60 * 1000;
+
+type Result =
+  | { status: "invalid" | "unauthorized" | "not-found" | "unavailable" | "version-conflict" | "state-conflict" | "expired" | "idempotency-conflict" }
+  | { status: "created" | "replayed"; requestId: string; expiresAt: Date }
+  | { status: "resolved" | "resolution-replayed" };
+
+type EventScope = { owner_id: string; id: string };
+type Link = { revision: number; status: string };
+type Event = { version: number; visibility: string; starts_at: Date; cancelled_at: Date | null; deleted_at: Date | null };
+
+/** Only shared, future, active appointments with an active assistant link. */
+export async function createAppointmentChangeRequest(
+  database: PrismaClient, accessToken: unknown, body: unknown, clock: () => Date,
+  verifyRecoverableRpo?: VerifyRecoverableRpo,
+): Promise<Result> {
+  const parsed = createSchema.safeParse(body);
+  if (!parsed.success) return { status: "invalid" };
+  const input = parsed.data;
+  const digest = createHash("sha256").update(JSON.stringify(input)).digest("hex");
+  return database.$transaction(async (tx): Promise<Result> => {
+    const actor = await authenticateAccessToken(tx, accessToken, clock);
+    if (!actor) return { status: "unauthorized" };
+    // Preliminary lookup selects a lock scope only; it is never returned to the caller.
+    const scope = await tx.$queryRaw<EventScope[]>`
+      SELECT id, owner_id FROM timed_appointments WHERE id = ${input.appointmentId}::uuid
+    `;
+    if (!scope[0] || scope[0].owner_id === actor.userId) return { status: "not-found" };
+    const ownerId = scope[0].owner_id;
+    await tx.$queryRaw`SELECT id FROM calendars WHERE owner_id = ${ownerId}::uuid FOR UPDATE`;
+    const links = await tx.$queryRaw<Link[]>`
+      SELECT status, revision FROM owner_assistant_links
+      WHERE owner_id = ${ownerId}::uuid AND assistant_id = ${actor.userId}::uuid FOR UPDATE
+    `;
+    const events = await tx.$queryRaw<Event[]>`
+      SELECT version, visibility, starts_at, cancelled_at, deleted_at FROM timed_appointments
+      WHERE id = ${input.appointmentId}::uuid AND owner_id = ${ownerId}::uuid FOR UPDATE
+    `;
+    if (!links[0] || links[0].status !== "ACTIVE" || !events[0] || events[0].visibility !== "SHARED") return { status: "not-found" };
+    if (!verifyRecoverableRpo || !(await verifyRecoverableRpo(tx))) return { status: "unavailable" };
+    const current = await authenticateAccessToken(tx, accessToken, clock);
+    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
+    const previous = await tx.$queryRaw<Array<{ id: string; payload_digest: string; expires_at: Date; link_revision: number }>>`
+      SELECT id, payload_digest, expires_at, link_revision FROM appointment_change_requests
+      WHERE owner_id = ${ownerId}::uuid AND requester_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid
+    `;
+    if (previous.length && previous[0].link_revision !== links[0].revision) return { status: "not-found" };
+    if (previous.length) return previous[0].payload_digest === digest
+      ? { status: "replayed", requestId: previous[0].id, expiresAt: previous[0].expires_at }
+      : { status: "idempotency-conflict" };
+    const now = clock();
+    if (events[0].cancelled_at || events[0].deleted_at || events[0].starts_at <= now) return { status: "state-conflict" };
+    if (events[0].version !== input.baseVersion) return { status: "version-conflict" };
+    const requestId = randomUUID();
+    const expiresAt = new Date(now.getTime() + LEASE_MS);
+    const payload = JSON.stringify(input.patch);
+    await tx.$executeRaw`
+      INSERT INTO appointment_change_requests (id, owner_id, appointment_id, requester_id, link_revision,
+        base_version, request_key, payload_digest, patch, status, created_at, expires_at)
+      VALUES (${requestId}::uuid, ${ownerId}::uuid, ${input.appointmentId}::uuid, ${actor.userId}::uuid,
+        ${links[0].revision}, ${input.baseVersion}, ${input.requestKey}::uuid, ${digest}, ${payload}::jsonb,
+        'PENDING', ${now}, ${expiresAt})
+    `;
+    await tx.$executeRaw`
+      INSERT INTO appointment_change_request_audit (id, request_id, actor_id, operation, occurred_at)
+      VALUES (${randomUUID()}::uuid, ${requestId}::uuid, ${actor.userId}::uuid, 'CREATE', ${now})
+    `;
+    return { status: "created", requestId, expiresAt };
+  });
+}
+
+type RequestScope = { owner_id: string; appointment_id: string; requester_id: string };
+type LockedRequest = { status: string; expires_at: Date; base_version: number; link_revision: number; resolved_by: string | null; reason: string | null };
+
+/** Reject as original owner or withdraw as requester, with no appointment mutation. */
+export async function resolveAppointmentChangeRequest(
+  database: PrismaClient, accessToken: unknown, action: "REJECT" | "WITHDRAW", body: unknown,
+  clock: () => Date, verifyRecoverableRpo?: VerifyRecoverableRpo,
+): Promise<Result> {
+  const parsed = resolveSchema.safeParse(body);
+  if (!parsed.success) return { status: "invalid" };
+  const { requestId, reason } = parsed.data;
+  return database.$transaction(async (tx): Promise<Result> => {
+    const actor = await authenticateAccessToken(tx, accessToken, clock);
+    if (!actor) return { status: "unauthorized" };
+    const scope = await tx.$queryRaw<RequestScope[]>`
+      SELECT owner_id, appointment_id, requester_id FROM appointment_change_requests
+      WHERE id = ${requestId}::uuid
+        AND (${action} = 'REJECT' AND owner_id = ${actor.userId}::uuid
+          OR ${action} = 'WITHDRAW' AND requester_id = ${actor.userId}::uuid)
+    `;
+    if (!scope[0]) return { status: "not-found" };
+    const { owner_id: ownerId, appointment_id: appointmentId, requester_id: requesterId } = scope[0];
+    await tx.$queryRaw`SELECT id FROM calendars WHERE owner_id = ${ownerId}::uuid FOR UPDATE`;
+    const links = await tx.$queryRaw<Link[]>`
+      SELECT status, revision FROM owner_assistant_links
+      WHERE owner_id = ${ownerId}::uuid AND assistant_id = ${requesterId}::uuid FOR UPDATE
+    `;
+    const events = await tx.$queryRaw<Event[]>`
+      SELECT version, visibility, starts_at, cancelled_at, deleted_at FROM timed_appointments
+      WHERE id = ${appointmentId}::uuid AND owner_id = ${ownerId}::uuid FOR UPDATE
+    `;
+    const requests = await tx.$queryRaw<LockedRequest[]>`
+      SELECT status, expires_at, base_version, link_revision, resolved_by, reason
+      FROM appointment_change_requests WHERE id = ${requestId}::uuid AND owner_id = ${ownerId}::uuid FOR UPDATE
+    `;
+    if (!events[0] || !requests[0] || !links[0] || links[0].status !== "ACTIVE" ||
+      links[0].revision !== requests[0].link_revision || events[0].visibility !== "SHARED") return { status: "not-found" };
+    if (!verifyRecoverableRpo || !(await verifyRecoverableRpo(tx))) return { status: "unavailable" };
+    const current = await authenticateAccessToken(tx, accessToken, clock);
+    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
+    const request = requests[0];
+    const desired = action === "REJECT" ? "REJECTED" : "WITHDRAWN";
+    if (request.status !== "PENDING") return request.status === desired && request.resolved_by === actor.userId && request.reason === (reason ?? null)
+      ? { status: "resolution-replayed" } : { status: "state-conflict" };
+    const now = clock();
+    if (request.expires_at <= now) return { status: "expired" };
+    if (events[0].cancelled_at || events[0].deleted_at) return { status: "state-conflict" };
+    if (action === "REJECT" && events[0].version !== request.base_version) return { status: "version-conflict" };
+    await tx.$executeRaw`
+      UPDATE appointment_change_requests SET status = ${desired}, resolved_at = ${now},
+        resolved_by = ${actor.userId}::uuid, reason = ${reason ?? null}
+      WHERE id = ${requestId}::uuid AND owner_id = ${ownerId}::uuid
+    `;
+    await tx.$executeRaw`
+      INSERT INTO appointment_change_request_audit (id, request_id, actor_id, operation, occurred_at)
+      VALUES (${randomUUID()}::uuid, ${requestId}::uuid, ${actor.userId}::uuid, ${action}, ${now})
+    `;
+    return { status: "resolved" };
+  });
+}
+
+/** APPROVAL requires its own one-use, purpose-bound challenge; no such service is integrated. */
+export function approveAppointmentChangeRequest(): { status: "approval-unavailable" } {
+  return { status: "approval-unavailable" };
+}
+
