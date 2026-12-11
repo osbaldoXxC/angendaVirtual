@@ -30,6 +30,8 @@ model User {
   assistantLinks          OwnerAssistantLink[] @relation("LinkAssistant")
   loginChallenges         LoginChallenge[]
   sessions                AuthSession[]
+  assistantInvitations    AssistantInvitation[]
+  assistantLinkAudit      AssistantLinkAudit[]
   recoveryCodes           RecoveryCode[]
   credential              UserCredential?
   timedAppointmentAudit   TimedAppointmentAudit[]
@@ -38,6 +40,22 @@ model User {
   changeRequestAudit AppointmentChangeRequestAudit[]
 
   @@map("users")
+}
+
+model AssistantInvitation {
+  id           String @id @db.Uuid
+  ownerId      String @map("owner_id") @db.Uuid
+  localPart    String @map("local_part") @db.Text
+  domainAscii  String @map("domain_ascii") @db.Text
+  tokenDigest  String @unique @map("token_digest") @db.Char(64)
+  createdAt    DateTime @map("created_at") @db.Timestamptz(3)
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
+  consumedAt   DateTime? @map("consumed_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  owner        User @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([ownerId, expiresAt])
+  @@map("assistant_invitations")
 }
 
 model UserCredential {
@@ -97,9 +115,23 @@ model OwnerAssistantLink {
   assistant   User       @relation("LinkAssistant", fields: [assistantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   changeRequests AppointmentChangeRequest[]
+  audit          AssistantLinkAudit[]
 
   @@unique([ownerId, assistantId])
   @@map("owner_assistant_links")
+}
+
+model AssistantLinkAudit {
+  id         String @id @db.Uuid
+  linkId     String @map("link_id") @db.Uuid
+  actorId    String @map("actor_id") @db.Uuid
+  operation  String @db.Text
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
+  link       OwnerAssistantLink @relation(fields: [linkId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor      User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([linkId, occurredAt])
+  @@map("assistant_link_audit")
 }
 
 model Calendar {

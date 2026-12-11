@@ -35,3 +35,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-UI-01 | Inicio y sesiones | Validar inicio, OTP, reenvío, selección, renovación, cierre, revalidación y aislamiento sin persistir secretos. | Alta | NO EJECUTADA |
 | W01-UI-02 | Interfaz web | Verificar calendario, consulta autorizada, idiomas, errores, accesibilidad y navegadores con backend real. | Alta | NO EJECUTADA |
 | W01-UI-03 | Build e i18n | Definir y fijar dependencias autorizadas, integrar i18next/react-i18next y comprobar compilación reproducible. | Alta | NO EJECUTADA |
+| A06-INV-01 | Invitaciones | Verificar sesión, anti-enumeración, correo verificado, caducidad, uso único y aislamiento entre propietarios. | Alta | NO EJECUTADA |
+| A06-INV-02 | Fallos y carreras | Comprobar admisión, proveedor, pérdida de entrega, RPO, idempotencia, rollback, revocación y reingreso. | Alta | NO EJECUTADA |
+| A06-REV-01 | Revocación integral | Comprobar cancelación de solicitudes, devolución de diligencias, conservación histórica y revocación de accesos. | Alta | NO EJECUTADA |

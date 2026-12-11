@@ -2,6 +2,7 @@ import express from "express";
 import { createIdentityHttpApp } from "./identity-http.js";
 import { createAppointmentChangeRequestRouter } from "./appointment-change-requests-http.js";
 import { createTimedAppointmentRouter, type TimedAppointmentHttpDependencies } from "./timed-appointment-http.js";
+import { createAssistantInvitationRouter, type InvitationHttpDependencies } from "./assistant-invitations-http.js";
 
 type IdentityDependencies = Parameters<typeof createIdentityHttpApp>[0];
 
@@ -10,6 +11,7 @@ type IdentityDependencies = Parameters<typeof createIdentityHttpApp>[0];
 export function createApplicationHttpApp(deps: {
   identity: IdentityDependencies;
   appointments: Omit<TimedAppointmentHttpDependencies, "channel">;
+  invitationDelivery?: InvitationHttpDependencies["delivery"];
 }) {
   const app = express();
   app.disable("x-powered-by");
@@ -21,6 +23,12 @@ export function createApplicationHttpApp(deps: {
   app.use("/api/v1/change-requests", createAppointmentChangeRequestRouter({
     ...deps.appointments,
     channel: deps.identity.channel,
+  }));
+  app.use("/api/v1/assistant-invitations", createAssistantInvitationRouter({
+    prisma: deps.appointments.prisma,
+    clock: deps.appointments.clock,
+    channel: deps.identity.channel,
+    delivery: deps.invitationDelivery,
   }));
   app.use(createIdentityHttpApp(deps.identity));
   return app;
