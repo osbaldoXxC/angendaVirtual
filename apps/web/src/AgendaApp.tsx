@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { getWithSession, post } from "./http";
+import { getWithSession, listAppointments, post } from "./http";
 import { messages, type Locale, type Messages } from "./messages";
 import { AppointmentEditor, type EditableAppointment } from "./AppointmentEditor";
 import { editorMessages } from "./editor-messages";
@@ -10,7 +10,7 @@ type Session = { id: string; deviceLabel: string | null; createdAt: string; last
 type Appointment = EditableAppointment & { cancelledAt: string | null };
 type Challenge = { challengeId: string; attemptToken: string };
 
-function Calendar({ locale, t }: { locale: Locale; t: Messages }) {
+function Calendar({ locale, t, appointments }: { locale: Locale; t: Messages; appointments: Appointment[] }) {
   const [month, setMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1); });
   const first = (month.getDay() + 6) % 7;
   const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
@@ -20,7 +20,7 @@ function Calendar({ locale, t }: { locale: Locale; t: Messages }) {
     <div className="section-heading"><div><p className="eyebrow">{t.calendar}</p><h2 id="calendar-title">{new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month)}</h2></div>
       <div className="calendar-controls"><button type="button" onClick={() => setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>{t.today}</button><button type="button" aria-label={t.previousMonth} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>‹</button><button type="button" aria-label={t.nextMonth} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>›</button></div></div>
     <p className="notice">{t.partial}</p>
-    <table aria-labelledby="calendar-title"><thead><tr>{labels.map((label, i) => <th scope="col" key={i}>{label}</th>)}</tr></thead><tbody>{Array.from({ length: days.length / 7 }, (_, row) => <tr key={row}>{days.slice(row * 7, row * 7 + 7).map((day, col) => <td key={col}>{day > 0 && day <= count ? day : ""}</td>)}</tr>)}</tbody></table>
+    <table aria-labelledby="calendar-title"><thead><tr>{labels.map((label, i) => <th scope="col" key={i}>{label}</th>)}</tr></thead><tbody>{Array.from({ length: days.length / 7 }, (_, row) => <tr key={row}>{days.slice(row * 7, row * 7 + 7).map((day, col) => <td key={col}>{day > 0 && day <= count ? <><span>{day}</span>{appointments.filter((item) => { const date = new Date(item.startsAt); return date.getFullYear() === month.getFullYear() && date.getMonth() === month.getMonth() && date.getDate() === day; }).map((item) => <div className="calendar-event" key={item.id}>{item.title}{item.cancelledAt ? ` · ${t.cancelled}` : ""}</div>)}</> : ""}</td>)}</tr>)}</tbody></table>
   </section>;
 }
 
@@ -36,9 +36,11 @@ export function AgendaApp() {
   const [notice, setNotice] = useState<keyof Messages | null>(null);
   const [editor, setEditor] = useState<"create" | "edit" | "cancel" | null>(null);
   const [identifier, setIdentifier] = useState(""); const [appointment, setAppointment] = useState<Appointment | null>(null);
+  const [appointments, setAppointments] = useState<Appointment[]>([]); const [calendarId, setCalendarId] = useState("");
+  const [cursor, setCursor] = useState<string | null>(null); const [listStatus, setListStatus] = useState<"loading" | "ready" | "error">("loading");
   const generation = useRef(0);
 
-  const clearPrivate = useCallback(() => { setAppointment(null); setEditor(null); setIdentifier(""); setCurrentSession(""); setEmail(""); setPassword(""); setCode(""); setChallenge(null); setSessions([]); setSelected(""); }, []);
+  const clearPrivate = useCallback(() => { setAppointments([]); setCalendarId(""); setCursor(null); setListStatus("loading"); setAppointment(null); setEditor(null); setIdentifier(""); setCurrentSession(""); setEmail(""); setPassword(""); setCode(""); setChallenge(null); setSessions([]); setSelected(""); }, []);
   const checkSession = useCallback(async () => {
     const turn = ++generation.current; clearPrivate(); setBusy(false); setStage("checking");
     try {
@@ -61,6 +63,21 @@ export function AgendaApp() {
     document.addEventListener("visibilitychange", onVisibility);
     return () => { generation.current++; document.removeEventListener("visibilitychange", onVisibility); };
   }, [checkSession, clearPrivate]);
+
+  const loadAppointments = useCallback(async (next?: string) => {
+    const turn = generation.current; setListStatus("loading");
+    if (!next) { setAppointments([]); setCursor(null); setCalendarId(""); }
+    try {
+      const response = await listAppointments(next);
+      if (turn !== generation.current) return;
+      if (response.status === 401) { clearPrivate(); setStage("login"); setNotice("sessionExpired"); return; }
+      if (!response.ok) { setAppointments([]); setAppointment(null); setCalendarId(""); setCursor(null); setListStatus("error"); return; }
+      const data = await response.json(); if (turn !== generation.current) return;
+      if (!Array.isArray(data.items) || typeof data.calendarId !== "string" || !(data.nextCursor === null || typeof data.nextCursor === "string")) { setAppointments([]); setAppointment(null); setCalendarId(""); setCursor(null); setListStatus("error"); return; }
+      setCalendarId(data.calendarId); setCursor(data.nextCursor); setAppointments((old) => next ? [...old, ...data.items] : data.items); setListStatus("ready");
+    } catch { if (turn === generation.current) { setAppointments([]); setAppointment(null); setCalendarId(""); setCursor(null); setListStatus("error"); } }
+  }, [clearPrivate]);
+  useEffect(() => { if (stage === "ready") void loadAppointments(); }, [stage, loadAppointments]);
 
   async function start(event: FormEvent) {
     event.preventDefault(); setBusy(true); setNotice(null); const turn = generation.current;
@@ -96,11 +113,11 @@ export function AgendaApp() {
     catch { if (turn === generation.current) setNotice("offline"); }
     finally { if (turn === generation.current) setBusy(false); }
   }
-  async function find(event: FormEvent) {
-    event.preventDefault(); setAppointment(null); setNotice(null); setBusy(true); const turn = generation.current;
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identifier)) { setNotice("invalid"); setBusy(false); return; }
+  async function find(event: FormEvent | null, target = identifier) {
+    event?.preventDefault(); setAppointment(null); setNotice(null); setBusy(true); const turn = generation.current;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(target)) { setNotice("invalid"); setBusy(false); return; }
     try {
-      const response = await getWithSession(`/api/v1/appointments/${identifier}`);
+      const response = await getWithSession(`/api/v1/appointments/${target}`);
       if (turn !== generation.current) return;
       if (response.status === 401) { clearPrivate(); setStage("login"); setNotice("sessionExpired"); return; }
       if (response.status === 404) { setNotice("noAccess"); return; }
@@ -126,10 +143,13 @@ export function AgendaApp() {
           {stage === "code" ? <label>{t.code}<input autoComplete="one-time-code" required pattern="[A-HJ-NP-Z2-9]{8}" maxLength={8} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} /></label> : <label>{t.chooseSession}<select required value={selected} onChange={(e) => setSelected(e.target.value)}><option value="">—</option>{sessions.map((session) => <option key={session.id} value={session.id}>{session.deviceLabel || t.sessionFallback} · {new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(session.lastActivityAt))}</option>)}</select></label>}
           <button className="primary" disabled={busy || (stage === "selection" && !selected)}>{busy ? t.verifying : stage === "selection" ? t.continue : t.verify}</button>{stage === "code" && <button type="button" disabled={busy} onClick={resend}>{t.resend}</button>}<button type="button" disabled={busy} onClick={() => { clearPrivate(); setNotice(null); setStage("login"); }}>{t.back}</button></form>}
       </section>}
-      {stage === "ready" && <><div className="workspace-heading"><div><p className="eyebrow">{t.app}</p><h1>{t.agenda}</h1></div><p className="muted">{t.sessionProtected}</p></div><Calendar locale={locale} t={t} /><aside className="detail" aria-labelledby="detail-title"><h2 id="detail-title">{t.detail}</h2><button className="primary" type="button" disabled={editor !== null} onClick={() => setEditor("create")}>{editorMessages[locale].create}</button><form onSubmit={find}><label>{t.identifier}<input value={identifier} onChange={(e) => setIdentifier(e.target.value)} required /></label><button className="primary" disabled={busy || editor !== null}>{busy ? t.searching : t.search}</button></form>{notice && <p role="alert" className="notice">{t[notice]}</p>}{appointment && <article className="appointment"><h3>{appointment.title}</h3>{appointment.cancelledAt && <p>{t.cancelled}</p>}<dl><dt>{t.start}</dt><dd>{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(appointment.startsAt))}</dd><dt>{t.end}</dt><dd>{appointment.endsAt ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(appointment.endsAt)) : t.noEnd}</dd><dt>{t.reason}</dt><dd>{appointment.reason}</dd><dt>{t.place}</dt><dd>{appointment.place}</dd>{appointment.address && <><dt>{t.address}</dt><dd>{appointment.address}</dd></>}</dl>{!appointment.cancelledAt && <div className="appointment-actions"><button type="button" disabled={editor !== null} onClick={() => setEditor("edit")}>{editorMessages[locale].edit}</button><button type="button" disabled={editor !== null} onClick={() => setEditor("cancel")}>{editorMessages[locale].cancel}</button></div>}</article>}{editor && <AppointmentEditor key={editor} locale={locale} mode={editor} appointment={editor === "create" ? null : appointment} onClose={() => setEditor(null)} onUnauthorized={() => { clearPrivate(); setStage("login"); setNotice("sessionExpired"); }} onChanged={() => setAppointment(null)} />}</aside></>}
+      {stage === "ready" && <><div className="workspace-heading"><div><p className="eyebrow">{t.app}</p><h1>{t.agenda}</h1></div><p className="muted">{t.sessionProtected}</p></div><Calendar locale={locale} t={t} appointments={appointments} /><section className="agenda-list" aria-labelledby="list-title"><h2 id="list-title">{t.listTitle}</h2>{listStatus === "loading" && <p role="status">{t.loadingList}</p>}{listStatus === "error" && <><p role="alert">{t.listError}</p><button type="button" onClick={() => void loadAppointments()}>{t.continue}</button></>}{listStatus === "ready" && appointments.length === 0 && <p>{t.noAppointments}</p>}<ul>{appointments.map((item) => <li key={item.id}><button type="button" disabled={editor !== null} onClick={() => { setIdentifier(item.id); void find(null, item.id); }}>{item.title} · {new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.startsAt))}{item.cancelledAt ? ` · ${t.cancelled}` : ""}</button></li>)}</ul>{cursor && listStatus === "ready" && <button type="button" disabled={editor !== null} onClick={() => void loadAppointments(cursor)}>{t.loadMore}</button>}</section><aside className="detail" aria-labelledby="detail-title"><h2 id="detail-title">{t.detail}</h2><button className="primary" type="button" disabled={editor !== null} onClick={() => setEditor("create")}>{editorMessages[locale].create}</button><form onSubmit={(event) => void find(event)}><label>{t.identifier}<input value={identifier} onChange={(e) => setIdentifier(e.target.value)} required /></label><button className="primary" disabled={busy || editor !== null}>{busy ? t.searching : t.search}</button></form>{notice && <p role="alert" className="notice">{t[notice]}</p>}{appointment && <article className="appointment"><h3>{appointment.title}</h3>{appointment.cancelledAt && <p>{t.cancelled}</p>}<dl><dt>{t.start}</dt><dd>{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(appointment.startsAt))}</dd><dt>{t.end}</dt><dd>{appointment.endsAt ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(appointment.endsAt)) : t.noEnd}</dd><dt>{t.reason}</dt><dd>{appointment.reason}</dd><dt>{t.place}</dt><dd>{appointment.place}</dd>{appointment.address && <><dt>{t.address}</dt><dd>{appointment.address}</dd></>}</dl>{!appointment.cancelledAt && <div className="appointment-actions"><button type="button" disabled={editor !== null} onClick={() => setEditor("edit")}>{editorMessages[locale].edit}</button><button type="button" disabled={editor !== null} onClick={() => setEditor("cancel")}>{editorMessages[locale].cancel}</button></div>}</article>}{editor && <AppointmentEditor key={editor} locale={locale} mode={editor} calendarId={calendarId} appointment={editor === "create" ? null : appointment} onClose={() => setEditor(null)} onUnauthorized={() => { clearPrivate(); setStage("login"); setNotice("sessionExpired"); }} onChanged={() => { setAppointment(null); void loadAppointments(); }} />}</aside></>}
     </main>
   </div>;
 }
+
+
+
 
 
 

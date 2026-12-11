@@ -16,13 +16,20 @@ export function post(path: string, body: object): Promise<Response> {
 }
 
 /** Only safe reads are retried, and refresh itself is never retried. */
-export async function getWithSession(path: string): Promise<Response> {
-  let response = await send(path);
+async function readWithSession(path: string, body?: object): Promise<Response> {
+  const read = () => body ? post(path, body) : send(path);
+  let response = await read();
   if (response.status !== 401) return response;
   if (!refreshInFlight) {
     refreshInFlight = post("/api/v1/auth/refresh", {}).then((result) => result.status === 204).finally(() => { refreshInFlight = null; });
   }
   if (!(await refreshInFlight)) return response;
-  response = await send(path);
+  response = await read();
   return response;
+}
+
+export function getWithSession(path: string): Promise<Response> { return readWithSession(path); }
+/** This POST is read-only; ordinary mutations are never retried. */
+export function listAppointments(cursor?: string): Promise<Response> {
+  return readWithSession("/api/v1/appointments/list", { limit: 25, ...(cursor ? { cursor } : {}) });
 }

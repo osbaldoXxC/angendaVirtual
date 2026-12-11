@@ -9,11 +9,11 @@ type Draft = { calendarId: string; title: string; reason: string; place: string;
 type Submission = { path: string; body: Record<string, unknown>; mode: "create" | "edit" | "cancel" };
 type Outcome = "overlap" | "uncertain" | "unavailable" | "invalid" | "conflict" | "success" | "unavailableKey" | null;
 
-type Props = { locale: Locale; mode: "create" | "edit" | "cancel"; appointment: EditableAppointment | null; session: ReturnType<typeof createMobileSession>; onClose(): void; onUnauthorized(): void; onChanged(): void };
+type Props = { locale: Locale; calendarId: string; mode: "create" | "edit" | "cancel"; appointment: EditableAppointment | null; session: ReturnType<typeof createMobileSession>; onClose(): void; onUnauthorized(): void; onChanged(): void };
 
-export function AppointmentEditor({ locale, mode, appointment, session, onClose, onUnauthorized, onChanged }: Props) {
+export function AppointmentEditor({ locale, mode, appointment, calendarId, session, onClose, onUnauthorized, onChanged }: Props) {
   const t = editorStrings[locale];
-  const [draft, setDraft] = useState<Draft>(() => ({ calendarId: appointment?.calendarId ?? "", title: appointment?.title ?? "", reason: appointment?.reason ?? "", place: appointment?.place ?? "", address: appointment?.address ?? "", modality: appointment?.modality ?? "IN_PERSON", priority: appointment?.priority ?? "NORMAL", visibility: appointment?.visibility ?? "PRIVATE", timeZone: appointment?.timeZone ?? "", startsAt: "", endsAt: "" }));
+  const [draft, setDraft] = useState<Draft>(() => ({ calendarId: appointment?.calendarId ?? calendarId, title: appointment?.title ?? "", reason: appointment?.reason ?? "", place: appointment?.place ?? "", address: appointment?.address ?? "", modality: appointment?.modality ?? "IN_PERSON", priority: appointment?.priority ?? "NORMAL", visibility: appointment?.visibility ?? "PRIVATE", timeZone: appointment?.timeZone ?? "", startsAt: "", endsAt: "" }));
   const [pending, setPending] = useState<Submission | null>(null); const [outcome, setOutcome] = useState<Outcome>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const [createdId, setCreatedId] = useState(""); const [removeEnd, setRemoveEnd] = useState(false);
@@ -72,3 +72,4 @@ export function AppointmentEditor({ locale, mode, appointment, session, onClose,
   </View>;
 }
 const styles = StyleSheet.create({ panel: { borderTopWidth: 1, borderColor: "#c7cad8", paddingTop: 16, gap: 12 }, heading: { fontSize: 20, fontWeight: "700", color: "#1e1b4b" }, field: { gap: 5 }, label: { color: "#1e1b4b", fontWeight: "600" }, input: { borderWidth: 1, borderColor: "#9ca3b5", borderRadius: 6, minHeight: 48, paddingHorizontal: 12, color: "#1e1b4b" }, row: { flexDirection: "row", flexWrap: "wrap", gap: 6 }, button: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 6, borderColor: "#4338ca", borderWidth: 1, justifyContent: "center" }, selected: { backgroundColor: "#e0e7ff" }, disabled: { opacity: .6 }, buttonText: { color: "#312e81", fontWeight: "600" }, notice: { padding: 10, backgroundColor: "#edeefe", color: "#1e1b4b" } });
+

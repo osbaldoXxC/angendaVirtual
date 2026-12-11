@@ -4,7 +4,7 @@ export const strings = {
     verifyTitle: "Verifica tu acceso", hint: "Si los datos son correctos, recibirás un código por correo.", code: "Código de acceso", verify: "Verificar",
     choose: "Elige una sesión para cerrar", unnamed: "Dispositivo sin nombre", back: "Volver", continue: "Continuar",
     busy: "Procesando…", error: "No fue posible completar la acción.", offline: "Conéctate para consultar tu agenda.",
-    agenda: "Agenda", partial: "La lista de citas aún no está disponible.", detail: "Consultar una cita", id: "Identificador de la cita",
+    agenda: "Agenda", partial: "El calendario muestra las fechas de inicio de las citas cargadas.", listTitle: "Citas cargadas", loadMore: "Cargar más", noAppointments: "No hay citas en esta página.", listError: "No se pudo cargar la agenda.", loadingList: "Cargando agenda…", detail: "Consultar una cita", id: "Identificador de la cita",
     search: "Consultar", notFound: "No se encontró una cita disponible para esta cuenta.", start: "Inicio", end: "Fin", noEnd: "Sin hora de fin",
     reason: "Motivo", place: "Lugar", cancelled: "Cancelada", signOut: "Cerrar sesión", previous: "Mes anterior", next: "Mes siguiente",
     logoutUnknown: "No se pudo confirmar el cierre de sesión en el servidor.", cleanup: "No se pudo completar la limpieza local. Inténtalo de nuevo.", retryCleanup: "Reintentar limpieza", config: "La conexión aún no está configurada.", language: "Idioma" },
@@ -13,9 +13,11 @@ export const strings = {
     verifyTitle: "Verify your sign-in", hint: "If your details are correct, you will receive a code by email.", code: "Sign-in code", verify: "Verify",
     choose: "Choose a session to close", unnamed: "Unnamed device", back: "Back", continue: "Continue",
     busy: "Processing…", error: "The action could not be completed.", offline: "Connect to view your agenda.",
-    agenda: "Agenda", partial: "The appointment list is not available yet.", detail: "Find an appointment", id: "Appointment identifier",
+    agenda: "Agenda", partial: "The calendar shows the start dates of loaded appointments.", listTitle: "Loaded appointments", loadMore: "Load more", noAppointments: "There are no appointments on this page.", listError: "Could not load your agenda.", loadingList: "Loading agenda…", detail: "Find an appointment", id: "Appointment identifier",
     search: "Find", notFound: "No appointment is available for this account.", start: "Start", end: "End", noEnd: "No end time",
     reason: "Reason", place: "Place", cancelled: "Cancelled", signOut: "Sign out", previous: "Previous month", next: "Next month",
     logoutUnknown: "Could not confirm sign-out on the server.", cleanup: "Local cleanup did not finish. Please try again.", retryCleanup: "Retry cleanup", config: "The connection is not configured yet.", language: "Language" },
 } as const;
 export type Locale = keyof typeof strings;
+
+

@@ -12,13 +12,13 @@ type Draft = { calendarId: string; title: string; reason: string; place: string;
 type Submission = { path: string; body: Record<string, unknown>; action: "create" | "edit" | "cancel" };
 type Outcome = "overlap" | "uncertain" | "unavailable" | "conflict" | "invalid" | "success" | null;
 
-export function AppointmentEditor({ locale, appointment, mode, onClose, onUnauthorized, onChanged }: {
-  locale: Locale; appointment: EditableAppointment | null; mode: "create" | "edit" | "cancel";
+export function AppointmentEditor({ locale, appointment, mode, calendarId, onClose, onUnauthorized, onChanged }: {
+  locale: Locale; appointment: EditableAppointment | null; calendarId: string; mode: "create" | "edit" | "cancel";
   onClose(): void; onUnauthorized(): void; onChanged(): void;
 }) {
   const t = editorMessages[locale];
   const [draft, setDraft] = useState<Draft>(() => ({
-    calendarId: appointment?.calendarId ?? "", title: appointment?.title ?? "", reason: appointment?.reason ?? "", place: appointment?.place ?? "", address: appointment?.address ?? "",
+    calendarId: appointment?.calendarId ?? calendarId, title: appointment?.title ?? "", reason: appointment?.reason ?? "", place: appointment?.place ?? "", address: appointment?.address ?? "",
     modality: appointment?.modality ?? "IN_PERSON", priority: appointment?.priority ?? "NORMAL", visibility: appointment?.visibility ?? "PRIVATE", timeZone: appointment?.timeZone ?? "",
     // Server instants are UTC and preserve the instant, but the user must explicitly choose the zone-compatible local time and offset.
     startsAt: "", endsAt: "",
@@ -90,5 +90,6 @@ export function AppointmentEditor({ locale, appointment, mode, onClose, onUnauth
     <button type="button" disabled={busy || Boolean(pending && outcome !== "overlap")} onClick={onClose}>{outcome === "success" ? t.close : t.back}</button>
   </section>;
 }
+
 
 

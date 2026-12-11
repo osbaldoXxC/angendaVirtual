@@ -45,15 +45,17 @@ export function createMobileSession(origin: string, store: RefreshStore) {
     })().finally(() => { refreshInFlight = null; });
     return refreshInFlight;
   }
-  async function read(path: string) {
+  async function read(path: string, body?: object) {
+    if (body && path !== "/api/v1/appointments/list") throw new TypeError("Invalid read");
     const turn = generation;
     if (!accessToken && !(await refresh())) return null;
     if (generation !== turn || !accessToken) return null;
-    let response = await request(path, { headers: { Authorization: `Bearer ${accessToken}` } });
+    const sendRead = () => request(path, { ...(body ? { method: "POST", body: JSON.stringify(body) } : {}), headers: { Authorization: `Bearer ${accessToken}` } });
+    let response = await sendRead();
     if (response.status === 401 && generation === turn) {
       accessToken = null;
       if (!(await refresh()) || generation !== turn || !accessToken) return null;
-      response = await request(path, { headers: { Authorization: `Bearer ${accessToken}` } });
+      response = await sendRead();
     }
     if (generation !== turn) return null;
     return response;
@@ -90,5 +92,6 @@ export function createMobileSession(origin: string, store: RefreshStore) {
     },
   };
 }
+
 
 

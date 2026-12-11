@@ -22,10 +22,12 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
   const [challenge, setChallenge] = useState<Challenge | null>(null); const [sessions, setSessions] = useState<Session[]>([]);
   const [currentSession, setCurrentSession] = useState(""); const [identifier, setIdentifier] = useState("");
   const [appointment, setAppointment] = useState<Appointment | null>(null);
+  const [appointments, setAppointments] = useState<Appointment[]>([]); const [calendarId, setCalendarId] = useState("");
+  const [cursor, setCursor] = useState<string | null>(null); const [listStatus, setListStatus] = useState<"loading" | "ready" | "error">("loading");
   const [editor, setEditor] = useState<"create" | "edit" | "cancel" | null>(null);
   const [month, setMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1); });
   const generation = useRef(0); const cleanupRequired = useRef(false);
-  function clearPrivate() { setEmail(""); setPassword(""); setCode(""); setChallenge(null); setSessions([]); setCurrentSession(""); setIdentifier(""); setAppointment(null); setEditor(null); }
+  function clearPrivate() { setEmail(""); setPassword(""); setCode(""); setChallenge(null); setSessions([]); setCurrentSession(""); setIdentifier(""); setAppointment(null); setEditor(null); setAppointments([]); setCalendarId(""); setCursor(null); setListStatus("loading"); }
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (next) => {
       if (next !== "active") { generation.current++; transport?.lock(); clearPrivate(); setBusy(false); setStage(cleanupRequired.current ? "cleanup" : "locked"); }
@@ -43,6 +45,20 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     if (typeof data.currentSessionId !== "string") { setNotice("error"); setStage("locked"); return; }
     setCurrentSession(data.currentSessionId); setStage("agenda");
   }
+  async function loadAppointments(next?: string) {
+    if (!transport) return; const turn = generation.current; setListStatus("loading");
+    if (!next) { setAppointments([]); setCursor(null); setCalendarId(""); }
+    try {
+      const response = await transport.read("/api/v1/appointments/list", { limit: 25, ...(next ? { cursor: next } : {}) });
+      if (turn !== generation.current) return;
+      if (!response || response.status === 401) { transport.lock(); clearPrivate(); setStage("locked"); return; }
+      if (!response.ok) { setAppointments([]); setAppointment(null); setCalendarId(""); setCursor(null); setListStatus("error"); return; }
+      const data = await response.json(); if (turn !== generation.current) return;
+      if (!Array.isArray(data.items) || typeof data.calendarId !== "string" || !(data.nextCursor === null || typeof data.nextCursor === "string")) { setAppointments([]); setAppointment(null); setCalendarId(""); setCursor(null); setListStatus("error"); return; }
+      setAppointments((old) => next ? [...old, ...data.items] : data.items); setCalendarId(data.calendarId); setCursor(data.nextCursor); setListStatus("ready");
+    } catch { if (turn === generation.current) { setAppointments([]); setAppointment(null); setCalendarId(""); setCursor(null); setListStatus("error"); } }
+  }
+  useEffect(() => { if (stage === "agenda") void loadAppointments(); }, [stage, transport]);
   async function unlock() {
     if (!transport) { setNotice("config"); return; }
     setBusy(true); setNotice(null); const turn = generation.current;
@@ -82,11 +98,11 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     } catch { if (turn === generation.current) setNotice("error"); }
     finally { if (turn === generation.current) setBusy(false); }
   }
-  async function find() {
-    if (!transport || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identifier)) { setNotice("error"); return; }
+  async function find(target = identifier) {
+    if (!transport || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(target)) { setNotice("error"); return; }
     setAppointment(null); setBusy(true); setNotice(null); const turn = generation.current;
     try {
-      const response = await transport.read(`/api/v1/appointments/${identifier}`); if (turn !== generation.current) return;
+      const response = await transport.read(`/api/v1/appointments/${target}`); if (turn !== generation.current) return;
       if (!response || response.status === 401) { transport.lock(); clearPrivate(); setStage("locked"); return; }
       if (response.status === 404) { setNotice("notFound"); return; }
       if (!response.ok) { setNotice("error"); return; }
@@ -120,7 +136,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     {stage === "login" && <View style={styles.panel}><Text accessibilityRole="header" style={styles.title}>{t.signIn}</Text><Text>{t.email}</Text><TextInput accessibilityLabel={t.email} autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} style={styles.input} /><Text>{t.password}</Text><TextInput accessibilityLabel={t.password} secureTextEntry autoComplete="current-password" value={password} onChangeText={setPassword} style={styles.input} />{button(t.signIn, start)}</View>}
     {stage === "code" && <View style={styles.panel}><Text accessibilityRole="header" style={styles.title}>{t.verifyTitle}</Text><Text>{t.hint}</Text><Text>{t.code}</Text><TextInput accessibilityLabel={t.code} autoCapitalize="characters" autoCorrect={false} maxLength={8} value={code} onChangeText={(value) => setCode(value.toUpperCase())} style={styles.input} />{button(t.verify, () => verify())}{button(t.back, () => { clearPrivate(); setStage("login"); }, true)}</View>}
     {stage === "selection" && <View style={styles.panel}><Text accessibilityRole="header" style={styles.title}>{t.choose}</Text>{sessions.map((session) => <View key={session.id}>{button(session.deviceLabel || t.unnamed, () => verify(session.id), true)}</View>)}{button(t.back, () => { clearPrivate(); setStage("login"); }, true)}</View>}
-    {stage === "agenda" && <><View style={styles.heading}><Text accessibilityRole="header" style={styles.title}>{t.agenda}</Text>{button(t.signOut, signOut, true)}</View><View style={styles.panel}><View style={styles.heading}><Text accessibilityRole="header" style={styles.subtitle}>{new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month)}</Text><View style={styles.row}>{button("‹", () => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1)), true, false, t.previous)}{button("›", () => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1)), true, false, t.next)}</View></View><Text>{t.partial}</Text><View style={styles.grid}>{Array.from({ length: 7 }, (_, i) => <Text key={i} style={styles.day}>{new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(2024, 0, 1 + i))}</Text>)}{days.map((day, i) => <Text key={i} style={styles.day}>{day > 0 && day <= count ? day : ""}</Text>)}</View></View><View style={styles.panel}><Text accessibilityRole="header" style={styles.subtitle}>{t.detail}</Text>{button(editorStrings[locale].create, () => setEditor("create"), false, editor !== null)}<Text>{t.id}</Text><TextInput accessibilityLabel={t.id} autoCapitalize="none" value={identifier} onChangeText={setIdentifier} style={styles.input} />{button(t.search, find, false, editor !== null)}{appointment && <View><Text style={styles.subtitle}>{appointment.title}</Text>{appointment.cancelledAt && <Text>{t.cancelled}</Text>}{label(t.start, fmt(appointment.startsAt))}{label(t.end, appointment.endsAt ? fmt(appointment.endsAt) : t.noEnd)}{label(t.reason, appointment.reason)}{label(t.place, appointment.place)}{!appointment.cancelledAt && <View style={styles.row}>{button(editorStrings[locale].edit, () => setEditor("edit"), true, editor !== null)}{button(editorStrings[locale].cancel, () => setEditor("cancel"), true, editor !== null)}</View>}</View>}{editor && transport && <AppointmentEditor key={editor} locale={locale} mode={editor} appointment={editor === "create" ? null : appointment} session={transport} onClose={() => setEditor(null)} onUnauthorized={() => { generation.current++; transport.lock(); clearPrivate(); setStage("locked"); }} onChanged={() => setAppointment(null)} />}</View></>}
+    {stage === "agenda" && <><View style={styles.heading}><Text accessibilityRole="header" style={styles.title}>{t.agenda}</Text>{button(t.signOut, signOut, true)}</View><View style={styles.panel}><View style={styles.heading}><Text accessibilityRole="header" style={styles.subtitle}>{new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month)}</Text><View style={styles.row}>{button("‹", () => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1)), true, false, t.previous)}{button("›", () => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1)), true, false, t.next)}</View></View><Text>{t.partial}</Text><View style={styles.grid}>{Array.from({ length: 7 }, (_, i) => <Text key={i} style={styles.day}>{new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(2024, 0, 1 + i))}</Text>)}{days.map((day, i) => <View key={i} style={styles.dayCell}><Text style={styles.dayText}>{day > 0 && day <= count ? day : ""}</Text>{day > 0 && day <= count && appointments.filter((item) => { const date = new Date(item.startsAt); return date.getFullYear() === month.getFullYear() && date.getMonth() === month.getMonth() && date.getDate() === day; }).map((item) => <Text key={item.id} style={styles.eventText}>{item.title}</Text>)}</View>)}</View></View><View style={styles.panel}><Text accessibilityRole="header" style={styles.subtitle}>{t.listTitle}</Text>{listStatus === "loading" && <Text accessibilityLiveRegion="polite">{t.loadingList}</Text>}{listStatus === "error" && <><Text accessibilityRole="alert">{t.listError}</Text>{button(t.continue, () => void loadAppointments(), true)}</>}{listStatus === "ready" && appointments.length === 0 && <Text>{t.noAppointments}</Text>}{appointments.map((item) => <View key={item.id}>{button(`${item.title} · ${fmt(item.startsAt)}${item.cancelledAt ? ` · ${t.cancelled}` : ""}`, () => { setIdentifier(item.id); void find(item.id); }, true, editor !== null)}</View>)}{cursor && listStatus === "ready" && button(t.loadMore, () => void loadAppointments(cursor), true, editor !== null)}</View><View style={styles.panel}><Text accessibilityRole="header" style={styles.subtitle}>{t.detail}</Text>{button(editorStrings[locale].create, () => setEditor("create"), false, editor !== null)}<Text>{t.id}</Text><TextInput accessibilityLabel={t.id} autoCapitalize="none" value={identifier} onChangeText={setIdentifier} style={styles.input} />{button(t.search, () => void find(), false, editor !== null)}{appointment && <View><Text style={styles.subtitle}>{appointment.title}</Text>{appointment.cancelledAt && <Text>{t.cancelled}</Text>}{label(t.start, fmt(appointment.startsAt))}{label(t.end, appointment.endsAt ? fmt(appointment.endsAt) : t.noEnd)}{label(t.reason, appointment.reason)}{label(t.place, appointment.place)}{!appointment.cancelledAt && <View style={styles.row}>{button(editorStrings[locale].edit, () => setEditor("edit"), true, editor !== null)}{button(editorStrings[locale].cancel, () => setEditor("cancel"), true, editor !== null)}</View>}</View>}{editor && transport && <AppointmentEditor key={editor} locale={locale} mode={editor} calendarId={calendarId} appointment={editor === "create" ? null : appointment} session={transport} onClose={() => setEditor(null)} onUnauthorized={() => { generation.current++; transport.lock(); clearPrivate(); setStage("locked"); }} onChanged={() => { setAppointment(null); void loadAppointments(); }} />}</View></>}
   </ScrollView></SafeAreaView>;
 }
 
@@ -134,7 +150,11 @@ const styles = StyleSheet.create({
   buttonText: { color: "#fff", fontWeight: "700" }, secondary: { backgroundColor: "#fff", borderColor: "#c7cad8", borderWidth: 1 }, secondaryText: { color: "#312e81", fontWeight: "600" },
   notice: { padding: 12, borderLeftWidth: 3, borderColor: "#4338ca", backgroundColor: "#edeefe", color: "#1e1b4b" },
   heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }, grid: { flexDirection: "row", flexWrap: "wrap" }, day: { width: "14.2857%", textAlign: "center", minHeight: 36, color: "#1e1b4b" },
+  dayCell: { width: "14.2857%", minHeight: 36, padding: 2 }, dayText: { textAlign: "center", color: "#1e1b4b" }, eventText: { fontSize: 10, color: "#1e1b4b" },
   meta: { color: "#1e1b4b", paddingTop: 5 }, strong: { fontWeight: "700" },
 });
+
+
+
 
 

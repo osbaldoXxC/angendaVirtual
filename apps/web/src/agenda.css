@@ -43,3 +43,9 @@
 .editor input[type="checkbox"] { width: auto; min-height: auto; }
 .editor > button { margin-top: 1rem; margin-right: .5rem; }
 .appointment-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.agenda-list { grid-column: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem; }
+.agenda-list ul { list-style: none; padding: 0; display: grid; gap: .5rem; }
+.agenda-list li button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.calendar-event { font-size: .75rem; color: var(--ink); overflow-wrap: anywhere; margin-top: .2rem; }
+.workspace .detail { grid-column: 2; grid-row: 2 / span 2; }
+@media (max-width: 780px) { .workspace .detail { grid-column: auto; grid-row: auto; } .agenda-list { grid-column: auto; } }
