@@ -1,0 +1,22 @@
+import express from "express";
+import { createIdentityHttpApp } from "./identity-http.js";
+import { createTimedAppointmentRouter, type TimedAppointmentHttpDependencies } from "./timed-appointment-http.js";
+
+type IdentityDependencies = Parameters<typeof createIdentityHttpApp>[0];
+
+/** Application factory only: the caller controls startup and supplies every
+ * infrastructure dependency. Without a recoverability verifier writes fail closed. */
+export function createApplicationHttpApp(deps: {
+  identity: IdentityDependencies;
+  appointments: Omit<TimedAppointmentHttpDependencies, "channel">;
+}) {
+  const app = express();
+  app.disable("x-powered-by");
+  app.enable("case sensitive routing");
+  app.use("/api/v1/appointments", createTimedAppointmentRouter({
+    ...deps.appointments,
+    channel: deps.identity.channel,
+  }));
+  app.use(createIdentityHttpApp(deps.identity));
+  return app;
+}

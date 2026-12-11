@@ -1,0 +1,120 @@
+import { createHash, randomUUID } from "node:crypto";
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { z } from "zod";
+import { authenticateAccessToken } from "./session-tokens.js";
+
+const nonempty = z.string().trim().min(1).max(4096);
+const instant = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/);
+const inputSchema = z.strictObject({
+  calendarId: z.uuid(), requestKey: z.uuid(), title: nonempty, reason: nonempty,
+  place: nonempty, address: nonempty.optional(),
+  modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE"]).default("IN_PERSON"),
+  priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).default("NORMAL"),
+  visibility: z.enum(["PRIVATE", "SHARED"]), timeZone: nonempty,
+  startsAt: instant, endsAt: instant.optional(), overlapConfirmation: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+});
+
+type Input = z.infer<typeof inputSchema>;
+
+/** The explicit offset must be a valid representation in the selected IANA zone. */
+function instantMatchesZone(value: string, zone: string): boolean {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return false;
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+    }).formatToParts(date);
+    const part = (name: string) => parts.find((item) => item.type === name)?.value;
+    return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}:${part("second")}` === value.slice(0, 19);
+  } catch { return false; }
+}
+
+/** Trusted infrastructure only: no client-controlled status or cached health flag. */
+export type VerifyRecoverableRpo = (tx: Prisma.TransactionClient) => Promise<boolean>;
+export type CreateTimedResult =
+  | { status: "invalid" | "unauthorized" | "unavailable" | "calendar-not-found" | "idempotency-conflict" }
+  | { status: "overlap"; confirmationToken: string }
+  | { status: "created" | "replayed"; appointmentId: string };
+
+/**
+ * Owner-only creation. No HTTP route is registered here. Until a durable,
+ * transactionally sound RPO verifier is available, omit it to deny writes.
+ * The verifier must fail closed on uncertainty and coordinate with the commit.
+ */
+export async function createOwnedTimedAppointment(
+  database: PrismaClient,
+  accessToken: unknown,
+  body: unknown,
+  clock: () => Date,
+  verifyRecoverableRpo?: VerifyRecoverableRpo,
+): Promise<CreateTimedResult> {
+  const parsed = inputSchema.safeParse(body);
+  if (!parsed.success) return { status: "invalid" };
+  const input: Input = parsed.data;
+  if ((input.modality === "IN_PERSON" && !input.address) ||
+      !instantMatchesZone(input.startsAt, input.timeZone) ||
+      (input.endsAt !== undefined && (!instantMatchesZone(input.endsAt, input.timeZone) ||
+        Date.parse(input.endsAt) <= Date.parse(input.startsAt)))) return { status: "invalid" };
+  const { overlapConfirmation, ...operation } = input;
+  const digest = createHash("sha256").update(JSON.stringify(operation)).digest("hex");
+  const start = new Date(input.startsAt);
+  const end = input.endsAt ? new Date(input.endsAt) : null;
+
+  return database.$transaction(async (tx): Promise<CreateTimedResult> => {
+    const actor = await authenticateAccessToken(tx, accessToken, clock);
+    if (!actor) return { status: "unauthorized" };
+    const calendars = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM calendars WHERE id = ${input.calendarId}::uuid
+        AND owner_id = ${actor.userId}::uuid FOR UPDATE
+    `;
+    if (calendars.length !== 1) return { status: "calendar-not-found" };
+    if (!verifyRecoverableRpo || !(await verifyRecoverableRpo(tx))) return { status: "unavailable" };
+    const current = await authenticateAccessToken(tx, accessToken, clock);
+    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
+
+    const prior = await tx.$queryRaw<Array<{ payload_digest: string; appointment_id: string }>>`
+      SELECT payload_digest, appointment_id FROM timed_appointment_requests
+      WHERE owner_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid
+    `;
+    if (prior.length) return prior[0].payload_digest === digest
+      ? { status: "replayed", appointmentId: prior[0].appointment_id }
+      : { status: "idempotency-conflict" };
+
+    const overlaps = await tx.$queryRaw<Array<{ id: string; version: number }>>`
+        SELECT id, version FROM timed_appointments WHERE owner_id = ${actor.userId}::uuid
+          AND deleted_at IS NULL AND (
+            (ends_at IS NULL AND ${end}::timestamptz IS NULL AND starts_at = ${start}) OR
+            (ends_at IS NULL AND ${end}::timestamptz IS NOT NULL AND starts_at >= ${start} AND starts_at < ${end}) OR
+            (ends_at IS NOT NULL AND ${end}::timestamptz IS NULL AND ${start} >= starts_at AND ${start} < ends_at) OR
+            (ends_at IS NOT NULL AND ${end}::timestamptz IS NOT NULL AND starts_at < ${end} AND ends_at > ${start})
+          )
+        ORDER BY id
+    `;
+    if (overlaps.length > 0) {
+      const confirmationToken = createHash("sha256").update(JSON.stringify({ digest, overlaps })).digest("hex");
+      if (overlapConfirmation !== confirmationToken) return { status: "overlap", confirmationToken };
+    }
+    const appointmentId = randomUUID();
+    await tx.$executeRaw`
+      INSERT INTO timed_appointments (id, owner_id, calendar_id, title, reason, place, address,
+        modality, priority, visibility, time_zone, starts_at, ends_at, version, created_at)
+      VALUES (${appointmentId}::uuid, ${actor.userId}::uuid, ${input.calendarId}::uuid,
+        ${input.title}, ${input.reason}, ${input.place}, ${input.address ?? null}, ${input.modality},
+        ${input.priority}, ${input.visibility}, ${input.timeZone}, ${start}, ${end}, 1, ${clock()})
+    `;
+    await tx.$executeRaw`
+      INSERT INTO timed_appointment_requests (owner_id, request_key, payload_digest, appointment_id)
+      VALUES (${actor.userId}::uuid, ${input.requestKey}::uuid, ${digest}, ${appointmentId}::uuid)
+    `;
+    await tx.$executeRaw`
+      INSERT INTO timed_appointment_audit (id, appointment_id, owner_id, actor_id, operation, occurred_at)
+      VALUES (${randomUUID()}::uuid, ${appointmentId}::uuid, ${actor.userId}::uuid,
+        ${actor.userId}::uuid, 'CREATE', ${clock()})
+    `;
+    return { status: "created", appointmentId };
+  });
+}
+
+
+

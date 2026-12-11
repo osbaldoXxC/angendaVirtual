@@ -32,6 +32,7 @@ model User {
   sessions                AuthSession[]
   recoveryCodes           RecoveryCode[]
   credential              UserCredential?
+  timedAppointmentAudit   TimedAppointmentAudit[]
 
   @@map("users")
 }
@@ -101,6 +102,9 @@ model Calendar {
   ownerId String @unique @map("owner_id") @db.Uuid
   owner   User   @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
+  timedAppointments TimedAppointment[]
+
+  @@unique([id, ownerId])
   @@map("calendars")
 }
 
@@ -220,3 +224,57 @@ model RecoveryRegenerationResendEvent {
   @@index([challengeId, reservedAt], map: "recovery_regeneration_resends_challenge_time_idx")
   @@map("recovery_regeneration_resend_events")
 }
+
+model TimedAppointment {
+  id           String    @id @db.Uuid
+  ownerId      String    @map("owner_id") @db.Uuid
+  calendarId   String    @map("calendar_id") @db.Uuid
+  title        String    @db.Text
+  reason       String    @db.Text
+  place        String    @db.Text
+  address      String?   @db.Text
+  modality     String    @db.Text
+  priority     String    @db.Text
+  visibility   String    @db.Text
+  timeZone     String    @map("time_zone") @db.Text
+  startsAt     DateTime  @map("starts_at") @db.Timestamptz(3)
+  endsAt       DateTime? @map("ends_at") @db.Timestamptz(3)
+  version      Int       @default(1)
+  createdAt    DateTime  @map("created_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  calendar Calendar @relation(fields: [calendarId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  request TimedAppointmentRequest?
+  auditEntries TimedAppointmentAudit[]
+
+  @@unique([id, ownerId])
+  @@index([ownerId, startsAt])
+  @@map("timed_appointments")
+}
+
+model TimedAppointmentRequest {
+  ownerId       String @map("owner_id") @db.Uuid
+  requestKey    String @map("request_key") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  appointmentId String @unique @map("appointment_id") @db.Uuid
+
+  appointment TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([ownerId, requestKey])
+  @@map("timed_appointment_requests")
+}
+
+model TimedAppointmentAudit {
+  id            String @id @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  ownerId       String @map("owner_id") @db.Uuid
+  actorId       String @map("actor_id") @db.Uuid
+  operation     String @db.Text
+  occurredAt    DateTime @map("occurred_at") @db.Timestamptz(3)
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  actor         User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([appointmentId, ownerId])
+  @@map("timed_appointment_audit")
+}
+

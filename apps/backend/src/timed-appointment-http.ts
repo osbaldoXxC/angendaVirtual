@@ -1,0 +1,105 @@
+import type { PrismaClient } from "@prisma/client";
+import { Router, type Request, type RequestHandler } from "express";
+import { z } from "zod";
+import {
+  ACCESS_COOKIE_NAME, getAuthWebOrigin, handleAuthPreflight, protectAuthRequest,
+  readAuthJson, sendAuthJson, type AuthHttpChannel,
+} from "./auth-http-boundary.js";
+import { authenticateAccessToken } from "./session-tokens.js";
+import { createOwnedTimedAppointment, type VerifyRecoverableRpo } from "./timed-appointment-service.js";
+
+const tokenPattern = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
+const uuid = z.uuid();
+
+function accessToken(request: Request, channel: AuthHttpChannel): string | null {
+  const headers = request.headersDistinct.authorization;
+  if (channel.kind === "mobile") {
+    if (headers?.length !== 1) return null;
+    return /^Bearer ([A-Za-z0-9_-]{42}[AEIMQUYcgkosw048])$/i.exec(headers[0])?.[1] ?? null;
+  }
+  if (headers !== undefined) return null;
+  let result: string | null = null;
+  for (const pair of request.headers.cookie?.split(";") ?? []) {
+    const separator = pair.indexOf("=");
+    if ((separator < 0 ? pair : pair.slice(0, separator)).trim() !== ACCESS_COOKIE_NAME) continue;
+    if (result !== null || separator < 0) return null;
+    result = pair.slice(separator + 1);
+  }
+  return result && tokenPattern.test(result) ? result : null;
+}
+
+function handle(action: RequestHandler): RequestHandler {
+  return async (request, response, next) => {
+    try { await action(request, response, next); }
+    catch { response.status(503).end(); }
+  };
+}
+
+export type TimedAppointmentHttpDependencies = {
+  prisma: PrismaClient;
+  clock: () => Date;
+  channel: AuthHttpChannel;
+  /** Only a trusted server-side verifier may be supplied; absent means writes are disabled. */
+  verifyRecoverableRpo?: VerifyRecoverableRpo;
+};
+
+/** Mount at a dedicated appointment prefix before any body parser. */
+export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpDependencies) {
+  const { prisma, clock, channel, verifyRecoverableRpo } = dependencies;
+  const origin = getAuthWebOrigin(channel);
+  const router = Router({ caseSensitive: true, strict: true });
+  const post = protectAuthRequest(origin, "POST");
+  const get = protectAuthRequest(origin, "GET");
+
+  router.route("/").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
+    const token = accessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    const result = await createOwnedTimedAppointment(prisma, token, request.body, clock, verifyRecoverableRpo);
+    switch (result.status) {
+      case "created":
+      case "replayed":
+        sendAuthJson(response, result.status === "created" ? 201 : 200, { id: result.appointmentId });
+        return;
+      case "invalid": response.status(400).end(); return;
+      case "unauthorized": response.status(401).end(); return;
+      case "calendar-not-found": response.status(404).end(); return;
+      case "overlap": sendAuthJson(response, 409, { code: "OVERLAP_CONFIRMATION_REQUIRED", confirmationToken: result.confirmationToken }); return;
+      case "idempotency-conflict": sendAuthJson(response, 409, { code: "IDEMPOTENCY_CONFLICT" }); return;
+      case "unavailable": response.status(503).end(); return;
+    }
+  }));
+
+  router.route("/:id").options(handleAuthPreflight(origin, "GET")).get(get, handle(async (request, response) => {
+    const id = uuid.safeParse(request.params.id);
+    if (!id.success) { response.status(400).end(); return; }
+    const token = accessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    const result = await prisma.$transaction(async (tx) => {
+      const actor = await authenticateAccessToken(tx, token, clock);
+      if (!actor) return { status: "unauthorized" as const };
+      const rows = await tx.$queryRaw<Array<{
+        id: string; calendar_id: string; title: string; reason: string; place: string;
+        address: string | null; modality: string; priority: string; visibility: string;
+        time_zone: string; starts_at: Date; ends_at: Date | null; version: number;
+      }>>`
+        SELECT id, calendar_id, title, reason, place, address, modality, priority,
+               visibility, time_zone, starts_at, ends_at, version
+        FROM timed_appointments WHERE id = ${id.data}::uuid
+          AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL
+      `;
+      if (!rows[0]) return { status: "not-found" as const };
+      const row = rows[0];
+      return { status: "ok" as const, appointment: {
+        id: row.id, calendarId: row.calendar_id, title: row.title, reason: row.reason,
+        place: row.place, address: row.address, modality: row.modality, priority: row.priority,
+        visibility: row.visibility, timeZone: row.time_zone, startsAt: row.starts_at,
+        endsAt: row.ends_at, version: row.version,
+      } };
+    });
+    if (result.status === "unauthorized") { response.status(401).end(); return; }
+    if (result.status === "not-found") { response.status(404).end(); return; }
+    sendAuthJson(response, 200, result.appointment);
+  }));
+  return router;
+}
+
