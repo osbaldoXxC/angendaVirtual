@@ -9,11 +9,11 @@ export type EditableAppointment = {
   visibility: "PRIVATE" | "SHARED"; timeZone: string; startsAt: string; endsAt: string | null; version: number;
 };
 type Draft = { calendarId: string; title: string; reason: string; place: string; address: string; modality: string; priority: string; visibility: string; timeZone: string; startsAt: string; endsAt: string };
-type Submission = { path: string; body: Record<string, unknown>; action: "create" | "edit" | "cancel" };
-type Outcome = "overlap" | "uncertain" | "unavailable" | "conflict" | "invalid" | "success" | null;
+type Submission = { path: string; body: Record<string, unknown>; action: "create" | "edit" | "cancel" | "complete" };
+type Outcome = "overlap" | "uncertain" | "unavailable" | "completeUnavailable" | "conflict" | "invalid" | "success" | null;
 
 export function AppointmentEditor({ locale, appointment, mode, calendarId, onClose, onUnauthorized, onChanged }: {
-  locale: Locale; appointment: EditableAppointment | null; calendarId: string; mode: "create" | "edit" | "cancel";
+  locale: Locale; appointment: EditableAppointment | null; calendarId: string; mode: "create" | "edit" | "cancel" | "complete";
   onClose(): void; onUnauthorized(): void; onChanged(): void;
 }) {
   const t = editorMessages[locale];
@@ -34,6 +34,7 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
       if (response.status === 401) { onUnauthorized(); return; }
       if (response.status === 200 || response.status === 201) {
         if (submission.action === "create") { const data = await response.json(); setCreatedId(typeof data.id === "string" ? data.id : ""); }
+        if (submission.action === "complete") { const data = await response.json(); if (!Number.isInteger(data.version) || !Number.isInteger(data.completionRevision) || data.completionRevision < 1) { setOutcome("uncertain"); return; } }
         setPending(null); setOutcome("success"); setOverlapToken(null); onChanged(); return;
       }
       if (response.status === 409) {
@@ -45,16 +46,18 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
       }
       if (response.status === 400) { setPending(null); setOutcome("invalid"); return; }
       if (response.status === 404 || response.status === 412) { setPending(null); setOutcome("conflict"); return; }
-      setOutcome(response.status === 503 ? "unavailable" : "uncertain");
+      setOutcome(response.status === 503 ? (submission.action === "complete" ? "completeUnavailable" : "unavailable") : "uncertain");
     } catch { setOutcome("uncertain"); }
     finally { setBusy(false); }
   }
   function submit(event: FormEvent) {
     event.preventDefault(); if (busy || pending) return;
-    if (mode !== "cancel" && (!draft.title.trim() || !draft.reason.trim() || !draft.place.trim() || !draft.timeZone.trim() || !draft.startsAt.trim() || (draft.modality === "IN_PERSON" && !draft.address.trim()) || (mode === "edit" && appointment?.endsAt && !removeEnd && !draft.endsAt.trim()))) { setOutcome("invalid"); return; }
+    if ((mode === "create" || mode === "edit") && (!draft.title.trim() || !draft.reason.trim() || !draft.place.trim() || !draft.timeZone.trim() || !draft.startsAt.trim() || (draft.modality === "IN_PERSON" && !draft.address.trim()) || (mode === "edit" && appointment?.endsAt && !removeEnd && !draft.endsAt.trim()))) { setOutcome("invalid"); return; }
     const requestKey = crypto.randomUUID();
     let submission: Submission;
-    if (mode === "cancel" && appointment) {
+    if (mode === "complete" && appointment) {
+      submission = { action: "complete", path: `/api/v1/appointments/${appointment.id}/complete`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
+    } else if (mode === "cancel" && appointment) {
       submission = { action: "cancel", path: `/api/v1/appointments/${appointment.id}/cancel`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
     } else if (mode === "edit" && appointment) {
       submission = { action: "edit", path: `/api/v1/appointments/${appointment.id}/edit`, body: { requestKey, baseVersion: appointment.version, title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
@@ -63,14 +66,14 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
     } else return;
     setPending(submission); void transmit(submission);
   }
-  return <section className="editor" aria-labelledby="editor-title"><h2 id="editor-title">{mode === "create" ? t.newAppointment : mode === "edit" ? t.edit : t.cancel}</h2>
+  return <section className="editor" aria-labelledby="editor-title"><h2 id="editor-title">{mode === "create" ? t.newAppointment : mode === "edit" ? t.edit : mode === "complete" ? t.complete : t.cancel}</h2>
     {appointment && <><p>{appointment.title} · {t.current} {appointment.version}</p><p>{t.existingStart}: {appointment.startsAt}{appointment.endsAt && <> · {t.existingEnd}: {appointment.endsAt}</>}</p></>}
-    {mode === "cancel" && <p>{t.cancelWarning}</p>}
+    {mode === "cancel" && <p>{t.cancelWarning}</p>}{mode === "complete" && <p>{t.completeWarning}</p>}
     {outcome && <p className="notice" role={outcome === "success" ? "status" : "alert"}>{t[outcome]}</p>}
     {pending && <p className="muted">{t.inputLocked}</p>}
     {createdId && <p>{t.id}: <code>{createdId}</code></p>}
     {outcome !== "success" && <form onSubmit={submit}>
-      {mode !== "cancel" && <fieldset disabled={Boolean(pending) || busy}>
+      {(mode === "create" || mode === "edit") && <fieldset disabled={Boolean(pending) || busy}>
         {mode === "create" && <label>{t.calendarId}<input required value={draft.calendarId} onChange={(e) => update("calendarId", e.target.value)} /></label>}
         <label>{t.title}<input required value={draft.title} onChange={(e) => update("title", e.target.value)} /></label>
         <label>{t.reason}<input required value={draft.reason} onChange={(e) => update("reason", e.target.value)} /></label>
@@ -83,13 +86,14 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
         <p className="muted">{t.timeHint}</p><label>{t.start}<input required value={draft.startsAt} onChange={(e) => update("startsAt", e.target.value)} /></label>
         <label>{t.end}<input required={mode === "edit" && Boolean(appointment?.endsAt) && !removeEnd} disabled={removeEnd} value={draft.endsAt} onChange={(e) => update("endsAt", e.target.value)} /></label>{mode === "edit" && appointment?.endsAt && <label><input type="checkbox" checked={removeEnd} onChange={(e) => { setRemoveEnd(e.target.checked); if (e.target.checked) update("endsAt", ""); }} /> {t.removeEnd}</label>}
       </fieldset>}
-      {!pending && <button className="primary" disabled={busy}>{busy ? t.sent : mode === "cancel" ? t.confirmCancel : t.save}</button>}
+      {!pending && <button className="primary" disabled={busy}>{busy ? t.sent : mode === "cancel" ? t.confirmCancel : mode === "complete" ? t.confirmComplete : t.save}</button>}
     </form>}
     {pending && outcome === "overlap" && overlapToken && <button className="primary" type="button" disabled={busy} onClick={() => void transmit(pending, overlapToken)}>{t.confirmOverlap}</button>}
-    {pending && (outcome === "uncertain" || outcome === "unavailable") && <button className="primary" type="button" disabled={busy} onClick={() => void transmit(pending, overlapToken ?? undefined)}>{t.retry}</button>}
+    {pending && (outcome === "uncertain" || outcome === "unavailable" || outcome === "completeUnavailable") && <button className="primary" type="button" disabled={busy} onClick={() => void transmit(pending, overlapToken ?? undefined)}>{t.retry}</button>}
     <button type="button" disabled={busy || Boolean(pending && outcome !== "overlap")} onClick={onClose}>{outcome === "success" ? t.close : t.back}</button>
   </section>;
 }
+
 
 
 

@@ -11,10 +11,10 @@ export const messages = {
     checking: "Comprobando sesión…", agenda: "Agenda", signOut: "Cerrar sesión", signOutUnconfirmed: "No se pudo confirmar el cierre de sesión en el servidor.",
     sessionExpired: "Tu sesión ya no está disponible. Inicia sesión de nuevo.",
     calendar: "Calendario", today: "Hoy", previousMonth: "Mes anterior", nextMonth: "Mes siguiente",
-    partial: "El calendario muestra las fechas de inicio de las citas cargadas.", listTitle: "Citas cargadas", loadMore: "Cargar más", noAppointments: "No hay citas en esta página.", listError: "No se pudo cargar la agenda.", loadingList: "Cargando agenda…", detail: "Consultar una cita", identifier: "Identificador de la cita",
+    partial: "El calendario muestra las fechas de inicio de las citas cargadas. Consulta el detalle para conocer su estado.", listTitle: "Citas cargadas", loadMore: "Cargar más", noAppointments: "No hay citas en esta página.", listError: "No se pudo cargar la agenda.", loadingList: "Cargando agenda…", detail: "Consultar una cita", identifier: "Identificador de la cita",
     search: "Consultar", searching: "Consultando…", noAccess: "No se encontró una cita disponible para esta cuenta.",
     start: "Inicio", end: "Fin", noEnd: "Sin hora de fin", reason: "Motivo", place: "Lugar", address: "Dirección",
-    cancelled: "Cancelada", language: "Idioma", theme: "Tema", system: "Automático", light: "Claro", dark: "Oscuro",
+    cancelled: "Cancelada", completed: "Realizada", language: "Idioma", theme: "Tema", system: "Automático", light: "Claro", dark: "Oscuro",
     sessionProtected: "Tu sesión se verifica al volver a esta página.",
   },
   "en-US": {
@@ -29,15 +29,17 @@ export const messages = {
     checking: "Checking session…", agenda: "Agenda", signOut: "Sign out", signOutUnconfirmed: "Could not confirm sign-out on the server.",
     sessionExpired: "Your session is no longer available. Sign in again.",
     calendar: "Calendar", today: "Today", previousMonth: "Previous month", nextMonth: "Next month",
-    partial: "The calendar shows the start dates of loaded appointments.", listTitle: "Loaded appointments", loadMore: "Load more", noAppointments: "There are no appointments on this page.", listError: "Could not load your agenda.", loadingList: "Loading agenda…", detail: "Find an appointment", identifier: "Appointment identifier",
+    partial: "The calendar shows the start dates of loaded appointments. Open the details to see their status.", listTitle: "Loaded appointments", loadMore: "Load more", noAppointments: "There are no appointments on this page.", listError: "Could not load your agenda.", loadingList: "Loading agenda…", detail: "Find an appointment", identifier: "Appointment identifier",
     search: "Find", searching: "Loading…", noAccess: "No appointment is available for this account.",
     start: "Start", end: "End", noEnd: "No end time", reason: "Reason", place: "Place", address: "Address",
-    cancelled: "Cancelled", language: "Language", theme: "Theme", system: "System", light: "Light", dark: "Dark",
+    cancelled: "Cancelled", completed: "Completed", language: "Language", theme: "Theme", system: "System", light: "Light", dark: "Dark",
     sessionProtected: "Your session is checked when you return to this page.",
   },
 } as const;
 
 export type Locale = keyof typeof messages;
 export type Messages = { [K in keyof typeof messages["es-MX"]]: string };
+
+
 
 

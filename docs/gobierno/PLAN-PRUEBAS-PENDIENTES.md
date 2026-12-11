@@ -66,3 +66,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A04-SESS-UI-01 | Gestión de sesiones | Verificar revocación, refresco concurrente, respuesta incierta, expiración, accesibilidad y dispositivos físicos. | Alta | NO EJECUTADA |
 | A06-LIST-01 | Consultas de colaboración | Comprobar aislamiento multiowner, anti-IDOR, sesión y revocación o privatización durante la lectura. | Alta | NO EJECUTADA |
 | A06-LIST-02 | Solicitudes y paginación | Verificar vencimiento, detalle privado, cursores, orden y ausencia de 304 sin autorización vigente. | Alta | NO EJECUTADA |
+| A05-COMP-UI-01 | Finalización en clientes | Verificar confirmación, revisión, reintento idempotente, responsables, solicitudes pendientes y error RPO. | Alta | NO EJECUTADA |
+| A06-LIST-UI-01 | Listados de colaboración | Verificar paginación, revocación entre lectura y acción, caducidad, aislamiento, red y accesibilidad. | Alta | NO EJECUTADA |

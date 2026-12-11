@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { collaborationMessages } from "./collaboration-messages";
+import { CollaborationLists } from "./CollaborationLists";
 import type { Locale } from "./strings";
 import type { createMobileSession } from "./session/mobile-session";
 
@@ -51,6 +52,7 @@ export function Collaboration({ locale, session, onUnauthorized }: { locale: Loc
   return <View style={styles.panel}><Text accessibilityRole="header" style={styles.heading}>{t.title}</Text><Text>{t.missingList}</Text><Text>{t.approvalUnavailable}</Text>{button(t.approve, () => {}, true)}
     {status && <Text accessibilityRole={finalized ? "text" : "alert"} accessibilityLiveRegion="polite" style={styles.notice}>{t[status]}</Text>}
     {result && <Text selectable>{t.resultId}: {result.id}{"\n"}{t.expires}: {new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(result.expiresAt))}</Text>}
+    {!prepared && <CollaborationLists locale={locale} session={session} onUnauthorized={onUnauthorized} onUseLink={(id) => { setAssistantId(id); setAction("revoke"); setStatus(null); }} onUseRequest={(id) => { setRequestId(id); setAction("reject"); setStatus(null); }} />}
     {!prepared && <><Text style={styles.label}>{t.choose}</Text><View style={styles.row}>{(["invite", "accept", "revoke", "create", "reject", "withdraw"] as Action[]).map((item) => <View key={item}>{button(t[item], () => { setAction(item); setStatus(null); }, false, action === item)}</View>)}</View>
       {action === "invite" && input(t.email, email, setEmail)}{action === "accept" && input(t.token, token, setToken, true)}{action === "revoke" && input(t.assistantId, assistantId, setAssistantId)}
       {action === "create" && <>{input(t.appointmentId, appointmentId, setAppointmentId)}{input(t.baseVersion, version, setVersion)}{input(t.titleField, title, setTitle)}{input(t.reasonField, reason, setReason)}{input(t.placeField, place, setPlace)}</>}
@@ -61,4 +63,5 @@ export function Collaboration({ locale, session, onUnauthorized }: { locale: Loc
   </View>;
 }
 const styles = StyleSheet.create({ panel: { backgroundColor: "#fff", borderColor: "#d9dce8", borderWidth: 1, borderRadius: 8, padding: 18, gap: 12 }, heading: { fontSize: 20, fontWeight: "700", color: "#1e1b4b" }, field: { gap: 5 }, label: { color: "#1e1b4b", fontWeight: "600" }, input: { borderWidth: 1, borderColor: "#9ca3b5", borderRadius: 6, minHeight: 48, paddingHorizontal: 12, color: "#1e1b4b" }, row: { flexDirection: "row", flexWrap: "wrap", gap: 6 }, button: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 6, borderColor: "#4338ca", borderWidth: 1, justifyContent: "center" }, selected: { backgroundColor: "#e0e7ff" }, disabled: { opacity: .6 }, buttonText: { color: "#312e81", fontWeight: "600" }, notice: { padding: 10, backgroundColor: "#edeefe", color: "#1e1b4b" } });
+
 
