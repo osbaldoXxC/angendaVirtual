@@ -183,3 +183,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CAT-CREATE-01 | Categorías al crear | Verificar 0/10/11, pertenencia y estado activo, idempotencia, confirmación de cruce y rollback. | Alta | NO EJECUTADA |
 | W01-M02-CAT-CREATE-01 | Categorías al crear | Verificar selección 0–10, paginación, categoría retirada, cruce y reintento del mismo payload. | Alta | NO EJECUTADA |
 | A06-APPROVE-PATCH-01 | Preparación de cambios | Verificar proyección de campos y rechazo de patch vacío o campos ajenos, sin autorizar ni aplicar. | Alta | NO EJECUTADA |
+| S02-SYNC-07 | Solicitudes delegadas offline | Verificar vínculo, propietario, versión, payload cifrado, idempotencia y que enviar solicitud no modifica la cita. | Alta | NO EJECUTADA |

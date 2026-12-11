@@ -5,7 +5,7 @@ import type { openSqlCipherCandidate } from "./sqlcipher-candidate";
 type Store = Awaited<ReturnType<typeof openSqlCipherCandidate>>;
 type Gate = ReturnType<typeof createOfflineGate>;
 type Session = ReturnType<typeof createMobileSession>;
-type State = "queued" | "sending" | "uncertain" | "conflict" | "rejected" | "applied";
+type State = "queued" | "sending" | "uncertain" | "conflict" | "rejected" | "applied" | "submitted";
 type TimedPayload = { title: string; reason: string; place: string; address?: string; modality: "IN_PERSON" | "VIRTUAL" | "PHONE"; priority: "LOW" | "NORMAL" | "HIGH" | "URGENT"; visibility: "PRIVATE" | "SHARED"; timeZone: string; startsAt: string; endsAt?: string };
 type Shared = { format: 1; actorId: string; ownerId: string; sessionId: string; requestKey: string; state: State };
 export type QueuedOwnedAction = Shared & (
@@ -15,11 +15,12 @@ export type QueuedOwnedAction = Shared & (
   | { action: "acknowledge" | "completeAssignment"; appointmentId: string; assignmentId: string; baseVersion: number }
   | { action: "createComment"; appointmentId: string; baseVersion: number; text: string; resultId?: string }
   | { action: "editComment"; appointmentId: string; baseVersion: number; commentId: string; commentVersion: number; text: string }
+  | { action: "delegatedChange"; appointmentId: string; baseVersion: number; patch: { title?: string; reason?: string; place?: string }; resultId?: string }
 );
 type Codec = { encode(value: string): Uint8Array; decode(value: Uint8Array): string };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const itemId = /^[a-f0-9]{32}$/;
-const states: readonly State[] = ["queued", "sending", "uncertain", "conflict", "rejected", "applied"];
+const states: readonly State[] = ["queued", "sending", "uncertain", "conflict", "rejected", "applied", "submitted"];
 function validPayload(value: unknown): value is TimedPayload {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const row = value as TimedPayload; const allowed = ["title", "reason", "place", "address", "modality", "priority", "visibility", "timeZone", "startsAt", "endsAt"];
@@ -35,6 +36,12 @@ function valid(value: unknown): value is QueuedOwnedAction {
   const row = value as QueuedOwnedAction;
   const common = ["action", "actorId", "format", "ownerId", "requestKey", "sessionId", "state"];
   if (row.format !== 1 || ![row.actorId, row.ownerId, row.sessionId, row.requestKey].every(x => typeof x === "string" && uuid.test(x)) || !states.includes(row.state)) return false;
+  if (row.action === "delegatedChange") {
+    if (!Object.keys(row).every(k => [...common, "appointmentId", "baseVersion", "patch", "resultId"].includes(k)) || row.actorId.toLowerCase() === row.ownerId.toLowerCase() || typeof row.appointmentId !== "string" || !uuid.test(row.appointmentId) || !Number.isInteger(row.baseVersion) || row.baseVersion < 1 || row.baseVersion >= 2147483647 || !row.patch || typeof row.patch !== "object" || Array.isArray(row.patch)) return false;
+    const entries = Object.entries(row.patch);
+    return entries.length > 0 && entries.every(([key, value]) => ["title", "reason", "place"].includes(key) && typeof value === "string" && value.trim().length > 0 && value.trim().length <= 4096) && row.state !== "applied" && (row.resultId === undefined ? row.state !== "submitted" : row.state === "submitted" && uuid.test(row.resultId));
+  }
+  if (row.state === "submitted") return false;
   if (row.action === "acknowledge" || row.action === "completeAssignment") return Object.keys(row).every(k => [...common, "appointmentId", "assignmentId", "baseVersion"].includes(k)) && typeof row.appointmentId === "string" && uuid.test(row.appointmentId) && typeof row.assignmentId === "string" && uuid.test(row.assignmentId) && Number.isInteger(row.baseVersion) && row.baseVersion > 0 && row.baseVersion < 2147483647;
   if (row.action === "createComment" || row.action === "editComment") {
     const allowed = [...common, "appointmentId", "baseVersion", "text", ...(row.action === "editComment" ? ["commentId", "commentVersion"] : ["resultId"])];
@@ -93,9 +100,10 @@ export function createOfflineSyncCoordinator(input: { gate: Gate; store: Store; 
       } else {
         const assignmentAction = row.action === "acknowledge" || row.action === "completeAssignment";
         const commentAction = row.action === "createComment" || row.action === "editComment";
+        const changeRequest = row.action === "delegatedChange";
         const delegated = row.actorId.toLowerCase() !== row.ownerId.toLowerCase();
-        if (delegated && !assignmentAction && !commentAction) return "blocked";
-        if (delegated && commentAction) {
+        if (delegated && !assignmentAction && !commentAction && !changeRequest) return "blocked";
+        if (delegated && (commentAction || changeRequest)) {
           let cursor: string | null = null; let found = false; const visited = new Set<string>();
           for (let page = 0; page < 100; page++) {
             const response = await session.read(cursor ? `/api/v1/assistant-links/page/${cursor}` : "/api/v1/assistant-links/");
@@ -171,17 +179,17 @@ export function createOfflineSyncCoordinator(input: { gate: Gate; store: Store; 
       }
       if (stopped || gate.getState() !== "open" || !(await write(id, { ...row, state: "sending" }))) return "blocked";
       if (stopped || gate.getState() !== "open") return "uncertain";
-      const path = row.action === "create" ? "/api/v1/appointments/" : row.action === "acknowledge" || row.action === "completeAssignment" ? `/api/v1/assignments/${row.assignmentId}/${row.action === "acknowledge" ? "acknowledge" : "complete"}` : row.action === "createComment" ? `/api/v1/appointments/${row.appointmentId}/comments` : row.action === "editComment" ? `/api/v1/appointments/${row.appointmentId}/comments/${row.commentId}/edit` : `/api/v1/appointments/${row.appointmentId}/${row.action}`;
+      const path = row.action === "create" ? "/api/v1/appointments/" : row.action === "delegatedChange" ? "/api/v1/change-requests/" : row.action === "acknowledge" || row.action === "completeAssignment" ? `/api/v1/assignments/${row.assignmentId}/${row.action === "acknowledge" ? "acknowledge" : "complete"}` : row.action === "createComment" ? `/api/v1/appointments/${row.appointmentId}/comments` : row.action === "editComment" ? `/api/v1/appointments/${row.appointmentId}/comments/${row.commentId}/edit` : `/api/v1/appointments/${row.appointmentId}/${row.action}`;
       // Assignment endpoints are idempotent by assignment and revision, and do not accept requestKey.
-      const body = row.action === "create" ? { requestKey: row.requestKey, calendarId: row.calendarId, ...row.payload } : row.action === "edit" ? { requestKey: row.requestKey, baseVersion: row.baseVersion, ...row.payload } : row.action === "acknowledge" ? { revision: row.baseVersion } : row.action === "completeAssignment" ? { revision: row.baseVersion, confirmed: true } : row.action === "createComment" ? { requestKey: row.requestKey, appointmentVersion: row.baseVersion, text: row.text } : row.action === "editComment" ? { requestKey: row.requestKey, appointmentVersion: row.baseVersion, commentVersion: row.commentVersion, text: row.text } : { requestKey: row.requestKey, baseVersion: row.baseVersion, confirmed: true };
+      const body = row.action === "create" ? { requestKey: row.requestKey, calendarId: row.calendarId, ...row.payload } : row.action === "delegatedChange" ? { appointmentId: row.appointmentId, requestKey: row.requestKey, baseVersion: row.baseVersion, patch: row.patch } : row.action === "edit" ? { requestKey: row.requestKey, baseVersion: row.baseVersion, ...row.payload } : row.action === "acknowledge" ? { revision: row.baseVersion } : row.action === "completeAssignment" ? { revision: row.baseVersion, confirmed: true } : row.action === "createComment" ? { requestKey: row.requestKey, appointmentVersion: row.baseVersion, text: row.text } : row.action === "editComment" ? { requestKey: row.requestKey, appointmentVersion: row.baseVersion, commentVersion: row.commentVersion, text: row.text } : { requestKey: row.requestKey, baseVersion: row.baseVersion, confirmed: true };
       const response = await session.write(path, body);
       let state: State = "uncertain";
       let resultId: string | undefined;
-      if (response && (response.status === 200 || ((row.action === "create" || row.action === "createComment") && response.status === 201))) { const result = await response.json(); if (row.action === "create") { if (typeof result.id === "string" && uuid.test(result.id)) { resultId = result.id; state = "applied"; } } else if (row.action === "createComment") { if (typeof result.id === "string" && uuid.test(result.id) && result.version === 1) { resultId = result.id; state = "applied"; } } else if (row.action === "editComment") { if (typeof result.id === "string" && result.id.toLowerCase() === row.commentId.toLowerCase() && result.version === row.commentVersion + 1) state = "applied"; } else if (row.action === "acknowledge") { if (result.revision === row.baseVersion && typeof result.acknowledgedAt === "string" && Number.isFinite(Date.parse(result.acknowledgedAt))) state = "applied"; } else if (row.action === "completeAssignment") { if (result.revision === row.baseVersion && typeof result.completedAt === "string" && Number.isFinite(Date.parse(result.completedAt)) && typeof result.appointmentCompleted === "boolean") state = "applied"; } else if (Number.isInteger(result.version) && result.version === row.baseVersion + 1) state = "applied"; }
+      if (response && (response.status === 200 || ((row.action === "create" || row.action === "createComment" || row.action === "delegatedChange") && response.status === 201))) { const result = await response.json(); if (row.action === "delegatedChange") { if (typeof result.id === "string" && uuid.test(result.id) && typeof result.expiresAt === "string" && Number.isFinite(Date.parse(result.expiresAt))) { resultId = result.id; state = "submitted"; } } else if (row.action === "create") { if (typeof result.id === "string" && uuid.test(result.id)) { resultId = result.id; state = "applied"; } } else if (row.action === "createComment") { if (typeof result.id === "string" && uuid.test(result.id) && result.version === 1) { resultId = result.id; state = "applied"; } } else if (row.action === "editComment") { if (typeof result.id === "string" && result.id.toLowerCase() === row.commentId.toLowerCase() && result.version === row.commentVersion + 1) state = "applied"; } else if (row.action === "acknowledge") { if (result.revision === row.baseVersion && typeof result.acknowledgedAt === "string" && Number.isFinite(Date.parse(result.acknowledgedAt))) state = "applied"; } else if (row.action === "completeAssignment") { if (result.revision === row.baseVersion && typeof result.completedAt === "string" && Number.isFinite(Date.parse(result.completedAt)) && typeof result.appointmentCompleted === "boolean") state = "applied"; } else if (Number.isInteger(result.version) && result.version === row.baseVersion + 1) state = "applied"; }
       else if (response?.status === 409 || response?.status === 412) state = "conflict";
       else if (response && [400, 403, 404].includes(response.status)) state = "rejected";
       else if (response?.status === 401) { await gate.purgeScope(); return "blocked"; }
-      const updated: QueuedOwnedAction = (row.action === "create" || row.action === "createComment") && state === "applied" && resultId ? { ...row, state, resultId } : { ...row, state };
+      const updated: QueuedOwnedAction = (row.action === "create" || row.action === "createComment") && state === "applied" && resultId ? { ...row, state, resultId } : row.action === "delegatedChange" && state === "submitted" && resultId ? { ...row, state, resultId } : { ...row, state };
       if (!(await write(id, updated))) return "uncertain";
       return state;
     } catch {
