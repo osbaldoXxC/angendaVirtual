@@ -125,3 +125,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-PREF-01 | Preferencias en clientes | Verificar límites, 409 con avisos pendientes, resultado incierto, accesibilidad y que no se promete envío. | Alta | NO EJECUTADA |
 | A04-REC-UI-01 | Códigos de recuperación | Verificar emisión inicial única, sesión, presentación segura, cierre y limpieza en segundo plano. | Alta | NO EJECUTADA |
 | A04-REC-UI-02 | Resultado incierto | Comprobar pérdida de respuesta, consulta de estado, 409 y ausencia de códigos ficticios o persistidos en clientes. | Alta | NO EJECUTADA |
+| A05-CAT-01 | Categorías propias | Verificar aislamiento, unicidad, 0/10/11 categorías, validación, idempotencia y RPO. | Alta | NO EJECUTADA |
+| A05-CAT-02 | Historia y concurrencia | Comprobar conjuntos vacíos, revisión anterior, retiros, responsables/avisos pendientes y rollback. | Alta | NO EJECUTADA |

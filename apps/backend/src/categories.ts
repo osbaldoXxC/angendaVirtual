@@ -1,0 +1,101 @@
+import { createHash, randomUUID } from "node:crypto";
+import type { PrismaClient } from "@prisma/client";
+import { z } from "zod";
+import { authenticateAccessToken } from "./session-tokens.js";
+import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+
+const uuid = z.uuid().transform((value) => value.toLowerCase());
+const createSchema = z.strictObject({ requestKey: uuid, name: z.string().trim().min(1).max(4096), color: z.string().trim().min(1).max(4096) });
+const changeSchema = z.strictObject({ requestKey: uuid, baseVersion: z.number().int().positive().max(2147483646),
+  categoryIds: z.array(uuid).max(10).refine((ids) => new Set(ids).size === ids.length) });
+
+export async function createCategory(prisma: PrismaClient, token: unknown, body: unknown, clock: () => Date) {
+  const parsed = createSchema.safeParse(body);
+  if (!parsed.success) return { status: "invalid" as const };
+  const data = parsed.data, digest = createHash("sha256").update(JSON.stringify(data)).digest("hex");
+  return prisma.$transaction(async (tx) => {
+    const actor = await authenticateAccessToken(tx, token, clock);
+    if (!actor) return { status: "unauthorized" as const };
+    const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
+    if (!calendar) return { status: "not-found" as const };
+    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" as const };
+    const [prior] = await tx.$queryRaw<Array<{ category_id: string; payload_digest: string; result_version: number }>>`
+      SELECT category_id, payload_digest, result_version FROM category_receipts WHERE owner_id = ${actor.userId}::uuid AND request_key = ${data.requestKey}::uuid
+    `;
+    const current = await authenticateAccessToken(tx, token, clock);
+    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+    if (prior) return prior.payload_digest === digest ? { status: "replayed" as const, id: prior.category_id, version: prior.result_version }
+      : { status: "idempotency-conflict" as const };
+    const [duplicate] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM categories WHERE owner_id = ${actor.userId}::uuid AND retired_at IS NULL AND lower(name) = lower(${data.name})
+    `;
+    if (duplicate) return { status: "name-conflict" as const };
+    const id = randomUUID(), now = clock();
+    await tx.$executeRaw`INSERT INTO categories (id, owner_id, name, color, created_at) VALUES (${id}::uuid, ${actor.userId}::uuid, ${data.name}, ${data.color}, ${now})`;
+    await tx.$executeRaw`INSERT INTO category_receipts (owner_id, request_key, category_id, payload_digest, result_version) VALUES (${actor.userId}::uuid, ${data.requestKey}::uuid, ${id}::uuid, ${digest}, 1)`;
+    await tx.$executeRaw`INSERT INTO category_revisions (category_id, owner_id, version, actor_id, operation, occurred_at, snapshot)
+      SELECT id, owner_id, version, ${actor.userId}::uuid, 'CREATE', ${now}, to_jsonb(c) FROM categories c WHERE id = ${id}::uuid`;
+    return { status: "created" as const, id, version: 1 };
+  });
+}
+
+export async function setTimedAppointmentCategories(prisma: PrismaClient, token: unknown, appointmentId: string, body: unknown, clock: () => Date) {
+  const target = uuid.safeParse(appointmentId), parsed = changeSchema.safeParse(body);
+  if (!target.success || !parsed.success) return { status: "invalid" as const };
+  const data = { ...parsed.data, categoryIds: [...parsed.data.categoryIds].sort() };
+  const digest = createHash("sha256").update(JSON.stringify({ appointmentId: target.data, operation: "CATEGORIES", ...data })).digest("hex");
+  return prisma.$transaction(async (tx) => {
+    const actor = await authenticateAccessToken(tx, token, clock);
+    if (!actor) return { status: "unauthorized" as const };
+    const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
+    if (!calendar) return { status: "not-found" as const };
+    const [appointment] = await tx.$queryRaw<Array<{ version: number; starts_at: Date; deleted_at: Date | null; cancelled_at: Date | null; completed_at: Date | null }>>`
+      SELECT version, starts_at, deleted_at, cancelled_at, completed_at FROM timed_appointments WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
+    `;
+    if (!appointment) return { status: "not-found" as const };
+    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" as const };
+    const [prior] = await tx.$queryRaw<Array<{ operation: string; payload_digest: string; result_version: number }>>`
+      SELECT operation, payload_digest, result_version FROM timed_appointment_mutation_receipts WHERE owner_id = ${actor.userId}::uuid AND request_key = ${data.requestKey}::uuid
+    `;
+    if (prior) {
+      const current = await authenticateAccessToken(tx, token, clock);
+      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+      return prior.operation === "CATEGORIES" && prior.payload_digest === digest ? { status: "replayed" as const, version: prior.result_version }
+        : { status: "idempotency-conflict" as const };
+    }
+    let categoryCount = 0;
+    for (const categoryId of data.categoryIds) {
+      const [category] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM categories WHERE owner_id = ${actor.userId}::uuid AND retired_at IS NULL AND id = ${categoryId}::uuid FOR UPDATE
+      `;
+      if (category) categoryCount++;
+    }
+    const existing = await tx.$queryRaw<Array<{ category_id: string }>>`
+      SELECT category_id FROM timed_appointment_categories WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${target.data}::uuid ORDER BY category_id FOR UPDATE
+    `;
+    const [assignment] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${target.data}::uuid AND removed_at IS NULL LIMIT 1 FOR UPDATE`;
+    const [reminder] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM scheduled_reminders WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${target.data}::uuid AND processed_at IS NULL AND cancelled_at IS NULL LIMIT 1 FOR UPDATE`;
+    const [pending] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${target.data}::uuid AND status = 'PENDING' LIMIT 1 FOR UPDATE`;
+    const current = await authenticateAccessToken(tx, token, clock), now = clock();
+    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+    if (appointment.version !== data.baseVersion) return { status: "version-conflict" as const };
+    if (appointment.deleted_at || appointment.cancelled_at || appointment.completed_at || appointment.starts_at <= now || assignment || reminder || pending) return { status: "unavailable" as const };
+    if (categoryCount !== data.categoryIds.length) return { status: "not-found" as const };
+    if (existing.map((row) => row.category_id).join() === data.categoryIds.join()) return { status: "state-conflict" as const };
+    const version = data.baseVersion + 1;
+    await tx.$executeRaw`INSERT INTO timed_appointment_category_sets (appointment_id, owner_id, revision) VALUES (${target.data}::uuid, ${actor.userId}::uuid, ${data.baseVersion}) ON CONFLICT DO NOTHING`;
+    for (const old of existing) await tx.$executeRaw`INSERT INTO timed_appointment_category_revisions (appointment_id, owner_id, revision, category_id) VALUES (${target.data}::uuid, ${actor.userId}::uuid, ${data.baseVersion}, ${old.category_id}::uuid) ON CONFLICT DO NOTHING`;
+    await tx.$executeRaw`DELETE FROM timed_appointment_categories WHERE appointment_id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
+    await tx.$executeRaw`INSERT INTO timed_appointment_category_sets (appointment_id, owner_id, revision) VALUES (${target.data}::uuid, ${actor.userId}::uuid, ${version})`;
+    for (const categoryId of data.categoryIds) {
+      await tx.$executeRaw`INSERT INTO timed_appointment_categories (appointment_id, owner_id, category_id) VALUES (${target.data}::uuid, ${actor.userId}::uuid, ${categoryId}::uuid)`;
+      await tx.$executeRaw`INSERT INTO timed_appointment_category_revisions (appointment_id, owner_id, revision, category_id) VALUES (${target.data}::uuid, ${actor.userId}::uuid, ${version}, ${categoryId}::uuid)`;
+    }
+    await tx.$executeRaw`UPDATE timed_appointments SET version = ${version} WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
+    await tx.$executeRaw`INSERT INTO timed_appointment_mutation_receipts (owner_id, request_key, appointment_id, operation, payload_digest, result_version) VALUES (${actor.userId}::uuid, ${data.requestKey}::uuid, ${target.data}::uuid, 'CATEGORIES', ${digest}, ${version})`;
+    await tx.$executeRaw`INSERT INTO timed_appointment_audit (id, appointment_id, owner_id, actor_id, operation, occurred_at) VALUES (${randomUUID()}::uuid, ${target.data}::uuid, ${actor.userId}::uuid, ${actor.userId}::uuid, 'CATEGORIES', ${now})`;
+    await tx.$executeRaw`INSERT INTO timed_appointment_revisions (appointment_id, owner_id, version, actor_id, operation, occurred_at, snapshot)
+      SELECT id, owner_id, version, ${actor.userId}::uuid, 'CATEGORIES', ${now}, to_jsonb(a) FROM timed_appointments a WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
+    return { status: "applied" as const, version };
+  });
+}
