@@ -162,3 +162,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-SEARCH-04 | Carga de búsqueda | Evaluar coste y memoria de cadenas largas, consultas adversariales y concurrencia antes de habilitar en producción. | Alta | NO EJECUTADA |
 | W01-M02-CAL-02 | Vistas de calendario | Verificar día/semana/mes, solapamiento de intervalos, fechas civiles, paginación y errores parciales. | Alta | NO EJECUTADA |
 | W01-M02-SEARCH-FUZZY-01 | Búsqueda tolerante | Verificar selector explícito, filtros, paginación con página vacía, pérdida de sesión y carga. | Alta | NO EJECUTADA |
+| ML04-MODEL-01 | Arquitecturas candidatas | Verificar formas, máscaras, padding, inicialización desde cero y ausencia de pesos externos. | Alta | NO EJECUTADA |
+| ML04-MODEL-02 | Reproducibilidad y recursos | Evaluar semillas, compatibilidad PyTorch/ARM64, exportación, memoria y calidad solo con corpus aprobado. | Alta | NO EJECUTADA |
