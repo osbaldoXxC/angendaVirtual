@@ -169,3 +169,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | ML04-TOKEN-02 | Alineación de entidades | Evaluar caracteres compuestos, grafemas, puntuación y BIO antes de utilizar corpus aprobado. | Alta | NO EJECUTADA |
 | ML04-TRAIN-01 | Componentes de entrenamiento | Verificar padding, máscaras, etiquetas y pérdidas sin incluir tokens vacíos ni datos fuera de train. | Alta | NO EJECUTADA |
 | ML04-TRAIN-02 | Reproducibilidad | Verificar semillas, pesos configurados, procedencia aprobada, límites de lote y ausencia de descarga de pesos. | Alta | NO EJECUTADA |
+| S02-SYNC-01 | Cola offline candidata | Verificar autorización, revisión, requestKey, persistencia cifrada y estados inciertos sin reintentos automáticos. | Alta | NO EJECUTADA |
+| S02-SYNC-02 | Ciclo y conflictos | Comprobar desconexión, segundo plano, revocación, purga durable y decisión humana antes de habilitar. | Alta | NO EJECUTADA |

@@ -70,6 +70,7 @@ export async function openSqlCipherCandidate(input: {
     };
     return {
       close,
+      scope: Object.freeze({ accountId: account, ownerId: owner }),
       async read(area: Area, itemId: string): Promise<Uint8Array | null> {
         validate(area, itemId);
         const row = await assertOpen().getFirstAsync<{ payload: Uint8Array }>("SELECT payload FROM payloads WHERE area = ? AND item_id = ?", area, itemId);
@@ -82,6 +83,18 @@ export async function openSqlCipherCandidate(input: {
         validate(area, itemId);
         if (!(payload instanceof Uint8Array) || payload.byteLength === 0) throw new TypeError("Invalid payload");
         await assertOpen().runAsync("INSERT INTO payloads (area, item_id, payload) VALUES (?, ?, ?) ON CONFLICT(area, item_id) DO UPDATE SET payload = excluded.payload", area, itemId, payload);
+        assertOpen();
+      },
+      async list(area: Area): Promise<string[]> {
+        if (area !== "snapshot" && area !== "queue") throw new TypeError("Invalid storage area");
+        const rows = await assertOpen().getAllAsync<{ item_id: string }>("SELECT item_id FROM payloads WHERE area = ? ORDER BY item_id", area);
+        assertOpen();
+        if (!rows.every(row => itemPattern.test(row.item_id))) throw new Error("Encrypted storage invalid");
+        return rows.map(row => row.item_id);
+      },
+      async remove(area: Area, itemId: string): Promise<void> {
+        validate(area, itemId);
+        await assertOpen().runAsync("DELETE FROM payloads WHERE area = ? AND item_id = ?", area, itemId);
         assertOpen();
       },
     };

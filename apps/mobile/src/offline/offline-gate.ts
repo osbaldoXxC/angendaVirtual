@@ -88,6 +88,15 @@ export function createOfflineGate(deps: OfflineGateDependencies) {
       }
       return bytes;
     },
+    /** A guarded write still requires authenticated storage and durable purge. */
+    async write(writeAuthenticatedBytes: () => Promise<void>): Promise<boolean> {
+      if (state !== "open") return false;
+      const turn = epoch;
+      if (!(await authorizeLease(turn)) || state !== "open") return false;
+      try { await writeAuthenticatedBytes(); }
+      catch { lock(); return false; }
+      return (await authorizeLease(turn)) && epoch === turn && state === "open";
+    },
   };
 }
 
