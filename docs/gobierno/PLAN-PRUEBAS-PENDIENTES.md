@@ -164,3 +164,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-SEARCH-FUZZY-01 | Búsqueda tolerante | Verificar selector explícito, filtros, paginación con página vacía, pérdida de sesión y carga. | Alta | NO EJECUTADA |
 | ML04-MODEL-01 | Arquitecturas candidatas | Verificar formas, máscaras, padding, inicialización desde cero y ausencia de pesos externos. | Alta | NO EJECUTADA |
 | ML04-MODEL-02 | Reproducibilidad y recursos | Evaluar semillas, compatibilidad PyTorch/ARM64, exportación, memoria y calidad solo con corpus aprobado. | Alta | NO EJECUTADA |
+| W01-M02-REM-02 | Intervalos personalizados | Verificar unidades, conversión exacta, límites, duplicados y elección explícita sin valores predeterminados. | Alta | NO EJECUTADA |
