@@ -6,6 +6,7 @@ import {
   readAuthJson, sendAuthJson, type AuthHttpChannel,
 } from "./auth-http-boundary.js";
 import { authenticateAccessToken } from "./session-tokens.js";
+import { civilDate, createOwnedCivilAppointment } from "./civil-appointment-service.js";
 import { createOwnedTimedAppointment, type VerifyRecoverableRpo } from "./timed-appointment-service.js";
 import { mutateOwnedTimedAppointment } from "./timed-appointment-mutation.js";
 import { completeUnassignedAppointment } from "./appointment-completion.js";
@@ -75,6 +76,101 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       case "idempotency-conflict": sendAuthJson(response, 409, { code: "IDEMPOTENCY_CONFLICT" }); return;
       case "unavailable": response.status(503).end(); return;
     }
+  }));
+
+  router.route("/civil").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    const result = await createOwnedCivilAppointment(prisma, token, request.body, clock);
+    switch (result.status) {
+      case "created":
+      case "replayed": sendAuthJson(response, result.status === "created" ? 201 : 200, { id: result.appointmentId }); return;
+      case "invalid": response.status(400).end(); return;
+      case "unauthorized": response.status(401).end(); return;
+      case "calendar-not-found": response.status(404).end(); return;
+      case "idempotency-conflict": sendAuthJson(response, 409, { code: "IDEMPOTENCY_CONFLICT" }); return;
+      case "unavailable": response.status(503).end(); return;
+    }
+  }));
+
+  const listCivil: RequestHandler = handle(async (request, response) => {
+    const start = civilDate.safeParse(request.params.start);
+    const end = civilDate.safeParse(request.params.end);
+    const cursor = request.params.cursor ? uuid.safeParse(request.params.cursor) : null;
+    if (!start.success || !end.success || start.data >= end.data || (cursor && !cursor.success)) {
+      response.status(400).end(); return;
+    }
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    const result = await prisma.$transaction(async (tx) => {
+      const actor = await authenticateAccessToken(tx, token, clock);
+      if (!actor) return { status: "unauthorized" as const };
+      let cursorDate: string | null = null;
+      if (cursor?.success) {
+        const [anchor] = await tx.$queryRaw<Array<{ start_date: string }>>`
+          SELECT to_char(start_date, 'YYYY-MM-DD') AS start_date FROM civil_appointments
+          WHERE id = ${cursor.data}::uuid AND owner_id = ${actor.userId}::uuid
+            AND start_date < ${end.data}::date AND COALESCE(end_date, start_date + 1) > ${start.data}::date
+        `;
+        if (!anchor) return { status: "invalid" as const };
+        cursorDate = anchor.start_date;
+      }
+      const rows = await tx.$queryRaw<Array<{
+        id: string; calendar_id: string; temporal_type: string; title: string; reason: string; place: string;
+        address: string | null; modality: string; priority: string; visibility: string;
+        start_date: string; end_date: string | null; busy: boolean | null; version: number;
+      }>>`
+        SELECT id, calendar_id, temporal_type, title, reason, place, address, modality, priority, visibility,
+          to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version
+        FROM civil_appointments WHERE owner_id = ${actor.userId}::uuid
+          AND start_date < ${end.data}::date AND COALESCE(end_date, start_date + 1) > ${start.data}::date
+          AND (${cursorDate}::date IS NULL OR (start_date, id) > (${cursorDate}::date, ${cursor?.success ? cursor.data : null}::uuid))
+        ORDER BY start_date, id LIMIT 101
+      `;
+      const page = rows.slice(0, 100);
+      return { status: "ok" as const, items: page.map((row) => ({
+        id: row.id, calendarId: row.calendar_id, type: row.temporal_type, title: row.title, reason: row.reason,
+        place: row.place, address: row.address, modality: row.modality, priority: row.priority,
+        visibility: row.visibility, startDate: row.start_date,
+        ...(row.temporal_type === "ALL_DAY" ? { endDate: row.end_date, busy: row.busy } : {}), version: row.version,
+      })), nextCursor: rows.length > 100 ? page[page.length - 1].id : null };
+    });
+    if (result.status === "unauthorized") { response.status(401).end(); return; }
+    if (result.status === "invalid") { response.status(400).end(); return; }
+    sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });
+  });
+  for (const path of ["/civil/range/:start/:end", "/civil/range/:start/:end/:cursor"]) {
+    router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, listCivil);
+  }
+
+  router.route("/civil/:id").options(handleAuthPreflight(origin, "GET")).get(get, handle(async (request, response) => {
+    const id = uuid.safeParse(request.params.id);
+    if (!id.success) { response.status(400).end(); return; }
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    const result = await prisma.$transaction(async (tx) => {
+      const actor = await authenticateAccessToken(tx, token, clock);
+      if (!actor) return { status: "unauthorized" as const };
+      const [row] = await tx.$queryRaw<Array<{
+        id: string; calendar_id: string; temporal_type: string; title: string; reason: string; place: string;
+        address: string | null; modality: string; priority: string; visibility: string;
+        start_date: string; end_date: string | null; busy: boolean | null; version: number;
+      }>>`
+        SELECT id, calendar_id, temporal_type, title, reason, place, address, modality, priority, visibility,
+          to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version
+        FROM civil_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid
+      `;
+      if (!row) return { status: "not-found" as const };
+      return { status: "ok" as const, appointment: {
+        id: row.id, calendarId: row.calendar_id, type: row.temporal_type, title: row.title, reason: row.reason,
+        place: row.place, address: row.address, modality: row.modality, priority: row.priority,
+        visibility: row.visibility, startDate: row.start_date,
+        ...(row.temporal_type === "ALL_DAY" ? { endDate: row.end_date, busy: row.busy } : {}), version: row.version,
+      } };
+    });
+    if (result.status === "unauthorized") { response.status(401).end(); return; }
+    if (result.status === "not-found") { response.status(404).end(); return; }
+    sendAuthJson(response, 200, result.appointment);
   }));
 
   const listDeleted: RequestHandler = handle(async (request, response) => {

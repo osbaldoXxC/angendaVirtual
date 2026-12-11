@@ -104,3 +104,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-PRIVATE-02 | Efectos y concurrencia | Comprobar responsables, solicitudes, avisos inciertos, época de comentarios, rollback, idempotencia y RPO. | Alta | NO EJECUTADA |
 | A06-REM-HTTP-01 | API de recordatorios | Verificar lectura aislada del propietario, cursores, sesión, CSRF y control de revisión al crear y cancelar. | Alta | NO EJECUTADA |
 | A06-REM-HTTP-02 | Efectos y entrega | Comprobar límite de preferencias, reintentos, revocación y RPO; confirmar que registrar no afirma entrega. | Alta | NO EJECUTADA |
+| A05-CIVIL-01 | Citas sin hora y todo el día | Comprobar fechas civiles, fin exclusivo, datos requeridos, propietario e idempotencia sin convertir a instantes. | Alta | NO EJECUTADA |
+| A05-CIVIL-02 | Consulta civil | Verificar rangos, cursor, aislamiento, solapamientos multidiarios, RPO y migración sobre datos ficticios. | Alta | NO EJECUTADA |
