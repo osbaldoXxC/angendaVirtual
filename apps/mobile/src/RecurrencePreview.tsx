@@ -7,7 +7,7 @@ type Frequency = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
 type Ending = "NEVER" | "UNTIL" | "COUNT";
 type Occurrence = { ordinal: number; date: string };
 
-export function RecurrencePreview({ locale, session, onUnauthorized }: { locale: Locale; session: ReturnType<typeof createMobileSession>; onUnauthorized(): void }) {
+export function RecurrencePreview({ locale, session, onUnauthorized, template }: { locale: Locale; session: ReturnType<typeof createMobileSession>; onUnauthorized(): void; template: Record<string, unknown> }) {
   const es = locale === "es-MX";
   const [start, setStart] = useState(""); const [windowStart, setWindowStart] = useState(""); const [end, setEnd] = useState("");
   const [frequency, setFrequency] = useState<Frequency>("MONTHLY"); const [interval, setInterval] = useState("1");
@@ -15,6 +15,7 @@ export function RecurrencePreview({ locale, session, onUnauthorized }: { locale:
   const [items, setItems] = useState<Occurrence[]>([]); const [next, setNext] = useState<number | null>(null);
   const [active, setActive] = useState<Record<string, unknown> | null>(null); const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false); const [message, setMessage] = useState("");
+  const [draftRequest, setDraftRequest] = useState<Record<string, unknown> | null>(null);
   const flight = useRef(false); const generation = useRef(0);
   useEffect(() => () => { generation.current++; }, []);
   function clear() { generation.current++; setItems([]); setNext(null); setActive(null); setLoaded(false); setMessage(""); }
@@ -33,6 +34,23 @@ export function RecurrencePreview({ locale, session, onUnauthorized }: { locale:
     } catch { if (turn === generation.current) setMessage(es ? "No se pudo calcular la vista previa. Revisa los datos." : "Could not calculate the preview. Check the details."); }
     finally { flight.current = false; if (turn === generation.current) setBusy(false); }
   }
+  async function saveDraft(body: Record<string, unknown>) {
+    if (flight.current) return; flight.current = true; setBusy(true); setMessage(""); const turn = generation.current;
+    try {
+      const response = await session.write("/api/v1/civil-series-drafts/", body);
+      if (turn !== generation.current) return;
+      if (!response || response.status === 401) { onUnauthorized(); return; }
+      if (response.ok) { const result = await response.json(); if (turn !== generation.current) return; if (typeof result.id !== "string" || result.state !== "DRAFT") throw Error(); setDraftRequest(null); setMessage((es ? "Borrador guardado, sin activar: " : "Draft saved, not active: ") + result.id); return; }
+      if ([400, 404, 409].includes(response.status)) { setDraftRequest(null); setMessage(es ? "Revisa los datos de la cita y la regla." : "Check the appointment and recurrence details."); return; }
+      setMessage(es ? "Resultado no confirmado. Reintenta el mismo borrador." : "Result unconfirmed. Retry the same draft.");
+    } catch { if (turn === generation.current) setMessage(es ? "Resultado no confirmado. Reintenta el mismo borrador." : "Result unconfirmed. Retry the same draft."); }
+    finally { flight.current = false; if (turn === generation.current) setBusy(false); }
+  }
+  function prepareDraft() {
+    if (draftRequest || !active || !globalThis.crypto?.randomUUID) return;
+    const body = { template: { ...template, requestKey: globalThis.crypto.randomUUID() }, rule: active };
+    setDraftRequest(body); void saveDraft(body);
+  }
   function submit() {
     if (flight.current) return;
     const n = Number(interval), c = Number(count);
@@ -48,5 +66,5 @@ export function RecurrencePreview({ locale, session, onUnauthorized }: { locale:
     {input(es ? "Intervalo" : "Interval", interval, setInterval, true)}<Text>{es ? "Final de la serie" : "Series end"}</Text>
     {([["NEVER", es ? "Sin fecha final" : "No end date"], ["UNTIL", es ? "En una fecha" : "On a date"], ["COUNT", es ? "Por número de ocurrencias" : "By occurrence count"]] as [Ending, string][]).map(([value, label]) => <View key={value}>{button(label, () => { setEnding(value); clear(); }, ending === value)}</View>)}
     {ending === "UNTIL" && input(es ? "Fecha final inclusiva" : "Inclusive end date", until, setUntil)}{ending === "COUNT" && input(es ? "Número de ocurrencias" : "Occurrence count", count, setCount, true)}{button(es ? "Calcular" : "Calculate", submit)}
-    {message ? <Text accessibilityRole="alert">{message}</Text> : null}{loaded && !items.length && <Text>{next === null ? (es ? "Sin fechas en la vista." : "No dates in the preview.") : (es ? "Sin fechas todavía; hay más por explorar." : "No dates yet; more remain to scan.")}</Text>}{items.map(item => <Text key={item.ordinal}>{item.date}</Text>)}{active && next !== null && button(es ? "Ver más" : "Show more", () => void preview(active, next))}</View>;
+    {active && !draftRequest && button(es ? "Guardar borrador de serie (no activa citas)" : "Save series draft (does not schedule appointments)", prepareDraft)}{draftRequest && button(es ? "Reintentar el mismo borrador" : "Retry the same draft", () => void saveDraft(draftRequest))}{message ? <Text accessibilityRole="alert">{message}</Text> : null}{loaded && !items.length && <Text>{next === null ? (es ? "Sin fechas en la vista." : "No dates in the preview.") : (es ? "Sin fechas todavía; hay más por explorar." : "No dates yet; more remain to scan.")}</Text>}{items.map(item => <Text key={item.ordinal}>{item.date}</Text>)}{active && next !== null && button(es ? "Ver más" : "Show more", () => void preview(active, next))}</View>;
 }

@@ -1,6 +1,7 @@
 import express from "express";
 import { createIdentityHttpApp } from "./identity-http.js";
 import { createOwnedAgendaRouter } from "./owned-agenda-http.js";
+import { createCivilSeriesDraftRouter } from "./civil-series-drafts-http.js";
 import { createAppointmentChangeRequestRouter } from "./appointment-change-requests-http.js";
 import { createTimedAppointmentRouter, type TimedAppointmentHttpDependencies } from "./timed-appointment-http.js";
 import { createAssistantInvitationRouter, type InvitationHttpDependencies } from "./assistant-invitations-http.js";
@@ -32,6 +33,9 @@ export function createApplicationHttpApp(deps: {
   const app = express();
   app.disable("x-powered-by");
   app.enable("case sensitive routing");
+  app.use("/api/v1/civil-series-drafts", createCivilSeriesDraftRouter({
+    prisma: deps.appointments.prisma, clock: deps.appointments.clock, channel: deps.identity.channel,
+  }));
   app.use("/api/v1/appointments", createOwnedAgendaRouter({
     prisma: deps.appointments.prisma, clock: deps.appointments.clock, channel: deps.identity.channel,
   }));

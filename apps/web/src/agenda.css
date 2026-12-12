@@ -1,9 +1,9 @@
-.agenda-app { --ink: #1e1b4b; --muted: #555b71; --canvas: #f8fafc; --surface: #fff; --border: #d9dce8; --accent: #4338ca; --focus: #312e81; min-height: 100vh; color: var(--ink); background: var(--canvas); font: 16px/1.5 system-ui, sans-serif; }
-.agenda-app[data-theme="dark"] { --ink: #f2f2ff; --muted: #c7c9df; --canvas: #15152b; --surface: #22223c; --border: #555875; --accent: #a5aaff; --focus: #c7c9ff; }
-@media (prefers-color-scheme: dark) { .agenda-app[data-theme="auto"] { --ink: #f2f2ff; --muted: #c7c9df; --canvas: #15152b; --surface: #22223c; --border: #555875; --accent: #a5aaff; --focus: #c7c9ff; } }
+.agenda-app { color-scheme: light; --ink: #1e1b4b; --muted: #555b71; --canvas: #f8fafc; --surface: #fff; --border: #d9dce8; --accent: #4338ca; --focus: #312e81; min-height: 100vh; color: var(--ink); background: var(--canvas); font: 16px/1.5 system-ui, sans-serif; }
+.agenda-app[data-theme="dark"] { color-scheme: dark; --ink: #f2f2ff; --muted: #c7c9df; --canvas: #15152b; --surface: #22223c; --border: #555875; --accent: #a5aaff; --focus: #c7c9ff; }
+@media (prefers-color-scheme: dark) { .agenda-app[data-theme="auto"] { color-scheme: dark; --ink: #f2f2ff; --muted: #c7c9df; --canvas: #15152b; --surface: #22223c; --border: #555875; --accent: #a5aaff; --focus: #c7c9ff; } }
 .agenda-app * { box-sizing: border-box; }
-.agenda-app button, .agenda-app input, .agenda-app select { font: inherit; }
-.agenda-app button, .agenda-app select, .agenda-app input { min-height: 44px; border: 1px solid var(--border); border-radius: 6px; color: var(--ink); background: var(--surface); padding: .55rem .75rem; }
+.agenda-app button, .agenda-app input, .agenda-app select, .agenda-app textarea { font: inherit; }
+.agenda-app button, .agenda-app select, .agenda-app input, .agenda-app textarea { min-height: 44px; border: 1px solid var(--border); border-radius: 6px; color: var(--ink); background: var(--surface); padding: .55rem .75rem; }
 .agenda-app button { cursor: pointer; }
 .agenda-app button:disabled { cursor: not-allowed; opacity: .65; }
 .agenda-app :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
@@ -22,7 +22,11 @@
 .muted { color: var(--muted); }
 .agenda-app form { display: grid; gap: 1rem; margin-top: 1.5rem; }
 .agenda-app form label { display: grid; gap: .4rem; font-weight: 600; }
-.agenda-app input, .agenda-app form select { width: 100%; }
+.agenda-app input, .agenda-app textarea, .agenda-app form select { width: 100%; max-width: 100%; }
+.agenda-app textarea { resize: vertical; }
+.agenda-app input[type="checkbox"], .agenda-app input[type="radio"] { width: auto; min-height: auto; }
+.agenda-app fieldset { min-width: 0; }
+.agenda-app pre { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
 .notice { padding: .8rem 1rem; border-left: 3px solid var(--accent); background: var(--canvas); color: var(--ink); }
 .workspace { max-width: 1500px; margin: 0 auto; padding: clamp(1rem, 4vw, 3rem); display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 1.5rem; align-items: start; }
 .workspace-heading { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 1rem; align-items: end; }
@@ -72,3 +76,8 @@
 .comments ul { display: grid; gap: 1rem; padding-left: 1.25rem; overflow-wrap: anywhere; }
 .comments textarea { min-height: 100px; width: 100%; font: inherit; padding: .65rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); }
 .comment-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (forced-colors: active) {
+  .agenda-app :focus-visible { outline: 3px solid Highlight; }
+  .agenda-app button, .agenda-app input, .agenda-app select, .agenda-app textarea { border: 1px solid ButtonText; }
+}

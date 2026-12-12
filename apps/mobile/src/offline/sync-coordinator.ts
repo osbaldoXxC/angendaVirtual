@@ -104,7 +104,7 @@ export function createOfflineSyncCoordinator(input: { gate: Gate; store: Store; 
     const path = delegated ? `/api/v1/shared-agendas/${row.ownerId}/appointments/${row.appointmentId}` : `/api/v1/appointments/${row.appointmentId}`;
     const response = await session.read(path); if (!response || !response.ok) return null; const detail = await response.json();
     if (typeof detail.id !== "string" || detail.id.toLowerCase() !== row.appointmentId.toLowerCase() || !Number.isInteger(detail.version) || detail.version < 1 || (delegated && (typeof detail.ownerId !== "string" || detail.ownerId.toLowerCase() !== row.ownerId.toLowerCase()))) return null;
-    const appointment = Object.fromEntries(["id", "title", "reason", "place", "address", "modality", "priority", "visibility", "timeZone", "startsAt", "endsAt", "cancelledAt", "completedAt", "version"].filter(key => Object.prototype.hasOwnProperty.call(detail, key)).map(key => [key, detail[key]]));
+    const appointment = Object.fromEntries(["id", "title", "reason", "place", "address", "modality", "customModalityId", "customModalityName", "meetingLink", "phoneNumber", "priority", "visibility", "timeZone", "startsAt", "endsAt", "cancelledAt", "completedAt", "version"].filter(key => Object.prototype.hasOwnProperty.call(detail, key)).map(key => [key, detail[key]]));
     if (row.action === "acknowledge" || row.action === "completeAssignment" || row.action === "editComment" || row.action === "createComment") {
       const assignment = row.action === "acknowledge" || row.action === "completeAssignment"; let cursor: string | null = null; const seen = new Set<string>(); let found = row.action === "createComment";
       let commentVersion: number | undefined;
@@ -163,7 +163,7 @@ export function createOfflineSyncCoordinator(input: { gate: Gate; store: Store; 
       if (!sessionResponse.ok) return "blocked";
       const sessionData = await sessionResponse.json();
       if (typeof sessionData.currentSessionId !== "string" || !uuid.test(sessionData.currentSessionId)) return "blocked";
-      if (sessionData.currentSessionId !== row.sessionId) { await gate.purgeScope(); return "blocked"; }
+      if (sessionData.currentSessionId.toLowerCase() !== row.sessionId.toLowerCase()) { await gate.purgeScope(); return "blocked"; }
       if (row.action === "create") {
         const list = await session.read("/api/v1/appointments/list", { limit: 1 });
         if (!list) return "blocked";

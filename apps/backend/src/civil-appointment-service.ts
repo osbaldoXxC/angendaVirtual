@@ -14,7 +14,7 @@ const common = {
   priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).default("NORMAL"),
   visibility: z.enum(["PRIVATE", "SHARED"]), startDate: civilDate, categoryIds: categoryIds.optional(),
 };
-const schema = z.discriminatedUnion("type", [
+export const civilAppointmentInputSchema = z.discriminatedUnion("type", [
   z.strictObject({ ...common, type: z.literal("DATE_ONLY") }),
   z.strictObject({ ...common, type: z.literal("ALL_DAY"), endDate: civilDate, busy: z.boolean().default(true) }),
 ]);
@@ -28,7 +28,7 @@ type Result =
   | { status: "created" | "replayed"; appointmentId: string };
 
 export async function createOwnedCivilAppointment(database: PrismaClient, token: unknown, body: unknown, clock: () => Date): Promise<Result> {
-  const parsed = schema.safeParse(body);
+  const parsed = civilAppointmentInputSchema.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
   const input = parsed.data;
   if ((input.modality === "CUSTOM") !== !!input.customModalityId || (!!input.meetingLink && input.modality !== "VIRTUAL") || (!!input.phoneNumber && input.modality !== "PHONE") || (input.modality === "IN_PERSON" && !input.address) ||

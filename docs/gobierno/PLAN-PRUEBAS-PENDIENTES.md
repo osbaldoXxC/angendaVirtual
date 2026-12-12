@@ -388,3 +388,9 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | M01-DETAIL-RACE-01 | Respuestas móviles tardías | Seleccionar dos citas rápidamente, introducir ID inválido o cerrar sesión durante la consulta; solo el último resultado autorizado puede aparecer. | Alta | NO EJECUTADA |
 
 | W01-M01-CALENDAR-CIVIL-DETAIL-01 | Abrir cita civil desde calendario | Consultar citas de fecha y día completo; comprobar datos, estados, contacto, páginas, sesión revocada, selección rápida y aislamiento por propietario. | Alta | NO EJECUTADA |
+
+| A05-CIVIL-SERIES-DRAFT-01 | Borradores de recurrencia | Crear y consultar borradores propios con regla válida, idempotencia, sesión, aislamiento, categorías, modalidad, continuidad y RPO. | Alta | NO EJECUTADA |
+| W01-M01-CIVIL-SERIES-DRAFT-01 | Borradores en clientes | Comprobar formulario, coincidencia de fechas, reintentos con misma clave, paginación y comunicación inequívoca de que no hay citas programadas. | Alta | NO EJECUTADA |
+| I02-CIVIL-SERIES-DRAFT-01 | Migración 040 | Revisar compatibilidad Prisma, JSON, propiedad y claves foráneas antes de aplicar. | Alta | NO EJECUTADA |
+| M01-OFFLINE-SCOPE-UUID-01 | Sesión y conflictos sin conexión | Comprobar UUID equivalente sin distinguir mayúsculas, aislamiento de cuentas y contenido autorizado actual en resolución de conflicto. | Alta | NO EJECUTADA |
+| W01-THEME-CONTROLS-01 | Tema y accesibilidad | Comprobar controles nativos, áreas de texto, foco y colores forzados en modos claro, oscuro y automático. | Media | NO EJECUTADA |

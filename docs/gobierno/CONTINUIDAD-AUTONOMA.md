@@ -191,3 +191,7 @@ Calendarios web y móvil consultan citas TIMED de la ventana visible mediante b�
 El calendario web y móvil permite abrir el detalle propio de citas TIMED; deshabilita la selección durante operaciones pendientes y usa las mismas consultas autorizadas existentes. La consulta móvil descarta respuestas anteriores o posteriores al cierre de sesión. Citas civiles aún se abren desde su sección; sin validar.
 
 El calendario web/móvil abre un detalle civil propio de solo lectura mediante consulta autenticada actualizada, con estados de cancelación y finalización; edición y demás operaciones permanecen en la sección de citas sin hora. Las respuestas tardías se descartan al cambiar o cerrar detalle. Sin validar.
+
+Borradores inactivos de series civiles: migración 040, API propia con sesión, propiedad, idempotencia y RPO, y formularios/listado web y móvil. No generan ni programan citas; falta activación real, edición/descarte, excepciones, cambios de alcance y validación de referencias al activar. Migración no aplicada y funcionalidad sin validar.
+
+Sincronización offline candidata compara UUID de sesión sin distinguir mayúsculas y conserva campos de contacto/modalidad en la revisión de conflictos; el modo offline sigue deshabilitado. Controles web respetan el esquema claro/oscuro y colores forzados; falta validación visual.

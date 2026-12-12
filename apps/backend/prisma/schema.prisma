@@ -1050,3 +1050,18 @@ model CustomModalityRevision {
   @@id([modalityId, ownerId, version])
   @@map("custom_modality_revisions")
 }
+
+// Saved drafts are inert: they do not create appointments or activate recurrence.
+model CivilSeriesDraft {
+  id String @id @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  calendarId String @map("calendar_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  template Json @db.JsonB
+  rule Json @db.JsonB
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  @@unique([ownerId, requestKey])
+  @@index([ownerId, id], map: "civil_series_drafts_owner_id_idx")
+  @@map("civil_series_drafts")
+}
