@@ -274,3 +274,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-DELEGATE-CREATE-02 | Cruces y concurrencia | Comprobar cruces privados sin detalles, confirmación renovada, categorías ajenas/retiradas y revocación durante la transacción. | Alta | NO EJECUTADA |
 | W01-M02-DELEGATE-CREATE-01 | Creación delegada en clientes | Verificar selección de propietario, fechas/zona, confirmación de cruces, reintentos, pérdida de vínculo y sesión. | Alta | NO EJECUTADA |
 | I02-DELEGATE-CREATE-01 | Migración 027 | Comparar restricciones, claves y modelo Prisma con SQL antes de generar cambios o aplicarla. | Alta | NO EJECUTADA |
+
+| A06-DELEGATE-CATEGORY-01 | Catálogo de propietario vinculado | Comprobar vínculo activo/revocado, categorías retiradas, cursores ajenos, aislamiento y sesión revocada. | Alta | NO EJECUTADA |
+| W01-M02-DELEGATE-CATEGORY-01 | Categorías al crear por asistente | Comprobar selección 0–10, cambio de propietario, paginación, retirada concurrente y reintento del mismo payload. | Alta | NO EJECUTADA |

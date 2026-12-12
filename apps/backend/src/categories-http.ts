@@ -14,6 +14,45 @@ const limit = 50;
 export function createCategoriesRouter({ prisma, clock, channel }: { prisma: PrismaClient; clock: () => Date; channel: AuthHttpChannel }) {
   const router = Router({ caseSensitive: true, strict: true });
   const origin = getAuthWebOrigin(channel), get = protectAuthRequest(origin, "GET"), post = protectAuthRequest(origin, "POST");
+  const listDelegated: RequestHandler = async (request, response) => {
+    const owner = uuid.safeParse(request.params.ownerId);
+    const cursor = request.params.cursor ? uuid.safeParse(request.params.cursor) : null;
+    if (!owner.success || (cursor && !cursor.success)) { response.status(400).end(); return; }
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    try {
+      const result = await prisma.$transaction(async tx => {
+        const actor = await authenticateAccessToken(tx, token, clock);
+        if (!actor) return { status: "unauthorized" as const };
+        if (actor.userId === owner.data.toLowerCase()) return { status: "not-found" as const };
+        const [link] = await tx.$queryRaw<Array<{ status: string }>>`
+          SELECT status::text AS status FROM owner_assistant_links
+          WHERE owner_id = ${owner.data}::uuid AND assistant_id = ${actor.userId}::uuid FOR SHARE
+        `;
+        if (!link || link.status !== "ACTIVE") {
+          const current = await authenticateAccessToken(tx, token, clock);
+          return current?.sessionId === actor.sessionId ? { status: "not-found" as const } : { status: "unauthorized" as const };
+        }
+        if (cursor?.success) {
+          const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM categories WHERE id = ${cursor.data}::uuid AND owner_id = ${owner.data}::uuid AND retired_at IS NULL`;
+          if (!anchor) return { status: "invalid" as const };
+        }
+        const rows = await tx.$queryRaw<Array<{ id: string; name: string; color: string; version: number }>>`
+          SELECT id, name, color, version FROM categories WHERE owner_id = ${owner.data}::uuid AND retired_at IS NULL
+            AND id > ${cursor?.success ? cursor.data : initial}::uuid ORDER BY id LIMIT ${limit + 1} FOR SHARE
+        `;
+        const current = await authenticateAccessToken(tx, token, clock);
+        if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+        const page = rows.slice(0, limit);
+        return { status: "ok" as const, items: page, nextCursor: rows.length > limit ? page[page.length - 1].id : null };
+      });
+      if (result.status === "unauthorized") { response.status(401).end(); return; }
+      if (result.status === "not-found") { response.status(404).end(); return; }
+      if (result.status === "invalid") { response.status(400).end(); return; }
+      sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });
+    } catch { response.status(503).end(); }
+  };
+  for (const path of ["/owner/:ownerId", "/owner/:ownerId/page/:cursor"]) router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, listDelegated);
   const list: RequestHandler = async (request, response) => {
     const cursor = request.params.cursor ? uuid.safeParse(request.params.cursor) : null;
     if (cursor && !cursor.success) { response.status(400).end(); return; }
