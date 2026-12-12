@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { post } from "./http";
+import { post, postReadWithSession } from "./http";
 import type { Locale } from "./messages";
 
 export function RecurrencePreview({ locale, onUnauthorized, template }: { locale: Locale; onUnauthorized(): void; template: Record<string, unknown> }) {
@@ -26,7 +26,7 @@ export function RecurrencePreview({ locale, onUnauthorized, template }: { locale
     if (flight.current) return;
     flight.current = true; setBusy(true); setMessage(""); const turn = generation.current;
     try {
-      const response = await post("/api/v1/appointments/civil/recurrence-preview", { rule, window: { start: windowStart || start, end, nextOrdinal: ordinal, maxOccurrences: 50, maxScanned: 1000 } });
+      const response = await postReadWithSession("/api/v1/appointments/civil/recurrence-preview", { rule, window: { start: windowStart || start, end, nextOrdinal: ordinal, maxOccurrences: 50, maxScanned: 1000 } });
       if (turn !== generation.current) return;
       if (response.status === 401) { onUnauthorized(); return; }
       if (!response.ok) throw new Error();

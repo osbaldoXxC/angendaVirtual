@@ -29,6 +29,13 @@ async function readWithSession(path: string, body?: object): Promise<Response> {
 }
 
 export function getWithSession(path: string): Promise<Response> { return readWithSession(path); }
+/** Only explicitly read-only POST routes may be retried after refresh. */
+export function postReadWithSession(path: string, body: object): Promise<Response> {
+  const fixed = ["/api/v1/appointment-search/", "/api/v1/appointment-search/tolerant/", "/api/v1/appointments/civil/recurrence-preview"];
+  const window = /^\/api\/v1\/civil-series-drafts\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/window$/i;
+  if (!fixed.includes(path) && !window.test(path)) throw new TypeError("Invalid read");
+  return readWithSession(path, body);
+}
 /** Conditional private reads are never replayed after a 401. */
 export function getConditionalAppointment(path: string, etag?: string): Promise<Response> {
   return send(path, { headers: etag ? { "If-None-Match": etag } : {} });

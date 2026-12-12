@@ -421,3 +421,7 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-REMINDER-EXISTING-BATCH-01 | Configuración existente | Comprobar 409 específico, no presentar reintento incierto, idempotencia del lote y bloqueo de modificación posterior. | Alta | NO EJECUTADA |
 | ML06-CANDIDATE-QUALITY-01 | Informe NLU | Comprobar splits, duplicados, OOD, abstenciones, scores, métricas por intención/operación/riesgo y evitar contaminación del holdout. | Alta | NO EJECUTADA |
 | ML06-CANDIDATE-ENTITY-01 | Métricas de entidades | Comprobar spans exactos, límites, entidades vacías, duplicadas, segmentos y separación de splits con datos autorizados. | Alta | NO EJECUTADA |
+
+| W01-M01-CALENDAR-CIVIL-EDIT-01 | Edición desde calendario | Comprobar cambios, revisiones, selección simultánea, reintento incierto, RPO y actualización de ventana frente a respuestas tardías. | Alta | NO EJECUTADA |
+| W01-POST-READ-REFRESH-01 | Renovación en consultas POST | Comprobar renovación para calendario, búsquedas y vistas previas; rechazar rutas de mutación y no repetir acciones de escritura. | Alta | NO EJECUTADA |
+| ML05-TEMPORAL-EXPLICIT-01 | Resolución temporal | Comprobar fecha relativa, cambio de día/año, zonas ausentes, horas DST ambiguas/inexistentes y elección explícita de offset. | Alta | NO EJECUTADA |

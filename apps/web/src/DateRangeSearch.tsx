@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { post } from "./http";
+import { postReadWithSession } from "./http";
 import type { Locale } from "./messages";
 
 type Kind = "TIMED" | "DATE_ONLY" | "ALL_DAY";
@@ -20,7 +20,7 @@ export function DateRangeSearch({ locale, onUnauthorized }: { locale: Locale; on
   async function load(value: Query, next?: string) {
     if (flight.current) return; flight.current = true; setBusy(true); setMessage(""); const generation = turn.current;
     try {
-      const response = await post(value.maxEdits === undefined ? "/api/v1/appointment-search/" : "/api/v1/appointment-search/tolerant/", { ...value, ...(next ? { cursor: next } : {}) });
+      const response = await postReadWithSession(value.maxEdits === undefined ? "/api/v1/appointment-search/" : "/api/v1/appointment-search/tolerant/", { ...value, ...(next ? { cursor: next } : {}) });
       if (turn.current !== generation) return;
       if (response.status === 401) { clear(); onUnauthorized(); return; }
       if (!response.ok) throw new Error();

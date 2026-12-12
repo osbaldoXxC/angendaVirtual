@@ -14,5 +14,5 @@ export function useCivilCalendar(start: string, end: string, session: ReturnType
     catch { if (turn === generation.current) setState("error"); } finally { if (turn === generation.current) flight.current = false; }
   }
   useEffect(() => { const turn = ++generation.current; flight.current = false; setItems([]); setCursor(null); if (enabled && session) void load(turn); return () => { generation.current++; }; }, [start, end, session, enabled]);
-  return { items, cursor, state, refresh: () => { if (!flight.current) { setItems([]); setCursor(null); void load(generation.current); } }, more: () => { if (cursor) void load(generation.current, cursor); }, retry: () => void load(generation.current, cursor ?? undefined) };
+  return { items, cursor, state, refresh: () => { const turn = ++generation.current; flight.current = false; setItems([]); setCursor(null); void load(turn); }, more: () => { if (cursor) void load(generation.current, cursor); }, retry: () => void load(generation.current, cursor ?? undefined) };
 }

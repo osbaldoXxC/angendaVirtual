@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { post } from "./http";
+import { postReadWithSession } from "./http";
 
 type Item = { id: string; title: string; startsAt: string; endsAt: string | null; priority: string; cancelledAt: string | null; completedAt: string | null };
 
@@ -15,7 +15,7 @@ export function useTimedCalendar(start: string, end: string, refreshKey: unknown
     active.current = turn; setState("loading");
     try {
       const body = { type: "TIMED", rangeStart: start, rangeEnd: end, ...(next ? { cursor: next } : {}) };
-      const response = await post("/api/v1/appointment-search/", body);
+      const response = await postReadWithSession("/api/v1/appointment-search/", body);
       if (turn !== generation.current) return;
       if (response.status === 401) { unauthorized.current(); return; }
       if (!response.ok) throw Error();

@@ -215,3 +215,7 @@ Retiro de categorías/modalidades contempla referencias de series civiles prepar
 Solicitudes de cambio muestran comparación autorizada de valores actuales/propuestos y aviso de versión, sin conceder aprobación. Configuraciones iniciales de recordatorios existentes se distinguen de respuestas inciertas; cambios posteriores siguen pendientes.
 
 ML06 dispone de informes candidatos de intención, rechazo OOD y spans exactos, segmentados por operación/riesgo, y scores sin calibrar de la baseline. No se evaluó, entrenó, aprobó modelo ni se fijaron umbrales. Sin validar.
+
+Calendario web/móvil permite editar contenido civil propio y consultar revisiones desde detalle; una solicitud incierta conserva el detalle para reintento y la ventana se renueva sin aceptar respuestas anteriores. Las demás acciones civiles siguen en su sección.
+
+Web renueva sesión solo para consultas POST expresamente permitidas, sin reintentar mutaciones. ML05 incorpora primitivas de fecha relativa con reloj y zona explícitos y resolución de DST sin elegir offset automáticamente; falta integración NLU y validación. RPO sigue bloqueando escrituras. Sin pruebas.
