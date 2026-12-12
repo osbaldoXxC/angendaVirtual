@@ -39,6 +39,9 @@ export async function mutateCategory(prisma: PrismaClient, token: unknown, categ
       return prior.payload_digest === digest && prior.category_id === target.data ? { status: "replayed" as const, version: prior.result_version }
         : { status: "idempotency-conflict" as const };
     }
+    // Conservative bound: earlier than every possible civil current date.
+    // It is a comparison bound, not an inferred appointment time zone.
+    const checkedAt = clock(), earliestCivilDate = new Date(checkedAt.getTime() - 14 * 60 * 60_000).toISOString().slice(0, 10);
     const [linked] = operation === "EDIT"
       ? await tx.$queryRaw<Array<{ present: boolean }>>`
           SELECT EXISTS (SELECT 1 FROM timed_appointment_categories WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid)
@@ -51,9 +54,12 @@ export async function mutateCategory(prisma: PrismaClient, token: unknown, categ
             SELECT 1 FROM timed_appointment_categories ac JOIN timed_appointments a ON a.id = ac.appointment_id AND a.owner_id = ac.owner_id
             WHERE ac.owner_id = ${actor.userId}::uuid AND ac.category_id = ${target.data}::uuid
               AND a.deleted_at IS NULL AND a.cancelled_at IS NULL AND a.completed_at IS NULL
+              AND (a.ends_at IS NULL OR a.ends_at > ${checkedAt})
           ) OR EXISTS (
             SELECT 1 FROM civil_appointment_categories ac JOIN civil_appointments a ON a.id = ac.appointment_id AND a.owner_id = ac.owner_id
             WHERE ac.owner_id = ${actor.userId}::uuid AND ac.category_id = ${target.data}::uuid AND a.deleted_at IS NULL
+              AND ((a.temporal_type = 'DATE_ONLY' AND a.start_date >= ${earliestCivilDate}::date)
+                OR (a.temporal_type = 'ALL_DAY' AND a.end_date > ${earliestCivilDate}::date))
           ) AS present
         `;
     const current = await authenticateAccessToken(tx, token, clock);
@@ -69,6 +75,7 @@ export async function mutateCategory(prisma: PrismaClient, token: unknown, categ
       if (duplicate) return { status: "name-conflict" as const };
     }
     const now = clock(), version = input.baseVersion + 1;
+    if (operation === "RETIRE" && now.getTime() < checkedAt.getTime()) return { status: "unavailable" as const };
     if (edit?.success) await tx.$executeRaw`UPDATE categories SET name = ${edit.data.name}, color = ${edit.data.color}, version = ${version} WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
     else await tx.$executeRaw`UPDATE categories SET retired_at = ${now}, version = ${version} WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
     await tx.$executeRaw`INSERT INTO category_receipts (owner_id, request_key, category_id, payload_digest, result_version) VALUES (${actor.userId}::uuid, ${input.requestKey}::uuid, ${target.data}::uuid, ${digest}, ${version})`;

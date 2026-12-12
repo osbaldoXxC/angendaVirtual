@@ -316,3 +316,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CATEGORY-RETIRE-HISTORY-01 | Retiro con historial | Comprobar citas eliminadas, canceladas y finalizadas, referencias históricas, restauración, citas activas, concurrencia, RPO y revisión. | Alta | NO EJECUTADA |
 | A05-CATEGORY-RETIRED-PRESERVE-01 | Categorías históricas TIMED | Comprobar restauración, preservación de referencias retiradas, rechazo de modificación ambigua y de nuevas asociaciones retiradas, concurrencia y RPO. | Alta | NO EJECUTADA |
 | W01-M02-CATEGORY-RETIRED-01 | Referencias retiradas | Comprobar información y bloqueo del selector en clientes, recarga tras cambio de cita y aislamiento de sesión. | Alta | NO EJECUTADA |
+| A05-CATEGORY-RETIRE-PAST-01 | Retiro con citas pasadas | Comprobar fin exclusivo conocido, sin fin, fechas civiles actuales/pasadas en zonas extremas, días completos, reloj regresivo y concurrencia. | Alta | NO EJECUTADA |
