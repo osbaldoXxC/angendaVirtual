@@ -79,7 +79,11 @@ export async function cancelMlJob(prisma: PrismaClient, accessToken: unknown, jo
       SELECT owner_id FROM ml_jobs WHERE id = ${parsed.data}::uuid
         AND user_id = ${actor.userId}::uuid AND session_id = ${actor.sessionId}::uuid
     `;
-    if (!scope || !(await authorizedScope(tx, actor.userId, scope.owner_id))) return { status: "not-found" };
+    if (!scope) return { status: "not-found" };
+    // Revoking a delegation must not prevent the submitting session from
+    // cancelling its own job. Lock the scope in the same order as admission;
+    // this grants no permission to inspect results or start processing.
+    await authorizedScope(tx, actor.userId, scope.owner_id);
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     if (!(await lockCoordinator(tx))) return { status: "unavailable" };
     const [job] = await tx.$queryRaw<Array<{ status: string; owner_id: string; wait_until: Date; terminal_at: Date | null }>>`

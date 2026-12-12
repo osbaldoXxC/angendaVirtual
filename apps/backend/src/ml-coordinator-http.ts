@@ -8,7 +8,7 @@ import {
 import { admitMlJob, cancelMlJob, getMlJobStatus } from "./ml-coordinator.js";
 import { readAppointmentAccessToken } from "./timed-appointment-http.js";
 
-const admission = z.strictObject({ ownerId: z.uuid() });
+const admission = z.strictObject({ ownerId: z.uuid(), kind: z.enum(["NLU", "STT"]).default("NLU") });
 const empty = z.strictObject({});
 const visibleStatuses = new Set([
   "WAITING", "RUNNING", "CANCEL_REQUESTED", "STOP_REQUIRED", "CANCELLED",
@@ -30,7 +30,7 @@ export function createMlCoordinatorRouter({ prisma, clock, channel }: {
     const parsed = admission.safeParse(request.body);
     if (!parsed.success) { response.status(400).end(); return; }
     try {
-      const result = await admitMlJob(prisma, token, { kind: "NLU", ownerId: parsed.data.ownerId }, clock);
+      const result = await admitMlJob(prisma, token, { kind: parsed.data.kind, ownerId: parsed.data.ownerId }, clock);
       switch (result.status) {
         case "admitted": sendAuthJson(response, 201, { id: result.jobId }); return;
         case "invalid": response.status(400).end(); return;

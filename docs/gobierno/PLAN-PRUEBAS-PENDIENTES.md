@@ -374,3 +374,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-APPOINTMENT-CONTACT-02 | Privacidad y concurrencia | Verificar vínculo activo, revocación, aislamiento, acceso a detalles frente a disponibilidad, idempotencia, cambios concurrentes, historial y RPO. | Alta | NO EJECUTADA |
 | W01-M02-APPOINTMENT-CONTACT-01 | Contacto en clientes | Verificar formularios y detalles web/móvil, aviso al cambiar modalidad, reintentos y presentación como texto sin navegación ni marcación automática. | Alta | NO EJECUTADA |
 | I02-APPOINTMENT-CONTACT-01 | Migración 039 | Contrastar CHECK y compatibilidad de datos y Prisma; aplicar solo en entorno autorizado antes de activar versiones dependientes. | Alta | NO EJECUTADA |
+
+| ML09-VOICE-ADMISSION-01 | Admisión STT | Solicitar NLU por defecto y STT explícito; comprobar validación estricta, límites compartidos, sesión, vínculo, RPO y rechazo de audio o campos adicionales. | Alta | NO EJECUTADA |
+| ML09-VOICE-CANCEL-01 | Cancelación tras revocar vínculo | Cancelar trabajo propio con sesión original después de revocación; comprobar aislamiento entre sesiones, carrera con revocación y conservación de plaza activa hasta parada confirmada. | Alta | NO EJECUTADA |
