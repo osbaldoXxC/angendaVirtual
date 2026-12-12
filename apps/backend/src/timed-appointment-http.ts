@@ -289,19 +289,19 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       const result = await prisma.$transaction(async tx => {
         const actor = await authenticateAccessToken(tx, token, clock);
         if (!actor) return { status: "unauthorized" as const };
-        const [appointment] = await tx.$queryRaw<Array<{ historical_revision: number; version: number; title: string; reason: string; place: string }>>`
-          SELECT historical_revision, version, title, reason, place FROM civil_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL FOR SHARE
+        const [appointment] = await tx.$queryRaw<Array<{ historical_revision: number; version: number; title: string; reason: string; place: string; address: string | null; modality: string; meeting_link: string | null; phone_number: string | null }>>`
+          SELECT historical_revision, version, title, reason, place, address, modality, meeting_link, phone_number FROM civil_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL FOR SHARE
         `;
         if (!appointment) return { status: "not-found" as const };
         const current = await authenticateAccessToken(tx, token, clock);
         if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
         return { status: "ok" as const, historicalRevision: appointment.historical_revision, version: appointment.version,
-          title: appointment.title, reason: appointment.reason, place: appointment.place };
+          title: appointment.title, reason: appointment.reason, place: appointment.place, address: appointment.address, modality: appointment.modality, meetingLink: appointment.meeting_link, phoneNumber: appointment.phone_number };
       });
       if (result.status === "unauthorized") { response.status(401).end(); return; }
       if (result.status === "not-found") { response.status(404).end(); return; }
       sendAuthJson(response, 200, { historicalRevision: result.historicalRevision, version: result.version,
-        title: result.title, reason: result.reason, place: result.place });
+        title: result.title, reason: result.reason, place: result.place, address: result.address, modality: result.modality, meetingLink: result.meetingLink, phoneNumber: result.phoneNumber });
     }))
     .post(post, readAuthJson, handle(async (request, response) => {
       const token = readAppointmentAccessToken(request, channel);
@@ -530,19 +530,19 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       const result = await prisma.$transaction(async tx => {
         const actor = await authenticateAccessToken(tx, token, clock);
         if (!actor) return { status: "unauthorized" as const };
-        const [appointment] = await tx.$queryRaw<Array<{ historical_revision: number; version: number; title: string; reason: string; place: string }>>`
-          SELECT historical_revision, version, title, reason, place FROM timed_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL FOR SHARE
+        const [appointment] = await tx.$queryRaw<Array<{ historical_revision: number; version: number; title: string; reason: string; place: string; address: string | null; modality: string; meeting_link: string | null; phone_number: string | null }>>`
+          SELECT historical_revision, version, title, reason, place, address, modality, meeting_link, phone_number FROM timed_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL FOR SHARE
         `;
         if (!appointment) return { status: "not-found" as const };
         const current = await authenticateAccessToken(tx, token, clock);
         if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
         return { status: "ok" as const, historicalRevision: appointment.historical_revision, version: appointment.version,
-          title: appointment.title, reason: appointment.reason, place: appointment.place };
+          title: appointment.title, reason: appointment.reason, place: appointment.place, address: appointment.address, modality: appointment.modality, meetingLink: appointment.meeting_link, phoneNumber: appointment.phone_number };
       });
       if (result.status === "unauthorized") { response.status(401).end(); return; }
       if (result.status === "not-found") { response.status(404).end(); return; }
       sendAuthJson(response, 200, { historicalRevision: result.historicalRevision, version: result.version,
-        title: result.title, reason: result.reason, place: result.place });
+        title: result.title, reason: result.reason, place: result.place, address: result.address, modality: result.modality, meetingLink: result.meetingLink, phoneNumber: result.phoneNumber });
     }))
     .post(post, readAuthJson, handle(async (request, response) => {
       const token = readAppointmentAccessToken(request, channel);

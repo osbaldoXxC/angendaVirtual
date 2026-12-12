@@ -9,12 +9,14 @@ import {
 import { rotateSessionTokens } from "./session-refresh.js";
 import { authenticateAccessToken, listOwnedActiveSessions, revokeOwnedSession } from "./session-tokens.js";
 import { revokeOtherUserSessions, revokeSessionByRefresh } from "./session-revocation.js";
+import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
 
 const REFRESH_COOKIE = "__Host-agenda_refresh";
 const tokenPattern = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 const emptyBody = z.strictObject({});
 const refreshBody = z.strictObject({ refreshToken: z.string().regex(tokenPattern) });
+const sessionLabel = z.strictObject({ label: z.string().trim().min(1).max(100).refine(value => !/[\u0000-\u001f\u007f-\u009f]/.test(value)).nullable() });
 const cookieOptions: CookieOptions = { secure: true, httpOnly: true, sameSite: "strict", path: "/" };
 
 export type SessionHttpDependencies = {
@@ -118,6 +120,29 @@ export function createSessionRouter({ prisma, clock, channel }: SessionHttpDepen
       return revokeOtherUserSessions(tx, actor.userId, actor.sessionId, clock);
     });
     if (!revoked) { response.status(401).end(); return; }
+    response.status(204).end();
+  }));
+
+  // Explicit user-supplied name for this session only; no device fingerprint.
+  router.route("/sessions/current/label").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
+    const body = sessionLabel.safeParse(request.body);
+    if (!body.success) { response.status(400).end(); return; }
+    const token = accessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    const result = await prisma.$transaction(async tx => {
+      const actor = await authenticateAccessToken(tx, token, clock);
+      if (!actor) return "unauthorized" as const;
+      if (!(await holdRpoWriteAuthority(tx))) return "unavailable" as const;
+      const current = await authenticateAccessToken(tx, token, clock);
+      if (!current || current.sessionId !== actor.sessionId) return "unauthorized" as const;
+      await tx.$executeRaw`UPDATE auth_sessions SET device_label = ${body.data.label} WHERE id = ${actor.sessionId}::uuid AND user_id = ${actor.userId}::uuid`;
+      const final = await authenticateAccessToken(tx, token, clock);
+      // Failure after a write must roll back rather than commit it silently.
+      if (!final || final.sessionId !== actor.sessionId) throw new Error("Session expired during label update");
+      return "updated" as const;
+    });
+    if (result === "unauthorized") { response.status(401).end(); return; }
+    if (result === "unavailable") { response.status(503).end(); return; }
     response.status(204).end();
   }));
 
