@@ -383,3 +383,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | W01-M01-CALENDAR-TIMED-RANGE-01 | Citas con hora por ventana | Comprobar rangos de día, semana y mes; zonas y cambios DST, extremos inclusivo/exclusivo, citas sin fin y multidiarias. | Alta | NO EJECUTADA |
 | W01-M01-CALENDAR-TIMED-RANGE-02 | Paginación y sesión | Comprobar más de 50 resultados, renovación tras mutaciones, cambio rápido de rango, errores, reintento, cierre de sesión y aislamiento entre propietarios. | Alta | NO EJECUTADA |
+
+| W01-M01-CALENDAR-OPEN-01 | Abrir desde calendario | Seleccionar citas con hora en día, semana y mes; comprobar detalle, accesibilidad, bloqueo durante edición y respuesta a sesión caducada. | Alta | NO EJECUTADA |
+| M01-DETAIL-RACE-01 | Respuestas móviles tardías | Seleccionar dos citas rápidamente, introducir ID inválido o cerrar sesión durante la consulta; solo el último resultado autorizado puede aparecer. | Alta | NO EJECUTADA |
