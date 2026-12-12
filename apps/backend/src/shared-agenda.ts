@@ -7,7 +7,7 @@ const first = "00000000-0000-0000-0000-000000000000";
 const pageSize = 50;
 type Row = {
   id: string; owner_id: string; title: string; reason: string; place: string; address: string | null;
-  modality: string; custom_modality_name: string | null; priority: string; time_zone: string; starts_at: Date; ends_at: Date | null;
+  modality: string; custom_modality_name: string | null; meeting_link: string | null; phone_number: string | null; priority: string; time_zone: string; starts_at: Date; ends_at: Date | null;
   version: number; cancelled_at: Date | null; completed_at: Date | null;
   assignment_id: string | null; ack_revision: number | null; acknowledged_at: Date | null;
 };
@@ -36,7 +36,7 @@ export async function querySharedAgenda(
     const target = query.kind === "detail" ? parsed.data : null;
     const cursor = query.kind === "list" ? parsed.data : first;
     const rows = await tx.$queryRaw<Row[]>`
-      SELECT a.id, a.owner_id, a.title, a.reason, a.place, a.address, a.modality, a.custom_modality_name, a.priority,
+      SELECT a.id, a.owner_id, a.title, a.reason, a.place, a.address, a.modality, a.custom_modality_name, a.meeting_link, a.phone_number, a.priority,
         a.time_zone, a.starts_at, a.ends_at, a.version, a.cancelled_at, a.completed_at,
         x.id AS assignment_id, k.revision AS ack_revision, k.acknowledged_at
       FROM timed_appointments a
@@ -61,7 +61,7 @@ export async function querySharedAgenda(
         acknowledgment: row.ack_revision === null ? "unavailable" : row.acknowledged_at ? "acknowledged" : "pending",
         acknowledgedAt: row.acknowledged_at,
       },
-      ...(query.kind === "detail" ? { reason: row.reason, place: row.place, address: row.address, modality: row.modality, customModalityName: row.custom_modality_name } : {}),
+      ...(query.kind === "detail" ? { reason: row.reason, place: row.place, address: row.address, modality: row.modality, customModalityName: row.custom_modality_name, meetingLink: row.meeting_link, phoneNumber: row.phone_number } : {}),
     }));
     return { status: "ok" as const, items, nextCursor: rows.length > pageSize ? page[page.length - 1].id : null };
   });

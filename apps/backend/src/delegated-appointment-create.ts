@@ -13,7 +13,7 @@ export async function createDelegatedAppointment(prisma: PrismaClient, token: un
   const owner = z.uuid().transform(v => v.toLowerCase()).safeParse(ownerId), parsed = delegatedSchema.safeParse(body);
   if (!owner.success || !parsed.success) return { status: "invalid" };
   const input = parsed.data;
-  if ((input.modality === "CUSTOM") !== !!input.customModalityId || (input.modality === "IN_PERSON" && !input.address) || !instantMatchesZone(input.startsAt, input.timeZone) ||
+  if ((input.modality === "CUSTOM") !== !!input.customModalityId || (!!input.meetingLink && input.modality !== "VIRTUAL") || (!!input.phoneNumber && input.modality !== "PHONE") || (input.modality === "IN_PERSON" && !input.address) || !instantMatchesZone(input.startsAt, input.timeZone) ||
       (input.endsAt !== undefined && (!instantMatchesZone(input.endsAt, input.timeZone) || Date.parse(input.endsAt) <= Date.parse(input.startsAt)))) return { status: "invalid" };
   const { overlapConfirmation, ...operation } = input;
   const start = new Date(input.startsAt), end = input.endsAt ? new Date(input.endsAt) : null;
@@ -66,9 +66,9 @@ export async function createDelegatedAppointment(prisma: PrismaClient, token: un
     if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };
     const id = randomUUID(), now = clock();
     await tx.$executeRaw`
-      INSERT INTO timed_appointments (id, owner_id, calendar_id, title, reason, place, address, modality, custom_modality_id, custom_modality_name, priority, visibility, time_zone, starts_at, ends_at, version, created_at)
+      INSERT INTO timed_appointments (id, owner_id, calendar_id, title, reason, place, address, modality, custom_modality_id, custom_modality_name, meeting_link, phone_number, priority, visibility, time_zone, starts_at, ends_at, version, created_at)
       VALUES (${id}::uuid, ${owner.data}::uuid, ${calendar.id}::uuid, ${input.title}, ${input.reason}, ${input.place}, ${input.address ?? null},
-        ${input.modality}, ${input.customModalityId ?? null}::uuid, ${customName}, ${input.priority}, 'SHARED', ${input.timeZone}, ${start}, ${end}, 1, ${now})
+        ${input.modality}, ${input.customModalityId ?? null}::uuid, ${customName}, ${input.meetingLink ?? null}, ${input.phoneNumber ?? null}, ${input.priority}, 'SHARED', ${input.timeZone}, ${start}, ${end}, 1, ${now})
     `;
     await tx.$executeRaw`INSERT INTO delegated_appointment_requests (owner_id, assistant_id, request_key, link_revision, payload_digest, appointment_id)
       VALUES (${owner.data}::uuid, ${actor.userId}::uuid, ${input.requestKey}::uuid, ${link.revision}, ${digest}, ${id}::uuid)`;

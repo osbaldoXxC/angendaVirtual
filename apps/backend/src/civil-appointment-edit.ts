@@ -8,7 +8,7 @@ const text = z.string().trim().min(1).max(4096);
 const categoryIds = z.array(z.uuid().transform(value => value.toLowerCase())).max(10)
   .refine(ids => new Set(ids).size === ids.length).transform(ids => [...ids].sort());
 const schema = z.strictObject({ requestKey: z.uuid().transform(value => value.toLowerCase()), baseVersion: z.number().int().positive().max(2147483646),
-  title: text, reason: text, place: text, address: text.optional(), modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE", "CUSTOM"]), customModalityId: z.uuid().transform(value => value.toLowerCase()).optional(),
+  title: text, reason: text, place: text, address: text.optional(), modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE", "CUSTOM"]), customModalityId: z.uuid().transform(value => value.toLowerCase()).optional(), meetingLink: text.nullable().optional(), phoneNumber: text.nullable().optional(),
   priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]), categoryIds: categoryIds.optional(), confirmed: z.literal(true) });
 type Result = { status: "invalid" | "unauthorized" | "not-found" | "unavailable" | "version-conflict" | "idempotency-conflict" }
   | { status: "applied" | "replayed"; version: number };
@@ -25,8 +25,8 @@ export async function editOwnedCivilAppointment(prisma: PrismaClient, token: unk
     if (!actor) return { status: "unauthorized" };
     const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
     if (!calendar) return { status: "not-found" };
-    const [appointment] = await tx.$queryRaw<Array<{ version: number; start_date: string; custom_modality_id: string | null; custom_modality_name: string | null }>>`
-      SELECT version, to_char(start_date, 'YYYY-MM-DD') AS start_date, custom_modality_id, custom_modality_name FROM civil_appointments
+    const [appointment] = await tx.$queryRaw<Array<{ version: number; start_date: string; custom_modality_id: string | null; custom_modality_name: string | null; meeting_link: string | null; phone_number: string | null }>>`
+      SELECT version, to_char(start_date, 'YYYY-MM-DD') AS start_date, custom_modality_id, custom_modality_name, meeting_link, phone_number FROM civil_appointments
       WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL AND cancelled_at IS NULL AND completed_at IS NULL FOR UPDATE
     `;
     if (!appointment) return { status: "not-found" };
@@ -48,6 +48,8 @@ export async function editOwnedCivilAppointment(prisma: PrismaClient, token: unk
     // the future even in UTC+14; never decide the unresolved current-day boundary.
     const now = clock(), maximumLocalDate = new Date(now.getTime() + 14 * 60 * 60_000).toISOString().slice(0, 10);
     if (appointment.start_date <= maximumLocalDate) return { status: "unavailable" };
+    const meetingLink = input.meetingLink === undefined ? appointment.meeting_link : input.meetingLink, phoneNumber = input.phoneNumber === undefined ? appointment.phone_number : input.phoneNumber;
+    if ((meetingLink && input.modality !== "VIRTUAL") || (phoneNumber && input.modality !== "PHONE")) return { status: "invalid" };
     let customName: string | null = null;
     if (input.customModalityId) {
       if (input.customModalityId === appointment.custom_modality_id) customName = appointment.custom_modality_name;
@@ -77,7 +79,7 @@ export async function editOwnedCivilAppointment(prisma: PrismaClient, token: unk
     if (appointment.start_date <= finalMaximumLocalDate) return { status: "unavailable" };
     const version = appointment.version + 1;
     await tx.$executeRaw`UPDATE civil_appointments SET title = ${input.title}, reason = ${input.reason}, place = ${input.place},
-      address = ${input.address ?? null}, modality = ${input.modality}, custom_modality_id = ${input.customModalityId ?? null}::uuid, custom_modality_name = ${customName}, priority = ${input.priority}, version = ${version}
+      address = ${input.address ?? null}, modality = ${input.modality}, custom_modality_id = ${input.customModalityId ?? null}::uuid, custom_modality_name = ${customName}, meeting_link = ${meetingLink}, phone_number = ${phoneNumber}, priority = ${input.priority}, version = ${version}
       WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
     await tx.$executeRaw`INSERT INTO civil_appointment_mutation_receipts (owner_id, request_key, appointment_id, payload_digest, result_version)
       VALUES (${actor.userId}::uuid, ${input.requestKey}::uuid, ${target.data}::uuid, ${digest}, ${version})`;

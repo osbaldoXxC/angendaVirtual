@@ -179,3 +179,5 @@ El retiro de modalidades admite citas civiles inequívocamente pasadas y TIMED c
 Historial de modalidades propias, incluidas retiradas, accesible por identificador y paginado en web/móvil; requiere sesión y propiedad, sin conceder historia a asistentes. Las revisiones de citas muestran el nombre personalizado guardado en cada snapshot. Sin validar.
 
 Las modalidades retiradas propias se consultan por lista paginada en web/móvil y permiten abrir su historial sin conocer el identificador. La consulta no reintroduce modalidades retiradas en selectores de nuevas citas ni expone historia de otros propietarios. Sin validar.
+
+Contacto opcional de citas TIMED y civiles: enlace para modalidad virtual y teléfono para telefónica, como texto inerte, en creación propia/delegada, edición propia y detalle autorizado web/móvil. Al cambiar modalidad, el formulario advierte que elimina el contacto incompatible; API preserva valores omitidos y exige limpieza explícita. Formatos y validación específica siguen pendientes. Migración 039 escrita sin aplicar; RPO bloquea escrituras y la funcionalidad no está validada.

@@ -7,10 +7,10 @@ import type { Locale } from "./messages";
 
 export type EditableAppointment = {
   id: string; calendarId: string; title: string; reason: string; place: string; address: string | null;
-  modality: "IN_PERSON" | "VIRTUAL" | "PHONE" | "CUSTOM"; customModalityId?: string | null; customModalityName?: string | null; priority: "LOW" | "NORMAL" | "HIGH" | "URGENT";
+  modality: "IN_PERSON" | "VIRTUAL" | "PHONE" | "CUSTOM"; customModalityId?: string | null; customModalityName?: string | null; meetingLink?: string | null; phoneNumber?: string | null; priority: "LOW" | "NORMAL" | "HIGH" | "URGENT";
   visibility: "PRIVATE" | "SHARED"; timeZone: string; startsAt: string; endsAt: string | null; version: number;
 };
-type Draft = { calendarId: string; title: string; reason: string; place: string; address: string; modality: string; priority: string; visibility: string; timeZone: string; startsAt: string; endsAt: string };
+type Draft = { calendarId: string; title: string; reason: string; place: string; address: string; meetingLink: string; phoneNumber: string; modality: string; priority: string; visibility: string; timeZone: string; startsAt: string; endsAt: string };
 type Submission = { path: string; body: Record<string, unknown>; action: "create" | "edit" | "cancel" | "complete" | "delete" | "restore"; targetId?: string };
 type Outcome = "overlap" | "uncertain" | "unavailable" | "completeUnavailable" | "transitionUnavailable" | "conflict" | "categoryUnavailable" | "invalid" | "success" | null;
 
@@ -20,7 +20,7 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
 }) {
   const t = editorMessages[locale];
   const [draft, setDraft] = useState<Draft>(() => ({
-    calendarId: appointment?.calendarId ?? calendarId, title: appointment?.title ?? "", reason: appointment?.reason ?? "", place: appointment?.place ?? "", address: appointment?.address ?? "",
+    calendarId: appointment?.calendarId ?? calendarId, title: appointment?.title ?? "", reason: appointment?.reason ?? "", place: appointment?.place ?? "", address: appointment?.address ?? "", meetingLink: appointment?.meetingLink ?? "", phoneNumber: appointment?.phoneNumber ?? "",
     modality: appointment?.modality ?? "IN_PERSON", priority: appointment?.priority ?? "NORMAL", visibility: appointment?.visibility ?? "PRIVATE", timeZone: appointment?.timeZone ?? "",
     // Server instants are UTC and preserve the instant, but the user must explicitly choose the zone-compatible local time and offset.
     startsAt: "", endsAt: "",
@@ -73,9 +73,9 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
     } else if (mode === "cancel" && appointment) {
       submission = { action: "cancel", path: `/api/v1/appointments/${appointment.id}/cancel`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
     } else if (mode === "edit" && appointment) {
-      submission = { action: "edit", path: `/api/v1/appointments/${appointment.id}/edit`, body: { requestKey, baseVersion: appointment.version, title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, ...(draft.modality === "CUSTOM" ? { customModalityId } : {}), priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
+      submission = { action: "edit", path: `/api/v1/appointments/${appointment.id}/edit`, body: { requestKey, baseVersion: appointment.version, title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, meetingLink: draft.modality === "VIRTUAL" ? draft.meetingLink.trim() || null : null, phoneNumber: draft.modality === "PHONE" ? draft.phoneNumber.trim() || null : null, ...(draft.modality === "CUSTOM" ? { customModalityId } : {}), priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
     } else if (mode === "create") {
-      submission = { action: "create", path: "/api/v1/appointments/", body: { requestKey, calendarId: draft.calendarId, ...(categoryIds.length ? { categoryIds: [...categoryIds] } : {}), title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, ...(draft.modality === "CUSTOM" ? { customModalityId } : {}), priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
+      submission = { action: "create", path: "/api/v1/appointments/", body: { requestKey, calendarId: draft.calendarId, ...(categoryIds.length ? { categoryIds: [...categoryIds] } : {}), title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, meetingLink: draft.modality === "VIRTUAL" ? draft.meetingLink.trim() || null : null, phoneNumber: draft.modality === "PHONE" ? draft.phoneNumber.trim() || null : null, ...(draft.modality === "CUSTOM" ? { customModalityId } : {}), priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
     } else return;
     setPending(submission); void transmit(submission);
   }
@@ -92,7 +92,7 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
         <label>{t.reason}<input required value={draft.reason} onChange={(e) => update("reason", e.target.value)} /></label>
         <label>{t.place}<input required value={draft.place} onChange={(e) => update("place", e.target.value)} /></label>
         <label>{t.modality}<select value={draft.modality} onChange={(e) => update("modality", e.target.value)}><option value="IN_PERSON">{t.inPerson}</option><option value="VIRTUAL">{t.virtual}</option><option value="PHONE">{t.phone}</option><option value="CUSTOM">{locale === "es-MX" ? "Personalizada" : "Custom"}</option></select></label>{draft.modality === "CUSTOM" && <CustomModalitySelector locale={locale} selected={customModalityId} onChange={setCustomModalityId} disabled={Boolean(pending) || busy} onUnauthorized={onUnauthorized} />}
-        <label>{t.address}<input required={draft.modality === "IN_PERSON"} value={draft.address} onChange={(e) => update("address", e.target.value)} /></label>
+        {draft.modality === "VIRTUAL" && <label>{locale === "es-MX" ? "Enlace de reunión (opcional)" : "Meeting link (optional)"}<input maxLength={4096} value={draft.meetingLink} onChange={e => update("meetingLink", e.target.value)} /></label>}{draft.modality === "PHONE" && <label>{locale === "es-MX" ? "Teléfono (opcional)" : "Phone number (optional)"}<input maxLength={4096} value={draft.phoneNumber} onChange={e => update("phoneNumber", e.target.value)} /></label>}<p>{mode === "edit" && (appointment?.meetingLink || appointment?.phoneNumber) && (locale === "es-MX" ? "Al cambiar de modalidad se eliminará el contacto incompatible al guardar." : "Changing modality removes the incompatible contact when saved.")}</p><label>{t.address}<input required={draft.modality === "IN_PERSON"} value={draft.address} onChange={(e) => update("address", e.target.value)} /></label>
         <label>{t.priority}<select value={draft.priority} onChange={(e) => update("priority", e.target.value)}><option value="LOW">{t.low}</option><option value="NORMAL">{t.normal}</option><option value="HIGH">{t.high}</option><option value="URGENT">{t.urgent}</option></select></label>
         <label>{t.visibility}<select disabled={mode === "edit"} value={draft.visibility} onChange={(e) => update("visibility", e.target.value)}><option value="PRIVATE">{t.private}</option><option value="SHARED">{t.shared}</option></select></label>
         <label>{t.zone}<input required value={draft.timeZone} onChange={(e) => update("timeZone", e.target.value)} /></label>

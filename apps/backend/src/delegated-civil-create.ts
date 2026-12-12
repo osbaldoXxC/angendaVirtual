@@ -11,7 +11,7 @@ export async function createDelegatedCivilAppointment(prisma: PrismaClient, toke
   const owner = z.uuid().transform(value => value.toLowerCase()).safeParse(ownerId), parsed = delegatedCivilSchema.safeParse(body);
   if (!owner.success || !parsed.success) return { status: "invalid" };
   const input = parsed.data;
-  if ((input.modality === "CUSTOM") !== !!input.customModalityId || (input.modality === "IN_PERSON" && !input.address) || (input.type === "ALL_DAY" && input.endDate <= input.startDate)) return { status: "invalid" };
+  if ((input.modality === "CUSTOM") !== !!input.customModalityId || (!!input.meetingLink && input.modality !== "VIRTUAL") || (!!input.phoneNumber && input.modality !== "PHONE") || (input.modality === "IN_PERSON" && !input.address) || (input.type === "ALL_DAY" && input.endDate <= input.startDate)) return { status: "invalid" };
   return prisma.$transaction(async (tx): Promise<Result> => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" };
@@ -50,9 +50,9 @@ export async function createDelegatedCivilAppointment(prisma: PrismaClient, toke
     const endDate = input.type === "ALL_DAY" ? input.endDate : null;
     const busy = input.type === "ALL_DAY" ? input.busy : null;
     await tx.$executeRaw`
-      INSERT INTO civil_appointments (id, owner_id, calendar_id, temporal_type, title, reason, place, address, modality, custom_modality_id, custom_modality_name, priority, visibility, start_date, end_date, busy, created_at)
+      INSERT INTO civil_appointments (id, owner_id, calendar_id, temporal_type, title, reason, place, address, modality, custom_modality_id, custom_modality_name, meeting_link, phone_number, priority, visibility, start_date, end_date, busy, created_at)
       VALUES (${id}::uuid, ${owner.data}::uuid, ${calendar.id}::uuid, ${input.type}, ${input.title}, ${input.reason}, ${input.place}, ${input.address ?? null},
-        ${input.modality}, ${input.customModalityId ?? null}::uuid, ${customName}, ${input.priority}, 'SHARED', ${input.startDate}::date, ${endDate}::date, ${busy}, ${now})
+        ${input.modality}, ${input.customModalityId ?? null}::uuid, ${customName}, ${input.meetingLink ?? null}, ${input.phoneNumber ?? null}, ${input.priority}, 'SHARED', ${input.startDate}::date, ${endDate}::date, ${busy}, ${now})
     `;
     await tx.$executeRaw`INSERT INTO delegated_civil_appointment_requests (owner_id, assistant_id, request_key, link_revision, payload_digest, appointment_id)
       VALUES (${owner.data}::uuid, ${actor.userId}::uuid, ${input.requestKey}::uuid, ${link.revision}, ${digest}, ${id}::uuid)`;

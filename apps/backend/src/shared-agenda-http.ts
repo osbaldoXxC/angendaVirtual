@@ -20,15 +20,15 @@ export function createSharedAgendaRouter({ prisma, clock, channel }: { prisma: P
         if (actor.userId === owner.data) return { status: "not-found" as const };
         const [link] = await tx.$queryRaw<Array<{ status: string }>>`SELECT status::text AS status FROM owner_assistant_links WHERE owner_id = ${owner.data}::uuid AND assistant_id = ${actor.userId}::uuid FOR SHARE`;
         if (!link || link.status !== "ACTIVE") return { status: "not-found" as const };
-        const [row] = await tx.$queryRaw<Array<{ id: string; title: string; reason: string; place: string; address: string | null; modality: string; custom_modality_name: string | null; priority: string; temporal_type: string; start_date: string; end_date: string | null; busy: boolean | null; version: number; cancelled_at: Date | null; completed_at: Date | null; category_names: string[] }>>`
-          SELECT a.id, a.title, a.reason, a.place, a.address, a.modality, a.custom_modality_name, a.priority, a.temporal_type,
+        const [row] = await tx.$queryRaw<Array<{ id: string; title: string; reason: string; place: string; address: string | null; modality: string; custom_modality_name: string | null; meeting_link: string | null; phone_number: string | null; priority: string; temporal_type: string; start_date: string; end_date: string | null; busy: boolean | null; version: number; cancelled_at: Date | null; completed_at: Date | null; category_names: string[] }>>`
+          SELECT a.id, a.title, a.reason, a.place, a.address, a.modality, a.custom_modality_name, a.meeting_link, a.phone_number, a.priority, a.temporal_type,
             to_char(a.start_date,'YYYY-MM-DD') AS start_date, to_char(a.end_date,'YYYY-MM-DD') AS end_date,
             a.busy, a.version, a.cancelled_at, a.completed_at,
             ARRAY(SELECT c.name FROM civil_appointment_categories ac JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY c.name, c.id) AS category_names
           FROM civil_appointments a WHERE a.id = ${id.data}::uuid AND a.owner_id = ${owner.data}::uuid AND a.deleted_at IS NULL AND a.visibility = 'SHARED' FOR SHARE OF a`;
         const current = await authenticateAccessToken(tx, token, clock); if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
         if (!row) return { status: "not-found" as const };
-        return { status: "ok" as const, item: { id: row.id, title: row.title, reason: row.reason, place: row.place, address: row.address, modality: row.modality, customModalityName: row.custom_modality_name, priority: row.priority, type: row.temporal_type, startDate: row.start_date, ...(row.temporal_type === "ALL_DAY" ? { endDate: row.end_date, busy: row.busy } : {}), version: row.version, cancelledAt: row.cancelled_at, completedAt: row.completed_at, categoryNames: row.category_names } };
+        return { status: "ok" as const, item: { id: row.id, title: row.title, reason: row.reason, place: row.place, address: row.address, modality: row.modality, customModalityName: row.custom_modality_name, meetingLink: row.meeting_link, phoneNumber: row.phone_number, priority: row.priority, type: row.temporal_type, startDate: row.start_date, ...(row.temporal_type === "ALL_DAY" ? { endDate: row.end_date, busy: row.busy } : {}), version: row.version, cancelledAt: row.cancelled_at, completedAt: row.completed_at, categoryNames: row.category_names } };
       });
       if (result.status === "unauthorized") { response.status(401).end(); return; } if (result.status === "not-found") { response.status(404).end(); return; }
       sendAuthJson(response, 200, result.item);

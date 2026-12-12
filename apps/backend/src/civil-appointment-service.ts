@@ -10,7 +10,7 @@ const categoryIds = z.array(z.uuid().transform(value => value.toLowerCase())).ma
   .refine(ids => new Set(ids).size === ids.length).transform(ids => [...ids].sort());
 const common = {
   calendarId: z.uuid(), requestKey: z.uuid(), title: text, reason: text, place: text,
-  address: text.optional(), modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE", "CUSTOM"]).default("IN_PERSON"), customModalityId: z.uuid().transform(value => value.toLowerCase()).optional(),
+  address: text.optional(), modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE", "CUSTOM"]).default("IN_PERSON"), customModalityId: z.uuid().transform(value => value.toLowerCase()).optional(), meetingLink: text.nullable().optional(), phoneNumber: text.nullable().optional(),
   priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).default("NORMAL"),
   visibility: z.enum(["PRIVATE", "SHARED"]), startDate: civilDate, categoryIds: categoryIds.optional(),
 };
@@ -31,7 +31,7 @@ export async function createOwnedCivilAppointment(database: PrismaClient, token:
   const parsed = schema.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
   const input = parsed.data;
-  if ((input.modality === "CUSTOM") !== !!input.customModalityId || (input.modality === "IN_PERSON" && !input.address) ||
+  if ((input.modality === "CUSTOM") !== !!input.customModalityId || (!!input.meetingLink && input.modality !== "VIRTUAL") || (!!input.phoneNumber && input.modality !== "PHONE") || (input.modality === "IN_PERSON" && !input.address) ||
       (input.type === "ALL_DAY" && input.endDate <= input.startDate)) return { status: "invalid" };
   const digest = createHash("sha256").update(JSON.stringify(input)).digest("hex");
   return database.$transaction(async (tx): Promise<Result> => {
@@ -68,9 +68,9 @@ export async function createOwnedCivilAppointment(database: PrismaClient, token:
     const busy = input.type === "ALL_DAY" ? input.busy : null;
     await tx.$executeRaw`
       INSERT INTO civil_appointments (id, owner_id, calendar_id, temporal_type, title, reason, place, address,
-        modality, custom_modality_id, custom_modality_name, priority, visibility, start_date, end_date, busy, created_at)
+        modality, custom_modality_id, custom_modality_name, meeting_link, phone_number, priority, visibility, start_date, end_date, busy, created_at)
       VALUES (${id}::uuid, ${actor.userId}::uuid, ${input.calendarId}::uuid, ${input.type}, ${input.title},
-        ${input.reason}, ${input.place}, ${input.address ?? null}, ${input.modality}, ${input.customModalityId ?? null}::uuid, ${customName}, ${input.priority},
+        ${input.reason}, ${input.place}, ${input.address ?? null}, ${input.modality}, ${input.customModalityId ?? null}::uuid, ${customName}, ${input.meetingLink ?? null}, ${input.phoneNumber ?? null}, ${input.priority},
         ${input.visibility}, ${input.startDate}::date, ${endDate}::date, ${busy}, ${now})
     `;
     await tx.$executeRaw`

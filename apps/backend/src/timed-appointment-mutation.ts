@@ -11,7 +11,7 @@ const common = { requestKey: z.uuid(), baseVersion: z.number().int().positive().
 const cancelSchema = z.strictObject({ ...common, confirmed: z.literal(true) });
 const editSchema = z.strictObject({
   ...common, title: text, reason: text, place: text, address: text.optional(),
-  modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE", "CUSTOM"]), customModalityId: z.uuid().transform(value => value.toLowerCase()).optional(),
+  modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE", "CUSTOM"]), customModalityId: z.uuid().transform(value => value.toLowerCase()).optional(), meetingLink: text.nullable().optional(), phoneNumber: text.nullable().optional(),
   priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]),
   visibility: z.enum(["PRIVATE", "SHARED"]), timeZone: text,
   startsAt: instant, endsAt: instant.optional(),
@@ -44,8 +44,8 @@ export async function mutateOwnedTimedAppointment(
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
     await tx.$queryRaw`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
-    const rows = await tx.$queryRaw<Array<{ version: number; starts_at: Date; cancelled_at: Date | null; deleted_at: Date | null; completed_at: Date | null; visibility: string; custom_modality_id: string | null; custom_modality_name: string | null }>>`
-      SELECT version, starts_at, cancelled_at, deleted_at, completed_at, visibility, custom_modality_id, custom_modality_name FROM timed_appointments
+    const rows = await tx.$queryRaw<Array<{ version: number; starts_at: Date; cancelled_at: Date | null; deleted_at: Date | null; completed_at: Date | null; visibility: string; custom_modality_id: string | null; custom_modality_name: string | null; meeting_link: string | null; phone_number: string | null }>>`
+      SELECT version, starts_at, cancelled_at, deleted_at, completed_at, visibility, custom_modality_id, custom_modality_name, meeting_link, phone_number FROM timed_appointments
       WHERE id = ${appointmentId}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!rows[0]) return { status: "not-found" };
@@ -72,6 +72,8 @@ export async function mutateOwnedTimedAppointment(
     if (rows[0].deleted_at || rows[0].cancelled_at || rows[0].completed_at || rows[0].starts_at <= now ||
       (edit && (new Date(edit.startsAt) <= now || edit.visibility !== rows[0].visibility))) return { status: "state-conflict" };
     if (edit) {
+      const meetingLink = edit.meetingLink === undefined ? rows[0].meeting_link : edit.meetingLink, phoneNumber = edit.phoneNumber === undefined ? rows[0].phone_number : edit.phoneNumber;
+      if ((meetingLink && edit.modality !== "VIRTUAL") || (phoneNumber && edit.modality !== "PHONE")) return { status: "invalid" };
       let customName: string | null = null;
       if (edit.customModalityId) {
         if (edit.customModalityId === rows[0].custom_modality_id) customName = rows[0].custom_modality_name;
@@ -95,7 +97,7 @@ export async function mutateOwnedTimedAppointment(
       }
       await tx.$executeRaw`
         UPDATE timed_appointments SET title = ${edit.title}, reason = ${edit.reason}, place = ${edit.place},
-          address = ${edit.address ?? null}, modality = ${edit.modality}, custom_modality_id = ${edit.customModalityId ?? null}::uuid, custom_modality_name = ${customName}, priority = ${edit.priority},
+          address = ${edit.address ?? null}, modality = ${edit.modality}, custom_modality_id = ${edit.customModalityId ?? null}::uuid, custom_modality_name = ${customName}, meeting_link = ${meetingLink}, phone_number = ${phoneNumber}, priority = ${edit.priority},
           visibility = ${edit.visibility}, time_zone = ${edit.timeZone}, starts_at = ${start}, ends_at = ${end},
           version = version + 1 WHERE id = ${appointmentId}::uuid AND owner_id = ${actor.userId}::uuid
       `;

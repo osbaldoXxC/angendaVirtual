@@ -369,3 +369,8 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-MODALITY-HISTORY-01 | Historia en clientes | Comprobar revisiones, identificador, páginas, nombres históricos y limpieza por cambio de sesión. | Alta | NO EJECUTADA |
 | A05-MODALITY-RETIRED-LIST-01 | Modalidades retiradas | Comprobar propiedad, cursores, sesión, aislamiento y que no aparezcan como opciones nuevas. | Alta | NO EJECUTADA |
 | W01-M02-MODALITY-RETIRED-LIST-01 | Historia desde retiradas | Comprobar listado, paginación, selección, respuestas tardías y limpieza al cerrar sesión. | Alta | NO EJECUTADA |
+
+| A05-APPOINTMENT-CONTACT-01 | Contacto de citas | Crear y editar TIMED y civiles propias y delegadas; comprobar modalidad compatible, campos vacíos, límite y conservación o limpieza explícita del contacto. | Alta | NO EJECUTADA |
+| A05-APPOINTMENT-CONTACT-02 | Privacidad y concurrencia | Verificar vínculo activo, revocación, aislamiento, acceso a detalles frente a disponibilidad, idempotencia, cambios concurrentes, historial y RPO. | Alta | NO EJECUTADA |
+| W01-M02-APPOINTMENT-CONTACT-01 | Contacto en clientes | Verificar formularios y detalles web/móvil, aviso al cambiar modalidad, reintentos y presentación como texto sin navegación ni marcación automática. | Alta | NO EJECUTADA |
+| I02-APPOINTMENT-CONTACT-01 | Migración 039 | Contrastar CHECK y compatibilidad de datos y Prisma; aplicar solo en entorno autorizado antes de activar versiones dependientes. | Alta | NO EJECUTADA |

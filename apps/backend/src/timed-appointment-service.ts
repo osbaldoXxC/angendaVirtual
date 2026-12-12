@@ -13,7 +13,7 @@ export const timedAppointmentInputSchema = z.strictObject({
   calendarId: z.uuid(), requestKey: z.uuid(), title: nonempty, reason: nonempty,
   place: nonempty, address: nonempty.optional(),
   modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE", "CUSTOM"]).default("IN_PERSON"),
-  customModalityId: z.uuid().transform(value => value.toLowerCase()).optional(),
+  customModalityId: z.uuid().transform(value => value.toLowerCase()).optional(), meetingLink: nonempty.nullable().optional(), phoneNumber: nonempty.nullable().optional(),
   priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).default("NORMAL"),
   visibility: z.enum(["PRIVATE", "SHARED"]), timeZone: nonempty,
   startsAt: instant, endsAt: instant.optional(), overlapConfirmation: z.string().regex(/^[0-9a-f]{64}$/).optional(),
@@ -57,7 +57,7 @@ export async function createOwnedTimedAppointment(
   const parsed = timedAppointmentInputSchema.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
   const input: Input = parsed.data;
-  if ((input.modality === "CUSTOM") !== !!input.customModalityId || (input.modality === "IN_PERSON" && !input.address) ||
+  if ((input.modality === "CUSTOM") !== !!input.customModalityId || (!!input.meetingLink && input.modality !== "VIRTUAL") || (!!input.phoneNumber && input.modality !== "PHONE") || (input.modality === "IN_PERSON" && !input.address) ||
       !instantMatchesZone(input.startsAt, input.timeZone) ||
       (input.endsAt !== undefined && (!instantMatchesZone(input.endsAt, input.timeZone) ||
         Date.parse(input.endsAt) <= Date.parse(input.startsAt)))) return { status: "invalid" };
@@ -121,9 +121,9 @@ export async function createOwnedTimedAppointment(
     const appointmentId = randomUUID();
     await tx.$executeRaw`
       INSERT INTO timed_appointments (id, owner_id, calendar_id, title, reason, place, address,
-        modality, custom_modality_id, custom_modality_name, priority, visibility, time_zone, starts_at, ends_at, version, created_at)
+        modality, custom_modality_id, custom_modality_name, meeting_link, phone_number, priority, visibility, time_zone, starts_at, ends_at, version, created_at)
       VALUES (${appointmentId}::uuid, ${actor.userId}::uuid, ${input.calendarId}::uuid,
-        ${input.title}, ${input.reason}, ${input.place}, ${input.address ?? null}, ${input.modality}, ${input.customModalityId ?? null}::uuid, ${customName},
+        ${input.title}, ${input.reason}, ${input.place}, ${input.address ?? null}, ${input.modality}, ${input.customModalityId ?? null}::uuid, ${customName}, ${input.meetingLink ?? null}, ${input.phoneNumber ?? null},
         ${input.priority}, ${input.visibility}, ${input.timeZone}, ${start}, ${end}, 1, ${clock()})
     `;
     await tx.$executeRaw`
