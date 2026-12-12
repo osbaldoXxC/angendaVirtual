@@ -34,6 +34,7 @@ export function RecurrencePreview({ locale, session, onUnauthorized }: { locale:
     finally { flight.current = false; if (turn === generation.current) setBusy(false); }
   }
   function submit() {
+    if (flight.current) return;
     const n = Number(interval), c = Number(count);
     if (!start || !end || start >= end || !Number.isInteger(n) || n < 1 || n > 10000 || (ending === "UNTIL" && (!until || until < start)) || (ending === "COUNT" && (!Number.isInteger(c) || c < 1 || c > 2147483647))) { setMessage(es ? "Revisa las fechas y los valores." : "Check the dates and values."); return; }
     clear();

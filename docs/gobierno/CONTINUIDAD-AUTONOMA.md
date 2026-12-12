@@ -137,3 +137,5 @@ Categorías TIMED restauradas: la asignación conserva las referencias retiradas
 Retiro de categorías también permite citas TIMED con fin conocido ya pasado y citas civiles con fechas inequívocamente pasadas en todas las zonas; mantiene bloqueos para TIMED sin fin y frontera civil actual; las series siguen pendientes. La comparación UTC-14 es conservadora y no asigna hora a una fecha civil. Sin validar y con RPO bloqueado.
 
 Las listas web/móvil de citas civiles eliminadas permiten consultar el historial ya autorizado al propietario antes de restaurar; el endpoint de revisiones comprueba sesión y propiedad. Sin validar ni migraciones aplicadas.
+
+Vista previa de recurrencia: web descarta respuestas tras desmontaje o cambio de generación y evita solicitudes simultáneas; móvil evita invalidar una solicitud en curso por doble pulsación. Solo calcula fechas, no crea series. Sin validar.

@@ -318,3 +318,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-CATEGORY-RETIRED-01 | Referencias retiradas | Comprobar información y bloqueo del selector en clientes, recarga tras cambio de cita y aislamiento de sesión. | Alta | NO EJECUTADA |
 | A05-CATEGORY-RETIRE-PAST-01 | Retiro con citas pasadas | Comprobar fin exclusivo conocido, sin fin, fechas civiles actuales/pasadas en zonas extremas, días completos, reloj regresivo y concurrencia. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-DELETED-HISTORY-01 | Historial de citas civiles eliminadas | Comprobar paginación, sesión revocada, aislamiento entre propietarios y acceso a revisiones desde la lista de recuperación. | Alta | NO EJECUTADA |
+| W01-M02-RECURRENCE-ASYNC-01 | Vista previa asíncrona | Comprobar doble pulsación, cambio de pantalla/sesión durante solicitud, paginación y respuestas tardías. | Alta | NO EJECUTADA |

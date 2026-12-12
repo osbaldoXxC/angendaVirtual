@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { post } from "./http";
 import type { Locale } from "./messages";
 
@@ -17,22 +17,27 @@ export function RecurrencePreview({ locale, onUnauthorized }: { locale: Locale; 
   const [message, setMessage] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [active, setActive] = useState<Record<string, unknown> | null>(null);
-  function clear() { setResults([]); setNext(null); setActive(null); setLoaded(false); setMessage(""); }
+  const flight = useRef(false); const generation = useRef(0);
+  useEffect(() => () => { generation.current++; }, []);
+  function clear() { generation.current++; setResults([]); setNext(null); setActive(null); setLoaded(false); setMessage(""); }
   async function preview(rule: Record<string, unknown>, ordinal: number) {
-    if (busy) return;
-    setBusy(true); setMessage("");
+    if (flight.current) return;
+    flight.current = true; setBusy(true); setMessage(""); const turn = generation.current;
     try {
       const response = await post("/api/v1/appointments/civil/recurrence-preview", { rule, window: { start, end, nextOrdinal: ordinal, maxOccurrences: 50, maxScanned: 1000 } });
+      if (turn !== generation.current) return;
       if (response.status === 401) { onUnauthorized(); return; }
       if (!response.ok) throw new Error();
       const data = await response.json();
+      if (turn !== generation.current) return;
       if (!Array.isArray(data.occurrences) || !(data.nextOrdinal === null || Number.isInteger(data.nextOrdinal)) || !data.occurrences.every((item: { date: unknown; ordinal: unknown }) => typeof item.date === "string" && Number.isInteger(item.ordinal))) throw new Error();
       setResults(old => ordinal === 0 ? data.occurrences : [...old, ...data.occurrences]);
       setNext(data.nextOrdinal); setActive(rule); setLoaded(true);
-    } catch { setMessage(es ? "No se pudo calcular la vista previa. Revisa los datos." : "Could not calculate the preview. Check the details."); }
-    finally { setBusy(false); }
+    } catch { if (turn === generation.current) setMessage(es ? "No se pudo calcular la vista previa. Revisa los datos." : "Could not calculate the preview. Check the details."); }
+    finally { flight.current = false; if (turn === generation.current) setBusy(false); }
   }
   function submit() {
+    if (flight.current) return;
     const n = Number(interval), c = Number(count);
     if (!start || !end || start >= end || !Number.isInteger(n) || n < 1 || n > 10000 || (endType === "UNTIL" && (!until || until < start)) || (endType === "COUNT" && (!Number.isInteger(c) || c < 1 || c > 2147483647))) { setMessage(es ? "Revisa las fechas y los valores." : "Check the dates and values."); return; }
     clear();
