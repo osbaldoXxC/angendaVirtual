@@ -771,6 +771,7 @@ model AppointmentAssignment {
   assignee      User @relation("AssignedUser", fields: [assigneeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   audit         AppointmentAssignmentAudit[]
   acknowledgments AppointmentAcknowledgment[]
+  notifications InternalNotification[]
 
   @@index([ownerId, assigneeId, removedAt])
   @@map("appointment_assignments")
@@ -889,10 +890,12 @@ model InternalNotification {
   id              String @id @db.Uuid
   recipientId     String @map("recipient_id") @db.Uuid
   changeRequestId String @map("change_request_id") @db.Uuid
+  assignmentId    String? @map("assignment_id") @db.Uuid
   kind            String @db.Text
   createdAt       DateTime @map("created_at") @db.Timestamptz(3)
   recipient       User @relation(fields: [recipientId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   changeRequest   AppointmentChangeRequest @relation(fields: [changeRequestId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  assignment      AppointmentAssignment? @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   outbox          InternalNotificationOutbox?
 
   @@unique([changeRequestId, kind], map: "internal_notifications_request_kind_key")

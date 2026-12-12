@@ -140,9 +140,9 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     finally { if (current()) setBusy(false); }
   }
   async function signOut() {
-    if (!transport) return; const sid = currentSession; generation.current++; cleanupRequired.current = true;
+    if (!transport) return; generation.current++; cleanupRequired.current = true;
     clearPrivate(); setStage("cleanup"); setBusy(true); setNotice(null);
-    try { const revoked = await transport.signOut(sid); cleanupRequired.current = false; setStage("login"); if (!revoked) setNotice("logoutUnknown"); }
+    try { const revoked = await transport.signOut(); cleanupRequired.current = false; setStage("login"); if (!revoked) setNotice("logoutUnknown"); }
     catch { setNotice("cleanup"); }
     finally { setBusy(false); }
   }

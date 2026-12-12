@@ -147,9 +147,9 @@ export function AgendaApp() {
     finally { if (current()) setBusy(false); }
   }
   async function signOut() {
-    const session = currentSession; generation.current++; clearPrivate(); setStage("login"); setNotice(null);
-    try { const response = await post(`/api/v1/auth/sessions/${session}/revoke`, {}); if (response.status !== 204) setNotice("signOutUnconfirmed"); }
-    catch { setNotice("signOutUnconfirmed"); }
+    const turn = ++generation.current; clearPrivate(); setStage("login"); setNotice(null);
+    try { const response = await post("/api/v1/auth/logout", {}); if (turn === generation.current && response.status !== 204) setNotice("signOutUnconfirmed"); }
+    catch { if (turn === generation.current) setNotice("signOutUnconfirmed"); }
   }
   return <div className="agenda-app" data-theme={theme} lang={locale}>
     <header className="topbar"><div className="brand"><span aria-hidden="true" className="brand-mark">A</span><span>{t.app}</span></div><div className="settings"><label>{t.language}<select value={locale} onChange={(e) => setLocale(e.target.value as Locale)}><option value="es-MX">Español</option><option value="en-US">English</option></select></label><label>{t.theme}<select value={theme} onChange={(e) => setTheme(e.target.value as typeof theme)}><option value="auto">{t.system}</option><option value="light">{t.light}</option><option value="dark">{t.dark}</option></select></label>{stage === "ready" && <button type="button" onClick={signOut}>{t.signOut}</button>}</div></header>

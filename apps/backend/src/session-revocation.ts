@@ -1,7 +1,35 @@
 import type { Prisma } from "@prisma/client";
+import { digestRefreshToken } from "./refresh-token.js";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** A refresh credential may only revoke its own session, including after the
+ * access token expired. This containment path never grants or rotates tokens. */
+export async function revokeSessionByRefresh(
+  transaction: Prisma.TransactionClient,
+  token: unknown,
+  clock: () => Date,
+): Promise<boolean> {
+  if (typeof token !== "string") return false;
+  let digest: string;
+  try { digest = digestRefreshToken(token); } catch { return false; }
+  // Lock order matches rotation: refresh row, then its session.
+  const [refresh] = await transaction.$queryRaw<Array<{ session_id: string }>>`
+    SELECT session_id FROM refresh_tokens WHERE digest = ${digest} FOR UPDATE
+  `;
+  if (!refresh) return false;
+  const [session] = await transaction.$queryRaw<Array<{ id: string; revoked_at: Date | null }>>`
+    SELECT id, revoked_at FROM auth_sessions WHERE id = ${refresh.session_id}::uuid FOR UPDATE
+  `;
+  if (!session) return false;
+  const now = clock();
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) return false;
+  if (!session.revoked_at) await transaction.$executeRaw`
+    UPDATE auth_sessions SET revoked_at = ${now} WHERE id = ${session.id}::uuid AND revoked_at IS NULL
+  `;
+  return true;
+}
 
 /**
  * Revokes every session for one account inside the caller's transaction.

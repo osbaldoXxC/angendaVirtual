@@ -5,6 +5,7 @@ import { getAuthWebOrigin, handleAuthPreflight, protectAuthRequest, sendAuthJson
 import { authenticateAccessToken } from "./session-tokens.js";
 import { readAppointmentAccessToken } from "./timed-appointment-http.js";
 import { queryOwnChangeRequests } from "./collaboration-queries.js";
+import { queryAssignedAgenda } from "./assigned-agenda.js";
 
 const uuid = z.uuid();
 const initial = "00000000-0000-0000-0000-000000000000";
@@ -75,6 +76,33 @@ export function createInternalNotificationsRouter({ prisma, clock, channel }: {
         const result = await queryOwnChangeRequests(prisma, token, clock, { kind: "detail", id: lookup.requestId });
         if (result.status === "unauthorized") { response.status(401).end(); return; }
         if (result.status !== "ok" || !result.items[0]) { response.status(404).end(); return; }
+        sendAuthJson(response, 200, result.items[0]);
+      } catch { response.status(503).end(); }
+    });
+  router.route("/:id/assigned-appointment").options(handleAuthPreflight(origin, "GET"))
+    .get(protectAuthRequest(origin, "GET"), async (request, response) => {
+      const id = uuid.safeParse(request.params.id);
+      if (!id.success) { response.status(400).end(); return; }
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) { response.status(401).end(); return; }
+      try {
+        const lookup = await prisma.$transaction(async tx => {
+          const actor = await authenticateAccessToken(tx, token, clock);
+          if (!actor) return { status: "unauthorized" as const };
+          const [row] = await tx.$queryRaw<Array<{ owner_id: string; appointment_id: string; assignment_id: string }>>`
+            SELECT r.owner_id, r.appointment_id, n.assignment_id FROM internal_notifications n
+            JOIN appointment_change_requests r ON r.id = n.change_request_id
+            WHERE n.id = ${id.data}::uuid AND n.recipient_id = ${actor.userId}::uuid AND n.kind = 'ASSIGNMENT_REASSIGNED_TO'
+          `;
+          const current = await authenticateAccessToken(tx, token, clock);
+          if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+          return row ? { status: "ok" as const, ownerId: row.owner_id, appointmentId: row.appointment_id, assignmentId: row.assignment_id } : { status: "not-found" as const };
+        });
+        if (lookup.status === "unauthorized") { response.status(401).end(); return; }
+        if (lookup.status !== "ok") { response.status(404).end(); return; }
+        const result = await queryAssignedAgenda(prisma, token, clock, lookup.ownerId, { kind: "detail", id: lookup.appointmentId });
+        if (result.status === "unauthorized") { response.status(401).end(); return; }
+        if (result.status !== "ok" || !result.items[0] || result.items[0].assignmentId !== lookup.assignmentId) { response.status(404).end(); return; }
         sendAuthJson(response, 200, result.items[0]);
       } catch { response.status(503).end(); }
     });

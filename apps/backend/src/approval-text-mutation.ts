@@ -114,8 +114,10 @@ export const applyApprovedTextChange: ApprovalMutation = async (tx, scope, clock
       place = ${proposed.place}, version = ${version}
     WHERE id = ${request.appointment_id}::uuid AND owner_id = ${scope.ownerId}::uuid AND version = ${scope.baseVersion}
   `;
+  let newAssignmentId: string | null = null;
   if (source && reassignment && destination) {
     const assignmentId = randomUUID();
+    newAssignmentId = assignmentId;
     await tx.$executeRaw`UPDATE appointment_assignments SET removed_at = ${now} WHERE id = ${source.id}::uuid AND removed_at IS NULL`;
     await tx.$executeRaw`
       INSERT INTO appointment_assignments (id, appointment_id, owner_id, assignee_id, link_revision, created_at)
@@ -156,6 +158,21 @@ export const applyApprovedTextChange: ApprovalMutation = async (tx, scope, clock
     VALUES (${notification}::uuid, ${request.requester_id}::uuid, ${scope.requestId}::uuid, 'CHANGE_REQUEST_APPLIED', ${now})
   `;
   await tx.$executeRaw`INSERT INTO internal_notification_outbox (notification_id, created_at) VALUES (${notification}::uuid, ${now})`;
+  if (source && reassignment && newAssignmentId) {
+    // These inbox events contain no appointment data. Consumers must recheck
+    // current resource access before resolving an event to appointment detail.
+    for (const event of [
+      { recipient: source.assignee_id, assignmentId: source.id, kind: "ASSIGNMENT_REASSIGNED_FROM" },
+      { recipient: reassignment.targetAssigneeId, assignmentId: newAssignmentId, kind: "ASSIGNMENT_REASSIGNED_TO" },
+    ]) {
+      const id = randomUUID();
+      await tx.$executeRaw`
+        INSERT INTO internal_notifications (id, recipient_id, change_request_id, assignment_id, kind, created_at)
+        VALUES (${id}::uuid, ${event.recipient}::uuid, ${scope.requestId}::uuid, ${event.assignmentId}::uuid, ${event.kind}, ${now})
+      `;
+      await tx.$executeRaw`INSERT INTO internal_notification_outbox (notification_id, created_at) VALUES (${id}::uuid, ${now})`;
+    }
+  }
   return "applied";
 };
 

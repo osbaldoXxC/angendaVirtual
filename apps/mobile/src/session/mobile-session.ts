@@ -15,8 +15,8 @@ export function createMobileSession(origin: string, store: RefreshStore) {
   let refreshInFlight: Promise<boolean> | null = null;
   let writes = Promise.resolve();
   const locked = () => { generation++; accessToken = null; };
-  const serialize = (work: () => Promise<void>) => {
-    const next = writes.then(work, work); writes = next.catch(() => {}); return next;
+  const serialize = <T>(work: () => Promise<T>) => {
+    const next = writes.then(work, work); writes = next.then(() => {}, () => {}); return next;
   };
   function request(path: string, options: RequestInit = {}) {
     if (!path.startsWith("/api/v1/") || path.startsWith("//") || /[?#]/.test(path)) throw new TypeError("Invalid API path");
@@ -91,14 +91,25 @@ export function createMobileSession(origin: string, store: RefreshStore) {
       return generation === turn ? response : null;
     },
     async purge() { locked(); await serialize(() => store.remove()); },
-    async signOut(sessionId: string): Promise<boolean> {
-      if (!/^[0-9a-f-]{36}$/i.test(sessionId)) throw new TypeError("Invalid session");
-      const token = accessToken; locked();
-      await serialize(() => store.remove());
-      if (!token) return false;
-      return (await request(`/api/v1/auth/sessions/${sessionId}/revoke`, {
-        method: "POST", headers: { Authorization: `Bearer ${token}` }, body: "{}",
-      })).status === 204;
+    async signOut(): Promise<boolean> {
+      locked();
+      // Remove the local secret even if reading it fails; do not wait on the
+      // network while private credentials remain in secure storage.
+      const refreshToken = await serialize(async () => {
+        let value: string | null = null;
+        try { value = await store.read(); } catch { /* Revocation cannot be confirmed without the token. */ }
+        await store.remove();
+        return value;
+      });
+      if (!refreshToken || !tokenPattern.test(refreshToken)) return false;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try {
+        return (await request("/api/v1/auth/logout", {
+          method: "POST", body: JSON.stringify({ refreshToken }), signal: controller.signal,
+        })).status === 204;
+      } catch { return false; }
+      finally { clearTimeout(timeout); }
     },
   };
 }

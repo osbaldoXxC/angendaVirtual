@@ -8,6 +8,7 @@ import {
 } from "./auth-http-boundary.js";
 import { rotateSessionTokens } from "./session-refresh.js";
 import { authenticateAccessToken, listOwnedActiveSessions, revokeOwnedSession } from "./session-tokens.js";
+import { revokeSessionByRefresh } from "./session-revocation.js";
 
 const REFRESH_COOKIE = "__Host-agenda_refresh";
 const tokenPattern = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
@@ -71,6 +72,24 @@ export function createSessionRouter({ prisma, clock, channel }: SessionHttpDepen
     }
     response.cookie(ACCESS_COOKIE_NAME, rotated.accessToken, { ...cookieOptions, maxAge: 15 * 60_000 });
     response.cookie(REFRESH_COOKIE, rotated.refreshToken, { ...cookieOptions, expires: rotated.expiresAt });
+    response.status(204).end();
+  }));
+
+  // The refresh credential is accepted only for containment. No access token
+  // or session identifier supplied by the caller can change its scope.
+  router.route("/logout").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
+    const parsed = channel.kind === "web" ? emptyBody.safeParse(request.body) : refreshBody.safeParse(request.body);
+    if (!parsed.success) { response.status(400).end(); return; }
+    const token = channel.kind === "web"
+      ? (request.headersDistinct.authorization === undefined ? cookie(request, REFRESH_COOKIE) : null)
+      : (parsed.data as z.infer<typeof refreshBody>).refreshToken;
+    if (!token) { response.status(401).end(); return; }
+    const revoked = await prisma.$transaction(tx => revokeSessionByRefresh(tx, token, clock));
+    if (!revoked) { response.status(401).end(); return; }
+    if (channel.kind === "web") {
+      response.clearCookie(ACCESS_COOKIE_NAME, cookieOptions);
+      response.clearCookie(REFRESH_COOKIE, cookieOptions);
+    }
     response.status(204).end();
   }));
 
