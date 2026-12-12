@@ -62,7 +62,8 @@ export function createInternalNotificationsRouter({ prisma, clock, channel }: {
           if (!actor) return { status: "unauthorized" as const };
           const [notification] = await tx.$queryRaw<Array<{ change_request_id: string }>>`
             SELECT change_request_id FROM internal_notifications
-            WHERE id = ${id.data}::uuid AND recipient_id = ${actor.userId}::uuid AND kind = 'CHANGE_REQUEST_CREATED'
+            WHERE id = ${id.data}::uuid AND recipient_id = ${actor.userId}::uuid
+              AND kind IN ('CHANGE_REQUEST_CREATED', 'CHANGE_REQUEST_REJECTED', 'CHANGE_REQUEST_WITHDRAWN')
           `;
           const current = await authenticateAccessToken(tx, token, clock);
           if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };

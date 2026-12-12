@@ -15,7 +15,7 @@ export type LoginCompletionResult =
 class SessionIssueAbort extends Error {
   constructor(
     readonly status:
-      "selection-required" | "invalid-selection" | "unknown-user",
+      "selection-required" | "invalid-selection" | "unknown-user" | "expired-challenge",
   ) {
     super("Session issuance could not complete");
   }
@@ -76,11 +76,19 @@ export async function completeLoginAndIssueSession(
       }
       if (issued.status !== "issued")
         throw new SessionIssueAbort(issued.status);
+      // Issuance can wait for the selected session's lock. Do not commit a
+      // session if the LOGIN challenge expired while that lock was pending.
+      const issuedAt = typeof now === "function" ? now() : now;
+      const [validChallenge] = await transaction.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM login_challenges WHERE id = ${challengeId}::uuid
+          AND user_id = ${userId}::uuid AND consumed_at IS NOT NULL AND expires_at > ${issuedAt}
+      `;
+      if (!validChallenge) throw new SessionIssueAbort("expired-challenge");
       return issued;
     });
   } catch (error) {
     if (!(error instanceof SessionIssueAbort)) throw error;
-    return error.status === "unknown-user"
+    return error.status === "unknown-user" || error.status === "expired-challenge"
       ? { status: "denied" }
       : { status: error.status };
   }

@@ -877,7 +877,7 @@ model AppointmentChangeRequest {
   resolver      User? @relation("ChangeResolver", fields: [resolvedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
   audit         AppointmentChangeRequestAudit[]
   approvalChallenges ApprovalChallenge[]
-  notification InternalNotification?
+  notifications InternalNotification[]
 
   @@unique([ownerId, requesterId, requestKey])
   @@index([ownerId, status, expiresAt])
@@ -888,13 +888,14 @@ model AppointmentChangeRequest {
 model InternalNotification {
   id              String @id @db.Uuid
   recipientId     String @map("recipient_id") @db.Uuid
-  changeRequestId String @unique @map("change_request_id") @db.Uuid
+  changeRequestId String @map("change_request_id") @db.Uuid
   kind            String @db.Text
   createdAt       DateTime @map("created_at") @db.Timestamptz(3)
   recipient       User @relation(fields: [recipientId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   changeRequest   AppointmentChangeRequest @relation(fields: [changeRequestId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   outbox          InternalNotificationOutbox?
 
+  @@unique([changeRequestId, kind], map: "internal_notifications_request_kind_key")
   @@index([recipientId, id], map: "internal_notifications_recipient_id_id_idx")
   @@map("internal_notifications")
 }

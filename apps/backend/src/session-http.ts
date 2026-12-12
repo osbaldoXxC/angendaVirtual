@@ -81,6 +81,8 @@ export function createSessionRouter({ prisma, clock, channel }: SessionHttpDepen
       const actor = await authenticateAccessToken(tx, token, clock);
       if (!actor) return null;
       const sessions = await listOwnedActiveSessions(tx, actor.userId, clock());
+      const current = await authenticateAccessToken(tx, token, clock);
+      if (!current || current.sessionId !== actor.sessionId) return null;
       return { sessions, currentSessionId: actor.sessionId };
     });
     if (!result) { response.status(401).end(); return; }

@@ -150,6 +150,19 @@ export async function resolveAppointmentChangeRequest(
       INSERT INTO appointment_change_request_audit (id, request_id, actor_id, operation, occurred_at)
       VALUES (${randomUUID()}::uuid, ${requestId}::uuid, ${actor.userId}::uuid, ${action}, ${now})
     `;
+    // A neutral inbox event and its outbox intent are committed with the
+    // terminal transition. Replays return above and cannot duplicate either.
+    const notificationId = randomUUID();
+    const recipientId = action === "REJECT" ? requesterId : ownerId;
+    const kind = action === "REJECT" ? "CHANGE_REQUEST_REJECTED" : "CHANGE_REQUEST_WITHDRAWN";
+    await tx.$executeRaw`
+      INSERT INTO internal_notifications (id, recipient_id, change_request_id, kind, created_at)
+      VALUES (${notificationId}::uuid, ${recipientId}::uuid, ${requestId}::uuid, ${kind}, ${now})
+    `;
+    await tx.$executeRaw`
+      INSERT INTO internal_notification_outbox (notification_id, created_at)
+      VALUES (${notificationId}::uuid, ${now})
+    `;
     return { status: "resolved" };
   });
 }

@@ -257,3 +257,5 @@ Los editores de borradores web/móvil amplían campos a fechas, prioridad, visib
 Actualización posterior: web/móvil permiten editar tipo, modalidad y categorías del borrador usando los catálogos existentes; las referencias previas se conservan hasta su retirada expresa. La inspección de disponibilidad sigue siendo orientativa y la activación permanece deshabilitada. Sin validar.
 
 La inspección y proyección de borradores incluyen la versión consultada; web/móvil rechazan mezclar resultados de revisiones distintas y muestran más datos antes de confirmar una edición. Las consultas propias civiles y el detalle de calendario incluyen la identidad de una ocurrencia materializada cuando exista. No se activa ni materializa ninguna serie; integración restante y reglas de excepciones siguen pendientes. Sin validar.
+
+LOGIN revierte la emisión si el desafío expira durante una espera de bloqueo; el listado de sesiones revalida acceso. Rechazo o retirada de solicitudes produce avisos internos y outbox transaccionales, con detalle sujeto a autorización vigente. Migración 045 escrita sin aplicar; despacho externo y validación siguen pendientes. RPO permanece cerrado.
