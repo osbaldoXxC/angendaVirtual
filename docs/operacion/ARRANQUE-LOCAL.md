@@ -42,6 +42,14 @@ repositorio:
   `AGENDA_ADMISSION_HMAC_HEX` y `AGENDA_INVITATION_HMAC_HEX`.
 - `RESEND_API_KEY` y `RESEND_FROM`: credenciales y remitente autorizados del
   proveedor de correo. La aceptación por el proveedor no confirma entrega.
+- Opcionalmente, solo con `AGENDA_CHANNEL=mobile`, `AGENDA_PUSH_AES_KEY_HEX` (exactamente
+  32 bytes) y `AGENDA_PUSH_HMAC_HEX` (al menos 32 bytes), ambas distintas
+  entre sí y de todas las demás claves. El router de registro/revocación se
+  monta exclusivamente en móvil y requiere migración 025 preparada mediante
+  el gate de migraciones. Las claves se suministran juntas; sin ellas no se
+  monta el registro push y la agenda móvil puede funcionar sin notificaciones.
+  Este registro no conecta worker ni envía notificaciones; el envío futuro
+  debe revalidar sesión, consentimiento y autorización del recurso.
 
 No hay valores de desarrollo predeterminados ni proveedores ficticios. Si falta
 configuración, el arranque falla. El código y sus dependencias no han sido

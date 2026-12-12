@@ -24,12 +24,13 @@ export type ConnectedApplicationDependencies = {
   registration: Omit<RegistrationServiceDependencies, "prisma" | "clock" | "parseEmail">;
   recovery: Omit<RecoveryReauthDependencies, "prisma" | "clock">;
   invitationDelivery?: InvitationHttpDependencies["delivery"];
+  pushDevices?: { encryptionKey: Uint8Array; digestKey: Uint8Array };
 };
 
 /** Creates the connected HTTP application only; it does not open a port,
  * connect PostgreSQL, execute migrations, or enable writes without RPO proof. */
 export function createConnectedApplication(deps: ConnectedApplicationDependencies) {
-  const { prisma, clock, channel, registration, recovery, invitationDelivery } = deps;
+  const { prisma, clock, channel, registration, recovery, invitationDelivery, pushDevices } = deps;
   const { admitResend, ...loginConfig } = deps.login;
   const loginKey = Uint8Array.from(loginConfig.hmacKey);
   const start = createLoginStartService({ ...loginConfig, hmacKey: loginKey, prisma, clock });
@@ -60,6 +61,7 @@ export function createConnectedApplication(deps: ConnectedApplicationDependencie
     },
     appointments: { prisma, clock },
     invitationDelivery,
+    pushDevices,
   });
 }
 

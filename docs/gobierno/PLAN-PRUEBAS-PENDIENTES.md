@@ -200,3 +200,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | S01-LEDGER-02 | Copias móviles | Verificar backup Android, transferencias por fabricante, copias anteriores y exclusión iOS antes de habilitar offline. | Alta | NO EJECUTADA |
 | A06-PUSH-01 | Transporte Expo | Verificar payload neutro, token protegido, ticket, receipt, DeviceNotRegistered y ausencia de secretos en logs. | Alta | NO EJECUTADA |
 | A06-PUSH-02 | Integración segura | Comprobar consentimiento, destinatario, revisión, outbox, entrega incierta y no reenvío de avisos vencidos antes de conectar worker. | Alta | NO EJECUTADA |
+| A06-PUSH-REG-01 | Dispositivos push | Verificar consentimiento, cifrado, aislamiento, idempotencia y revocación al cerrar sesión. | Alta | NO EJECUTADA |
+| A06-PUSH-REG-02 | Push opcional | Comprobar arranque móvil sin claves push, claves incompletas, permiso denegado y buzón interno disponible. | Alta | NO EJECUTADA |
+| M02-PUSH-01 | Consentimiento móvil | Verificar permiso explícito, cambios en ajustes, resultado incierto, revocación y ausencia de token en logs. | Alta | NO EJECUTADA |

@@ -60,6 +60,16 @@ async function main(): Promise<void> {
   const policies = JSON.parse(await readFile(path("AGENDA_ADMISSION_POLICIES_PATH"), "utf8")) as IdentityAdmissionPolicies;
   const keys = [key("AGENDA_LOGIN_HMAC_HEX"), key("AGENDA_LOGIN_IP_HMAC_HEX"), key("AGENDA_REGISTRATION_HMAC_HEX"),
     key("AGENDA_RECOVERY_HMAC_HEX"), key("AGENDA_ADMISSION_HMAC_HEX"), key("AGENDA_INVITATION_HMAC_HEX")];
+  const hasPushEncryption = process.env.AGENDA_PUSH_AES_KEY_HEX !== undefined;
+  const hasPushDigest = process.env.AGENDA_PUSH_HMAC_HEX !== undefined;
+  if (hasPushEncryption !== hasPushDigest) throw new Error("Push key configuration unavailable");
+  const pushDevices = channel.kind === "mobile" && hasPushEncryption ? {
+    encryptionKey: key("AGENDA_PUSH_AES_KEY_HEX"), digestKey: key("AGENDA_PUSH_HMAC_HEX"),
+  } : undefined;
+  if (pushDevices) {
+    if (pushDevices.encryptionKey.byteLength !== 32) throw new Error("Push encryption key unavailable");
+    keys.push(pushDevices.encryptionKey, pushDevices.digestKey);
+  }
   if (new Set(keys.map((value) => value.toString("hex"))).size !== keys.length) throw new Error("Independent keys required");
   const tlsKey = await readFile(path("AGENDA_TLS_KEY_PATH"));
   const tlsCert = await readFile(path("AGENDA_TLS_CERT_PATH"));
@@ -69,7 +79,7 @@ async function main(): Promise<void> {
     const app = createResendPostgresAdmissionApplication({ prisma, clock: () => new Date(), channel,
       login: { hmacKey: keys[0], issuanceIpKey: keys[1] },
       registration: { hmacKey: keys[2], readVerifiedRange }, recovery: { hmacKey: keys[3] },
-      admission: { hmacKey: keys[4], policies }, invitation: { hmacKey: keys[5] }, resend });
+      admission: { hmacKey: keys[4], policies }, invitation: { hmacKey: keys[5] }, pushDevices, resend });
     const server = createServer({ key: tlsKey, cert: tlsCert, minVersion: "TLSv1.2" }, app);
     await prisma.$connect();
     await new Promise<void>((resolve, reject) => {

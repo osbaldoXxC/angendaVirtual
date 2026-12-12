@@ -16,6 +16,7 @@ import { createCategoriesRouter } from "./categories-http.js";
 import { createOwnedAppointmentSearchRouter } from "./owned-appointment-search-http.js";
 import { createAvailabilityRouter } from "./availability-http.js";
 import { createTolerantSearchRouter } from "./tolerant-search-http.js";
+import { createPushDevicesRouter } from "./push-devices-http.js";
 
 type IdentityDependencies = Parameters<typeof createIdentityHttpApp>[0];
 
@@ -25,6 +26,7 @@ export function createApplicationHttpApp(deps: {
   identity: IdentityDependencies;
   appointments: Omit<TimedAppointmentHttpDependencies, "channel">;
   invitationDelivery?: InvitationHttpDependencies["delivery"];
+  pushDevices?: { encryptionKey: Uint8Array; digestKey: Uint8Array };
 }) {
   const app = express();
   app.disable("x-powered-by");
@@ -76,6 +78,12 @@ export function createApplicationHttpApp(deps: {
     clock: deps.appointments.clock,
     channel: deps.identity.channel,
   }));
+  if (deps.identity.channel.kind === "mobile" && deps.pushDevices) {
+    app.use("/api/v1/push-devices", createPushDevicesRouter({
+      prisma: deps.appointments.prisma, clock: deps.appointments.clock, channel: deps.identity.channel,
+      ...deps.pushDevices,
+    }));
+  }
   app.use("/api/v1/categories", createCategoriesRouter({
     prisma: deps.appointments.prisma,
     clock: deps.appointments.clock,
