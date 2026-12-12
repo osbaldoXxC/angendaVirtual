@@ -11,6 +11,7 @@ import { createOwnedCivilAppointment } from "./civil-appointment-service.js";
 import { civilAppointmentInRange, civilRange } from "./civil-temporal.js";
 import { civilRecurrenceRuleSchema, civilRecurrenceWindowSchema, expandCivilRecurrence } from "./civil-recurrence.js";
 import { correctCompletedAppointment } from "./historical-correction.js";
+import { correctPastCivil } from "./civil-historical-correction.js";
 import { createDelegatedAppointment } from "./delegated-appointment-create.js";
 import { createDelegatedCivilAppointment } from "./delegated-civil-create.js";
 import { editOwnedCivilAppointment } from "./civil-appointment-edit.js";
@@ -271,6 +272,88 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
         case "unavailable": response.status(503).end(); return;
       }
     }));
+  }
+
+  router.route("/civil/:id/historical-corrections").options((request, response, next) =>
+    handleAuthPreflight(origin, request.get("Access-Control-Request-Method") === "GET" ? "GET" : "POST")(request, response, next))
+    .get(get, handle(async (request, response) => {
+      const id = uuid.safeParse(request.params.id);
+      if (!id.success) { response.status(400).end(); return; }
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) { response.status(401).end(); return; }
+      const result = await prisma.$transaction(async tx => {
+        const actor = await authenticateAccessToken(tx, token, clock);
+        if (!actor) return { status: "unauthorized" as const };
+        const [appointment] = await tx.$queryRaw<Array<{ historical_revision: number; version: number; title: string; reason: string; place: string }>>`
+          SELECT historical_revision, version, title, reason, place FROM civil_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL FOR SHARE
+        `;
+        if (!appointment) return { status: "not-found" as const };
+        const current = await authenticateAccessToken(tx, token, clock);
+        if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+        return { status: "ok" as const, historicalRevision: appointment.historical_revision, version: appointment.version,
+          title: appointment.title, reason: appointment.reason, place: appointment.place };
+      });
+      if (result.status === "unauthorized") { response.status(401).end(); return; }
+      if (result.status === "not-found") { response.status(404).end(); return; }
+      sendAuthJson(response, 200, { historicalRevision: result.historicalRevision, version: result.version,
+        title: result.title, reason: result.reason, place: result.place });
+    }))
+    .post(post, readAuthJson, handle(async (request, response) => {
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) { response.status(401).end(); return; }
+      const result = await correctPastCivil(prisma, token, request.params.id, request.body, clock);
+      switch (result.status) {
+        case "applied": case "replayed": sendAuthJson(response, 200, { historicalRevision: result.historicalRevision }); return;
+        case "invalid": response.status(400).end(); return;
+        case "unauthorized": response.status(401).end(); return;
+        case "not-found": response.status(404).end(); return;
+        case "version-conflict": response.status(412).end(); return;
+        case "state-conflict": case "idempotency-conflict": response.status(409).end(); return;
+        case "unavailable": response.status(503).end(); return;
+      }
+    }));
+
+  const listCivilHistoricalCorrections: RequestHandler = handle(async (request, response) => {
+    const id = uuid.safeParse(request.params.id);
+    const cursor = request.params.cursor === undefined ? null : z.string().regex(/^[1-9][0-9]{0,9}$/).transform(Number).refine(value => value <= 2147483647).safeParse(request.params.cursor);
+    if (!id.success || (cursor && !cursor.success)) { response.status(400).end(); return; }
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    const result = await prisma.$transaction(async tx => {
+      const actor = await authenticateAccessToken(tx, token, clock);
+      if (!actor) return { status: "unauthorized" as const };
+      const [appointment] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM civil_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR SHARE
+      `;
+      if (!appointment) return { status: "not-found" as const };
+      const before = cursor?.success ? cursor.data : 2147483648;
+      if (cursor?.success) {
+        const [anchor] = await tx.$queryRaw<Array<{ revision: number }>>`
+          SELECT revision FROM civil_appointment_historical_corrections
+          WHERE appointment_id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND revision = ${before}
+        `;
+        if (!anchor) return { status: "invalid" as const };
+      }
+      const rows = await tx.$queryRaw<Array<{ revision: number; actor_id: string; occurred_at: Date; previous_content: unknown; corrected_content: unknown; justification: string }>>`
+        SELECT revision, actor_id, occurred_at, previous_content, corrected_content, justification
+        FROM civil_appointment_historical_corrections
+        WHERE appointment_id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND revision < ${before}
+        ORDER BY revision DESC LIMIT 51
+      `;
+      const current = await authenticateAccessToken(tx, token, clock);
+      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+      const page = rows.slice(0, 50);
+      return { status: "ok" as const, items: page.map(row => ({ revision: row.revision, actorId: row.actor_id, occurredAt: row.occurred_at,
+        previousContent: row.previous_content, correctedContent: row.corrected_content, justification: row.justification })),
+        nextCursor: rows.length > 50 ? page[page.length - 1].revision : null };
+    });
+    if (result.status === "unauthorized") { response.status(401).end(); return; }
+    if (result.status === "not-found") { response.status(404).end(); return; }
+    if (result.status === "invalid") { response.status(400).end(); return; }
+    sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });
+  });
+  for (const path of ["/civil/:id/historical-corrections/history", "/civil/:id/historical-corrections/history/page/:cursor"]) {
+    router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, listCivilHistoricalCorrections);
   }
 
   const listCivilRevisions: RequestHandler = handle(async (request, response) => {

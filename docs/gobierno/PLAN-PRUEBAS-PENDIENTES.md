@@ -325,3 +325,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CIVIL-VISIBILITY-02 | Dependencias futuras de privatización | Verificar revocación atómica de asignaciones, avisos y solicitudes cuando se implementen para citas civiles. | Alta | NO EJECUTADA |
 | A05-CIVIL-DELETE-SHARED-01 | Eliminación civil compartida | Comprobar confirmación, revocación de lectura concurrente, restauración privada, historial y no reactivación de accesos históricos. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-DELETE-SHARED-01 | Confirmación de eliminación compartida | Comprobar aviso, sesión, reintentos y visibilidad restaurada en web y móvil. | Alta | NO EJECUTADA |
+| A05-CIVIL-HISTORICAL-01 | Corrección histórica civil | Comprobar propiedad, fecha inequívoca y fin exclusivo, fronteras UTC, versión e historial, justificación, idempotencia, concurrencia, RPO y rollback. | Alta | NO EJECUTADA |
+| W01-M02-CIVIL-HISTORICAL-01 | Corrección histórica civil en clientes | Comprobar consulta paginada, preparación, reintento, sesión, recuperación de errores y conservación de datos. | Alta | NO EJECUTADA |
+| I02-CIVIL-HISTORICAL-01 | Migración 033 | Revisar claves, restricciones, relaciones y modelo Prisma antes de aplicar o generar migración diferencial. | Alta | NO EJECUTADA |
