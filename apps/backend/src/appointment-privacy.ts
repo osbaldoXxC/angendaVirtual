@@ -78,8 +78,8 @@ export async function privatizeAppointment(prisma: PrismaClient, token: unknown,
       return prior.operation === "PRIVATIZE" && prior.payload_digest === digest
         ? { status: "replayed" as const, version: prior.result_version } : { status: "idempotency-conflict" as const };
     }
-    const pending = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
+    const pending = await tx.$queryRaw<Array<{ id: string; expires_at: Date }>>`
+      SELECT id, expires_at FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
         AND appointment_id = ${target.data}::uuid AND status = 'PENDING' ORDER BY id FOR UPDATE
     `;
     await tx.$queryRaw`
@@ -96,7 +96,7 @@ export async function privatizeAppointment(prisma: PrismaClient, token: unknown,
     const row = data.row;
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
     if (row.version !== baseVersion) return { status: "version-conflict" as const };
-    if (row.deleted_at || row.cancelled_at || row.completed_at || row.starts_at <= now || pending.length ||
+    if (row.deleted_at || row.cancelled_at || row.completed_at || row.starts_at <= now || pending.some(request => request.expires_at > now) ||
       data.assignments.some((a) => a.completed_at !== null)) return { status: "unavailable" as const };
     if (row.visibility !== "SHARED") return { status: "state-conflict" as const };
     if (impact(actor.userId, target.data, row, data.assignments) !== impactToken) return { status: "impact-changed" as const };
@@ -193,8 +193,8 @@ export async function shareAppointment(prisma: PrismaClient, token: unknown, app
       return prior.operation === "SHARE" && prior.payload_digest === digest
         ? { status: "replayed" as const, version: prior.result_version } : { status: "idempotency-conflict" as const };
     }
-    const pending = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
+    const pending = await tx.$queryRaw<Array<{ id: string; expires_at: Date }>>`
+      SELECT id, expires_at FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
         AND appointment_id = ${target.data}::uuid AND status = 'PENDING' ORDER BY id FOR UPDATE
     `;
     const reminders = await tx.$queryRaw<Array<{ id: string }>>`
@@ -207,7 +207,7 @@ export async function shareAppointment(prisma: PrismaClient, token: unknown, app
     const row = data.row;
     if (row.version !== baseVersion) return { status: "version-conflict" as const };
     if (row.visibility !== "PRIVATE") return { status: "state-conflict" as const };
-    if (row.deleted_at || row.cancelled_at || row.completed_at || row.starts_at <= now || pending.length || reminders.length ||
+    if (row.deleted_at || row.cancelled_at || row.completed_at || row.starts_at <= now || pending.some(request => request.expires_at > now) || reminders.length ||
         data.assignments.some((a) => a.completed_at !== null || a.assignee_id !== actor.userId)) return { status: "unavailable" as const };
     const version = baseVersion + 1;
     await tx.$executeRaw`UPDATE timed_appointments SET visibility = 'SHARED', version = ${version} WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;

@@ -32,7 +32,7 @@ type RequestRow = {
   status: string; created_at: Date; expires_at: Date; resolved_at: Date | null; patch: unknown; reason: string | null;
 };
 
-/** Only the owner or original requester, under the same current link and shared appointment. */
+/** Owner history is retained; requesters require the same current link and a shared, undeleted appointment. */
 export async function queryOwnChangeRequests(
   prisma: PrismaClient, accessToken: unknown, clock: () => Date,
   query: { kind: "list"; cursor: string | null } | { kind: "detail"; id: string },
@@ -51,9 +51,9 @@ export async function queryOwnChangeRequests(
       FROM appointment_change_requests r
       JOIN timed_appointments a ON a.id = r.appointment_id AND a.owner_id = r.owner_id
       JOIN owner_assistant_links l ON l.owner_id = r.owner_id AND l.assistant_id = r.requester_id
-      WHERE (r.owner_id = ${actor.userId}::uuid OR r.requester_id = ${actor.userId}::uuid)
-        AND l.status = 'ACTIVE' AND l.revision = r.link_revision
-        AND a.visibility = 'SHARED' AND a.deleted_at IS NULL
+      WHERE (r.owner_id = ${actor.userId}::uuid OR
+        (r.requester_id = ${actor.userId}::uuid AND l.status = 'ACTIVE' AND l.revision = r.link_revision
+          AND a.visibility = 'SHARED' AND a.deleted_at IS NULL))
         AND (${target}::uuid IS NULL OR r.id = ${target}::uuid)
         AND (${target}::uuid IS NOT NULL OR r.id > ${cursor}::uuid)
       ORDER BY r.id LIMIT ${query.kind === "detail" ? 1 : pageSize + 1} FOR SHARE OF r, a, l

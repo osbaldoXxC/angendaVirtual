@@ -105,3 +105,5 @@ Corrección histórica ampliada al caso inequívoco de TIMED con fin explícito 
 Corrección de citas pasadas no realizadas falla cerrada si hay responsables activos o solicitudes pendientes; falta contrato para conservar acuses históricos sin atribuirlos a contenido corregido. Se revalida sesión tras los bloqueos. Sin validar.
 
 Las solicitudes vencidas ya no bloquean por sí solas finalización, corrección, eliminación/restauración o categorías; se conserva su historial y se siguen bloqueando solicitudes vigentes. No se cambia su estado persistido ni se habilita aprobación. Sin validar.
+
+El propietario conserva consulta de solicitudes históricas tras revocación, privatización o eliminación; el asistente requiere vínculo vigente y cita compartida. Las solicitudes ya vencidas no se reetiquetan al revocar y no bloquean compartir/privatizar. Sin validar.

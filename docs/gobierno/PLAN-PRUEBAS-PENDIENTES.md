@@ -266,3 +266,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | A06-REQUEST-EXPIRY-01 | Solicitudes vencidas y agenda | Comprobar vencimiento exacto y posterior en finalización, corrección, eliminación, restauración y categorías; solicitudes vigentes deben seguir bloqueando. | Alta | NO EJECUTADA |
 | A06-REQUEST-EXPIRY-02 | Concurrencia de caducidad | Comprobar bloqueo de filas, sesión revocada, reloj tras espera, rechazo de aprobación vencida y preservación del historial sin resurrección. | Alta | NO EJECUTADA |
+
+| A06-REQUEST-HISTORY-01 | Historial del propietario | Comprobar acceso del propietario tras revocación, privatización y eliminación; rechazar al asistente revocado o privado y evitar acceso cruzado. | Alta | NO EJECUTADA |
+| A06-REQUEST-HISTORY-02 | Vencimiento y revocación | Comprobar que una solicitud vencida no cambie a cancelada por revocación, que las vigentes sí se cancelen y que privacidad ignore solo vencidas. | Alta | NO EJECUTADA |

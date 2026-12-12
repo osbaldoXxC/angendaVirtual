@@ -95,7 +95,7 @@ export async function revokeAssistantLink(
     }
     const cancelled = await tx.$queryRaw<Array<{ id: string }>>`
       UPDATE appointment_change_requests SET status = 'CANCELLED_LINK_REVOKED', resolved_at = ${now}, resolved_by = ${actor.userId}::uuid
-      WHERE owner_id = ${actor.userId}::uuid AND requester_id = ${assistant}::uuid AND status = 'PENDING' RETURNING id
+      WHERE owner_id = ${actor.userId}::uuid AND requester_id = ${assistant}::uuid AND status = 'PENDING' AND expires_at > ${now} RETURNING id
     `;
     for (const request of cancelled) await tx.$executeRaw`
       INSERT INTO appointment_change_request_audit (id, request_id, actor_id, operation, occurred_at)
