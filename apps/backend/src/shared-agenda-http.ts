@@ -10,6 +10,30 @@ import { z } from "zod";
 export function createSharedAgendaRouter({ prisma, clock, channel }: { prisma: PrismaClient; clock: () => Date; channel: AuthHttpChannel }) {
   const router = Router({ caseSensitive: true, strict: true });
   const origin = getAuthWebOrigin(channel), get = protectAuthRequest(origin, "GET");
+  router.route("/:ownerId/civil/item/:id").options(handleAuthPreflight(origin, "GET")).get(get, async (request, response) => {
+    const owner = z.uuid().transform(v => v.toLowerCase()).safeParse(request.params.ownerId), id = z.uuid().transform(v => v.toLowerCase()).safeParse(request.params.id);
+    if (!owner.success || !id.success) { response.status(400).end(); return; }
+    const token = readAppointmentAccessToken(request, channel); if (!token) { response.status(401).end(); return; }
+    try {
+      const result = await prisma.$transaction(async tx => {
+        const actor = await authenticateAccessToken(tx, token, clock); if (!actor) return { status: "unauthorized" as const };
+        if (actor.userId === owner.data) return { status: "not-found" as const };
+        const [link] = await tx.$queryRaw<Array<{ status: string }>>`SELECT status::text AS status FROM owner_assistant_links WHERE owner_id = ${owner.data}::uuid AND assistant_id = ${actor.userId}::uuid FOR SHARE`;
+        if (!link || link.status !== "ACTIVE") return { status: "not-found" as const };
+        const [row] = await tx.$queryRaw<Array<{ id: string; title: string; reason: string; place: string; address: string | null; modality: string; priority: string; temporal_type: string; start_date: string; end_date: string | null; busy: boolean | null; version: number; cancelled_at: Date | null; completed_at: Date | null; category_names: string[] }>>`
+          SELECT a.id, a.title, a.reason, a.place, a.address, a.modality, a.priority, a.temporal_type,
+            to_char(a.start_date,'YYYY-MM-DD') AS start_date, to_char(a.end_date,'YYYY-MM-DD') AS end_date,
+            a.busy, a.version, a.cancelled_at, a.completed_at,
+            ARRAY(SELECT c.name FROM civil_appointment_categories ac JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY c.name, c.id) AS category_names
+          FROM civil_appointments a WHERE a.id = ${id.data}::uuid AND a.owner_id = ${owner.data}::uuid AND a.deleted_at IS NULL AND a.visibility = 'SHARED' FOR SHARE OF a`;
+        const current = await authenticateAccessToken(tx, token, clock); if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+        if (!row) return { status: "not-found" as const };
+        return { status: "ok" as const, item: { id: row.id, title: row.title, reason: row.reason, place: row.place, address: row.address, modality: row.modality, priority: row.priority, type: row.temporal_type, startDate: row.start_date, ...(row.temporal_type === "ALL_DAY" ? { endDate: row.end_date, busy: row.busy } : {}), version: row.version, cancelledAt: row.cancelled_at, completedAt: row.completed_at, categoryNames: row.category_names } };
+      });
+      if (result.status === "unauthorized") { response.status(401).end(); return; } if (result.status === "not-found") { response.status(404).end(); return; }
+      sendAuthJson(response, 200, result.item);
+    } catch { response.status(503).end(); }
+  });
   const listCivil: RequestHandler = async (request, response) => {
     const owner = z.uuid().transform(value => value.toLowerCase()).safeParse(request.params.ownerId);
     const cursor = request.params.cursor === undefined ? null : z.uuid().safeParse(request.params.cursor);

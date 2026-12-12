@@ -345,3 +345,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CIVIL-DATES-01 | Edición temporal civil | Comprobar tipo, fechas civiles, final exclusivo, ocupación, propiedad, estados, versión, idempotencia cruzada, historial y RPO. | Alta | NO EJECUTADA |
 | A05-CIVIL-DATES-02 | Cruces temporales civiles | Comprobar intervalos, puntos sin fin, zonas extremas, canceladas, concurrencia y límites antes de aplicar. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-DATES-01 | Edición de fechas en clientes | Comprobar confirmación, datos inválidos, reintento, paginación y cambios de sesión. | Alta | NO EJECUTADA |
+| A06-CIVIL-SHARED-DETAIL-01 | Detalle civil compartido | Comprobar vínculo vigente, propietario, privacidad, eliminación, revocación concurrente, sesión y aislamiento; historial no accesible. | Alta | NO EJECUTADA |
+| W01-M02-CIVIL-SHARED-DETAIL-01 | Detalle civil compartido en clientes | Comprobar carga, cierre, pérdida de acceso, descarte de listas y respuestas tardías. | Alta | NO EJECUTADA |

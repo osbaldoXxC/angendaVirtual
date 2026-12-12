@@ -159,3 +159,5 @@ Las búsquedas literales y tolerantes TIMED incluyen el estado de realización; 
 Consulta de finalización civil restringida al propietario, con actor, hora y versión, integrada en el historial web/móvil; no expone clave de idempotencia ni activa escrituras. Sin validar y depende de migración 035 no aplicada.
 
 Edición de fechas civiles futuras propias conectada en web/móvil: conserva tipo DATE_ONLY/ALL_DAY, final exclusivo, categorías e historial; permite cambiar ocupación de día completo. Mientras se define política de cruces civiles rechaza posibles solapamientos y fechas ambiguas, sin inferir zona. No cubre responsables ni recordatorios civiles futuros; RPO bloquea escrituras. Sin validar.
+
+Detalle de cita civil compartida en web/móvil: consulta dirección, modalidad, prioridad y revisión con vínculo vigente, sesión revalidada y bloqueo de lectura frente a privatización/eliminación. Si se pierde acceso, los clientes descartan la lista cargada. No incluye historial o permisos de edición. Sin validar.
