@@ -4,12 +4,13 @@ import type { createMobileSession } from "./session/mobile-session";
 import type { Locale } from "./strings";
 
 type Kind = "TIMED" | "DATE_ONLY" | "ALL_DAY";
-type Query = { type: Kind; rangeStart?: string; rangeEnd?: string; startDate?: string; endDate?: string; text?: string; categoryId?: string; assigneeId?: string };
+type Query = { type: Kind; rangeStart?: string; rangeEnd?: string; startDate?: string; endDate?: string; text?: string; categoryId?: string; assigneeId?: string; maxEdits?: 0 | 1 | 2 };
 type Item = { id: string; title: string; startsAt?: string; startDate?: string; endDate?: string | null; cancelledAt?: string | null; completedAt?: string | null };
 
 export function DateRangeSearch({ locale, session, onUnauthorized }: { locale: Locale; session: ReturnType<typeof createMobileSession>; onUnauthorized(): void }) {
   const es = locale === "es-MX", turn = useRef(0), flight = useRef(false);
   const [kind, setKind] = useState<Kind>("TIMED"); const [start, setStart] = useState(""); const [end, setEnd] = useState("");
+  const [tolerant, setTolerant] = useState(false); const [maxEdits, setMaxEdits] = useState<0 | 1 | 2>(1);
   const [text, setText] = useState(""); const [categoryId, setCategoryId] = useState(""); const [assigneeId, setAssigneeId] = useState("");
   const [query, setQuery] = useState<Query | null>(null); const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [message, setMessage] = useState("");
@@ -18,7 +19,7 @@ export function DateRangeSearch({ locale, session, onUnauthorized }: { locale: L
   async function load(value: Query, next?: string) {
     if (flight.current) return; flight.current = true; setBusy(true); setMessage(""); const generation = turn.current;
     try {
-      const response = await session.write("/api/v1/appointment-search/", { ...value, ...(next ? { cursor: next } : {}) });
+      const response = await session.write(value.maxEdits === undefined ? "/api/v1/appointment-search/" : "/api/v1/appointment-search/tolerant/", { ...value, ...(next ? { cursor: next } : {}) });
       if (turn.current !== generation) return;
       if (!response || response.status === 401) { clear(); onUnauthorized(); return; }
       if (!response.ok) throw new Error(); const data: unknown = await response.json();
@@ -28,7 +29,7 @@ export function DateRangeSearch({ locale, session, onUnauthorized }: { locale: L
           !data.items.every((item: unknown) => item && typeof item === "object" && "id" in item && typeof item.id === "string" && "title" in item && typeof item.title === "string")) throw new Error();
       const resultItems = data.items as Item[]; setItems((old) => next ? [...old, ...resultItems] : resultItems);
       setCursor(data.nextCursor as string | null); setQuery(value);
-      if (!resultItems.length && !next) setMessage(es ? "Sin resultados en este rango." : "No results in this range.");
+      if (!resultItems.length && !next) setMessage(data.nextCursor ? (es ? "Sin coincidencias aún; hay más páginas." : "No matches yet; more pages remain.") : (es ? "Sin resultados en este rango." : "No results in this range."));
     } catch { if (turn.current === generation) { setItems([]); setCursor(null); setMessage(es ? "No se pudo consultar el rango." : "Could not search this range."); } }
     finally { flight.current = false; if (turn.current === generation) setBusy(false); }
   }
@@ -39,8 +40,8 @@ export function DateRangeSearch({ locale, session, onUnauthorized }: { locale: L
       setMessage(es ? "Introduce ambos límites válidos; el final debe ser posterior." : "Enter valid bounds with the end after the start."); return;
     }
     const searchText = text.trim(), category = categoryId.trim(), assignee = assigneeId.trim();
-    if (searchText.length > 256 || (category && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(category)) || (kind === "TIMED" && assignee && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(assignee))) { setMessage(es ? "Revisa el texto y los identificadores." : "Check the text and identifiers."); return; }
-    const filters = { ...(searchText ? { text: searchText } : {}), ...(category ? { categoryId: category } : {}) };
+    if ((tolerant && (!searchText || !/[\p{L}\p{N}]/u.test(searchText))) || searchText.length > 256 || (category && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(category)) || (kind === "TIMED" && assignee && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(assignee))) { setMessage(es ? "Revisa el texto y los identificadores." : "Check the text and identifiers."); return; }
+    const filters = { ...(searchText ? { text: searchText } : {}), ...(tolerant ? { maxEdits } : {}), ...(category ? { categoryId: category } : {}) };
     clear(); const value: Query = kind === "TIMED" ? { type: kind, rangeStart: a, rangeEnd: b, ...filters, ...(assignee ? { assigneeId: assignee } : {}) } : { type: kind, startDate: a, endDate: b, ...filters }; void load(value);
   }
   const button = (label: string, action: () => void) => <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={action} style={{ padding: 10, borderWidth: 1 }}><Text>{label}</Text></Pressable>;
@@ -48,7 +49,8 @@ export function DateRangeSearch({ locale, session, onUnauthorized }: { locale: L
     {(["TIMED", "DATE_ONLY", "ALL_DAY"] as Kind[]).map((value) => <View key={value}>{button(`${kind === value ? "✓ " : ""}${value === "TIMED" ? (es ? "Con hora" : "Timed") : value === "DATE_ONLY" ? (es ? "Solo fecha" : "Date only") : (es ? "Todo el día" : "All day")}`, () => { clear(); setKind(value); setStart(""); setEnd(""); })}</View>)}
     <Text>{es ? "Inicio" : "Start"}</Text><TextInput accessibilityLabel={es ? "Inicio del rango" : "Range start"} editable={!busy} value={start} placeholder={kind === "TIMED" ? "2026-01-01T10:00:00-06:00" : "YYYY-MM-DD"} onChangeText={(value) => { clear(); setStart(value); }} style={{ borderWidth: 1, padding: 8 }} />
     <Text>{es ? "Final exclusivo" : "Exclusive end"}</Text><TextInput accessibilityLabel={es ? "Final exclusivo" : "Exclusive end"} editable={!busy} value={end} placeholder={kind === "TIMED" ? "2026-01-02T10:00:00-06:00" : "YYYY-MM-DD"} onChangeText={(value) => { clear(); setEnd(value); }} style={{ borderWidth: 1, padding: 8 }} />
-    <Text>{es ? "Texto literal (opcional)" : "Literal text (optional)"}</Text><TextInput accessibilityLabel={es ? "Texto literal" : "Literal text"} editable={!busy} maxLength={256} value={text} onChangeText={value => { clear(); setText(value); }} style={{ borderWidth: 1, padding: 8 }} /><Text>{es ? "Identificador de categoría (opcional)" : "Category identifier (optional)"}</Text><TextInput accessibilityLabel={es ? "Identificador de categoría" : "Category identifier"} editable={!busy} value={categoryId} onChangeText={value => { clear(); setCategoryId(value); }} style={{ borderWidth: 1, padding: 8 }} />{kind === "TIMED" && <><Text>{es ? "Identificador de responsable (opcional)" : "Assignee identifier (optional)"}</Text><TextInput accessibilityLabel={es ? "Identificador de responsable" : "Assignee identifier"} editable={!busy} value={assigneeId} onChangeText={value => { clear(); setAssigneeId(value); }} style={{ borderWidth: 1, padding: 8 }} /></>}
+    {button((!tolerant ? "✓ " : "") + (es ? "Texto literal" : "Literal text"), () => { clear(); setTolerant(false); })}{button((tolerant ? "✓ " : "") + (es ? "Texto tolerante" : "Tolerant text"), () => { clear(); setTolerant(true); })}{tolerant && <><Text>{es ? "Errores por palabra" : "Edits per word"}</Text>{([0,1,2] as const).map(value => <View key={value}>{button((maxEdits === value ? "✓ " : "") + value, () => { clear(); setMaxEdits(value); })}</View>)}</>}
+    <Text>{es ? "Texto (requerido si es tolerante)" : "Text (required for tolerant search)"}</Text><TextInput accessibilityLabel={es ? "Texto literal" : "Literal text"} editable={!busy} maxLength={256} value={text} onChangeText={value => { clear(); setText(value); }} style={{ borderWidth: 1, padding: 8 }} /><Text>{es ? "Identificador de categoría (opcional)" : "Category identifier (optional)"}</Text><TextInput accessibilityLabel={es ? "Identificador de categoría" : "Category identifier"} editable={!busy} value={categoryId} onChangeText={value => { clear(); setCategoryId(value); }} style={{ borderWidth: 1, padding: 8 }} />{kind === "TIMED" && <><Text>{es ? "Identificador de responsable (opcional)" : "Assignee identifier (optional)"}</Text><TextInput accessibilityLabel={es ? "Identificador de responsable" : "Assignee identifier"} editable={!busy} value={assigneeId} onChangeText={value => { clear(); setAssigneeId(value); }} style={{ borderWidth: 1, padding: 8 }} /></>}
     {button(es ? "Buscar" : "Search", submit)}{message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}{items.map((item) => <Text key={item.id}>{item.title}{item.cancelledAt ? (es ? " · Cancelada" : " · Cancelled") : ""}{item.completedAt ? (es ? " · Realizada" : " · Completed") : ""} · {item.startsAt ?? item.startDate}{item.endDate ? ` – ${item.endDate}` : ""}</Text>)}
     {query && cursor ? button(es ? "Cargar más" : "Load more", () => void load(query, cursor)) : null}
   </View>;

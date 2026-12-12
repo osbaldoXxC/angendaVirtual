@@ -163,3 +163,5 @@ Edición de fechas civiles futuras propias conectada en web/móvil: conserva tip
 Detalle de cita civil compartida en web/móvil: consulta dirección, modalidad, prioridad y revisión con vínculo vigente, sesión revalidada y bloqueo de lectura frente a privatización/eliminación. Si se pierde acceso, los clientes descartan la lista cargada. No incluye historial o permisos de edición. Sin validar.
 
 Búsqueda propia por rango en web/móvil admite combinar texto literal y categoría; las citas TIMED también permiten filtrar por responsable vigente. Conserva filtros en paginación y no convierte fechas civiles a horas. Sin validar.
+
+Búsqueda tolerante propia ahora admite filtro de rango para TIMED y fechas civiles, con cursores restringidos al mismo rango y escaneo acotado. Web/móvil permiten combinar tolerancia, texto, rango y categoría; el asistente de texto no interpreta fechas. Sin validar.

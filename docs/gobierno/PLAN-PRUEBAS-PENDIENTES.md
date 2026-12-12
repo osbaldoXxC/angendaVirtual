@@ -348,3 +348,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-CIVIL-SHARED-DETAIL-01 | Detalle civil compartido | Comprobar vínculo vigente, propietario, privacidad, eliminación, revocación concurrente, sesión y aislamiento; historial no accesible. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-SHARED-DETAIL-01 | Detalle civil compartido en clientes | Comprobar carga, cierre, pérdida de acceso, descarte de listas y respuestas tardías. | Alta | NO EJECUTADA |
 | W01-M02-RANGE-FILTERS-01 | Filtros combinados por rango | Comprobar texto, categoría, responsable TIMED, estados, paginación, límites y cambios de sesión en web/móvil. | Alta | NO EJECUTADA |
+| A05-TOLERANT-RANGE-01 | Búsqueda tolerante por rango | Comprobar intervalos, extremos exclusivos, citas sin fin, fecha civil, acentos, categorías, responsable, cursores y aislamiento. | Alta | NO EJECUTADA |
+| W01-M02-TOLERANT-RANGE-01 | Búsqueda tolerante por rango en clientes | Comprobar texto obligatorio, distancia, filtros, páginas vacías con continuación y cambios de sesión. | Alta | NO EJECUTADA |
