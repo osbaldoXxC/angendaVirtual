@@ -243,3 +243,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | ML-DATA-PIPELINE-01 | Preparación de dataset candidato | Comprobar texto y hash, consenso, rechazo del verificador, aislamiento por grupos y holdout congelado. | Alta | NO EJECUTADA |
 | ML-DATA-PIPELINE-02 | Procedencia humana | Comprobar que solo un verificador confiable acepte evidencias auténticas y que el candidato no inicie entrenamiento ni promoción. | Alta | NO EJECUTADA |
+
+| ML-FEATURES-01 | Características candidatas NLU | Comprobar vocabulario exclusivo de train, particiones y grupos intactos, etiquetas BIO y rechazo de textos largos o desalineados. | Alta | NO EJECUTADA |
+| ML-FEATURES-02 | Protección de evaluación | Comprobar tokens desconocidos en evaluación, holdout sin congelar y ausencia de entrenamiento o selección de umbrales. | Alta | NO EJECUTADA |
