@@ -1113,3 +1113,16 @@ model CivilRecurrenceOccurrence {
   @@index([ownerId, nominalDate, seriesId, ordinal], map: "civil_recurrence_occurrences_owner_date_idx")
   @@map("civil_recurrence_occurrences")
 }
+
+model InitialReminderBatch {
+  ownerId String @map("owner_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  revision Int
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  recipients Json @db.JsonB
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  @@id([ownerId, requestKey])
+  @@unique([ownerId, appointmentId, revision])
+  @@map("initial_reminder_batches")
+}

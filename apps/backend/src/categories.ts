@@ -3,6 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { civilSeriesReferenceMightBeActive } from "./civil-series-reference.js";
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 const createSchema = z.strictObject({ requestKey: uuid, name: z.string().trim().min(1).max(4096), color: z.string().trim().min(1).max(4096) });
@@ -47,7 +48,8 @@ export async function mutateCategory(prisma: PrismaClient, token: unknown, categ
           SELECT EXISTS (SELECT 1 FROM timed_appointment_categories WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid)
             OR EXISTS (SELECT 1 FROM timed_appointment_category_revisions WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid)
             OR EXISTS (SELECT 1 FROM civil_appointment_categories WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid)
-            OR EXISTS (SELECT 1 FROM civil_appointment_category_revisions WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid) AS present
+            OR EXISTS (SELECT 1 FROM civil_appointment_category_revisions WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid)
+            OR EXISTS (SELECT 1 FROM civil_recurrence_revision_categories WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid) AS present
         `
       : await tx.$queryRaw<Array<{ present: boolean }>>`
           SELECT EXISTS (
@@ -67,6 +69,17 @@ export async function mutateCategory(prisma: PrismaClient, token: unknown, categ
     if (category.version !== input.baseVersion) return { status: "version-conflict" as const };
     if (category.retired_at) return { status: "state-conflict" as const };
     if (!linked || linked.present) return { status: "unavailable" as const };
+    if (operation === "RETIRE") {
+      // The owner calendar lock also serializes any future series activation.
+      // Bound the scan: excessive or unverifiable history must fail closed.
+      const series = await tx.$queryRaw<Array<{ template: unknown; rule: unknown }>>`
+        SELECT r.template, r.rule FROM civil_recurrence_revision_categories c
+        JOIN civil_recurrence_revisions r ON r.series_id = c.series_id AND r.owner_id = c.owner_id AND r.revision = c.revision
+        WHERE c.owner_id = ${actor.userId}::uuid AND c.category_id = ${target.data}::uuid
+        ORDER BY c.series_id, c.revision LIMIT 501 FOR SHARE OF c, r
+      `;
+      if (series.length > 500 || series.some(row => civilSeriesReferenceMightBeActive(row.template, row.rule, checkedAt))) return { status: "unavailable" as const };
+    }
     if (edit?.success) {
       if (category.name === edit.data.name && category.color === edit.data.color) return { status: "state-conflict" as const };
       const [duplicate] = await tx.$queryRaw<Array<{ id: string }>>`

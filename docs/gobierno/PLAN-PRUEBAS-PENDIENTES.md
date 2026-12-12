@@ -410,3 +410,9 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | I02-CIVIL-DRAFT-DISCARD-01 | Migración 042 | Revisar pares de campos, unicidad, datos previos, retención de tombstone y compatibilidad Prisma antes de aplicar. | Alta | NO EJECUTADA |
 | A06-REQUEST-ROLE-01 | Rechazo y retiro | Verificar propietario/solicitante, estados pendientes y terminales, revocación concurrente, confirmación y reintento sin ampliar permisos. | Alta | NO EJECUTADA |
 | A06-REMINDER-RECIPIENTS-01 | Destinatarios | Verificar propietario, responsables activos, paginación, revisión, privatización, revocación y cambios concurrentes antes de confirmar. | Alta | NO EJECUTADA |
+
+| A06-INITIAL-REMINDER-BATCH-01 | Selección inicial atómica | Confirmar propietario/responsables preseleccionados, cambios, paginación, revocación/revisión concurrente, idempotencia y aislamiento. | Alta | NO EJECUTADA |
+| A06-INITIAL-REMINDER-BATCH-02 | Cómputo de avisos | Comprobar unión y deduplicación por destinatario, máximo 20, intervalos vencidos, fallo sin escrituras parciales, preferencias generales y RPO. | Alta | NO EJECUTADA |
+| I02-INITIAL-REMINDER-BATCH-01 | Migración 043 | Revisar claves, unicidad, retención de recibos y compatibilidad Prisma antes de aplicar. | Alta | NO EJECUTADA |
+| A05-SERIES-REFERENCE-RETIRE-01 | Referencias recurrentes | Comprobar retiro de categorías/modalidades con series indefinidas, finitas pasadas y futuras, límite del escaneo, fechas civiles y concurrencia. | Alta | NO EJECUTADA |
+| A06-COMPLETION-UNCERTAIN-DELIVERY-01 | Finalización con entrega incierta | Comprobar finalización propia/colectiva frente a intento sin reconciliar, cancelación de otros avisos y reintento seguro. | Alta | NO EJECUTADA |

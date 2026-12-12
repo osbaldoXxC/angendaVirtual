@@ -88,6 +88,16 @@ export async function completeOwnAssignment(
       return { status: "replayed", revision: appointment.version, completedAt: own.completed_at, appointmentCompleted: appointment.completed_at !== null };
     }
     if (appointment.completed_at) return { status: "unavailable" };
+    // The affected recipient(s) may already have an unacknowledged delivery.
+    // Keep completion pending until the provider outcome is reconciled.
+    const [uncertain] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT o.id FROM reminder_outbox o JOIN scheduled_reminders r ON r.id = o.reminder_id
+      WHERE r.owner_id = ${scope.owner_id}::uuid AND r.appointment_id = ${scope.appointment_id}::uuid
+        AND (${finalCompletion} OR r.recipient_id = ${actor.userId}::uuid)
+        AND o.cancelled_at IS NULL AND o.dispatched_at IS NULL AND o.delivery_attempted_at IS NOT NULL
+      LIMIT 1
+    `;
+    if (uncertain) return { status: "unavailable" };
     await tx.$executeRaw`
       UPDATE appointment_assignments SET completed_at = ${now}, completed_revision = ${appointment.version}
       WHERE id = ${target.data}::uuid AND completed_at IS NULL AND removed_at IS NULL

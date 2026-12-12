@@ -54,6 +54,8 @@ export async function createConfirmedReminders(
       if (!assignment || assignment.completed_at || assignment.link_revision !== recipientLinkRevision || appointment.visibility !== "SHARED") return { status: "not-found" };
     }
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    const [batch] = await tx.$queryRaw<Array<{ request_key: string }>>`SELECT request_key FROM initial_reminder_batches WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${input.appointmentId}::uuid AND revision = ${input.revision}`;
+    if (batch) return { status: "unavailable" };
     // Serialize even an empty general-preference set against future updates.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${input.recipientId}::uuid FOR UPDATE`;
     const current = await authenticateAccessToken(tx, accessToken, clock);

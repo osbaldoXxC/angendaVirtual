@@ -207,3 +207,7 @@ El buzón web/móvil permite solicitar cancelación confirmada de recordatorios 
 Borradores civiles inactivos: descarte confirmado propio con reintento idempotente; se quita contenido del registro activo y queda tombstone mínimo. Migración 042 escrita sin aplicar; no afirma borrado físico de respaldos/WAL.
 
 Colaboración muestra rechazo o retiro según rol y estado. Selector de recordatorios consulta propietario y responsables vigentes, con confirmación individual; falta selección inicial múltiple y operación atómica por todos los destinatarios. RPO y entrega siguen cerrados; sin validar.
+
+Selección inicial de recordatorios: propietario y responsables vigentes preseleccionados en web/móvil, modificación y confirmación conjunta; el backend revalida la lista completa y registra el lote atómicamente con idempotencia, deduplicación y máximo 20 por destinatario. Migración 043 escrita sin aplicar; cambios posteriores de destinatarios y entrega siguen pendientes.
+
+Retiro de categorías/modalidades contempla referencias de series civiles preparadas, con tratamiento conservador de reglas indefinidas y fechas. Finalización propia/colectiva bloquea intentos de entrega sin reconciliar. No se activan series ni envíos; RPO sigue bloqueando escrituras y nada está validado.

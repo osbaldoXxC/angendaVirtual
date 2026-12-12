@@ -1,3 +1,4 @@
+import { createInitialReminderBatch } from "./initial-reminder-batch.js";
 import type { PrismaClient } from "@prisma/client";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
@@ -209,6 +210,19 @@ export function createReminderRouter({ prisma, clock, channel }: { prisma: Prism
     router.route(path).options(handleAuthPreflight(origin, "GET"))
       .get(protectAuthRequest(origin, "GET"), list);
   }
+  router.route("/initial").options(handleAuthPreflight(origin, "POST")).post(protectAuthRequest(origin, "POST"), readAuthJson, async (request, response) => {
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    try { const result = await createInitialReminderBatch(prisma, token, request.body, clock);
+      if (result.status === "created" || result.status === "replayed") { sendAuthJson(response, 200, { status: "scheduled" }); return; }
+      if (result.status === "invalid") { response.status(400).end(); return; }
+      if (result.status === "unauthorized") { response.status(401).end(); return; }
+      if (result.status === "not-found") { response.status(404).end(); return; }
+      if (result.status === "version-conflict") { response.status(412).end(); return; }
+      if (result.status === "too-many" || result.status === "idempotency-conflict") { sendAuthJson(response, 409, { code: result.status === "too-many" ? "REMINDER_LIMIT" : "IDEMPOTENCY_CONFLICT" }); return; }
+      response.status(503).end();
+    } catch { response.status(503).end(); }
+  });
   for (const action of ["create", "cancel"] as const) {
     const execute: RequestHandler = async (request, response) => {
       const token = readAppointmentAccessToken(request, channel);

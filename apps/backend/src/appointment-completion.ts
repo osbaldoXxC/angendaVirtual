@@ -64,6 +64,15 @@ export async function completeUnassignedAppointment(
     const now = clock();
     // The effect on pending requests is unresolved; do not silently decide it.
     if (assignments.length || pending.some(request => request.expires_at > now)) return { status: "unavailable" };
+    // A provider attempt may have succeeded without acknowledgement. Do not
+    // mark its outbox entry cancelled until the result is reconciled.
+    const [uncertain] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT o.id FROM reminder_outbox o JOIN scheduled_reminders r ON r.id = o.reminder_id
+      WHERE r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${appointment.data}::uuid
+        AND o.cancelled_at IS NULL AND o.dispatched_at IS NULL AND o.delivery_attempted_at IS NOT NULL
+      LIMIT 1
+    `;
+    if (uncertain) return { status: "unavailable" };
     await tx.$executeRaw`
       UPDATE reminder_outbox o SET cancelled_at = ${now} FROM scheduled_reminders r
       WHERE o.reminder_id = r.id AND r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${appointment.data}::uuid

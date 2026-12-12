@@ -3,6 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { civilSeriesReferenceMightBeActive } from "./civil-series-reference.js";
 const uuid = z.uuid().transform(v => v.toLowerCase()), name = z.string().trim().min(1).max(256);
 const create = z.strictObject({ requestKey: uuid, name });
 const edit = z.strictObject({ requestKey: uuid, name, baseVersion: z.number().int().positive().max(2147483646), confirmed: z.literal(true) });
@@ -55,6 +56,14 @@ export async function mutateCustomModality(prisma: PrismaClient, token: unknown,
         AND (ends_at IS NULL OR ends_at > ${checkedAt})
     ) AS present`;
     if (!used || used.present) return { status: "unavailable" };
+    // All revisions are considered until the effective-range and exception
+    // contract is integrated. Series activation must hold the calendar lock.
+    const series = await tx.$queryRaw<Array<{ template: unknown; rule: unknown }>>`
+      SELECT template, rule FROM civil_recurrence_revisions
+      WHERE owner_id = ${ownerValue}::uuid AND custom_modality_id = ${resultId}::uuid
+      ORDER BY series_id, revision LIMIT 501 FOR SHARE
+    `;
+    if (series.length > 500 || series.some(item => civilSeriesReferenceMightBeActive(item.template, item.rule, checkedAt))) return { status: "unavailable" };
     const retirementTime = clock(); if (retirementTime.getTime() < checkedAt.getTime()) return { status: "unavailable" };
     await tx.$executeRaw`UPDATE custom_modalities SET retired_at = ${retirementTime}, version = ${version} WHERE id = ${resultId}::uuid AND owner_id = ${ownerValue}::uuid`;
    }

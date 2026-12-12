@@ -31,7 +31,7 @@ function daysInMonth(year: number, month: number): number {
   return [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
 }
 
-function dateForOrdinal(rule: z.output<typeof civilRecurrenceRuleSchema>, ordinal: number): string | null {
+export function dateForOrdinal(rule: z.output<typeof civilRecurrenceRuleSchema>, ordinal: number): string | null {
   const year = Number(rule.startDate.slice(0, 4));
   const month = Number(rule.startDate.slice(5, 7));
   const day = Number(rule.startDate.slice(8, 10));
