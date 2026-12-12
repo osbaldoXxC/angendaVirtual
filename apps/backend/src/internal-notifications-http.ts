@@ -90,9 +90,9 @@ export function createInternalNotificationsRouter({ prisma, clock, channel }: {
           const actor = await authenticateAccessToken(tx, token, clock);
           if (!actor) return { status: "unauthorized" as const };
           const [row] = await tx.$queryRaw<Array<{ owner_id: string; appointment_id: string; assignment_id: string }>>`
-            SELECT r.owner_id, r.appointment_id, n.assignment_id FROM internal_notifications n
-            JOIN appointment_change_requests r ON r.id = n.change_request_id
-            WHERE n.id = ${id.data}::uuid AND n.recipient_id = ${actor.userId}::uuid AND n.kind = 'ASSIGNMENT_REASSIGNED_TO'
+            SELECT x.owner_id, x.appointment_id, n.assignment_id FROM internal_notifications n
+            JOIN appointment_assignments x ON x.id = n.assignment_id AND x.assignee_id = n.recipient_id
+            WHERE n.id = ${id.data}::uuid AND n.recipient_id = ${actor.userId}::uuid AND n.kind IN ('ASSIGNMENT_REASSIGNED_TO', 'ASSIGNMENT_CREATED')
           `;
           const current = await authenticateAccessToken(tx, token, clock);
           if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
@@ -121,12 +121,13 @@ export function createInternalNotificationsRouter({ prisma, clock, channel }: {
             JOIN assignment_reminder_confirmations p ON p.assignment_id = n.assignment_id
             JOIN appointment_assignments x ON x.id = p.assignment_id AND x.owner_id = p.owner_id AND x.appointment_id = p.appointment_id
             JOIN timed_appointments a ON a.id = p.appointment_id AND a.owner_id = p.owner_id
-            JOIN owner_assistant_links l ON l.owner_id = x.owner_id AND l.assistant_id = x.assignee_id
+            LEFT JOIN owner_assistant_links l ON l.owner_id = x.owner_id AND l.assistant_id = x.assignee_id
             WHERE n.id = ${id.data}::uuid AND n.kind = 'ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED'
               AND n.recipient_id = ${actor.userId}::uuid AND p.owner_id = ${actor.userId}::uuid AND p.confirmed_at IS NULL
-              AND x.removed_at IS NULL AND x.completed_at IS NULL AND l.status = 'ACTIVE' AND l.revision = x.link_revision
-              AND a.deleted_at IS NULL AND a.cancelled_at IS NULL AND a.completed_at IS NULL AND a.visibility = 'SHARED'
-            FOR SHARE OF p, x, a, l
+              AND x.removed_at IS NULL AND x.completed_at IS NULL
+              AND (x.assignee_id = p.owner_id OR (a.visibility = 'SHARED' AND l.status = 'ACTIVE' AND l.revision = x.link_revision))
+              AND a.deleted_at IS NULL AND a.cancelled_at IS NULL AND a.completed_at IS NULL
+            FOR SHARE OF p, x, a
           `;
           const current = await authenticateAccessToken(tx, token, clock);
           if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };

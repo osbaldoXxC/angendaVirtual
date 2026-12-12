@@ -906,12 +906,12 @@ model AppointmentChangeRequest {
 model InternalNotification {
   id              String @id @db.Uuid
   recipientId     String @map("recipient_id") @db.Uuid
-  changeRequestId String @map("change_request_id") @db.Uuid
+  changeRequestId String? @map("change_request_id") @db.Uuid
   assignmentId    String? @map("assignment_id") @db.Uuid
   kind            String @db.Text
   createdAt       DateTime @map("created_at") @db.Timestamptz(3)
   recipient       User @relation(fields: [recipientId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  changeRequest   AppointmentChangeRequest @relation(fields: [changeRequestId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  changeRequest   AppointmentChangeRequest? @relation(fields: [changeRequestId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   assignment      AppointmentAssignment? @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   outbox          InternalNotificationOutbox?
 

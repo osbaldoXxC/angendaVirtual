@@ -110,6 +110,22 @@ export async function assignAppointment(
       VALUES (${assignmentId}::uuid, ${target.data}::uuid, ${actor.userId}::uuid, ${assigneeId}::uuid,
         ${assigneeId === actor.userId ? null : targetLink?.revision ?? null}, ${now})
     `;
+    // Adding a responsible person does not itself confirm or schedule their
+    // reminders. The owner must make a separate, explicit decision.
+    await tx.$executeRaw`
+      INSERT INTO assignment_reminder_confirmations (assignment_id, owner_id, appointment_id, created_at)
+      VALUES (${assignmentId}::uuid, ${actor.userId}::uuid, ${target.data}::uuid, ${now})
+    `;
+    const events = [{ recipient: actor.userId, kind: "ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED" },
+      ...(assigneeId === actor.userId ? [] : [{ recipient: assigneeId, kind: "ASSIGNMENT_CREATED" }])];
+    for (const event of events) {
+      const notificationId = randomUUID();
+      await tx.$executeRaw`
+        INSERT INTO internal_notifications (id, recipient_id, assignment_id, kind, created_at)
+        VALUES (${notificationId}::uuid, ${event.recipient}::uuid, ${assignmentId}::uuid, ${event.kind}, ${now})
+      `;
+      await tx.$executeRaw`INSERT INTO internal_notification_outbox (notification_id, created_at) VALUES (${notificationId}::uuid, ${now})`;
+    }
     await tx.$executeRaw`
       UPDATE timed_appointments SET version = ${version} WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid
     `;

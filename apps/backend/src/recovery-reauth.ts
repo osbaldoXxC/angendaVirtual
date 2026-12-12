@@ -19,6 +19,7 @@ const HMAC_DOMAIN = "agenda-virtual:RECOVERY_REGENERATE:v1";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CODE_PATTERN = /^[A-HJ-NP-Z2-9]{8}$/;
+class RecoveryReauthExpired extends Error {}
 
 type SessionCandidate = {
   id: string;
@@ -285,13 +286,16 @@ export function createRecoveryReauthService(deps: RecoveryReauthDependencies) {
       context: Context,
     ) => Promise<T | null>,
   ): Promise<T | null> {
-    return prisma.$transaction(
+    try { return await prisma.$transaction(
       async (tx) => {
         const context = await lockContext(tx, candidate, accessToken, clock);
         return context ? operation(tx, context) : null;
       },
       { isolationLevel: "ReadCommitted" },
-    );
+    ); } catch (error) {
+      if (error instanceof RecoveryReauthExpired) return null;
+      throw error;
+    }
   }
 
   async function dispatch(mail: RecoveryVerificationMail): Promise<void> {
@@ -537,6 +541,9 @@ export function createRecoveryReauthService(deps: RecoveryReauthDependencies) {
             proofExpiresAt: new Date(now.getTime() + PROOF_LIFETIME_MS),
           },
         });
+        const finalSession = await authenticateAccessToken(tx, accessToken, clock);
+        if (finalSession?.userId !== context.session.userId || finalSession.sessionId !== context.session.id ||
+            !currentChallenge(challenge, context, key, clock())) throw new RecoveryReauthExpired();
         return { proof };
       });
     },
@@ -584,6 +591,9 @@ export function createRecoveryReauthService(deps: RecoveryReauthDependencies) {
           },
           data: { invalidatedAt: now },
         });
+        const finalSession = await authenticateAccessToken(tx, accessToken, clock);
+        if (finalSession?.userId !== context.session.userId || finalSession.sessionId !== context.session.id ||
+            !currentProof(challenge, context, key, clock())) throw new RecoveryReauthExpired();
         return codes;
       });
     },

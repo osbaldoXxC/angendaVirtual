@@ -23,10 +23,10 @@ export async function listAssignmentReminderConfirmations(prisma: PrismaClient, 
     const rows = await tx.$queryRaw<Array<{ assignment_id: string; assignee_id: string }>>`
       SELECT x.id AS assignment_id, x.assignee_id FROM assignment_reminder_confirmations p
       JOIN appointment_assignments x ON x.id = p.assignment_id AND x.owner_id = p.owner_id AND x.appointment_id = p.appointment_id
-      JOIN owner_assistant_links l ON l.owner_id = x.owner_id AND l.assistant_id = x.assignee_id
+      LEFT JOIN owner_assistant_links l ON l.owner_id = x.owner_id AND l.assistant_id = x.assignee_id
       WHERE p.owner_id = ${actor.userId}::uuid AND p.appointment_id = ${target.data}::uuid AND p.confirmed_at IS NULL
-        AND x.removed_at IS NULL AND x.completed_at IS NULL AND l.status = 'ACTIVE' AND l.revision = x.link_revision
-      ORDER BY x.id LIMIT 101 FOR SHARE OF p, x, l
+        AND x.removed_at IS NULL AND x.completed_at IS NULL AND (x.assignee_id = p.owner_id OR (l.status = 'ACTIVE' AND l.revision = x.link_revision))
+      ORDER BY x.id LIMIT 101 FOR SHARE OF p, x
     `;
     const current = await authenticateAccessToken(tx, token, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
@@ -59,7 +59,7 @@ export async function confirmAssignmentReminders(prisma: PrismaClient, token: un
       WHERE p.owner_id = ${actor.userId}::uuid AND p.assignment_id = ${input.assignmentId}::uuid
     `;
     if (!scope) return { status: "not-found" as const };
-    const [link] = await tx.$queryRaw<Array<{ status: string; revision: number }>>`
+    const [link] = scope.assignee_id === actor.userId ? [] : await tx.$queryRaw<Array<{ status: string; revision: number }>>`
       SELECT status::text AS status, revision FROM owner_assistant_links WHERE owner_id = ${actor.userId}::uuid AND assistant_id = ${scope.assignee_id}::uuid FOR UPDATE
     `;
     const [appointment] = await tx.$queryRaw<Array<{ version: number; visibility: string; starts_at: Date; deleted_at: Date | null; cancelled_at: Date | null; completed_at: Date | null }>>`
@@ -73,8 +73,8 @@ export async function confirmAssignmentReminders(prisma: PrismaClient, token: un
     const [pending] = await tx.$queryRaw<Array<{ confirmed_at: Date | null }>>`
       SELECT confirmed_at FROM assignment_reminder_confirmations WHERE assignment_id = ${input.assignmentId}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
-    if (!appointment || !assignment || !pending || !link || link.status !== "ACTIVE" || link.revision !== assignment.link_revision ||
-        assignment.removed_at || assignment.completed_at || appointment.visibility !== "SHARED") return { status: "not-found" as const };
+    if (!appointment || !assignment || !pending || assignment.removed_at || assignment.completed_at ||
+        (scope.assignee_id !== actor.userId && (!link || link.status !== "ACTIVE" || link.revision !== assignment.link_revision || appointment.visibility !== "SHARED"))) return { status: "not-found" as const };
     if (pending.confirmed_at) return { status: "already-configured" as const };
     if (appointment.version !== input.revision) return { status: "version-conflict" as const };
     if (appointment.deleted_at || appointment.cancelled_at || appointment.completed_at) return { status: "unavailable" as const };

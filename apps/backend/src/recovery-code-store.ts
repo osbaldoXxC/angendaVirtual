@@ -7,6 +7,7 @@ import { authenticateAccessToken } from "./session-tokens.js";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RECOVERY_CODE_COUNT = 10;
+class RecoveryOwnerExpired extends Error {}
 
 /** Issues the initial set once for a full LOGIN session. Deliver it securely. */
 export async function issueInitialRecoveryCodeSet(
@@ -85,7 +86,7 @@ async function withRecoveryCodeOwner<Result>(
   });
   if (candidate === undefined || duplicate !== undefined) return null;
 
-  return prisma.$transaction(
+  try { return await prisma.$transaction(
     async (transaction) => {
       const { id: sessionId, userId } = candidate;
       if (!(await lockRecoveryCodeOwner(transaction, userId))) return null;
@@ -101,10 +102,18 @@ async function withRecoveryCodeOwner<Result>(
         return null;
       }
 
-      return operation(transaction, userId, readClock());
+      const result = await operation(transaction, userId, readClock());
+      // A session can expire while the code rows are being generated. Roll
+      // back the issuance rather than returning a secret to an expired session.
+      const current = await authenticateAccessToken(transaction, accessToken, clock);
+      if (current?.userId !== userId || current.sessionId !== sessionId) throw new RecoveryOwnerExpired();
+      return result;
     },
     { isolationLevel: "ReadCommitted" },
-  );
+  ); } catch (error) {
+    if (error instanceof RecoveryOwnerExpired) return null;
+    throw error;
+  }
 }
 
 async function hasRecoveryCodeHistory(
