@@ -119,3 +119,5 @@ Categorías iniciales 0–10 para citas civiles propias y delegadas, con nombres
 Búsqueda propia de citas civiles admite filtro por categoría y coincidencia literal/tolerante por nombre, con clientes web/móvil; depende de migración 029 y sigue sin validar.
 
 Disponibilidad civil de días completos ocupados conectada en web y móvil, con fechas civiles y proyección sin detalles; ambas consultas de disponibilidad declaran cobertura incompleta para no inferir ausencia de eventos privados no representados. Sin validar.
+
+Edición parcial de contenido civil propio conectada a web/móvil, con revisión y categorías históricas; solo acepta fechas futuras en todas las zonas hasta UTC+14. No cambia fecha ni visibilidad; zona efectiva, cambio de categorías, otros estados y límites civiles pendientes. Migración 030 escrita sin aplicar; RPO bloquea escrituras y no se validó.

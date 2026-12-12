@@ -294,3 +294,8 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-AVAIL-CIVIL-01 | Disponibilidad de día completo | Comprobar fechas exclusivas, unión de intervalos, busy falso, rangos y límite sin revelar detalles o identificadores privados. | Alta | NO EJECUTADA |
 | A05-AVAIL-CIVIL-02 | Autorización y cobertura | Comprobar vínculo y sesión revocados, aislamiento y cobertura incompleta sin revelar existencia de otros tipos privados. | Alta | NO EJECUTADA |
 | W01-M02-AVAIL-CIVIL-01 | Disponibilidad civil en clientes | Comprobar fechas, cambio de propietario, errores y advertencia de cobertura incompleta. | Alta | NO EJECUTADA |
+
+| A05-CIVIL-EDIT-01 | Edición civil propia | Comprobar propiedad, dirección, revisión, idempotencia, zona extrema UTC+14 y rechazo de fechas actuales/pasadas o ambiguas. | Alta | NO EJECUTADA |
+| A05-CIVIL-EDIT-02 | Historia y concurrencia civil | Comprobar conservación de fechas, visibilidad y categorías, snapshots, sesión revocada, RPO y rollback. | Alta | NO EJECUTADA |
+| W01-M02-CIVIL-EDIT-01 | Edición civil en clientes | Comprobar carga fresca, confirmación, reintento, conflictos y cambios de sesión en web y móvil. | Alta | NO EJECUTADA |
+| I02-CIVIL-EDIT-01 | Migración 030 | Comparar restricciones, claves y modelo Prisma antes de aplicarla o generar cambios. | Alta | NO EJECUTADA |

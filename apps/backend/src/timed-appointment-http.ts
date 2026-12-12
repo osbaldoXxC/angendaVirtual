@@ -13,6 +13,7 @@ import { civilRecurrenceRuleSchema, civilRecurrenceWindowSchema, expandCivilRecu
 import { correctCompletedAppointment } from "./historical-correction.js";
 import { createDelegatedAppointment } from "./delegated-appointment-create.js";
 import { createDelegatedCivilAppointment } from "./delegated-civil-create.js";
+import { editOwnedCivilAppointment } from "./civil-appointment-edit.js";
 import { createOwnedTimedAppointment, type VerifyRecoverableRpo } from "./timed-appointment-service.js";
 import { mutateOwnedTimedAppointment } from "./timed-appointment-mutation.js";
 import { completeUnassignedAppointment } from "./appointment-completion.js";
@@ -202,6 +203,22 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   for (const path of ["/civil/range/:start/:end", "/civil/range/:start/:end/:cursor"]) {
     router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, listCivil);
   }
+
+  router.route("/civil/:id/edit").options(handleAuthPreflight(origin, "POST"))
+    .post(post, readAuthJson, handle(async (request, response) => {
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) { response.status(401).end(); return; }
+      const result = await editOwnedCivilAppointment(prisma, token, request.params.id, request.body, clock);
+      switch (result.status) {
+        case "applied": case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
+        case "invalid": response.status(400).end(); return;
+        case "unauthorized": response.status(401).end(); return;
+        case "not-found": response.status(404).end(); return;
+        case "version-conflict": response.status(412).end(); return;
+        case "idempotency-conflict": response.status(409).end(); return;
+        case "unavailable": response.status(503).end(); return;
+      }
+    }));
 
   router.route("/civil/:id").options(handleAuthPreflight(origin, "GET")).get(get, handle(async (request, response) => {
     const id = uuid.safeParse(request.params.id);

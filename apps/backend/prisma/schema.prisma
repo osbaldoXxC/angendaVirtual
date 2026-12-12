@@ -490,6 +490,16 @@ model CivilAppointmentRevision {
 
 // Foreign keys and checks remain defined by the SQL migration.
 // The compound foreign keys are retained in the SQL migration.
+model CivilAppointmentMutationReceipt {
+  ownerId String @map("owner_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  resultVersion Int @map("result_version")
+  @@id([ownerId, requestKey])
+  @@map("civil_appointment_mutation_receipts")
+}
+
 model CivilAppointmentCategorySet {
   appointmentId String @map("appointment_id") @db.Uuid
   ownerId String @map("owner_id") @db.Uuid
