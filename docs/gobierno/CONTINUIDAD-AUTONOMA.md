@@ -73,3 +73,5 @@ compatibilidad sin una revisión posterior que descarte eliminaciones.
 
 
 Recurrencia civil: calculador acotado y reanudable para frecuencias diaria, semanal, mensual y anual, escrito sin validar. No está conectado a series ni a API; faltan límites de producto, excepciones, persistencia, autorización y DST. No habilitar como funcionalidad completa.
+
+La expansión civil cuenta con una vista previa autenticada y una interfaz web sin escritura. Es parcial y no crea series; faltan cliente móvil, contratos de series, excepciones y validación.

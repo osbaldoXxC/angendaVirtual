@@ -9,6 +9,7 @@ import {
 import { authenticateAccessToken } from "./session-tokens.js";
 import { createOwnedCivilAppointment } from "./civil-appointment-service.js";
 import { civilAppointmentInRange, civilRange } from "./civil-temporal.js";
+import { civilRecurrenceRuleSchema, civilRecurrenceWindowSchema, expandCivilRecurrence } from "./civil-recurrence.js";
 import { createOwnedTimedAppointment, type VerifyRecoverableRpo } from "./timed-appointment-service.js";
 import { mutateOwnedTimedAppointment } from "./timed-appointment-mutation.js";
 import { completeUnassignedAppointment } from "./appointment-completion.js";
@@ -61,6 +62,24 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   const router = Router({ caseSensitive: true, strict: true });
   const post = protectAuthRequest(origin, "POST");
   const get = protectAuthRequest(origin, "GET");
+
+  // Preview only: no series or appointment is created, modified, or authorized.
+  router.route("/civil/recurrence-preview").options(handleAuthPreflight(origin, "POST"))
+    .post(post, readAuthJson, handle(async (request, response) => {
+      const input = z.strictObject({ rule: civilRecurrenceRuleSchema, window: civilRecurrenceWindowSchema }).safeParse(request.body);
+      if (!input.success) { response.status(400).end(); return; }
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) { response.status(401).end(); return; }
+      const result = await prisma.$transaction(async (tx) => {
+        const actor = await authenticateAccessToken(tx, token, clock);
+        if (!actor) return null;
+        const preview = expandCivilRecurrence(input.data.rule, input.data.window);
+        const current = await authenticateAccessToken(tx, token, clock);
+        return current && current.sessionId === actor.sessionId ? preview : null;
+      });
+      if (!result) { response.status(401).end(); return; }
+      sendAuthJson(response, 200, result);
+    }));
 
   router.route("/").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);

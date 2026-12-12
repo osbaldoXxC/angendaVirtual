@@ -2,7 +2,7 @@ import { z } from "zod";
 import { civilDate } from "./civil-temporal.js";
 
 /** Calendar-only recurrence. Ordinal zero is the original occurrence. */
-const ruleSchema = z.strictObject({
+export const civilRecurrenceRuleSchema = z.strictObject({
   startDate: civilDate,
   frequency: z.enum(["DAILY", "WEEKLY", "MONTHLY", "YEARLY"]),
   interval: z.number().int().min(1).max(10000),
@@ -13,7 +13,7 @@ const ruleSchema = z.strictObject({
   ]),
 }).refine((rule) => rule.end.type !== "UNTIL" || rule.end.date >= rule.startDate);
 
-const windowSchema = z.strictObject({
+export const civilRecurrenceWindowSchema = z.strictObject({
   start: civilDate,
   end: civilDate,
   nextOrdinal: z.number().int().min(0).max(2147483647),
@@ -22,8 +22,8 @@ const windowSchema = z.strictObject({
   maxScanned: z.number().int().min(1).max(10000),
 }).refine((window) => window.start < window.end);
 
-export type CivilRecurrenceRule = z.input<typeof ruleSchema>;
-export type CivilRecurrenceWindow = z.input<typeof windowSchema>;
+export type CivilRecurrenceRule = z.input<typeof civilRecurrenceRuleSchema>;
+export type CivilRecurrenceWindow = z.input<typeof civilRecurrenceWindowSchema>;
 export type CivilOccurrence = { ordinal: number; date: string };
 
 function daysInMonth(year: number, month: number): number {
@@ -31,7 +31,7 @@ function daysInMonth(year: number, month: number): number {
   return [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
 }
 
-function dateForOrdinal(rule: z.output<typeof ruleSchema>, ordinal: number): string | null {
+function dateForOrdinal(rule: z.output<typeof civilRecurrenceRuleSchema>, ordinal: number): string | null {
   const year = Number(rule.startDate.slice(0, 4));
   const month = Number(rule.startDate.slice(5, 7));
   const day = Number(rule.startDate.slice(8, 10));
@@ -67,8 +67,8 @@ function dateForOrdinal(rule: z.output<typeof ruleSchema>, ordinal: number): str
 export function expandCivilRecurrence(ruleInput: CivilRecurrenceRule, windowInput: CivilRecurrenceWindow): {
   occurrences: CivilOccurrence[]; nextOrdinal: number | null;
 } {
-  const rule = ruleSchema.parse(ruleInput);
-  const window = windowSchema.parse(windowInput);
+  const rule = civilRecurrenceRuleSchema.parse(ruleInput);
+  const window = civilRecurrenceWindowSchema.parse(windowInput);
   const occurrences: CivilOccurrence[] = [];
   let ordinal = window.nextOrdinal;
   let scanned = 0;

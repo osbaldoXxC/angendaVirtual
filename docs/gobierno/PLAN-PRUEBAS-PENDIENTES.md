@@ -218,3 +218,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | A05-REC-CIVIL-01 | Expansión civil de recurrencias | Verificar día nominal 29–31, años bisiestos, fechas límite inclusivas y conteo desde la ocurrencia inicial. | Alta | NO EJECUTADA |
 | A05-REC-CIVIL-02 | Paginación de recurrencias | Verificar ventanas exclusivas, páginas vacías con continuación, límites de exploración y fechas máximas. | Alta | NO EJECUTADA |
+
+| A05-REC-PREVIEW-01 | Vista previa de recurrencia | Verificar autenticación, límite de cálculo, reglas inválidas, paginación y que no se escriban citas ni series. | Alta | NO EJECUTADA |
+| W01-REC-PREVIEW-01 | Vista previa web | Verificar frecuencias, fin inclusivo, conteo, cambio de campos, paginación y sesión revocada. | Alta | NO EJECUTADA |
