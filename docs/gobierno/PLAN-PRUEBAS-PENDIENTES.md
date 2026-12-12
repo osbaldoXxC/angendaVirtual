@@ -203,3 +203,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-PUSH-REG-01 | Dispositivos push | Verificar consentimiento, cifrado, aislamiento, idempotencia y revocación al cerrar sesión. | Alta | NO EJECUTADA |
 | A06-PUSH-REG-02 | Push opcional | Comprobar arranque móvil sin claves push, claves incompletas, permiso denegado y buzón interno disponible. | Alta | NO EJECUTADA |
 | M02-PUSH-01 | Consentimiento móvil | Verificar permiso explícito, cambios en ajustes, resultado incierto, revocación y ausencia de token en logs. | Alta | NO EJECUTADA |
+| I02-SCHEMA-01 | Esquema y migraciones | Comparar modelos Prisma con tablas SQL nuevas y comprobar que el siguiente cambio no proponga eliminar datos. | Alta | NO EJECUTADA |
+| I02-SCHEMA-02 | Modelos Prisma nuevos | Revisar relaciones, claves, índices parciales, checks y triggers frente a migraciones 019–025 antes de generar cambios. | Alta | NO EJECUTADA |

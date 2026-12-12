@@ -65,3 +65,9 @@ transporte Expo aislado y configuración push opcional; el envío sigue sin
 worker y no se ha activado. La migración 025 está escrita sin aplicar.
 Reloj y ledger offline siguen siendo candidatos sin habilitación nativa.
 No se realizaron pruebas ni se creó PR; la rama remota se actualizó.
+
+Esquema: se añadieron modelos preliminares para citas civiles, categorías,
+admisión, avisos internos y dispositivos push. Los CHECK, índices parciales y
+triggers permanecen en SQL. No generar migraciones diferenciales ni declarar
+compatibilidad sin una revisión posterior que descarte eliminaciones.
+
