@@ -219,3 +219,7 @@ ML06 dispone de informes candidatos de intención, rechazo OOD y spans exactos, 
 Calendario web/móvil permite editar contenido civil propio y consultar revisiones desde detalle; una solicitud incierta conserva el detalle para reintento y la ventana se renueva sin aceptar respuestas anteriores. Las demás acciones civiles siguen en su sección.
 
 Web renueva sesión solo para consultas POST expresamente permitidas, sin reintentar mutaciones. ML05 incorpora primitivas de fecha relativa con reloj y zona explícitos y resolución de DST sin elegir offset automáticamente; falta integración NLU y validación. RPO sigue bloqueando escrituras. Sin pruebas.
+
+Asignación de responsable conserva recordatorios confirmados de los destinatarios existentes, invalida reservas antiguas y bloquea entregas inciertas; no crea avisos para el nuevo responsable sin confirmación.
+
+El detalle civil del calendario integra fechas, cancelación, finalización, visibilidad y eliminación con confirmación y conservación de reintentos. ML05 prepara campos temporales estructurados con aclaración de DST, sin interpretar comandos ni autorizar operaciones. RPO sigue cerrando escrituras; sin validar.

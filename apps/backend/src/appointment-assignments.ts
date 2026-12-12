@@ -82,15 +82,28 @@ export async function assignAppointment(
       const link = links.find((l) => l.assistant_id === assignment.assignee_id);
       if (!link || link.status !== "ACTIVE" || link.revision !== assignment.link_revision) return { status: "unavailable" };
     }
+    // Existing recipients retain their confirmed reminders when another
+    // responsible person is added. Do not transfer an uncertain delivery.
+    const [uncertain] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT r.id FROM scheduled_reminders r LEFT JOIN reminder_outbox o ON o.reminder_id = r.id
+      WHERE r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${target.data}::uuid
+        AND r.revision = ${baseVersion} AND r.cancelled_at IS NULL AND r.processed_at IS NULL
+        AND (o.id IS NULL OR o.dispatched_at IS NOT NULL OR o.cancelled_at IS NOT NULL OR o.delivery_attempted_at IS NOT NULL)
+      LIMIT 1
+    `;
+    if (uncertain) return { status: "unavailable" };
     const assignmentId = randomUUID(), version = baseVersion + 1;
     await tx.$executeRaw`
-      UPDATE reminder_outbox o SET cancelled_at = ${now} FROM scheduled_reminders r
-      WHERE o.reminder_id = r.id AND r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${target.data}::uuid
-        AND o.dispatched_at IS NULL AND o.cancelled_at IS NULL
+      UPDATE reminder_outbox o SET reservation_digest = NULL, reservation_session_id = NULL, reserved_at = NULL, reserved_until = NULL
+      FROM scheduled_reminders r WHERE o.reminder_id = r.id AND r.owner_id = ${actor.userId}::uuid
+        AND r.appointment_id = ${target.data}::uuid AND r.revision = ${baseVersion}
+        AND r.processed_at IS NULL AND r.cancelled_at IS NULL AND o.dispatched_at IS NULL
+        AND o.cancelled_at IS NULL AND o.delivery_attempted_at IS NULL
     `;
     await tx.$executeRaw`
-      UPDATE scheduled_reminders SET cancelled_at = ${now} WHERE owner_id = ${actor.userId}::uuid
-        AND appointment_id = ${target.data}::uuid AND processed_at IS NULL AND cancelled_at IS NULL
+      UPDATE scheduled_reminders SET revision = ${version}
+      WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${target.data}::uuid
+        AND revision = ${baseVersion} AND processed_at IS NULL AND cancelled_at IS NULL
     `;
     await tx.$executeRaw`
       INSERT INTO appointment_assignments (id, appointment_id, owner_id, assignee_id, link_revision, created_at)

@@ -425,3 +425,7 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M01-CALENDAR-CIVIL-EDIT-01 | Edición desde calendario | Comprobar cambios, revisiones, selección simultánea, reintento incierto, RPO y actualización de ventana frente a respuestas tardías. | Alta | NO EJECUTADA |
 | W01-POST-READ-REFRESH-01 | Renovación en consultas POST | Comprobar renovación para calendario, búsquedas y vistas previas; rechazar rutas de mutación y no repetir acciones de escritura. | Alta | NO EJECUTADA |
 | ML05-TEMPORAL-EXPLICIT-01 | Resolución temporal | Comprobar fecha relativa, cambio de día/año, zonas ausentes, horas DST ambiguas/inexistentes y elección explícita de offset. | Alta | NO EJECUTADA |
+
+| A06-ASSIGN-REMINDERS-PRESERVE-01 | Asignación y avisos | Comprobar conservación de avisos confirmados existentes, revisión, reservas, destinatario nuevo sin avisos, intentos inciertos e idempotencia. | Alta | NO EJECUTADA |
+| W01-M01-CALENDAR-CIVIL-ACTIONS-01 | Acciones civiles desde calendario | Comprobar fechas, cancelación, finalización, visibilidad y eliminación; acceso, concurrencia, confirmación, reintento y bloqueo de acciones competidoras. | Alta | NO EJECUTADA |
+| ML05-TEMPORAL-PREPARATION-01 | Preparación temporal | Comprobar fechas relativas y absolutas, fin civil exclusivo, horas DST ambiguas/inexistentes, desplazamiento explícito, zona ausente y revalidación posterior. | Alta | NO EJECUTADA |
