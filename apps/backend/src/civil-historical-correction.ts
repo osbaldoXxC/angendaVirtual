@@ -19,8 +19,8 @@ export async function correctPastCivil(prisma: PrismaClient, token: unknown, app
     if (!actor) return { status: "unauthorized" };
     const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
     if (!calendar) return { status: "not-found" };
-    const [row] = await tx.$queryRaw<Array<{ version: number; historical_revision: number; title: string; reason: string; place: string; temporal_type: string; start_date: string; end_date: string | null; deleted_at: Date | null }>>`
-      SELECT version, historical_revision, title, reason, place, temporal_type, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, deleted_at FROM civil_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE`;
+    const [row] = await tx.$queryRaw<Array<{ version: number; historical_revision: number; title: string; reason: string; place: string; temporal_type: string; start_date: string; end_date: string | null; deleted_at: Date | null; cancelled_at: Date | null }>>`
+      SELECT version, historical_revision, title, reason, place, temporal_type, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, deleted_at, cancelled_at FROM civil_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE`;
     if (!row) return { status: "not-found" };
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     const current = await authenticateAccessToken(tx, token, clock);
@@ -28,7 +28,7 @@ export async function correctPastCivil(prisma: PrismaClient, token: unknown, app
     const [prior] = await tx.$queryRaw<Array<{ appointment_id: string; payload_digest: string; revision: number }>>`SELECT appointment_id, payload_digest, revision FROM civil_appointment_historical_corrections WHERE owner_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid`;
     if (prior) return prior.appointment_id === id.data && prior.payload_digest === digest ? { status: "replayed", historicalRevision: prior.revision } : { status: "idempotency-conflict" };
     if (row.version !== input.baseVersion || row.historical_revision !== input.baseHistoricalRevision) return { status: "version-conflict" };
-    if (row.deleted_at) return { status: "state-conflict" };
+    if (row.deleted_at || row.cancelled_at) return { status: "state-conflict" };
     const finalActor = await authenticateAccessToken(tx, token, clock), now = clock();
     if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };
     const earliestDate = new Date(now.getTime() - 14 * 60 * 60_000).toISOString().slice(0, 10);

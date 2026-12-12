@@ -57,7 +57,7 @@ export async function mutateCategory(prisma: PrismaClient, token: unknown, categ
               AND (a.ends_at IS NULL OR a.ends_at > ${checkedAt})
           ) OR EXISTS (
             SELECT 1 FROM civil_appointment_categories ac JOIN civil_appointments a ON a.id = ac.appointment_id AND a.owner_id = ac.owner_id
-            WHERE ac.owner_id = ${actor.userId}::uuid AND ac.category_id = ${target.data}::uuid AND a.deleted_at IS NULL
+            WHERE ac.owner_id = ${actor.userId}::uuid AND ac.category_id = ${target.data}::uuid AND a.deleted_at IS NULL AND a.cancelled_at IS NULL
               AND ((a.temporal_type = 'DATE_ONLY' AND a.start_date >= ${earliestCivilDate}::date)
                 OR (a.temporal_type = 'ALL_DAY' AND a.end_date > ${earliestCivilDate}::date))
           ) AS present

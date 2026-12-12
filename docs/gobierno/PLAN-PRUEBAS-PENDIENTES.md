@@ -328,3 +328,7 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CIVIL-HISTORICAL-01 | Corrección histórica civil | Comprobar propiedad, fecha inequívoca y fin exclusivo, fronteras UTC, versión e historial, justificación, idempotencia, concurrencia, RPO y rollback. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-HISTORICAL-01 | Corrección histórica civil en clientes | Comprobar consulta paginada, preparación, reintento, sesión, recuperación de errores y conservación de datos. | Alta | NO EJECUTADA |
 | I02-CIVIL-HISTORICAL-01 | Migración 033 | Revisar claves, restricciones, relaciones y modelo Prisma antes de aplicar o generar migración diferencial. | Alta | NO EJECUTADA |
+| A05-CIVIL-CANCEL-01 | Cancelación civil | Comprobar propietario, fecha futura, confirmación, versión, idempotencia cruzada, visibilidad, historial, estados y RPO. | Alta | NO EJECUTADA |
+| A05-CIVIL-CANCEL-02 | Efectos de cancelación civil | Comprobar disponibilidad, búsquedas, retiro de categorías, restauración y concurrencia; incorporar avisos y responsables al implementarlos. | Alta | NO EJECUTADA |
+| W01-M02-CIVIL-CANCEL-01 | Cancelación civil en clientes | Comprobar confirmación, estado, reintento y cambios de sesión en web/móvil. | Alta | NO EJECUTADA |
+| I02-CIVIL-CANCEL-01 | Migración 034 | Contrastar restricciones de operación, estado y modelo Prisma antes de aplicar. | Alta | NO EJECUTADA |

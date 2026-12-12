@@ -20,8 +20,8 @@ export async function changeCivilDeletion(prisma: PrismaClient, token: unknown, 
     if (!actor) return { status: "unauthorized" };
     const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
     if (!calendar) return { status: "not-found" };
-    const [row] = await tx.$queryRaw<Array<{ version: number; start_date: string; visibility: string; deleted_at: Date | null }>>`
-      SELECT version, to_char(start_date, 'YYYY-MM-DD') AS start_date, visibility, deleted_at FROM civil_appointments
+    const [row] = await tx.$queryRaw<Array<{ version: number; start_date: string; visibility: string; deleted_at: Date | null; cancelled_at: Date | null }>>`
+      SELECT version, to_char(start_date, 'YYYY-MM-DD') AS start_date, visibility, deleted_at, cancelled_at FROM civil_appointments
       WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!row) return { status: "not-found" };
@@ -37,6 +37,7 @@ export async function changeCivilDeletion(prisma: PrismaClient, token: unknown, 
     const [otherReceipt] = await tx.$queryRaw<Array<{ found: number }>>`SELECT 1 AS found FROM civil_appointment_mutation_receipts WHERE owner_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid`;
     if (otherReceipt) return { status: "idempotency-conflict" };
     if (row.version !== input.baseVersion) return { status: "version-conflict" };
+    if (row.cancelled_at) return { status: "state-conflict" };
     const now = clock(), maximumLocalDate = new Date(now.getTime() + 14 * 60 * 60_000).toISOString().slice(0, 10);
     if ((operation === "RESTORE" && row.visibility !== "PRIVATE") || row.start_date <= maximumLocalDate) return { status: "unavailable" };
     if (operation === "DELETE" && row.deleted_at !== null) return { status: "state-conflict" };
@@ -51,7 +52,7 @@ export async function changeCivilDeletion(prisma: PrismaClient, token: unknown, 
       const [conflict] = await tx.$queryRaw<Array<{ present: boolean }>>`
         SELECT EXISTS (
           SELECT 1 FROM civil_appointments candidate JOIN civil_appointments target ON target.id = ${id.data}::uuid AND target.owner_id = ${actor.userId}::uuid
-          WHERE candidate.owner_id = target.owner_id AND candidate.id <> target.id AND candidate.deleted_at IS NULL
+          WHERE candidate.owner_id = target.owner_id AND candidate.id <> target.id AND candidate.deleted_at IS NULL AND candidate.cancelled_at IS NULL
             AND candidate.start_date < COALESCE(target.end_date, target.start_date + 1)
             AND COALESCE(candidate.end_date, candidate.start_date + 1) > target.start_date
         ) OR EXISTS (

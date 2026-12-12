@@ -87,7 +87,7 @@ export function createTolerantSearchRouter({ prisma, clock, channel }: { prisma:
             nextCursor: rows.length > scanLimit ? scanned[scanned.length - 1].id : null };
         }
         if (input.cursor) {
-          const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`SELECT a.id FROM civil_appointments a WHERE a.id = ${input.cursor}::uuid AND a.owner_id = ${actor.userId}::uuid AND a.deleted_at IS NULL AND a.temporal_type = ${input.type}
+          const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`SELECT a.id FROM civil_appointments a WHERE a.id = ${input.cursor}::uuid AND a.owner_id = ${actor.userId}::uuid AND a.deleted_at IS NULL AND a.cancelled_at IS NULL AND a.temporal_type = ${input.type}
             AND (${category}::uuid IS NULL OR EXISTS (SELECT 1 FROM civil_appointment_categories c WHERE c.appointment_id = a.id AND c.owner_id = a.owner_id AND c.category_id = ${category}::uuid))`;
           if (!anchor) return { status: "invalid" as const };
         }
@@ -95,7 +95,7 @@ export function createTolerantSearchRouter({ prisma, clock, channel }: { prisma:
           SELECT a.id,a.title,a.reason,a.place,to_char(a.start_date,'YYYY-MM-DD') AS start_date,to_char(a.end_date,'YYYY-MM-DD') AS end_date,a.version,
             ARRAY(SELECT c.name FROM civil_appointment_categories ac JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id
               WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id) AS category_names
-          FROM civil_appointments a WHERE a.owner_id = ${actor.userId}::uuid AND a.deleted_at IS NULL AND a.temporal_type = ${input.type} AND a.id > ${input.cursor ?? first}::uuid
+          FROM civil_appointments a WHERE a.owner_id = ${actor.userId}::uuid AND a.deleted_at IS NULL AND a.cancelled_at IS NULL AND a.temporal_type = ${input.type} AND a.id > ${input.cursor ?? first}::uuid
             AND (${category}::uuid IS NULL OR EXISTS (SELECT 1 FROM civil_appointment_categories c WHERE c.appointment_id = a.id AND c.owner_id = a.owner_id AND c.category_id = ${category}::uuid))
           ORDER BY a.id LIMIT ${scanLimit + 1}
         `;

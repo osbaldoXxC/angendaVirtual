@@ -27,7 +27,7 @@ export async function editOwnedCivilAppointment(prisma: PrismaClient, token: unk
     if (!calendar) return { status: "not-found" };
     const [appointment] = await tx.$queryRaw<Array<{ version: number; start_date: string }>>`
       SELECT version, to_char(start_date, 'YYYY-MM-DD') AS start_date FROM civil_appointments
-      WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL FOR UPDATE
+      WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL AND cancelled_at IS NULL FOR UPDATE
     `;
     if (!appointment) return { status: "not-found" };
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };

@@ -455,6 +455,7 @@ model CivilAppointment {
   historicalRevision Int @default(0) @map("historical_revision")
   createdAt    DateTime @map("created_at") @db.Timestamptz(3)
   deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+  cancelledAt  DateTime? @map("cancelled_at") @db.Timestamptz(3)
   calendar     Calendar @relation(fields: [calendarId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
   request      CivilAppointmentRequest?
   revisions    CivilAppointmentRevision[]
