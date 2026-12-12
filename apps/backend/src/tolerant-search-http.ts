@@ -66,8 +66,12 @@ export function createTolerantSearchRouter({ prisma, clock, channel }: { prisma:
               AND (${category}::uuid IS NULL OR EXISTS (SELECT 1 FROM timed_appointment_categories c WHERE c.appointment_id = a.id AND c.owner_id = a.owner_id AND c.category_id = ${category}::uuid))`;
             if (!anchor) return { status: "invalid" as const };
           }
-          const rows = await tx.$queryRaw<Array<Common & { starts_at: Date; ends_at: Date | null; cancelled_at: Date | null }>>`
-            SELECT a.id,a.title,a.reason,a.place,a.starts_at,a.ends_at,a.cancelled_at,a.version FROM timed_appointments a
+          const rows = await tx.$queryRaw<Array<Common & { starts_at: Date; ends_at: Date | null; cancelled_at: Date | null; category_names: string[] }>>`
+            SELECT a.id,a.title,a.reason,a.place,a.starts_at,a.ends_at,a.cancelled_at,a.version,
+              ARRAY(SELECT c.name FROM timed_appointment_categories ac
+                JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id
+                WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id) AS category_names
+            FROM timed_appointments a
             WHERE a.owner_id = ${actor.userId}::uuid AND a.deleted_at IS NULL AND a.id > ${input.cursor ?? first}::uuid
               AND (${category}::uuid IS NULL OR EXISTS (SELECT 1 FROM timed_appointment_categories c WHERE c.appointment_id = a.id AND c.owner_id = a.owner_id AND c.category_id = ${category}::uuid))
             ORDER BY a.id LIMIT ${scanLimit + 1}
@@ -75,7 +79,7 @@ export function createTolerantSearchRouter({ prisma, clock, channel }: { prisma:
           const current = await authenticateAccessToken(tx, token, clock);
           if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
           const scanned = rows.slice(0, scanLimit);
-          return { status: "ok" as const, items: scanned.filter((r) => matches(query, queryWords, [r.title, r.reason, r.place], input.maxEdits))
+          return { status: "ok" as const, items: scanned.filter((r) => matches(query, queryWords, [r.title, r.reason, r.place, ...r.category_names], input.maxEdits))
             .map((r) => ({ id: r.id, type: "TIMED", title: r.title, startsAt: r.starts_at, endsAt: r.ends_at, cancelledAt: r.cancelled_at, version: r.version })),
             nextCursor: rows.length > scanLimit ? scanned[scanned.length - 1].id : null };
         }

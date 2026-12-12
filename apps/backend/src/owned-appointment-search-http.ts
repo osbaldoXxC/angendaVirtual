@@ -55,7 +55,11 @@ export function createOwnedAppointmentSearchRouter({ prisma, clock, channel }: {
             if (input.cursor) {
               const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`
                 SELECT a.id FROM timed_appointments a WHERE a.id = ${input.cursor}::uuid AND a.owner_id = ${actor.userId}::uuid
-                  AND a.deleted_at IS NULL AND (${text}::text IS NULL OR position(lower(${text}) in lower(a.title)) > 0 OR position(lower(${text}) in lower(a.reason)) > 0 OR position(lower(${text}) in lower(a.place)) > 0)
+                  AND a.deleted_at IS NULL AND (${text}::text IS NULL OR position(lower(${text}) in lower(a.title)) > 0 OR position(lower(${text}) in lower(a.reason)) > 0 OR position(lower(${text}) in lower(a.place)) > 0 OR EXISTS (
+                    SELECT 1 FROM timed_appointment_categories ac JOIN categories cat
+                      ON cat.id = ac.category_id AND cat.owner_id = ac.owner_id
+                    WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id
+                      AND position(lower(${text}) in lower(cat.name)) > 0))
                   AND (${categoryId}::uuid IS NULL OR EXISTS (SELECT 1 FROM timed_appointment_categories c WHERE c.owner_id = a.owner_id AND c.appointment_id = a.id AND c.category_id = ${categoryId}::uuid))
                   AND (${assigneeId}::uuid IS NULL OR EXISTS (SELECT 1 FROM appointment_assignments x WHERE x.owner_id = a.owner_id AND x.appointment_id = a.id AND x.assignee_id = ${assigneeId}::uuid AND x.removed_at IS NULL AND (x.assignee_id = a.owner_id OR EXISTS (SELECT 1 FROM owner_assistant_links l WHERE l.owner_id = a.owner_id AND l.assistant_id = x.assignee_id AND l.status = 'ACTIVE' AND l.revision = x.link_revision))))
                   AND (${rangeStart}::timestamptz IS NULL OR (a.starts_at < ${rangeEnd}::timestamptz AND (a.ends_at > ${rangeStart}::timestamptz OR (a.ends_at IS NULL AND a.starts_at >= ${rangeStart}::timestamptz))))
@@ -65,7 +69,11 @@ export function createOwnedAppointmentSearchRouter({ prisma, clock, channel }: {
             const rows = await tx.$queryRaw<Array<{ id: string; title: string; starts_at: Date; ends_at: Date | null; cancelled_at: Date | null; version: number }>>`
               SELECT a.id, a.title, a.starts_at, a.ends_at, a.cancelled_at, a.version FROM timed_appointments a
               WHERE a.owner_id = ${actor.userId}::uuid AND a.deleted_at IS NULL AND a.id > ${input.cursor ?? initial}::uuid
-                AND (${text}::text IS NULL OR position(lower(${text}) in lower(a.title)) > 0 OR position(lower(${text}) in lower(a.reason)) > 0 OR position(lower(${text}) in lower(a.place)) > 0)
+                AND (${text}::text IS NULL OR position(lower(${text}) in lower(a.title)) > 0 OR position(lower(${text}) in lower(a.reason)) > 0 OR position(lower(${text}) in lower(a.place)) > 0 OR EXISTS (
+                    SELECT 1 FROM timed_appointment_categories ac JOIN categories cat
+                      ON cat.id = ac.category_id AND cat.owner_id = ac.owner_id
+                    WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id
+                      AND position(lower(${text}) in lower(cat.name)) > 0))
                 AND (${categoryId}::uuid IS NULL OR EXISTS (SELECT 1 FROM timed_appointment_categories c WHERE c.owner_id = a.owner_id AND c.appointment_id = a.id AND c.category_id = ${categoryId}::uuid))
                 AND (${assigneeId}::uuid IS NULL OR EXISTS (SELECT 1 FROM appointment_assignments x WHERE x.owner_id = a.owner_id AND x.appointment_id = a.id AND x.assignee_id = ${assigneeId}::uuid AND x.removed_at IS NULL AND (x.assignee_id = a.owner_id OR EXISTS (SELECT 1 FROM owner_assistant_links l WHERE l.owner_id = a.owner_id AND l.assistant_id = x.assignee_id AND l.status = 'ACTIVE' AND l.revision = x.link_revision))))
                 AND (${rangeStart}::timestamptz IS NULL OR (a.starts_at < ${rangeEnd}::timestamptz AND (a.ends_at > ${rangeStart}::timestamptz OR (a.ends_at IS NULL AND a.starts_at >= ${rangeStart}::timestamptz))))

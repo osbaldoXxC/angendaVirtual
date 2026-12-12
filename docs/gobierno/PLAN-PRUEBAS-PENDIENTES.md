@@ -210,3 +210,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-RANGE-01 | Clientes por rango | Verificar entrada de zona explícita, paginación, errores y ausencia de horas inventadas para fechas civiles. | Alta | NO EJECUTADA |
 | A05-SEARCH-ASSIGNEE-01 | Búsqueda por responsable | Verificar asignación vigente, vínculo/revisión, propietario, cursor y exclusión de otras agendas. | Alta | NO EJECUTADA |
 | W01-M02-ASSIGNEE-01 | Filtro de responsable | Verificar campos de búsqueda literal, cambios de filtros, paginación y sesión revocada. | Alta | NO EJECUTADA |
+
+| A05-SEARCH-CAT-TEXT-01 | Búsqueda por nombre de categoría | Verificar coincidencia literal y tolerante, nombres retirados asociados, filtros combinados, paginación y aislamiento por propietario. | Alta | NO EJECUTADA |
