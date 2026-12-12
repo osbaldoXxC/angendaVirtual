@@ -441,3 +441,7 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M01-CATEGORY-FILTER-01 | Filtro de categorías | Comprobar selección única, paginación, categoría retirada mediante ID, sesión, aislamiento, búsquedas literal/tolerante y respuestas tardías. | Alta | NO EJECUTADA |
 | W01-M01-RANGE-DISPLAY-01 | Resultados por rango | Comprobar validación de respuestas, horas de 12 horas, cambio de zona y representación de fechas civiles y fin exclusivo. | Alta | NO EJECUTADA |
 | ML06-CALIBRATION-REPORT-01 | Informe candidato de calibración | Comprobar límites de intervalos, empates, ceros, probabilidades no normalizadas, separación de splits/OOD y protección del holdout. | Alta | NO EJECUTADA |
+
+| A06-LINK-REVOKE-HISTORY-01 | Revocación con historial | Comprobar citas pasadas, canceladas, eliminadas y realizadas; conservar historia, revocar acceso, reasignar solo trabajo futuro y cancelar solicitudes. | Alta | NO EJECUTADA |
+| W01-M01-SELF-ASSIGN-01 | Elegir propietario responsable | Comprobar sesión, selección explícita, carreras, versión, confirmación y reintento sin asignación automática. | Alta | NO EJECUTADA |
+| ML08-INSTRUCTION-BATCH-01 | Preparación de instrucciones | Comprobar 0/1/5/6 instrucciones, Unicode, solapamientos, ambigüedad, DST, ámbito y confirmación independiente. | Alta | NO EJECUTADA |

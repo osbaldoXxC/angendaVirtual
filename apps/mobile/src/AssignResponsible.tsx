@@ -28,6 +28,20 @@ export function AssignResponsible({ locale, session, appointmentId, baseVersion,
       const own = data.items.filter((item: Link) => item.role === "OWNER"); setLinks((old) => next ? [...old, ...own] : own); setCursor(data.nextCursor); setLinksState("ready");
     } catch { if (turn === generation.current) { setLinks([]); setCursor(null); setLinksState("error"); } }
   }
+  async function selectSelf() {
+    if (flight.current || pending || busy) return; flight.current = true; setBusy(true); setStatus(null); const turn = ++generation.current;
+    setLinksState("idle"); setLinks([]); setCursor(null);
+    try {
+      const response = await session.read("/api/v1/appointments/mine");
+      if (turn !== generation.current) return;
+      if (!response || response.status === 401) { onUnauthorized(); return; }
+      if (!response.ok) { setStatus("unavailable"); return; }
+      const data = await response.json(); if (turn !== generation.current) return;
+      if (typeof data.ownerId !== "string" || !uuid.test(data.ownerId)) { setStatus("unavailable"); return; }
+      setAssigneeId(data.ownerId.toLowerCase());
+    } catch { if (turn === generation.current) setStatus("unavailable"); }
+    finally { flight.current = false; if (turn === generation.current) setBusy(false); }
+  }
   function prepare() {
     if (flight.current || pending) return;
     if (!uuid.test(assigneeId)) { setStatus("invalid"); return; }
@@ -56,7 +70,7 @@ export function AssignResponsible({ locale, session, appointmentId, baseVersion,
   const button = (label: string, action: () => void, disabled = false) => <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || disabled }} disabled={busy || disabled} onPress={action} style={[styles.button, (busy || disabled) && styles.disabled]}><Text style={styles.buttonText}>{label}</Text></Pressable>;
   return <View style={styles.panel}><Text accessibilityRole="header" style={styles.heading}>{t.assign}</Text><Text>{t.description}</Text>
     {status && <Text accessibilityRole={status === "success" ? "text" : "alert"} accessibilityLiveRegion="polite">{t[status]}</Text>}
-    {!pending && status !== "success" && <>{button(t.links, () => void load())}{linksState === "loading" && <Text accessibilityLiveRegion="polite">{t.loading}</Text>}{linksState === "error" && <Text accessibilityRole="alert">{t.linkError}</Text>}{linksState === "ready" && links.length === 0 && !cursor && <Text>{t.noLinks}</Text>}{linksState === "ready" && links.map((link) => <View key={link.id}><Text selectable>{link.assistantId}</Text>{button(t.select, () => setAssigneeId(link.assistantId))}</View>)}{cursor && linksState === "ready" && button(t.more, () => void load(cursor))}<Text>{t.id}</Text><TextInput accessibilityLabel={t.id} autoCapitalize="none" value={assigneeId} onChangeText={setAssigneeId} style={styles.input} />{button(t.assign, prepare)}</>}
+    {!pending && status !== "success" && <>{button(t.selectSelf, () => void selectSelf())}{button(t.links, () => void load())}{linksState === "loading" && <Text accessibilityLiveRegion="polite">{t.loading}</Text>}{linksState === "error" && <Text accessibilityRole="alert">{t.linkError}</Text>}{linksState === "ready" && links.length === 0 && !cursor && <Text>{t.noLinks}</Text>}{linksState === "ready" && links.map((link) => <View key={link.id}><Text selectable>{link.assistantId}</Text>{button(t.select, () => setAssigneeId(link.assistantId))}</View>)}{cursor && linksState === "ready" && button(t.more, () => void load(cursor))}<Text>{t.id}</Text><TextInput accessibilityLabel={t.id} autoCapitalize="none" editable={!busy} value={assigneeId} onChangeText={setAssigneeId} style={styles.input} />{button(t.assign, prepare)}</>}
     {pending && !status && <><Text>{t.warning}</Text><Text selectable>{pending.assigneeId}</Text>{button(t.confirm, () => void transmit())}{button(t.back, () => setPending(null))}</>}
     {pending && (status === "uncertain" || status === "unavailable") && button(t.retry, () => void transmit())}
     {button(t.close, onClose, Boolean(pending && status !== null))}

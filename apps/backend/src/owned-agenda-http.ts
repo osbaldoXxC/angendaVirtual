@@ -33,11 +33,11 @@ export function createOwnedAgendaRouter({ prisma, clock, channel }: { prisma: Pr
       const calendar = await tx.calendar.findUnique({ where: { ownerId: actor.userId }, select: { id: true } });
       const current = await authenticateAccessToken(tx, token, clock);
       if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
-      return calendar ? { status: "ok" as const, calendarId: calendar.id } : { status: "not-found" as const };
+      return calendar ? { status: "ok" as const, calendarId: calendar.id, ownerId: actor.userId } : { status: "not-found" as const };
     });
     if (result.status === "unauthorized") { response.status(401).end(); return; }
     if (result.status === "not-found") { response.status(404).end(); return; }
-    sendAuthJson(response, 200, { calendarId: result.calendarId });
+    sendAuthJson(response, 200, { calendarId: result.calendarId, ownerId: result.ownerId });
   }));
   router.route("/list").options(handleAuthPreflight(origin, "POST")).post(protectAuthRequest(origin, "POST"), readAuthJson, handle(async (request, response) => {
     const parsed = listBody.safeParse(request.body);

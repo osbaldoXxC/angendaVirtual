@@ -56,8 +56,12 @@ export async function revokeAssistantLink(
     const current = await authenticateAccessToken(tx, accessToken, clock);
     const now = clock();
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
-    if (appointments.some((a) => a.deleted_at || a.cancelled_at || a.completed_at || a.starts_at <= now) ||
-        assignments.some((a) => a.completed_at !== null)) return { status: "unavailable" };
+    // Past, cancelled, deleted and completed appointments remain historical.
+    // They must not prevent revoking current access or be reassigned as new work.
+    const activeIds = new Set(appointments.filter(a => !a.deleted_at && !a.cancelled_at && !a.completed_at && a.starts_at > now).map(a => a.id));
+    // The treatment of a completed assignment on a still-active appointment
+    // remains unresolved; preserve the existing fail-closed rule for that case.
+    if (assignments.some(a => activeIds.has(a.appointment_id) && a.completed_at !== null)) return { status: "unavailable" };
 
     // Cancel pending work for this owner/recipient, including reminders on
     // appointments without an assignment. Never affect another owner or a
@@ -75,7 +79,7 @@ export async function revokeAssistantLink(
     `;
 
     for (const assignment of assignments) {
-      if (assignment.assignee_id !== assistant) continue;
+      if (assignment.assignee_id !== assistant || !activeIds.has(assignment.appointment_id)) continue;
       await tx.$executeRaw`UPDATE appointment_assignments SET removed_at = ${now} WHERE id = ${assignment.id}::uuid`;
       await tx.$executeRaw`
         INSERT INTO appointment_assignment_audit (id, assignment_id, actor_id, operation, occurred_at)

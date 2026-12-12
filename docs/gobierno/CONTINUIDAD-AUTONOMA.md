@@ -235,3 +235,7 @@ ML05 dispone de una política candidata inmutable de contexto temporal de 30 min
 Búsquedas propias web/móvil permiten seleccionar una categoría activa paginada y conservan filtro manual para históricas. Resultados por rango validan tipo y fechas y presentan instantes en formato de 12 horas. Sin validar.
 
 ML06 añade informe descriptivo candidato de calibración sobre probabilidades suministradas, con intervalos definidos por evaluador y OOD separado; no entrena, selecciona umbrales ni demuestra calidad. Sin pruebas.
+
+Revocación de vínculo preserva asignaciones de citas históricas y ya no deja que esas citas impidan retirar acceso; sigue conservadora ante asignaciones finalizadas en citas activas. La elección explícita del propietario como responsable está disponible en web/móvil.
+
+ML08 prepara hasta cinco instrucciones estructuradas sin truncar ni interpretar texto y conserva la separación de confirmaciones; falta gestor de diálogo, modelo y autorización. Sin pruebas; RPO sigue bloqueando escrituras ordinarias.

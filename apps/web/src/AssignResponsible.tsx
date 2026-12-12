@@ -27,6 +27,20 @@ export function AssignResponsible({ locale, appointmentId, baseVersion, onUnauth
       const own = data.items.filter((item: Link) => item.role === "OWNER"); setLinks((old) => next ? [...old, ...own] : own); setCursor(data.nextCursor); setLinksState("ready");
     } catch { if (turn === generation.current) { setLinks([]); setCursor(null); setLinksState("error"); } }
   }
+  async function selectSelf() {
+    if (flight.current || pending || busy) return; flight.current = true; setBusy(true); setStatus(null); const turn = ++generation.current;
+    setLinksState("idle"); setLinks([]); setCursor(null);
+    try {
+      const response = await getWithSession("/api/v1/appointments/mine");
+      if (turn !== generation.current) return;
+      if (response.status === 401) { onUnauthorized(); return; }
+      if (!response.ok) { setStatus("unavailable"); return; }
+      const data = await response.json(); if (turn !== generation.current) return;
+      if (typeof data.ownerId !== "string" || !uuid.test(data.ownerId)) { setStatus("unavailable"); return; }
+      setAssigneeId(data.ownerId.toLowerCase());
+    } catch { if (turn === generation.current) setStatus("unavailable"); }
+    finally { flight.current = false; if (turn === generation.current) setBusy(false); }
+  }
   function prepare(event: FormEvent) {
     event.preventDefault(); if (flight.current || pending) return;
     if (!uuid.test(assigneeId)) { setStatus("invalid"); return; }
@@ -54,7 +68,7 @@ export function AssignResponsible({ locale, appointmentId, baseVersion, onUnauth
   }
   return <section className="assignment-editor" aria-labelledby="assign-title"><h3 id="assign-title">{t.assign}</h3><p>{t.description}</p>
     {status && <p role={status === "success" ? "status" : "alert"} className="notice">{t[status]}</p>}
-    {!pending && status !== "success" && <><button type="button" onClick={() => void load()}>{t.links}</button>{linksState === "loading" && <p role="status">{t.loading}</p>}{linksState === "error" && <p role="alert">{t.linkError}</p>}{linksState === "ready" && links.length === 0 && !cursor && <p>{t.noLinks}</p>}<ul>{linksState === "ready" && links.map((link) => <li key={link.id}><code>{link.assistantId}</code> <button type="button" onClick={() => setAssigneeId(link.assistantId)}>{t.select}</button></li>)}</ul>{cursor && linksState === "ready" && <button type="button" onClick={() => void load(cursor)}>{t.more}</button>}<form onSubmit={prepare}><label>{t.id}<input required value={assigneeId} onChange={(event) => setAssigneeId(event.target.value)} /></label><button className="primary">{t.assign}</button></form></>}
+    {!pending && status !== "success" && <><button type="button" disabled={busy} onClick={() => void selectSelf()}>{t.selectSelf}</button><button type="button" disabled={busy} onClick={() => void load()}>{t.links}</button>{linksState === "loading" && <p role="status">{t.loading}</p>}{linksState === "error" && <p role="alert">{t.linkError}</p>}{linksState === "ready" && links.length === 0 && !cursor && <p>{t.noLinks}</p>}<ul>{linksState === "ready" && links.map((link) => <li key={link.id}><code>{link.assistantId}</code> <button type="button" onClick={() => setAssigneeId(link.assistantId)}>{t.select}</button></li>)}</ul>{cursor && linksState === "ready" && <button type="button" onClick={() => void load(cursor)}>{t.more}</button>}<form onSubmit={prepare}><label>{t.id}<input required disabled={busy} value={assigneeId} onChange={(event) => setAssigneeId(event.target.value)} /></label><button className="primary" disabled={busy}>{t.assign}</button></form></>}
     {pending && !status && <div><p>{t.warning} <code>{pending.assigneeId}</code></p><button className="primary" disabled={busy} type="button" onClick={() => void transmit()}>{t.confirm}</button><button disabled={busy} type="button" onClick={() => setPending(null)}>{t.back}</button></div>}
     {pending && (status === "uncertain" || status === "unavailable") && <button type="button" disabled={busy} onClick={() => void transmit()}>{t.retry}</button>}
     <button type="button" disabled={busy || Boolean(pending && status !== null)} onClick={onClose}>{t.close}</button>
