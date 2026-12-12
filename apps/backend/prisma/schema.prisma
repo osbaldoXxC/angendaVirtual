@@ -939,6 +939,19 @@ model ApprovalResendEvent {
   @@map("approval_resend_events")
 }
 
+// Durable replay of the same approval within the original session.
+model ApprovalReceipt {
+  ownerId String @map("owner_id") @db.Uuid
+  sessionId String @map("session_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  requestId String @map("request_id") @db.Uuid
+  challengeId String @unique @map("challenge_id") @db.Uuid
+  codeDigest String @map("code_digest") @db.Char(64)
+  appliedAt DateTime @map("applied_at") @db.Timestamptz(3)
+  @@id([sessionId, requestKey])
+  @@map("approval_receipts")
+}
+
 model RpoWriteAuthority {
   singleton Boolean @id @default(true)
   generation BigInt @default(0)

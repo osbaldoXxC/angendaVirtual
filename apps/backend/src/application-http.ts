@@ -19,6 +19,7 @@ import { createOwnedAppointmentSearchRouter } from "./owned-appointment-search-h
 import { createAvailabilityRouter } from "./availability-http.js";
 import { createTolerantSearchRouter } from "./tolerant-search-http.js";
 import { createPushDevicesRouter } from "./push-devices-http.js";
+import { createApprovalRouter } from "./approval-http.js";
 
 type IdentityDependencies = Parameters<typeof createIdentityHttpApp>[0];
 
@@ -29,10 +30,12 @@ export function createApplicationHttpApp(deps: {
   appointments: Omit<TimedAppointmentHttpDependencies, "channel">;
   invitationDelivery?: InvitationHttpDependencies["delivery"];
   pushDevices?: { encryptionKey: Uint8Array; digestKey: Uint8Array };
+  approval?: Parameters<typeof createApprovalRouter>[0]["service"];
 }) {
   const app = express();
   app.disable("x-powered-by");
   app.enable("case sensitive routing");
+  if (deps.approval) app.use("/api/v1/approval", createApprovalRouter({ channel: deps.identity.channel, service: deps.approval }));
   app.use("/api/v1/civil-series-drafts", createCivilSeriesDraftRouter({
     prisma: deps.appointments.prisma, clock: deps.appointments.clock, channel: deps.identity.channel,
   }));

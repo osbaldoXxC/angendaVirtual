@@ -14,7 +14,7 @@ type Mail = { identity: NormalizedEmailIdentity; code: string; expiresAt: Date; 
 export type ApprovalMutation = (tx: Prisma.TransactionClient, scope: {
   ownerId: string; sessionId: string; requestId: string; baseVersion: number;
 }, clock: () => Date) => Promise<"applied" | "denied">;
-type Dependencies = {
+export type ApprovalChallengeDependencies = {
   prisma: PrismaClient;
   clock: () => Date;
   hmacKey: Uint8Array;
@@ -68,7 +68,7 @@ async function lockContext(tx: Prisma.TransactionClient, token: unknown, request
 }
 
 /** Challenge transport and optional transaction-bound approval. No transferable proof is issued. */
-export function createApprovalChallengeService(deps: Dependencies) {
+export function createApprovalChallengeService(deps: ApprovalChallengeDependencies) {
   if (!(deps.hmacKey instanceof Uint8Array) || deps.hmacKey.byteLength < 32) throw new RangeError("APPROVAL key must contain at least 32 bytes");
   const key = Uint8Array.from(deps.hmacKey);
   async function send(mail: Mail): Promise<void> {
@@ -165,14 +165,26 @@ export function createApprovalChallengeService(deps: Dependencies) {
     },
     /** Direct OTP approval: no transferable proof is issued. The request
      * mutation and one-use consumption must commit in the same transaction. */
-    async approve(token: unknown, requestId: string, challengeId: string, code: unknown): Promise<"denied" | "unavailable" | "applied"> {
-      if (!UUID.test(requestId) || !UUID.test(challengeId)) return "denied";
+    async approve(token: unknown, requestId: string, challengeId: string, requestKey: string, code: unknown): Promise<"denied" | "unavailable" | "applied" | "replayed" | "idempotency-conflict"> {
+      if (![requestId, challengeId, requestKey].every(value => UUID.test(value))) return "denied";
       const apply = deps.apply;
       if (!apply) return "unavailable";
       try {
         return await deps.prisma.$transaction(async tx => {
+          const actor = await authenticateAccessToken(tx, token, deps.clock);
+          if (!actor) return "denied" as const;
+          const [receipt] = await tx.$queryRaw<Array<{ request_id: string; challenge_id: string; code_digest: string }>>`
+            SELECT request_id, challenge_id, code_digest FROM approval_receipts
+            WHERE owner_id = ${actor.userId}::uuid AND session_id = ${actor.sessionId}::uuid AND request_key = ${requestKey}::uuid
+          `;
+          if (receipt) {
+            const current = await authenticateAccessToken(tx, token, deps.clock);
+            if (!current || current.sessionId !== actor.sessionId) return "denied" as const;
+            return receipt.request_id === requestId.toLowerCase() && receipt.challenge_id === challengeId.toLowerCase() &&
+              verifyApprovalCode(challengeId, code, receipt.code_digest, key) ? "replayed" as const : "idempotency-conflict" as const;
+          }
           const context = await lockContext(tx, token, requestId, deps.clock);
-          if (!context) return "denied" as const;
+          if (!context || context.sessionId !== actor.sessionId) return "denied" as const;
           if (!(await holdRpoWriteAuthority(tx))) return "unavailable" as const;
           const [challenge] = await tx.$queryRaw<Array<{ code_digest: string; issued_at: Date; expires_at: Date; attempt_count: number; invalidated_at: Date | null; request_version: number }>>`
             SELECT code_digest, issued_at, expires_at, attempt_count, invalidated_at, request_version
@@ -196,6 +208,11 @@ export function createApprovalChallengeService(deps: Dependencies) {
           if (!finalActor || finalActor.sessionId !== context.sessionId || committedAt < challenge.issued_at || committedAt >= challenge.expires_at ||
               committedAt >= context.requestExpiresAt || committedAt >= context.appointmentStartsAt) throw new ApprovalAbort();
           await tx.$executeRaw`UPDATE approval_challenges SET invalidated_at = ${committedAt} WHERE id = ${challengeId}::uuid`;
+          await tx.$executeRaw`
+            INSERT INTO approval_receipts (owner_id, session_id, request_key, request_id, challenge_id, code_digest, applied_at)
+            VALUES (${context.userId}::uuid, ${context.sessionId}::uuid, ${requestKey}::uuid, ${requestId}::uuid,
+              ${challengeId}::uuid, ${challenge.code_digest}, ${committedAt})
+          `;
           return "applied" as const;
         });
       } catch (error) {

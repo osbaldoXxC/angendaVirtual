@@ -10,6 +10,8 @@ import { parseRegistrationEmail } from "./registration-email-input.js";
 import type { InvitationHttpDependencies } from "./assistant-invitations-http.js";
 import { createResendIdentityMail } from "./resend-identity-mail.js";
 import { createIdentityAdmission, type IdentityAdmissionPolicies } from "./identity-admission.js";
+import { createApprovalChallengeService, type ApprovalChallengeDependencies } from "./approval-challenges.js";
+import { applyApprovedTextChange } from "./approval-text-mutation.js";
 
 /** Infrastructure is supplied by the host; missing providers are never replaced
  * by permissive defaults or fake delivery. Both clients use the same database,
@@ -25,12 +27,15 @@ export type ConnectedApplicationDependencies = {
   recovery: Omit<RecoveryReauthDependencies, "prisma" | "clock">;
   invitationDelivery?: InvitationHttpDependencies["delivery"];
   pushDevices?: { encryptionKey: Uint8Array; digestKey: Uint8Array };
+  approval?: Omit<ApprovalChallengeDependencies, "prisma" | "clock" | "apply">;
 };
 
 /** Creates the connected HTTP application only; it does not open a port,
  * connect PostgreSQL, execute migrations, or enable writes without RPO proof. */
 export function createConnectedApplication(deps: ConnectedApplicationDependencies) {
-  const { prisma, clock, channel, registration, recovery, invitationDelivery, pushDevices } = deps;
+  const { prisma, clock, channel, registration, recovery, invitationDelivery, pushDevices, approval } = deps;
+  if (approval && (typeof approval.admit !== "function" || typeof approval.provider !== "function"))
+    throw new TypeError("Complete APPROVAL configuration required");
   const { admitResend, ...loginConfig } = deps.login;
   const loginKey = Uint8Array.from(loginConfig.hmacKey);
   const start = createLoginStartService({ ...loginConfig, hmacKey: loginKey, prisma, clock });
@@ -62,6 +67,7 @@ export function createConnectedApplication(deps: ConnectedApplicationDependencie
     appointments: { prisma, clock },
     invitationDelivery,
     pushDevices,
+    approval: approval ? createApprovalChallengeService({ ...approval, prisma, clock, apply: applyApprovedTextChange }) : undefined,
   });
 }
 
