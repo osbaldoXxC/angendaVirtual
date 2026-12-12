@@ -71,3 +71,5 @@ admisión, avisos internos y dispositivos push. Los CHECK, índices parciales y
 triggers permanecen en SQL. No generar migraciones diferenciales ni declarar
 compatibilidad sin una revisión posterior que descarte eliminaciones.
 
+
+Recurrencia civil: calculador acotado y reanudable para frecuencias diaria, semanal, mensual y anual, escrito sin validar. No está conectado a series ni a API; faltan límites de producto, excepciones, persistencia, autorización y DST. No habilitar como funcionalidad completa.

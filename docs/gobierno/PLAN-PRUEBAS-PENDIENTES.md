@@ -215,3 +215,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | A05-SEARCH-FUZZY-ASSIGNEE-01 | Búsqueda tolerante por responsable | Verificar coincidencia tolerante con responsable vigente, vínculo revocado o retirado, categoría combinada, cursor y aislamiento. | Alta | NO EJECUTADA |
 | A05-CIVIL-SESSION-01 | Lectura de citas civiles | Comprobar revocación concurrente antes de devolver detalle o rango y rechazo de sesiones distintas. | Alta | NO EJECUTADA |
+
+| A05-REC-CIVIL-01 | Expansión civil de recurrencias | Verificar día nominal 29–31, años bisiestos, fechas límite inclusivas y conteo desde la ocurrencia inicial. | Alta | NO EJECUTADA |
+| A05-REC-CIVIL-02 | Paginación de recurrencias | Verificar ventanas exclusivas, páginas vacías con continuación, límites de exploración y fechas máximas. | Alta | NO EJECUTADA |
