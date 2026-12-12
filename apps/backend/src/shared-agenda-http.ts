@@ -36,17 +36,19 @@ export function createSharedAgendaRouter({ prisma, clock, channel }: { prisma: P
           `;
           if (!anchor) return { status: "invalid" as const };
         }
-        const rows = await tx.$queryRaw<Array<{ id: string; title: string; reason: string; place: string; temporal_type: string; start_date: string; end_date: string | null; busy: boolean | null; version: number }>>`
+        const rows = await tx.$queryRaw<Array<{ id: string; title: string; reason: string; place: string; temporal_type: string; start_date: string; end_date: string | null; busy: boolean | null; version: number; category_names: string[] }>>`
           SELECT id, title, reason, place, temporal_type, to_char(start_date, 'YYYY-MM-DD') AS start_date,
-            to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version
-          FROM civil_appointments WHERE owner_id = ${owner.data}::uuid AND visibility = 'SHARED' AND ${inRange}
+            to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version,
+            ARRAY(SELECT c.name FROM civil_appointment_categories ac JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id
+              WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY c.name, c.id) AS category_names
+          FROM civil_appointments a WHERE owner_id = ${owner.data}::uuid AND visibility = 'SHARED' AND ${inRange}
             AND id > ${cursor?.success ? cursor.data : "00000000-0000-0000-0000-000000000000"}::uuid ORDER BY id LIMIT 51 FOR SHARE
         `;
         const current = await authenticateAccessToken(tx, token, clock);
         if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
         const page = rows.slice(0, 50);
         return { status: "ok" as const, items: page.map(row => ({ id: row.id, title: row.title, reason: row.reason, place: row.place,
-          type: row.temporal_type, startDate: row.start_date, ...(row.temporal_type === "ALL_DAY" ? { endDate: row.end_date, busy: row.busy } : {}), version: row.version })),
+          type: row.temporal_type, startDate: row.start_date, categoryNames: row.category_names, ...(row.temporal_type === "ALL_DAY" ? { endDate: row.end_date, busy: row.busy } : {}), version: row.version })),
           nextCursor: rows.length > 50 ? page[page.length - 1].id : null };
       });
       if (result.status === "unauthorized") { response.status(401).end(); return; }

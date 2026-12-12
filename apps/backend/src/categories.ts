@@ -41,7 +41,9 @@ export async function mutateCategory(prisma: PrismaClient, token: unknown, categ
     }
     const [linked] = await tx.$queryRaw<Array<{ present: boolean }>>`
       SELECT EXISTS (SELECT 1 FROM timed_appointment_categories WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid)
-        OR EXISTS (SELECT 1 FROM timed_appointment_category_revisions WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid) AS present
+        OR EXISTS (SELECT 1 FROM timed_appointment_category_revisions WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid)
+        OR EXISTS (SELECT 1 FROM civil_appointment_categories WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid)
+        OR EXISTS (SELECT 1 FROM civil_appointment_category_revisions WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid) AS present
     `;
     const current = await authenticateAccessToken(tx, token, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };

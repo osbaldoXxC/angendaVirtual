@@ -34,6 +34,12 @@ export async function createDelegatedCivilAppointment(prisma: PrismaClient, toke
       if (prior.link_revision !== link.revision) return { status: "not-found" };
       return prior.payload_digest === digest ? { status: "replayed", appointmentId: prior.appointment_id } : { status: "idempotency-conflict" };
     }
+    for (const categoryId of input.categoryIds ?? []) {
+      const [category] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM categories WHERE id = ${categoryId}::uuid AND owner_id = ${owner.data}::uuid AND retired_at IS NULL FOR UPDATE`;
+      if (!category) return { status: "not-found" };
+    }
+    const finalActor = await authenticateAccessToken(tx, token, clock);
+    if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };
     const id = randomUUID(), now = clock();
     const endDate = input.type === "ALL_DAY" ? input.endDate : null;
     const busy = input.type === "ALL_DAY" ? input.busy : null;
@@ -44,6 +50,11 @@ export async function createDelegatedCivilAppointment(prisma: PrismaClient, toke
     `;
     await tx.$executeRaw`INSERT INTO delegated_civil_appointment_requests (owner_id, assistant_id, request_key, link_revision, payload_digest, appointment_id)
       VALUES (${owner.data}::uuid, ${actor.userId}::uuid, ${input.requestKey}::uuid, ${link.revision}, ${digest}, ${id}::uuid)`;
+    await tx.$executeRaw`INSERT INTO civil_appointment_category_sets (appointment_id, owner_id, revision) VALUES (${id}::uuid, ${owner.data}::uuid, 1)`;
+    for (const categoryId of input.categoryIds ?? []) {
+      await tx.$executeRaw`INSERT INTO civil_appointment_categories (appointment_id, owner_id, category_id) VALUES (${id}::uuid, ${owner.data}::uuid, ${categoryId}::uuid)`;
+      await tx.$executeRaw`INSERT INTO civil_appointment_category_revisions (appointment_id, owner_id, revision, category_id) VALUES (${id}::uuid, ${owner.data}::uuid, 1, ${categoryId}::uuid)`;
+    }
     await tx.$executeRaw`INSERT INTO civil_appointment_revisions (appointment_id, owner_id, version, actor_id, operation, occurred_at, snapshot)
       SELECT id, owner_id, version, ${actor.userId}::uuid, 'CREATE', ${now}, to_jsonb(a) FROM civil_appointments a WHERE id = ${id}::uuid AND owner_id = ${owner.data}::uuid`;
     return { status: "created", appointmentId: id };

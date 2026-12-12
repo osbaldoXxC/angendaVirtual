@@ -143,7 +143,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       case "replayed": sendAuthJson(response, result.status === "created" ? 201 : 200, { id: result.appointmentId }); return;
       case "invalid": response.status(400).end(); return;
       case "unauthorized": response.status(401).end(); return;
-      case "calendar-not-found": response.status(404).end(); return;
+      case "calendar-not-found": case "category-not-found": response.status(404).end(); return;
       case "idempotency-conflict": sendAuthJson(response, 409, { code: "IDEMPOTENCY_CONFLICT" }); return;
       case "unavailable": response.status(503).end(); return;
     }
@@ -174,11 +174,13 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       const rows = await tx.$queryRaw<Array<{
         id: string; calendar_id: string; temporal_type: string; title: string; reason: string; place: string;
         address: string | null; modality: string; priority: string; visibility: string;
-        start_date: string; end_date: string | null; busy: boolean | null; version: number;
+        start_date: string; end_date: string | null; busy: boolean | null; version: number; category_names: string[];
       }>>`
         SELECT id, calendar_id, temporal_type, title, reason, place, address, modality, priority, visibility,
-          to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version
-        FROM civil_appointments WHERE owner_id = ${actor.userId}::uuid
+          to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version,
+          ARRAY(SELECT c.name FROM civil_appointment_categories ac JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id
+            WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY c.name, c.id) AS category_names
+        FROM civil_appointments a WHERE owner_id = ${actor.userId}::uuid
           AND ${inRange}
           AND (${cursorDate}::date IS NULL OR (start_date, id) > (${cursorDate}::date, ${cursor?.success ? cursor.data : null}::uuid))
         ORDER BY start_date, id LIMIT 101
@@ -189,7 +191,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       return { status: "ok" as const, items: page.map((row) => ({
         id: row.id, calendarId: row.calendar_id, type: row.temporal_type, title: row.title, reason: row.reason,
         place: row.place, address: row.address, modality: row.modality, priority: row.priority,
-        visibility: row.visibility, startDate: row.start_date,
+        visibility: row.visibility, startDate: row.start_date, categoryNames: row.category_names,
         ...(row.temporal_type === "ALL_DAY" ? { endDate: row.end_date, busy: row.busy } : {}), version: row.version,
       })), nextCursor: rows.length > 100 ? page[page.length - 1].id : null };
     });

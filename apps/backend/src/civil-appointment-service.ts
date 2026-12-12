@@ -6,11 +6,13 @@ import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
 import { civilDate } from "./civil-temporal.js";
 
 const text = z.string().trim().min(1).max(4096);
+const categoryIds = z.array(z.uuid().transform(value => value.toLowerCase())).max(10)
+  .refine(ids => new Set(ids).size === ids.length).transform(ids => [...ids].sort());
 const common = {
   calendarId: z.uuid(), requestKey: z.uuid(), title: text, reason: text, place: text,
   address: text.optional(), modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE"]).default("IN_PERSON"),
   priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).default("NORMAL"),
-  visibility: z.enum(["PRIVATE", "SHARED"]), startDate: civilDate,
+  visibility: z.enum(["PRIVATE", "SHARED"]), startDate: civilDate, categoryIds: categoryIds.optional(),
 };
 const schema = z.discriminatedUnion("type", [
   z.strictObject({ ...common, type: z.literal("DATE_ONLY") }),
@@ -22,7 +24,7 @@ export const delegatedCivilSchema = z.discriminatedUnion("type", [
 ]);
 
 type Result =
-  | { status: "invalid" | "unauthorized" | "calendar-not-found" | "unavailable" | "idempotency-conflict" }
+  | { status: "invalid" | "unauthorized" | "calendar-not-found" | "category-not-found" | "unavailable" | "idempotency-conflict" }
   | { status: "created" | "replayed"; appointmentId: string };
 
 export async function createOwnedCivilAppointment(database: PrismaClient, token: unknown, body: unknown, clock: () => Date): Promise<Result> {
@@ -48,6 +50,12 @@ export async function createOwnedCivilAppointment(database: PrismaClient, token:
     `;
     if (prior.length) return prior[0].payload_digest === digest
       ? { status: "replayed", appointmentId: prior[0].appointment_id } : { status: "idempotency-conflict" };
+    for (const categoryId of input.categoryIds ?? []) {
+      const [category] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM categories WHERE id = ${categoryId}::uuid AND owner_id = ${actor.userId}::uuid AND retired_at IS NULL FOR UPDATE`;
+      if (!category) return { status: "category-not-found" };
+    }
+    const finalActor = await authenticateAccessToken(tx, token, clock);
+    if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };
     const id = randomUUID();
     const now = clock();
     const endDate = input.type === "ALL_DAY" ? input.endDate : null;
@@ -63,6 +71,11 @@ export async function createOwnedCivilAppointment(database: PrismaClient, token:
       INSERT INTO civil_appointment_requests (owner_id, request_key, payload_digest, appointment_id)
       VALUES (${actor.userId}::uuid, ${input.requestKey}::uuid, ${digest}, ${id}::uuid)
     `;
+    await tx.$executeRaw`INSERT INTO civil_appointment_category_sets (appointment_id, owner_id, revision) VALUES (${id}::uuid, ${actor.userId}::uuid, 1)`;
+    for (const categoryId of input.categoryIds ?? []) {
+      await tx.$executeRaw`INSERT INTO civil_appointment_categories (appointment_id, owner_id, category_id) VALUES (${id}::uuid, ${actor.userId}::uuid, ${categoryId}::uuid)`;
+      await tx.$executeRaw`INSERT INTO civil_appointment_category_revisions (appointment_id, owner_id, revision, category_id) VALUES (${id}::uuid, ${actor.userId}::uuid, 1, ${categoryId}::uuid)`;
+    }
     await tx.$executeRaw`
       INSERT INTO civil_appointment_revisions (appointment_id, owner_id, version, actor_id, operation, occurred_at, snapshot)
       SELECT id, owner_id, version, ${actor.userId}::uuid, 'CREATE', ${now}, to_jsonb(a)

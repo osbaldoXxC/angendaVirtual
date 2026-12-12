@@ -282,3 +282,8 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-DELEGATE-CIVIL-02 | Consulta civil compartida | Comprobar exclusión de privadas, aislamiento, revocación, rangos, cursor ajeno y paginación. | Alta | NO EJECUTADA |
 | W01-M02-DELEGATE-CIVIL-01 | Citas civiles en clientes | Comprobar selección de propietario, formularios sin hora inventada, cambio de vínculo, errores y reintentos. | Alta | NO EJECUTADA |
 | I02-DELEGATE-CIVIL-01 | Migración 028 | Contrastar restricciones, claves, relaciones y modelo Prisma antes de aplicar o generar cambios. | Alta | NO EJECUTADA |
+
+| A05-CIVIL-CATEGORY-01 | Categorías civiles | Comprobar selección 0–10, duplicados, propietario, categoría retirada y reproducción idempotente para citas propias y delegadas. | Alta | NO EJECUTADA |
+| A05-CIVIL-CATEGORY-02 | Historia y concurrencia | Comprobar referencias históricas, aislamiento, intento de retiro, vínculo revocado, rollback y RPO. | Alta | NO EJECUTADA |
+| W01-M02-CIVIL-CATEGORY-01 | Categorías civiles en clientes | Comprobar selección, cambios de propietario, paginación, nombres y errores en web y móvil. | Alta | NO EJECUTADA |
+| I02-CIVIL-CATEGORY-01 | Migración 029 | Contrastar claves, referencias y modelos Prisma con SQL antes de aplicar o generar cambios. | Alta | NO EJECUTADA |
