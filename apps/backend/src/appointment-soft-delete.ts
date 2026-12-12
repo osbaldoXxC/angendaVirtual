@@ -87,6 +87,14 @@ export async function changeAppointmentDeletion(
         (now.getTime() < appointment.deleted_at.getTime() || now.getTime() - appointment.deleted_at.getTime() >= RETENTION))
       return { status: "unavailable" };
     if (action === "DELETE") {
+      // A provider attempt may have succeeded without acknowledgement; never
+      // claim pending delivery was cancelled before that outcome is reconciled.
+      const [uncertain] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT o.id FROM reminder_outbox o JOIN scheduled_reminders r ON r.id = o.reminder_id
+        WHERE r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${target.data}::uuid
+          AND o.cancelled_at IS NULL AND o.dispatched_at IS NULL AND o.delivery_attempted_at IS NOT NULL LIMIT 1
+      `;
+      if (uncertain) return { status: "unavailable" };
       await tx.$executeRaw`
         UPDATE reminder_outbox o SET cancelled_at = ${now} FROM scheduled_reminders r
         WHERE o.reminder_id = r.id AND r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${target.data}::uuid
@@ -99,7 +107,7 @@ export async function changeAppointmentDeletion(
     }
     const deletedAt = action === "DELETE" ? now : null;
     await tx.$executeRaw`
-      UPDATE timed_appointments SET deleted_at = ${deletedAt}, version = version + 1
+      UPDATE timed_appointments SET deleted_at = ${deletedAt}, visibility = ${action === "DELETE" ? "PRIVATE" : appointment.visibility}, version = version + 1
       WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid
     `;
     const version = baseVersion + 1;

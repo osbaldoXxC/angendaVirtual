@@ -449,3 +449,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-RETURN-OWNER-ACK-01 | Acuse tras revocación | Comprobar devolución al propietario con acuse pendiente para la revisión vigente, histórico conservado, reintento y aislamiento de otros responsables. | Alta | NO EJECUTADA |
 | W01-M01-ASSIGNEE-FILTER-01 | Filtro por responsable | Comprobar propietario/colaboradores vigentes, paginación, revocación, ámbito, entrada manual y búsquedas literal/tolerante. | Alta | NO EJECUTADA |
 | ML09-TRANSCRIPTION-REVIEW-01 | Revisión de transcripción | Comprobar evaluación ausente, incertidumbre, edición, respuestas tardías, aislamiento, 5/6 instrucciones y confirmaciones independientes. | Alta | NO EJECUTADA |
+
+| A05-TIMED-SHARED-RESTORE-01 | Eliminación y restauración TIMED | Comprobar cita compartida sin responsables, conversión a privada, visibilidad de comentarios, reintentos, revocación de acceso y restauración dentro de 90 días. | Alta | NO EJECUTADA |
+| A05-TIMED-DELETE-DELIVERY-01 | Eliminación y entrega incierta | Comprobar que un intento no reconciliado bloquea la eliminación y que la operación sin intento cancela avisos sin duplicar efectos. | Alta | NO EJECUTADA |

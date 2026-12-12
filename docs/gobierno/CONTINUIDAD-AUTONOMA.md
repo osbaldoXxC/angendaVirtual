@@ -243,3 +243,5 @@ ML08 prepara hasta cinco instrucciones estructuradas sin truncar ni interpretar 
 Revocación de asistente crea acuse pendiente para la revisión vigente cuando devuelve una asignación nueva al propietario; se conserva la confirmación explícita y el historial. Búsquedas propias permiten seleccionar responsable entre propietario y colaboradores vigentes. Sin validar.
 
 ML09 añade ciclo candidato en memoria para revisar/editar transcripción y vincular preparación a su revisión y ámbito. No conserva audio, no ejecuta STT ni autoriza acciones; integración y validación pendientes. RPO continúa bloqueando escrituras ordinarias.
+
+Eliminación TIMED propia de cita compartida sin responsables ni solicitudes pendientes la deja privada, preservando historial y evitando reactivar acceso compartido al restaurar; el trigger vigente actualiza la época de visibilidad. Se bloquea si existe entrega incierta. Citas con responsables o solicitudes pendientes siguen sujetas a reglas incompletas; sin validar y RPO bloquea escrituras.
