@@ -139,3 +139,5 @@ Retiro de categorías también permite citas TIMED con fin conocido ya pasado y 
 Las listas web/móvil de citas civiles eliminadas permiten consultar el historial ya autorizado al propietario antes de restaurar; el endpoint de revisiones comprueba sesión y propiedad. Sin validar ni migraciones aplicadas.
 
 Vista previa de recurrencia: web descarta respuestas tras desmontaje o cambio de generación y evita solicitudes simultáneas; móvil evita invalidar una solicitud en curso por doble pulsación. Solo calcula fechas, no crea series. Sin validar.
+
+La vista previa civil admite un inicio de consulta distinto del inicio de la recurrencia en web/móvil; conserva ordinal y regla original, y pagina el cálculo acotado hasta alcanzar el rango elegido. No crea series ni citas. Sin validar.

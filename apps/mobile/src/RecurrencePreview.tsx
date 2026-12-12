@@ -9,7 +9,7 @@ type Occurrence = { ordinal: number; date: string };
 
 export function RecurrencePreview({ locale, session, onUnauthorized }: { locale: Locale; session: ReturnType<typeof createMobileSession>; onUnauthorized(): void }) {
   const es = locale === "es-MX";
-  const [start, setStart] = useState(""); const [end, setEnd] = useState("");
+  const [start, setStart] = useState(""); const [windowStart, setWindowStart] = useState(""); const [end, setEnd] = useState("");
   const [frequency, setFrequency] = useState<Frequency>("MONTHLY"); const [interval, setInterval] = useState("1");
   const [ending, setEnding] = useState<Ending>("NEVER"); const [until, setUntil] = useState(""); const [count, setCount] = useState("1");
   const [items, setItems] = useState<Occurrence[]>([]); const [next, setNext] = useState<number | null>(null);
@@ -22,7 +22,7 @@ export function RecurrencePreview({ locale, session, onUnauthorized }: { locale:
     if (flight.current) return;
     flight.current = true; setBusy(true); setMessage(""); const turn = generation.current;
     try {
-      const response = await session.write("/api/v1/appointments/civil/recurrence-preview", { rule, window: { start, end, nextOrdinal: ordinal, maxOccurrences: 50, maxScanned: 1000 } });
+      const response = await session.write("/api/v1/appointments/civil/recurrence-preview", { rule, window: { start: windowStart || start, end, nextOrdinal: ordinal, maxOccurrences: 50, maxScanned: 1000 } });
       if (turn !== generation.current) return;
       if (!response || response.status === 401) { onUnauthorized(); return; }
       if (!response.ok) throw new Error();
@@ -36,14 +36,14 @@ export function RecurrencePreview({ locale, session, onUnauthorized }: { locale:
   function submit() {
     if (flight.current) return;
     const n = Number(interval), c = Number(count);
-    if (!start || !end || start >= end || !Number.isInteger(n) || n < 1 || n > 10000 || (ending === "UNTIL" && (!until || until < start)) || (ending === "COUNT" && (!Number.isInteger(c) || c < 1 || c > 2147483647))) { setMessage(es ? "Revisa las fechas y los valores." : "Check the dates and values."); return; }
+    if (!start || !end || (windowStart || start) >= end || !Number.isInteger(n) || n < 1 || n > 10000 || (ending === "UNTIL" && (!until || until < start)) || (ending === "COUNT" && (!Number.isInteger(c) || c < 1 || c > 2147483647))) { setMessage(es ? "Revisa las fechas y los valores." : "Check the dates and values."); return; }
     clear();
     void preview({ startDate: start, frequency, interval: n, end: ending === "COUNT" ? { type: "COUNT", count: c } : ending === "UNTIL" ? { type: "UNTIL", date: until } : { type: "NEVER" } }, 0);
   }
   const input = (label: string, value: string, change: (value: string) => void, numeric = false) => <View><Text>{label}</Text><TextInput accessibilityLabel={label} editable={!busy} value={value} keyboardType={numeric ? "number-pad" : "default"} onChangeText={value => { change(value); clear(); }} style={{ borderWidth: 1, padding: 8 }} /></View>;
   const button = (label: string, action: () => void, selected = false) => <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy, selected }} disabled={busy} onPress={action} style={{ padding: 10, borderWidth: 1, opacity: busy ? .6 : 1 }}><Text>{selected ? "✓ " : ""}{label}</Text></Pressable>;
   return <View style={{ gap: 8, paddingVertical: 12 }}><Text accessibilityRole="header">{es ? "Vista previa de recurrencia" : "Recurrence preview"}</Text><Text>{es ? "Solo calcula fechas; todavía no crea una serie ni citas. Escribe las fechas como AAAA-MM-DD." : "Calculates dates only; it does not create a series or appointments. Enter dates as YYYY-MM-DD."}</Text>
-    {input(es ? "Fecha inicial" : "Start date", start, setStart)}{input(es ? "Fin exclusivo de la vista" : "Exclusive preview end", end, setEnd)}<Text>{es ? "Frecuencia" : "Frequency"}</Text>
+    {input(es ? "Fecha inicial" : "Start date", start, setStart)}{input(es ? "Consultar desde (opcional)" : "Preview from (optional)", windowStart, setWindowStart)}{input(es ? "Fin exclusivo de la vista" : "Exclusive preview end", end, setEnd)}<Text>{es ? "Frecuencia" : "Frequency"}</Text>
     {([["DAILY", es ? "Diaria" : "Daily"], ["WEEKLY", es ? "Semanal" : "Weekly"], ["MONTHLY", es ? "Mensual" : "Monthly"], ["YEARLY", es ? "Anual" : "Yearly"]] as [Frequency, string][]).map(([value, label]) => <View key={value}>{button(label, () => { setFrequency(value); clear(); }, frequency === value)}</View>)}
     {input(es ? "Intervalo" : "Interval", interval, setInterval, true)}<Text>{es ? "Final de la serie" : "Series end"}</Text>
     {([["NEVER", es ? "Sin fecha final" : "No end date"], ["UNTIL", es ? "En una fecha" : "On a date"], ["COUNT", es ? "Por número de ocurrencias" : "By occurrence count"]] as [Ending, string][]).map(([value, label]) => <View key={value}>{button(label, () => { setEnding(value); clear(); }, ending === value)}</View>)}
