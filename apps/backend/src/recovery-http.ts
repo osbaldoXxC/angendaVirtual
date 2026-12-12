@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { isIP } from "node:net";
 import {
   Router,
   type Request,
@@ -20,14 +21,21 @@ import {
   getRecoveryCodeInitializationStatus,
   initializeRecoveryCodeSet,
 } from "./recovery-code-store.js";
+import type { createRecoveryReauthService } from "./recovery-reauth.js";
 
 const initializeInput = z.strictObject({});
 const bearerToken = /^Bearer ([A-Za-z0-9_-]{43})$/i;
+const uuid = z.uuid().transform((value) => value.toLowerCase());
+const startInput = z.strictObject({ password: z.string(), requestId: uuid });
+const verifyInput = z.strictObject({ challengeId: uuid, code: z.string().regex(/^[A-HJ-NP-Z2-9]{8}$/) });
+const resendInput = z.strictObject({ challengeId: uuid, requestId: uuid });
+const regenerateInput = z.strictObject({ proof: z.string().regex(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/) });
 
 export type RecoveryHttpDependencies = {
   prisma: PrismaClient;
   clock: () => Date;
   channel: AuthHttpChannel;
+  reauth?: ReturnType<typeof createRecoveryReauthService>;
 };
 
 function accessTokenCookie(header: string | undefined): string | null {
@@ -85,6 +93,7 @@ export function createRecoveryRouter({
   prisma,
   clock,
   channel,
+  reauth,
 }: RecoveryHttpDependencies) {
   const router = Router({ caseSensitive: true, strict: true });
   const webOrigin = getAuthWebOrigin(channel);
@@ -133,6 +142,50 @@ export function createRecoveryRouter({
       }),
     );
 
+  if (reauth) {
+    const post = protectAuthRequest(webOrigin, "POST");
+    const options = handleAuthPreflight(webOrigin, "POST");
+
+    router.route("/reauth/start").options(options).post(post, readAuthJson,
+      handleRecoveryRequest(channel.kind, async (request, response, accessToken) => {
+        const input = startInput.safeParse(request.body);
+        if (!input.success) { response.status(400).end(); return; }
+        const ip = request.socket.remoteAddress;
+        if (!ip || !isIP(ip)) { response.status(503).end(); return; }
+        const result = await reauth.start({ accessToken, password: input.data.password, requestId: input.data.requestId, ip });
+        if (!result) { response.status(401).end(); return; }
+        if ("expired" in result) { sendAuthJson(response, 409, { code: "CHALLENGE_EXPIRED" }); return; }
+        sendAuthJson(response, 202, result);
+      }));
+
+    router.route("/reauth/resend").options(options).post(post, readAuthJson,
+      handleRecoveryRequest(channel.kind, async (request, response, accessToken) => {
+        const input = resendInput.safeParse(request.body);
+        if (!input.success) { response.status(400).end(); return; }
+        const ip = request.socket.remoteAddress;
+        if (!ip || !isIP(ip)) { response.status(503).end(); return; }
+        await reauth.resend({ accessToken, ...input.data, ip });
+        response.status(202).end();
+      }));
+
+    router.route("/reauth/verify").options(options).post(post, readAuthJson,
+      handleRecoveryRequest(channel.kind, async (request, response, accessToken) => {
+        const input = verifyInput.safeParse(request.body);
+        if (!input.success) { response.status(400).end(); return; }
+        const result = await reauth.verify({ accessToken, ...input.data });
+        if (!result) { response.status(401).end(); return; }
+        sendAuthJson(response, 200, result);
+      }));
+
+    router.route("/recovery-codes/regenerate").options(options).post(post, readAuthJson,
+      handleRecoveryRequest(channel.kind, async (request, response, accessToken) => {
+        const input = regenerateInput.safeParse(request.body);
+        if (!input.success) { response.status(400).end(); return; }
+        const codes = await reauth.regenerate({ accessToken, proof: input.data.proof });
+        if (!codes) { response.status(401).end(); return; }
+        sendAuthJson(response, 200, { codes });
+      }));
+  }
   return router;
 }
 

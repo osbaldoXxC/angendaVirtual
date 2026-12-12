@@ -1,0 +1,119 @@
+export type RefreshStore = {
+  read(): Promise<string | null>;
+  write(value: string): Promise<void>;
+  remove(): Promise<void>;
+};
+type Tokens = { accessToken: string; refreshToken: string };
+const tokenPattern = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
+
+/** No URLs, cookies, credentials or private payloads are persisted here. */
+export function createMobileSession(origin: string, store: RefreshStore) {
+  const base = new URL(origin);
+  if (base.protocol !== "https:" || base.origin !== origin || base.username || base.password) throw new TypeError("HTTPS API origin required");
+  let accessToken: string | null = null;
+  let generation = 0;
+  let refreshInFlight: Promise<boolean> | null = null;
+  let writes = Promise.resolve();
+  const locked = () => { generation++; accessToken = null; };
+  const serialize = <T>(work: () => Promise<T>) => {
+    const next = writes.then(work, work); writes = next.then(() => {}, () => {}); return next;
+  };
+  function request(path: string, options: RequestInit = {}) {
+    if (!path.startsWith("/api/v1/") || path.startsWith("//") || /[?#]/.test(path)) throw new TypeError("Invalid API path");
+    return fetch(new URL(path, base).toString(), {
+      ...options, credentials: "omit", cache: "no-store", redirect: "error",
+      headers: { Accept: "application/json", ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers },
+    });
+  }
+  async function install(tokens: Tokens, turn: number) {
+    if (!tokenPattern.test(tokens.accessToken) || !tokenPattern.test(tokens.refreshToken) || generation !== turn) throw new Error("Session unavailable");
+    await serialize(async () => { if (generation !== turn) throw new Error("Session locked"); await store.write(tokens.refreshToken); });
+    if (generation !== turn) throw new Error("Session locked");
+    accessToken = tokens.accessToken;
+  }
+  async function refresh() {
+    if (refreshInFlight) return refreshInFlight;
+    const turn = generation;
+    refreshInFlight = (async () => {
+      const refreshToken = await store.read();
+      if (!refreshToken || generation !== turn) return false;
+      const response = await request("/api/v1/auth/refresh", { method: "POST", body: JSON.stringify({ refreshToken }) });
+      if (response.status === 401) { await serialize(async () => { if (generation === turn) await store.remove(); }); return false; }
+      if (response.status !== 200) throw new Error("Refresh unavailable");
+      await install(await response.json(), turn);
+      return true;
+    })().finally(() => { refreshInFlight = null; });
+    return refreshInFlight;
+  }
+  async function read(path: string, body?: object) {
+    if (body && !["/api/v1/appointments/list", "/api/v1/appointment-search/", "/api/v1/appointment-search/tolerant/", "/api/v1/appointments/civil/recurrence-preview"].includes(path) && !/^\/api\/v1\/civil-series-drafts\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/window$/i.test(path)) throw new TypeError("Invalid read");
+    const turn = generation;
+    if (!accessToken && !(await refresh())) return null;
+    if (generation !== turn || !accessToken) return null;
+    const sendRead = () => request(path, { ...(body ? { method: "POST", body: JSON.stringify(body) } : {}), headers: { Authorization: `Bearer ${accessToken}` } });
+    let response = await sendRead();
+    if (response.status === 401 && generation === turn) {
+      accessToken = null;
+      if (!(await refresh()) || generation !== turn || !accessToken) return null;
+      response = await sendRead();
+    }
+    if (generation !== turn) return null;
+    return response;
+  }
+  return {
+    lock: locked,
+    /** Public registration routes are fixed; no bearer token or automatic retry. */
+    async registerAccount(email: string) {
+      return request("/api/v1/auth/register", { method: "POST", body: JSON.stringify({ email }) });
+    },
+    async resendRegistration(email: string) {
+      return request("/api/v1/auth/email/resend", { method: "POST", body: JSON.stringify({ email }) });
+    },
+    async verifyRegistration(email: string, code: string, password: string) {
+      return request("/api/v1/auth/email/verify", { method: "POST", body: JSON.stringify({ email, code, password }) });
+    },
+    async start(email: string, password: string) {
+      return request("/api/v1/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+    },
+    async verify(input: { challengeId: string; attemptToken: string; code: string; selectedSessionId?: string }) {
+      const turn = generation;
+      const response = await request("/api/v1/auth/login/verify", { method: "POST", body: JSON.stringify(input) });
+      if (response.status !== 200) return response;
+      await install(await response.json(), turn);
+      return response;
+    },
+    read,
+    async write(path: string, body: object) {
+      const turn = generation;
+      const token = accessToken;
+      if (!token) return null;
+      const response = await request(path, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+      return generation === turn ? response : null;
+    },
+    async purge() { locked(); await serialize(() => store.remove()); },
+    async signOut(): Promise<boolean> {
+      locked();
+      // Remove the local secret even if reading it fails; do not wait on the
+      // network while private credentials remain in secure storage.
+      const refreshToken = await serialize(async () => {
+        let value: string | null = null;
+        try { value = await store.read(); } catch { /* Revocation cannot be confirmed without the token. */ }
+        await store.remove();
+        return value;
+      });
+      if (!refreshToken || !tokenPattern.test(refreshToken)) return false;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try {
+        return (await request("/api/v1/auth/logout", {
+          method: "POST", body: JSON.stringify({ refreshToken }), signal: controller.signal,
+        })).status === 204;
+      } catch { return false; }
+      finally { clearTimeout(timeout); }
+    },
+  };
+}
+
+
+
+

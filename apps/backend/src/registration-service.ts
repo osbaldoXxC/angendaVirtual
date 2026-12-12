@@ -23,6 +23,7 @@ export type RegistrationServiceDependencies = {
   readVerifiedRange: VerifiedSha1RangeReader;
   hmacKey: Uint8Array;
   clock: () => Date;
+  admit: (input: { operation: "registration-start" | "registration-resend" | "registration-verify"; identity: NormalizedEmailIdentity; ip: string }) => Promise<boolean>;
 };
 
 /** No default parser, network reader, mail provider, clock, or secret. The local
@@ -37,7 +38,11 @@ export function createRegistrationService(
       "Registration HMAC key must contain at least 32 bytes",
     );
   const key = Uint8Array.from(deps.hmacKey);
-  const { prisma, parseEmail, provider, clock, readVerifiedRange } = deps;
+  const { prisma, parseEmail, provider, clock, readVerifiedRange, admit } = deps;
+  async function admitted(operation: "registration-start" | "registration-resend" | "registration-verify", identity: NormalizedEmailIdentity, ip: string): Promise<boolean> {
+    try { return typeof admit === "function" && await admit({ operation, identity, ip }) === true; }
+    catch { return false; }
+  }
   const existingAccount = (identity: NormalizedEmailIdentity) =>
     prisma.userCredential.findUnique({
       where: { localPart_domainAscii: identity },
@@ -45,8 +50,9 @@ export function createRegistrationService(
     });
 
   return {
-    async register(input: { email: string }): Promise<void> {
+    async register(input: { email: string; ip: string }): Promise<void> {
       const identity = parseEmail(input.email);
+      if (!(await admitted("registration-start", identity, input.ip))) return;
       if (await existingAccount(identity)) return;
       const result = await reserveRegistrationIdentity(
         prisma,
@@ -71,8 +77,9 @@ export function createRegistrationService(
       }
     },
 
-    async resend(input: { email: string }): Promise<void> {
+    async resend(input: { email: string; ip: string }): Promise<void> {
       const identity = parseEmail(input.email);
+      if (!(await admitted("registration-resend", identity, input.ip))) return;
       if (await existingAccount(identity)) return;
       await requestRegistrationResend(prisma, identity, key, provider, clock);
     },
@@ -81,8 +88,10 @@ export function createRegistrationService(
       email: string;
       code: string;
       password: string;
+      ip: string;
     }): Promise<boolean> {
       const identity = parseEmail(input.email);
+      if (!(await admitted("registration-verify", identity, input.ip))) return false;
       if (!/^[A-Z2-9]{8}$/.test(input.code)) return false;
       const verification = prisma.$transaction(
         async (tx) => {
