@@ -18,8 +18,8 @@ export async function changeCivilVisibility(prisma: PrismaClient, token: unknown
     if (!actor) return { status: "unauthorized" };
     const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
     if (!calendar) return { status: "not-found" };
-    const [row] = await tx.$queryRaw<Array<{ version: number; visibility: string; start_date: string; deleted_at: Date | null; cancelled_at: Date | null }>>`
-      SELECT version, visibility, to_char(start_date, 'YYYY-MM-DD') AS start_date, deleted_at, cancelled_at FROM civil_appointments
+    const [row] = await tx.$queryRaw<Array<{ version: number; visibility: string; start_date: string; deleted_at: Date | null; cancelled_at: Date | null; completed_at: Date | null }>>`
+      SELECT version, visibility, to_char(start_date, 'YYYY-MM-DD') AS start_date, deleted_at, cancelled_at, completed_at FROM civil_appointments
       WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE`;
     if (!row) return { status: "not-found" };
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
@@ -31,8 +31,10 @@ export async function changeCivilVisibility(prisma: PrismaClient, token: unknown
     if (prior) return prior.appointment_id === id.data && prior.payload_digest === digest ? { status: "replayed", version: prior.result_version } : { status: "idempotency-conflict" };
     const [other] = await tx.$queryRaw<Array<{ found: number }>>`SELECT 1 AS found FROM civil_appointment_deletion_receipts WHERE owner_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid`;
     if (other) return { status: "idempotency-conflict" };
+    const [completionReceipt] = await tx.$queryRaw<Array<{ found: number }>>`SELECT 1 AS found FROM civil_appointment_completions WHERE owner_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid`;
+    if (completionReceipt) return { status: "idempotency-conflict" };
     if (row.version !== input.baseVersion) return { status: "version-conflict" };
-    if (row.deleted_at || row.cancelled_at) return { status: "not-found" };
+    if (row.deleted_at || row.cancelled_at || row.completed_at) return { status: "not-found" };
     if (row.visibility === visibility) return { status: "state-conflict" };
     const finalActor = await authenticateAccessToken(tx, token, clock), now = clock();
     if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };

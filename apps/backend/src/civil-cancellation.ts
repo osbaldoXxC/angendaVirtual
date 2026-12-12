@@ -14,13 +14,15 @@ export async function cancelCivil(prisma: PrismaClient, token: unknown, appointm
  return prisma.$transaction(async (tx): Promise<Result> => {
   const actor = await authenticateAccessToken(tx, token, clock); if (!actor) return { status: "unauthorized" };
   const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`; if (!calendar) return { status: "not-found" };
-  const [row] = await tx.$queryRaw<Array<{ version: number; start_date: string; deleted_at: Date | null; cancelled_at: Date | null }>>`SELECT version, to_char(start_date,'YYYY-MM-DD') AS start_date, deleted_at, cancelled_at FROM civil_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE`;
+  const [row] = await tx.$queryRaw<Array<{ version: number; start_date: string; deleted_at: Date | null; cancelled_at: Date | null; completed_at: Date | null }>>`SELECT version, to_char(start_date,'YYYY-MM-DD') AS start_date, deleted_at, cancelled_at, completed_at FROM civil_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE`;
   if (!row) return { status: "not-found" }; if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
   const current = await authenticateAccessToken(tx, token, clock); if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
   const [prior] = await tx.$queryRaw<Array<{ appointment_id: string; payload_digest: string; result_version: number }>>`SELECT appointment_id, payload_digest, result_version FROM civil_appointment_mutation_receipts WHERE owner_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid`;
   if (prior) return prior.appointment_id === id.data && prior.payload_digest === digest ? { status: "replayed", version: prior.result_version } : { status: "idempotency-conflict" };
   const [other] = await tx.$queryRaw<Array<{ found: number }>>`SELECT 1 AS found FROM civil_appointment_deletion_receipts WHERE owner_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid`; if (other) return { status: "idempotency-conflict" };
-  if (row.version !== input.baseVersion) return { status: "version-conflict" }; if (row.deleted_at || row.cancelled_at) return { status: "state-conflict" };
+  const [completionReceipt] = await tx.$queryRaw<Array<{ found: number }>>`SELECT 1 AS found FROM civil_appointment_completions WHERE owner_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid`;
+  if (completionReceipt) return { status: "idempotency-conflict" };
+  if (row.version !== input.baseVersion) return { status: "version-conflict" }; if (row.deleted_at || row.cancelled_at || row.completed_at) return { status: "state-conflict" };
   const finalActor = await authenticateAccessToken(tx, token, clock), now = clock(); if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };
   if (row.start_date <= new Date(now.getTime() + 14 * 60 * 60_000).toISOString().slice(0,10)) return { status: "unavailable" };
   const version = row.version + 1;

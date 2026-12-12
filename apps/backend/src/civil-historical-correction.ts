@@ -19,8 +19,8 @@ export async function correctPastCivil(prisma: PrismaClient, token: unknown, app
     if (!actor) return { status: "unauthorized" };
     const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
     if (!calendar) return { status: "not-found" };
-    const [row] = await tx.$queryRaw<Array<{ version: number; historical_revision: number; title: string; reason: string; place: string; temporal_type: string; start_date: string; end_date: string | null; deleted_at: Date | null; cancelled_at: Date | null }>>`
-      SELECT version, historical_revision, title, reason, place, temporal_type, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, deleted_at, cancelled_at FROM civil_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE`;
+    const [row] = await tx.$queryRaw<Array<{ version: number; historical_revision: number; title: string; reason: string; place: string; temporal_type: string; start_date: string; end_date: string | null; deleted_at: Date | null; cancelled_at: Date | null; completed_at: Date | null }>>`
+      SELECT version, historical_revision, title, reason, place, temporal_type, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, deleted_at, cancelled_at, completed_at FROM civil_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE`;
     if (!row) return { status: "not-found" };
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     const current = await authenticateAccessToken(tx, token, clock);
@@ -33,7 +33,7 @@ export async function correctPastCivil(prisma: PrismaClient, token: unknown, app
     if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };
     const earliestDate = new Date(now.getTime() - 14 * 60 * 60_000).toISOString().slice(0, 10);
     const definitelyPast = row.temporal_type === "DATE_ONLY" ? row.start_date < earliestDate : row.temporal_type === "ALL_DAY" && row.end_date !== null && row.end_date <= earliestDate;
-    if (!definitelyPast) return { status: "state-conflict" };
+    if (!row.completed_at && !definitelyPast) return { status: "state-conflict" };
     const previous = JSON.stringify({ title: row.title, reason: row.reason, place: row.place }), corrected = JSON.stringify({ title: input.title, reason: input.reason, place: input.place });
     if (previous === corrected) return { status: "invalid" };
     const revision = row.historical_revision + 1;

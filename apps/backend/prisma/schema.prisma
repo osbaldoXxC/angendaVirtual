@@ -456,6 +456,7 @@ model CivilAppointment {
   createdAt    DateTime @map("created_at") @db.Timestamptz(3)
   deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
   cancelledAt  DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(3)
   calendar     Calendar @relation(fields: [calendarId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
   request      CivilAppointmentRequest?
   revisions    CivilAppointmentRevision[]
@@ -994,4 +995,18 @@ model CivilAppointmentHistoricalCorrection {
   @@id([appointmentId, ownerId, revision])
   @@unique([ownerId, requestKey])
   @@map("civil_appointment_historical_corrections")
+}
+
+// Foreign keys and checks remain defined by the SQL migration.
+model CivilAppointmentCompletion {
+  appointmentId String @map("appointment_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  appointmentVersion Int @map("appointment_version")
+  completedAt DateTime @map("completed_at") @db.Timestamptz(3)
+  @@id([appointmentId, ownerId])
+  @@unique([ownerId, requestKey])
+  @@map("civil_appointment_completions")
 }

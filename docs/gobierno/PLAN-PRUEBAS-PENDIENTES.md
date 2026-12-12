@@ -332,3 +332,7 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CIVIL-CANCEL-02 | Efectos de cancelación civil | Comprobar disponibilidad, búsquedas, retiro de categorías, restauración y concurrencia; incorporar avisos y responsables al implementarlos. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-CANCEL-01 | Cancelación civil en clientes | Comprobar confirmación, estado, reintento y cambios de sesión en web/móvil. | Alta | NO EJECUTADA |
 | I02-CIVIL-CANCEL-01 | Migración 034 | Contrastar restricciones de operación, estado y modelo Prisma antes de aplicar. | Alta | NO EJECUTADA |
+| A05-CIVIL-COMPLETE-01 | Finalización civil manual | Comprobar propietario, confirmación, idempotencia, versión, estados, actor, concurrencia, RPO y conservación de historia. | Alta | NO EJECUTADA |
+| A05-CIVIL-COMPLETE-02 | Cita civil realizada | Comprobar corrección histórica sin reapertura, categorías, citas futuras, disponibilidad y dependencias de avisos/responsables futuras. | Alta | NO EJECUTADA |
+| W01-M02-CIVIL-COMPLETE-01 | Finalización civil en clientes | Comprobar aviso, estado, reintentos, respuesta tardía y aislamiento de sesión. | Alta | NO EJECUTADA |
+| I02-CIVIL-COMPLETE-01 | Migración 035 | Revisar claves, restricciones, tablas y modelo Prisma antes de aplicar. | Alta | NO EJECUTADA |

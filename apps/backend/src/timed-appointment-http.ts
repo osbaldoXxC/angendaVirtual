@@ -18,6 +18,7 @@ import { editOwnedCivilAppointment } from "./civil-appointment-edit.js";
 import { changeCivilDeletion } from "./civil-appointment-deletion.js";
 import { changeCivilVisibility } from "./civil-appointment-privacy.js";
 import { cancelCivil } from "./civil-cancellation.js";
+import { completeCivil } from "./civil-completion.js";
 import { createOwnedTimedAppointment, type VerifyRecoverableRpo } from "./timed-appointment-service.js";
 import { mutateOwnedTimedAppointment } from "./timed-appointment-mutation.js";
 import { completeUnassignedAppointment } from "./appointment-completion.js";
@@ -179,10 +180,10 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       const rows = await tx.$queryRaw<Array<{
         id: string; calendar_id: string; temporal_type: string; title: string; reason: string; place: string;
         address: string | null; modality: string; priority: string; visibility: string;
-        start_date: string; end_date: string | null; busy: boolean | null; version: number; cancelled_at: Date | null; category_names: string[];
+        start_date: string; end_date: string | null; busy: boolean | null; version: number; cancelled_at: Date | null; completed_at: Date | null; category_names: string[];
       }>>`
         SELECT id, calendar_id, temporal_type, title, reason, place, address, modality, priority, visibility,
-          to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version, cancelled_at,
+          to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version, cancelled_at, completed_at,
           ARRAY(SELECT c.name FROM civil_appointment_categories ac JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id
             WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY c.name, c.id) AS category_names
         FROM civil_appointments a WHERE owner_id = ${actor.userId}::uuid AND deleted_at IS NULL
@@ -196,7 +197,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       return { status: "ok" as const, items: page.map((row) => ({
         id: row.id, calendarId: row.calendar_id, type: row.temporal_type, title: row.title, reason: row.reason,
         place: row.place, address: row.address, modality: row.modality, priority: row.priority,
-        visibility: row.visibility, startDate: row.start_date, cancelledAt: row.cancelled_at, categoryNames: row.category_names,
+        visibility: row.visibility, startDate: row.start_date, cancelledAt: row.cancelled_at, completedAt: row.completed_at, categoryNames: row.category_names,
         ...(row.temporal_type === "ALL_DAY" ? { endDate: row.end_date, busy: row.busy } : {}), version: row.version,
       })), nextCursor: rows.length > 100 ? page[page.length - 1].id : null };
     });
@@ -360,6 +361,17 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   router.route("/civil/:id/cancel").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel); if (!token) { response.status(401).end(); return; }
     const result = await cancelCivil(prisma, token, request.params.id, request.body, clock);
+    switch (result.status) {
+      case "applied": case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
+      case "invalid": response.status(400).end(); return; case "unauthorized": response.status(401).end(); return;
+      case "not-found": response.status(404).end(); return; case "version-conflict": response.status(412).end(); return;
+      case "state-conflict": case "idempotency-conflict": response.status(409).end(); return; case "unavailable": response.status(503).end(); return;
+    }
+  }));
+
+  router.route("/civil/:id/complete").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
+    const token = readAppointmentAccessToken(request, channel); if (!token) { response.status(401).end(); return; }
+    const result = await completeCivil(prisma, token, request.params.id, request.body, clock);
     switch (result.status) {
       case "applied": case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
       case "invalid": response.status(400).end(); return; case "unauthorized": response.status(401).end(); return;
