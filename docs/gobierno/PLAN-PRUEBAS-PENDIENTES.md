@@ -235,3 +235,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | A05-EVENT-READ-01 | Eventos registrados de cita | Comprobar propiedad, privacidad, sesión revocada, cursor ajeno, orden estable y eventos sin revisión como finalización. | Alta | NO EJECUTADA |
 | W01-M02-EVENT-READ-01 | Eventos en clientes | Verificar paginación, errores, idioma y visualización separada de revisiones. | Alta | NO EJECUTADA |
+
+| ML-DATA-AGREEMENT-01 | Acuerdo entre revisiones | Comprobar IDs, revisores distintos, intenciones, kappa indefinido, spans exactos, casos vacíos y desacuerdo de límites. | Alta | NO EJECUTADA |

@@ -85,3 +85,5 @@ Consulta de recordatorios asignados por propietario conectada a web y móvil; fi
 Consulta de revisiones TIMED propias conectada a web y móvil. No incluye todos los eventos de auditoría; corrección histórica y validación siguen pendientes.
 
 Consulta propia de eventos TIMED registrados integrada con las revisiones web y móvil; otras tablas de auditoría y corrección histórica siguen pendientes. Sin validar.
+
+ML: cálculo candidato de acuerdo de intenciones y spans para dos revisiones suministradas, sin ejecutar ni acreditar revisiones humanas; selección de métrica y umbrales permanece pendiente.
