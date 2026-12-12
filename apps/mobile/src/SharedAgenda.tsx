@@ -1,3 +1,4 @@
+import { SharedAcknowledge } from "./SharedAcknowledge";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { sharedAgendaMessages } from "./shared-agenda-messages";
@@ -8,7 +9,7 @@ import { CivilAppointments } from "./CivilAppointments";
 import type { createMobileSession } from "./session/mobile-session";
 
 type Link = { id: string; ownerId: string; role: "OWNER" | "ASSISTANT" };
-type Entry = { id: string; ownerId: string; title: string; startsAt: string; endsAt: string | null; version: number; cancelledAt: string | null; completedAt: string | null; reason?: string; place?: string; address?: string | null; customModalityName?: string | null; meetingLink?: string | null; phoneNumber?: string | null; acknowledgment?: string; assignment?: { acknowledgment: string } | null };
+type Entry = { assignmentId?: string; id: string; ownerId: string; title: string; startsAt: string; endsAt: string | null; version: number; cancelledAt: string | null; completedAt: string | null; reason?: string; place?: string; address?: string | null; customModalityName?: string | null; meetingLink?: string | null; phoneNumber?: string | null; acknowledgment?: string; assignment?: { id: string; acknowledgment: string } | null };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const validCursor = (value: unknown): value is string | null => value === null || typeof value === "string" && uuid.test(value);
 
@@ -19,9 +20,11 @@ export function SharedAgenda({ locale, session, onUnauthorized }: { locale: Loca
   const [owner, setOwner] = useState(""); const [view, setView] = useState<"shared" | "assigned">("shared");
   const [items, setItems] = useState<Entry[]>([]); const [cursor, setCursor] = useState<string | null>(null); const [detail, setDetail] = useState<Entry | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [actionPending, setActionPending] = useState(false);
   const generation = useRef(0); const ownerGeneration = useRef(0);
   useEffect(() => () => { generation.current++; ownerGeneration.current++; }, []);
   async function loadOwners(next?: string) {
+    if (actionPending) return;
     const turn = ++ownerGeneration.current; setOwnersState("loading");
     generation.current++; setOwner(""); setItems([]); setCursor(null); setDetail(null); setState("idle");
     if (!next) { setOwners([]); setOwnersCursor(null); }
@@ -36,6 +39,7 @@ export function SharedAgenda({ locale, session, onUnauthorized }: { locale: Loca
   }
   function base(id: string, kind: "shared" | "assigned") { return kind === "shared" ? `/api/v1/shared-agendas/${id}/appointments` : `/api/v1/assigned-appointments/owner/${id}`; }
   async function load(id: string, kind: "shared" | "assigned", next?: string) {
+    if (actionPending) return;
     if (!uuid.test(id)) return; const turn = ++generation.current; setState("loading"); setDetail(null);
     if (!next) { setItems([]); setCursor(null); }
     try {
@@ -49,9 +53,11 @@ export function SharedAgenda({ locale, session, onUnauthorized }: { locale: Loca
     } catch { if (turn === generation.current) { setItems([]); setCursor(null); setDetail(null); setState("error"); } }
   }
   function selectScope(id: string, kind: "shared" | "assigned") {
+    if (actionPending) return;
     generation.current++; setOwner(id); setView(kind); setItems([]); setCursor(null); setDetail(null); setState("idle"); if (id) void load(id, kind);
   }
   async function open(id: string) {
+    if (actionPending) return;
     if (!uuid.test(id) || !uuid.test(owner)) return; const turn = ++generation.current; setDetail(null); setItems([]); setCursor(null); setState("loading");
     try {
       const root = base(owner, view); const response = await session.read(view === "shared" ? `${root}/${id}` : `${root}/appointment/${id}`);
@@ -72,7 +78,7 @@ export function SharedAgenda({ locale, session, onUnauthorized }: { locale: Loca
     {owner !== "" && <><Text selectable>{t.owner}: {owner}</Text><View style={styles.row}>{button(t.shared, () => selectScope(owner, "shared"), view === "shared")}{button(t.assigned, () => selectScope(owner, "assigned"), view === "assigned")}</View><Text>{t.listLimit}</Text></>}
     {state === "loading" && <Text accessibilityLiveRegion="polite">{t.loading}</Text>}{state === "error" && <Text accessibilityRole="alert">{t.error}</Text>}{state === "ready" && items.length === 0 && !detail && <Text>{t.empty}</Text>}
     {owner && <CivilAppointments key={`civil-${owner}`} locale={locale} calendarId="" ownerId={owner} session={session} onUnauthorized={onUnauthorized} />}{owner && <DelegatedCreate key={owner} locale={locale} session={session} ownerId={owner} onUnauthorized={onUnauthorized} onCreated={() => void load(owner, view)} />}{state === "ready" && items.map((item) => <View key={item.id}>{button(`${item.title} · ${fmt(item.startsAt)}`, () => void open(item.id))}</View>)}{state === "ready" && cursor && button(t.more, () => void load(owner, view, cursor))}
-    {detail && state === "ready" && <View style={styles.item}><Text accessibilityRole="header" style={styles.heading}>{detail.title}</Text><Text selectable>{t.id}: {detail.id}</Text><Text>{t.start}: {fmt(detail.startsAt)}</Text><Text>{t.end}: {detail.endsAt ? fmt(detail.endsAt) : t.noEnd}</Text><Text>{t.reason}: {detail.reason}</Text><Text>{t.place}: {detail.place}</Text>{detail.customModalityName && <Text>{locale === "es-MX" ? "Modalidad" : "Modality"}: {detail.customModalityName}</Text>}{detail.address && <Text>{t.address}: {detail.address}</Text>}{detail.meetingLink && <Text>{locale === "es-MX" ? "Enlace de reunión" : "Meeting link"}: {detail.meetingLink}</Text>}{detail.phoneNumber && <Text>{locale === "es-MX" ? "Teléfono" : "Phone number"}: {detail.phoneNumber}</Text>}{detail.cancelledAt && <Text>{t.cancelled}</Text>}{detail.completedAt && <Text>{t.completed}</Text>}<Text>{ack === "pending" ? t.pending : ack === "acknowledged" ? t.acknowledged : ack === "unavailable" ? t.unavailable : t.notAssigned}</Text>{ack === "pending" && <Text>{t.ackHint}</Text>}<Comments key={`${owner}-${detail.id}-${detail.version}`} locale={locale} session={session} appointmentId={detail.id} appointmentVersion={detail.version} onUnauthorized={onUnauthorized} onScopeLost={() => { generation.current++; setDetail(null); setItems([]); setCursor(null); setState("error"); }} /></View>}
+    {detail && state === "ready" && <View style={styles.item}><Text accessibilityRole="header" style={styles.heading}>{detail.title}</Text><Text selectable>{t.id}: {detail.id}</Text><Text>{t.start}: {fmt(detail.startsAt)}</Text><Text>{t.end}: {detail.endsAt ? fmt(detail.endsAt) : t.noEnd}</Text><Text>{t.reason}: {detail.reason}</Text><Text>{t.place}: {detail.place}</Text>{detail.customModalityName && <Text>{locale === "es-MX" ? "Modalidad" : "Modality"}: {detail.customModalityName}</Text>}{detail.address && <Text>{t.address}: {detail.address}</Text>}{detail.meetingLink && <Text>{locale === "es-MX" ? "Enlace de reunión" : "Meeting link"}: {detail.meetingLink}</Text>}{detail.phoneNumber && <Text>{locale === "es-MX" ? "Teléfono" : "Phone number"}: {detail.phoneNumber}</Text>}{detail.cancelledAt && <Text>{t.cancelled}</Text>}{detail.completedAt && <Text>{t.completed}</Text>}<Text>{ack === "pending" ? t.pending : ack === "acknowledged" ? t.acknowledged : ack === "unavailable" ? t.unavailable : t.notAssigned}</Text>{ack === "pending" && (() => { const assignmentId = view === "assigned" ? detail.assignmentId : detail.assignment?.id; return assignmentId && uuid.test(assignmentId) ? <SharedAcknowledge key={assignmentId + "-" + detail.version} locale={locale} assignmentId={assignmentId} revision={detail.version} session={session} onUnauthorized={onUnauthorized} onPendingChange={setActionPending} onScopeLost={() => { generation.current++; setDetail(null); setItems([]); setCursor(null); setState("error"); }} onAcknowledged={() => { setDetail(current => current && current.id === detail.id && current.version === detail.version ? view === "assigned" ? { ...current, acknowledgment: "acknowledged" } : { ...current, assignment: current.assignment ? { ...current.assignment, acknowledgment: "acknowledged" } : null } : current); }} /> : <Text>{t.ackHint}</Text>; })()}<Comments key={`${owner}-${detail.id}-${detail.version}`} locale={locale} session={session} appointmentId={detail.id} appointmentVersion={detail.version} onUnauthorized={onUnauthorized} onScopeLost={() => { generation.current++; setDetail(null); setItems([]); setCursor(null); setState("error"); }} /></View>}
   </View>;
 }
 const styles = StyleSheet.create({ panel: { backgroundColor: "#fff", borderColor: "#d9dce8", borderWidth: 1, borderRadius: 8, padding: 18, gap: 12 }, heading: { fontSize: 20, fontWeight: "700", color: "#1e1b4b" }, row: { flexDirection: "row", flexWrap: "wrap", gap: 8 }, item: { borderTopWidth: 1, borderColor: "#d9dce8", paddingTop: 12, gap: 6 }, button: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 6, borderColor: "#4338ca", borderWidth: 1, justifyContent: "center" }, selected: { backgroundColor: "#e0e7ff" }, buttonText: { color: "#312e81", fontWeight: "600" } });

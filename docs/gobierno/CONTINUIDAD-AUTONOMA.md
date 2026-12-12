@@ -223,3 +223,7 @@ Web renueva sesión solo para consultas POST expresamente permitidas, sin reinte
 Asignación de responsable conserva recordatorios confirmados de los destinatarios existentes, invalida reservas antiguas y bloquea entregas inciertas; no crea avisos para el nuevo responsable sin confirmación.
 
 El detalle civil del calendario integra fechas, cancelación, finalización, visibilidad y eliminación con confirmación y conservación de reintentos. ML05 prepara campos temporales estructurados con aclaración de DST, sin interpretar comandos ni autorizar operaciones. RPO sigue cerrando escrituras; sin validar.
+
+Búsquedas propias permiten abrir el detalle de resultados con hora. La agenda compartida integra acuse propio con confirmación/reintento y el detalle asignado incluye contacto bajo permisos vigentes. Sin validar; RPO sigue bloqueando escrituras.
+
+ML05 añade borrador temporal en memoria delimitado por actor, propietario, sesión y diálogo, con aclaración y revalidación de reloj/zona. No interpreta ni confirma comandos; faltan gestor de diálogo y validación.

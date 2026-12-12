@@ -7,7 +7,7 @@ const first = "00000000-0000-0000-0000-000000000000";
 const pageSize = 50;
 type Row = {
   assignment_id: string; owner_id: string; appointment_id: string; title: string; reason: string;
-  place: string; address: string | null; modality: string; priority: string; time_zone: string;
+  place: string; address: string | null; modality: string; custom_modality_name: string | null; meeting_link: string | null; phone_number: string | null; priority: string; time_zone: string;
   starts_at: Date; ends_at: Date | null; cancelled_at: Date | null; completed_at: Date | null;
   version: number; ack_revision: number | null; acknowledged_at: Date | null;
 };
@@ -36,7 +36,7 @@ export async function queryAssignedAgenda(
     const cursor = query.kind === "list" ? parsed.data : first;
     const rows = await tx.$queryRaw<Row[]>`
       SELECT x.id AS assignment_id, a.owner_id, a.id AS appointment_id, a.title, a.reason,
-        a.place, a.address, a.modality, a.priority, a.time_zone, a.starts_at, a.ends_at,
+        a.place, a.address, a.modality, a.custom_modality_name, a.meeting_link, a.phone_number, a.priority, a.time_zone, a.starts_at, a.ends_at,
         a.cancelled_at, a.completed_at, a.version, k.revision AS ack_revision, k.acknowledged_at
       FROM appointment_assignments x
       JOIN timed_appointments a ON a.id = x.appointment_id AND a.owner_id = x.owner_id
@@ -59,7 +59,7 @@ export async function queryAssignedAgenda(
       priority: row.priority, version: row.version, cancelledAt: row.cancelled_at, completedAt: row.completed_at,
       acknowledgment: row.ack_revision === null ? "unavailable" : row.acknowledged_at ? "acknowledged" : "pending",
       acknowledgedAt: row.acknowledged_at,
-      ...(query.kind === "detail" ? { reason: row.reason, place: row.place, address: row.address, modality: row.modality } : {}),
+      ...(query.kind === "detail" ? { reason: row.reason, place: row.place, address: row.address, modality: row.modality, customModalityName: row.custom_modality_name, meetingLink: row.meeting_link, phoneNumber: row.phone_number } : {}),
     }));
     return { status: "ok" as const, items, nextCursor: rows.length > pageSize ? page[page.length - 1].assignment_id : null };
   });

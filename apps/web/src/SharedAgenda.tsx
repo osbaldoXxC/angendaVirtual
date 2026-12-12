@@ -1,3 +1,4 @@
+import { SharedAcknowledge } from "./SharedAcknowledge";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession } from "./http";
 import { sharedAgendaMessages } from "./shared-agenda-messages";
@@ -7,7 +8,7 @@ import { DelegatedCreate } from "./DelegatedCreate";
 import { CivilAppointments } from "./CivilAppointments";
 
 type Link = { id: string; ownerId: string; role: "OWNER" | "ASSISTANT" };
-type Entry = { id: string; ownerId: string; title: string; startsAt: string; endsAt: string | null; version: number; cancelledAt: string | null; completedAt: string | null; reason?: string; place?: string; address?: string | null; customModalityName?: string | null; meetingLink?: string | null; phoneNumber?: string | null; acknowledgment?: string; assignment?: { acknowledgment: string } | null };
+type Entry = { assignmentId?: string; id: string; ownerId: string; title: string; startsAt: string; endsAt: string | null; version: number; cancelledAt: string | null; completedAt: string | null; reason?: string; place?: string; address?: string | null; customModalityName?: string | null; meetingLink?: string | null; phoneNumber?: string | null; acknowledgment?: string; assignment?: { id: string; acknowledgment: string } | null };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const validCursor = (value: unknown): value is string | null => value === null || typeof value === "string" && uuid.test(value);
 
@@ -18,9 +19,11 @@ export function SharedAgenda({ locale, onUnauthorized }: { locale: Locale; onUna
   const [owner, setOwner] = useState(""); const [view, setView] = useState<"shared" | "assigned">("shared");
   const [items, setItems] = useState<Entry[]>([]); const [cursor, setCursor] = useState<string | null>(null); const [detail, setDetail] = useState<Entry | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [actionPending, setActionPending] = useState(false);
   const generation = useRef(0); const ownerGeneration = useRef(0);
   useEffect(() => () => { generation.current++; ownerGeneration.current++; }, []);
   async function loadOwners(next?: string) {
+    if (actionPending) return;
     const turn = ++ownerGeneration.current; setOwnersState("loading");
     generation.current++; setOwner(""); setItems([]); setCursor(null); setDetail(null); setState("idle");
     if (!next) { setOwners([]); setOwnersCursor(null); }
@@ -35,6 +38,7 @@ export function SharedAgenda({ locale, onUnauthorized }: { locale: Locale; onUna
   }
   function base(id: string, kind: "shared" | "assigned") { return kind === "shared" ? `/api/v1/shared-agendas/${id}/appointments` : `/api/v1/assigned-appointments/owner/${id}`; }
   async function load(id: string, kind: "shared" | "assigned", next?: string) {
+    if (actionPending) return;
     if (!uuid.test(id)) return; const turn = ++generation.current; setState("loading"); setDetail(null);
     if (!next) { setItems([]); setCursor(null); }
     try {
@@ -48,9 +52,11 @@ export function SharedAgenda({ locale, onUnauthorized }: { locale: Locale; onUna
     } catch { if (turn === generation.current) { setItems([]); setCursor(null); setDetail(null); setState("error"); } }
   }
   function selectScope(id: string, kind: "shared" | "assigned") {
+    if (actionPending) return;
     generation.current++; setOwner(id); setView(kind); setItems([]); setCursor(null); setDetail(null); setState("idle"); if (id) void load(id, kind);
   }
   async function open(id: string) {
+    if (actionPending) return;
     if (!uuid.test(id) || !uuid.test(owner)) return; const turn = ++generation.current; setDetail(null); setItems([]); setCursor(null); setState("loading");
     try {
       const root = base(owner, view); const response = await getWithSession(view === "shared" ? `${root}/${id}` : `${root}/appointment/${id}`);
@@ -71,7 +77,7 @@ export function SharedAgenda({ locale, onUnauthorized }: { locale: Locale; onUna
     {owner && <CivilAppointments key={`civil-${owner}`} locale={locale} calendarId="" ownerId={owner} onUnauthorized={onUnauthorized} />}{owner && <DelegatedCreate key={owner} locale={locale} ownerId={owner} onUnauthorized={onUnauthorized} onCreated={() => void load(owner, view)} />}{owner && <><div><button type="button" aria-pressed={view === "shared"} onClick={() => selectScope(owner, "shared")}>{t.shared}</button> <button type="button" aria-pressed={view === "assigned"} onClick={() => selectScope(owner, "assigned")}>{t.assigned}</button></div><p>{t.listLimit}</p></>}
     {state === "loading" && <p role="status">{t.loading}</p>}{state === "error" && <p role="alert">{t.error}</p>}{state === "ready" && items.length === 0 && !detail && <p>{t.empty}</p>}
     {state === "ready" && <ul>{items.map((item) => <li key={item.id}><button type="button" onClick={() => void open(item.id)}>{item.title} · {fmt(item.startsAt)}</button></li>)}</ul>}{state === "ready" && cursor && <button type="button" onClick={() => void load(owner, view, cursor)}>{t.more}</button>}
-    {detail && state === "ready" && <article><h3>{detail.title}</h3><p>{t.id}: <code>{detail.id}</code></p><p>{t.start}: {fmt(detail.startsAt)}<br />{t.end}: {detail.endsAt ? fmt(detail.endsAt) : t.noEnd}</p><p>{t.reason}: {detail.reason}<br />{t.place}: {detail.place}{detail.customModalityName && <><br />{locale === "es-MX" ? "Modalidad" : "Modality"}: {detail.customModalityName}</>}{detail.address && <><br />{t.address}: {detail.address}</>}{detail.meetingLink && <><br />{locale === "es-MX" ? "Enlace de reunión" : "Meeting link"}: {detail.meetingLink}</>}{detail.phoneNumber && <><br />{locale === "es-MX" ? "Teléfono" : "Phone number"}: {detail.phoneNumber}</>}</p>{detail.cancelledAt && <p>{t.cancelled}</p>}{detail.completedAt && <p>{t.completed}</p>}<p>{ack === "pending" ? t.pending : ack === "acknowledged" ? t.acknowledged : ack === "unavailable" ? t.unavailable : t.notAssigned}</p>{ack === "pending" && <p>{t.ackHint}</p>}<Comments key={`${owner}-${detail.id}-${detail.version}`} locale={locale} appointmentId={detail.id} appointmentVersion={detail.version} onUnauthorized={onUnauthorized} onScopeLost={() => { generation.current++; setDetail(null); setItems([]); setCursor(null); setState("error"); }} /></article>}
+    {detail && state === "ready" && <article><h3>{detail.title}</h3><p>{t.id}: <code>{detail.id}</code></p><p>{t.start}: {fmt(detail.startsAt)}<br />{t.end}: {detail.endsAt ? fmt(detail.endsAt) : t.noEnd}</p><p>{t.reason}: {detail.reason}<br />{t.place}: {detail.place}{detail.customModalityName && <><br />{locale === "es-MX" ? "Modalidad" : "Modality"}: {detail.customModalityName}</>}{detail.address && <><br />{t.address}: {detail.address}</>}{detail.meetingLink && <><br />{locale === "es-MX" ? "Enlace de reunión" : "Meeting link"}: {detail.meetingLink}</>}{detail.phoneNumber && <><br />{locale === "es-MX" ? "Teléfono" : "Phone number"}: {detail.phoneNumber}</>}</p>{detail.cancelledAt && <p>{t.cancelled}</p>}{detail.completedAt && <p>{t.completed}</p>}<p>{ack === "pending" ? t.pending : ack === "acknowledged" ? t.acknowledged : ack === "unavailable" ? t.unavailable : t.notAssigned}</p>{ack === "pending" && (() => { const assignmentId = view === "assigned" ? detail.assignmentId : detail.assignment?.id; return assignmentId && uuid.test(assignmentId) ? <SharedAcknowledge key={assignmentId + "-" + detail.version} locale={locale} assignmentId={assignmentId} revision={detail.version} onUnauthorized={onUnauthorized} onPendingChange={setActionPending} onScopeLost={() => { generation.current++; setDetail(null); setItems([]); setCursor(null); setState("error"); }} onAcknowledged={() => { setDetail(current => current && current.id === detail.id && current.version === detail.version ? view === "assigned" ? { ...current, acknowledgment: "acknowledged" } : { ...current, assignment: current.assignment ? { ...current.assignment, acknowledgment: "acknowledged" } : null } : current); }} /> : <p>{t.ackHint}</p>; })()}<Comments key={`${owner}-${detail.id}-${detail.version}`} locale={locale} appointmentId={detail.id} appointmentVersion={detail.version} onUnauthorized={onUnauthorized} onScopeLost={() => { generation.current++; setDetail(null); setItems([]); setCursor(null); setState("error"); }} /></article>}
   </section>;
 }
 

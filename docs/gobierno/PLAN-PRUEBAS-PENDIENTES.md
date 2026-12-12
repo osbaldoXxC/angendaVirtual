@@ -429,3 +429,7 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-ASSIGN-REMINDERS-PRESERVE-01 | Asignación y avisos | Comprobar conservación de avisos confirmados existentes, revisión, reservas, destinatario nuevo sin avisos, intentos inciertos e idempotencia. | Alta | NO EJECUTADA |
 | W01-M01-CALENDAR-CIVIL-ACTIONS-01 | Acciones civiles desde calendario | Comprobar fechas, cancelación, finalización, visibilidad y eliminación; acceso, concurrencia, confirmación, reintento y bloqueo de acciones competidoras. | Alta | NO EJECUTADA |
 | ML05-TEMPORAL-PREPARATION-01 | Preparación temporal | Comprobar fechas relativas y absolutas, fin civil exclusivo, horas DST ambiguas/inexistentes, desplazamiento explícito, zona ausente y revalidación posterior. | Alta | NO EJECUTADA |
+
+| W01-M01-SEARCH-OPEN-01 | Abrir resultado propio | Comprobar búsqueda literal/tolerante y por rango, apertura de cita con hora, sesión revocada y bloqueo durante ediciones. | Alta | NO EJECUTADA |
+| A06-SHARED-ACK-01 | Acuse compartido | Comprobar detalle compartido/asignado, confirmación, revisión, reintentos, revocación, privacidad y concurrencia. | Alta | NO EJECUTADA |
+| ML05-TEMPORAL-DIALOGUE-01 | Preparación temporal aislada | Comprobar actor/propietario/sesión/diálogo, revisiones obsoletas, aclaración, cambio de zona/día y DST sin autorizar mutaciones. | Alta | NO EJECUTADA |
