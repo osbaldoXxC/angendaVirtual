@@ -203,3 +203,7 @@ Sesión móvil distingue búsquedas y vista previa POST de mutaciones para renov
 Series civiles: migración 041 agrega identidad, revisiones, referencias históricas y vínculo ordinal-cita; existe planificador de cambios de ocurrencias materializadas con preservación conservadora. No hay activación ni integración de ocurrencias con consultas y disponibilidad; excepciones y semántica de estados terminales siguen pendientes. Migración no aplicada. La proyección de borradores está disponible en web/móvil como consulta, sin crear citas.
 
 El buzón web/móvil permite solicitar cancelación confirmada de recordatorios propios; un intento de entrega sin reconciliar impide confirmar cancelación. RPO sigue bloqueando escrituras y envíos siguen deshabilitados. Todo sin validar.
+
+Borradores civiles inactivos: descarte confirmado propio con reintento idempotente; se quita contenido del registro activo y queda tombstone mínimo. Migración 042 escrita sin aplicar; no afirma borrado físico de respaldos/WAL.
+
+Colaboración muestra rechazo o retiro según rol y estado. Selector de recordatorios consulta propietario y responsables vigentes, con confirmación individual; falta selección inicial múltiple y operación atómica por todos los destinatarios. RPO y entrega siguen cerrados; sin validar.

@@ -65,6 +65,7 @@ export async function queryOwnChangeRequests(
     const page = rows.slice(0, pageSize);
     const items = page.map((row) => ({
       id: row.id, ownerId: row.owner_id, requesterId: row.requester_id,
+      role: row.owner_id === actor.userId ? "OWNER" : "REQUESTER",
       appointmentId: row.appointment_id, baseVersion: row.base_version,
       status: row.status === "PENDING" && row.expires_at <= now ? "EXPIRED" : row.status,
       createdAt: row.created_at, expiresAt: row.expires_at, resolvedAt: row.resolved_at,

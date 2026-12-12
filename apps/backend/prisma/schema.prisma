@@ -1061,6 +1061,9 @@ model CivilSeriesDraft {
   template Json @db.JsonB
   rule Json @db.JsonB
   createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  discardedAt DateTime? @map("discarded_at") @db.Timestamptz(3)
+  discardKey String? @map("discard_key") @db.Uuid
+  @@unique([ownerId, discardKey], map: "civil_series_draft_discard_key_idx")
   @@unique([ownerId, requestKey])
   @@index([ownerId, id], map: "civil_series_drafts_owner_id_idx")
   @@map("civil_series_drafts")

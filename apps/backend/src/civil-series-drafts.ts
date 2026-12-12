@@ -31,9 +31,10 @@ export async function saveCivilSeriesDraft(prisma: PrismaClient, token: unknown,
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" as const };
     const current = await authenticateAccessToken(tx, token, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
-    const [existing] = await tx.$queryRaw<Array<{ id: string; payload_digest: string }>>`
-      SELECT id, payload_digest FROM civil_series_drafts WHERE owner_id = ${actor.userId}::uuid AND request_key = ${template.requestKey}::uuid
+    const [existing] = await tx.$queryRaw<Array<{ id: string; payload_digest: string; discarded_at: Date | null }>>`
+      SELECT id, payload_digest, discarded_at FROM civil_series_drafts WHERE owner_id = ${actor.userId}::uuid AND request_key = ${template.requestKey}::uuid
     `;
+    if (existing?.discarded_at) return { status: "idempotency-conflict" as const };
     if (existing) return existing.payload_digest === digest ? { status: "replayed" as const, id: existing.id } : { status: "idempotency-conflict" as const };
     const id = randomUUID(), now = clock();
     await tx.$executeRaw`
@@ -52,7 +53,7 @@ export async function readCivilSeriesDraft(prisma: PrismaClient, token: unknown,
   return prisma.$transaction(async tx => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" as const };
-    const [row] = await tx.$queryRaw<DraftRow[]>`SELECT id, template, rule, created_at FROM civil_series_drafts WHERE id = ${parsed.data}::uuid AND owner_id = ${actor.userId}::uuid`;
+    const [row] = await tx.$queryRaw<DraftRow[]>`SELECT id, template, rule, created_at FROM civil_series_drafts WHERE id = ${parsed.data}::uuid AND owner_id = ${actor.userId}::uuid AND discarded_at IS NULL FOR SHARE`;
     const current = await authenticateAccessToken(tx, token, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
     if (!row) return { status: "not-found" as const };
@@ -68,16 +69,39 @@ export async function listCivilSeriesDrafts(prisma: PrismaClient, token: unknown
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" as const };
     if (anchor) {
-      const [row] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM civil_series_drafts WHERE owner_id = ${actor.userId}::uuid AND id = ${anchor}::uuid`;
+      const [row] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM civil_series_drafts WHERE owner_id = ${actor.userId}::uuid AND id = ${anchor}::uuid AND discarded_at IS NULL`;
       if (!row) return { status: "invalid" as const };
     }
     const rows = await tx.$queryRaw<DraftRow[]>`
-      SELECT id, template, rule, created_at FROM civil_series_drafts WHERE owner_id = ${actor.userId}::uuid
-        AND (${anchor}::uuid IS NULL OR id > ${anchor}::uuid) ORDER BY id LIMIT 51
+      SELECT id, template, rule, created_at FROM civil_series_drafts WHERE owner_id = ${actor.userId}::uuid AND discarded_at IS NULL
+        AND (${anchor}::uuid IS NULL OR id > ${anchor}::uuid) ORDER BY id LIMIT 51 FOR SHARE
     `;
     const current = await authenticateAccessToken(tx, token, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
     const page = rows.slice(0, 50);
     return { status: "ok" as const, items: page.map(row => ({ id: row.id, template: row.template, rule: row.rule, createdAt: row.created_at, state: "DRAFT" as const })), nextCursor: rows.length > 50 ? page[page.length - 1].id : null };
+  });
+}
+
+/** Confirmed owner discard; remove content while retaining a replay tombstone. */
+export async function discardCivilSeriesDraft(prisma: PrismaClient, token: unknown, draftId: string, body: unknown, clock: () => Date) {
+  const id = uuid.safeParse(draftId), input = z.strictObject({ requestKey: uuid, confirmed: z.literal(true) }).safeParse(body);
+  if (!id.success || !input.success) return { status: "invalid" as const };
+  return prisma.$transaction(async tx => {
+    const actor = await authenticateAccessToken(tx, token, clock);
+    if (!actor) return { status: "unauthorized" as const };
+    const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
+    if (!calendar) return { status: "not-found" as const };
+    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" as const };
+    const current = await authenticateAccessToken(tx, token, clock);
+    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+    const [prior] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM civil_series_drafts WHERE owner_id = ${actor.userId}::uuid AND discard_key = ${input.data.requestKey}::uuid FOR UPDATE`;
+    if (prior) return prior.id === id.data ? { status: "discarded" as const } : { status: "idempotency-conflict" as const };
+    const [draft] = await tx.$queryRaw<Array<{ discarded_at: Date | null }>>`SELECT discarded_at FROM civil_series_drafts WHERE owner_id = ${actor.userId}::uuid AND id = ${id.data}::uuid FOR UPDATE`;
+    if (!draft || draft.discarded_at) return { status: "not-found" as const };
+    const finalActor = await authenticateAccessToken(tx, token, clock);
+    if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+    await tx.$executeRaw`UPDATE civil_series_drafts SET template = '{}'::jsonb, rule = '{}'::jsonb, discarded_at = ${clock()}, discard_key = ${input.data.requestKey}::uuid WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid`;
+    return { status: "discarded" as const };
   });
 }

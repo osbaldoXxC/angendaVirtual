@@ -106,6 +106,59 @@ export function createReminderRouter({ prisma, clock, channel }: { prisma: Prism
   for (const path of ["/received/owner/:ownerId", "/received/owner/:ownerId/page/:cursor"]) {
     router.route(path).options(handleAuthPreflight(origin, "GET")).get(protectAuthRequest(origin, "GET"), listReceived);
   }
+  // Owner plus current, authorized assignees. This read never schedules reminders.
+  const recipients: RequestHandler = async (request, response) => {
+    const appointmentId = z.uuid().transform(value => value.toLowerCase()).safeParse(request.params.id);
+    const cursor = request.params.cursor === undefined ? null : z.uuid().transform(value => value.toLowerCase()).safeParse(request.params.cursor);
+    if (!appointmentId.success || (cursor && !cursor.success)) { response.status(400).end(); return; }
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    try {
+      const result = await prisma.$transaction(async tx => {
+        const actor = await authenticateAccessToken(tx, token, clock);
+        if (!actor) return { status: "unauthorized" as const };
+        const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE
+        `;
+        if (!calendar) return { status: "not-found" as const };
+        const [appointment] = await tx.$queryRaw<Array<{ version: number; visibility: string }>>`
+          SELECT version, visibility FROM timed_appointments WHERE id = ${appointmentId.data}::uuid
+            AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL AND cancelled_at IS NULL AND completed_at IS NULL FOR SHARE
+        `;
+        if (!appointment) return { status: "not-found" as const };
+        const cursorId = cursor?.success ? cursor.data : null;
+        if (cursorId) {
+          const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM appointment_assignments WHERE id = ${cursorId}::uuid
+              AND owner_id = ${actor.userId}::uuid AND appointment_id = ${appointmentId.data}::uuid
+          `;
+          if (!anchor) return { status: "invalid" as const };
+        }
+        const rows = await tx.$queryRaw<Array<{ id: string; assignee_id: string }>>`
+          SELECT x.id, x.assignee_id FROM appointment_assignments x
+          JOIN owner_assistant_links l ON l.owner_id = x.owner_id AND l.assistant_id = x.assignee_id
+          WHERE x.owner_id = ${actor.userId}::uuid AND x.appointment_id = ${appointmentId.data}::uuid
+            AND x.assignee_id <> ${actor.userId}::uuid AND x.removed_at IS NULL AND x.completed_at IS NULL
+            AND l.status = 'ACTIVE' AND l.revision = x.link_revision AND ${appointment.visibility} = 'SHARED'
+            AND (${cursorId}::uuid IS NULL OR x.id > ${cursorId}::uuid)
+          ORDER BY x.id LIMIT 51 FOR SHARE OF x, l
+        `;
+        const current = await authenticateAccessToken(tx, token, clock);
+        if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+        const page = rows.slice(0, 50);
+        return { status: "ok" as const, ownerId: actor.userId, revision: appointment.version,
+          items: page.map(row => ({ id: row.id, assigneeId: row.assignee_id })),
+          nextCursor: rows.length > 50 ? page[page.length - 1].id : null };
+      });
+      if (result.status === "unauthorized") { response.status(401).end(); return; }
+      if (result.status === "not-found") { response.status(404).end(); return; }
+      if (result.status === "invalid") { response.status(400).end(); return; }
+      sendAuthJson(response, 200, { ownerId: result.ownerId, revision: result.revision, items: result.items, nextCursor: result.nextCursor });
+    } catch { response.status(503).end(); }
+  };
+  for (const path of ["/appointment/:id/recipients", "/appointment/:id/recipients/page/:cursor"]) {
+    router.route(path).options(handleAuthPreflight(origin, "GET")).get(protectAuthRequest(origin, "GET"), recipients);
+  }
   const list: RequestHandler = async (request, response) => {
     const appointmentId = z.uuid().safeParse(request.params.id);
     const cursor = request.params.cursor === undefined ? null : z.uuid().safeParse(request.params.cursor);

@@ -24,7 +24,7 @@ export async function inspectCivilSeriesDraft(prisma: PrismaClient, token: unkno
     if (!calendar) return { status: "not-found" as const };
     const [row] = await tx.$queryRaw<Array<{ calendar_id: string; template: unknown; rule: unknown }>>`
       SELECT calendar_id, template, rule FROM civil_series_drafts
-      WHERE id = ${parsedId.data}::uuid AND owner_id = ${actor.userId}::uuid FOR SHARE
+      WHERE id = ${parsedId.data}::uuid AND owner_id = ${actor.userId}::uuid AND discarded_at IS NULL FOR SHARE
     `;
     if (!row) return { status: "not-found" as const };
     const template = civilAppointmentInputSchema.safeParse(row.template), rule = civilRecurrenceRuleSchema.safeParse(row.rule);

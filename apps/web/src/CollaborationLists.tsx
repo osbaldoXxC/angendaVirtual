@@ -4,10 +4,10 @@ import { collaborationListMessages } from "./collaboration-list-messages";
 import type { Locale } from "./messages";
 
 type Link = { id: string; ownerId: string; assistantId: string; role: "OWNER" | "ASSISTANT" };
-type Change = { id: string; appointmentId: string; status: string; expiresAt: string; patch?: { title?: unknown; reason?: unknown; place?: unknown } };
+type Change = { id: string; appointmentId: string; role: "OWNER" | "REQUESTER"; status: string; expiresAt: string; patch?: { title?: unknown; reason?: unknown; place?: unknown } };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export function CollaborationLists({ locale, onUnauthorized, onUseLink, onUseRequest }: { locale: Locale; onUnauthorized(): void; onUseLink(id: string): void; onUseRequest(id: string): void }) {
+export function CollaborationLists({ locale, onUnauthorized, onUseLink, onUseRequest }: { locale: Locale; onUnauthorized(): void; onUseLink(id: string): void; onUseRequest(id: string, action: "reject" | "withdraw"): void }) {
   const t = collaborationListMessages[locale];
   const [kind, setKind] = useState<"links" | "requests" | null>(null); const [items, setItems] = useState<Array<Link | Change>>([]);
   const [cursor, setCursor] = useState<string | null>(null); const [detail, setDetail] = useState<Change | null>(null);
@@ -23,7 +23,7 @@ export function CollaborationLists({ locale, onUnauthorized, onUseLink, onUseReq
       if (response.status === 401) { setItems([]); onUnauthorized(); return; }
       if (!response.ok) { setItems([]); setCursor(null); setState("error"); return; }
       const data = await response.json(); if (turn !== generation.current) return;
-      if (!Array.isArray(data.items) || !data.items.every((item: Record<string, unknown>) => typeof item?.id === "string" && uuid.test(item.id) && (target === "links" ? typeof item.ownerId === "string" && uuid.test(item.ownerId) && typeof item.assistantId === "string" && uuid.test(item.assistantId) && (item.role === "OWNER" || item.role === "ASSISTANT") : typeof item.appointmentId === "string" && uuid.test(item.appointmentId) && typeof item.status === "string" && typeof item.expiresAt === "string")) || !(data.nextCursor === null || typeof data.nextCursor === "string" && uuid.test(data.nextCursor))) { setItems([]); setCursor(null); setState("error"); return; }
+      if (!Array.isArray(data.items) || !data.items.every((item: Record<string, unknown>) => typeof item?.id === "string" && uuid.test(item.id) && (target === "links" ? typeof item.ownerId === "string" && uuid.test(item.ownerId) && typeof item.assistantId === "string" && uuid.test(item.assistantId) && (item.role === "OWNER" || item.role === "ASSISTANT") : typeof item.appointmentId === "string" && uuid.test(item.appointmentId) && (item.role === "OWNER" || item.role === "REQUESTER") && typeof item.status === "string" && typeof item.expiresAt === "string")) || !(data.nextCursor === null || typeof data.nextCursor === "string" && uuid.test(data.nextCursor))) { setItems([]); setCursor(null); setState("error"); return; }
       setItems((old) => next ? [...old, ...data.items] : data.items); setCursor(data.nextCursor); setState("ready");
     } catch { if (turn === generation.current) { setItems([]); setCursor(null); setState("error"); } }
   }
@@ -34,16 +34,16 @@ export function CollaborationLists({ locale, onUnauthorized, onUseLink, onUseReq
       if (response.status === 401) { setItems([]); onUnauthorized(); return; }
       if (!response.ok) { setItems([]); setCursor(null); setState("error"); return; }
       const data = await response.json(); if (turn !== generation.current) return;
-      if (typeof data.id !== "string" || data.id !== id || typeof data.status !== "string" || typeof data.expiresAt !== "string" || !data.patch || typeof data.patch !== "object") { setItems([]); setCursor(null); setState("error"); return; }
+      if (typeof data.id !== "string" || data.id !== id || (data.role !== "OWNER" && data.role !== "REQUESTER") || typeof data.status !== "string" || typeof data.expiresAt !== "string" || !data.patch || typeof data.patch !== "object") { setItems([]); setCursor(null); setState("error"); return; }
       setDetail(data); setState("ready");
     } catch { if (turn === generation.current) { setItems([]); setCursor(null); setState("error"); } }
   }
   const stateLabel = (value: string) => ({ PENDING: t.pending, REJECTED: t.rejected, WITHDRAWN: t.withdrawn, EXPIRED: t.expired, CANCELLED: t.cancelled, STALE: t.stale, APPLIED: t.applied } as Record<string, string>)[value] ?? value;
   return <div className="collaboration-list"><h3>{t.title}</h3><button type="button" onClick={() => void load("links")}>{t.links}</button> <button type="button" onClick={() => void load("requests")}>{t.requests}</button>
     {state === "loading" && <p role="status">{t.loading}</p>}{state === "error" && <p role="alert">{t.error}</p>}{state === "ready" && items.length === 0 && !detail && <p>{t.empty}</p>}
-    <ul>{state === "ready" && items.map((item) => <li key={item.id}>{kind === "links" ? <><p>{t.role}: {(item as Link).role === "OWNER" ? t.owner : t.assistant}<br />{t.ownerId}: {(item as Link).ownerId}<br />{t.assistantId}: {(item as Link).assistantId}</p>{(item as Link).role === "OWNER" && <button type="button" onClick={() => onUseLink((item as Link).assistantId)}>{t.useId}</button>}</> : <><p>{t.requestId}: {item.id}<br />{t.appointmentId}: {(item as Change).appointmentId}<br />{t.status}: {stateLabel((item as Change).status)}</p><button type="button" onClick={() => void showDetail(item.id)}>{t.details}</button> <button type="button" onClick={() => onUseRequest(item.id)}>{t.useId}</button></>}</li>)}</ul>
+    <ul>{state === "ready" && items.map((item) => <li key={item.id}>{kind === "links" ? <><p>{t.role}: {(item as Link).role === "OWNER" ? t.owner : t.assistant}<br />{t.ownerId}: {(item as Link).ownerId}<br />{t.assistantId}: {(item as Link).assistantId}</p>{(item as Link).role === "OWNER" && <button type="button" onClick={() => onUseLink((item as Link).assistantId)}>{t.useId}</button>}</> : <><p>{t.requestId}: {item.id}<br />{t.appointmentId}: {(item as Change).appointmentId}<br />{t.status}: {stateLabel((item as Change).status)}</p><button type="button" onClick={() => void showDetail(item.id)}>{t.details}</button> {(item as Change).status === "PENDING" && <button type="button" onClick={() => onUseRequest(item.id, (item as Change).role === "OWNER" ? "reject" : "withdraw")}>{(item as Change).role === "OWNER" ? (locale === "es-MX" ? "Rechazar solicitud" : "Reject request") : (locale === "es-MX" ? "Retirar solicitud" : "Withdraw request")}</button>}</>}</li>)}</ul>
     {cursor && kind && state === "ready" && <button type="button" onClick={() => void load(kind, cursor)}>{t.more}</button>}
-    {detail && <div><h4>{t.patch}</h4><p>{t.requestId}: {detail.id}<br />{t.status}: {stateLabel(detail.status)}<br />{t.expires}: {detail.expiresAt}</p>{([ ["title", t.titleField], ["reason", t.reasonField], ["place", t.placeField] ] as const).map(([key, label]) => typeof detail.patch?.[key] === "string" ? <p key={key}>{label}: {detail.patch[key] as string}</p> : null)}</div>}
+    {detail && <div>{detail.status === "PENDING" && <button type="button" onClick={() => onUseRequest(detail.id, detail.role === "OWNER" ? "reject" : "withdraw")}>{detail.role === "OWNER" ? (locale === "es-MX" ? "Rechazar solicitud" : "Reject request") : (locale === "es-MX" ? "Retirar solicitud" : "Withdraw request")}</button>}<h4>{t.patch}</h4><p>{t.requestId}: {detail.id}<br />{t.status}: {stateLabel(detail.status)}<br />{t.expires}: {detail.expiresAt}</p>{([ ["title", t.titleField], ["reason", t.reasonField], ["place", t.placeField] ] as const).map(([key, label]) => typeof detail.patch?.[key] === "string" ? <p key={key}>{label}: {detail.patch[key] as string}</p> : null)}</div>}
   </div>;
 }
 

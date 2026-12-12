@@ -405,3 +405,8 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CIVIL-SERIES-CHANGE-PLAN-01 | Plan de cambios | Comprobar alcances, ocurrencias pasadas/realizadas, fecha civil ambigua, estados terminales y entradas duplicadas; revalidar transacción futura. | Alta | NO EJECUTADA |
 | W01-M01-SERIES-PROJECTION-01 | Proyección de borrador | Comprobar rangos, paginación, cambio de selección, fin exclusivo, sesión y advertencia de que no crea citas. | Alta | NO EJECUTADA |
 | A06-REMINDER-CANCEL-01 | Cancelación de recordatorio | Comprobar confirmación, reintento, propietario, RPO y carrera con intento de entrega incierto; no afirmar cancelación tras entrega. | Alta | NO EJECUTADA |
+
+| A05-CIVIL-DRAFT-DISCARD-01 | Descartar borrador | Confirmación, idempotencia y reintento, claves reutilizadas, aislamiento, lectura concurrente, cancelación de edición y RPO. | Alta | NO EJECUTADA |
+| I02-CIVIL-DRAFT-DISCARD-01 | Migración 042 | Revisar pares de campos, unicidad, datos previos, retención de tombstone y compatibilidad Prisma antes de aplicar. | Alta | NO EJECUTADA |
+| A06-REQUEST-ROLE-01 | Rechazo y retiro | Verificar propietario/solicitante, estados pendientes y terminales, revocación concurrente, confirmación y reintento sin ampliar permisos. | Alta | NO EJECUTADA |
+| A06-REMINDER-RECIPIENTS-01 | Destinatarios | Verificar propietario, responsables activos, paginación, revisión, privatización, revocación y cambios concurrentes antes de confirmar. | Alta | NO EJECUTADA |
