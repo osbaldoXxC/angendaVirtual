@@ -2,18 +2,45 @@ import { useEffect, useRef, useState } from "react";
 import { post } from "./http";
 import type { Locale } from "./messages";
 
-type Draft = { id: string; version: number; template: { title: string; reason: string; place: string }; rule: { interval: number } };
+type Draft = {
+  id: string; version: number;
+  template: { title: string; reason: string; place: string; startDate: string; type: "DATE_ONLY" | "ALL_DAY"; endDate?: string; busy?: boolean; priority: string; visibility: string; address?: string; modality: string; meetingLink?: string | null; phoneNumber?: string | null };
+  rule: { startDate?: string; frequency: string; interval: number; end: { type: "NEVER" | "UNTIL" | "COUNT"; date?: string; count?: number } };
+};
 type Payload = { requestKey: string; baseVersion: number; template: Draft["template"]; rule: Draft["rule"] };
+function validDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  if (year < 1 || month < 1 || month > 12) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return day >= 1 && day <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+}
 
 export function EditSeriesDraft({ locale, draft, onUnauthorized, onLockChange, onUpdated }: { locale: Locale; draft: Draft; onUnauthorized(): void; onLockChange(value: boolean): void; onUpdated(): void }) {
   const es = locale === "es-MX", live = useRef(true), inFlight = useRef(false);
-  const [open, setOpen] = useState(false), [title, setTitle] = useState(draft.template.title), [reason, setReason] = useState(draft.template.reason), [place, setPlace] = useState(draft.template.place), [interval, setInterval] = useState(String(draft.rule.interval));
+  const [open, setOpen] = useState(false), [title, setTitle] = useState(draft.template.title), [reason, setReason] = useState(draft.template.reason), [place, setPlace] = useState(draft.template.place);
+  const [start, setStart] = useState(draft.template.startDate), [endDate, setEndDate] = useState(draft.template.endDate ?? ""), [busyDay, setBusyDay] = useState(draft.template.busy ?? true);
+  const [address, setAddress] = useState(draft.template.address ?? ""), [meetingLink, setMeetingLink] = useState(draft.template.meetingLink ?? ""), [phone, setPhone] = useState(draft.template.phoneNumber ?? "");
+  const [priority, setPriority] = useState(draft.template.priority), [visibility, setVisibility] = useState(draft.template.visibility);
+  const [frequency, setFrequency] = useState(draft.rule.frequency), [interval, setInterval] = useState(String(draft.rule.interval));
+  const [endType, setEndType] = useState(draft.rule.end.type), [until, setUntil] = useState(draft.rule.end.date ?? ""), [count, setCount] = useState(String(draft.rule.end.count ?? ""));
   const [pending, setPending] = useState<Payload | null>(null), [sent, setSent] = useState(false), [busy, setBusy] = useState(false), [message, setMessage] = useState("");
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   function prepare() {
-    const n = Number(interval), clean = [title.trim(), reason.trim(), place.trim()];
-    if (!clean.every(value => value.length > 0 && value.length <= 4096) || !/^[0-9]+$/.test(interval) || !Number.isInteger(n) || n < 1 || n > 10000 || !globalThis.crypto?.randomUUID) { setMessage(es ? "Revisa los campos y el intervalo." : "Check the fields and interval."); return; }
-    setMessage(""); setPending({ requestKey: globalThis.crypto.randomUUID(), baseVersion: draft.version, template: { ...draft.template, title: clean[0], reason: clean[1], place: clean[2] }, rule: { ...draft.rule, interval: n } }); onLockChange(true);
+    const n = Number(interval), occurrences = Number(count), clean = [title.trim(), reason.trim(), place.trim()], location = address.trim(), link = meetingLink.trim(), number = phone.trim();
+    if (!clean.every(value => value.length > 0 && value.length <= 4096) || !/^\d+$/.test(interval) || !Number.isInteger(n) || n < 1 || n > 10000 || !validDate(start) ||
+        (draft.template.type === "ALL_DAY" && (!validDate(endDate) || endDate <= start)) ||
+        (endType === "UNTIL" && (!validDate(until) || until < start)) || (endType === "COUNT" && (!/^\d+$/.test(count) || !Number.isSafeInteger(occurrences) || occurrences < 1 || occurrences > 2147483647)) ||
+        [location, link, number].some(value => value.length > 4096) || (draft.template.modality === "IN_PERSON" && !location) || !globalThis.crypto?.randomUUID) {
+      setMessage(es ? "Revisa los campos, las fechas y el intervalo." : "Check the fields, dates and interval."); return;
+    }
+    const template = { ...draft.template, title: clean[0], reason: clean[1], place: clean[2], startDate: start, priority, visibility };
+    if (location) template.address = location; else delete template.address;
+    if (draft.template.modality === "VIRTUAL") template.meetingLink = link || null;
+    if (draft.template.modality === "PHONE") template.phoneNumber = number || null;
+    if (template.type === "ALL_DAY") { template.endDate = endDate; template.busy = busyDay; }
+    const end = endType === "UNTIL" ? { type: "UNTIL" as const, date: until } : endType === "COUNT" ? { type: "COUNT" as const, count: occurrences } : { type: "NEVER" as const };
+    setMessage(""); setPending({ requestKey: globalThis.crypto.randomUUID(), baseVersion: draft.version, template, rule: { ...draft.rule, startDate: start, frequency, interval: n, end } }); onLockChange(true);
   }
   async function save() {
     if (!pending || inFlight.current) return; inFlight.current = true; setBusy(true); setSent(true); setMessage("");
@@ -27,5 +54,22 @@ export function EditSeriesDraft({ locale, draft, onUnauthorized, onLockChange, o
     } catch { if (live.current) setMessage(es ? "Resultado no confirmado. Reintenta la misma solicitud." : "Result unconfirmed. Retry the same request."); }
     finally { inFlight.current = false; if (live.current) setBusy(false); }
   }
-  return <section><h4>{es ? "Editar borrador" : "Edit draft"}</h4>{message && <p role="status">{message}</p>}{!open && <button type="button" onClick={() => { setMessage(""); setOpen(true); }}>{es ? "Editar título, motivo, lugar o intervalo" : "Edit title, reason, place or interval"}</button>}{open && <><p>{es ? "Los demás datos permanecen iguales. La serie seguirá inactiva." : "Other details remain unchanged. The series remains inactive."}</p><label>{es ? "Título" : "Title"}<input value={title} disabled={!!pending} maxLength={4096} onChange={e => setTitle(e.target.value)} /></label><label>{es ? "Motivo" : "Reason"}<input value={reason} disabled={!!pending} maxLength={4096} onChange={e => setReason(e.target.value)} /></label><label>{es ? "Lugar" : "Place"}<input value={place} disabled={!!pending} maxLength={4096} onChange={e => setPlace(e.target.value)} /></label><label>{es ? "Intervalo" : "Interval"}<input inputMode="numeric" value={interval} disabled={!!pending} onChange={e => setInterval(e.target.value)} /></label>{!pending ? <><button type="button" onClick={prepare}>{es ? "Revisar cambios" : "Review changes"}</button><button type="button" onClick={() => setOpen(false)}>{es ? "Cancelar" : "Cancel"}</button></> : <><p>{es ? "Confirma los cambios al borrador inactivo." : "Confirm changes to the inactive draft."}</p><button type="button" disabled={busy} onClick={() => void save()}>{sent ? (es ? "Reintentar" : "Retry") : (es ? "Guardar cambios" : "Save changes")}</button>{!sent && <button type="button" disabled={busy} onClick={() => { setPending(null); onLockChange(false); }}>{es ? "Volver" : "Back"}</button>}</>}</>}</section>;
+  return <section><h4>{es ? "Editar borrador" : "Edit draft"}</h4>{message && <p role="status">{message}</p>}{!open && <button type="button" onClick={() => { setMessage(""); setOpen(true); }}>{es ? "Editar borrador" : "Edit draft"}</button>}{open && <><p>{es ? "Los cambios no activan la serie." : "Changes do not activate the series."}</p>
+    <fieldset disabled={!!pending}><legend>{es ? "Datos y recurrencia" : "Details and recurrence"}</legend>
+    <label>{es ? "Título" : "Title"}<input value={title} maxLength={4096} onChange={e => setTitle(e.target.value)} /></label>
+    <label>{es ? "Motivo" : "Reason"}<input value={reason} maxLength={4096} onChange={e => setReason(e.target.value)} /></label>
+    <label>{es ? "Lugar" : "Place"}<input value={place} maxLength={4096} onChange={e => setPlace(e.target.value)} /></label>
+    <label>{es ? "Dirección" : "Address"}<input value={address} maxLength={4096} onChange={e => setAddress(e.target.value)} /></label>
+    {draft.template.modality === "VIRTUAL" && <label>{es ? "Enlace de reunión" : "Meeting link"}<input value={meetingLink} maxLength={4096} onChange={e => setMeetingLink(e.target.value)} /></label>}
+    {draft.template.modality === "PHONE" && <label>{es ? "Teléfono" : "Phone number"}<input value={phone} maxLength={4096} onChange={e => setPhone(e.target.value)} /></label>}
+    <label>{es ? "Prioridad" : "Priority"}<select value={priority} onChange={e => setPriority(e.target.value)}>{[["LOW", es ? "Baja" : "Low"], ["NORMAL", "Normal"], ["HIGH", es ? "Alta" : "High"], ["URGENT", es ? "Urgente" : "Urgent"]].map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></label>
+    <label>{es ? "Visibilidad" : "Visibility"}<select value={visibility} onChange={e => setVisibility(e.target.value)}><option value="PRIVATE">{es ? "Privada" : "Private"}</option><option value="SHARED">{es ? "Compartida" : "Shared"}</option></select></label>
+    <label>{es ? "Fecha inicial" : "Start date"}<input type="date" value={start} onChange={e => setStart(e.target.value)} /></label>
+    {draft.template.type === "ALL_DAY" && <><label>{es ? "Fecha final exclusiva" : "Exclusive end date"}<input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} /></label><label><input type="checkbox" checked={busyDay} onChange={e => setBusyDay(e.target.checked)} />{es ? "Ocupado" : "Busy"}</label></>}
+    <label>{es ? "Frecuencia" : "Frequency"}<select value={frequency} onChange={e => setFrequency(e.target.value)}>{[["DAILY", es ? "Diaria" : "Daily"], ["WEEKLY", es ? "Semanal" : "Weekly"], ["MONTHLY", es ? "Mensual" : "Monthly"], ["YEARLY", es ? "Anual" : "Yearly"]].map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></label>
+    <label>{es ? "Intervalo" : "Interval"}<input inputMode="numeric" value={interval} onChange={e => setInterval(e.target.value)} /></label>
+    <label>{es ? "Final" : "End"}<select value={endType} onChange={e => setEndType(e.target.value as typeof endType)}><option value="NEVER">{es ? "Sin fecha final" : "No end date"}</option><option value="UNTIL">{es ? "Hasta una fecha" : "Until a date"}</option><option value="COUNT">{es ? "Número de ocurrencias" : "Number of occurrences"}</option></select></label>
+    {endType === "UNTIL" && <label>{es ? "Hasta" : "Until"}<input type="date" value={until} onChange={e => setUntil(e.target.value)} /></label>}
+    {endType === "COUNT" && <label>{es ? "Ocurrencias" : "Occurrences"}<input inputMode="numeric" value={count} onChange={e => setCount(e.target.value)} /></label>}
+    </fieldset>{!pending ? <><button type="button" onClick={prepare}>{es ? "Revisar cambios" : "Review changes"}</button><button type="button" onClick={() => setOpen(false)}>{es ? "Cancelar" : "Cancel"}</button></> : <><p>{es ? "Confirma los cambios al borrador inactivo." : "Confirm changes to the inactive draft."}</p><p>{pending.template.title} · {pending.template.startDate} · {pending.rule.frequency} / {pending.rule.interval}</p><button type="button" disabled={busy} onClick={() => void save()}>{sent ? (es ? "Reintentar" : "Retry") : (es ? "Guardar cambios" : "Save changes")}</button>{!sent && <button type="button" disabled={busy} onClick={() => { setPending(null); onLockChange(false); }}>{es ? "Volver" : "Back"}</button>}</>}</>}</section>;
 }

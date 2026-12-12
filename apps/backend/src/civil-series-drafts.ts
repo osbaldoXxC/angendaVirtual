@@ -127,7 +127,7 @@ export async function editCivilSeriesDraft(prisma: PrismaClient, token: unknown,
 
 /** Confirmed owner discard; remove content while retaining a replay tombstone. */
 export async function discardCivilSeriesDraft(prisma: PrismaClient, token: unknown, draftId: string, body: unknown, clock: () => Date) {
-  const id = uuid.safeParse(draftId), input = z.strictObject({ requestKey: uuid, confirmed: z.literal(true) }).safeParse(body);
+  const id = uuid.safeParse(draftId), input = z.strictObject({ requestKey: uuid, baseVersion: z.number().int().min(1).max(2147483647), confirmed: z.literal(true) }).safeParse(body);
   if (!id.success || !input.success) return { status: "invalid" as const };
   return prisma.$transaction(async tx => {
     const actor = await authenticateAccessToken(tx, token, clock);
@@ -137,10 +137,11 @@ export async function discardCivilSeriesDraft(prisma: PrismaClient, token: unkno
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" as const };
     const current = await authenticateAccessToken(tx, token, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
-    const [prior] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM civil_series_drafts WHERE owner_id = ${actor.userId}::uuid AND discard_key = ${input.data.requestKey}::uuid FOR UPDATE`;
-    if (prior) return prior.id === id.data ? { status: "discarded" as const } : { status: "idempotency-conflict" as const };
-    const [draft] = await tx.$queryRaw<Array<{ discarded_at: Date | null }>>`SELECT discarded_at FROM civil_series_drafts WHERE owner_id = ${actor.userId}::uuid AND id = ${id.data}::uuid FOR UPDATE`;
+    const [prior] = await tx.$queryRaw<Array<{ id: string; version: number }>>`SELECT id, version FROM civil_series_drafts WHERE owner_id = ${actor.userId}::uuid AND discard_key = ${input.data.requestKey}::uuid FOR UPDATE`;
+    if (prior) return prior.id === id.data && prior.version === input.data.baseVersion ? { status: "discarded" as const } : { status: "idempotency-conflict" as const };
+    const [draft] = await tx.$queryRaw<Array<{ discarded_at: Date | null; version: number }>>`SELECT discarded_at, version FROM civil_series_drafts WHERE owner_id = ${actor.userId}::uuid AND id = ${id.data}::uuid FOR UPDATE`;
     if (!draft || draft.discarded_at) return { status: "not-found" as const };
+    if (draft.version !== input.data.baseVersion) return { status: "version-conflict" as const };
     const finalActor = await authenticateAccessToken(tx, token, clock);
     if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
     await tx.$executeRaw`UPDATE civil_series_drafts SET template = '{}'::jsonb, rule = '{}'::jsonb, discarded_at = ${clock()}, discard_key = ${input.data.requestKey}::uuid WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid`;

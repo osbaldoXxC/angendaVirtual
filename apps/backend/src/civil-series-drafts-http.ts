@@ -59,7 +59,7 @@ export function createCivilSeriesDraftRouter({ prisma, clock, channel }: { prism
       if (result.status === "invalid") { response.status(400).end(); return; }
       if (result.status === "unauthorized") { response.status(401).end(); return; }
       if (result.status === "not-found") { response.status(404).end(); return; }
-      if (result.status === "idempotency-conflict") { response.status(409).end(); return; }
+      if (result.status === "idempotency-conflict" || result.status === "version-conflict") { response.status(409).end(); return; }
       response.status(503).end();
     } catch { response.status(503).end(); }
   });

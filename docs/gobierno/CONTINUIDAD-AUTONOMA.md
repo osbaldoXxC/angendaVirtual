@@ -249,3 +249,7 @@ Eliminación TIMED propia de cita compartida sin responsables ni solicitudes pen
 Las revisiones TIMED muestran actor y categorías en web/móvil; la consulta utiliza el último conjunto registrado hasta cada versión y distingue conjunto vacío de historia no disponible. Implementado sin validar; los datos legados anteriores al primer conjunto permanecen desconocidos.
 
 Los borradores civiles inactivos incorporan edición con versión optimista y comprobantes idempotentes; web/móvil permiten modificar título, motivo, lugar e intervalo conservando los demás datos. Migración 044 escrita sin aplicar; faltan edición del resto de campos, activación de series y validación. RPO continúa cerrando escrituras.
+
+El descarte de borradores exige la versión mostrada al confirmar y rechaza una edición concurrente; un reintento conserva la misma clave y versión. Contrato nuevo aún sin validar.
+
+Los editores de borradores web/móvil amplían campos a fechas, prioridad, visibilidad, dirección, contacto de la modalidad vigente y reglas de recurrencia. El tipo, modalidad y categorías aún no se editan desde estos clientes; la serie sigue inactiva. Sin validar.
