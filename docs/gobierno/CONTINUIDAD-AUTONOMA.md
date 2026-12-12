@@ -231,3 +231,7 @@ ML05 añade borrador temporal en memoria delimitado por actor, propietario, sesi
 La agenda compartida permite confirmar finalización de asignación propia tras acuse, con reintento de la misma revisión; los permisos se revalidan en servidor. La búsqueda propia abre también detalles civiles y descarta resultados anteriores tras cambios.
 
 ML05 dispone de una política candidata inmutable de contexto temporal de 30 minutos, aislada por ámbito y sin renovar por consulta; no autentica ni selecciona almacenamiento. Sin pruebas ni integración productiva; RPO sigue bloqueando escrituras.
+
+Búsquedas propias web/móvil permiten seleccionar una categoría activa paginada y conservan filtro manual para históricas. Resultados por rango validan tipo y fechas y presentan instantes en formato de 12 horas. Sin validar.
+
+ML06 añade informe descriptivo candidato de calibración sobre probabilidades suministradas, con intervalos definidos por evaluador y OOD separado; no entrena, selecciona umbrales ni demuestra calidad. Sin pruebas.

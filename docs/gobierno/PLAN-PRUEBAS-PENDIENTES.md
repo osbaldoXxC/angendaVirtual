@@ -437,3 +437,7 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-SHARED-COMPLETE-01 | Finalización propia compartida | Comprobar acuse previo, accesos, revocación, revisión, finalización parcial/colectiva y reintento incierto. | Alta | NO EJECUTADA |
 | W01-M01-SEARCH-CIVIL-OPEN-01 | Detalle civil desde búsqueda | Comprobar resultados de fecha/día completo, operaciones pendientes, cambio de filtros y respuestas tardías tras edición. | Alta | NO EJECUTADA |
 | ML05-TEMPORAL-CONTEXT-01 | Caducidad de contexto | Comprobar 30 minutos, reloj regresivo, sondeo sin renovación, cambio de ámbito/zona y aclaraciones obsoletas. | Alta | NO EJECUTADA |
+
+| W01-M01-CATEGORY-FILTER-01 | Filtro de categorías | Comprobar selección única, paginación, categoría retirada mediante ID, sesión, aislamiento, búsquedas literal/tolerante y respuestas tardías. | Alta | NO EJECUTADA |
+| W01-M01-RANGE-DISPLAY-01 | Resultados por rango | Comprobar validación de respuestas, horas de 12 horas, cambio de zona y representación de fechas civiles y fin exclusivo. | Alta | NO EJECUTADA |
+| ML06-CALIBRATION-REPORT-01 | Informe candidato de calibración | Comprobar límites de intervalos, empates, ceros, probabilidades no normalizadas, separación de splits/OOD y protección del holdout. | Alta | NO EJECUTADA |
