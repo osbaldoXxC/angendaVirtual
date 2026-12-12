@@ -2,8 +2,14 @@ import { z } from "zod";
 
 const field = z.string().trim().min(1).max(4096);
 const uuid = z.uuid().transform(value => value.toLowerCase());
-export const changeRequestPatchSchema = z.strictObject({ title: field.optional(), reason: field.optional(), place: field.optional(),
+const textFields = { title: field.optional(), reason: field.optional(), place: field.optional() };
+export const changeRequestPatchSchema = z.strictObject({ ...textFields,
   reassignment: z.strictObject({ assignmentId: uuid, targetAssigneeId: uuid }).optional() })
+  .refine((patch) => Object.keys(patch).length > 0);
+// The link revision is written by the server at request time, never accepted
+// from the requester. Reinvitation must not revive an earlier proposal.
+export const storedChangeRequestPatchSchema = z.strictObject({ ...textFields,
+  reassignment: z.strictObject({ assignmentId: uuid, targetAssigneeId: uuid, targetLinkRevision: z.number().int().positive() }).optional() })
   .refine((patch) => Object.keys(patch).length > 0);
 
 /** Pure preparation only: it conveys no authority and never writes or approves. */

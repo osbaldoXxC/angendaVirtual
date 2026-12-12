@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ApprovalMutation } from "./approval-challenges.js";
-import { prepareChangeRequestPatch } from "./change-request-patch.js";
+import { storedChangeRequestPatchSchema } from "./change-request-patch.js";
 import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
 
 /** Transaction-only mutation for a verified APPROVAL challenge. The caller
@@ -20,9 +20,13 @@ export const applyApprovedTextChange: ApprovalMutation = async (tx, scope, clock
     FROM appointment_change_requests WHERE id = ${scope.requestId}::uuid AND owner_id = ${scope.ownerId}::uuid FOR UPDATE
   `;
   if (!session || !calendar || !request || request.base_version !== scope.baseVersion || scope.baseVersion >= 2147483647) return "denied";
+  const patch = storedChangeRequestPatchSchema.safeParse(request.patch);
+  if (!patch.success) return "denied";
+  const reassignment = patch.data.reassignment;
   const links = await tx.$queryRaw<Array<{ assistant_id: string; status: string; revision: number }>>`
     SELECT assistant_id, status::text AS status, revision FROM owner_assistant_links
-    WHERE owner_id = ${scope.ownerId}::uuid AND (assistant_id = ${request.requester_id}::uuid OR assistant_id IN (
+    WHERE owner_id = ${scope.ownerId}::uuid AND (assistant_id = ${request.requester_id}::uuid
+      OR assistant_id = ${reassignment?.targetAssigneeId ?? null}::uuid OR assistant_id IN (
       SELECT assignee_id FROM appointment_assignments WHERE owner_id = ${scope.ownerId}::uuid
         AND appointment_id = ${request.appointment_id}::uuid AND removed_at IS NULL
     )) ORDER BY assistant_id FOR UPDATE
@@ -31,8 +35,8 @@ export const applyApprovedTextChange: ApprovalMutation = async (tx, scope, clock
     SELECT version, title, reason, place, visibility, starts_at, deleted_at, cancelled_at, completed_at
     FROM timed_appointments WHERE id = ${request.appointment_id}::uuid AND owner_id = ${scope.ownerId}::uuid FOR UPDATE
   `;
-  const assignments = await tx.$queryRaw<Array<{ assignee_id: string; link_revision: number | null; completed_at: Date | null }>>`
-    SELECT assignee_id, link_revision, completed_at FROM appointment_assignments
+  const assignments = await tx.$queryRaw<Array<{ id: string; assignee_id: string; link_revision: number | null; completed_at: Date | null }>>`
+    SELECT id, assignee_id, link_revision, completed_at FROM appointment_assignments
     WHERE owner_id = ${scope.ownerId}::uuid AND appointment_id = ${request.appointment_id}::uuid
       AND removed_at IS NULL ORDER BY id FOR UPDATE
   `;
@@ -57,17 +61,42 @@ export const applyApprovedTextChange: ApprovalMutation = async (tx, scope, clock
     const link = links.find(item => item.assistant_id === assignment.assignee_id);
     if (!link || link.status !== "ACTIVE" || link.revision !== assignment.link_revision) return "denied";
   }
-  const prepared = prepareChangeRequestPatch(appointment, request.patch);
-  if (!prepared || !prepared.changed) return "denied";
+  const proposed = { title: patch.data.title ?? appointment.title, reason: patch.data.reason ?? appointment.reason, place: patch.data.place ?? appointment.place };
+  const changed = proposed.title !== appointment.title || proposed.reason !== appointment.reason || proposed.place !== appointment.place;
+  const source = reassignment ? assignments.find(item => item.id === reassignment.assignmentId) : undefined;
+  const destination = reassignment ? links.find(item => item.assistant_id === reassignment.targetAssigneeId) : undefined;
+  if (!changed && !reassignment) return "denied";
+  if (reassignment) {
+    if (!source || !destination || destination.status !== "ACTIVE" || destination.revision !== reassignment.targetLinkRevision || source.assignee_id === reassignment.targetAssigneeId ||
+        assignments.some(item => item.assignee_id === reassignment.targetAssigneeId)) return "denied";
+    const [credential] = await tx.$queryRaw<Array<{ verified_at: Date }>>`
+      SELECT verified_at FROM user_credentials WHERE user_id = ${reassignment.targetAssigneeId}::uuid FOR UPDATE
+    `;
+    if (!credential || credential.verified_at > now) return "denied";
+  }
   const [uncertain] = await tx.$queryRaw<Array<{ id: string }>>`
     SELECT r.id FROM scheduled_reminders r LEFT JOIN reminder_outbox o ON o.reminder_id = r.id
     WHERE r.owner_id = ${scope.ownerId}::uuid AND r.appointment_id = ${request.appointment_id}::uuid
-      AND r.revision = ${scope.baseVersion} AND r.cancelled_at IS NULL AND r.processed_at IS NULL
-      AND (r.due_at <= ${now} OR o.id IS NULL OR o.cancelled_at IS NOT NULL OR o.dispatched_at IS NOT NULL OR o.delivery_attempted_at IS NOT NULL)
+      AND r.cancelled_at IS NULL AND r.processed_at IS NULL
+      AND (r.revision <> ${scope.baseVersion} OR r.due_at <= ${now} OR o.id IS NULL OR o.cancelled_at IS NOT NULL OR o.dispatched_at IS NOT NULL OR o.delivery_attempted_at IS NOT NULL)
     LIMIT 1
   `;
   if (uncertain) return "denied";
   const version = scope.baseVersion + 1;
+  if (source) {
+    // Cancel only the removed person's pending reminders. The replacement's
+    // preferences require a separate, explicit owner confirmation.
+    await tx.$executeRaw`
+      UPDATE reminder_outbox o SET cancelled_at = ${now} FROM scheduled_reminders r
+      WHERE o.reminder_id = r.id AND r.owner_id = ${scope.ownerId}::uuid AND r.appointment_id = ${request.appointment_id}::uuid
+        AND r.recipient_id = ${source.assignee_id}::uuid AND o.dispatched_at IS NULL AND o.cancelled_at IS NULL
+    `;
+    await tx.$executeRaw`
+      UPDATE scheduled_reminders SET cancelled_at = ${now} WHERE owner_id = ${scope.ownerId}::uuid
+        AND appointment_id = ${request.appointment_id}::uuid AND recipient_id = ${source.assignee_id}::uuid
+        AND processed_at IS NULL AND cancelled_at IS NULL
+    `;
+  }
   await tx.$executeRaw`
     UPDATE reminder_outbox o SET reservation_digest = NULL, reservation_session_id = NULL, reserved_at = NULL, reserved_until = NULL
     FROM scheduled_reminders r WHERE o.reminder_id = r.id AND r.owner_id = ${scope.ownerId}::uuid
@@ -81,10 +110,24 @@ export const applyApprovedTextChange: ApprovalMutation = async (tx, scope, clock
       AND processed_at IS NULL AND cancelled_at IS NULL
   `;
   await tx.$executeRaw`
-    UPDATE timed_appointments SET title = ${prepared.proposed.title}, reason = ${prepared.proposed.reason},
-      place = ${prepared.proposed.place}, version = ${version}
+    UPDATE timed_appointments SET title = ${proposed.title}, reason = ${proposed.reason},
+      place = ${proposed.place}, version = ${version}
     WHERE id = ${request.appointment_id}::uuid AND owner_id = ${scope.ownerId}::uuid AND version = ${scope.baseVersion}
   `;
+  if (source && reassignment && destination) {
+    const assignmentId = randomUUID();
+    await tx.$executeRaw`UPDATE appointment_assignments SET removed_at = ${now} WHERE id = ${source.id}::uuid AND removed_at IS NULL`;
+    await tx.$executeRaw`
+      INSERT INTO appointment_assignments (id, appointment_id, owner_id, assignee_id, link_revision, created_at)
+      VALUES (${assignmentId}::uuid, ${request.appointment_id}::uuid, ${scope.ownerId}::uuid,
+        ${reassignment.targetAssigneeId}::uuid, ${destination.revision}, ${now})
+    `;
+    await tx.$executeRaw`
+      INSERT INTO appointment_assignment_audit (id, assignment_id, actor_id, operation, occurred_at)
+      VALUES (${randomUUID()}::uuid, ${source.id}::uuid, ${scope.ownerId}::uuid, 'REMOVE', ${now}),
+        (${randomUUID()}::uuid, ${assignmentId}::uuid, ${scope.ownerId}::uuid, 'ASSIGN', ${now})
+    `;
+  }
   await tx.$executeRaw`
     INSERT INTO appointment_acknowledgments (assignment_id, revision, created_at)
     SELECT id, ${version}, ${now} FROM appointment_assignments
@@ -115,3 +158,7 @@ export const applyApprovedTextChange: ApprovalMutation = async (tx, scope, clock
   await tx.$executeRaw`INSERT INTO internal_notification_outbox (notification_id, created_at) VALUES (${notification}::uuid, ${now})`;
   return "applied";
 };
+
+// Compatible with the original text-only injection name; the resolver now
+// atomically handles text, reassignment, or both in one appointment revision.
+export const applyApprovedChange = applyApprovedTextChange;

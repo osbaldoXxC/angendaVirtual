@@ -10,23 +10,26 @@ type Pending = { challengeId: string; requestKey: string; code: string };
 export function ApprovalChallenge({ locale, session, requestId, onUnauthorized, onApplied }: { locale: Locale; session: ReturnType<typeof createMobileSession>; requestId: string; onUnauthorized(): void; onApplied(): void }) {
   const es = locale === "es-MX", live = useRef(true), flight = useRef(false);
   const [confirmStart, setConfirmStart] = useState(false), [attemptedStart, setAttemptedStart] = useState(false), [challengeId, setChallengeId] = useState<string | null>(null);
+  const [startKey, setStartKey] = useState<string | null>(null);
   const [code, setCode] = useState(""), [pending, setPending] = useState<Pending | null>(null), [sent, setSent] = useState(false), [resendKey, setResendKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false), [message, setMessage] = useState("");
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const endpoint = (action: string) => `/api/v1/approval/${encodeURIComponent(requestId)}/${action}`;
   async function start() {
-    if (flight.current || attemptedStart) return;
+    if (flight.current || challengeId || (!startKey && !globalThis.crypto?.randomUUID)) return;
+    const requestKey = startKey ?? globalThis.crypto.randomUUID(); setStartKey(requestKey);
     flight.current = true; setBusy(true); setAttemptedStart(true); setMessage("");
     try {
-      const response = await session.write(endpoint("start"), {});
+      const response = await session.write(endpoint("start"), { requestKey });
       if (!live.current) return;
       if (!response || response.status === 401) { onUnauthorized(); return; }
+      if (response.status === 409 || response.status === 400) { setStartKey(null); setAttemptedStart(false); setConfirmStart(false); setMessage(es ? "La solicitud anterior ya no está disponible. Solicita un código nuevo." : "The previous request is unavailable. Request a new code."); return; }
       if (response.status !== 202) throw Error();
       const data = await response.json(); if (!live.current) return;
       if (!data || typeof data.challengeId !== "string" || !uuid.test(data.challengeId)) throw Error();
       setChallengeId(data.challengeId); setConfirmStart(false);
       setMessage(es ? "Solicitud recibida. Si se cumplen las condiciones, recibirás un código por correo." : "Request received. If the conditions are met, you will receive a code by email.");
-    } catch { if (live.current) setMessage(es ? "No se pudo confirmar el inicio. Vuelve a consultar la solicitud más tarde; podría existir un código temporal activo." : "The start could not be confirmed. Reload the request later; a temporary code may already be active."); }
+    } catch { if (live.current) setMessage(es ? "No se confirmó el inicio. Reintenta la misma solicitud." : "Start was not confirmed. Retry the same request."); }
     finally { flight.current = false; if (live.current) setBusy(false); }
   }
   async function resend() {
@@ -64,6 +67,7 @@ export function ApprovalChallenge({ locale, session, requestId, onUnauthorized, 
     {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
     {!challengeId && !attemptedStart && !confirmStart && button(es ? "Solicitar código" : "Request code", () => setConfirmStart(true), busy)}
     {confirmStart && !attemptedStart && <><Text>{es ? "¿Solicitar un código al correo verificado para aprobar este cambio?" : "Request a code to the verified email to approve this change?"}</Text>{button(es ? "Confirmar solicitud de código" : "Confirm code request", () => void start(), busy)}{button(es ? "Volver" : "Back", () => setConfirmStart(false), busy)}</>}
+    {!challengeId && attemptedStart && button(es ? "Reintentar solicitud de código" : "Retry code request", () => void start(), busy)}
     {challengeId && !pending && <><Text>{es ? "Ingresa el código más reciente. La aprobación se revisará de nuevo en el servidor." : "Enter the latest code. The server will recheck the approval."}</Text><TextInput accessibilityLabel={es ? "Código de aprobación" : "Approval code"} autoCapitalize="characters" autoCorrect={false} editable={!busy && !resendKey} maxLength={8} value={code} onChangeText={setCode} style={{ borderWidth: 1, padding: 8 }} />{button(es ? "Revisar aprobación" : "Review approval", prepare, busy || !!resendKey)}{button(resendKey ? (es ? "Reintentar reenvío" : "Retry resend") : (es ? "Solicitar reenvío" : "Request resend"), () => void resend(), busy)}</>}
     {pending && <><Text>{es ? "¿Aprobar los cambios mostrados en esta solicitud?" : "Approve the changes shown in this request?"}</Text>{button(sent ? (es ? "Reintentar aprobación" : "Retry approval") : (es ? "Confirmar aprobación" : "Confirm approval"), () => void approve(), busy)}{!sent && button(es ? "Volver" : "Back", () => { setPending(null); setCode(""); }, busy)}</>}
   </View>;

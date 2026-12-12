@@ -96,7 +96,9 @@ export async function createAppointmentChangeRequest(
     if (events[0].version !== input.baseVersion) return { status: "version-conflict" };
     const requestId = randomUUID();
     const expiresAt = new Date(now.getTime() + LEASE_MS);
-    const payload = JSON.stringify(input.patch);
+    const targetLinkRevision = reassignment ? links.find(link => link.assistant_id === reassignment.targetAssigneeId)?.revision : undefined;
+    if (reassignment && !targetLinkRevision) return { status: "not-found" };
+    const payload = JSON.stringify(reassignment ? { ...input.patch, reassignment: { ...reassignment, targetLinkRevision } } : input.patch);
     await tx.$executeRaw`
       INSERT INTO appointment_change_requests (id, owner_id, appointment_id, requester_id, link_revision,
         base_version, request_key, payload_digest, patch, status, created_at, expires_at)

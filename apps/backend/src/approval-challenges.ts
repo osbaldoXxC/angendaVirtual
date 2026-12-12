@@ -79,14 +79,34 @@ export function createApprovalChallengeService(deps: ApprovalChallengeDependenci
     catch { return false; }
   }
   return {
-    async start(token: unknown, requestId: string): Promise<{ challengeId: string } | null> {
-      if (!UUID.test(requestId)) return null;
+    async start(token: unknown, requestId: string, requestKey: string): Promise<{ status: "created" | "replayed"; challengeId: string } | { status: "expired" | "idempotency-conflict" } | null> {
+      if (!UUID.test(requestId) || !UUID.test(requestKey)) return null;
       const result = await deps.prisma.$transaction(async (tx) => {
+        const actor = await authenticateAccessToken(tx, token, deps.clock);
+        if (!actor) return null;
+        const [receipt] = await tx.$queryRaw<Array<{ request_id: string; challenge_id: string; expires_at: Date; invalidated_at: Date | null; attempt_count: number; request_version: number }>>`
+          SELECT r.request_id, r.challenge_id, c.expires_at, c.invalidated_at, c.attempt_count, c.request_version
+          FROM approval_start_receipts r JOIN approval_challenges c ON c.id = r.challenge_id AND c.session_id = r.session_id AND c.request_id = r.request_id
+          WHERE r.session_id = ${actor.sessionId}::uuid AND r.request_key = ${requestKey}::uuid
+        `;
+        if (receipt && receipt.request_id !== requestId.toLowerCase()) {
+          const current = await authenticateAccessToken(tx, token, deps.clock);
+          return current?.sessionId === actor.sessionId ? { status: "idempotency-conflict" as const } : null;
+        }
         const context = await lockContext(tx, token, requestId, deps.clock);
-        if (!context || !(await admit(context, "start"))) return null;
+        if (!context || context.sessionId !== actor.sessionId) return null;
+        if (receipt) {
+          const current = await authenticateAccessToken(tx, token, deps.clock), now = deps.clock();
+          if (!current || current.sessionId !== actor.sessionId) return null;
+          if (receipt.invalidated_at || receipt.attempt_count >= 5 || receipt.expires_at <= now || now >= context.requestExpiresAt || now >= context.appointmentStartsAt || receipt.request_version !== context.version)
+            return { status: "expired" as const };
+          return { status: "replayed" as const, challengeId: receipt.challenge_id };
+        }
+        if (!(await admit(context, "start"))) return null;
         const current = await authenticateAccessToken(tx, token, deps.clock);
         if (!current || current.sessionId !== context.sessionId) return null;
         const now = deps.clock();
+        if (now >= context.requestExpiresAt || now >= context.appointmentStartsAt) return null;
         const active = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT c.id FROM approval_challenges c JOIN auth_sessions s ON s.id = c.session_id
           WHERE s.user_id = ${context.userId}::uuid AND c.request_id = ${requestId}::uuid
@@ -98,11 +118,15 @@ export function createApprovalChallengeService(deps: ApprovalChallengeDependenci
           INSERT INTO approval_challenges (id, session_id, request_id, request_version, code_digest, issued_at, expires_at)
           VALUES (${id}::uuid, ${context.sessionId}::uuid, ${requestId}::uuid, ${context.version}, ${digestApprovalCode(id, code, key)}, ${now}, ${expiresAt})
         `;
-        return { challengeId: id, mail: { identity: context.identity, code, expiresAt, idempotencyKey: id } };
+        await tx.$executeRaw`
+          INSERT INTO approval_start_receipts (session_id, request_key, request_id, challenge_id, created_at)
+          VALUES (${context.sessionId}::uuid, ${requestKey}::uuid, ${requestId}::uuid, ${id}::uuid, ${now})
+        `;
+        return { status: "created" as const, challengeId: id, mail: { identity: context.identity, code, expiresAt, idempotencyKey: id } };
       });
       if (!result) return null;
-      await send(result.mail);
-      return { challengeId: result.challengeId };
+      if (result.status === "created") await send(result.mail);
+      return result.status === "created" ? { status: result.status, challengeId: result.challengeId } : result;
     },
     async resend(token: unknown, requestId: string, challengeId: string, requestKey: string): Promise<void> {
       if (![requestId, challengeId, requestKey].every((value) => UUID.test(value))) return;
@@ -118,7 +142,7 @@ export function createApprovalChallengeService(deps: ApprovalChallengeDependenci
         if (!current || current.sessionId !== context.sessionId) return null;
         const now = deps.clock();
         if (!challenge || challenge.invalidated_at || challenge.attempt_count >= 5 || challenge.expires_at <= now ||
-            challenge.request_version !== context.version || now.getTime() - challenge.issued_at.getTime() < INTERVAL) return null;
+            now >= context.requestExpiresAt || now >= context.appointmentStartsAt || challenge.request_version !== context.version || now.getTime() - challenge.issued_at.getTime() < INTERVAL) return null;
         const duplicates = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT id FROM approval_resend_events WHERE challenge_id = ${challengeId}::uuid AND request_key = ${requestKey}::uuid
         `;

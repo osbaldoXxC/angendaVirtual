@@ -9,16 +9,18 @@ export function createApprovalRouter({ channel, service }: { channel: AuthHttpCh
   const router = Router({ caseSensitive: true, strict: true });
   const origin = getAuthWebOrigin(channel), post = protectAuthRequest(origin, "POST");
   const id = z.uuid().transform(value => value.toLowerCase());
+  const start = z.strictObject({ requestKey: id });
   const resend = z.strictObject({ challengeId: id, requestKey: id });
   const approval = z.strictObject({ challengeId: id, requestKey: id, code: z.string().regex(/^[A-HJ-NP-Z2-9]{8}$/) });
   router.route("/:requestId/start").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, async (request, response) => {
-    const requestId = id.safeParse(request.params.requestId);
-    if (!requestId.success || !z.strictObject({}).safeParse(request.body).success) { response.status(400).end(); return; }
+    const requestId = id.safeParse(request.params.requestId), body = start.safeParse(request.body);
+    if (!requestId.success || !body.success) { response.status(400).end(); return; }
     const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }
     try {
-      const result = await service.start(token, requestId.data);
+      const result = await service.start(token, requestId.data, body.data.requestKey);
       if (!result) { response.status(503).end(); return; }
+      if (result.status === "expired" || result.status === "idempotency-conflict") { sendAuthJson(response, 409, { code: result.status === "expired" ? "CHALLENGE_EXPIRED" : "IDEMPOTENCY_CONFLICT" }); return; }
       sendAuthJson(response, 202, { challengeId: result.challengeId });
     } catch { response.status(503).end(); }
   });

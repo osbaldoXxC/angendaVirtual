@@ -10,21 +10,23 @@ export function ApproveChangeRequest({ requestId, locale, onUnauthorized, onLock
   const es = locale === "es-MX", live = useRef(true), flight = useRef(false);
   const [stage, setStage] = useState<"idle" | "start-confirm" | "code" | "approve-confirm" | "done">("idle");
   const [challenge, setChallenge] = useState(""), [code, setCode] = useState(""), [attempt, setAttempt] = useState<Attempt | null>(null);
-  const [resendKey, setResendKey] = useState<string | null>(null), [busy, setBusy] = useState(false), [message, setMessage] = useState("");
+  const [startKey, setStartKey] = useState<string | null>(null), [resendKey, setResendKey] = useState<string | null>(null), [busy, setBusy] = useState(false), [message, setMessage] = useState("");
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const base = `/api/v1/approval/${encodeURIComponent(requestId)}`;
   async function start() {
-    if (flight.current) return; flight.current = true; setBusy(true); onLockChange(true); setMessage("");
+    if (flight.current || (!startKey && !globalThis.crypto?.randomUUID)) return;
+    const requestKey = startKey ?? globalThis.crypto.randomUUID(); setStartKey(requestKey); flight.current = true; setBusy(true); onLockChange(true); setMessage("");
     try {
-      const response = await post(`${base}/start`, {}); if (!live.current) return;
+      const response = await post(`${base}/start`, { requestKey }); if (!live.current) return;
       if (response.status === 401) { onUnauthorized(); return; }
-      if (!response.ok) { setStage("idle"); setMessage(es ? "No se pudo iniciar la aprobación. Si ya se solicitó un código, espera antes de volver a intentarlo." : "Could not start approval. If a code was requested, wait before trying again."); return; }
+      if ([400, 403, 404, 409].includes(response.status)) { setStartKey(null); setStage("idle"); onLockChange(false); setMessage(es ? "No se pudo iniciar la aprobación." : "Could not start approval."); return; }
+      if (!response.ok) throw Error();
       const result = await response.json(); if (!live.current) return;
       if (typeof result?.challengeId !== "string" || !uuid.test(result.challengeId)) throw Error();
-      setChallenge(result.challengeId); setCode(""); setStage("code");
+      setChallenge(result.challengeId); setStartKey(null); setCode(""); setStage("code"); onLockChange(false);
       setMessage(es ? "Si corresponde, se solicitó el envío de un código; esto no confirma su entrega." : "If eligible, a code was requested; delivery is not confirmed.");
-    } catch { if (live.current) { setStage("idle"); setMessage(es ? "No se confirmó el inicio. Puede haberse solicitado un código; espera antes de volver a intentarlo." : "Start was not confirmed. A code may have been requested; wait before trying again."); } }
-    finally { flight.current = false; if (live.current) { setBusy(false); onLockChange(false); } }
+    } catch { if (live.current) setMessage(es ? "No se confirmó el inicio. Reintenta la misma solicitud." : "Start was not confirmed. Retry the same request."); }
+    finally { flight.current = false; if (live.current) setBusy(false); }
   }
   async function resend() {
     if (flight.current || !challenge || attempt || (!resendKey && !globalThis.crypto?.randomUUID)) return;
@@ -57,7 +59,7 @@ export function ApproveChangeRequest({ requestId, locale, onUnauthorized, onLock
   }
   return <section><h4>{es ? "Aprobar solicitud" : "Approve request"}</h4>{message && <p role="status">{message}</p>}
     {stage === "idle" && <button type="button" onClick={() => { setMessage(""); setStage("start-confirm"); }}>{es ? "Solicitar código" : "Request code"}</button>}
-    {stage === "start-confirm" && <><p>{es ? "Se solicitará un código al correo verificado para aprobar esta solicitud. Revisa los cambios mostrados antes de continuar." : "A code will be requested at the verified email to approve this request. Review the changes above before continuing."}</p><button type="button" disabled={busy} onClick={() => void start()}>{es ? "Confirmar solicitud de código" : "Confirm code request"}</button><button type="button" disabled={busy} onClick={() => setStage("idle")}>{es ? "Volver" : "Back"}</button></>}
+    {stage === "start-confirm" && <><p>{es ? "Se solicitará un código al correo verificado para aprobar esta solicitud. Revisa los cambios mostrados antes de continuar." : "A code will be requested at the verified email to approve this request. Review the changes above before continuing."}</p><button type="button" disabled={busy} onClick={() => void start()}>{startKey ? (es ? "Reintentar solicitud" : "Retry request") : (es ? "Confirmar solicitud de código" : "Confirm code request")}</button>{!startKey && <button type="button" disabled={busy} onClick={() => setStage("idle")}>{es ? "Volver" : "Back"}</button>}</>}
     {stage === "code" && <><label>{es ? "Código de aprobación" : "Approval code"}<input autoComplete="one-time-code" value={code} disabled={busy || !!resendKey} maxLength={8} onChange={e => setCode(e.target.value.toUpperCase())} /></label><button type="button" disabled={busy || !!resendKey} onClick={prepare}>{es ? "Revisar aprobación" : "Review approval"}</button><button type="button" disabled={busy} onClick={() => void resend()}>{resendKey ? (es ? "Reintentar reenvío" : "Retry resend") : (es ? "Solicitar otro código" : "Request another code")}</button></>}
     {stage === "approve-confirm" && <><p>{es ? "Confirma que deseas aplicar los cambios mostrados. El servidor volverá a comprobar permisos y vigencia." : "Confirm that you want to apply the changes shown. The server will recheck authorization and validity."}</p><button type="button" disabled={busy} onClick={() => void approve()}>{es ? "Confirmar o reintentar aprobación" : "Confirm or retry approval"}</button>{!busy && !message && <button type="button" onClick={() => { setAttempt(null); setStage("code"); onLockChange(false); }}>{es ? "Volver" : "Back"}</button>}</>}
     {stage === "done" && <p role="status">{es ? "Aprobación confirmada por el servidor." : "Approval confirmed by the server."}</p>}

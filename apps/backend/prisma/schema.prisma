@@ -952,6 +952,16 @@ model ApprovalReceipt {
   @@map("approval_receipts")
 }
 
+model ApprovalStartReceipt {
+  sessionId String @map("session_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  requestId String @map("request_id") @db.Uuid
+  challengeId String @unique @map("challenge_id") @db.Uuid
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  @@id([sessionId, requestKey])
+  @@map("approval_start_receipts")
+}
+
 model RpoWriteAuthority {
   singleton Boolean @id @default(true)
   generation BigInt @default(0)

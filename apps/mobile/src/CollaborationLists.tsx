@@ -7,13 +7,18 @@ import type { Locale } from "./strings";
 import type { createMobileSession } from "./session/mobile-session";
 
 type Link = { id: string; ownerId: string; assistantId: string; role: "OWNER" | "ASSISTANT" };
-type Change = { id: string; appointmentId: string; role: "OWNER" | "REQUESTER"; status: string; expiresAt: string; current?: { title: string; reason: string; place: string; version: number }; versionMatches?: boolean; patch?: { title?: unknown; reason?: unknown; place?: unknown } };
+type Change = { id: string; appointmentId: string; role: "OWNER" | "REQUESTER"; status: string; expiresAt: string; current?: { title: string; reason: string; place: string; version: number }; versionMatches?: boolean; patch?: { title?: unknown; reason?: unknown; place?: unknown; reassignment?: unknown } };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function canApprove(change: Change): boolean {
   if (change.role !== "OWNER" || change.status !== "PENDING" || !change.versionMatches || !change.current || !change.patch) return false;
   const keys = Object.keys(change.patch);
-  return keys.length > 0 && keys.every(key => ["title", "reason", "place"].includes(key) && typeof change.patch?.[key as "title" | "reason" | "place"] === "string") &&
-    keys.some(key => (change.patch?.[key as "title" | "reason" | "place"] as string).trim() !== change.current?.[key as "title" | "reason" | "place"]);
+  const reassignment = change.patch.reassignment;
+  const validReassignment = reassignment !== null && typeof reassignment === "object" && !Array.isArray(reassignment) &&
+    Object.keys(reassignment).length === 3 && typeof (reassignment as { assignmentId?: unknown }).assignmentId === "string" && uuid.test((reassignment as { assignmentId: string }).assignmentId) &&
+    typeof (reassignment as { targetAssigneeId?: unknown }).targetAssigneeId === "string" && uuid.test((reassignment as { targetAssigneeId: string }).targetAssigneeId) &&
+    Number.isInteger((reassignment as { targetLinkRevision?: unknown }).targetLinkRevision) && Number((reassignment as { targetLinkRevision: number }).targetLinkRevision) > 0;
+  return keys.length > 0 && keys.every(key => key === "reassignment" ? validReassignment : ["title", "reason", "place"].includes(key) && typeof change.patch?.[key as "title" | "reason" | "place"] === "string") &&
+    (validReassignment || keys.some(key => key !== "reassignment" && (change.patch?.[key as "title" | "reason" | "place"] as string).trim() !== change.current?.[key as "title" | "reason" | "place"]));
 }
 
 export function CollaborationLists({ locale, session, onUnauthorized, onUseLink, onUseRequest }: { locale: Locale; session: ReturnType<typeof createMobileSession>; onUnauthorized(): void; onUseLink(id: string): void; onUseRequest(id: string, action: "reject" | "withdraw"): void }) {
