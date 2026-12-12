@@ -320,3 +320,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-CIVIL-DELETED-HISTORY-01 | Historial de citas civiles eliminadas | Comprobar paginación, sesión revocada, aislamiento entre propietarios y acceso a revisiones desde la lista de recuperación. | Alta | NO EJECUTADA |
 | W01-M02-RECURRENCE-ASYNC-01 | Vista previa asíncrona | Comprobar doble pulsación, cambio de pantalla/sesión durante solicitud, paginación y respuestas tardías. | Alta | NO EJECUTADA |
 | W01-M02-RECURRENCE-WINDOW-01 | Rango de vista previa civil | Comprobar inicio de consulta anterior/posterior al inicio de serie, ventana vacía, paginación con escaneo limitado, límites COUNT/UNTIL y reinicio al editar. | Media | NO EJECUTADA |
+| A05-CIVIL-VISIBILITY-01 | Visibilidad civil | Comprobar propietario, vínculo, confirmación, fecha futura, versión, idempotencia cruzada, exclusión de compartidas, bloqueo concurrente y RPO. | Alta | NO EJECUTADA |
+| W01-M02-CIVIL-VISIBILITY-01 | Visibilidad civil en clientes | Comprobar aviso de acceso, confirmación, reintento, sesión y actualización tras cambio. | Alta | NO EJECUTADA |
+| A05-CIVIL-VISIBILITY-02 | Dependencias futuras de privatización | Verificar revocación atómica de asignaciones, avisos y solicitudes cuando se implementen para citas civiles. | Alta | NO EJECUTADA |

@@ -141,3 +141,5 @@ Las listas web/móvil de citas civiles eliminadas permiten consultar el historia
 Vista previa de recurrencia: web descarta respuestas tras desmontaje o cambio de generación y evita solicitudes simultáneas; móvil evita invalidar una solicitud en curso por doble pulsación. Solo calcula fechas, no crea series. Sin validar.
 
 La vista previa civil admite un inicio de consulta distinto del inicio de la recurrencia en web/móvil; conserva ordinal y regla original, y pagina el cálculo acotado hasta alcanzar el rango elegido. No crea series ni citas. Sin validar.
+
+Visibilidad civil propia futura integrada: compartir o hacer privada requiere confirmación y versión; revalida sesión/RPO, serializa con agenda y lectura compartida, conserva revisiones y categorías y no cambia vínculos. El modelo civil actual no admite asignaciones ni recordatorios: integrar su revocación antes de añadirlos. Sin validar; escrituras bloqueadas por RPO.

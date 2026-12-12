@@ -15,6 +15,7 @@ import { createDelegatedAppointment } from "./delegated-appointment-create.js";
 import { createDelegatedCivilAppointment } from "./delegated-civil-create.js";
 import { editOwnedCivilAppointment } from "./civil-appointment-edit.js";
 import { changeCivilDeletion } from "./civil-appointment-deletion.js";
+import { changeCivilVisibility } from "./civil-appointment-privacy.js";
 import { createOwnedTimedAppointment, type VerifyRecoverableRpo } from "./timed-appointment-service.js";
 import { mutateOwnedTimedAppointment } from "./timed-appointment-mutation.js";
 import { completeUnassignedAppointment } from "./appointment-completion.js";
@@ -242,6 +243,24 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       const token = readAppointmentAccessToken(request, channel);
       if (!token) { response.status(401).end(); return; }
       const result = await changeCivilDeletion(prisma, token, request.params.id, operation, request.body, clock);
+      switch (result.status) {
+        case "applied": case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
+        case "invalid": response.status(400).end(); return;
+        case "unauthorized": response.status(401).end(); return;
+        case "not-found": response.status(404).end(); return;
+        case "version-conflict": response.status(412).end(); return;
+        case "state-conflict": case "idempotency-conflict": response.status(409).end(); return;
+        case "unavailable": response.status(503).end(); return;
+      }
+    }));
+  }
+
+  for (const visibility of ["PRIVATE", "SHARED"] as const) {
+    const path = visibility === "PRIVATE" ? "/civil/:id/privatize" : "/civil/:id/share";
+    router.route(path).options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) { response.status(401).end(); return; }
+      const result = await changeCivilVisibility(prisma, token, request.params.id, visibility, request.body, clock);
       switch (result.status) {
         case "applied": case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
         case "invalid": response.status(400).end(); return;
