@@ -380,3 +380,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | M01-CALENDAR-NATIVE-01 | Calendario móvil nativo | Abrir y navegar por día, semana y mes; comprobar paginación civil, estados, prioridad, sesiones y cambios de período. | Alta | NO EJECUTADA |
 | W01-M01-TIME-12H-01 | Visualización de hora | Comprobar AM/PM en idiomas soportados y zonas con medianoche, mediodía y horario de verano; verificar que transporte y fechas civiles no cambian. | Alta | NO EJECUTADA |
+
+| W01-M01-CALENDAR-TIMED-RANGE-01 | Citas con hora por ventana | Comprobar rangos de día, semana y mes; zonas y cambios DST, extremos inclusivo/exclusivo, citas sin fin y multidiarias. | Alta | NO EJECUTADA |
+| W01-M01-CALENDAR-TIMED-RANGE-02 | Paginación y sesión | Comprobar más de 50 resultados, renovación tras mutaciones, cambio rápido de rango, errores, reintento, cierre de sesión y aislamiento entre propietarios. | Alta | NO EJECUTADA |
