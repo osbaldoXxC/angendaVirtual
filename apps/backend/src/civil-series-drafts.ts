@@ -9,7 +9,7 @@ import { civilRecurrenceRuleSchema } from "./civil-recurrence.js";
 const inputSchema = z.strictObject({ template: civilAppointmentInputSchema, rule: civilRecurrenceRuleSchema });
 const uuid = z.uuid().transform(value => value.toLowerCase());
 
-type DraftRow = { id: string; template: unknown; rule: unknown; created_at: Date };
+type DraftRow = { id: string; template: unknown; rule: unknown; created_at: Date; version: number };
 type CreateResult = { status: "invalid" | "unauthorized" | "not-found" | "unavailable" | "idempotency-conflict" } | { status: "created" | "replayed"; id: string };
 
 /** Save an inert owner-only draft. A draft is not an appointment or active series. */
@@ -53,11 +53,11 @@ export async function readCivilSeriesDraft(prisma: PrismaClient, token: unknown,
   return prisma.$transaction(async tx => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" as const };
-    const [row] = await tx.$queryRaw<DraftRow[]>`SELECT id, template, rule, created_at FROM civil_series_drafts WHERE id = ${parsed.data}::uuid AND owner_id = ${actor.userId}::uuid AND discarded_at IS NULL FOR SHARE`;
+    const [row] = await tx.$queryRaw<DraftRow[]>`SELECT id, template, rule, created_at, version FROM civil_series_drafts WHERE id = ${parsed.data}::uuid AND owner_id = ${actor.userId}::uuid AND discarded_at IS NULL FOR SHARE`;
     const current = await authenticateAccessToken(tx, token, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
     if (!row) return { status: "not-found" as const };
-    return { status: "ok" as const, draft: { id: row.id, template: row.template, rule: row.rule, createdAt: row.created_at, state: "DRAFT" as const } };
+    return { status: "ok" as const, draft: { id: row.id, version: row.version, template: row.template, rule: row.rule, createdAt: row.created_at, state: "DRAFT" as const } };
   });
 }
 
@@ -73,13 +73,55 @@ export async function listCivilSeriesDrafts(prisma: PrismaClient, token: unknown
       if (!row) return { status: "invalid" as const };
     }
     const rows = await tx.$queryRaw<DraftRow[]>`
-      SELECT id, template, rule, created_at FROM civil_series_drafts WHERE owner_id = ${actor.userId}::uuid AND discarded_at IS NULL
+      SELECT id, template, rule, created_at, version FROM civil_series_drafts WHERE owner_id = ${actor.userId}::uuid AND discarded_at IS NULL
         AND (${anchor}::uuid IS NULL OR id > ${anchor}::uuid) ORDER BY id LIMIT 51 FOR SHARE
     `;
     const current = await authenticateAccessToken(tx, token, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
     const page = rows.slice(0, 50);
-    return { status: "ok" as const, items: page.map(row => ({ id: row.id, template: row.template, rule: row.rule, createdAt: row.created_at, state: "DRAFT" as const })), nextCursor: rows.length > 50 ? page[page.length - 1].id : null };
+    return { status: "ok" as const, items: page.map(row => ({ id: row.id, version: row.version, template: row.template, rule: row.rule, createdAt: row.created_at, state: "DRAFT" as const })), nextCursor: rows.length > 50 ? page[page.length - 1].id : null };
+  });
+}
+
+/** Replace an inactive draft with optimistic concurrency and durable request replay. */
+export async function editCivilSeriesDraft(prisma: PrismaClient, token: unknown, draftId: string, body: unknown, clock: () => Date) {
+  const id = uuid.safeParse(draftId);
+  const parsed = z.strictObject({ requestKey: uuid, baseVersion: z.number().int().min(1).max(2147483646), template: civilAppointmentInputSchema, rule: civilRecurrenceRuleSchema }).safeParse(body);
+  if (!id.success || !parsed.success) return { status: "invalid" as const };
+  const input = parsed.data, template = input.template;
+  if (input.rule.startDate !== template.startDate || (template.modality === "CUSTOM") !== !!template.customModalityId ||
+      (!!template.meetingLink && template.modality !== "VIRTUAL") || (!!template.phoneNumber && template.modality !== "PHONE") ||
+      (template.modality === "IN_PERSON" && !template.address) || (template.type === "ALL_DAY" && template.endDate <= template.startDate)) return { status: "invalid" as const };
+  const digest = createHash("sha256").update(JSON.stringify({ id: id.data, ...input })).digest("hex");
+  return prisma.$transaction(async tx => {
+    const actor = await authenticateAccessToken(tx, token, clock);
+    if (!actor) return { status: "unauthorized" as const };
+    const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE id = ${template.calendarId}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE`;
+    if (!calendar) return { status: "not-found" as const };
+    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" as const };
+    const current = await authenticateAccessToken(tx, token, clock);
+    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+    const [draft] = await tx.$queryRaw<Array<{ version: number; calendar_id: string; request_key: string; discarded_at: Date | null }>>`
+      SELECT version, calendar_id, request_key, discarded_at FROM civil_series_drafts
+      WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE`;
+    if (!draft || draft.discarded_at || draft.calendar_id !== template.calendarId.toLowerCase() || draft.request_key !== template.requestKey.toLowerCase()) return { status: "not-found" as const };
+    const [prior] = await tx.$queryRaw<Array<{ draft_id: string; payload_digest: string; result_version: number }>>`
+      SELECT draft_id, payload_digest, result_version FROM civil_series_draft_edit_receipts
+      WHERE owner_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid`;
+    if (prior) return prior.draft_id === id.data && prior.payload_digest === digest
+      ? { status: "replayed" as const, version: prior.result_version } : { status: "idempotency-conflict" as const };
+    if (draft.version !== input.baseVersion) return { status: "version-conflict" as const };
+    const finalActor = await authenticateAccessToken(tx, token, clock);
+    if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+    const version = input.baseVersion + 1;
+    const inserted = await tx.$queryRaw<Array<{ result_version: number }>>`
+      INSERT INTO civil_series_draft_edit_receipts (owner_id, request_key, draft_id, payload_digest, result_version)
+      VALUES (${actor.userId}::uuid, ${input.requestKey}::uuid, ${id.data}::uuid, ${digest}, ${version})
+      ON CONFLICT (owner_id, request_key) DO NOTHING RETURNING result_version`;
+    if (!inserted.length) return { status: "idempotency-conflict" as const };
+    await tx.$executeRaw`UPDATE civil_series_drafts SET template = ${JSON.stringify(template)}::jsonb, rule = ${JSON.stringify(input.rule)}::jsonb, version = ${version}
+      WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid`;
+    return { status: "updated" as const, version };
   });
 }
 

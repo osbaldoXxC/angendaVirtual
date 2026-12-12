@@ -3,7 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { getAuthWebOrigin, handleAuthPreflight, protectAuthRequest, readAuthJson, sendAuthJson, type AuthHttpChannel } from "./auth-http-boundary.js";
 import { readAppointmentAccessToken } from "./timed-appointment-http.js";
-import { discardCivilSeriesDraft, listCivilSeriesDrafts, readCivilSeriesDraft, saveCivilSeriesDraft } from "./civil-series-drafts.js";
+import { discardCivilSeriesDraft, editCivilSeriesDraft, listCivilSeriesDrafts, readCivilSeriesDraft, saveCivilSeriesDraft } from "./civil-series-drafts.js";
 import { inspectCivilSeriesDraft } from "./civil-series-inspection.js";
 import { projectCivilSeriesWindow } from "./civil-series-projection.js";
 
@@ -35,6 +35,19 @@ export function createCivilSeriesDraftRouter({ prisma, clock, channel }: { prism
       if (result.status === "invalid") { response.status(400).end(); return; }
       if (result.status === "unauthorized") { response.status(401).end(); return; }
       sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });
+    } catch { response.status(503).end(); }
+  });
+  router.route("/:id/edit").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, async (request, response) => {
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    try {
+      const result = await editCivilSeriesDraft(prisma, token, request.params.id, request.body, clock);
+      if (result.status === "updated" || result.status === "replayed") { sendAuthJson(response, 200, { version: result.version, state: "DRAFT" }); return; }
+      if (result.status === "invalid") { response.status(400).end(); return; }
+      if (result.status === "unauthorized") { response.status(401).end(); return; }
+      if (result.status === "not-found") { response.status(404).end(); return; }
+      if (result.status === "version-conflict" || result.status === "idempotency-conflict") { sendAuthJson(response, 409, { code: result.status === "version-conflict" ? "VERSION_CONFLICT" : "IDEMPOTENCY_CONFLICT" }); return; }
+      response.status(503).end();
     } catch { response.status(503).end(); }
   });
   router.route("/:id/discard").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, async (request, response) => {

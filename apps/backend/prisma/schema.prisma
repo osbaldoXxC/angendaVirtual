@@ -1060,13 +1060,25 @@ model CivilSeriesDraft {
   payloadDigest String @map("payload_digest") @db.Char(64)
   template Json @db.JsonB
   rule Json @db.JsonB
+  version Int @default(1)
   createdAt DateTime @map("created_at") @db.Timestamptz(3)
   discardedAt DateTime? @map("discarded_at") @db.Timestamptz(3)
   discardKey String? @map("discard_key") @db.Uuid
   @@unique([ownerId, discardKey], map: "civil_series_draft_discard_key_idx")
   @@unique([ownerId, requestKey])
+  @@unique([id, ownerId], map: "civil_series_drafts_id_owner_key")
   @@index([ownerId, id], map: "civil_series_drafts_owner_id_idx")
   @@map("civil_series_drafts")
+}
+
+model CivilSeriesDraftEditReceipt {
+  ownerId String @map("owner_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  draftId String @map("draft_id") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  resultVersion Int @map("result_version")
+  @@id([ownerId, requestKey])
+  @@map("civil_series_draft_edit_receipts")
 }
 
 // Infrastructure for recurrence; no series activation route is enabled yet.
