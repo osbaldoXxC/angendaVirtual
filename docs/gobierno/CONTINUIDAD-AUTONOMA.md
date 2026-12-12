@@ -175,3 +175,5 @@ Modalidades personalizadas integradas en creación y edición de citas civiles p
 Modalidades personalizadas integradas en creación/edición TIMED propia y creación delegada, con selector web/móvil, nombre histórico y acceso compartido vigente. El retiro bloquea referencias TIMED y civiles no terminales; la frontera de citas pasadas sigue restringida. La edición por asistente continúa requiriendo aprobación. Migración 038 escrita sin aplicar; RPO bloquea escrituras y no se validó.
 
 El retiro de modalidades admite citas civiles inequívocamente pasadas y TIMED con fin conocido pasado, conservando identificador y nombre histórico; bloquea fecha civil actual ambigua y citas sin fin. No amplía permisos ni reactiva modalidades. Sin validar; RPO sigue bloqueando escrituras.
+
+Historial de modalidades propias, incluidas retiradas, accesible por identificador y paginado en web/móvil; requiere sesión y propiedad, sin conceder historia a asistentes. Las revisiones de citas muestran el nombre personalizado guardado en cada snapshot. Sin validar.
