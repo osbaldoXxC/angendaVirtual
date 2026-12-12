@@ -8,6 +8,7 @@ import { PrismaClient } from "@prisma/client";
 import { createResendPostgresAdmissionApplication } from "./connected-application.js";
 import type { AuthHttpChannel } from "./auth-http-boundary.js";
 import type { IdentityAdmissionPolicies } from "./identity-admission.js";
+import type { ApprovalAdmissionPolicies } from "./approval-admission.js";
 import { createVerifiedPasswordRangeReader } from "./verified-password-ranges.js";
 
 function required(name: string): string {
@@ -57,9 +58,12 @@ async function main(): Promise<void> {
   if (!entries.length || entries.some(([prefix, digest]) => !/^[A-F0-9]{5}$/.test(prefix) || typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest))) throw new Error("Password manifest unavailable");
   const readVerifiedRange = createVerifiedPasswordRangeReader({ directory: path("AGENDA_PASSWORD_RANGES_DIR"),
     approvedDigests: new Map(entries as Array<[string, string]>), maxRangeBytes: positive("AGENDA_PASSWORD_RANGE_MAX_BYTES", 2147483647) });
-  const policies = JSON.parse(await readFile(path("AGENDA_ADMISSION_POLICIES_PATH"), "utf8")) as IdentityAdmissionPolicies;
+  const policies = JSON.parse(await readFile(path("AGENDA_ADMISSION_POLICIES_PATH"), "utf8")) as IdentityAdmissionPolicies & { approval?: ApprovalAdmissionPolicies };
   const keys = [key("AGENDA_LOGIN_HMAC_HEX"), key("AGENDA_LOGIN_IP_HMAC_HEX"), key("AGENDA_REGISTRATION_HMAC_HEX"),
     key("AGENDA_RECOVERY_HMAC_HEX"), key("AGENDA_ADMISSION_HMAC_HEX"), key("AGENDA_INVITATION_HMAC_HEX")];
+  const approvalKey = process.env.AGENDA_APPROVAL_HMAC_HEX !== undefined ? key("AGENDA_APPROVAL_HMAC_HEX") : undefined;
+  if (approvalKey) keys.push(approvalKey);
+  if (approvalKey && !policies.approval) throw new Error("Approval admission policy unavailable");
   const hasPushEncryption = process.env.AGENDA_PUSH_AES_KEY_HEX !== undefined;
   const hasPushDigest = process.env.AGENDA_PUSH_HMAC_HEX !== undefined;
   if (hasPushEncryption !== hasPushDigest) throw new Error("Push key configuration unavailable");
@@ -79,7 +83,8 @@ async function main(): Promise<void> {
     const app = createResendPostgresAdmissionApplication({ prisma, clock: () => new Date(), channel,
       login: { hmacKey: keys[0], issuanceIpKey: keys[1] },
       registration: { hmacKey: keys[2], readVerifiedRange }, recovery: { hmacKey: keys[3] },
-      admission: { hmacKey: keys[4], policies }, invitation: { hmacKey: keys[5] }, pushDevices, resend });
+      admission: { hmacKey: keys[4], policies }, invitation: { hmacKey: keys[5] },
+      approval: approvalKey && policies.approval ? { hmacKey: approvalKey, policies: policies.approval } : undefined, pushDevices, resend });
     const server = createServer({ key: tlsKey, cert: tlsCert, minVersion: "TLSv1.2" }, app);
     await prisma.$connect();
     await new Promise<void>((resolve, reject) => {

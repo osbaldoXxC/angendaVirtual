@@ -49,7 +49,7 @@ export function Collaboration({ locale, onUnauthorized }: { locale: Locale; onUn
     } catch { setStatus("uncertain"); } finally { setBusy(false); }
   }
   const finalized = status === "success" || status === "genericInvite" || status === "created";
-  return <section className="collaboration" aria-labelledby="collaboration-title"><h2 id="collaboration-title">{t.title}</h2><p className="muted">{t.missingList}</p><p className="muted">{t.approvalUnavailable}</p><button type="button" disabled>{t.approve}</button>
+  return <section className="collaboration" aria-labelledby="collaboration-title"><h2 id="collaboration-title">{t.title}</h2><p className="muted">{t.missingList}</p>
     {status && <p role={finalized ? "status" : "alert"} className="notice">{t[status]}</p>}
     {result && <p>{t.resultId}: <code>{result.id}</code><br />{t.expires}: {new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", hour12: true }).format(new Date(result.expiresAt))}</p>}
     {!prepared && <CollaborationLists locale={locale} onUnauthorized={onUnauthorized} onUseLink={(id) => { setAssistantId(id); setAction("revoke"); setStatus(null); }} onUseRequest={(id, nextAction) => { setRequestId(id); setReason(""); setAction(nextAction); setStatus(null); }} />}

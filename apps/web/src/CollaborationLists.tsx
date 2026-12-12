@@ -1,4 +1,5 @@
 import { ReassignmentProposal } from "./ReassignmentProposal";
+import { ApproveChangeRequest } from "./ApproveChangeRequest";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession } from "./http";
 import { collaborationListMessages } from "./collaboration-list-messages";
@@ -12,9 +13,11 @@ export function CollaborationLists({ locale, onUnauthorized, onUseLink, onUseReq
   const t = collaborationListMessages[locale];
   const [kind, setKind] = useState<"links" | "requests" | null>(null); const [items, setItems] = useState<Array<Link | Change>>([]);
   const [cursor, setCursor] = useState<string | null>(null); const [detail, setDetail] = useState<Change | null>(null);
+  const [approvalLocked, setApprovalLocked] = useState(false);
   const [state, setState] = useState<"idle" | "loading" | "ready" | "error">("idle"); const generation = useRef(0);
   useEffect(() => () => { generation.current++; }, []);
   async function load(target: "links" | "requests", next?: string) {
+    if (approvalLocked) return;
     const turn = ++generation.current; setKind(target); setState("loading"); setDetail(null);
     if (!next) { setItems([]); setCursor(null); }
     try {
@@ -29,6 +32,7 @@ export function CollaborationLists({ locale, onUnauthorized, onUseLink, onUseReq
     } catch { if (turn === generation.current) { setItems([]); setCursor(null); setState("error"); } }
   }
   async function showDetail(id: string) {
+    if (approvalLocked) return;
     const turn = ++generation.current; setDetail(null); setItems([]); setCursor(null); setState("loading");
     try {
       const response = await getWithSession(`/api/v1/change-requests/${id}`); if (turn !== generation.current) return;
@@ -40,11 +44,11 @@ export function CollaborationLists({ locale, onUnauthorized, onUseLink, onUseReq
     } catch { if (turn === generation.current) { setItems([]); setCursor(null); setState("error"); } }
   }
   const stateLabel = (value: string) => ({ PENDING: t.pending, REJECTED: t.rejected, WITHDRAWN: t.withdrawn, EXPIRED: t.expired, CANCELLED: t.cancelled, STALE: t.stale, APPLIED: t.applied } as Record<string, string>)[value] ?? value;
-  return <div className="collaboration-list"><h3>{t.title}</h3><button type="button" onClick={() => void load("links")}>{t.links}</button> <button type="button" onClick={() => void load("requests")}>{t.requests}</button>
+  return <div className="collaboration-list"><h3>{t.title}</h3><button type="button" disabled={approvalLocked} onClick={() => void load("links")}>{t.links}</button> <button type="button" disabled={approvalLocked} onClick={() => void load("requests")}>{t.requests}</button>
     {state === "loading" && <p role="status">{t.loading}</p>}{state === "error" && <p role="alert">{t.error}</p>}{state === "ready" && items.length === 0 && !detail && <p>{t.empty}</p>}
     <ul>{state === "ready" && items.map((item) => <li key={item.id}>{kind === "links" ? <><p>{t.role}: {(item as Link).role === "OWNER" ? t.owner : t.assistant}<br />{t.ownerId}: {(item as Link).ownerId}<br />{t.assistantId}: {(item as Link).assistantId}</p>{(item as Link).role === "OWNER" && <button type="button" onClick={() => onUseLink((item as Link).assistantId)}>{t.useId}</button>}</> : <><p>{t.requestId}: {item.id}<br />{t.appointmentId}: {(item as Change).appointmentId}<br />{t.status}: {stateLabel((item as Change).status)}</p><button type="button" onClick={() => void showDetail(item.id)}>{t.details}</button> {(item as Change).status === "PENDING" && <button type="button" onClick={() => onUseRequest(item.id, (item as Change).role === "OWNER" ? "reject" : "withdraw")}>{(item as Change).role === "OWNER" ? (locale === "es-MX" ? "Rechazar solicitud" : "Reject request") : (locale === "es-MX" ? "Retirar solicitud" : "Withdraw request")}</button>}</>}</li>)}</ul>
     {cursor && kind && state === "ready" && <button type="button" onClick={() => void load(kind, cursor)}>{t.more}</button>}
-    {detail && <div>{detail.status === "PENDING" && <button type="button" onClick={() => onUseRequest(detail.id, detail.role === "OWNER" ? "reject" : "withdraw")}>{detail.role === "OWNER" ? (locale === "es-MX" ? "Rechazar solicitud" : "Reject request") : (locale === "es-MX" ? "Retirar solicitud" : "Withdraw request")}</button>}<h4>{t.patch}</h4><p>{t.requestId}: {detail.id}<br />{t.status}: {stateLabel(detail.status)}<br />{t.expires}: {detail.expiresAt}</p>{!detail.versionMatches && <p role="alert">{locale === "es-MX" ? "La cita cambió desde esta solicitud; revisa la versión actual." : "The appointment changed since this request; review the current version."}</p>}<ReassignmentProposal patch={detail.patch} locale={locale} />{([ ["title", t.titleField], ["reason", t.reasonField], ["place", t.placeField] ] as const).map(([key, label]) => typeof detail.patch?.[key] === "string" && detail.current ? <div key={key}><p><strong>{label}</strong></p><p>{locale === "es-MX" ? "Actual" : "Current"}: {detail.current[key]}</p><p>{locale === "es-MX" ? "Propuesto" : "Proposed"}: {detail.patch[key] as string}</p></div> : null)}</div>}
+    {detail && <div>{detail.status === "PENDING" && <button type="button" disabled={approvalLocked} onClick={() => onUseRequest(detail.id, detail.role === "OWNER" ? "reject" : "withdraw")}>{detail.role === "OWNER" ? (locale === "es-MX" ? "Rechazar solicitud" : "Reject request") : (locale === "es-MX" ? "Retirar solicitud" : "Withdraw request")}</button>}<h4>{t.patch}</h4><p>{t.requestId}: {detail.id}<br />{t.status}: {stateLabel(detail.status)}<br />{t.expires}: {detail.expiresAt}</p>{!detail.versionMatches && <p role="alert">{locale === "es-MX" ? "La cita cambió desde esta solicitud; revisa la versión actual." : "The appointment changed since this request; review the current version."}</p>}<ReassignmentProposal patch={detail.patch} locale={locale} />{detail.role === "OWNER" && detail.status === "PENDING" && detail.versionMatches && detail.patch && Object.keys(detail.patch).length > 0 && Object.entries(detail.patch).every(([key, value]) => ["title", "reason", "place"].includes(key) && typeof value === "string" && value.trim().length > 0) && <ApproveChangeRequest key={detail.id} requestId={detail.id} locale={locale} onUnauthorized={onUnauthorized} onLockChange={setApprovalLocked} onApplied={() => { setApprovalLocked(false); setDetail(old => old ? { ...old, status: "APPLIED" } : old); }} />}{([ ["title", t.titleField], ["reason", t.reasonField], ["place", t.placeField] ] as const).map(([key, label]) => typeof detail.patch?.[key] === "string" && detail.current ? <div key={key}><p><strong>{label}</strong></p><p>{locale === "es-MX" ? "Actual" : "Current"}: {detail.current[key]}</p><p>{locale === "es-MX" ? "Propuesto" : "Proposed"}: {detail.patch[key] as string}</p></div> : null)}</div>}
   </div>;
 }
 

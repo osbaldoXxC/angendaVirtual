@@ -42,6 +42,13 @@ repositorio:
   `AGENDA_ADMISSION_HMAC_HEX` y `AGENDA_INVITATION_HMAC_HEX`.
 - `RESEND_API_KEY` y `RESEND_FROM`: credenciales y remitente autorizados del
   proveedor de correo. La aceptación por el proveedor no confirma entrega.
+- Opcionalmente, `AGENDA_APPROVAL_HMAC_HEX` habilita la composición de aprobación
+  de cambios de texto. Exige una clave distinta de las demás y una sección
+  `approval` en `AGENDA_ADMISSION_POLICIES_PATH`, con `start` y `resend`; cada
+  operación necesita listas no vacías `user`, `session` y `global` de objetos
+  `{ "limit": ..., "windowMs": ... }`. No existen cuotas predeterminadas.
+  La reasignación aún no se aprueba por este flujo y RPO sigue bloqueando las
+  escrituras sin evidencia recuperable. Se requieren las migraciones 045–047.
 - Opcionalmente, solo con `AGENDA_CHANNEL=mobile`, `AGENDA_PUSH_AES_KEY_HEX` (exactamente
   32 bytes) y `AGENDA_PUSH_HMAC_HEX` (al menos 32 bytes), ambas distintas
   entre sí y de todas las demás claves. El router de registro/revocación se

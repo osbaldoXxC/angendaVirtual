@@ -3,10 +3,10 @@ import { parseRegistrationEmail } from "./registration-email-input.js";
 
 type IdentityCodeMail = { identity: NormalizedEmailIdentity; code: string; expiresAt: Date; idempotencyKey: string };
 type InvitationMail = { identity: NormalizedEmailIdentity; token: string; expiresAt: Date; idempotencyKey: string };
-type Kind = "register" | "login" | "recovery" | "invitation";
+type Kind = "register" | "login" | "recovery" | "invitation" | "approval";
 const subjects: Record<Kind, string> = {
   register: "Verifica tu correo de Agenda", login: "Código de acceso a Agenda",
-  recovery: "Código de seguridad de Agenda", invitation: "Invitación a Agenda",
+  recovery: "Código de seguridad de Agenda", invitation: "Invitación a Agenda", approval: "Código de aprobación de Agenda",
 };
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const codePattern = /^[A-Z2-9]{8}$/;
@@ -46,6 +46,7 @@ export function createResendIdentityMail(config: { apiKey: string; from: string;
     registration: (mail: IdentityCodeMail) => send("register", mail),
     login: (mail: IdentityCodeMail) => send("login", mail),
     recovery: (mail: IdentityCodeMail) => send("recovery", mail),
+    approval: (mail: IdentityCodeMail) => send("approval", mail),
     invitation: (mail: InvitationMail) => send("invitation", mail),
   };
 }

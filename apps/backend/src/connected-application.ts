@@ -12,6 +12,7 @@ import { createResendIdentityMail } from "./resend-identity-mail.js";
 import { createIdentityAdmission, type IdentityAdmissionPolicies } from "./identity-admission.js";
 import { createApprovalChallengeService, type ApprovalChallengeDependencies } from "./approval-challenges.js";
 import { applyApprovedTextChange } from "./approval-text-mutation.js";
+import { createApprovalAdmission, type ApprovalAdmissionPolicies } from "./approval-admission.js";
 
 /** Infrastructure is supplied by the host; missing providers are never replaced
  * by permissive defaults or fake delivery. Both clients use the same database,
@@ -73,14 +74,15 @@ export function createConnectedApplication(deps: ConnectedApplicationDependencie
 
 /** Host-side composition for the approved identity-mail provider. The host
  * still supplies durable admission, keys, verified corpus, and sender/domain. */
-export function createResendConnectedApplication(deps: Omit<ConnectedApplicationDependencies, "login" | "registration" | "recovery" | "invitationDelivery"> & {
+export function createResendConnectedApplication(deps: Omit<ConnectedApplicationDependencies, "login" | "registration" | "recovery" | "invitationDelivery" | "approval"> & {
   login: Omit<ConnectedApplicationDependencies["login"], "provider">;
   registration: Omit<ConnectedApplicationDependencies["registration"], "provider">;
   recovery: Omit<ConnectedApplicationDependencies["recovery"], "provider">;
   invitation?: Omit<NonNullable<ConnectedApplicationDependencies["invitationDelivery"]>, "provider">;
+  approval?: Omit<NonNullable<ConnectedApplicationDependencies["approval"]>, "provider">;
   resend: { apiKey: string; from: string };
 }) {
-  const { resend, login, registration, recovery, invitation, ...base } = deps;
+  const { resend, login, registration, recovery, invitation, approval, ...base } = deps;
   const mail = createResendIdentityMail({ ...resend, clock: base.clock });
   return createConnectedApplication({
     ...base,
@@ -88,26 +90,30 @@ export function createResendConnectedApplication(deps: Omit<ConnectedApplication
     registration: { ...registration, provider: mail.registration },
     recovery: { ...recovery, provider: mail.recovery },
     invitationDelivery: invitation ? { ...invitation, provider: mail.invitation } : undefined,
+    approval: approval ? { ...approval, provider: mail.approval } : undefined,
   });
 }
 
 /** Deployment must provide the extra anti-abuse limits explicitly; these
  * limits do not replace the LOGIN issuance and resend quotas in the domain. */
-export function createResendPostgresAdmissionApplication(deps: Omit<ConnectedApplicationDependencies, "login" | "registration" | "recovery" | "invitationDelivery"> & {
+export function createResendPostgresAdmissionApplication(deps: Omit<ConnectedApplicationDependencies, "login" | "registration" | "recovery" | "invitationDelivery" | "approval"> & {
   login: Omit<ConnectedApplicationDependencies["login"], "provider" | "reserveAdmission" | "admitResend">;
   registration: Omit<ConnectedApplicationDependencies["registration"], "provider" | "admit">;
   recovery: Omit<ConnectedApplicationDependencies["recovery"], "provider" | "admit">;
   invitation?: Omit<NonNullable<ConnectedApplicationDependencies["invitationDelivery"]>, "provider" | "admit">;
+  approval?: { hmacKey: Uint8Array; policies: ApprovalAdmissionPolicies };
   resend: { apiKey: string; from: string };
   admission: { hmacKey: Uint8Array; policies: IdentityAdmissionPolicies };
 }) {
-  const { admission, login, recovery, registration, invitation, ...base } = deps;
+  const { admission, login, recovery, registration, invitation, approval, ...base } = deps;
   const gate = createIdentityAdmission({ prisma: base.prisma, ...admission });
+  const approvalGate = approval ? createApprovalAdmission({ prisma: base.prisma, hmacKey: admission.hmacKey, policies: approval.policies }) : undefined;
   return createResendConnectedApplication({
     ...base,
     login: { ...login, reserveAdmission: gate.reserveLogin, admitResend: gate.admitLoginResend },
     registration: { ...registration, admit: gate.admitRegistration },
     invitation: invitation ? { ...invitation, admit: gate.admitInvitation } : undefined,
     recovery: { ...recovery, admit: gate.admitRecovery },
+    approval: approval && approvalGate ? { hmacKey: approval.hmacKey, admit: approvalGate } : undefined,
   });
 }
