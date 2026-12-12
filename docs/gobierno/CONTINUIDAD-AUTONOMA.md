@@ -135,3 +135,5 @@ Retiro de categorías admite asociaciones exclusivamente históricas o a citas e
 Categorías TIMED restauradas: la asignación conserva las referencias retiradas y bloquea cambios ambiguos mientras la política de nuevas asociaciones esté pendiente; web/móvil las muestran como históricas y deshabilitan el selector. La edición de otros campos no depende de ese selector. Sin validar; RPO bloquea escrituras.
 
 Retiro de categorías también permite citas TIMED con fin conocido ya pasado y citas civiles con fechas inequívocamente pasadas en todas las zonas; mantiene bloqueos para TIMED sin fin y frontera civil actual; las series siguen pendientes. La comparación UTC-14 es conservadora y no asigna hora a una fecha civil. Sin validar y con RPO bloqueado.
+
+Las listas web/móvil de citas civiles eliminadas permiten consultar el historial ya autorizado al propietario antes de restaurar; el endpoint de revisiones comprueba sesión y propiedad. Sin validar ni migraciones aplicadas.
