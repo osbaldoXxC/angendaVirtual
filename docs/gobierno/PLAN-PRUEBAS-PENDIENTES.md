@@ -394,3 +394,9 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | I02-CIVIL-SERIES-DRAFT-01 | Migración 040 | Revisar compatibilidad Prisma, JSON, propiedad y claves foráneas antes de aplicar. | Alta | NO EJECUTADA |
 | M01-OFFLINE-SCOPE-UUID-01 | Sesión y conflictos sin conexión | Comprobar UUID equivalente sin distinguir mayúsculas, aislamiento de cuentas y contenido autorizado actual en resolución de conflicto. | Alta | NO EJECUTADA |
 | W01-THEME-CONTROLS-01 | Tema y accesibilidad | Comprobar controles nativos, áreas de texto, foco y colores forzados en modos claro, oscuro y automático. | Media | NO EJECUTADA |
+
+| A05-SERIES-DRAFT-PROJECTION-01 | Proyección civil | Comprobar ventanas, ocurrencias que inician antes del rango, duración y fin exclusivo, paginación, límites y fechas irrepresentables. | Alta | NO EJECUTADA |
+| A05-SERIES-DRAFT-INSPECTION-01 | Inspección de borrador | Comprobar aislamiento, integridad, categorías/modalidad retiradas, zona civil, revocación y revalidación en futura activación. | Alta | NO EJECUTADA |
+| W01-M01-SERIES-DRAFT-DETAIL-01 | Detalle e inspección | Comprobar estados, paginación, consultas tardías, contenido autorizado y mensaje de inactividad en web/móvil. | Alta | NO EJECUTADA |
+| M01-READ-REFRESH-01 | Lecturas POST móviles | Comprobar renovación de sesión para calendario, búsqueda y vista previa, aislamiento y rechazo de rutas de mutación en la lista permitida. | Alta | NO EJECUTADA |
+| M01-OFFLINE-MODALITY-01 | Preparación offline | Comprobar modalidades y contactos compatibles, identificación de modalidad, claves repetidas y conflictos sin activar almacenamiento offline. | Alta | NO EJECUTADA |

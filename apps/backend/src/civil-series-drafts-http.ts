@@ -4,6 +4,8 @@ import { z } from "zod";
 import { getAuthWebOrigin, handleAuthPreflight, protectAuthRequest, readAuthJson, sendAuthJson, type AuthHttpChannel } from "./auth-http-boundary.js";
 import { readAppointmentAccessToken } from "./timed-appointment-http.js";
 import { listCivilSeriesDrafts, readCivilSeriesDraft, saveCivilSeriesDraft } from "./civil-series-drafts.js";
+import { inspectCivilSeriesDraft } from "./civil-series-inspection.js";
+import { projectCivilSeriesWindow } from "./civil-series-projection.js";
 
 /** Draft operations only: no recurrence is activated and no appointment is created. */
 export function createCivilSeriesDraftRouter({ prisma, clock, channel }: { prisma: PrismaClient; clock: () => Date; channel: AuthHttpChannel }) {
@@ -33,6 +35,32 @@ export function createCivilSeriesDraftRouter({ prisma, clock, channel }: { prism
       if (result.status === "invalid") { response.status(400).end(); return; }
       if (result.status === "unauthorized") { response.status(401).end(); return; }
       sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });
+    } catch { response.status(503).end(); }
+  });
+  router.route("/:id/inspection").options(handleAuthPreflight(origin, "GET")).get(get, async (request, response) => {
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    try {
+      const result = await inspectCivilSeriesDraft(prisma, token, request.params.id, clock);
+      if (result.status === "invalid") { response.status(400).end(); return; }
+      if (result.status === "unauthorized") { response.status(401).end(); return; }
+      if (result.status === "not-found") { response.status(404).end(); return; }
+      sendAuthJson(response, 200, result.inspection);
+    } catch { response.status(503).end(); }
+  });
+  // Projection only; it neither creates occurrences nor confirms activation.
+  router.route("/:id/window").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, async (request, response) => {
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    try {
+      const draft = await readCivilSeriesDraft(prisma, token, request.params.id, clock);
+      if (draft.status === "invalid") { response.status(400).end(); return; }
+      if (draft.status === "unauthorized") { response.status(401).end(); return; }
+      if (draft.status === "not-found") { response.status(404).end(); return; }
+      const result = projectCivilSeriesWindow(draft.draft.template, draft.draft.rule, request.body);
+      if (result.status === "invalid") { response.status(400).end(); return; }
+      if (result.status === "unrepresentable") { sendAuthJson(response, 422, { code: "CIVIL_DATE_OUT_OF_RANGE" }); return; }
+      sendAuthJson(response, 200, { occurrences: result.occurrences, nextOrdinal: result.nextOrdinal, state: "DRAFT" });
     } catch { response.status(503).end(); }
   });
   router.route("/:id").options(handleAuthPreflight(origin, "GET")).get(get, async (request, response) => {

@@ -6,7 +6,7 @@ type Store = Awaited<ReturnType<typeof openSqlCipherCandidate>>;
 type Gate = ReturnType<typeof createOfflineGate>;
 type Session = ReturnType<typeof createMobileSession>;
 type State = "queued" | "sending" | "uncertain" | "conflict" | "rejected" | "applied" | "submitted" | "resolved";
-type TimedPayload = { title: string; reason: string; place: string; address?: string; modality: "IN_PERSON" | "VIRTUAL" | "PHONE"; priority: "LOW" | "NORMAL" | "HIGH" | "URGENT"; visibility: "PRIVATE" | "SHARED"; timeZone: string; startsAt: string; endsAt?: string };
+type TimedPayload = { title: string; reason: string; place: string; address?: string; modality: "IN_PERSON" | "VIRTUAL" | "PHONE" | "CUSTOM"; customModalityId?: string; meetingLink?: string | null; phoneNumber?: string | null; priority: "LOW" | "NORMAL" | "HIGH" | "URGENT"; visibility: "PRIVATE" | "SHARED"; timeZone: string; startsAt: string; endsAt?: string };
 type Shared = { format: 1; actorId: string; ownerId: string; sessionId: string; requestKey: string; state: State; supersedes?: string; resolution?: { choice: "keepServer" | "reprepare"; successorId?: string } };
 export type QueuedOwnedAction = Shared & (
   | { action: "cancel" | "delete"; appointmentId: string; baseVersion: number }
@@ -23,11 +23,14 @@ const itemId = /^[a-f0-9]{32}$/;
 const states: readonly State[] = ["queued", "sending", "uncertain", "conflict", "rejected", "applied", "submitted", "resolved"];
 function validPayload(value: unknown): value is TimedPayload {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const row = value as TimedPayload; const allowed = ["title", "reason", "place", "address", "modality", "priority", "visibility", "timeZone", "startsAt", "endsAt"];
+  const row = value as TimedPayload; const allowed = ["title", "reason", "place", "address", "modality", "customModalityId", "meetingLink", "phoneNumber", "priority", "visibility", "timeZone", "startsAt", "endsAt"];
   const text = (x: unknown) => typeof x === "string" && x.trim().length > 0 && x.trim().length <= 4096;
   const instant = (x: unknown) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(x) && Number.isFinite(Date.parse(x));
   return Object.keys(row).every(k => allowed.includes(k)) && text(row.title) && text(row.reason) && text(row.place) && text(row.timeZone) &&
-    (row.address === undefined || text(row.address)) && (row.modality !== "IN_PERSON" || !!row.address) && ["IN_PERSON", "VIRTUAL", "PHONE"].includes(row.modality) &&
+    (row.address === undefined || text(row.address)) && (row.modality !== "IN_PERSON" || !!row.address) && ["IN_PERSON", "VIRTUAL", "PHONE", "CUSTOM"].includes(row.modality) &&
+    (row.modality === "CUSTOM" ? typeof row.customModalityId === "string" && uuid.test(row.customModalityId) : row.customModalityId === undefined) &&
+    (row.meetingLink === undefined || row.meetingLink === null || (row.modality === "VIRTUAL" && text(row.meetingLink))) &&
+    (row.phoneNumber === undefined || row.phoneNumber === null || (row.modality === "PHONE" && text(row.phoneNumber))) &&
     ["LOW", "NORMAL", "HIGH", "URGENT"].includes(row.priority) && ["PRIVATE", "SHARED"].includes(row.visibility) && instant(row.startsAt) &&
     (row.endsAt === undefined || (instant(row.endsAt) && Date.parse(row.endsAt) > Date.parse(row.startsAt)));
 }

@@ -23,7 +23,7 @@ export function RecurrencePreview({ locale, session, onUnauthorized, template }:
     if (flight.current) return;
     flight.current = true; setBusy(true); setMessage(""); const turn = generation.current;
     try {
-      const response = await session.write("/api/v1/appointments/civil/recurrence-preview", { rule, window: { start: windowStart || start, end, nextOrdinal: ordinal, maxOccurrences: 50, maxScanned: 1000 } });
+      const response = await session.read("/api/v1/appointments/civil/recurrence-preview", { rule, window: { start: windowStart || start, end, nextOrdinal: ordinal, maxOccurrences: 50, maxScanned: 1000 } });
       if (turn !== generation.current) return;
       if (!response || response.status === 401) { onUnauthorized(); return; }
       if (!response.ok) throw new Error();

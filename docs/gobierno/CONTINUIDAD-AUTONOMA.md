@@ -195,3 +195,7 @@ El calendario web/móvil abre un detalle civil propio de solo lectura mediante c
 Borradores inactivos de series civiles: migración 040, API propia con sesión, propiedad, idempotencia y RPO, y formularios/listado web y móvil. No generan ni programan citas; falta activación real, edición/descarte, excepciones, cambios de alcance y validación de referencias al activar. Migración no aplicada y funcionalidad sin validar.
 
 Sincronización offline candidata compara UUID de sesión sin distinguir mayúsculas y conserva campos de contacto/modalidad en la revisión de conflictos; el modo offline sigue deshabilitado. Controles web respetan el esquema claro/oscuro y colores forzados; falta validación visual.
+
+Series civiles: detalle e inspección orientativa de borradores en web/móvil, con revisión de referencias y fecha; proyección paginada para DATE_ONLY y ALL_DAY con duración civil. Son borradores inactivos: no se han integrado ocurrencias en agenda, disponibilidad, búsqueda, categorías ni ciclo de vida, y faltan reglas de excepciones. Activación sigue cerrada; sin validar.
+
+Sesión móvil distingue búsquedas y vista previa POST de mutaciones para renovar credenciales en lecturas permitidas. La preparación offline candidata acepta modalidad personalizada y datos de contacto compatibles; offline continúa deshabilitado. Sin validar.

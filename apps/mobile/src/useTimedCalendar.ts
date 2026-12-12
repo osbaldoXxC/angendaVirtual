@@ -15,7 +15,7 @@ export function useTimedCalendar(start: string, end: string, session: ReturnType
     active.current = turn; setState("loading");
     try {
       const body = { type: "TIMED", rangeStart: start, rangeEnd: end, ...(next ? { cursor: next } : {}) };
-      const response = await session.write("/api/v1/appointment-search/", body);
+      const response = await session.read("/api/v1/appointment-search/", body);
       if (turn !== generation.current) return;
       if (!response || response.status === 401) { unauthorized.current(); return; }
       if (!response.ok) throw Error();
