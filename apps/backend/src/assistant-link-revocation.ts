@@ -91,6 +91,13 @@ export async function revokeAssistantLink(
           INSERT INTO appointment_assignments (id, appointment_id, owner_id, assignee_id, created_at)
           VALUES (${ownerAssignment}::uuid, ${assignment.appointment_id}::uuid, ${actor.userId}::uuid, ${actor.userId}::uuid, ${now})
         `;
+        // A newly returned assignment must be acknowledgeable for the current
+        // appointment revision; its acknowledgment starts pending.
+        await tx.$executeRaw`
+          INSERT INTO appointment_acknowledgments (assignment_id, revision, created_at)
+          SELECT ${ownerAssignment}::uuid, version, ${now} FROM timed_appointments
+          WHERE id = ${assignment.appointment_id}::uuid AND owner_id = ${actor.userId}::uuid
+        `;
         await tx.$executeRaw`
           INSERT INTO appointment_assignment_audit (id, assignment_id, actor_id, operation, occurred_at)
           VALUES (${randomUUID()}::uuid, ${ownerAssignment}::uuid, ${actor.userId}::uuid, 'RETURN_TO_OWNER', ${now})

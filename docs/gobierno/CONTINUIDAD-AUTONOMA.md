@@ -239,3 +239,7 @@ ML06 añade informe descriptivo candidato de calibración sobre probabilidades s
 Revocación de vínculo preserva asignaciones de citas históricas y ya no deja que esas citas impidan retirar acceso; sigue conservadora ante asignaciones finalizadas en citas activas. La elección explícita del propietario como responsable está disponible en web/móvil.
 
 ML08 prepara hasta cinco instrucciones estructuradas sin truncar ni interpretar texto y conserva la separación de confirmaciones; falta gestor de diálogo, modelo y autorización. Sin pruebas; RPO sigue bloqueando escrituras ordinarias.
+
+Revocación de asistente crea acuse pendiente para la revisión vigente cuando devuelve una asignación nueva al propietario; se conserva la confirmación explícita y el historial. Búsquedas propias permiten seleccionar responsable entre propietario y colaboradores vigentes. Sin validar.
+
+ML09 añade ciclo candidato en memoria para revisar/editar transcripción y vincular preparación a su revisión y ámbito. No conserva audio, no ejecuta STT ni autoriza acciones; integración y validación pendientes. RPO continúa bloqueando escrituras ordinarias.

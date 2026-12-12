@@ -445,3 +445,7 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A06-LINK-REVOKE-HISTORY-01 | Revocación con historial | Comprobar citas pasadas, canceladas, eliminadas y realizadas; conservar historia, revocar acceso, reasignar solo trabajo futuro y cancelar solicitudes. | Alta | NO EJECUTADA |
 | W01-M01-SELF-ASSIGN-01 | Elegir propietario responsable | Comprobar sesión, selección explícita, carreras, versión, confirmación y reintento sin asignación automática. | Alta | NO EJECUTADA |
 | ML08-INSTRUCTION-BATCH-01 | Preparación de instrucciones | Comprobar 0/1/5/6 instrucciones, Unicode, solapamientos, ambigüedad, DST, ámbito y confirmación independiente. | Alta | NO EJECUTADA |
+
+| A06-RETURN-OWNER-ACK-01 | Acuse tras revocación | Comprobar devolución al propietario con acuse pendiente para la revisión vigente, histórico conservado, reintento y aislamiento de otros responsables. | Alta | NO EJECUTADA |
+| W01-M01-ASSIGNEE-FILTER-01 | Filtro por responsable | Comprobar propietario/colaboradores vigentes, paginación, revocación, ámbito, entrada manual y búsquedas literal/tolerante. | Alta | NO EJECUTADA |
+| ML09-TRANSCRIPTION-REVIEW-01 | Revisión de transcripción | Comprobar evaluación ausente, incertidumbre, edición, respuestas tardías, aislamiento, 5/6 instrucciones y confirmaciones independientes. | Alta | NO EJECUTADA |
