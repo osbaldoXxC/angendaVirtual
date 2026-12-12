@@ -231,11 +231,12 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       const [row] = await tx.$queryRaw<Array<{
         id: string; calendar_id: string; temporal_type: string; title: string; reason: string; place: string;
         address: string | null; modality: string; priority: string; visibility: string;
-        start_date: string; end_date: string | null; busy: boolean | null; version: number;
+        start_date: string; end_date: string | null; busy: boolean | null; version: number; category_ids: string[];
       }>>`
         SELECT id, calendar_id, temporal_type, title, reason, place, address, modality, priority, visibility,
-          to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version
-        FROM civil_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid
+          to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version,
+          ARRAY(SELECT ac.category_id::text FROM civil_appointment_categories ac WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY ac.category_id) AS category_ids
+        FROM civil_appointments a WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR SHARE
       `;
       if (!row) return { status: "not-found" as const };
       const current = await authenticateAccessToken(tx, token, clock);
@@ -243,7 +244,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       return { status: "ok" as const, appointment: {
         id: row.id, calendarId: row.calendar_id, type: row.temporal_type, title: row.title, reason: row.reason,
         place: row.place, address: row.address, modality: row.modality, priority: row.priority,
-        visibility: row.visibility, startDate: row.start_date,
+        visibility: row.visibility, startDate: row.start_date, categoryIds: row.category_ids,
         ...(row.temporal_type === "ALL_DAY" ? { endDate: row.end_date, busy: row.busy } : {}), version: row.version,
       } };
     });

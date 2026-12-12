@@ -299,3 +299,8 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CIVIL-EDIT-02 | Historia y concurrencia civil | Comprobar conservación de fechas, visibilidad y categorías, snapshots, sesión revocada, RPO y rollback. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-EDIT-01 | Edición civil en clientes | Comprobar carga fresca, confirmación, reintento, conflictos y cambios de sesión en web y móvil. | Alta | NO EJECUTADA |
 | I02-CIVIL-EDIT-01 | Migración 030 | Comparar restricciones, claves y modelo Prisma antes de aplicarla o generar cambios. | Alta | NO EJECUTADA |
+
+| A05-CIVIL-CAT-EDIT-01 | Cambiar categorías civiles | Comprobar 0–10, categoría ajena/retirada, historial, revisión, idempotencia y conjuntos con referencias retiradas. | Alta | NO EJECUTADA |
+| A05-CIVIL-CAT-EDIT-02 | Concurrencia y fechas | Comprobar retiro concurrente, revocación de sesión, frontera UTC+14, RPO y rollback. | Alta | NO EJECUTADA |
+| W01-M02-CIVIL-CAT-EDIT-01 | Selección de categorías existentes | Comprobar carga preserva selección, paginación, categorías históricas y reintento. | Alta | NO EJECUTADA |
+| I02-CIVIL-CAT-BACKFILL-01 | Migración 031 | Comprobar conjuntos vacíos previos y conservación de asociaciones/historial sin sobrescritura. | Alta | NO EJECUTADA |

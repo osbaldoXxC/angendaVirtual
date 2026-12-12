@@ -5,13 +5,15 @@ import { authenticateAccessToken } from "./session-tokens.js";
 import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
 
 const text = z.string().trim().min(1).max(4096);
+const categoryIds = z.array(z.uuid().transform(value => value.toLowerCase())).max(10)
+  .refine(ids => new Set(ids).size === ids.length).transform(ids => [...ids].sort());
 const schema = z.strictObject({ requestKey: z.uuid().transform(value => value.toLowerCase()), baseVersion: z.number().int().positive().max(2147483646),
   title: text, reason: text, place: text, address: text.optional(), modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE"]),
-  priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]), confirmed: z.literal(true) });
+  priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]), categoryIds: categoryIds.optional(), confirmed: z.literal(true) });
 type Result = { status: "invalid" | "unauthorized" | "not-found" | "unavailable" | "version-conflict" | "idempotency-conflict" }
   | { status: "applied" | "replayed"; version: number };
 
-/** Owner-only content edit. Date, visibility and categories are not modified. */
+/** Owner-only edit. Date and visibility are not modified. */
 export async function editOwnedCivilAppointment(prisma: PrismaClient, token: unknown, appointmentId: string, body: unknown, clock: () => Date): Promise<Result> {
   const target = z.uuid().transform(value => value.toLowerCase()).safeParse(appointmentId), parsed = schema.safeParse(body);
   if (!target.success || !parsed.success) return { status: "invalid" };
@@ -42,17 +44,43 @@ export async function editOwnedCivilAppointment(prisma: PrismaClient, token: unk
     // the future even in UTC+14; never decide the unresolved current-day boundary.
     const now = clock(), maximumLocalDate = new Date(now.getTime() + 14 * 60 * 60_000).toISOString().slice(0, 10);
     if (appointment.start_date <= maximumLocalDate) return { status: "unavailable" };
+    const existing = await tx.$queryRaw<Array<{ category_id: string; retired_at: Date | null }>>`
+      SELECT ac.category_id, c.retired_at FROM civil_appointment_categories ac
+      JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id
+      WHERE ac.appointment_id = ${target.data}::uuid AND ac.owner_id = ${actor.userId}::uuid ORDER BY ac.category_id FOR UPDATE OF ac, c
+    `;
+    const previousIds = existing.map(row => row.category_id);
+    const nextIds = input.categoryIds ?? previousIds;
+    const categoriesChanged = previousIds.join(",") !== nextIds.join(",");
+    // Retired references remain historical; the contract for changing a set
+    // containing them is not settled, so preserve it unchanged.
+    if (categoriesChanged && existing.some(row => row.retired_at !== null)) return { status: "unavailable" };
+    if (categoriesChanged) for (const categoryId of nextIds) {
+      const [category] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM categories WHERE id = ${categoryId}::uuid AND owner_id = ${actor.userId}::uuid AND retired_at IS NULL FOR UPDATE
+      `;
+      if (!category) return { status: "not-found" };
+    }
+    const finalActor = await authenticateAccessToken(tx, token, clock);
+    if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };
+    const finalNow = clock(), finalMaximumLocalDate = new Date(finalNow.getTime() + 14 * 60 * 60_000).toISOString().slice(0, 10);
+    if (appointment.start_date <= finalMaximumLocalDate) return { status: "unavailable" };
     const version = appointment.version + 1;
     await tx.$executeRaw`UPDATE civil_appointments SET title = ${input.title}, reason = ${input.reason}, place = ${input.place},
       address = ${input.address ?? null}, modality = ${input.modality}, priority = ${input.priority}, version = ${version}
       WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
     await tx.$executeRaw`INSERT INTO civil_appointment_mutation_receipts (owner_id, request_key, appointment_id, payload_digest, result_version)
       VALUES (${actor.userId}::uuid, ${input.requestKey}::uuid, ${target.data}::uuid, ${digest}, ${version})`;
+    if (categoriesChanged) {
+      await tx.$executeRaw`DELETE FROM civil_appointment_categories WHERE appointment_id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
+      for (const categoryId of nextIds) await tx.$executeRaw`INSERT INTO civil_appointment_categories (appointment_id, owner_id, category_id)
+        VALUES (${target.data}::uuid, ${actor.userId}::uuid, ${categoryId}::uuid)`;
+    }
     await tx.$executeRaw`INSERT INTO civil_appointment_category_sets (appointment_id, owner_id, revision) VALUES (${target.data}::uuid, ${actor.userId}::uuid, ${version})`;
     await tx.$executeRaw`INSERT INTO civil_appointment_category_revisions (appointment_id, owner_id, revision, category_id)
       SELECT appointment_id, owner_id, ${version}, category_id FROM civil_appointment_categories WHERE appointment_id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
     await tx.$executeRaw`INSERT INTO civil_appointment_revisions (appointment_id, owner_id, version, actor_id, operation, occurred_at, snapshot)
-      SELECT id, owner_id, version, ${actor.userId}::uuid, 'EDIT', ${now}, to_jsonb(a) FROM civil_appointments a WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
+      SELECT id, owner_id, version, ${actor.userId}::uuid, 'EDIT', ${finalNow}, to_jsonb(a) FROM civil_appointments a WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
     return { status: "applied", version };
   });
 }
