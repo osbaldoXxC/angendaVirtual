@@ -479,10 +479,10 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       const [row] = await tx.$queryRaw<Array<{
         id: string; calendar_id: string; temporal_type: string; title: string; reason: string; place: string;
         address: string | null; modality: string; custom_modality_id: string | null; custom_modality_name: string | null; meeting_link: string | null; phone_number: string | null; priority: string; visibility: string;
-        start_date: string; end_date: string | null; busy: boolean | null; version: number; category_ids: string[];
+        start_date: string; end_date: string | null; busy: boolean | null; cancelled_at: Date | null; completed_at: Date | null; version: number; category_ids: string[];
       }>>`
         SELECT id, calendar_id, temporal_type, title, reason, place, address, modality, custom_modality_id, custom_modality_name, meeting_link, phone_number, priority, visibility,
-          to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version,
+          to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, cancelled_at, completed_at, version,
           ARRAY(SELECT ac.category_id::text FROM civil_appointment_categories ac WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY ac.category_id) AS category_ids
         FROM civil_appointments a WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL FOR SHARE
       `;
@@ -492,7 +492,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       return { status: "ok" as const, appointment: {
         id: row.id, calendarId: row.calendar_id, type: row.temporal_type, title: row.title, reason: row.reason,
         place: row.place, address: row.address, modality: row.modality, customModalityId: row.custom_modality_id, customModalityName: row.custom_modality_name, meetingLink: row.meeting_link, phoneNumber: row.phone_number, priority: row.priority,
-        visibility: row.visibility, startDate: row.start_date, categoryIds: row.category_ids,
+        visibility: row.visibility, cancelledAt: row.cancelled_at, completedAt: row.completed_at, startDate: row.start_date, categoryIds: row.category_ids,
         ...(row.temporal_type === "ALL_DAY" ? { endDate: row.end_date, busy: row.busy } : {}), version: row.version,
       } };
     });

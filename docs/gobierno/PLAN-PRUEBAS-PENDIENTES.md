@@ -386,3 +386,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | W01-M01-CALENDAR-OPEN-01 | Abrir desde calendario | Seleccionar citas con hora en día, semana y mes; comprobar detalle, accesibilidad, bloqueo durante edición y respuesta a sesión caducada. | Alta | NO EJECUTADA |
 | M01-DETAIL-RACE-01 | Respuestas móviles tardías | Seleccionar dos citas rápidamente, introducir ID inválido o cerrar sesión durante la consulta; solo el último resultado autorizado puede aparecer. | Alta | NO EJECUTADA |
+
+| W01-M01-CALENDAR-CIVIL-DETAIL-01 | Abrir cita civil desde calendario | Consultar citas de fecha y día completo; comprobar datos, estados, contacto, páginas, sesión revocada, selección rápida y aislamiento por propietario. | Alta | NO EJECUTADA |

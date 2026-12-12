@@ -189,3 +189,5 @@ Se corrigió el componente de calendario móvil que incluía una vista web fuera
 Calendarios web y móvil consultan citas TIMED de la ventana visible mediante búsqueda autenticada, con paginación, reintento y descarte de respuestas de ventanas anteriores; ya no dependen de la primera página de la lista general. Días civiles conservan su consulta separada. Sin validar; la creación de series y sus excepciones siguen pendientes.
 
 El calendario web y móvil permite abrir el detalle propio de citas TIMED; deshabilita la selección durante operaciones pendientes y usa las mismas consultas autorizadas existentes. La consulta móvil descarta respuestas anteriores o posteriores al cierre de sesión. Citas civiles aún se abren desde su sección; sin validar.
+
+El calendario web/móvil abre un detalle civil propio de solo lectura mediante consulta autenticada actualizada, con estados de cancelación y finalización; edición y demás operaciones permanecen en la sección de citas sin hora. Las respuestas tardías se descartan al cambiar o cerrar detalle. Sin validar.
