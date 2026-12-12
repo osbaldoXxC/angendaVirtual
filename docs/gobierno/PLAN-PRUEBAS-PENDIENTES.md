@@ -208,3 +208,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-RANGE-SEARCH-01 | Búsqueda por rango | Verificar intervalo TIMED con/sin fin y solapamientos, inicio inclusivo, fin exclusivo y cursor dentro del filtro. | Alta | NO EJECUTADA |
 | A05-RANGE-SEARCH-02 | Fechas civiles | Verificar DATE_ONLY y ALL_DAY, fechas inválidas, fin exclusivo, sesión y aislamiento de propietario. | Alta | NO EJECUTADA |
 | W01-M02-RANGE-01 | Clientes por rango | Verificar entrada de zona explícita, paginación, errores y ausencia de horas inventadas para fechas civiles. | Alta | NO EJECUTADA |
+| A05-SEARCH-ASSIGNEE-01 | Búsqueda por responsable | Verificar asignación vigente, vínculo/revisión, propietario, cursor y exclusión de otras agendas. | Alta | NO EJECUTADA |
+| W01-M02-ASSIGNEE-01 | Filtro de responsable | Verificar campos de búsqueda literal, cambios de filtros, paginación y sesión revocada. | Alta | NO EJECUTADA |

@@ -9,11 +9,11 @@ import { civilDate } from "./civil-temporal.js";
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 const common = { text: z.string().trim().min(1).max(256).optional(), cursor: uuid.optional() };
 const schema = z.discriminatedUnion("type", [
-  z.strictObject({ ...common, type: z.literal("TIMED"), categoryId: uuid.optional(),
+  z.strictObject({ ...common, type: z.literal("TIMED"), categoryId: uuid.optional(), assigneeId: uuid.optional(),
     rangeStart: z.iso.datetime({ offset: true }).optional(), rangeEnd: z.iso.datetime({ offset: true }).optional() })
     .refine((value) => (value.rangeStart === undefined) === (value.rangeEnd === undefined) &&
       (!value.rangeStart || !value.rangeEnd || (Number.isFinite(Date.parse(value.rangeStart)) && Number.isFinite(Date.parse(value.rangeEnd)) && Date.parse(value.rangeStart) < Date.parse(value.rangeEnd))) &&
-      (value.text !== undefined || value.categoryId !== undefined || value.rangeStart !== undefined)),
+      (value.text !== undefined || value.categoryId !== undefined || value.assigneeId !== undefined || value.rangeStart !== undefined)),
   z.strictObject({ ...common, type: z.enum(["DATE_ONLY", "ALL_DAY"]),
     startDate: civilDate.optional(), endDate: civilDate.optional() })
     .refine((value) => (value.startDate === undefined) === (value.endDate === undefined) &&
@@ -42,6 +42,7 @@ export function createOwnedAppointmentSearchRouter({ prisma, clock, channel }: {
           if (!actor) return { status: "unauthorized" as const };
           const text = input.text ?? null;
           const categoryId = input.type === "TIMED" ? input.categoryId ?? null : null;
+          const assigneeId = input.type === "TIMED" ? input.assigneeId ?? null : null;
           const rangeStart = input.type === "TIMED" && input.rangeStart ? new Date(input.rangeStart) : null;
           const rangeEnd = input.type === "TIMED" && input.rangeEnd ? new Date(input.rangeEnd) : null;
           if (categoryId) {
@@ -56,6 +57,7 @@ export function createOwnedAppointmentSearchRouter({ prisma, clock, channel }: {
                 SELECT a.id FROM timed_appointments a WHERE a.id = ${input.cursor}::uuid AND a.owner_id = ${actor.userId}::uuid
                   AND a.deleted_at IS NULL AND (${text}::text IS NULL OR position(lower(${text}) in lower(a.title)) > 0 OR position(lower(${text}) in lower(a.reason)) > 0 OR position(lower(${text}) in lower(a.place)) > 0)
                   AND (${categoryId}::uuid IS NULL OR EXISTS (SELECT 1 FROM timed_appointment_categories c WHERE c.owner_id = a.owner_id AND c.appointment_id = a.id AND c.category_id = ${categoryId}::uuid))
+                  AND (${assigneeId}::uuid IS NULL OR EXISTS (SELECT 1 FROM appointment_assignments x WHERE x.owner_id = a.owner_id AND x.appointment_id = a.id AND x.assignee_id = ${assigneeId}::uuid AND x.removed_at IS NULL AND (x.assignee_id = a.owner_id OR EXISTS (SELECT 1 FROM owner_assistant_links l WHERE l.owner_id = a.owner_id AND l.assistant_id = x.assignee_id AND l.status = 'ACTIVE' AND l.revision = x.link_revision))))
                   AND (${rangeStart}::timestamptz IS NULL OR (a.starts_at < ${rangeEnd}::timestamptz AND (a.ends_at > ${rangeStart}::timestamptz OR (a.ends_at IS NULL AND a.starts_at >= ${rangeStart}::timestamptz))))
               `;
               if (!anchor) return { status: "invalid" as const };
@@ -65,6 +67,7 @@ export function createOwnedAppointmentSearchRouter({ prisma, clock, channel }: {
               WHERE a.owner_id = ${actor.userId}::uuid AND a.deleted_at IS NULL AND a.id > ${input.cursor ?? initial}::uuid
                 AND (${text}::text IS NULL OR position(lower(${text}) in lower(a.title)) > 0 OR position(lower(${text}) in lower(a.reason)) > 0 OR position(lower(${text}) in lower(a.place)) > 0)
                 AND (${categoryId}::uuid IS NULL OR EXISTS (SELECT 1 FROM timed_appointment_categories c WHERE c.owner_id = a.owner_id AND c.appointment_id = a.id AND c.category_id = ${categoryId}::uuid))
+                AND (${assigneeId}::uuid IS NULL OR EXISTS (SELECT 1 FROM appointment_assignments x WHERE x.owner_id = a.owner_id AND x.appointment_id = a.id AND x.assignee_id = ${assigneeId}::uuid AND x.removed_at IS NULL AND (x.assignee_id = a.owner_id OR EXISTS (SELECT 1 FROM owner_assistant_links l WHERE l.owner_id = a.owner_id AND l.assistant_id = x.assignee_id AND l.status = 'ACTIVE' AND l.revision = x.link_revision))))
                 AND (${rangeStart}::timestamptz IS NULL OR (a.starts_at < ${rangeEnd}::timestamptz AND (a.ends_at > ${rangeStart}::timestamptz OR (a.ends_at IS NULL AND a.starts_at >= ${rangeStart}::timestamptz))))
               ORDER BY a.id LIMIT ${pageSize + 1}
             `;
