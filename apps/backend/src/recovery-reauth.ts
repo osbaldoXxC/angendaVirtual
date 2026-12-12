@@ -387,9 +387,24 @@ export function createRecoveryReauthService(deps: RecoveryReauthDependencies) {
               invalidatedAt: null,
               proofIssuedAt: null,
             },
-            select: { id: true },
+            select: { id: true, sessionId: true },
           });
-          if (existing) return null;
+          if (existing) {
+            // After a lost response or closed panel, only the same session
+            // with a freshly verified password may recover the active ID.
+            if (existing.sessionId !== context.session.id) return null;
+            const challenge = await lockChallenge(tx, context.session.id, { challengeId: existing.id });
+            const current = clock();
+            if (!currentChallenge(challenge, context, key, current)) return null;
+            await tx.$executeRaw`
+              INSERT INTO recovery_reauth_start_receipts (session_id, request_id, challenge_id, created_at)
+              VALUES (${context.session.id}::uuid, ${requestId}::uuid, ${existing.id}::uuid, ${current})
+            `;
+            const finalSession = await authenticateAccessToken(tx, accessToken, clock);
+            if (finalSession?.userId !== context.session.userId || finalSession.sessionId !== context.session.id ||
+                !currentChallenge(challenge, context, key, clock())) throw new RecoveryReauthExpired();
+            return { challengeId: existing.id };
+          }
 
           const challengeId = randomUUID();
           const code = generateLoginCode();

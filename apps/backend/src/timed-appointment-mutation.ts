@@ -50,14 +50,6 @@ export async function mutateOwnedTimedAppointment(
     `;
     if (!rows[0]) return { status: "not-found" };
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
-    if (operation === "EDIT") {
-      const [terminalAssignment] = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT id FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
-          AND appointment_id = ${appointmentId}::uuid AND removed_at IS NULL AND completed_at IS NOT NULL
-        LIMIT 1 FOR UPDATE
-      `;
-      if (terminalAssignment) return { status: "unavailable" };
-    }
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
     const prior = await tx.$queryRaw<Array<{ payload_digest: string; result_version: number }>>`
@@ -67,8 +59,16 @@ export async function mutateOwnedTimedAppointment(
     if (prior.length) return prior[0].payload_digest === digest
       ? { status: "replayed", version: prior[0].result_version }
       : { status: "idempotency-conflict" };
+    if (operation === "EDIT") {
+      const [terminalAssignment] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
+          AND appointment_id = ${appointmentId}::uuid AND removed_at IS NULL AND completed_at IS NOT NULL
+        LIMIT 1 FOR UPDATE
+      `;
+      if (terminalAssignment) return { status: "unavailable" };
+    }
     if (rows[0].version !== input.baseVersion) return { status: "version-conflict" };
-    const now = clock();
+    let now = clock();
     if (rows[0].deleted_at || rows[0].cancelled_at || rows[0].completed_at || rows[0].starts_at <= now ||
       (edit && (new Date(edit.startsAt) <= now || edit.visibility !== rows[0].visibility))) return { status: "state-conflict" };
     if (edit) {
@@ -95,6 +95,10 @@ export async function mutateOwnedTimedAppointment(
         const confirmationToken = createHash("sha256").update(JSON.stringify({ digest, overlaps })).digest("hex");
         if (edit.overlapConfirmation !== confirmationToken) return { status: "overlap", confirmationToken };
       }
+      const finalActor = await authenticateAccessToken(tx, accessToken, clock);
+      now = clock();
+      if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };
+      if (rows[0].starts_at <= now || start <= now) return { status: "state-conflict" };
       await tx.$executeRaw`
         UPDATE timed_appointments SET title = ${edit.title}, reason = ${edit.reason}, place = ${edit.place},
           address = ${edit.address ?? null}, modality = ${edit.modality}, custom_modality_id = ${edit.customModalityId ?? null}::uuid, custom_modality_name = ${customName}, meeting_link = ${meetingLink}, phone_number = ${phoneNumber}, priority = ${edit.priority},
@@ -102,6 +106,43 @@ export async function mutateOwnedTimedAppointment(
           version = version + 1 WHERE id = ${appointmentId}::uuid AND owner_id = ${actor.userId}::uuid
       `;
     } else {
+      const assignments = await tx.$queryRaw<Array<{ completed_at: Date | null }>>`
+        SELECT completed_at FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
+          AND appointment_id = ${appointmentId}::uuid AND removed_at IS NULL ORDER BY id FOR UPDATE
+      `;
+      const requests = await tx.$queryRaw<Array<{ expires_at: Date }>>`
+        SELECT expires_at FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
+          AND appointment_id = ${appointmentId}::uuid AND status = 'PENDING' ORDER BY id FOR UPDATE
+      `;
+      await tx.$queryRaw`
+        SELECT o.id FROM reminder_outbox o JOIN scheduled_reminders r ON r.id = o.reminder_id
+        WHERE r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${appointmentId}::uuid
+          AND o.cancelled_at IS NULL AND o.dispatched_at IS NULL ORDER BY o.id FOR UPDATE OF o
+      `;
+      await tx.$queryRaw`
+        SELECT id FROM scheduled_reminders WHERE owner_id = ${actor.userId}::uuid
+          AND appointment_id = ${appointmentId}::uuid AND cancelled_at IS NULL AND processed_at IS NULL ORDER BY id FOR UPDATE
+      `;
+      const [uncertain] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT o.id FROM reminder_outbox o JOIN scheduled_reminders r ON r.id = o.reminder_id
+        WHERE r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${appointmentId}::uuid
+          AND o.cancelled_at IS NULL AND o.dispatched_at IS NULL AND o.delivery_attempted_at IS NOT NULL LIMIT 1
+      `;
+      const finalActor = await authenticateAccessToken(tx, accessToken, clock);
+      now = clock();
+      if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };
+      if (rows[0].starts_at <= now) return { status: "state-conflict" };
+      if (uncertain || assignments.some(item => item.completed_at !== null) || requests.some(request => request.expires_at > now)) return { status: "unavailable" };
+      // Cancellation never recreates delivery; history of responsibilities remains intact.
+      await tx.$executeRaw`
+        UPDATE reminder_outbox o SET cancelled_at = ${now} FROM scheduled_reminders r
+        WHERE o.reminder_id = r.id AND r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${appointmentId}::uuid
+          AND o.dispatched_at IS NULL AND o.cancelled_at IS NULL
+      `;
+      await tx.$executeRaw`
+        UPDATE scheduled_reminders SET cancelled_at = ${now} WHERE owner_id = ${actor.userId}::uuid
+          AND appointment_id = ${appointmentId}::uuid AND processed_at IS NULL AND cancelled_at IS NULL
+      `;
       await tx.$executeRaw`
         UPDATE timed_appointments SET cancelled_at = ${now}, version = version + 1
         WHERE id = ${appointmentId}::uuid AND owner_id = ${actor.userId}::uuid

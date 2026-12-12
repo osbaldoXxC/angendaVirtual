@@ -786,6 +786,7 @@ model AssignmentReminderConfirmation {
   createdAt DateTime @map("created_at") @db.Timestamptz(3)
   confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(3)
   decision String? @db.Text
+  observedReminders Json? @map("observed_reminders") @db.JsonB
   requestKey String? @map("request_key") @db.Uuid
   payloadDigest String? @map("payload_digest") @db.Char(64)
   assignment AppointmentAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -986,7 +987,7 @@ model ApprovalStartReceipt {
 model RecoveryReauthStartReceipt {
   sessionId String @map("session_id") @db.Uuid
   requestId String @map("request_id") @db.Uuid
-  challengeId String @unique @map("challenge_id") @db.Uuid
+  challengeId String @map("challenge_id") @db.Uuid
   createdAt DateTime @map("created_at") @db.Timestamptz(3)
   @@id([sessionId, requestId])
   @@map("recovery_reauth_start_receipts")
