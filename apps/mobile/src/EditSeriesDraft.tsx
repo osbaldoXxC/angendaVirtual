@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
+import { CreateCategorySelector } from "./CreateCategorySelector";
+import { CustomModalitySelector } from "./CustomModalitySelector";
 import type { createMobileSession } from "./session/mobile-session";
 import type { Locale } from "./strings";
 
 type End = { type: "NEVER" | "UNTIL" | "COUNT"; date?: string; count?: number };
-type Draft = { id: string; version: number; template: { title: string; reason: string; place: string; address?: string; modality: string; meetingLink?: string | null; phoneNumber?: string | null; startDate: string; type: "DATE_ONLY" | "ALL_DAY"; endDate?: string; busy?: boolean; priority: string; visibility: string }; rule: { frequency: string; interval: number; end: End } };
+type Draft = { id: string; version: number; template: { title: string; reason: string; place: string; address?: string; modality: string; customModalityId?: string; categoryIds?: string[]; meetingLink?: string | null; phoneNumber?: string | null; startDate: string; type: "DATE_ONLY" | "ALL_DAY"; endDate?: string; busy?: boolean; priority: string; visibility: string }; rule: { frequency: string; interval: number; end: End } };
 type Payload = { requestKey: string; baseVersion: number; template: Draft["template"]; rule: Draft["rule"] };
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function validDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -18,6 +21,9 @@ export function EditSeriesDraft({ locale, draft, session, onUnauthorized, onLock
   const es = locale === "es-MX", live = useRef(true), inFlight = useRef(false);
   const [open, setOpen] = useState(false), [title, setTitle] = useState(draft.template.title), [reason, setReason] = useState(draft.template.reason), [place, setPlace] = useState(draft.template.place), [interval, setInterval] = useState(String(draft.rule.interval));
   const [address, setAddress] = useState(draft.template.address ?? ""), [meetingLink, setMeetingLink] = useState(draft.template.meetingLink ?? ""), [phoneNumber, setPhoneNumber] = useState(draft.template.phoneNumber ?? "");
+  const [modality, setModality] = useState(draft.template.modality), [customModalityId, setCustomModalityId] = useState(draft.template.customModalityId ?? "");
+  const [categoryIds, setCategoryIds] = useState((draft.template.categoryIds ?? []).map(id => id.toLowerCase()));
+  const [temporalType, setTemporalType] = useState<"DATE_ONLY" | "ALL_DAY">(draft.template.type);
   const [startDate, setStartDate] = useState(draft.template.startDate), [endDate, setEndDate] = useState(draft.template.endDate ?? ""), [busyDay, setBusyDay] = useState(draft.template.busy ?? true);
   const [priority, setPriority] = useState(draft.template.priority), [visibility, setVisibility] = useState(draft.template.visibility), [frequency, setFrequency] = useState(draft.rule.frequency);
   const [endType, setEndType] = useState<End["type"]>(draft.rule.end.type), [until, setUntil] = useState(draft.rule.end.date ?? ""), [count, setCount] = useState(String(draft.rule.end.count ?? ""));
@@ -26,17 +32,21 @@ export function EditSeriesDraft({ locale, draft, session, onUnauthorized, onLock
   function prepare() {
     const n = Number(interval), amount = Number(count), clean = [title.trim(), reason.trim(), place.trim()];
     if (!clean.every(value => value.length > 0 && value.length <= 4096) || !/^\d+$/.test(interval) || !Number.isInteger(n) || n < 1 || n > 10000 || !validDate(startDate) ||
-        [address.trim(), meetingLink.trim(), phoneNumber.trim()].some(value => value.length > 4096) || (draft.template.modality === "IN_PERSON" && !address.trim()) ||
-        (draft.template.type === "ALL_DAY" && (!validDate(endDate) || endDate <= startDate)) ||
+        [address.trim(), meetingLink.trim(), phoneNumber.trim()].some(value => value.length > 4096) || (modality === "IN_PERSON" && !address.trim()) ||
+        (modality === "CUSTOM" && !uuid.test(customModalityId)) || categoryIds.length > 10 || categoryIds.some(id => !uuid.test(id)) || new Set(categoryIds.map(id => id.toLowerCase())).size !== categoryIds.length ||
+        (temporalType === "ALL_DAY" && (!validDate(endDate) || endDate <= startDate)) ||
         (endType === "UNTIL" && (!validDate(until) || until < startDate)) ||
         (endType === "COUNT" && (!/^\d+$/.test(count) || !Number.isSafeInteger(amount) || amount < 1 || amount > 2147483647)) || !globalThis.crypto?.randomUUID) {
       setMessage(es ? "Revisa los campos, las fechas y los límites de repetición." : "Check the fields, dates and recurrence limits."); return;
     }
     const end: End = endType === "UNTIL" ? { type: "UNTIL", date: until } : endType === "COUNT" ? { type: "COUNT", count: amount } : { type: "NEVER" };
     const template = { ...draft.template, title: clean[0], reason: clean[1], place: clean[2], address: address.trim() || undefined,
-      ...(draft.template.modality === "VIRTUAL" ? { meetingLink: meetingLink.trim() || null } : {}),
-      ...(draft.template.modality === "PHONE" ? { phoneNumber: phoneNumber.trim() || null } : {}), startDate, priority, visibility,
-      ...(draft.template.type === "ALL_DAY" ? { endDate, busy: busyDay } : {}) };
+      modality, customModalityId: modality === "CUSTOM" ? customModalityId.toLowerCase() : undefined,
+      meetingLink: modality === "VIRTUAL" ? meetingLink.trim() || null : null,
+      phoneNumber: modality === "PHONE" ? phoneNumber.trim() || null : null,
+      categoryIds, type: temporalType, startDate, priority, visibility,
+      ...(temporalType === "ALL_DAY" ? { endDate, busy: busyDay } : {}) };
+    if (temporalType === "DATE_ONLY") { delete template.endDate; delete template.busy; }
     const rule = { ...draft.rule, startDate, frequency, interval: n, end };
     setMessage(""); setPending({ requestKey: globalThis.crypto.randomUUID(), baseVersion: draft.version, template, rule }); onLockChange(true);
   }
@@ -59,9 +69,16 @@ export function EditSeriesDraft({ locale, draft, session, onUnauthorized, onLock
     {!open && button(es ? "Editar borrador" : "Edit draft", () => { setMessage(""); setOpen(true); })}
     {open && <><Text>{es ? "La serie seguirá inactiva. Las fechas usan AAAA-MM-DD." : "The series remains inactive. Dates use YYYY-MM-DD."}</Text>
       {field(es ? "Título" : "Title", title, setTitle)}{field(es ? "Motivo" : "Reason", reason, setReason)}{field(es ? "Lugar" : "Place", place, setPlace)}
-      {field(es ? "Dirección" : "Address", address, setAddress)}{draft.template.modality === "VIRTUAL" && field(es ? "Enlace de reunión" : "Meeting link", meetingLink, setMeetingLink)}{draft.template.modality === "PHONE" && field(es ? "Teléfono" : "Phone number", phoneNumber, setPhoneNumber)}
+      {field(es ? "Dirección" : "Address", address, setAddress)}
+      {choices(es ? "Modalidad" : "Modality", [["IN_PERSON", es ? "Presencial" : "In person"], ["VIRTUAL", "Virtual"], ["PHONE", es ? "Telefónica" : "Phone"], ["CUSTOM", es ? "Personalizada" : "Custom"]], modality, setModality)}
+      {modality === "VIRTUAL" && field(es ? "Enlace de reunión" : "Meeting link", meetingLink, setMeetingLink)}{modality === "PHONE" && field(es ? "Teléfono" : "Phone number", phoneNumber, setPhoneNumber)}
+      {modality === "CUSTOM" && <CustomModalitySelector locale={locale} session={session} selected={customModalityId} onChange={setCustomModalityId} disabled={!!pending} onUnauthorized={onUnauthorized} />}
+      <Text>{es ? "Categorías seleccionadas" : "Selected categories"}: {categoryIds.join(", ") || "—"}</Text>
+      {categoryIds.map(id => <View key={id}>{button((es ? "Quitar categoría " : "Remove category ") + id, () => setCategoryIds(categoryIds.filter(value => value !== id)), !!pending)}</View>)}
+      <CreateCategorySelector locale={locale} session={session} selected={categoryIds} onChange={setCategoryIds} disabled={!!pending} preserveSelection onUnauthorized={onUnauthorized} />
+      {choices(es ? "Tipo de fecha" : "Date type", [["DATE_ONLY", es ? "Solo fecha" : "Date only"], ["ALL_DAY", es ? "Todo el día" : "All day"]], temporalType, value => setTemporalType(value as "DATE_ONLY" | "ALL_DAY"))}
       {field(es ? "Fecha inicial" : "Start date", startDate, setStartDate)}
-      {draft.template.type === "ALL_DAY" && <>{field(es ? "Fecha final exclusiva" : "Exclusive end date", endDate, setEndDate)}{button((busyDay ? "✓ " : "") + (es ? "Mostrar como ocupado" : "Show as busy"), () => setBusyDay(!busyDay), !!pending, busyDay)}</>}
+      {temporalType === "ALL_DAY" && <>{field(es ? "Fecha final exclusiva" : "Exclusive end date", endDate, setEndDate)}{button((busyDay ? "✓ " : "") + (es ? "Mostrar como ocupado" : "Show as busy"), () => setBusyDay(!busyDay), !!pending, busyDay)}</>}
       {choices(es ? "Prioridad" : "Priority", [["LOW", es ? "Baja" : "Low"], ["NORMAL", "Normal"], ["HIGH", es ? "Alta" : "High"], ["URGENT", es ? "Urgente" : "Urgent"]], priority, setPriority)}
       {choices(es ? "Visibilidad" : "Visibility", [["PRIVATE", es ? "Privada" : "Private"], ["SHARED", es ? "Compartida" : "Shared"]], visibility, setVisibility)}
       {choices(es ? "Frecuencia" : "Frequency", [["DAILY", es ? "Diaria" : "Daily"], ["WEEKLY", es ? "Semanal" : "Weekly"], ["MONTHLY", es ? "Mensual" : "Monthly"], ["YEARLY", es ? "Anual" : "Yearly"]], frequency, setFrequency)}

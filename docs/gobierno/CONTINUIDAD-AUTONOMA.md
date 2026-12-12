@@ -253,3 +253,5 @@ Los borradores civiles inactivos incorporan edición con versión optimista y co
 El descarte de borradores exige la versión mostrada al confirmar y rechaza una edición concurrente; un reintento conserva la misma clave y versión. Contrato nuevo aún sin validar.
 
 Los editores de borradores web/móvil amplían campos a fechas, prioridad, visibilidad, dirección, contacto de la modalidad vigente y reglas de recurrencia. El tipo, modalidad y categorías aún no se editan desde estos clientes; la serie sigue inactiva. Sin validar.
+
+Actualización posterior: web/móvil permiten editar tipo, modalidad y categorías del borrador usando los catálogos existentes; las referencias previas se conservan hasta su retirada expresa. La inspección de disponibilidad sigue siendo orientativa y la activación permanece deshabilitada. Sin validar.
