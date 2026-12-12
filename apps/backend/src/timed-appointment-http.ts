@@ -181,12 +181,14 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       const rows = await tx.$queryRaw<Array<{
         id: string; calendar_id: string; temporal_type: string; title: string; reason: string; place: string;
         address: string | null; modality: string; custom_modality_id: string | null; custom_modality_name: string | null; meeting_link: string | null; phone_number: string | null; priority: string; visibility: string;
-        start_date: string; end_date: string | null; busy: boolean | null; version: number; cancelled_at: Date | null; completed_at: Date | null; category_names: string[];
+        start_date: string; end_date: string | null; busy: boolean | null; version: number; cancelled_at: Date | null; completed_at: Date | null; category_names: string[]; recurrence: { seriesId: string; ordinal: number; nominalDate: string; sourceRevision: number } | null;
       }>>`
         SELECT id, calendar_id, temporal_type, title, reason, place, address, modality, custom_modality_id, custom_modality_name, meeting_link, phone_number, priority, visibility,
           to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version, cancelled_at, completed_at,
           ARRAY(SELECT c.name FROM civil_appointment_categories ac JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id
-            WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY c.name, c.id) AS category_names
+            WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY c.name, c.id) AS category_names,
+          (SELECT json_build_object('seriesId', o.series_id, 'ordinal', o.ordinal, 'nominalDate', to_char(o.nominal_date, 'YYYY-MM-DD'), 'sourceRevision', o.source_revision)
+            FROM civil_recurrence_occurrences o WHERE o.appointment_id = a.id AND o.owner_id = a.owner_id) AS recurrence
         FROM civil_appointments a WHERE owner_id = ${actor.userId}::uuid AND deleted_at IS NULL
           AND ${inRange}
           AND (${cursorDate}::date IS NULL OR (start_date, id) > (${cursorDate}::date, ${cursor?.success ? cursor.data : null}::uuid))
@@ -198,7 +200,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       return { status: "ok" as const, items: page.map((row) => ({
         id: row.id, calendarId: row.calendar_id, type: row.temporal_type, title: row.title, reason: row.reason,
         place: row.place, address: row.address, modality: row.modality, customModalityId: row.custom_modality_id, customModalityName: row.custom_modality_name, meetingLink: row.meeting_link, phoneNumber: row.phone_number, priority: row.priority,
-        visibility: row.visibility, startDate: row.start_date, cancelledAt: row.cancelled_at, completedAt: row.completed_at, categoryNames: row.category_names,
+        visibility: row.visibility, startDate: row.start_date, cancelledAt: row.cancelled_at, completedAt: row.completed_at, categoryNames: row.category_names, recurrence: row.recurrence,
         ...(row.temporal_type === "ALL_DAY" ? { endDate: row.end_date, busy: row.busy } : {}), version: row.version,
       })), nextCursor: rows.length > 100 ? page[page.length - 1].id : null };
     });
@@ -487,12 +489,17 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
         FROM civil_appointments a WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL FOR SHARE
       `;
       if (!row) return { status: "not-found" as const };
+      const [occurrence] = await tx.$queryRaw<Array<{ series_id: string; ordinal: number; nominal_date: string; source_revision: number }>>`
+        SELECT series_id, ordinal, to_char(nominal_date, 'YYYY-MM-DD') AS nominal_date, source_revision
+        FROM civil_recurrence_occurrences WHERE appointment_id = ${row.id}::uuid AND owner_id = ${actor.userId}::uuid FOR SHARE
+      `;
       const current = await authenticateAccessToken(tx, token, clock);
       if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
       return { status: "ok" as const, appointment: {
         id: row.id, calendarId: row.calendar_id, type: row.temporal_type, title: row.title, reason: row.reason,
         place: row.place, address: row.address, modality: row.modality, customModalityId: row.custom_modality_id, customModalityName: row.custom_modality_name, meetingLink: row.meeting_link, phoneNumber: row.phone_number, priority: row.priority,
         visibility: row.visibility, cancelledAt: row.cancelled_at, completedAt: row.completed_at, startDate: row.start_date, categoryIds: row.category_ids,
+        recurrence: occurrence ? { seriesId: occurrence.series_id, ordinal: occurrence.ordinal, nominalDate: occurrence.nominal_date, sourceRevision: occurrence.source_revision } : null,
         ...(row.temporal_type === "ALL_DAY" ? { endDate: row.end_date, busy: row.busy } : {}), version: row.version,
       } };
     });

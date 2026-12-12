@@ -255,3 +255,5 @@ El descarte de borradores exige la versión mostrada al confirmar y rechaza una 
 Los editores de borradores web/móvil amplían campos a fechas, prioridad, visibilidad, dirección, contacto de la modalidad vigente y reglas de recurrencia. El tipo, modalidad y categorías aún no se editan desde estos clientes; la serie sigue inactiva. Sin validar.
 
 Actualización posterior: web/móvil permiten editar tipo, modalidad y categorías del borrador usando los catálogos existentes; las referencias previas se conservan hasta su retirada expresa. La inspección de disponibilidad sigue siendo orientativa y la activación permanece deshabilitada. Sin validar.
+
+La inspección y proyección de borradores incluyen la versión consultada; web/móvil rechazan mezclar resultados de revisiones distintas y muestran más datos antes de confirmar una edición. Las consultas propias civiles y el detalle de calendario incluyen la identidad de una ocurrencia materializada cuando exista. No se activa ni materializa ninguna serie; integración restante y reglas de excepciones siguen pendientes. Sin validar.

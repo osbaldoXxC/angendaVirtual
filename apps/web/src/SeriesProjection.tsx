@@ -3,13 +3,14 @@ import { postReadWithSession } from "./http";
 import type { Locale } from "./messages";
 type Occurrence = { ordinal: number; type: "DATE_ONLY" | "ALL_DAY"; startDate: string; endDate?: string; busy?: boolean };
 const date = /^\d{4}-\d{2}-\d{2}$/;
-export function SeriesProjection({ locale, draftId, onUnauthorized }: { locale: Locale; draftId: string; onUnauthorized(): void }) {
+export function SeriesProjection({ locale, draftId, draftVersion, onUnauthorized }: { locale: Locale; draftId: string; draftVersion: number; onUnauthorized(): void }) {
  const es = locale === "es-MX", generation = useRef(0), flight = useRef(false); const [start,setStart] = useState(""); const [end,setEnd] = useState(""); const [active,setActive] = useState<{ start: string; end: string } | null>(null); const [items,setItems] = useState<Occurrence[]>([]); const [next,setNext] = useState<number | null>(null); const [busy,setBusy] = useState(false); const [loaded,setLoaded] = useState(false); const [message,setMessage] = useState("");
  useEffect(() => () => { generation.current++; }, []);
  function clear() { generation.current++; setItems([]); setNext(null); setActive(null); setLoaded(false); setMessage(""); }
  async function load(window: { start: string; end: string }, ordinal: number) {
   if (flight.current) return; flight.current = true; setBusy(true); setMessage(""); const turn = generation.current;
   try { const response = await postReadWithSession(`/api/v1/civil-series-drafts/${encodeURIComponent(draftId)}/window`, { ...window, nextOrdinal: ordinal, maxOccurrences: 50, maxScanned: 1000 }); if (turn !== generation.current) return; if (response.status === 401) { onUnauthorized(); return; } if (!response.ok) { if (response.status === 422) { setMessage(es ? "Una ocurrencia excede el rango de fechas permitido." : "An occurrence exceeds the supported date range."); return; } throw Error(); } const data = await response.json(); if (turn !== generation.current) return;
+   if (data?.version !== draftVersion) { setItems([]); setNext(null); setActive(null); setLoaded(false); setMessage(es ? "El borrador cambió. Cierra y vuelve a cargarlo." : "The draft changed. Close and reload it."); return; }
    if (!data || data.state !== "DRAFT" || !Array.isArray(data.occurrences) || !(data.nextOrdinal === null || Number.isInteger(data.nextOrdinal) && data.nextOrdinal > ordinal) || !data.occurrences.every((x: Occurrence) => x && Number.isInteger(x.ordinal) && x.ordinal >= ordinal && typeof x.startDate === "string" && date.test(x.startDate) && (x.type === "DATE_ONLY" || x.type === "ALL_DAY" && typeof x.endDate === "string" && date.test(x.endDate) && typeof x.busy === "boolean"))) throw Error();
    setItems(old => ordinal === 0 ? data.occurrences : [...old, ...data.occurrences]); setNext(data.nextOrdinal); setActive(window); setLoaded(true);
   } catch { if (turn === generation.current) setMessage(es ? "No se pudo calcular; revisa el rango." : "Could not calculate; check the range."); } finally { flight.current = false; if (turn === generation.current) setBusy(false); }

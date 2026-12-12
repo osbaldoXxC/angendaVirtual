@@ -22,8 +22,8 @@ export async function inspectCivilSeriesDraft(prisma: PrismaClient, token: unkno
       SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR SHARE
     `;
     if (!calendar) return { status: "not-found" as const };
-    const [row] = await tx.$queryRaw<Array<{ calendar_id: string; template: unknown; rule: unknown }>>`
-      SELECT calendar_id, template, rule FROM civil_series_drafts
+    const [row] = await tx.$queryRaw<Array<{ calendar_id: string; template: unknown; rule: unknown; version: number }>>`
+      SELECT calendar_id, template, rule, version FROM civil_series_drafts
       WHERE id = ${parsedId.data}::uuid AND owner_id = ${actor.userId}::uuid AND discarded_at IS NULL FOR SHARE
     `;
     if (!row) return { status: "not-found" as const };
@@ -57,6 +57,6 @@ export async function inspectCivilSeriesDraft(prisma: PrismaClient, token: unkno
     }
     const current = await authenticateAccessToken(tx, token, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
-    return { status: "ok" as const, inspection: { id: parsedId.data, issues, activationAvailable: false as const } };
+    return { status: "ok" as const, inspection: { id: parsedId.data, version: row.version, issues, activationAvailable: false as const } };
   });
 }

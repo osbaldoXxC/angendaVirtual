@@ -86,7 +86,7 @@ export function createCivilSeriesDraftRouter({ prisma, clock, channel }: { prism
       const result = projectCivilSeriesWindow(draft.draft.template, draft.draft.rule, request.body);
       if (result.status === "invalid") { response.status(400).end(); return; }
       if (result.status === "unrepresentable") { sendAuthJson(response, 422, { code: "CIVIL_DATE_OUT_OF_RANGE" }); return; }
-      sendAuthJson(response, 200, { occurrences: result.occurrences, nextOrdinal: result.nextOrdinal, state: "DRAFT" });
+      sendAuthJson(response, 200, { occurrences: result.occurrences, nextOrdinal: result.nextOrdinal, version: draft.draft.version, state: "DRAFT" });
     } catch { response.status(503).end(); }
   });
   router.route("/:id").options(handleAuthPreflight(origin, "GET")).get(get, async (request, response) => {
