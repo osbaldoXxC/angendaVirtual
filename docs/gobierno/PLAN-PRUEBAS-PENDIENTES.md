@@ -260,3 +260,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | A05-HIST-ENDED-01 | Corrección de cita pasada | Verificar fin explícito anterior al reloj del servidor, frontera exacta, citas sin fin y rechazadas, concurrencia y preservación de avisos/acuses. | Alta | NO EJECUTADA |
 | W01-M02-HIST-ENDED-01 | Corrección de cita pasada en clientes | Comprobar discrepancia de reloj del dispositivo, visibilidad de controles y rechazo seguro del servidor. | Alta | NO EJECUTADA |
+
+| A05-HIST-ACK-01 | Corrección y acuses previos | Comprobar que una cita pasada no realizada con responsables vigentes o solicitudes pendientes rechace la corrección y preserve todos los acuses. | Alta | NO EJECUTADA |
+| A05-HIST-ACK-02 | Concurrencia de corrección | Comprobar carreras con asignación, solicitudes y revocación de sesión antes de modificar datos históricos. | Alta | NO EJECUTADA |

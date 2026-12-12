@@ -101,3 +101,5 @@ Historial de correcciones TIMED propias disponible en consultas web y móvil; re
 La tabla de correcciones históricas conserva datos y bloquea borrado por FK: incorporar su tratamiento y la auditoría de 365 días al futuro diseño autorizado de purga; no existe job de purga activo. Consultas de agenda propia revalidan sesión y clientes de corrección descartan respuestas tras desmontaje; sin validar.
 
 Corrección histórica ampliada al caso inequívoco de TIMED con fin explícito anterior al reloj del servidor, conservando estado y acuses; sin fin y frontera exacta siguen pendientes. RPO bloquea escrituras y no se validó.
+
+Corrección de citas pasadas no realizadas falla cerrada si hay responsables activos o solicitudes pendientes; falta contrato para conservar acuses históricos sin atribuirlos a contenido corregido. Se revalida sesión tras los bloqueos. Sin validar.

@@ -42,6 +42,23 @@ export async function correctCompletedAppointment(prisma: PrismaClient, token: u
     // Without an end instant, do not invent a past boundary or duration.
     const definitelyEnded = row.ends_at !== null && row.ends_at < now;
     if ((!row.completed_at && !definitelyEnded) || row.cancelled_at || row.deleted_at) return { status: "state-conflict" };
+    // Existing acknowledgments refer to the appointment version, which must be
+    // preserved for history. Until a separate content/acknowledgment contract
+    // exists, don't let unfinished assignees act on changed content under an
+    // earlier acknowledgment, or leave an outstanding proposal based on it.
+    if (!row.completed_at) {
+      const assignments = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
+          AND appointment_id = ${id.data}::uuid AND removed_at IS NULL ORDER BY id FOR UPDATE
+      `;
+      const pending = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
+          AND appointment_id = ${id.data}::uuid AND status = 'PENDING' ORDER BY id FOR UPDATE
+      `;
+      if (assignments.length || pending.length) return { status: "unavailable" };
+    }
+    const finalActor = await authenticateAccessToken(tx, token, clock);
+    if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };
     const previous = JSON.stringify({ title: row.title, reason: row.reason, place: row.place });
     const corrected = JSON.stringify({ title: input.title, reason: input.reason, place: input.place });
     if (previous === corrected) return { status: "invalid" };
