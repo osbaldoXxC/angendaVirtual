@@ -177,3 +177,5 @@ Modalidades personalizadas integradas en creación/edición TIMED propia y creac
 El retiro de modalidades admite citas civiles inequívocamente pasadas y TIMED con fin conocido pasado, conservando identificador y nombre histórico; bloquea fecha civil actual ambigua y citas sin fin. No amplía permisos ni reactiva modalidades. Sin validar; RPO sigue bloqueando escrituras.
 
 Historial de modalidades propias, incluidas retiradas, accesible por identificador y paginado en web/móvil; requiere sesión y propiedad, sin conceder historia a asistentes. Las revisiones de citas muestran el nombre personalizado guardado en cada snapshot. Sin validar.
+
+Las modalidades retiradas propias se consultan por lista paginada en web/móvil y permiten abrir su historial sin conocer el identificador. La consulta no reintroduce modalidades retiradas en selectores de nuevas citas ni expone historia de otros propietarios. Sin validar.

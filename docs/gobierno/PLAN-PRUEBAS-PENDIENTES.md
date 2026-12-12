@@ -367,3 +367,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-MODALITY-RETIRE-PAST-01 | Retiro de modalidades con citas pasadas | Comprobar fechas civiles, zonas extremas, fin exclusivo TIMED, citas sin fin, concurrencia, reloj regresivo y conservación de referencia. | Alta | NO EJECUTADA |
 | A05-MODALITY-HISTORY-01 | Historial de modalidades | Comprobar propietario, modalidad retirada, actor, paginación, sesión revocada y aislamiento de asistentes. | Alta | NO EJECUTADA |
 | W01-M02-MODALITY-HISTORY-01 | Historia en clientes | Comprobar revisiones, identificador, páginas, nombres históricos y limpieza por cambio de sesión. | Alta | NO EJECUTADA |
+| A05-MODALITY-RETIRED-LIST-01 | Modalidades retiradas | Comprobar propiedad, cursores, sesión, aislamiento y que no aparezcan como opciones nuevas. | Alta | NO EJECUTADA |
+| W01-M02-MODALITY-RETIRED-LIST-01 | Historia desde retiradas | Comprobar listado, paginación, selección, respuestas tardías y limpieza al cerrar sesión. | Alta | NO EJECUTADA |

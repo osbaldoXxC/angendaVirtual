@@ -8,6 +8,22 @@ import { mutateCustomModality } from "./custom-modalities.js";
 const uuid = z.uuid().transform(v => v.toLowerCase());
 export function createCustomModalitiesRouter({ prisma, clock, channel }: { prisma: PrismaClient; clock: () => Date; channel: AuthHttpChannel }) {
  const router = Router({ caseSensitive: true, strict: true }), origin = getAuthWebOrigin(channel), get = protectAuthRequest(origin, "GET"), post = protectAuthRequest(origin, "POST");
+ const retired: RequestHandler = async (request, response) => {
+  const cursor = request.params.cursor === undefined ? null : uuid.safeParse(request.params.cursor); if (cursor && !cursor.success) { response.status(400).end(); return; }
+  const token = readAppointmentAccessToken(request, channel); if (!token) { response.status(401).end(); return; }
+  try {
+   const result = await prisma.$transaction(async tx => {
+    const actor = await authenticateAccessToken(tx, token, clock); if (!actor) return { status: "unauthorized" as const };
+    if (cursor?.success) { const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM custom_modalities WHERE id = ${cursor.data}::uuid AND owner_id = ${actor.userId}::uuid AND retired_at IS NOT NULL`; if (!anchor) return { status: "invalid" as const }; }
+    const rows = await tx.$queryRaw<Array<{ id:string; name:string; retired_at:Date }>>`SELECT id, name, retired_at FROM custom_modalities WHERE owner_id = ${actor.userId}::uuid AND retired_at IS NOT NULL AND id > ${cursor?.success ? cursor.data : "00000000-0000-0000-0000-000000000000"}::uuid ORDER BY id LIMIT 51 FOR SHARE`;
+    const current = await authenticateAccessToken(tx, token, clock); if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+    const page = rows.slice(0,50); return { status: "ok" as const, items: page.map(r => ({ id:r.id, name:r.name, retiredAt:r.retired_at })), nextCursor: rows.length > 50 ? page[page.length - 1].id : null };
+   });
+   if (result.status === "unauthorized") { response.status(401).end(); return; } if (result.status === "invalid") { response.status(400).end(); return; }
+   sendAuthJson(response, 200, { items:result.items, nextCursor:result.nextCursor });
+  } catch { response.status(503).end(); }
+ };
+ for (const path of ["/me/retired", "/me/retired/page/:cursor"]) router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, retired);
  const history: RequestHandler = async (request, response) => {
   const id = uuid.safeParse(request.params.id), cursor = request.params.cursor === undefined ? null : z.string().regex(/^[1-9][0-9]{0,9}$/).transform(Number).refine(v => v <= 2147483647).safeParse(request.params.cursor);
   if (!id.success || (cursor && !cursor.success)) { response.status(400).end(); return; }
