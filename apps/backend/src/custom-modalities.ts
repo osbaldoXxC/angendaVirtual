@@ -8,7 +8,7 @@ const create = z.strictObject({ requestKey: uuid, name });
 const edit = z.strictObject({ requestKey: uuid, name, baseVersion: z.number().int().positive().max(2147483646), confirmed: z.literal(true) });
 const retire = z.strictObject({ requestKey: uuid, baseVersion: z.number().int().positive().max(2147483646), confirmed: z.literal(true) });
 type Result = { status: "invalid" | "unauthorized" | "not-found" | "unavailable" | "version-conflict" | "state-conflict" | "name-conflict" | "idempotency-conflict" } | { status: "applied" | "replayed"; id: string; version: number };
-/** Catalog-only operation. Before appointments can reference modalities, retirement must check active references. */
+/** Catalog operations preserve appointment snapshots and check current references before retirement. */
 export async function mutateCustomModality(prisma: PrismaClient, token: unknown, ownerId: string | null, modalityId: string | null, operation: "CREATE" | "EDIT" | "RETIRE", body: unknown, clock: () => Date): Promise<Result> {
  const owner = ownerId === null ? null : uuid.safeParse(ownerId), id = modalityId === null ? null : uuid.safeParse(modalityId);
  const parsed = (operation === "CREATE" ? create : operation === "EDIT" ? edit : retire).safeParse(body);
@@ -45,10 +45,18 @@ export async function mutateCustomModality(prisma: PrismaClient, token: unknown,
     if (duplicate) return { status: "name-conflict" };
     await tx.$executeRaw`UPDATE custom_modalities SET name = ${value.data.name}, version = ${version} WHERE id = ${resultId}::uuid AND owner_id = ${ownerValue}::uuid`;
    } else {
-    // Preserve both civil and timed references; boundary cases remain blocked.
-    const [used] = await tx.$queryRaw<Array<{ present: boolean }>>`SELECT EXISTS (SELECT 1 FROM civil_appointments WHERE owner_id = ${ownerValue}::uuid AND custom_modality_id = ${resultId}::uuid AND deleted_at IS NULL AND cancelled_at IS NULL AND completed_at IS NULL) OR EXISTS (SELECT 1 FROM timed_appointments WHERE owner_id = ${ownerValue}::uuid AND custom_modality_id = ${resultId}::uuid AND deleted_at IS NULL AND cancelled_at IS NULL AND completed_at IS NULL) AS present`;
+    // Retain ambiguous current-day and no-end cases until their boundary policy is settled.
+    const checkedAt = clock(), earliestDate = new Date(checkedAt.getTime() - 14 * 60 * 60_000).toISOString().slice(0, 10);
+    const [used] = await tx.$queryRaw<Array<{ present: boolean }>>`SELECT EXISTS (
+      SELECT 1 FROM civil_appointments WHERE owner_id = ${ownerValue}::uuid AND custom_modality_id = ${resultId}::uuid AND deleted_at IS NULL AND cancelled_at IS NULL AND completed_at IS NULL
+        AND ((temporal_type = 'DATE_ONLY' AND start_date >= ${earliestDate}::date) OR (temporal_type = 'ALL_DAY' AND end_date > ${earliestDate}::date))
+    ) OR EXISTS (
+      SELECT 1 FROM timed_appointments WHERE owner_id = ${ownerValue}::uuid AND custom_modality_id = ${resultId}::uuid AND deleted_at IS NULL AND cancelled_at IS NULL AND completed_at IS NULL
+        AND (ends_at IS NULL OR ends_at > ${checkedAt})
+    ) AS present`;
     if (!used || used.present) return { status: "unavailable" };
-    await tx.$executeRaw`UPDATE custom_modalities SET retired_at = ${clock()}, version = ${version} WHERE id = ${resultId}::uuid AND owner_id = ${ownerValue}::uuid`;
+    const retirementTime = clock(); if (retirementTime.getTime() < checkedAt.getTime()) return { status: "unavailable" };
+    await tx.$executeRaw`UPDATE custom_modalities SET retired_at = ${retirementTime}, version = ${version} WHERE id = ${resultId}::uuid AND owner_id = ${ownerValue}::uuid`;
    }
   }
   const finalActor = await authenticateAccessToken(tx, token, clock); if (!finalActor || finalActor.sessionId !== actor.sessionId) throw new Error("Session changed");
