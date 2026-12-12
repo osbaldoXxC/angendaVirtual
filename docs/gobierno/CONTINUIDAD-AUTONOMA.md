@@ -157,3 +157,5 @@ Los calendarios web/móvil identifican citas civiles canceladas y realizadas. La
 Las búsquedas literales y tolerantes TIMED incluyen el estado de realización; las consultas por rango web/móvil muestran canceladas y realizadas para los tres tipos y evitan doble solicitud. No altera disponibilidad ni convierte fechas civiles en horas. Sin validar.
 
 Consulta de finalización civil restringida al propietario, con actor, hora y versión, integrada en el historial web/móvil; no expone clave de idempotencia ni activa escrituras. Sin validar y depende de migración 035 no aplicada.
+
+Edición de fechas civiles futuras propias conectada en web/móvil: conserva tipo DATE_ONLY/ALL_DAY, final exclusivo, categorías e historial; permite cambiar ocupación de día completo. Mientras se define política de cruces civiles rechaza posibles solapamientos y fechas ambiguas, sin inferir zona. No cubre responsables ni recordatorios civiles futuros; RPO bloquea escrituras. Sin validar.

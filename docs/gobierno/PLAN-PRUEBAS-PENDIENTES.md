@@ -342,3 +342,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-SEARCH-TIMED-STATE-01 | Estado TIMED en búsquedas | Comprobar estado realizado en búsquedas literal/tolerante, propietario y cursores. | Alta | NO EJECUTADA |
 | A05-CIVIL-COMPLETE-HISTORY-01 | Consulta de finalización civil | Comprobar propiedad, sesión revocada, ausencia de registro, cita eliminada, aislamiento y datos mínimos. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-COMPLETE-HISTORY-01 | Finalización civil en historial | Comprobar carga, errores, fechas, sesión y limpieza de datos en web/móvil. | Alta | NO EJECUTADA |
+| A05-CIVIL-DATES-01 | Edición temporal civil | Comprobar tipo, fechas civiles, final exclusivo, ocupación, propiedad, estados, versión, idempotencia cruzada, historial y RPO. | Alta | NO EJECUTADA |
+| A05-CIVIL-DATES-02 | Cruces temporales civiles | Comprobar intervalos, puntos sin fin, zonas extremas, canceladas, concurrencia y límites antes de aplicar. | Alta | NO EJECUTADA |
+| W01-M02-CIVIL-DATES-01 | Edición de fechas en clientes | Comprobar confirmación, datos inválidos, reintento, paginación y cambios de sesión. | Alta | NO EJECUTADA |

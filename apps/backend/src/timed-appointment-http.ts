@@ -18,6 +18,7 @@ import { editOwnedCivilAppointment } from "./civil-appointment-edit.js";
 import { changeCivilDeletion } from "./civil-appointment-deletion.js";
 import { changeCivilVisibility } from "./civil-appointment-privacy.js";
 import { cancelCivil } from "./civil-cancellation.js";
+import { changeCivilDates } from "./civil-appointment-dates.js";
 import { completeCivil } from "./civil-completion.js";
 import { createOwnedTimedAppointment, type VerifyRecoverableRpo } from "./timed-appointment-service.js";
 import { mutateOwnedTimedAppointment } from "./timed-appointment-mutation.js";
@@ -361,6 +362,17 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   router.route("/civil/:id/cancel").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel); if (!token) { response.status(401).end(); return; }
     const result = await cancelCivil(prisma, token, request.params.id, request.body, clock);
+    switch (result.status) {
+      case "applied": case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
+      case "invalid": response.status(400).end(); return; case "unauthorized": response.status(401).end(); return;
+      case "not-found": response.status(404).end(); return; case "version-conflict": response.status(412).end(); return;
+      case "state-conflict": case "idempotency-conflict": response.status(409).end(); return; case "unavailable": response.status(503).end(); return;
+    }
+  }));
+
+  router.route("/civil/:id/dates").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
+    const token = readAppointmentAccessToken(request, channel); if (!token) { response.status(401).end(); return; }
+    const result = await changeCivilDates(prisma, token, request.params.id, request.body, clock);
     switch (result.status) {
       case "applied": case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
       case "invalid": response.status(400).end(); return; case "unauthorized": response.status(401).end(); return;
