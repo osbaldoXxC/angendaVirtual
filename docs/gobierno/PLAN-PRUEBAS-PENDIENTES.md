@@ -263,3 +263,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | A05-HIST-ACK-01 | Corrección y acuses previos | Comprobar que una cita pasada no realizada con responsables vigentes o solicitudes pendientes rechace la corrección y preserve todos los acuses. | Alta | NO EJECUTADA |
 | A05-HIST-ACK-02 | Concurrencia de corrección | Comprobar carreras con asignación, solicitudes y revocación de sesión antes de modificar datos históricos. | Alta | NO EJECUTADA |
+
+| A06-REQUEST-EXPIRY-01 | Solicitudes vencidas y agenda | Comprobar vencimiento exacto y posterior en finalización, corrección, eliminación, restauración y categorías; solicitudes vigentes deben seguir bloqueando. | Alta | NO EJECUTADA |
+| A06-REQUEST-EXPIRY-02 | Concurrencia de caducidad | Comprobar bloqueo de filas, sesión revocada, reloj tras espera, rechazo de aprobación vencida y preservación del historial sin resurrección. | Alta | NO EJECUTADA |

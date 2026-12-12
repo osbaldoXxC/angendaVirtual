@@ -43,8 +43,8 @@ export async function changeAppointmentDeletion(
       SELECT id FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
         AND appointment_id = ${target.data}::uuid AND removed_at IS NULL ORDER BY id FOR UPDATE
     `;
-    const pending = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
+    const pending = await tx.$queryRaw<Array<{ id: string; expires_at: Date }>>`
+      SELECT id, expires_at FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
         AND appointment_id = ${target.data}::uuid AND status = 'PENDING' ORDER BY id FOR UPDATE
     `;
     await tx.$queryRaw`
@@ -60,7 +60,7 @@ export async function changeAppointmentDeletion(
     let now = clock();
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
     if (appointment.version !== baseVersion) return { status: "version-conflict" };
-    if (appointment.cancelled_at || appointment.completed_at || appointment.starts_at <= now || assignments.length || pending.length)
+    if (appointment.cancelled_at || appointment.completed_at || appointment.starts_at <= now || assignments.length || pending.some(request => request.expires_at > now))
       return { status: "unavailable" };
     if (action === "DELETE" && appointment.deleted_at !== null) return { status: "state-conflict" };
     if (action === "RESTORE") {

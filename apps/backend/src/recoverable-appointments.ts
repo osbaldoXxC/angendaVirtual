@@ -29,7 +29,7 @@ export async function listRecoverableAppointments(prisma: PrismaClient, accessTo
         AND NOT EXISTS (SELECT 1 FROM appointment_assignments x WHERE x.owner_id = a.owner_id
           AND x.appointment_id = a.id AND x.removed_at IS NULL)
         AND NOT EXISTS (SELECT 1 FROM appointment_change_requests r WHERE r.owner_id = a.owner_id
-          AND r.appointment_id = a.id AND r.status = 'PENDING')
+          AND r.appointment_id = a.id AND r.status = 'PENDING' AND r.expires_at > ${now})
         AND NOT EXISTS (
           SELECT 1 FROM timed_appointments b WHERE b.owner_id = a.owner_id AND b.id <> a.id
             AND b.deleted_at IS NULL AND b.cancelled_at IS NULL AND (

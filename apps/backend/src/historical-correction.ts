@@ -51,11 +51,11 @@ export async function correctCompletedAppointment(prisma: PrismaClient, token: u
         SELECT id FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
           AND appointment_id = ${id.data}::uuid AND removed_at IS NULL ORDER BY id FOR UPDATE
       `;
-      const pending = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT id FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
+      const pending = await tx.$queryRaw<Array<{ id: string; expires_at: Date }>>`
+        SELECT id, expires_at FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
           AND appointment_id = ${id.data}::uuid AND status = 'PENDING' ORDER BY id FOR UPDATE
       `;
-      if (assignments.length || pending.length) return { status: "unavailable" };
+      if (assignments.length || pending.some(request => request.expires_at > clock())) return { status: "unavailable" };
     }
     const finalActor = await authenticateAccessToken(tx, token, clock);
     if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };

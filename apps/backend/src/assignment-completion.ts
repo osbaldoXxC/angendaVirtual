@@ -59,12 +59,12 @@ export async function completeOwnAssignment(
     }
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     const finalCompletion = assignments.length > 0 && assignments.every((a) => a.id === target.data || a.completed_at !== null);
+    let pending: Array<{ id: string; expires_at: Date }> = [];
     if (finalCompletion && !own.completed_at) {
-      const pending = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT id FROM appointment_change_requests WHERE owner_id = ${scope.owner_id}::uuid
+      pending = await tx.$queryRaw<Array<{ id: string; expires_at: Date }>>`
+        SELECT id, expires_at FROM appointment_change_requests WHERE owner_id = ${scope.owner_id}::uuid
           AND appointment_id = ${scope.appointment_id}::uuid AND status = 'PENDING' ORDER BY id FOR UPDATE
       `;
-      if (pending.length) return { status: "unavailable" };
     }
     await tx.$queryRaw`
       SELECT o.id FROM reminder_outbox o JOIN scheduled_reminders r ON r.id = o.reminder_id
@@ -80,6 +80,7 @@ export async function completeOwnAssignment(
     const current = await authenticateAccessToken(tx, token, clock);
     const now = clock();
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
+    if (pending.some(request => request.expires_at > now)) return { status: "unavailable" };
     if (appointment.version !== parsed.data.revision) return { status: "version-conflict" };
     if (appointment.deleted_at || appointment.cancelled_at || !own.acknowledged_at) return { status: "unavailable" };
     if (own.completed_at) {

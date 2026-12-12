@@ -131,11 +131,11 @@ export async function setTimedAppointmentCategories(prisma: PrismaClient, token:
     `;
     const [assignment] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${target.data}::uuid AND removed_at IS NULL LIMIT 1 FOR UPDATE`;
     const [reminder] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM scheduled_reminders WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${target.data}::uuid AND processed_at IS NULL AND cancelled_at IS NULL LIMIT 1 FOR UPDATE`;
-    const [pending] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${target.data}::uuid AND status = 'PENDING' LIMIT 1 FOR UPDATE`;
+    const pending = await tx.$queryRaw<Array<{ id: string; expires_at: Date }>>`SELECT id, expires_at FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${target.data}::uuid AND status = 'PENDING' ORDER BY id FOR UPDATE`;
     const current = await authenticateAccessToken(tx, token, clock), now = clock();
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
     if (appointment.version !== data.baseVersion) return { status: "version-conflict" as const };
-    if (appointment.deleted_at || appointment.cancelled_at || appointment.completed_at || appointment.starts_at <= now || assignment || reminder || pending) return { status: "unavailable" as const };
+    if (appointment.deleted_at || appointment.cancelled_at || appointment.completed_at || appointment.starts_at <= now || assignment || reminder || pending.some(request => request.expires_at > now)) return { status: "unavailable" as const };
     if (categoryCount !== data.categoryIds.length) return { status: "not-found" as const };
     if (existing.map((row) => row.category_id).join() === data.categoryIds.join()) return { status: "state-conflict" as const };
     const version = data.baseVersion + 1;

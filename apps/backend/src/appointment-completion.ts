@@ -44,8 +44,8 @@ export async function completeUnassignedAppointment(
       SELECT id FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
         AND appointment_id = ${appointment.data}::uuid AND removed_at IS NULL ORDER BY id FOR UPDATE
     `;
-    const pending = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
+    const pending = await tx.$queryRaw<Array<{ id: string; expires_at: Date }>>`
+      SELECT id, expires_at FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
         AND appointment_id = ${appointment.data}::uuid AND status = 'PENDING' ORDER BY id FOR UPDATE
     `;
     await tx.$queryRaw`
@@ -61,9 +61,9 @@ export async function completeUnassignedAppointment(
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
     if (row.version !== baseVersion) return { status: "version-conflict" };
     if (row.deleted_at || row.cancelled_at || row.completed_at) return { status: "state-conflict" };
-    // The effect on pending requests is unresolved; do not silently decide it.
-    if (assignments.length || pending.length) return { status: "unavailable" };
     const now = clock();
+    // The effect on pending requests is unresolved; do not silently decide it.
+    if (assignments.length || pending.some(request => request.expires_at > now)) return { status: "unavailable" };
     await tx.$executeRaw`
       UPDATE reminder_outbox o SET cancelled_at = ${now} FROM scheduled_reminders r
       WHERE o.reminder_id = r.id AND r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${appointment.data}::uuid
