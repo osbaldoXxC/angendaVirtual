@@ -211,6 +211,50 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
     router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, listDeleted);
   }
 
+  const listAppointmentEvents: RequestHandler = handle(async (request, response) => {
+    const id = uuid.safeParse(request.params.id);
+    const cursor = request.params.cursor === undefined ? null : uuid.safeParse(request.params.cursor);
+    if (!id.success || (cursor && !cursor.success)) { response.status(400).end(); return; }
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    const result = await prisma.$transaction(async tx => {
+      const actor = await authenticateAccessToken(tx, token, clock);
+      if (!actor) return { status: "unauthorized" as const };
+      const [appointment] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM timed_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR SHARE
+      `;
+      if (!appointment) return { status: "not-found" as const };
+      const cursorId = cursor?.success ? cursor.data : null;
+      let cursorTime: Date | null = null;
+      if (cursorId) {
+        const [anchor] = await tx.$queryRaw<Array<{ occurred_at: Date }>>`
+          SELECT occurred_at FROM timed_appointment_audit WHERE id = ${cursorId}::uuid
+            AND appointment_id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid
+        `;
+        if (!anchor) return { status: "invalid" as const };
+        cursorTime = anchor.occurred_at;
+      }
+      const rows = await tx.$queryRaw<Array<{ id: string; actor_id: string; operation: string; occurred_at: Date }>>`
+        SELECT id, actor_id, operation, occurred_at FROM timed_appointment_audit
+        WHERE appointment_id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid
+          AND (${cursorTime}::timestamptz IS NULL OR (occurred_at, id) < (${cursorTime}::timestamptz, ${cursorId}::uuid))
+        ORDER BY occurred_at DESC, id DESC LIMIT 51
+      `;
+      const current = await authenticateAccessToken(tx, token, clock);
+      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+      const page = rows.slice(0, 50);
+      return { status: "ok" as const, items: page.map(row => ({ id: row.id, actorId: row.actor_id, operation: row.operation, occurredAt: row.occurred_at })),
+        nextCursor: rows.length > 50 ? page[page.length - 1].id : null };
+    });
+    if (result.status === "unauthorized") { response.status(401).end(); return; }
+    if (result.status === "not-found") { response.status(404).end(); return; }
+    if (result.status === "invalid") { response.status(400).end(); return; }
+    sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });
+  });
+  for (const path of ["/:id/events", "/:id/events/page/:cursor"]) {
+    router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, listAppointmentEvents);
+  }
+
   const listRevisions: RequestHandler = handle(async (request, response) => {
     const id = uuid.safeParse(request.params.id);
     const cursor = request.params.cursor === undefined ? null : z.string().regex(/^[1-9][0-9]{0,9}$/).transform(Number).refine(n => n <= 2147483647).safeParse(request.params.cursor);

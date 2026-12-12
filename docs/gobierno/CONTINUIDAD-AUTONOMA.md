@@ -83,3 +83,5 @@ Consulta autenticada de recordatorios pendientes para citas y destinatario propi
 Consulta de recordatorios asignados por propietario conectada a web y móvil; filtra por vínculo, asignación y cita vigente. Envío y validación siguen pendientes.
 
 Consulta de revisiones TIMED propias conectada a web y móvil. No incluye todos los eventos de auditoría; corrección histórica y validación siguen pendientes.
+
+Consulta propia de eventos TIMED registrados integrada con las revisiones web y móvil; otras tablas de auditoría y corrección histórica siguen pendientes. Sin validar.

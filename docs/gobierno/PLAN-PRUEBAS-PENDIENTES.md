@@ -232,3 +232,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | A05-REVISION-READ-01 | Revisiones de cita | Comprobar propiedad, sesión revocada, citas eliminadas, paginación por versión y snapshots preservados. | Alta | NO EJECUTADA |
 | W01-M02-REVISION-READ-01 | Revisiones en clientes | Verificar consulta, paginación, campos históricos, errores y que la interfaz no afirme auditoría completa. | Alta | NO EJECUTADA |
+
+| A05-EVENT-READ-01 | Eventos registrados de cita | Comprobar propiedad, privacidad, sesión revocada, cursor ajeno, orden estable y eventos sin revisión como finalización. | Alta | NO EJECUTADA |
+| W01-M02-EVENT-READ-01 | Eventos en clientes | Verificar paginación, errores, idioma y visualización separada de revisiones. | Alta | NO EJECUTADA |
