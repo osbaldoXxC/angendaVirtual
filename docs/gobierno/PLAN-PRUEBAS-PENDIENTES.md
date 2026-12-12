@@ -323,3 +323,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CIVIL-VISIBILITY-01 | Visibilidad civil | Comprobar propietario, vínculo, confirmación, fecha futura, versión, idempotencia cruzada, exclusión de compartidas, bloqueo concurrente y RPO. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-VISIBILITY-01 | Visibilidad civil en clientes | Comprobar aviso de acceso, confirmación, reintento, sesión y actualización tras cambio. | Alta | NO EJECUTADA |
 | A05-CIVIL-VISIBILITY-02 | Dependencias futuras de privatización | Verificar revocación atómica de asignaciones, avisos y solicitudes cuando se implementen para citas civiles. | Alta | NO EJECUTADA |
+| A05-CIVIL-DELETE-SHARED-01 | Eliminación civil compartida | Comprobar confirmación, revocación de lectura concurrente, restauración privada, historial y no reactivación de accesos históricos. | Alta | NO EJECUTADA |
+| W01-M02-CIVIL-DELETE-SHARED-01 | Confirmación de eliminación compartida | Comprobar aviso, sesión, reintentos y visibilidad restaurada en web y móvil. | Alta | NO EJECUTADA |

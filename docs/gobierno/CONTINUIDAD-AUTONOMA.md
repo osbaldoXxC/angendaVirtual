@@ -143,3 +143,5 @@ Vista previa de recurrencia: web descarta respuestas tras desmontaje o cambio de
 La vista previa civil admite un inicio de consulta distinto del inicio de la recurrencia en web/móvil; conserva ordinal y regla original, y pagina el cálculo acotado hasta alcanzar el rango elegido. No crea series ni citas. Sin validar.
 
 Visibilidad civil propia futura integrada: compartir o hacer privada requiere confirmación y versión; revalida sesión/RPO, serializa con agenda y lectura compartida, conserva revisiones y categorías y no cambia vínculos. El modelo civil actual no admite asignaciones ni recordatorios: integrar su revocación antes de añadirlos. Sin validar; escrituras bloqueadas por RPO.
+
+Eliminación civil propia futura ampliada a compartidas: la confirmación avisa que se retira acceso y la cita queda privada al eliminarse y restaurarse; conserva versiones y categorías. El modelo civil aún no admite asignaciones, solicitudes ni avisos; integrarlos en la transacción antes de habilitarlos. Conflictos de restauración y zona siguen parcialmente bloqueados; RPO bloquea escrituras. Sin validar.

@@ -10,7 +10,7 @@ const retentionMs = 90 * 24 * 60 * 60_000;
 type Result = { status: "invalid" | "unauthorized" | "not-found" | "unavailable" | "version-conflict" | "state-conflict" | "idempotency-conflict" }
   | { status: "applied" | "replayed"; version: number };
 
-/** Owner-only soft delete/restore. Physical purge and shared restoration are not enabled. */
+/** Owner-only soft delete/restore. Shared appointments are deleted as private; no physical purge. */
 export async function changeCivilDeletion(prisma: PrismaClient, token: unknown, appointmentId: string, operation: "DELETE" | "RESTORE", body: unknown, clock: () => Date): Promise<Result> {
   const id = uuid.safeParse(appointmentId), parsed = schema.safeParse(body);
   if (!id.success || !parsed.success) return { status: "invalid" };
@@ -38,7 +38,7 @@ export async function changeCivilDeletion(prisma: PrismaClient, token: unknown, 
     if (otherReceipt) return { status: "idempotency-conflict" };
     if (row.version !== input.baseVersion) return { status: "version-conflict" };
     const now = clock(), maximumLocalDate = new Date(now.getTime() + 14 * 60 * 60_000).toISOString().slice(0, 10);
-    if (row.visibility !== "PRIVATE" || row.start_date <= maximumLocalDate) return { status: "unavailable" };
+    if ((operation === "RESTORE" && row.visibility !== "PRIVATE") || row.start_date <= maximumLocalDate) return { status: "unavailable" };
     if (operation === "DELETE" && row.deleted_at !== null) return { status: "state-conflict" };
     if (operation === "RESTORE") {
       if (!row.deleted_at) return { status: "state-conflict" };
@@ -69,7 +69,7 @@ export async function changeCivilDeletion(prisma: PrismaClient, token: unknown, 
     if (row.start_date <= new Date(commitTime.getTime() + 14 * 60 * 60_000).toISOString().slice(0, 10)) return { status: "unavailable" };
     if (operation === "RESTORE" && row.deleted_at && (commitTime.getTime() < row.deleted_at.getTime() || commitTime.getTime() - row.deleted_at.getTime() >= retentionMs)) return { status: "unavailable" };
     const version = row.version + 1, deletedAt = operation === "DELETE" ? commitTime : null;
-    await tx.$executeRaw`UPDATE civil_appointments SET deleted_at = ${deletedAt}, version = ${version} WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid`;
+    await tx.$executeRaw`UPDATE civil_appointments SET deleted_at = ${deletedAt}, visibility = ${operation === "DELETE" ? "PRIVATE" : row.visibility}, version = ${version} WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid`;
     await tx.$executeRaw`INSERT INTO civil_appointment_deletion_receipts (owner_id, request_key, appointment_id, operation, payload_digest, result_version)
       VALUES (${actor.userId}::uuid, ${input.requestKey}::uuid, ${id.data}::uuid, ${operation}, ${digest}, ${version})`;
     await tx.$executeRaw`INSERT INTO civil_appointment_category_sets (appointment_id, owner_id, revision) VALUES (${id.data}::uuid, ${actor.userId}::uuid, ${version})`;
