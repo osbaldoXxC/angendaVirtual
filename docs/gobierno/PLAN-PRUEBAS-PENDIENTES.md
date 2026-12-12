@@ -312,3 +312,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CIVIL-DELETE-02 | Exclusión y restauración | Comprobar exclusión en listas, búsquedas y disponibilidad; historial y bloqueo ante otras citas activas. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-DELETE-01 | Eliminación civil en clientes | Comprobar advertencia, confirmación, reintento, sesión y restauración restringida. | Alta | NO EJECUTADA |
 | I02-CIVIL-DELETE-01 | Migración 032 | Contrastar modelo, restricciones y retención antes de aplicar. | Alta | NO EJECUTADA |
+| A05-CIVIL-RESTORE-RANGE-01 | Filtrado de posibles cruces | Comprobar fechas civiles disjuntas y solapadas, eventos con y sin fin, límites UTC extremos, intervalos multidiarios y cambios concurrentes. | Alta | NO EJECUTADA |

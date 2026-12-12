@@ -127,3 +127,5 @@ Edición civil propia admite cambio de categorías activas manteniendo revisione
 Consulta de revisiones civiles propias con categorías históricas conectada a web/móvil, sin validar. Eliminación y restauración civiles siguen pendientes por reglas de cruce y visibilidad; no existe purga activa.
 
 Eliminación lógica y consulta de restauración civiles propias privadas conectadas a web/móvil; solo fechas indudablemente futuras, restauración hasta 90 días y si no hay otros eventos activos. No hay purga física ni restauración compartida; reglas completas de cruces y zona siguen pendientes. Migración 032 escrita sin aplicar, RPO bloquea escrituras y no se validó.
+
+Restauración civil privada ahora descarta eventos que están inequívocamente fuera de las fechas civiles, usando una envolvente UTC conservadora solo para descartar cruces temporales. Posibles cruces continúan bloqueados hasta resolver sus reglas; no supone una hora ni duración para DATE_ONLY. Sin validar; RPO permanece bloqueado.

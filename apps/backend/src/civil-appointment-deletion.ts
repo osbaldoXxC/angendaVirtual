@@ -44,11 +44,23 @@ export async function changeCivilDeletion(prisma: PrismaClient, token: unknown, 
       if (!row.deleted_at) return { status: "state-conflict" };
       const age = now.getTime() - row.deleted_at.getTime();
       if (age < 0 || age >= retentionMs) return { status: "unavailable" };
-      // Until cross-type/civil overlap and effective-zone rules are specified,
-      // avoid silently restoring into a possibly conflicting active calendar.
+      // Screen out events provably outside the civil date envelope. Ambiguous
+      // overlaps remain unavailable until the cross-type rules are settled.
+      // The UTC envelope uses +/-14 h only as a conservative bound, not as an
+      // appointment time or an inferred duration for a DATE_ONLY event.
       const [conflict] = await tx.$queryRaw<Array<{ present: boolean }>>`
-        SELECT EXISTS (SELECT 1 FROM civil_appointments WHERE owner_id = ${actor.userId}::uuid AND id <> ${id.data}::uuid AND deleted_at IS NULL)
-          OR EXISTS (SELECT 1 FROM timed_appointments WHERE owner_id = ${actor.userId}::uuid AND deleted_at IS NULL AND cancelled_at IS NULL) AS present
+        SELECT EXISTS (
+          SELECT 1 FROM civil_appointments candidate JOIN civil_appointments target ON target.id = ${id.data}::uuid AND target.owner_id = ${actor.userId}::uuid
+          WHERE candidate.owner_id = target.owner_id AND candidate.id <> target.id AND candidate.deleted_at IS NULL
+            AND candidate.start_date < COALESCE(target.end_date, target.start_date + 1)
+            AND COALESCE(candidate.end_date, candidate.start_date + 1) > target.start_date
+        ) OR EXISTS (
+          SELECT 1 FROM timed_appointments candidate JOIN civil_appointments target ON target.id = ${id.data}::uuid AND target.owner_id = ${actor.userId}::uuid
+          WHERE candidate.owner_id = target.owner_id AND candidate.deleted_at IS NULL AND candidate.cancelled_at IS NULL
+            AND candidate.starts_at < ((COALESCE(target.end_date, target.start_date + 1)::timestamp + interval '14 hours') AT TIME ZONE 'UTC')
+            AND ((candidate.ends_at IS NULL AND candidate.starts_at >= ((target.start_date::timestamp - interval '14 hours') AT TIME ZONE 'UTC'))
+              OR candidate.ends_at > ((target.start_date::timestamp - interval '14 hours') AT TIME ZONE 'UTC'))
+        ) AS present
       `;
       if (!conflict || conflict.present) return { status: "unavailable" };
     }
