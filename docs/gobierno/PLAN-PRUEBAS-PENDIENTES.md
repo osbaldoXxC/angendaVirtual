@@ -336,3 +336,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CIVIL-COMPLETE-02 | Cita civil realizada | Comprobar corrección histórica sin reapertura, categorías, citas futuras, disponibilidad y dependencias de avisos/responsables futuras. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-COMPLETE-01 | Finalización civil en clientes | Comprobar aviso, estado, reintentos, respuesta tardía y aislamiento de sesión. | Alta | NO EJECUTADA |
 | I02-CIVIL-COMPLETE-01 | Migración 035 | Revisar claves, restricciones, tablas y modelo Prisma antes de aplicar. | Alta | NO EJECUTADA |
+| W01-M02-CIVIL-STATE-VIEWS-01 | Estados civiles en calendario y búsqueda | Comprobar estados cancelado/realizado, paginación, fechas multidiarias, sesión, respuestas inválidas y ausencia de detalles en disponibilidad. | Alta | NO EJECUTADA |
+| A05-CIVIL-STATE-SEARCH-01 | Búsqueda civil por estado | Comprobar resultados cancelados y realizados en búsquedas literal/tolerante, cursores y aislamiento de propietario. | Alta | NO EJECUTADA |
