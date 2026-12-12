@@ -59,3 +59,9 @@ y reloj/registro de purga candidatos. El modo offline sigue deshabilitado:
 lease confiable, purga total, exclusión de respaldos y validación nativa no
 están demostrados. No hay pesos, corpus aprobado ni inferencia activa.
 No se ejecutaron pruebas ni migraciones; quedan registradas como NO EJECUTADA.
+
+Avance reciente: registro de dispositivo push con cifrado y consentimiento,
+transporte Expo aislado y configuración push opcional; el envío sigue sin
+worker y no se ha activado. La migración 025 está escrita sin aplicar.
+Reloj y ledger offline siguen siendo candidatos sin habilitación nativa.
+No se realizaron pruebas ni se creó PR; la rama remota se actualizó.
