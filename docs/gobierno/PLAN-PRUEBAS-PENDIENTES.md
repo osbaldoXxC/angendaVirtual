@@ -287,3 +287,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CIVIL-CATEGORY-02 | Historia y concurrencia | Comprobar referencias históricas, aislamiento, intento de retiro, vínculo revocado, rollback y RPO. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-CATEGORY-01 | Categorías civiles en clientes | Comprobar selección, cambios de propietario, paginación, nombres y errores en web y móvil. | Alta | NO EJECUTADA |
 | I02-CIVIL-CATEGORY-01 | Migración 029 | Contrastar claves, referencias y modelos Prisma con SQL antes de aplicar o generar cambios. | Alta | NO EJECUTADA |
+
+| A05-CIVIL-SEARCH-CAT-01 | Búsqueda civil por categoría | Comprobar filtro propio, categoría ajena o retirada, coincidencia literal/tolerante por nombre, paginación y rangos civiles. | Alta | NO EJECUTADA |
+| W01-M02-CIVIL-SEARCH-CAT-01 | Filtro civil en clientes | Comprobar categoría sin texto en literal, texto obligatorio en tolerante, cambio de tipo y paginación. | Alta | NO EJECUTADA |
