@@ -9,7 +9,7 @@ const instant = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,
 const categoryIds = z.array(z.uuid().transform((value) => value.toLowerCase())).max(10)
   .refine((ids) => new Set(ids).size === ids.length)
   .transform((ids) => [...ids].sort());
-const inputSchema = z.strictObject({
+export const timedAppointmentInputSchema = z.strictObject({
   calendarId: z.uuid(), requestKey: z.uuid(), title: nonempty, reason: nonempty,
   place: nonempty, address: nonempty.optional(),
   modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE"]).default("IN_PERSON"),
@@ -19,7 +19,7 @@ const inputSchema = z.strictObject({
   categoryIds: categoryIds.optional(),
 });
 
-type Input = z.infer<typeof inputSchema>;
+type Input = z.infer<typeof timedAppointmentInputSchema>;
 
 /** The explicit offset must be a valid representation in the selected IANA zone. */
 export function instantMatchesZone(value: string, zone: string): boolean {
@@ -53,7 +53,7 @@ export async function createOwnedTimedAppointment(
   clock: () => Date,
   _verifyRecoverableRpo?: VerifyRecoverableRpo,
 ): Promise<CreateTimedResult> {
-  const parsed = inputSchema.safeParse(body);
+  const parsed = timedAppointmentInputSchema.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
   const input: Input = parsed.data;
   if ((input.modality === "IN_PERSON" && !input.address) ||

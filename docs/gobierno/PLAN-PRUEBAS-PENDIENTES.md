@@ -269,3 +269,8 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | A06-REQUEST-HISTORY-01 | Historial del propietario | Comprobar acceso del propietario tras revocación, privatización y eliminación; rechazar al asistente revocado o privado y evitar acceso cruzado. | Alta | NO EJECUTADA |
 | A06-REQUEST-HISTORY-02 | Vencimiento y revocación | Comprobar que una solicitud vencida no cambie a cancelada por revocación, que las vigentes sí se cancelen y que privacidad ignore solo vencidas. | Alta | NO EJECUTADA |
+
+| A06-DELEGATE-CREATE-01 | Crear cita en representación | Comprobar propietario, vínculo vigente/revocado, aislamiento de agendas, tipo compartido, actor de auditoría, RPO e idempotencia por asistente. | Alta | NO EJECUTADA |
+| A06-DELEGATE-CREATE-02 | Cruces y concurrencia | Comprobar cruces privados sin detalles, confirmación renovada, categorías ajenas/retiradas y revocación durante la transacción. | Alta | NO EJECUTADA |
+| W01-M02-DELEGATE-CREATE-01 | Creación delegada en clientes | Verificar selección de propietario, fechas/zona, confirmación de cruces, reintentos, pérdida de vínculo y sesión. | Alta | NO EJECUTADA |
+| I02-DELEGATE-CREATE-01 | Migración 027 | Comparar restricciones, claves y modelo Prisma con SQL antes de generar cambios o aplicarla. | Alta | NO EJECUTADA |

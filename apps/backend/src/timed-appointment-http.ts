@@ -11,6 +11,7 @@ import { createOwnedCivilAppointment } from "./civil-appointment-service.js";
 import { civilAppointmentInRange, civilRange } from "./civil-temporal.js";
 import { civilRecurrenceRuleSchema, civilRecurrenceWindowSchema, expandCivilRecurrence } from "./civil-recurrence.js";
 import { correctCompletedAppointment } from "./historical-correction.js";
+import { createDelegatedAppointment } from "./delegated-appointment-create.js";
 import { createOwnedTimedAppointment, type VerifyRecoverableRpo } from "./timed-appointment-service.js";
 import { mutateOwnedTimedAppointment } from "./timed-appointment-mutation.js";
 import { completeUnassignedAppointment } from "./appointment-completion.js";
@@ -63,6 +64,22 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   const router = Router({ caseSensitive: true, strict: true });
   const post = protectAuthRequest(origin, "POST");
   const get = protectAuthRequest(origin, "GET");
+
+  router.route("/delegated/:ownerId").options(handleAuthPreflight(origin, "POST"))
+    .post(post, readAuthJson, handle(async (request, response) => {
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) { response.status(401).end(); return; }
+      const result = await createDelegatedAppointment(prisma, token, request.params.ownerId, request.body, clock);
+      switch (result.status) {
+        case "created": case "replayed": sendAuthJson(response, result.status === "created" ? 201 : 200, { id: result.appointmentId }); return;
+        case "overlap": sendAuthJson(response, 409, { code: "OVERLAP_CONFIRMATION_REQUIRED", confirmationToken: result.confirmationToken }); return;
+        case "invalid": response.status(400).end(); return;
+        case "unauthorized": response.status(401).end(); return;
+        case "calendar-not-found": case "category-not-found": response.status(404).end(); return;
+        case "idempotency-conflict": response.status(409).end(); return;
+        case "unavailable": response.status(503).end(); return;
+      }
+    }));
 
   // Preview only: no series or appointment is created, modified, or authorized.
   router.route("/civil/recurrence-preview").options(handleAuthPreflight(origin, "POST"))

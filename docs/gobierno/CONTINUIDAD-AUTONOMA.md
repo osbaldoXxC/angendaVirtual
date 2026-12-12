@@ -107,3 +107,5 @@ Corrección de citas pasadas no realizadas falla cerrada si hay responsables act
 Las solicitudes vencidas ya no bloquean por sí solas finalización, corrección, eliminación/restauración o categorías; se conserva su historial y se siguen bloqueando solicitudes vigentes. No se cambia su estado persistido ni se habilita aprobación. Sin validar.
 
 El propietario conserva consulta de solicitudes históricas tras revocación, privatización o eliminación; el asistente requiere vínculo vigente y cita compartida. Las solicitudes ya vencidas no se reetiquetan al revocar y no bloquean compartir/privatizar. Sin validar.
+
+Creación delegada TIMED compartida integrada con selector de propietario en web/móvil, con vínculo, RPO, auditoría y confirmación de cruces; migración 027 escrita sin aplicar. Selección de categorías del propietario en clientes y variantes civiles siguen pendientes. Sin validar; no generar migración diferencial sin revisar esquema.
