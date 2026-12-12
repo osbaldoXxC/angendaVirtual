@@ -77,3 +77,5 @@ Recurrencia civil: calculador acotado y reanudable para frecuencias diaria, sema
 La expansión civil cuenta con una vista previa autenticada y una interfaz web sin escritura. Es parcial y no crea series; faltan cliente móvil, contratos de series, excepciones y validación.
 
 Vista previa de recurrencia civil conectada también en móvil; no crea series y requiere backend disponible. Falta validación en dispositivos.
+
+Consulta autenticada de recordatorios pendientes para citas y destinatario propios, conectada a buzones web/móvil sin activar envíos; recordatorios recibidos como asistente permanecen pendientes. Sin validar.

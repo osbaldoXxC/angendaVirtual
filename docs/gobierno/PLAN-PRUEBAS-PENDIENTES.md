@@ -223,3 +223,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-REC-PREVIEW-01 | Vista previa web | Verificar frecuencias, fin inclusivo, conteo, cambio de campos, paginación y sesión revocada. | Alta | NO EJECUTADA |
 
 | M02-REC-PREVIEW-01 | Vista previa móvil de recurrencia | Verificar fechas civiles, frecuencias, fin inclusivo, conteo, paginación, sesión revocada y accesibilidad. | Alta | NO EJECUTADA |
+
+| A06-REM-MINE-01 | Recordatorios propios | Verificar aislamiento propietario/destinatario, revisión vigente, citas canceladas o eliminadas, cursores y sesión revocada. | Alta | NO EJECUTADA |
+| W01-M02-REM-MINE-01 | Buzón de recordatorios | Verificar paginación, errores, horario local y aviso de envío deshabilitado en web y móvil. | Alta | NO EJECUTADA |

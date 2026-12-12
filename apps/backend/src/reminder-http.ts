@@ -11,6 +11,47 @@ import { authenticateAccessToken } from "./session-tokens.js";
 export function createReminderRouter({ prisma, clock, channel }: { prisma: PrismaClient; clock: () => Date; channel: AuthHttpChannel }) {
   const router = Router({ caseSensitive: true, strict: true });
   const origin = getAuthWebOrigin(channel);
+  // Owner's own pending reminders, without implying that delivery occurred.
+  const listMine: RequestHandler = async (request, response) => {
+    const cursor = request.params.cursor === undefined ? null : z.uuid().safeParse(request.params.cursor);
+    if (cursor && !cursor.success) { response.status(400).end(); return; }
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const actor = await authenticateAccessToken(tx, token, clock);
+        if (!actor) return { status: "unauthorized" as const };
+        const cursorId = cursor?.success ? cursor.data : null;
+        if (cursorId) {
+          const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM scheduled_reminders WHERE id = ${cursorId}::uuid
+              AND owner_id = ${actor.userId}::uuid AND recipient_id = ${actor.userId}::uuid
+          `;
+          if (!anchor) return { status: "invalid" as const };
+        }
+        const rows = await tx.$queryRaw<Array<{ id: string; appointment_id: string; due_at: Date; revision: number }>>`
+          SELECT r.id, r.appointment_id, r.due_at, r.revision
+          FROM scheduled_reminders r JOIN timed_appointments a ON a.id = r.appointment_id AND a.owner_id = r.owner_id
+          WHERE r.owner_id = ${actor.userId}::uuid AND r.recipient_id = ${actor.userId}::uuid
+            AND r.cancelled_at IS NULL AND r.processed_at IS NULL AND r.confirmed_at IS NOT NULL
+            AND a.deleted_at IS NULL AND a.cancelled_at IS NULL AND a.completed_at IS NULL AND a.version = r.revision
+            AND (${cursorId}::uuid IS NULL OR r.id > ${cursorId}::uuid)
+          ORDER BY r.id LIMIT 51
+        `;
+        const current = await authenticateAccessToken(tx, token, clock);
+        if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+        const page = rows.slice(0, 50);
+        return { status: "ok" as const, items: page.map(row => ({ id: row.id, appointmentId: row.appointment_id, dueAt: row.due_at, revision: row.revision })),
+          nextCursor: rows.length > 50 ? page[page.length - 1].id : null };
+      });
+      if (result.status === "unauthorized") { response.status(401).end(); return; }
+      if (result.status === "invalid") { response.status(400).end(); return; }
+      sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });
+    } catch { response.status(503).end(); }
+  };
+  for (const path of ["/mine", "/mine/page/:cursor"]) {
+    router.route(path).options(handleAuthPreflight(origin, "GET")).get(protectAuthRequest(origin, "GET"), listMine);
+  }
   const list: RequestHandler = async (request, response) => {
     const appointmentId = z.uuid().safeParse(request.params.id);
     const cursor = request.params.cursor === undefined ? null : z.uuid().safeParse(request.params.cursor);
