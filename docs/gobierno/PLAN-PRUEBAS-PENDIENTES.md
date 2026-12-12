@@ -237,3 +237,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-EVENT-READ-01 | Eventos en clientes | Verificar paginación, errores, idioma y visualización separada de revisiones. | Alta | NO EJECUTADA |
 
 | ML-DATA-AGREEMENT-01 | Acuerdo entre revisiones | Comprobar IDs, revisores distintos, intenciones, kappa indefinido, spans exactos, casos vacíos y desacuerdo de límites. | Alta | NO EJECUTADA |
+
+| ML-DATA-CONSENSUS-01 | Registro de consenso | Comprobar texto y guía versionados, discrepancias, dos ratificadores, fechas, spans, huella y rechazo de registros incompletos. | Alta | NO EJECUTADA |
+| ML-DATA-CONSENSUS-02 | Autenticidad de revisiones | Comprobar evidencia humana independiente, ratificaciones auténticas y exclusión de registros no verificados antes de entrenar. | Alta | NO EJECUTADA |
