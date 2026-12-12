@@ -111,3 +111,5 @@ El propietario conserva consulta de solicitudes históricas tras revocación, pr
 Creación delegada TIMED compartida integrada con selector de propietario en web/móvil, con vínculo, RPO, auditoría y confirmación de cruces; migración 027 escrita sin aplicar. Selección de categorías del propietario en clientes y variantes civiles siguen pendientes. Sin validar; no generar migración diferencial sin revisar esquema.
 
 Creación delegada ahora permite seleccionar hasta 10 categorías activas del propietario en web/móvil; consulta requiere vínculo vigente y creación revalida categoría. Sin validar ni aplicar migración 027.
+
+Creación y consulta civil delegada para DATE_ONLY/ALL_DAY conectadas a web y móvil, solo compartidas con vínculo vigente; migración 028 escrita sin aplicar. No cubre edición, recordatorios ni categorías civiles, y no se validó. Escrituras bloqueadas por RPO.

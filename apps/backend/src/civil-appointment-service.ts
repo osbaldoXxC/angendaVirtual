@@ -16,6 +16,10 @@ const schema = z.discriminatedUnion("type", [
   z.strictObject({ ...common, type: z.literal("DATE_ONLY") }),
   z.strictObject({ ...common, type: z.literal("ALL_DAY"), endDate: civilDate, busy: z.boolean().default(true) }),
 ]);
+export const delegatedCivilSchema = z.discriminatedUnion("type", [
+  z.strictObject({ ...common, type: z.literal("DATE_ONLY") }).omit({ calendarId: true, visibility: true }),
+  z.strictObject({ ...common, type: z.literal("ALL_DAY"), endDate: civilDate, busy: z.boolean().default(true) }).omit({ calendarId: true, visibility: true }),
+]);
 
 type Result =
   | { status: "invalid" | "unauthorized" | "calendar-not-found" | "unavailable" | "idempotency-conflict" }

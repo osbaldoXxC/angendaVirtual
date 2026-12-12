@@ -4,6 +4,7 @@ import { sharedAgendaMessages } from "./shared-agenda-messages";
 import type { Locale } from "./strings";
 import { Comments } from "./Comments";
 import { DelegatedCreate } from "./DelegatedCreate";
+import { CivilAppointments } from "./CivilAppointments";
 import type { createMobileSession } from "./session/mobile-session";
 
 type Link = { id: string; ownerId: string; role: "OWNER" | "ASSISTANT" };
@@ -70,7 +71,7 @@ export function SharedAgenda({ locale, session, onUnauthorized }: { locale: Loca
     {ownersState === "ready" && owners.map((item) => <View key={item.id}>{button(`${t.owner}: ${item.ownerId}`, () => selectScope(item.ownerId, view), owner === item.ownerId)}</View>)}{ownersCursor && ownersState === "ready" && button(t.more, () => void loadOwners(ownersCursor))}
     {owner !== "" && <><Text selectable>{t.owner}: {owner}</Text><View style={styles.row}>{button(t.shared, () => selectScope(owner, "shared"), view === "shared")}{button(t.assigned, () => selectScope(owner, "assigned"), view === "assigned")}</View><Text>{t.listLimit}</Text></>}
     {state === "loading" && <Text accessibilityLiveRegion="polite">{t.loading}</Text>}{state === "error" && <Text accessibilityRole="alert">{t.error}</Text>}{state === "ready" && items.length === 0 && !detail && <Text>{t.empty}</Text>}
-    {owner && <DelegatedCreate key={owner} locale={locale} session={session} ownerId={owner} onUnauthorized={onUnauthorized} onCreated={() => void load(owner, view)} />}{state === "ready" && items.map((item) => <View key={item.id}>{button(`${item.title} · ${fmt(item.startsAt)}`, () => void open(item.id))}</View>)}{state === "ready" && cursor && button(t.more, () => void load(owner, view, cursor))}
+    {owner && <CivilAppointments key={`civil-${owner}`} locale={locale} calendarId="" ownerId={owner} session={session} onUnauthorized={onUnauthorized} />}{owner && <DelegatedCreate key={owner} locale={locale} session={session} ownerId={owner} onUnauthorized={onUnauthorized} onCreated={() => void load(owner, view)} />}{state === "ready" && items.map((item) => <View key={item.id}>{button(`${item.title} · ${fmt(item.startsAt)}`, () => void open(item.id))}</View>)}{state === "ready" && cursor && button(t.more, () => void load(owner, view, cursor))}
     {detail && state === "ready" && <View style={styles.item}><Text accessibilityRole="header" style={styles.heading}>{detail.title}</Text><Text selectable>{t.id}: {detail.id}</Text><Text>{t.start}: {fmt(detail.startsAt)}</Text><Text>{t.end}: {detail.endsAt ? fmt(detail.endsAt) : t.noEnd}</Text><Text>{t.reason}: {detail.reason}</Text><Text>{t.place}: {detail.place}</Text>{detail.address && <Text>{t.address}: {detail.address}</Text>}{detail.cancelledAt && <Text>{t.cancelled}</Text>}{detail.completedAt && <Text>{t.completed}</Text>}<Text>{ack === "pending" ? t.pending : ack === "acknowledged" ? t.acknowledged : ack === "unavailable" ? t.unavailable : t.notAssigned}</Text>{ack === "pending" && <Text>{t.ackHint}</Text>}<Comments key={`${owner}-${detail.id}-${detail.version}`} locale={locale} session={session} appointmentId={detail.id} appointmentVersion={detail.version} onUnauthorized={onUnauthorized} onScopeLost={() => { generation.current++; setDetail(null); setItems([]); setCursor(null); setState("error"); }} /></View>}
   </View>;
 }

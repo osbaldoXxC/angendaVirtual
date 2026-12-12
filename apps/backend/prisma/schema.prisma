@@ -489,6 +489,17 @@ model CivilAppointmentRevision {
 }
 
 // Foreign keys and checks remain defined by the SQL migration.
+model DelegatedCivilAppointmentRequest {
+  ownerId String @map("owner_id") @db.Uuid
+  assistantId String @map("assistant_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  linkRevision Int @map("link_revision")
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  appointmentId String @map("appointment_id") @db.Uuid
+  @@id([ownerId, assistantId, requestKey])
+  @@map("delegated_civil_appointment_requests")
+}
+
 model DelegatedAppointmentRequest {
   ownerId String @map("owner_id") @db.Uuid
   assistantId String @map("assistant_id") @db.Uuid

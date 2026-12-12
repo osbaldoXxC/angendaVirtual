@@ -277,3 +277,8 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | A06-DELEGATE-CATEGORY-01 | Catálogo de propietario vinculado | Comprobar vínculo activo/revocado, categorías retiradas, cursores ajenos, aislamiento y sesión revocada. | Alta | NO EJECUTADA |
 | W01-M02-DELEGATE-CATEGORY-01 | Categorías al crear por asistente | Comprobar selección 0–10, cambio de propietario, paginación, retirada concurrente y reintento del mismo payload. | Alta | NO EJECUTADA |
+
+| A06-DELEGATE-CIVIL-01 | Creación civil delegada | Comprobar vínculo vigente/revocado, propietario, fechas civiles, fin exclusivo, idempotencia, actor y RPO. | Alta | NO EJECUTADA |
+| A06-DELEGATE-CIVIL-02 | Consulta civil compartida | Comprobar exclusión de privadas, aislamiento, revocación, rangos, cursor ajeno y paginación. | Alta | NO EJECUTADA |
+| W01-M02-DELEGATE-CIVIL-01 | Citas civiles en clientes | Comprobar selección de propietario, formularios sin hora inventada, cambio de vínculo, errores y reintentos. | Alta | NO EJECUTADA |
+| I02-DELEGATE-CIVIL-01 | Migración 028 | Contrastar restricciones, claves, relaciones y modelo Prisma antes de aplicar o generar cambios. | Alta | NO EJECUTADA |

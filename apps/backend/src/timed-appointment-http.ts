@@ -12,6 +12,7 @@ import { civilAppointmentInRange, civilRange } from "./civil-temporal.js";
 import { civilRecurrenceRuleSchema, civilRecurrenceWindowSchema, expandCivilRecurrence } from "./civil-recurrence.js";
 import { correctCompletedAppointment } from "./historical-correction.js";
 import { createDelegatedAppointment } from "./delegated-appointment-create.js";
+import { createDelegatedCivilAppointment } from "./delegated-civil-create.js";
 import { createOwnedTimedAppointment, type VerifyRecoverableRpo } from "./timed-appointment-service.js";
 import { mutateOwnedTimedAppointment } from "./timed-appointment-mutation.js";
 import { completeUnassignedAppointment } from "./appointment-completion.js";
@@ -64,6 +65,21 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   const router = Router({ caseSensitive: true, strict: true });
   const post = protectAuthRequest(origin, "POST");
   const get = protectAuthRequest(origin, "GET");
+
+  router.route("/delegated-civil/:ownerId").options(handleAuthPreflight(origin, "POST"))
+    .post(post, readAuthJson, handle(async (request, response) => {
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) { response.status(401).end(); return; }
+      const result = await createDelegatedCivilAppointment(prisma, token, request.params.ownerId, request.body, clock);
+      switch (result.status) {
+        case "created": case "replayed": sendAuthJson(response, result.status === "created" ? 201 : 200, { id: result.appointmentId }); return;
+        case "invalid": response.status(400).end(); return;
+        case "unauthorized": response.status(401).end(); return;
+        case "not-found": response.status(404).end(); return;
+        case "idempotency-conflict": response.status(409).end(); return;
+        case "unavailable": response.status(503).end(); return;
+      }
+    }));
 
   router.route("/delegated/:ownerId").options(handleAuthPreflight(origin, "POST"))
     .post(post, readAuthJson, handle(async (request, response) => {
