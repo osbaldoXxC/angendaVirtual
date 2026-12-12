@@ -5,7 +5,7 @@ import type { Locale } from "./strings";
 
 type Kind = "TIMED" | "DATE_ONLY" | "ALL_DAY";
 type Query = { type: Kind; rangeStart?: string; rangeEnd?: string; startDate?: string; endDate?: string };
-type Item = { id: string; title: string; startsAt?: string; startDate?: string; endDate?: string | null };
+type Item = { id: string; title: string; startsAt?: string; startDate?: string; endDate?: string | null; cancelledAt?: string | null; completedAt?: string | null };
 
 export function DateRangeSearch({ locale, session, onUnauthorized }: { locale: Locale; session: ReturnType<typeof createMobileSession>; onUnauthorized(): void }) {
   const es = locale === "es-MX", turn = useRef(0), flight = useRef(false);
@@ -32,6 +32,7 @@ export function DateRangeSearch({ locale, session, onUnauthorized }: { locale: L
     finally { flight.current = false; if (turn.current === generation) setBusy(false); }
   }
   function submit() {
+    if (flight.current) return;
     const a = start.trim(), b = end.trim();
     if (!a || !b || (kind === "TIMED" ? !/T.*(?:Z|[+-]\d\d:\d\d)$/.test(a) || !/T.*(?:Z|[+-]\d\d:\d\d)$/.test(b) || !Number.isFinite(Date.parse(a)) || !Number.isFinite(Date.parse(b)) || Date.parse(a) >= Date.parse(b) : !/^\d{4}-\d\d-\d\d$/.test(a) || !/^\d{4}-\d\d-\d\d$/.test(b) || a >= b)) {
       setMessage(es ? "Introduce ambos límites válidos; el final debe ser posterior." : "Enter valid bounds with the end after the start."); return;
@@ -43,7 +44,7 @@ export function DateRangeSearch({ locale, session, onUnauthorized }: { locale: L
     {(["TIMED", "DATE_ONLY", "ALL_DAY"] as Kind[]).map((value) => <View key={value}>{button(`${kind === value ? "✓ " : ""}${value === "TIMED" ? (es ? "Con hora" : "Timed") : value === "DATE_ONLY" ? (es ? "Solo fecha" : "Date only") : (es ? "Todo el día" : "All day")}`, () => { clear(); setKind(value); setStart(""); setEnd(""); })}</View>)}
     <Text>{es ? "Inicio" : "Start"}</Text><TextInput accessibilityLabel={es ? "Inicio del rango" : "Range start"} editable={!busy} value={start} placeholder={kind === "TIMED" ? "2026-01-01T10:00:00-06:00" : "YYYY-MM-DD"} onChangeText={(value) => { clear(); setStart(value); }} style={{ borderWidth: 1, padding: 8 }} />
     <Text>{es ? "Final exclusivo" : "Exclusive end"}</Text><TextInput accessibilityLabel={es ? "Final exclusivo" : "Exclusive end"} editable={!busy} value={end} placeholder={kind === "TIMED" ? "2026-01-02T10:00:00-06:00" : "YYYY-MM-DD"} onChangeText={(value) => { clear(); setEnd(value); }} style={{ borderWidth: 1, padding: 8 }} />
-    {button(es ? "Buscar" : "Search", submit)}{message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}{items.map((item) => <Text key={item.id}>{item.title} · {item.startsAt ?? item.startDate}{item.endDate ? ` – ${item.endDate}` : ""}</Text>)}
+    {button(es ? "Buscar" : "Search", submit)}{message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}{items.map((item) => <Text key={item.id}>{item.title}{item.cancelledAt ? (es ? " · Cancelada" : " · Cancelled") : ""}{item.completedAt ? (es ? " · Realizada" : " · Completed") : ""} · {item.startsAt ?? item.startDate}{item.endDate ? ` – ${item.endDate}` : ""}</Text>)}
     {query && cursor ? button(es ? "Cargar más" : "Load more", () => void load(query, cursor)) : null}
   </View>;
 }

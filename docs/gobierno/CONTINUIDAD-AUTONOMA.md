@@ -153,3 +153,5 @@ Cancelación civil propia futura conectada a web/móvil: conserva cita, categor�
 Finalización manual civil propia conectada a web/móvil: registra actor y hora sin cambiar versión semántica; no reabre la cita y permite corrección histórica individual de realizadas. Citas civiles aún no tienen responsables ni avisos: aplicar sus reglas antes de incorporarlos. Ocupación de cita realizada futura conserva criterio existente TIMED, pendiente de política. Migración 035 escrita sin aplicar; RPO bloquea escrituras y no se validó.
 
 Los calendarios web/móvil identifican citas civiles canceladas y realizadas. Las búsquedas propias civil literal/tolerante incluyen estados y conservan resultados cancelados para consulta histórica; no altera disponibilidad. Sin validar.
+
+Las búsquedas literales y tolerantes TIMED incluyen el estado de realización; las consultas por rango web/móvil muestran canceladas y realizadas para los tres tipos y evitan doble solicitud. No altera disponibilidad ni convierte fechas civiles en horas. Sin validar.

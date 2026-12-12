@@ -338,3 +338,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | I02-CIVIL-COMPLETE-01 | Migración 035 | Revisar claves, restricciones, tablas y modelo Prisma antes de aplicar. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-STATE-VIEWS-01 | Estados civiles en calendario y búsqueda | Comprobar estados cancelado/realizado, paginación, fechas multidiarias, sesión, respuestas inválidas y ausencia de detalles en disponibilidad. | Alta | NO EJECUTADA |
 | A05-CIVIL-STATE-SEARCH-01 | Búsqueda civil por estado | Comprobar resultados cancelados y realizados en búsquedas literal/tolerante, cursores y aislamiento de propietario. | Alta | NO EJECUTADA |
+| W01-M02-RANGE-STATE-01 | Estado en búsqueda por rango | Comprobar canceladas y realizadas TIMED/DATE_ONLY/ALL_DAY, límites exclusivos, paginación, doble pulsación y sesión. | Alta | NO EJECUTADA |
+| A05-SEARCH-TIMED-STATE-01 | Estado TIMED en búsquedas | Comprobar estado realizado en búsquedas literal/tolerante, propietario y cursores. | Alta | NO EJECUTADA |

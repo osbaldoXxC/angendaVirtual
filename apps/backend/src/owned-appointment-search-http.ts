@@ -66,8 +66,8 @@ export function createOwnedAppointmentSearchRouter({ prisma, clock, channel }: {
               `;
               if (!anchor) return { status: "invalid" as const };
             }
-            const rows = await tx.$queryRaw<Array<{ id: string; title: string; starts_at: Date; ends_at: Date | null; cancelled_at: Date | null; version: number }>>`
-              SELECT a.id, a.title, a.starts_at, a.ends_at, a.cancelled_at, a.version FROM timed_appointments a
+            const rows = await tx.$queryRaw<Array<{ id: string; title: string; starts_at: Date; ends_at: Date | null; cancelled_at: Date | null; completed_at: Date | null; version: number }>>`
+              SELECT a.id, a.title, a.starts_at, a.ends_at, a.cancelled_at, a.completed_at, a.version FROM timed_appointments a
               WHERE a.owner_id = ${actor.userId}::uuid AND a.deleted_at IS NULL AND a.id > ${input.cursor ?? initial}::uuid
                 AND (${text}::text IS NULL OR position(lower(${text}) in lower(a.title)) > 0 OR position(lower(${text}) in lower(a.reason)) > 0 OR position(lower(${text}) in lower(a.place)) > 0 OR EXISTS (
                     SELECT 1 FROM timed_appointment_categories ac JOIN categories cat
@@ -83,7 +83,7 @@ export function createOwnedAppointmentSearchRouter({ prisma, clock, channel }: {
             if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
             const page = rows.slice(0, pageSize);
             return { status: "ok" as const, items: page.map((row) => ({ id: row.id, type: "TIMED", title: row.title,
-              startsAt: row.starts_at, endsAt: row.ends_at, cancelledAt: row.cancelled_at, version: row.version })), nextCursor: rows.length > pageSize ? page[page.length - 1].id : null };
+              startsAt: row.starts_at, endsAt: row.ends_at, cancelledAt: row.cancelled_at, completedAt: row.completed_at, version: row.version })), nextCursor: rows.length > pageSize ? page[page.length - 1].id : null };
           }
           const startDate = input.startDate ?? null, endDate = input.endDate ?? null;
           if (input.cursor) {

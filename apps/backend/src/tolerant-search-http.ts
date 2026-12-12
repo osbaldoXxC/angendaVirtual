@@ -68,8 +68,8 @@ export function createTolerantSearchRouter({ prisma, clock, channel }: { prisma:
               AND (${assignee}::uuid IS NULL OR EXISTS (SELECT 1 FROM appointment_assignments x WHERE x.owner_id = a.owner_id AND x.appointment_id = a.id AND x.assignee_id = ${assignee}::uuid AND x.removed_at IS NULL AND (x.assignee_id = a.owner_id OR EXISTS (SELECT 1 FROM owner_assistant_links l WHERE l.owner_id = a.owner_id AND l.assistant_id = x.assignee_id AND l.status = 'ACTIVE' AND l.revision = x.link_revision))))`;
             if (!anchor) return { status: "invalid" as const };
           }
-          const rows = await tx.$queryRaw<Array<Common & { starts_at: Date; ends_at: Date | null; cancelled_at: Date | null; category_names: string[] }>>`
-            SELECT a.id,a.title,a.reason,a.place,a.starts_at,a.ends_at,a.cancelled_at,a.version,
+          const rows = await tx.$queryRaw<Array<Common & { starts_at: Date; ends_at: Date | null; cancelled_at: Date | null; completed_at: Date | null; category_names: string[] }>>`
+            SELECT a.id,a.title,a.reason,a.place,a.starts_at,a.ends_at,a.cancelled_at,a.completed_at,a.version,
               ARRAY(SELECT c.name FROM timed_appointment_categories ac
                 JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id
                 WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id) AS category_names
@@ -83,7 +83,7 @@ export function createTolerantSearchRouter({ prisma, clock, channel }: { prisma:
           if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
           const scanned = rows.slice(0, scanLimit);
           return { status: "ok" as const, items: scanned.filter((r) => matches(query, queryWords, [r.title, r.reason, r.place, ...r.category_names], input.maxEdits))
-            .map((r) => ({ id: r.id, type: "TIMED", title: r.title, startsAt: r.starts_at, endsAt: r.ends_at, cancelledAt: r.cancelled_at, version: r.version })),
+            .map((r) => ({ id: r.id, type: "TIMED", title: r.title, startsAt: r.starts_at, endsAt: r.ends_at, cancelledAt: r.cancelled_at, completedAt: r.completed_at, version: r.version })),
             nextCursor: rows.length > scanLimit ? scanned[scanned.length - 1].id : null };
         }
         if (input.cursor) {

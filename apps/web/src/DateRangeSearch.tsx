@@ -4,7 +4,7 @@ import type { Locale } from "./messages";
 
 type Kind = "TIMED" | "DATE_ONLY" | "ALL_DAY";
 type Query = { type: Kind; rangeStart?: string; rangeEnd?: string; startDate?: string; endDate?: string };
-type Item = { id: string; title: string; startsAt?: string; startDate?: string; endDate?: string | null };
+type Item = { id: string; title: string; startsAt?: string; startDate?: string; endDate?: string | null; cancelledAt?: string | null; completedAt?: string | null };
 
 /** Bounds are supplied by the user; no time or timezone is inferred for civil dates. */
 export function DateRangeSearch({ locale, onUnauthorized }: { locale: Locale; onUnauthorized(): void }) {
@@ -34,6 +34,7 @@ export function DateRangeSearch({ locale, onUnauthorized }: { locale: Locale; on
     finally { flight.current = false; if (turn.current === generation) setBusy(false); }
   }
   function submit() {
+    if (flight.current) return;
     const a = start.trim(), b = end.trim();
     if (!a || !b || (kind === "TIMED" ? !/T.*(?:Z|[+-]\d\d:\d\d)$/.test(a) || !/T.*(?:Z|[+-]\d\d:\d\d)$/.test(b) || !Number.isFinite(Date.parse(a)) || !Number.isFinite(Date.parse(b)) || Date.parse(a) >= Date.parse(b) : !/^\d{4}-\d\d-\d\d$/.test(a) || !/^\d{4}-\d\d-\d\d$/.test(b) || a >= b)) {
       setMessage(es ? "Introduce ambos límites válidos; el final debe ser posterior." : "Enter valid bounds with the end after the start."); return;
@@ -45,7 +46,7 @@ export function DateRangeSearch({ locale, onUnauthorized }: { locale: Locale; on
       <label>{es ? "Inicio" : "Start"}<input value={start} placeholder={kind === "TIMED" ? "2026-01-01T10:00:00-06:00" : "YYYY-MM-DD"} onChange={(event) => { clear(); setStart(event.target.value); }} /></label>
       <label>{es ? "Final exclusivo" : "Exclusive end"}<input value={end} placeholder={kind === "TIMED" ? "2026-01-02T10:00:00-06:00" : "YYYY-MM-DD"} onChange={(event) => { clear(); setEnd(event.target.value); }} /></label>
       <button type="button" onClick={submit}>{es ? "Buscar" : "Search"}</button></fieldset>
-    {message && <p role="status">{message}</p>}<ul>{items.map((item) => <li key={item.id}>{item.title} · {item.startsAt ?? item.startDate}{item.endDate ? ` – ${item.endDate}` : ""}</li>)}</ul>
+    {message && <p role="status">{message}</p>}<ul>{items.map((item) => <li key={item.id}>{item.title}{item.cancelledAt ? (es ? " · Cancelada" : " · Cancelled") : ""}{item.completedAt ? (es ? " · Realizada" : " · Completed") : ""} · {item.startsAt ?? item.startDate}{item.endDate ? ` – ${item.endDate}` : ""}</li>)}</ul>
     {query && cursor && <button type="button" disabled={busy} onClick={() => void load(query, cursor)}>{es ? "Cargar más" : "Load more"}</button>}
   </section>;
 }
