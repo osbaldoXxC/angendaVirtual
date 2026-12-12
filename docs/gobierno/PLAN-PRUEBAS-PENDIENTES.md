@@ -240,3 +240,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | ML-DATA-CONSENSUS-01 | Registro de consenso | Comprobar texto y guía versionados, discrepancias, dos ratificadores, fechas, spans, huella y rechazo de registros incompletos. | Alta | NO EJECUTADA |
 | ML-DATA-CONSENSUS-02 | Autenticidad de revisiones | Comprobar evidencia humana independiente, ratificaciones auténticas y exclusión de registros no verificados antes de entrenar. | Alta | NO EJECUTADA |
+
+| ML-DATA-PIPELINE-01 | Preparación de dataset candidato | Comprobar texto y hash, consenso, rechazo del verificador, aislamiento por grupos y holdout congelado. | Alta | NO EJECUTADA |
+| ML-DATA-PIPELINE-02 | Procedencia humana | Comprobar que solo un verificador confiable acepte evidencias auténticas y que el candidato no inicie entrenamiento ni promoción. | Alta | NO EJECUTADA |

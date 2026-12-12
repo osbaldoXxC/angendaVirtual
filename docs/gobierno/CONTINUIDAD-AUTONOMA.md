@@ -89,3 +89,5 @@ Consulta propia de eventos TIMED registrados integrada con las revisiones web y 
 ML: cálculo candidato de acuerdo de intenciones y spans para dos revisiones suministradas, sin ejecutar ni acreditar revisiones humanas; selección de métrica y umbrales permanece pendiente.
 
 ML: registros inmutables candidatos de revisiones, discrepancias y consenso con huella estructural. La autenticación humana, persistencia y admisión a entrenamiento no están implementadas; ningún registro se considera aprobado por su huella.
+
+ML: adaptador candidato une consenso con separación por grupos, verifica hash de texto y requiere verificador externo de procedencia. No existe verificador confiable, corpus aprobado ni entrenamiento habilitado; no confundir candidato con aprobación.
