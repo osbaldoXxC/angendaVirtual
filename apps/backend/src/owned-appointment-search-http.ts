@@ -4,13 +4,21 @@ import { z } from "zod";
 import { getAuthWebOrigin, handleAuthPreflight, protectAuthRequest, readAuthJson, sendAuthJson, type AuthHttpChannel } from "./auth-http-boundary.js";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { readAppointmentAccessToken } from "./timed-appointment-http.js";
+import { civilDate } from "./civil-temporal.js";
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 const common = { text: z.string().trim().min(1).max(256).optional(), cursor: uuid.optional() };
 const schema = z.discriminatedUnion("type", [
-  z.strictObject({ ...common, type: z.literal("TIMED"), categoryId: uuid.optional() })
-    .refine((value) => value.text !== undefined || value.categoryId !== undefined),
-  z.strictObject({ ...common, type: z.enum(["DATE_ONLY", "ALL_DAY"]), text: common.text.unwrap() }),
+  z.strictObject({ ...common, type: z.literal("TIMED"), categoryId: uuid.optional(),
+    rangeStart: z.iso.datetime({ offset: true }).optional(), rangeEnd: z.iso.datetime({ offset: true }).optional() })
+    .refine((value) => (value.rangeStart === undefined) === (value.rangeEnd === undefined) &&
+      (!value.rangeStart || !value.rangeEnd || (Number.isFinite(Date.parse(value.rangeStart)) && Number.isFinite(Date.parse(value.rangeEnd)) && Date.parse(value.rangeStart) < Date.parse(value.rangeEnd))) &&
+      (value.text !== undefined || value.categoryId !== undefined || value.rangeStart !== undefined)),
+  z.strictObject({ ...common, type: z.enum(["DATE_ONLY", "ALL_DAY"]),
+    startDate: civilDate.optional(), endDate: civilDate.optional() })
+    .refine((value) => (value.startDate === undefined) === (value.endDate === undefined) &&
+      (!value.startDate || !value.endDate || value.startDate < value.endDate) &&
+      (value.text !== undefined || value.startDate !== undefined)),
 ]);
 const initial = "00000000-0000-0000-0000-000000000000";
 const pageSize = 50;
@@ -34,6 +42,8 @@ export function createOwnedAppointmentSearchRouter({ prisma, clock, channel }: {
           if (!actor) return { status: "unauthorized" as const };
           const text = input.text ?? null;
           const categoryId = input.type === "TIMED" ? input.categoryId ?? null : null;
+          const rangeStart = input.type === "TIMED" && input.rangeStart ? new Date(input.rangeStart) : null;
+          const rangeEnd = input.type === "TIMED" && input.rangeEnd ? new Date(input.rangeEnd) : null;
           if (categoryId) {
             const [category] = await tx.$queryRaw<Array<{ id: string }>>`
               SELECT id FROM categories WHERE id = ${categoryId}::uuid AND owner_id = ${actor.userId}::uuid
@@ -46,6 +56,7 @@ export function createOwnedAppointmentSearchRouter({ prisma, clock, channel }: {
                 SELECT a.id FROM timed_appointments a WHERE a.id = ${input.cursor}::uuid AND a.owner_id = ${actor.userId}::uuid
                   AND a.deleted_at IS NULL AND (${text}::text IS NULL OR position(lower(${text}) in lower(a.title)) > 0 OR position(lower(${text}) in lower(a.reason)) > 0 OR position(lower(${text}) in lower(a.place)) > 0)
                   AND (${categoryId}::uuid IS NULL OR EXISTS (SELECT 1 FROM timed_appointment_categories c WHERE c.owner_id = a.owner_id AND c.appointment_id = a.id AND c.category_id = ${categoryId}::uuid))
+                  AND (${rangeStart}::timestamptz IS NULL OR (a.starts_at < ${rangeEnd}::timestamptz AND (a.ends_at > ${rangeStart}::timestamptz OR (a.ends_at IS NULL AND a.starts_at >= ${rangeStart}::timestamptz))))
               `;
               if (!anchor) return { status: "invalid" as const };
             }
@@ -54,6 +65,7 @@ export function createOwnedAppointmentSearchRouter({ prisma, clock, channel }: {
               WHERE a.owner_id = ${actor.userId}::uuid AND a.deleted_at IS NULL AND a.id > ${input.cursor ?? initial}::uuid
                 AND (${text}::text IS NULL OR position(lower(${text}) in lower(a.title)) > 0 OR position(lower(${text}) in lower(a.reason)) > 0 OR position(lower(${text}) in lower(a.place)) > 0)
                 AND (${categoryId}::uuid IS NULL OR EXISTS (SELECT 1 FROM timed_appointment_categories c WHERE c.owner_id = a.owner_id AND c.appointment_id = a.id AND c.category_id = ${categoryId}::uuid))
+                AND (${rangeStart}::timestamptz IS NULL OR (a.starts_at < ${rangeEnd}::timestamptz AND (a.ends_at > ${rangeStart}::timestamptz OR (a.ends_at IS NULL AND a.starts_at >= ${rangeStart}::timestamptz))))
               ORDER BY a.id LIMIT ${pageSize + 1}
             `;
             const current = await authenticateAccessToken(tx, token, clock);
@@ -62,17 +74,20 @@ export function createOwnedAppointmentSearchRouter({ prisma, clock, channel }: {
             return { status: "ok" as const, items: page.map((row) => ({ id: row.id, type: "TIMED", title: row.title,
               startsAt: row.starts_at, endsAt: row.ends_at, cancelledAt: row.cancelled_at, version: row.version })), nextCursor: rows.length > pageSize ? page[page.length - 1].id : null };
           }
+          const startDate = input.startDate ?? null, endDate = input.endDate ?? null;
           if (input.cursor) {
             const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`
               SELECT id FROM civil_appointments WHERE id = ${input.cursor}::uuid AND owner_id = ${actor.userId}::uuid AND temporal_type = ${input.type}
-                AND (position(lower(${text}) in lower(title)) > 0 OR position(lower(${text}) in lower(reason)) > 0 OR position(lower(${text}) in lower(place)) > 0)
+                AND (${text}::text IS NULL OR position(lower(${text}) in lower(title)) > 0 OR position(lower(${text}) in lower(reason)) > 0 OR position(lower(${text}) in lower(place)) > 0)
+                AND (${startDate}::date IS NULL OR (start_date < ${endDate}::date AND ((temporal_type = 'DATE_ONLY' AND start_date >= ${startDate}::date) OR (temporal_type = 'ALL_DAY' AND end_date > ${startDate}::date))))
             `;
             if (!anchor) return { status: "invalid" as const };
           }
           const rows = await tx.$queryRaw<Array<{ id: string; title: string; start_date: string; end_date: string | null; version: number }>>`
             SELECT id, title, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, version
             FROM civil_appointments WHERE owner_id = ${actor.userId}::uuid AND temporal_type = ${input.type} AND id > ${input.cursor ?? initial}::uuid
-              AND (position(lower(${text}) in lower(title)) > 0 OR position(lower(${text}) in lower(reason)) > 0 OR position(lower(${text}) in lower(place)) > 0)
+              AND (${text}::text IS NULL OR position(lower(${text}) in lower(title)) > 0 OR position(lower(${text}) in lower(reason)) > 0 OR position(lower(${text}) in lower(place)) > 0)
+              AND (${startDate}::date IS NULL OR (start_date < ${endDate}::date AND ((temporal_type = 'DATE_ONLY' AND start_date >= ${startDate}::date) OR (temporal_type = 'ALL_DAY' AND end_date > ${startDate}::date))))
             ORDER BY id LIMIT ${pageSize + 1}
           `;
           const current = await authenticateAccessToken(tx, token, clock);

@@ -205,3 +205,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | M02-PUSH-01 | Consentimiento móvil | Verificar permiso explícito, cambios en ajustes, resultado incierto, revocación y ausencia de token en logs. | Alta | NO EJECUTADA |
 | I02-SCHEMA-01 | Esquema y migraciones | Comparar modelos Prisma con tablas SQL nuevas y comprobar que el siguiente cambio no proponga eliminar datos. | Alta | NO EJECUTADA |
 | I02-SCHEMA-02 | Modelos Prisma nuevos | Revisar relaciones, claves, índices parciales, checks y triggers frente a migraciones 019–025 antes de generar cambios. | Alta | NO EJECUTADA |
+| A05-RANGE-SEARCH-01 | Búsqueda por rango | Verificar intervalo TIMED con/sin fin y solapamientos, inicio inclusivo, fin exclusivo y cursor dentro del filtro. | Alta | NO EJECUTADA |
+| A05-RANGE-SEARCH-02 | Fechas civiles | Verificar DATE_ONLY y ALL_DAY, fechas inválidas, fin exclusivo, sesión y aislamiento de propietario. | Alta | NO EJECUTADA |
+| W01-M02-RANGE-01 | Clientes por rango | Verificar entrada de zona explícita, paginación, errores y ausencia de horas inventadas para fechas civiles. | Alta | NO EJECUTADA |

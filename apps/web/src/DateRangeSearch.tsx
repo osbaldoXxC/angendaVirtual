@@ -1,0 +1,51 @@
+import { useEffect, useRef, useState } from "react";
+import { post } from "./http";
+import type { Locale } from "./messages";
+
+type Kind = "TIMED" | "DATE_ONLY" | "ALL_DAY";
+type Query = { type: Kind; rangeStart?: string; rangeEnd?: string; startDate?: string; endDate?: string };
+type Item = { id: string; title: string; startsAt?: string; startDate?: string; endDate?: string | null };
+
+/** Bounds are supplied by the user; no time or timezone is inferred for civil dates. */
+export function DateRangeSearch({ locale, onUnauthorized }: { locale: Locale; onUnauthorized(): void }) {
+  const es = locale === "es-MX", turn = useRef(0), flight = useRef(false);
+  const [kind, setKind] = useState<Kind>("TIMED"); const [start, setStart] = useState(""); const [end, setEnd] = useState("");
+  const [query, setQuery] = useState<Query | null>(null); const [items, setItems] = useState<Item[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [message, setMessage] = useState("");
+  useEffect(() => () => { turn.current++; }, []);
+  function clear() { turn.current++; setQuery(null); setItems([]); setCursor(null); setMessage(""); }
+  async function load(value: Query, next?: string) {
+    if (flight.current) return; flight.current = true; setBusy(true); setMessage(""); const generation = turn.current;
+    try {
+      const response = await post("/api/v1/appointment-search/", { ...value, ...(next ? { cursor: next } : {}) });
+      if (turn.current !== generation) return;
+      if (response.status === 401) { clear(); onUnauthorized(); return; }
+      if (!response.ok) throw new Error();
+      const data: unknown = await response.json();
+      if (turn.current !== generation) return;
+      if (!data || typeof data !== "object" || !("items" in data) || !Array.isArray(data.items) || !("nextCursor" in data) ||
+          !(data.nextCursor === null || typeof data.nextCursor === "string") ||
+          !data.items.every((item: unknown) => item && typeof item === "object" && "id" in item && typeof item.id === "string" && "title" in item && typeof item.title === "string")) throw new Error();
+      const resultItems = data.items as Item[];
+      setItems((old) => next ? [...old, ...resultItems] : resultItems);
+      setCursor(data.nextCursor as string | null); setQuery(value);
+      if (!data.items.length && !next) setMessage(es ? "Sin resultados en este rango." : "No results in this range.");
+    } catch { if (turn.current === generation) { setItems([]); setCursor(null); setMessage(es ? "No se pudo consultar el rango." : "Could not search this range."); } }
+    finally { flight.current = false; if (turn.current === generation) setBusy(false); }
+  }
+  function submit() {
+    const a = start.trim(), b = end.trim();
+    if (!a || !b || (kind === "TIMED" ? !/T.*(?:Z|[+-]\d\d:\d\d)$/.test(a) || !/T.*(?:Z|[+-]\d\d:\d\d)$/.test(b) || !Number.isFinite(Date.parse(a)) || !Number.isFinite(Date.parse(b)) || Date.parse(a) >= Date.parse(b) : !/^\d{4}-\d\d-\d\d$/.test(a) || !/^\d{4}-\d\d-\d\d$/.test(b) || a >= b)) {
+      setMessage(es ? "Introduce ambos límites válidos; el final debe ser posterior." : "Enter valid bounds with the end after the start."); return;
+    }
+    clear(); const value: Query = kind === "TIMED" ? { type: kind, rangeStart: a, rangeEnd: b } : { type: kind, startDate: a, endDate: b }; void load(value);
+  }
+  return <section><h2>{es ? "Buscar por rango" : "Search by range"}</h2><p>{es ? "El inicio está incluido y el final excluido. Las fechas civiles no tienen hora." : "The start is inclusive and the end is exclusive. Civil dates have no time."}</p>
+    <fieldset disabled={busy}><label>{es ? "Tipo" : "Type"}<select value={kind} onChange={(event) => { clear(); setKind(event.target.value as Kind); setStart(""); setEnd(""); }}><option value="TIMED">{es ? "Con hora" : "Timed"}</option><option value="DATE_ONLY">{es ? "Solo fecha" : "Date only"}</option><option value="ALL_DAY">{es ? "Todo el día" : "All day"}</option></select></label>
+      <label>{es ? "Inicio" : "Start"}<input value={start} placeholder={kind === "TIMED" ? "2026-01-01T10:00:00-06:00" : "YYYY-MM-DD"} onChange={(event) => { clear(); setStart(event.target.value); }} /></label>
+      <label>{es ? "Final exclusivo" : "Exclusive end"}<input value={end} placeholder={kind === "TIMED" ? "2026-01-02T10:00:00-06:00" : "YYYY-MM-DD"} onChange={(event) => { clear(); setEnd(event.target.value); }} /></label>
+      <button type="button" onClick={submit}>{es ? "Buscar" : "Search"}</button></fieldset>
+    {message && <p role="status">{message}</p>}<ul>{items.map((item) => <li key={item.id}>{item.title} · {item.startsAt ?? item.startDate}{item.endDate ? ` – ${item.endDate}` : ""}</li>)}</ul>
+    {query && cursor && <button type="button" disabled={busy} onClick={() => void load(query, cursor)}>{es ? "Cargar más" : "Load more"}</button>}
+  </section>;
+}
