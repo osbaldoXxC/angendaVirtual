@@ -11,7 +11,7 @@ const schema = z.strictObject({ requestKey: z.uuid().transform(v => v.toLowerCas
 type Result = { status: "invalid" | "unauthorized" | "not-found" | "unavailable" | "version-conflict" | "state-conflict" | "idempotency-conflict" }
   | { status: "applied" | "replayed"; historicalRevision: number };
 
-/** Explicit owner-only correction of a completed individual TIMED appointment.
+/** Explicit owner-only correction of a completed or definitively ended TIMED appointment.
  * Completion, acknowledgments, assignments and reminders are never changed. */
 export async function correctCompletedAppointment(prisma: PrismaClient, token: unknown, appointmentId: string, body: unknown, clock: () => Date): Promise<Result> {
   const id = z.uuid().transform(v => v.toLowerCase()).safeParse(appointmentId), parsed = schema.safeParse(body);
@@ -23,8 +23,8 @@ export async function correctCompletedAppointment(prisma: PrismaClient, token: u
     if (!actor) return { status: "unauthorized" };
     const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
     if (!calendar) return { status: "not-found" };
-    const [row] = await tx.$queryRaw<Array<{ version: number; historical_revision: number; title: string; reason: string; place: string; completed_at: Date | null; cancelled_at: Date | null; deleted_at: Date | null }>>`
-      SELECT version, historical_revision, title, reason, place, completed_at, cancelled_at, deleted_at
+    const [row] = await tx.$queryRaw<Array<{ version: number; historical_revision: number; title: string; reason: string; place: string; ends_at: Date | null; completed_at: Date | null; cancelled_at: Date | null; deleted_at: Date | null }>>`
+      SELECT version, historical_revision, title, reason, place, ends_at, completed_at, cancelled_at, deleted_at
       FROM timed_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!row) return { status: "not-found" };
@@ -38,12 +38,14 @@ export async function correctCompletedAppointment(prisma: PrismaClient, token: u
     if (prior) return prior.appointment_id === id.data && prior.payload_digest === digest
       ? { status: "replayed", historicalRevision: prior.revision } : { status: "idempotency-conflict" };
     if (row.version !== input.baseVersion || row.historical_revision !== input.baseHistoricalRevision) return { status: "version-conflict" };
-    // Other terminal states and the boundary for past but unfinished events are unresolved.
-    if (!row.completed_at || row.cancelled_at || row.deleted_at) return { status: "state-conflict" };
+    const now = clock();
+    // Without an end instant, do not invent a past boundary or duration.
+    const definitelyEnded = row.ends_at !== null && row.ends_at < now;
+    if ((!row.completed_at && !definitelyEnded) || row.cancelled_at || row.deleted_at) return { status: "state-conflict" };
     const previous = JSON.stringify({ title: row.title, reason: row.reason, place: row.place });
     const corrected = JSON.stringify({ title: input.title, reason: input.reason, place: input.place });
     if (previous === corrected) return { status: "invalid" };
-    const now = clock(), revision = row.historical_revision + 1;
+    const revision = row.historical_revision + 1;
     await tx.$executeRaw`UPDATE timed_appointments SET title = ${input.title}, reason = ${input.reason}, place = ${input.place}, historical_revision = ${revision}
       WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid`;
     await tx.$executeRaw`

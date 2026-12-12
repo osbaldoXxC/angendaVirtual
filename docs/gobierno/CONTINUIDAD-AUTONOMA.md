@@ -99,3 +99,5 @@ Corrección histórica parcial de citas TIMED realizadas: título, motivo y luga
 Historial de correcciones TIMED propias disponible en consultas web y móvil; requiere migración 026 aplicada en entorno autorizado y validación pendiente. Corrección de pasadas no realizadas permanece pendiente.
 
 La tabla de correcciones históricas conserva datos y bloquea borrado por FK: incorporar su tratamiento y la auditoría de 365 días al futuro diseño autorizado de purga; no existe job de purga activo. Consultas de agenda propia revalidan sesión y clientes de corrección descartan respuestas tras desmontaje; sin validar.
+
+Corrección histórica ampliada al caso inequívoco de TIMED con fin explícito anterior al reloj del servidor, conservando estado y acuses; sin fin y frontera exacta siguen pendientes. RPO bloquea escrituras y no se validó.

@@ -257,3 +257,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | A04-OWNED-SESSION-01 | Consultas de agenda propia | Comprobar revocación concurrente antes de devolver calendario o listado y aislamiento entre sesiones. | Alta | NO EJECUTADA |
 | W01-M02-HIST-SESSION-01 | Corrección y ciclo de sesión | Comprobar cierre de pantalla o sesión durante carga y envío, sin aplicar respuestas tardías. | Alta | NO EJECUTADA |
+
+| A05-HIST-ENDED-01 | Corrección de cita pasada | Verificar fin explícito anterior al reloj del servidor, frontera exacta, citas sin fin y rechazadas, concurrencia y preservación de avisos/acuses. | Alta | NO EJECUTADA |
+| W01-M02-HIST-ENDED-01 | Corrección de cita pasada en clientes | Comprobar discrepancia de reloj del dispositivo, visibilidad de controles y rechazo seguro del servidor. | Alta | NO EJECUTADA |
