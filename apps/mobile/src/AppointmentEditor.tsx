@@ -18,12 +18,26 @@ export function AppointmentEditor({ locale, mode, appointment, calendarId, sessi
   const [draft, setDraft] = useState<Draft>(() => ({ calendarId: appointment?.calendarId ?? calendarId, title: appointment?.title ?? "", reason: appointment?.reason ?? "", place: appointment?.place ?? "", address: appointment?.address ?? "", meetingLink: appointment?.meetingLink ?? "", phoneNumber: appointment?.phoneNumber ?? "", modality: appointment?.modality ?? "IN_PERSON", priority: appointment?.priority ?? "NORMAL", visibility: appointment?.visibility ?? "PRIVATE", timeZone: appointment?.timeZone ?? "", startsAt: "", endsAt: "" }));
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [customModalityId, setCustomModalityId] = useState(appointment?.customModalityId ?? "");
-  const [pending, setPending] = useState<Submission | null>(null); const [outcome, setOutcome] = useState<Outcome>(null);
+  const [pending, setPending] = useState<Submission | null>(null);
+  const [deletionPreview, setDeletionPreview] = useState<{ version: number; impactToken: string; assignments: Array<{ id: string; assigneeId: string; completed: boolean }> } | null>(null);
+  const [previewError, setPreviewError] = useState(false); const [outcome, setOutcome] = useState<Outcome>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const [restoreTarget, setRestoreTarget] = useState<{ id: string; version: number } | null>(null); const [confirmingRestore, setConfirmingRestore] = useState(false);
   const [createdId, setCreatedId] = useState(""); const [removeEnd, setRemoveEnd] = useState(false);
   const update = (name: keyof Draft, value: string) => setDraft((old) => ({ ...old, [name]: value }));
+  async function loadDeletionPreview() {
+    if (!appointment || inFlight.current || pending) return; inFlight.current = true; setBusy(true); setPreviewError(false);
+    try {
+      const response = await session.read(`/api/v1/appointments/${encodeURIComponent(appointment.id)}/deletion-preview`);
+      if (!response || response.status === 401) { onUnauthorized(); return; }
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      if (data.version !== appointment.version || typeof data.impactToken !== "string" || !/^[0-9a-f]{64}$/.test(data.impactToken) || !Array.isArray(data.assignments) || !data.assignments.every((item: { id: unknown; assigneeId: unknown; completed: unknown }) => typeof item.id === "string" && uuid.test(item.id) && typeof item.assigneeId === "string" && uuid.test(item.assigneeId) && typeof item.completed === "boolean")) throw Error();
+      setDeletionPreview(data);
+    } catch { setDeletionPreview(null); setPreviewError(true); } finally { inFlight.current = false; setBusy(false); }
+  }
   async function transmit(submission: Submission, token?: string) {
     if (inFlight.current) return; inFlight.current = true; setBusy(true); setOutcome(null);
     try {
@@ -50,12 +64,12 @@ export function AppointmentEditor({ locale, mode, appointment, calendarId, sessi
     } catch { setOutcome("uncertain"); } finally { inFlight.current = false; setBusy(false); }
   }
   function submit() {
-    if (busy || pending || inFlight.current) return;
+    if (busy || pending || inFlight.current || (mode === "delete" && !deletionPreview)) return;
     if ((mode === "create" || mode === "edit") && (!draft.title.trim() || !draft.reason.trim() || !draft.place.trim() || !draft.timeZone.trim() || !draft.startsAt.trim() || (draft.modality === "CUSTOM" && !customModalityId) || (draft.modality === "IN_PERSON" && !draft.address.trim()) || (mode === "edit" && appointment?.endsAt && !removeEnd && !draft.endsAt.trim()))) { setOutcome("invalid"); return; }
     if (!globalThis.crypto?.randomUUID) { setOutcome("unavailableKey"); return; }
     const requestKey = globalThis.crypto.randomUUID();
     let submission: Submission;
-    if (mode === "delete" && appointment) submission = { mode, targetId: appointment.id, path: `/api/v1/appointments/${appointment.id}/delete`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
+    if (mode === "delete" && appointment) submission = { mode, targetId: appointment.id, path: `/api/v1/appointments/${appointment.id}/delete`, body: { requestKey, baseVersion: appointment.version, confirmed: true, impactToken: deletionPreview!.impactToken } };
     else if (mode === "complete" && appointment) submission = { mode, path: `/api/v1/appointments/${appointment.id}/complete`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
     else if (mode === "cancel" && appointment) submission = { mode, path: `/api/v1/appointments/${appointment.id}/cancel`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
     else if (mode === "edit" && appointment) submission = { mode, path: `/api/v1/appointments/${appointment.id}/edit`, body: { requestKey, baseVersion: appointment.version, title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, meetingLink: draft.modality === "VIRTUAL" ? draft.meetingLink.trim() || null : null, phoneNumber: draft.modality === "PHONE" ? draft.phoneNumber.trim() || null : null, ...(draft.modality === "CUSTOM" ? { customModalityId } : {}), priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
@@ -68,7 +82,7 @@ export function AppointmentEditor({ locale, mode, appointment, calendarId, sessi
   const choices = (label: string, name: keyof Draft, options: Array<[string, string]>, disabled = false) => <View style={styles.field}><Text style={styles.label}>{label}</Text><View style={styles.row}>{options.map(([value, labelText]) => <View key={value}>{button(labelText, () => update(name, value), Boolean(pending) || busy || disabled, draft[name] === value)}</View>)}</View></View>;
   return <View style={styles.panel}><Text accessibilityRole="header" style={styles.heading}>{mode === "create" ? t.create : mode === "edit" ? t.edit : mode === "complete" ? t.complete : mode === "delete" ? t.delete : t.cancel}</Text>
     {appointment && <><Text>{appointment.title} · {t.current} {appointment.version}</Text><Text>{t.startUTC}: {appointment.startsAt}</Text>{appointment.endsAt && <Text>{t.endUTC}: {appointment.endsAt}</Text>}</>}
-    {mode === "cancel" && <Text>{t.warning}</Text>}{mode === "complete" && <Text>{t.completeWarning}</Text>}{mode === "delete" && <Text>{t.deleteWarning}</Text>}
+    {mode === "cancel" && <Text>{t.warning}</Text>}{mode === "complete" && <Text>{t.completeWarning}</Text>}{mode === "delete" && <Text>{t.deleteWarning}</Text>}{mode === "delete" && <View>{button(locale === "es-MX" ? "Consultar responsables afectados" : "Review affected assignees", () => void loadDeletionPreview(), busy || !!pending)}{previewError && <Text accessibilityRole="alert">{locale === "es-MX" ? "No se pudo consultar el impacto o la cita cambió. Vuelve a abrirla." : "Could not review the impact or the appointment changed. Reopen it."}</Text>}{deletionPreview && <><Text>{locale === "es-MX" ? "Al eliminar se retirarán estos responsables; restaurar no los devuelve." : "Deletion removes these assignees; restoring does not restore them."}</Text>{deletionPreview.assignments.length === 0 ? <Text>{locale === "es-MX" ? "Sin responsables activos." : "No active assignees."}</Text> : deletionPreview.assignments.map(a => <Text key={a.id}>{a.assigneeId}{a.completed ? (locale === "es-MX" ? " · Realizada" : " · Completed") : ""}</Text>)}</>}</View>}
     {outcome && <Text accessibilityRole={outcome === "success" ? "text" : "alert"} accessibilityLiveRegion="polite" style={styles.notice}>{t[outcome]}</Text>}
     {pending && <Text>{t.locked}</Text>}{createdId !== "" && <Text selectable>{t.id}: {createdId}</Text>}
     {(mode === "create" || mode === "edit") && outcome !== "success" && <>
@@ -79,7 +93,7 @@ export function AppointmentEditor({ locale, mode, appointment, calendarId, sessi
       {input(t.zone, "timeZone")}<Text>{t.hint}</Text>{input(t.start, "startsAt")}{input(t.end, "endsAt", removeEnd)}
       {mode === "edit" && appointment?.endsAt && button(removeEnd ? t.keepEnd : t.removeEnd, () => { setRemoveEnd(!removeEnd); if (!removeEnd) update("endsAt", ""); }, Boolean(pending) || busy, removeEnd)}
     </>}
-    {!pending && outcome !== "success" && button(mode === "cancel" ? t.confirmCancel : mode === "complete" ? t.confirmComplete : mode === "delete" ? t.confirmDelete : t.save, submit, busy)}
+    {!pending && outcome !== "success" && button(mode === "cancel" ? t.confirmCancel : mode === "complete" ? t.confirmComplete : mode === "delete" ? t.confirmDelete : t.save, submit, busy || (mode === "delete" && !deletionPreview))}
     {pending && outcome === "overlap" && confirmation && button(t.confirmOverlap, () => void transmit(pending, confirmation), busy)}
     {pending && (outcome === "uncertain" || outcome === "unavailable" || outcome === "completeUnavailable" || outcome === "transitionUnavailable") && button(t.retry, () => void transmit(pending, confirmation ?? undefined), busy)}
     {restoreTarget && outcome === "success" && !confirmingRestore && button(t.restore, () => setConfirmingRestore(true), busy)}

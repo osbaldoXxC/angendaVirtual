@@ -1,7 +1,7 @@
 import { CreateCategorySelector } from "./CreateCategorySelector";
 import { CustomModalitySelector } from "./CustomModalitySelector";
 import { useRef, useState, type FormEvent } from "react";
-import { post } from "./http";
+import { getWithSession, post } from "./http";
 import { editorMessages } from "./editor-messages";
 import type { Locale } from "./messages";
 
@@ -28,11 +28,25 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [customModalityId, setCustomModalityId] = useState(appointment?.customModalityId ?? "");
   const [pending, setPending] = useState<Submission | null>(null);
+  const [deletionPreview, setDeletionPreview] = useState<{ version: number; impactToken: string; assignments: Array<{ id: string; assigneeId: string; completed: boolean }> } | null>(null);
+  const [previewError, setPreviewError] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null); const [overlapToken, setOverlapToken] = useState<string | null>(null);
   const inFlight = useRef(false);
   const [restoreTarget, setRestoreTarget] = useState<{ id: string; version: number } | null>(null); const [confirmingRestore, setConfirmingRestore] = useState(false);
   const [busy, setBusy] = useState(false); const [createdId, setCreatedId] = useState(""); const [removeEnd, setRemoveEnd] = useState(false);
   const update = (key: keyof Draft, value: string) => setDraft((old) => ({ ...old, [key]: value }));
+  async function loadDeletionPreview() {
+    if (!appointment || inFlight.current || pending) return; inFlight.current = true; setBusy(true); setPreviewError(false);
+    try {
+      const response = await getWithSession(`/api/v1/appointments/${encodeURIComponent(appointment.id)}/deletion-preview`);
+      if (response.status === 401) { onUnauthorized(); return; }
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      if (data.version !== appointment.version || typeof data.impactToken !== "string" || !/^[0-9a-f]{64}$/.test(data.impactToken) || !Array.isArray(data.assignments) || !data.assignments.every((item: { id: unknown; assigneeId: unknown; completed: unknown }) => typeof item.id === "string" && uuid.test(item.id) && typeof item.assigneeId === "string" && uuid.test(item.assigneeId) && typeof item.completed === "boolean")) throw Error();
+      setDeletionPreview(data);
+    } catch { setDeletionPreview(null); setPreviewError(true); } finally { inFlight.current = false; setBusy(false); }
+  }
   async function transmit(submission: Submission, confirmation?: string) {
     if (inFlight.current) return; inFlight.current = true; setBusy(true); setOutcome(null);
     try {
@@ -62,12 +76,12 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
     finally { inFlight.current = false; setBusy(false); }
   }
   function submit(event: FormEvent) {
-    event.preventDefault(); if (busy || pending || inFlight.current) return;
+    event.preventDefault(); if (busy || pending || inFlight.current || (mode === "delete" && !deletionPreview)) return;
     if ((mode === "create" || mode === "edit") && (!draft.title.trim() || !draft.reason.trim() || !draft.place.trim() || !draft.timeZone.trim() || !draft.startsAt.trim() || (draft.modality === "CUSTOM" && !customModalityId) || (draft.modality === "IN_PERSON" && !draft.address.trim()) || (mode === "edit" && appointment?.endsAt && !removeEnd && !draft.endsAt.trim()))) { setOutcome("invalid"); return; }
     const requestKey = crypto.randomUUID();
     let submission: Submission;
     if (mode === "delete" && appointment) {
-      submission = { action: "delete", targetId: appointment.id, path: `/api/v1/appointments/${appointment.id}/delete`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
+      submission = { action: "delete", targetId: appointment.id, path: `/api/v1/appointments/${appointment.id}/delete`, body: { requestKey, baseVersion: appointment.version, confirmed: true, impactToken: deletionPreview!.impactToken } };
     } else if (mode === "complete" && appointment) {
       submission = { action: "complete", path: `/api/v1/appointments/${appointment.id}/complete`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
     } else if (mode === "cancel" && appointment) {
@@ -81,7 +95,7 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
   }
   return <section className="editor" aria-labelledby="editor-title"><h2 id="editor-title">{mode === "create" ? t.newAppointment : mode === "edit" ? t.edit : mode === "complete" ? t.complete : mode === "delete" ? t.delete : t.cancel}</h2>
     {appointment && <><p>{appointment.title} · {t.current} {appointment.version}</p><p>{t.existingStart}: {appointment.startsAt}{appointment.endsAt && <> · {t.existingEnd}: {appointment.endsAt}</>}</p></>}
-    {mode === "cancel" && <p>{t.cancelWarning}</p>}{mode === "complete" && <p>{t.completeWarning}</p>}{mode === "delete" && <p>{t.deleteWarning}</p>}
+    {mode === "cancel" && <p>{t.cancelWarning}</p>}{mode === "complete" && <p>{t.completeWarning}</p>}{mode === "delete" && <p>{t.deleteWarning}</p>}{mode === "delete" && <div><button type="button" disabled={busy || !!pending} onClick={() => void loadDeletionPreview()}>{locale === "es-MX" ? "Consultar responsables afectados" : "Review affected assignees"}</button>{previewError && <p role="alert">{locale === "es-MX" ? "No se pudo consultar el impacto o la cita cambió. Vuelve a abrirla." : "Could not review the impact or the appointment changed. Reopen it."}</p>}{deletionPreview && <><p>{locale === "es-MX" ? "Al eliminar se retirarán estos responsables; restaurar no los devuelve." : "Deletion removes these assignees; restoring does not restore them."}</p>{deletionPreview.assignments.length === 0 ? <p>{locale === "es-MX" ? "Sin responsables activos." : "No active assignees."}</p> : <ul>{deletionPreview.assignments.map(a => <li key={a.id}>{a.assigneeId}{a.completed ? (locale === "es-MX" ? " · Realizada" : " · Completed") : ""}</li>)}</ul>}</>}</div>}
     {outcome && <p className="notice" role={outcome === "success" ? "status" : "alert"}>{t[outcome]}</p>}
     {pending && <p className="muted">{t.inputLocked}</p>}
     {createdId && <p>{t.id}: <code>{createdId}</code></p>}
@@ -99,7 +113,7 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
         <p className="muted">{t.timeHint}</p><label>{t.start}<input required value={draft.startsAt} onChange={(e) => update("startsAt", e.target.value)} /></label>
         <label>{t.end}<input required={mode === "edit" && Boolean(appointment?.endsAt) && !removeEnd} disabled={removeEnd} value={draft.endsAt} onChange={(e) => update("endsAt", e.target.value)} /></label>{mode === "edit" && appointment?.endsAt && <label><input type="checkbox" checked={removeEnd} onChange={(e) => { setRemoveEnd(e.target.checked); if (e.target.checked) update("endsAt", ""); }} /> {t.removeEnd}</label>}
       </fieldset>}
-      {!pending && <button className="primary" disabled={busy}>{busy ? t.sent : mode === "cancel" ? t.confirmCancel : mode === "complete" ? t.confirmComplete : mode === "delete" ? t.confirmDelete : t.save}</button>}
+      {!pending && <button className="primary" disabled={busy || (mode === "delete" && !deletionPreview)}>{busy ? t.sent : mode === "cancel" ? t.confirmCancel : mode === "complete" ? t.confirmComplete : mode === "delete" ? t.confirmDelete : t.save}</button>}
     </form>}
     {pending && outcome === "overlap" && overlapToken && <button className="primary" type="button" disabled={busy} onClick={() => void transmit(pending, overlapToken)}>{t.confirmOverlap}</button>}
     {pending && (outcome === "uncertain" || outcome === "unavailable" || outcome === "completeUnavailable" || outcome === "transitionUnavailable") && <button className="primary" type="button" disabled={busy} onClick={() => void transmit(pending, overlapToken ?? undefined)}>{t.retry}</button>}

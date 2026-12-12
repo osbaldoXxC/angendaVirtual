@@ -5,10 +5,38 @@ import { authenticateAccessToken } from "./session-tokens.js";
 import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
-const bodySchema = z.strictObject({ requestKey: id, baseVersion: z.number().int().positive().max(2147483646), confirmed: z.literal(true) });
+const bodySchema = z.strictObject({ requestKey: id, baseVersion: z.number().int().positive().max(2147483646), confirmed: z.literal(true), impactToken: z.string().regex(/^[0-9a-f]{64}$/).optional() });
 const RETENTION = 90 * 24 * 60 * 60_000;
 type Result = { status: "applied" | "replayed"; version: number } |
   { status: "invalid" | "unauthorized" | "not-found" | "unavailable" | "version-conflict" | "state-conflict" | "idempotency-conflict" };
+
+type Assignment = { id: string; assignee_id: string; completed_at: Date | null };
+function impact(ownerId: string, appointmentId: string, version: number, assignments: Assignment[]) {
+  return createHash("sha256").update(JSON.stringify({ ownerId, appointmentId, version,
+    assignments: assignments.map(a => [a.id, a.assignee_id, a.completed_at?.toISOString() ?? null]) })).digest("hex");
+}
+
+/** Owner-only, non-mutating description; confirmation is checked again under locks. */
+export async function previewAppointmentDeletion(prisma: PrismaClient, accessToken: unknown, appointmentId: string, clock: () => Date) {
+  const target = id.safeParse(appointmentId);
+  if (!target.success) return { status: "invalid" as const };
+  return prisma.$transaction(async tx => {
+    const actor = await authenticateAccessToken(tx, accessToken, clock);
+    if (!actor) return { status: "unauthorized" as const };
+    const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
+    if (!calendar) return { status: "not-found" as const };
+    const [row] = await tx.$queryRaw<Array<{ version: number; deleted_at: Date | null }>>`
+      SELECT version, deleted_at FROM timed_appointments WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE`;
+    if (!row || row.deleted_at) return { status: "not-found" as const };
+    const assignments = await tx.$queryRaw<Assignment[]>`
+      SELECT id, assignee_id, completed_at FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
+        AND appointment_id = ${target.data}::uuid AND removed_at IS NULL ORDER BY id FOR UPDATE`;
+    const current = await authenticateAccessToken(tx, accessToken, clock);
+    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+    return { status: "ok" as const, version: row.version, assignments: assignments.map(a => ({ id: a.id, assigneeId: a.assignee_id, completed: a.completed_at !== null })),
+      impactToken: impact(actor.userId, target.data, row.version, assignments) };
+  });
+}
 
 /** Owner-only logical deletion/restoration; this never performs physical purge. */
 export async function changeAppointmentDeletion(
@@ -39,8 +67,8 @@ export async function changeAppointmentDeletion(
       return prior.operation === action && prior.payload_digest === digest
         ? { status: "replayed", version: prior.result_version } : { status: "idempotency-conflict" };
     }
-    const assignments = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
+    const assignments = await tx.$queryRaw<Assignment[]>`
+      SELECT id, assignee_id, completed_at FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
         AND appointment_id = ${target.data}::uuid AND removed_at IS NULL ORDER BY id FOR UPDATE
     `;
     const pending = await tx.$queryRaw<Array<{ id: string; expires_at: Date }>>`
@@ -60,8 +88,10 @@ export async function changeAppointmentDeletion(
     let now = clock();
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
     if (appointment.version !== baseVersion) return { status: "version-conflict" };
-    if (appointment.cancelled_at || appointment.completed_at || appointment.starts_at <= now || assignments.length || pending.some(request => request.expires_at > now))
+    if (appointment.cancelled_at || appointment.completed_at || appointment.starts_at <= now || pending.some(request => request.expires_at > now) ||
+      (action === "RESTORE" && assignments.length > 0) || (action === "DELETE" && assignments.some(a => a.completed_at !== null)))
       return { status: "unavailable" };
+    if (action === "DELETE" && assignments.length && parsed.data.impactToken !== impact(actor.userId, target.data, appointment.version, assignments)) return { status: "version-conflict" };
     if (action === "DELETE" && appointment.deleted_at !== null) return { status: "state-conflict" };
     if (action === "RESTORE") {
       if (!appointment.deleted_at) return { status: "state-conflict" };
@@ -104,6 +134,11 @@ export async function changeAppointmentDeletion(
         UPDATE scheduled_reminders SET cancelled_at = ${now} WHERE owner_id = ${actor.userId}::uuid
           AND appointment_id = ${target.data}::uuid AND processed_at IS NULL AND cancelled_at IS NULL
       `;
+      for (const assignment of assignments) {
+        await tx.$executeRaw`UPDATE appointment_assignments SET removed_at = ${now} WHERE id = ${assignment.id}::uuid AND owner_id = ${actor.userId}::uuid AND appointment_id = ${target.data}::uuid AND removed_at IS NULL`;
+        await tx.$executeRaw`INSERT INTO appointment_assignment_audit (id, assignment_id, actor_id, operation, occurred_at)
+          VALUES (${randomUUID()}::uuid, ${assignment.id}::uuid, ${actor.userId}::uuid, 'REMOVE_ON_DELETE', ${now})`;
+      }
     }
     const deletedAt = action === "DELETE" ? now : null;
     await tx.$executeRaw`

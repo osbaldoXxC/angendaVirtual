@@ -23,7 +23,7 @@ import { completeCivil } from "./civil-completion.js";
 import { createOwnedTimedAppointment, type VerifyRecoverableRpo } from "./timed-appointment-service.js";
 import { mutateOwnedTimedAppointment } from "./timed-appointment-mutation.js";
 import { completeUnassignedAppointment } from "./appointment-completion.js";
-import { changeAppointmentDeletion } from "./appointment-soft-delete.js";
+import { changeAppointmentDeletion, previewAppointmentDeletion } from "./appointment-soft-delete.js";
 import { listRecoverableAppointments } from "./recoverable-appointments.js";
 import { assignAppointment } from "./appointment-assignments.js";
 import { listAppointmentAssignments } from "./assignment-acknowledgments.js";
@@ -845,6 +845,15 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       case "state-conflict": sendAuthJson(response, 409, { code: "STATE_CONFLICT" }); return;
       case "idempotency-conflict": sendAuthJson(response, 409, { code: "IDEMPOTENCY_CONFLICT" }); return;
     }
+  }));
+  router.route("/:id/deletion-preview").options(handleAuthPreflight(origin, "GET")).get(get, handle(async (request, response) => {
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    const result = await previewAppointmentDeletion(prisma, token, request.params.id, clock);
+    if (result.status === "invalid") { response.status(400).end(); return; }
+    if (result.status === "unauthorized") { response.status(401).end(); return; }
+    if (result.status === "not-found") { response.status(404).end(); return; }
+    sendAuthJson(response, 200, { version: result.version, assignments: result.assignments, impactToken: result.impactToken });
   }));
   for (const action of ["DELETE", "RESTORE"] as const) {
     const path = action === "DELETE" ? "/:id/delete" : "/:id/restore";

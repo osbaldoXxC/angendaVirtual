@@ -8,7 +8,8 @@ const id = z.uuid().transform(value => value.toLowerCase());
 const bodySchema = z.strictObject({ assignmentId: id, requestKey: id, revision: z.number().int().positive().max(2147483647),
   customOffsetMs: z.array(z.number().int().min(60000).max(31536000000)).max(20)
     .refine(values => new Set(values).size === values.length).transform(values => [...values].sort((a, b) => a - b)),
-  confirmed: z.literal(true) });
+  mode: z.enum(["CONFIGURE", "NONE"]).default("CONFIGURE"), confirmed: z.literal(true) })
+  .refine(value => value.mode !== "NONE" || value.customOffsetMs.length === 0);
 class ConfirmationExpired extends Error {}
 
 /** Pending decisions are visible only to the current owner, not the assignee. */
@@ -40,6 +41,9 @@ export async function listAssignmentReminderConfirmations(prisma: PrismaClient, 
 export async function confirmAssignmentReminders(prisma: PrismaClient, token: unknown, body: unknown, clock: () => Date) {
   const parsed = bodySchema.safeParse(body); if (!parsed.success) return { status: "invalid" as const };
   const input = parsed.data, digest = createHash("sha256").update(JSON.stringify(input)).digest("hex");
+  const { mode: _mode, ...legacyInput } = input;
+  const legacyDigest = createHash("sha256").update(JSON.stringify(legacyInput)).digest("hex");
+  const isLegacyInput = !!body && typeof body === "object" && !Array.isArray(body) && !("mode" in body);
   try { return await prisma.$transaction(async tx => {
     const actor = await authenticateAccessToken(tx, token, clock); if (!actor) return { status: "unauthorized" as const };
     const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
@@ -51,7 +55,8 @@ export async function confirmAssignmentReminders(prisma: PrismaClient, token: un
     if (prior) {
       const current = await authenticateAccessToken(tx, token, clock);
       if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
-      return prior.assignment_id === input.assignmentId && prior.payload_digest === digest ? { status: "replayed" as const } : { status: "idempotency-conflict" as const };
+      return prior.assignment_id === input.assignmentId && (prior.payload_digest === digest || (isLegacyInput && input.mode === "CONFIGURE" && prior.payload_digest === legacyDigest))
+        ? { status: "replayed" as const, mode: input.mode } : { status: "idempotency-conflict" as const };
     }
     const [scope] = await tx.$queryRaw<Array<{ appointment_id: string; assignee_id: string }>>`
       SELECT x.appointment_id, x.assignee_id FROM assignment_reminder_confirmations p
@@ -81,9 +86,16 @@ export async function confirmAssignmentReminders(prisma: PrismaClient, token: un
     // Historical personal preferences/reminders must never be silently reactivated on reassignment.
     const [oldPrefs] = await tx.$queryRaw<Array<{ id: number }>>`SELECT 1 AS id FROM appointment_reminder_preferences WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${scope.appointment_id}::uuid AND recipient_id = ${scope.assignee_id}::uuid LIMIT 1`;
     const [oldReminders] = await tx.$queryRaw<Array<{ id: number }>>`SELECT 1 AS id FROM scheduled_reminders WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${scope.appointment_id}::uuid AND recipient_id = ${scope.assignee_id}::uuid LIMIT 1`;
-    if (oldPrefs || oldReminders) return { status: "already-configured" as const };
+    if (input.mode === "CONFIGURE" && (oldPrefs || oldReminders)) return { status: "already-configured" as const };
+    if (input.mode === "NONE") {
+      const [active] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM scheduled_reminders WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${scope.appointment_id}::uuid
+          AND recipient_id = ${scope.assignee_id}::uuid AND cancelled_at IS NULL AND processed_at IS NULL LIMIT 1 FOR UPDATE
+      `;
+      if (active) return { status: "already-configured" as const };
+    }
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${scope.assignee_id}::uuid FOR UPDATE`;
-    const general = await tx.$queryRaw<Array<{ offset_ms: bigint }>>`SELECT offset_ms FROM general_reminder_preferences WHERE user_id = ${scope.assignee_id}::uuid ORDER BY offset_ms`;
+    const general = input.mode === "NONE" ? [] : await tx.$queryRaw<Array<{ offset_ms: bigint }>>`SELECT offset_ms FROM general_reminder_preferences WHERE user_id = ${scope.assignee_id}::uuid ORDER BY offset_ms`;
     const offsets = [...new Set([...general.map(row => Number(row.offset_ms)), ...input.customOffsetMs])];
     if (offsets.length > 20) return { status: "too-many" as const };
     const due = offsets.map(offset => new Date(appointment.starts_at.getTime() - offset));
@@ -100,13 +112,13 @@ export async function confirmAssignmentReminders(prisma: PrismaClient, token: un
         VALUES (${reminder}::uuid, ${actor.userId}::uuid, ${scope.appointment_id}::uuid, ${input.revision}, ${scope.assignee_id}::uuid, ${at}, ${now}, ${now})`;
       await tx.$executeRaw`INSERT INTO reminder_outbox (id, reminder_id, created_at) VALUES (${randomUUID()}::uuid, ${reminder}::uuid, ${now})`;
     }
-    await tx.$executeRaw`UPDATE assignment_reminder_confirmations SET confirmed_at = ${now}, request_key = ${input.requestKey}::uuid, payload_digest = ${digest}
+    await tx.$executeRaw`UPDATE assignment_reminder_confirmations SET confirmed_at = ${now}, request_key = ${input.requestKey}::uuid, payload_digest = ${digest}, decision = ${input.mode}
       WHERE assignment_id = ${input.assignmentId}::uuid AND owner_id = ${actor.userId}::uuid AND confirmed_at IS NULL`;
     // Throw to roll back all effects if authority or any scheduled instant
     // expires while the transaction is writing.
     const finalActor = await authenticateAccessToken(tx, token, clock), finalNow = clock();
     if (!finalActor || finalActor.sessionId !== actor.sessionId || !(finalNow instanceof Date) || !Number.isFinite(finalNow.getTime()) ||
         finalNow < now || appointment.starts_at <= finalNow || due.some(at => at <= finalNow)) throw new ConfirmationExpired();
-    return { status: "created" as const };
+    return { status: "created" as const, mode: input.mode };
   }); } catch (error) { if (error instanceof ConfirmationExpired) return { status: "unavailable" as const }; throw error; }
 }

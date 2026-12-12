@@ -228,7 +228,7 @@ export function createReminderRouter({ prisma, clock, channel }: { prisma: Prism
       const token = readAppointmentAccessToken(request, channel); if (!token) { response.status(401).end(); return; }
       try {
         const result = await confirmAssignmentReminders(prisma, token, request.body, clock);
-        if (result.status === "created" || result.status === "replayed") { sendAuthJson(response, 200, { status: "scheduled" }); return; }
+        if (result.status === "created" || result.status === "replayed") { sendAuthJson(response, 200, { status: result.mode === "NONE" ? "without-reminders" : "scheduled" }); return; }
         if (result.status === "invalid") { response.status(400).end(); return; }
         if (result.status === "unauthorized") { response.status(401).end(); return; }
         if (result.status === "not-found") { response.status(404).end(); return; }
