@@ -93,3 +93,5 @@ ML: registros inmutables candidatos de revisiones, discrepancias y consenso con 
 ML: adaptador candidato une consenso con separación por grupos, verifica hash de texto y requiere verificador externo de procedencia. No existe verificador confiable, corpus aprobado ni entrenamiento habilitado; no confundir candidato con aprobación.
 
 ML: preparación candidata de características integra split, vocabulario ajustado solo en train y etiquetas BIO explícitas sin truncar. Sin corpus aprobado, verificador confiable ni entrenamiento; no se validó.
+
+Corrección histórica parcial de citas TIMED realizadas: título, motivo y lugar, con revisión independiente, justificación y snapshots; sin modificar acuses, realización ni avisos. Migración 026 escrita sin aplicar. No cubre citas pasadas no realizadas ni listado de correcciones. Bloqueada por RPO y sin validar; revisar esquema antes de migración diferencial.

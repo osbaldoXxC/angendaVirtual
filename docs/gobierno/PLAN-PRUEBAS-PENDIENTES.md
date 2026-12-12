@@ -246,3 +246,8 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | ML-FEATURES-01 | Características candidatas NLU | Comprobar vocabulario exclusivo de train, particiones y grupos intactos, etiquetas BIO y rechazo de textos largos o desalineados. | Alta | NO EJECUTADA |
 | ML-FEATURES-02 | Protección de evaluación | Comprobar tokens desconocidos en evaluación, holdout sin congelar y ausencia de entrenamiento o selección de umbrales. | Alta | NO EJECUTADA |
+
+| A05-HIST-CORRECT-01 | Corrección de cita realizada | Comprobar propiedad, confirmación, justificación, versiones, RPO, idempotencia y conflicto de correcciones concurrentes. | Alta | NO EJECUTADA |
+| A05-HIST-CORRECT-02 | Preservación histórica | Comprobar que no cambien realización, acuses, responsables ni recordatorios; revisar snapshots, ETag y rollback. | Alta | NO EJECUTADA |
+| W01-M02-HIST-CORRECT-01 | Corrección en clientes | Verificar recarga previa, datos concurrentes, reintento idéntico, errores y accesibilidad web/móvil. | Alta | NO EJECUTADA |
+| I02-HIST-CORRECT-01 | Migración de correcciones | Contrastar tabla, claves, restricciones y modelo Prisma antes de aplicar migración 026. | Alta | NO EJECUTADA |

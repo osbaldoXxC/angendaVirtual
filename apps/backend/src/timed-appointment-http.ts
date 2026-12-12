@@ -10,6 +10,7 @@ import { authenticateAccessToken } from "./session-tokens.js";
 import { createOwnedCivilAppointment } from "./civil-appointment-service.js";
 import { civilAppointmentInRange, civilRange } from "./civil-temporal.js";
 import { civilRecurrenceRuleSchema, civilRecurrenceWindowSchema, expandCivilRecurrence } from "./civil-recurrence.js";
+import { correctCompletedAppointment } from "./historical-correction.js";
 import { createOwnedTimedAppointment, type VerifyRecoverableRpo } from "./timed-appointment-service.js";
 import { mutateOwnedTimedAppointment } from "./timed-appointment-mutation.js";
 import { completeUnassignedAppointment } from "./appointment-completion.js";
@@ -210,6 +211,45 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   for (const path of ["/deleted", "/deleted/page/:cursor"]) {
     router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, listDeleted);
   }
+
+  router.route("/:id/historical-corrections").options((request, response, next) =>
+    handleAuthPreflight(origin, request.get("Access-Control-Request-Method") === "GET" ? "GET" : "POST")(request, response, next))
+    .get(get, handle(async (request, response) => {
+      const id = uuid.safeParse(request.params.id);
+      if (!id.success) { response.status(400).end(); return; }
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) { response.status(401).end(); return; }
+      const result = await prisma.$transaction(async tx => {
+        const actor = await authenticateAccessToken(tx, token, clock);
+        if (!actor) return { status: "unauthorized" as const };
+        const [appointment] = await tx.$queryRaw<Array<{ historical_revision: number; version: number; title: string; reason: string; place: string }>>`
+          SELECT historical_revision, version, title, reason, place FROM timed_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL FOR SHARE
+        `;
+        if (!appointment) return { status: "not-found" as const };
+        const current = await authenticateAccessToken(tx, token, clock);
+        if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+        return { status: "ok" as const, historicalRevision: appointment.historical_revision, version: appointment.version,
+          title: appointment.title, reason: appointment.reason, place: appointment.place };
+      });
+      if (result.status === "unauthorized") { response.status(401).end(); return; }
+      if (result.status === "not-found") { response.status(404).end(); return; }
+      sendAuthJson(response, 200, { historicalRevision: result.historicalRevision, version: result.version,
+        title: result.title, reason: result.reason, place: result.place });
+    }))
+    .post(post, readAuthJson, handle(async (request, response) => {
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) { response.status(401).end(); return; }
+      const result = await correctCompletedAppointment(prisma, token, request.params.id, request.body, clock);
+      switch (result.status) {
+        case "applied": case "replayed": sendAuthJson(response, 200, { historicalRevision: result.historicalRevision }); return;
+        case "invalid": response.status(400).end(); return;
+        case "unauthorized": response.status(401).end(); return;
+        case "not-found": response.status(404).end(); return;
+        case "version-conflict": response.status(412).end(); return;
+        case "state-conflict": case "idempotency-conflict": response.status(409).end(); return;
+        case "unavailable": response.status(503).end(); return;
+      }
+    }));
 
   const listAppointmentEvents: RequestHandler = handle(async (request, response) => {
     const id = uuid.safeParse(request.params.id);
