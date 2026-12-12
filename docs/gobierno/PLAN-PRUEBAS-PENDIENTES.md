@@ -229,3 +229,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | A06-REM-RECEIVED-01 | Recordatorios asignados | Comprobar aislamiento, vínculo vigente/revocado, revisión del vínculo, asignación retirada o completada, privatización y cursores ajenos. | Alta | NO EJECUTADA |
 | W01-M02-REM-RECEIVED-01 | Consulta de recordatorios asignados | Verificar selección de propietario, paginación, errores, cambio de vínculo y ausencia de promesa de envío. | Alta | NO EJECUTADA |
+
+| A05-REVISION-READ-01 | Revisiones de cita | Comprobar propiedad, sesión revocada, citas eliminadas, paginación por versión y snapshots preservados. | Alta | NO EJECUTADA |
+| W01-M02-REVISION-READ-01 | Revisiones en clientes | Verificar consulta, paginación, campos históricos, errores y que la interfaz no afirme auditoría completa. | Alta | NO EJECUTADA |

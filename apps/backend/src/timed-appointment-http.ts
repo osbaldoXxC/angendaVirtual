@@ -211,6 +211,39 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
     router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, listDeleted);
   }
 
+  const listRevisions: RequestHandler = handle(async (request, response) => {
+    const id = uuid.safeParse(request.params.id);
+    const cursor = request.params.cursor === undefined ? null : z.string().regex(/^[1-9][0-9]{0,9}$/).transform(Number).refine(n => n <= 2147483647).safeParse(request.params.cursor);
+    if (!id.success || (cursor && !cursor.success)) { response.status(400).end(); return; }
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    const result = await prisma.$transaction(async tx => {
+      const actor = await authenticateAccessToken(tx, token, clock);
+      if (!actor) return { status: "unauthorized" as const };
+      const [appointment] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM timed_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR SHARE
+      `;
+      if (!appointment) return { status: "not-found" as const };
+      const before = cursor?.success ? cursor.data : 2147483648;
+      const rows = await tx.$queryRaw<Array<{ version: number; operation: string; occurred_at: Date; snapshot: unknown }>>`
+        SELECT version, operation, occurred_at, snapshot FROM timed_appointment_revisions
+        WHERE appointment_id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND version < ${before}
+        ORDER BY version DESC LIMIT 51
+      `;
+      const current = await authenticateAccessToken(tx, token, clock);
+      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+      const page = rows.slice(0, 50);
+      return { status: "ok" as const, items: page.map(row => ({ version: row.version, operation: row.operation, occurredAt: row.occurred_at, snapshot: row.snapshot })),
+        nextCursor: rows.length > 50 ? page[page.length - 1].version : null };
+    });
+    if (result.status === "unauthorized") { response.status(401).end(); return; }
+    if (result.status === "not-found") { response.status(404).end(); return; }
+    sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });
+  });
+  for (const path of ["/:id/revisions", "/:id/revisions/page/:cursor"]) {
+    router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, listRevisions);
+  }
+
   router.route("/:id").options(handleAuthPreflight(origin, "GET")).get(get, handle(async (request, response) => {
     const id = uuid.safeParse(request.params.id);
     if (!id.success) { response.status(400).end(); return; }

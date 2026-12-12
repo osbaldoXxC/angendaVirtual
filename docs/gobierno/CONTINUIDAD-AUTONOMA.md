@@ -81,3 +81,5 @@ Vista previa de recurrencia civil conectada también en móvil; no crea series y
 Consulta autenticada de recordatorios pendientes para citas y destinatario propios, conectada a buzones web/móvil sin activar envíos; recordatorios recibidos como asistente permanecen pendientes. Sin validar.
 
 Consulta de recordatorios asignados por propietario conectada a web y móvil; filtra por vínculo, asignación y cita vigente. Envío y validación siguen pendientes.
+
+Consulta de revisiones TIMED propias conectada a web y móvil. No incluye todos los eventos de auditoría; corrección histórica y validación siguen pendientes.
