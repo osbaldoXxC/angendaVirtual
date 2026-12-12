@@ -221,3 +221,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | A05-REC-PREVIEW-01 | Vista previa de recurrencia | Verificar autenticación, límite de cálculo, reglas inválidas, paginación y que no se escriban citas ni series. | Alta | NO EJECUTADA |
 | W01-REC-PREVIEW-01 | Vista previa web | Verificar frecuencias, fin inclusivo, conteo, cambio de campos, paginación y sesión revocada. | Alta | NO EJECUTADA |
+
+| M02-REC-PREVIEW-01 | Vista previa móvil de recurrencia | Verificar fechas civiles, frecuencias, fin inclusivo, conteo, paginación, sesión revocada y accesibilidad. | Alta | NO EJECUTADA |
