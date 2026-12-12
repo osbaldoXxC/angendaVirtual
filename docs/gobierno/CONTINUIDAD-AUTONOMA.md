@@ -117,3 +117,5 @@ Creación y consulta civil delegada para DATE_ONLY/ALL_DAY conectadas a web y m�
 Categorías iniciales 0–10 para citas civiles propias y delegadas, con nombres en listados y referencias históricas; migración 029 escrita sin aplicar. Búsqueda por categoría y cambios posteriores en citas civiles siguen pendientes. Sin validar y escrituras bloqueadas por RPO.
 
 Búsqueda propia de citas civiles admite filtro por categoría y coincidencia literal/tolerante por nombre, con clientes web/móvil; depende de migración 029 y sigue sin validar.
+
+Disponibilidad civil de días completos ocupados conectada en web y móvil, con fechas civiles y proyección sin detalles; ambas consultas de disponibilidad declaran cobertura incompleta para no inferir ausencia de eventos privados no representados. Sin validar.

@@ -290,3 +290,7 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | A05-CIVIL-SEARCH-CAT-01 | Búsqueda civil por categoría | Comprobar filtro propio, categoría ajena o retirada, coincidencia literal/tolerante por nombre, paginación y rangos civiles. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-SEARCH-CAT-01 | Filtro civil en clientes | Comprobar categoría sin texto en literal, texto obligatorio en tolerante, cambio de tipo y paginación. | Alta | NO EJECUTADA |
+
+| A05-AVAIL-CIVIL-01 | Disponibilidad de día completo | Comprobar fechas exclusivas, unión de intervalos, busy falso, rangos y límite sin revelar detalles o identificadores privados. | Alta | NO EJECUTADA |
+| A05-AVAIL-CIVIL-02 | Autorización y cobertura | Comprobar vínculo y sesión revocados, aislamiento y cobertura incompleta sin revelar existencia de otros tipos privados. | Alta | NO EJECUTADA |
+| W01-M02-AVAIL-CIVIL-01 | Disponibilidad civil en clientes | Comprobar fechas, cambio de propietario, errores y advertencia de cobertura incompleta. | Alta | NO EJECUTADA |
