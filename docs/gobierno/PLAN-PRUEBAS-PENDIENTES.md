@@ -313,3 +313,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-CIVIL-DELETE-01 | Eliminación civil en clientes | Comprobar advertencia, confirmación, reintento, sesión y restauración restringida. | Alta | NO EJECUTADA |
 | I02-CIVIL-DELETE-01 | Migración 032 | Contrastar modelo, restricciones y retención antes de aplicar. | Alta | NO EJECUTADA |
 | A05-CIVIL-RESTORE-RANGE-01 | Filtrado de posibles cruces | Comprobar fechas civiles disjuntas y solapadas, eventos con y sin fin, límites UTC extremos, intervalos multidiarios y cambios concurrentes. | Alta | NO EJECUTADA |
+| A05-CATEGORY-RETIRE-HISTORY-01 | Retiro con historial | Comprobar citas eliminadas, canceladas y finalizadas, referencias históricas, restauración, citas activas, concurrencia, RPO y revisión. | Alta | NO EJECUTADA |

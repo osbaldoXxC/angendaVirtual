@@ -12,7 +12,7 @@ const categoryMutationCommon = { requestKey: uuid, baseVersion: z.number().int()
 const categoryEditSchema = z.strictObject({ ...categoryMutationCommon, name: z.string().trim().min(1).max(4096), color: z.string().trim().min(1).max(4096) });
 const categoryRetireSchema = z.strictObject(categoryMutationCommon);
 
-/** Until linked-event semantics are settled, only categories with no association history may change. */
+/** Editing linked categories remains restricted; retirement preserves all historical references. */
 export async function mutateCategory(prisma: PrismaClient, token: unknown, categoryId: string, operation: "EDIT" | "RETIRE", body: unknown, clock: () => Date) {
   const target = uuid.safeParse(categoryId), parsed = (operation === "EDIT" ? categoryEditSchema : categoryRetireSchema).safeParse(body);
   if (!target.success || !parsed.success) return { status: "invalid" as const };
@@ -39,12 +39,23 @@ export async function mutateCategory(prisma: PrismaClient, token: unknown, categ
       return prior.payload_digest === digest && prior.category_id === target.data ? { status: "replayed" as const, version: prior.result_version }
         : { status: "idempotency-conflict" as const };
     }
-    const [linked] = await tx.$queryRaw<Array<{ present: boolean }>>`
-      SELECT EXISTS (SELECT 1 FROM timed_appointment_categories WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid)
-        OR EXISTS (SELECT 1 FROM timed_appointment_category_revisions WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid)
-        OR EXISTS (SELECT 1 FROM civil_appointment_categories WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid)
-        OR EXISTS (SELECT 1 FROM civil_appointment_category_revisions WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid) AS present
-    `;
+    const [linked] = operation === "EDIT"
+      ? await tx.$queryRaw<Array<{ present: boolean }>>`
+          SELECT EXISTS (SELECT 1 FROM timed_appointment_categories WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid)
+            OR EXISTS (SELECT 1 FROM timed_appointment_category_revisions WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid)
+            OR EXISTS (SELECT 1 FROM civil_appointment_categories WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid)
+            OR EXISTS (SELECT 1 FROM civil_appointment_category_revisions WHERE owner_id = ${actor.userId}::uuid AND category_id = ${target.data}::uuid) AS present
+        `
+      : await tx.$queryRaw<Array<{ present: boolean }>>`
+          SELECT EXISTS (
+            SELECT 1 FROM timed_appointment_categories ac JOIN timed_appointments a ON a.id = ac.appointment_id AND a.owner_id = ac.owner_id
+            WHERE ac.owner_id = ${actor.userId}::uuid AND ac.category_id = ${target.data}::uuid
+              AND a.deleted_at IS NULL AND a.cancelled_at IS NULL AND a.completed_at IS NULL
+          ) OR EXISTS (
+            SELECT 1 FROM civil_appointment_categories ac JOIN civil_appointments a ON a.id = ac.appointment_id AND a.owner_id = ac.owner_id
+            WHERE ac.owner_id = ${actor.userId}::uuid AND ac.category_id = ${target.data}::uuid AND a.deleted_at IS NULL
+          ) AS present
+        `;
     const current = await authenticateAccessToken(tx, token, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
     if (category.version !== input.baseVersion) return { status: "version-conflict" as const };

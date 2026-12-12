@@ -129,3 +129,5 @@ Consulta de revisiones civiles propias con categorías históricas conectada a w
 Eliminación lógica y consulta de restauración civiles propias privadas conectadas a web/móvil; solo fechas indudablemente futuras, restauración hasta 90 días y si no hay otros eventos activos. No hay purga física ni restauración compartida; reglas completas de cruces y zona siguen pendientes. Migración 032 escrita sin aplicar, RPO bloquea escrituras y no se validó.
 
 Restauración civil privada ahora descarta eventos que están inequívocamente fuera de las fechas civiles, usando una envolvente UTC conservadora solo para descartar cruces temporales. Posibles cruces continúan bloqueados hasta resolver sus reglas; no supone una hora ni duración para DATE_ONLY. Sin validar; RPO permanece bloqueado.
+
+Retiro de categorías admite asociaciones exclusivamente históricas o a citas eliminadas, canceladas o finalizadas; preserva referencias y revisiones y no reactiva categorías al restaurar. Todavía bloquea citas civiles no eliminadas y TIMED pendientes incluso pasadas mientras se precisa la frontera temporal; edición con historial mantiene restricción. RPO bloquea escrituras; sin validar.
