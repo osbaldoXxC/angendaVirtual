@@ -31,6 +31,37 @@ export async function revokeSessionByRefresh(
   return true;
 }
 
+/** Revoke other sessions without RPO admission. Account lock serializes
+ * concurrent session issuance so the operation has a clear boundary. */
+export async function revokeOtherUserSessions(
+  transaction: Prisma.TransactionClient,
+  userId: string,
+  currentSessionId: string,
+  clock: () => Date,
+): Promise<boolean> {
+  if (!UUID_PATTERN.test(userId) || !UUID_PATTERN.test(currentSessionId)) return false;
+  const [user] = await transaction.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE
+  `;
+  if (!user) return false;
+  await transaction.$queryRaw`
+    SELECT id FROM auth_sessions WHERE user_id = ${userId}::uuid AND id <> ${currentSessionId}::uuid
+      AND revoked_at IS NULL ORDER BY id FOR UPDATE
+  `;
+  const now = clock();
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) return false;
+  const [current] = await transaction.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM auth_sessions WHERE id = ${currentSessionId}::uuid AND user_id = ${userId}::uuid
+      AND revoked_at IS NULL AND expires_at > ${now} AND access_expires_at > ${now}
+  `;
+  if (!current) return false;
+  await transaction.$executeRaw`
+    UPDATE auth_sessions SET revoked_at = ${now} WHERE user_id = ${userId}::uuid
+      AND id <> ${currentSessionId}::uuid AND revoked_at IS NULL
+  `;
+  return true;
+}
+
 /**
  * Revokes every session for one account inside the caller's transaction.
  * Credential changes must call this in the same transaction as their update.

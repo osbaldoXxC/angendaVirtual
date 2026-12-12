@@ -56,6 +56,12 @@ export async function createInitialReminderBatch(prisma: PrismaClient, token: un
         SELECT link_revision, completed_at FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
           AND appointment_id = ${input.appointmentId}::uuid AND assignee_id = ${recipient}::uuid AND removed_at IS NULL FOR UPDATE`;
       if (!assignment || assignment.completed_at || assignment.link_revision !== revision || appointment.visibility !== "SHARED") return { status: "not-found" };
+      const [pendingConfirmation] = await tx.$queryRaw<Array<{ assignment_id: string }>>`
+        SELECT p.assignment_id FROM assignment_reminder_confirmations p JOIN appointment_assignments x ON x.id = p.assignment_id
+        WHERE p.owner_id = ${actor.userId}::uuid AND p.appointment_id = ${input.appointmentId}::uuid
+          AND x.assignee_id = ${recipient}::uuid AND x.removed_at IS NULL FOR UPDATE OF p
+      `;
+      if (pendingConfirmation) return { status: "unavailable" };
     }
     // Existing per-recipient configurations cannot be merged without an approved change policy.
     const [existing] = await tx.$queryRaw<Array<{ found: number }>>`SELECT 1 AS found FROM scheduled_reminders WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${input.appointmentId}::uuid LIMIT 1`;

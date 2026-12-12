@@ -11,7 +11,8 @@ export function SessionManager({ locale, session, onUnauthorized }: Props) {
   const t = sessionMessages[locale];
   const [open, setOpen] = useState(false); const [sessions, setSessions] = useState<Session[]>([]);
   const [current, setCurrent] = useState(""); const [selected, setSelected] = useState<Session | null>(null);
-  const [status, setStatus] = useState<"idle" | "loading" | "error" | "uncertain" | "absent">("idle");
+  const [status, setStatus] = useState<"idle" | "loading" | "error" | "uncertain" | "absent" | "others-revoked">("idle");
+  const [confirmOthers, setConfirmOthers] = useState(false);
   const [busy, setBusy] = useState(false); const generation = useRef(0);
   useEffect(() => () => { generation.current++; }, []);
   async function load(expectedAbsent?: string) {
@@ -38,14 +39,28 @@ export function SessionManager({ locale, session, onUnauthorized }: Props) {
     } catch { if (turn === generation.current) { setSessions([]); setCurrent(""); setStatus("uncertain"); } }
     finally { setBusy(false); }
   }
+  async function revokeOthers() {
+    if (!confirmOthers || busy) return;
+    setBusy(true); setConfirmOthers(false); const turn = generation.current;
+    try {
+      const response = await session.write("/api/v1/auth/sessions/revoke-others", {});
+      if (turn !== generation.current) return;
+      if (!response || response.status === 401) { setSessions([]); onUnauthorized(); return; }
+      setSessions([]); setCurrent(""); setStatus(response.status === 204 ? "others-revoked" : "uncertain");
+    } catch { if (turn === generation.current) { setSessions([]); setCurrent(""); setStatus("uncertain"); } }
+    finally { if (turn === generation.current) setBusy(false); }
+  }
   const fmt = (value: string) => { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", hour12: true }).format(date) : "—"; };
   const button = (label: string, action: () => void, disabled = false) => <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || disabled }} disabled={busy || disabled} onPress={action} style={[styles.button, (busy || disabled) && styles.disabled]}><Text style={styles.buttonText}>{label}</Text></Pressable>;
   return <View style={styles.panel}><Text accessibilityRole="header" style={styles.heading}>{t.title}</Text>
     {!open ? button(t.show, () => { setOpen(true); void load(); }) : <>
-      {button(t.hide, () => { generation.current++; setOpen(false); setSessions([]); setSelected(null); setCurrent(""); setStatus("idle"); })}
+      {button(t.hide, () => { generation.current++; setOpen(false); setSessions([]); setSelected(null); setConfirmOthers(false); setCurrent(""); setStatus("idle"); })}
       {status === "loading" && <Text accessibilityLiveRegion="polite">{t.loading}</Text>}{status === "error" && <Text accessibilityRole="alert">{t.error}</Text>}{status === "uncertain" && <Text accessibilityRole="alert">{t.uncertain}</Text>}{status === "absent" && <Text accessibilityLiveRegion="polite">{t.absent}</Text>}
-      {(status === "error" || status === "uncertain") && button(t.refresh, () => void load())}
-      {sessions.map((item) => <View key={item.id} style={styles.session}><Text style={styles.label}>{item.deviceLabel || t.unnamed}{item.id === current ? ` · ${t.current}` : ""}</Text><Text>{t.created}: {fmt(item.createdAt)}</Text><Text>{t.activity}: {fmt(item.lastActivityAt)}</Text>{item.id !== current && button(t.closeOther, () => setSelected(item), selected !== null)}</View>)}
+      {status === "others-revoked" && <Text accessibilityLiveRegion="polite">{t.othersRevoked}</Text>}
+      {(status === "error" || status === "uncertain" || status === "others-revoked") && button(t.refresh, () => void load())}
+      {sessions.some(item => item.id !== current) && !selected && !confirmOthers && button(t.closeOthers, () => setConfirmOthers(true))}
+      {confirmOthers && <View style={styles.session}><Text>{t.confirmOthersText}</Text>{button(t.confirm, () => void revokeOthers())}{button(t.cancel, () => setConfirmOthers(false))}</View>}
+      {sessions.map((item) => <View key={item.id} style={styles.session}><Text style={styles.label}>{item.deviceLabel || t.unnamed}{item.id === current ? ` · ${t.current}` : ""}</Text><Text>{t.created}: {fmt(item.createdAt)}</Text><Text>{t.activity}: {fmt(item.lastActivityAt)}</Text>{item.id !== current && button(t.closeOther, () => setSelected(item), selected !== null || confirmOthers)}</View>)}
       {selected && <View style={styles.session}><Text>{t.confirmText}</Text><Text style={styles.label}>{selected.deviceLabel || t.unnamed}</Text><Text>{t.created}: {fmt(selected.createdAt)}</Text><Text>{t.activity}: {fmt(selected.lastActivityAt)}</Text>{button(t.confirm, () => void revoke())}{button(t.cancel, () => setSelected(null))}</View>}
     </>}
   </View>;

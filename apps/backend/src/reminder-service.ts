@@ -52,6 +52,12 @@ export async function createConfirmedReminders(
           AND removed_at IS NULL FOR UPDATE
       `;
       if (!assignment || assignment.completed_at || assignment.link_revision !== recipientLinkRevision || appointment.visibility !== "SHARED") return { status: "not-found" };
+      const [pendingConfirmation] = await tx.$queryRaw<Array<{ assignment_id: string }>>`
+        SELECT p.assignment_id FROM assignment_reminder_confirmations p JOIN appointment_assignments x ON x.id = p.assignment_id
+        WHERE p.owner_id = ${actor.userId}::uuid AND p.appointment_id = ${input.appointmentId}::uuid
+          AND x.assignee_id = ${input.recipientId}::uuid AND x.removed_at IS NULL FOR UPDATE OF p
+      `;
+      if (pendingConfirmation) return { status: "unavailable" };
     }
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     const [batch] = await tx.$queryRaw<Array<{ request_key: string }>>`SELECT request_key FROM initial_reminder_batches WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${input.appointmentId}::uuid AND revision = ${input.revision}`;

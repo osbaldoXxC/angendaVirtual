@@ -8,7 +8,7 @@ import {
 } from "./auth-http-boundary.js";
 import { rotateSessionTokens } from "./session-refresh.js";
 import { authenticateAccessToken, listOwnedActiveSessions, revokeOwnedSession } from "./session-tokens.js";
-import { revokeSessionByRefresh } from "./session-revocation.js";
+import { revokeOtherUserSessions, revokeSessionByRefresh } from "./session-revocation.js";
 
 const REFRESH_COOKIE = "__Host-agenda_refresh";
 const tokenPattern = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
@@ -106,6 +106,19 @@ export function createSessionRouter({ prisma, clock, channel }: SessionHttpDepen
     });
     if (!result) { response.status(401).end(); return; }
     sendAuthJson(response, 200, result);
+  }));
+
+  router.route("/sessions/revoke-others").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
+    if (!emptyBody.safeParse(request.body).success) { response.status(400).end(); return; }
+    const token = accessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    const revoked = await prisma.$transaction(async tx => {
+      const actor = await authenticateAccessToken(tx, token, clock);
+      if (!actor) return false;
+      return revokeOtherUserSessions(tx, actor.userId, actor.sessionId, clock);
+    });
+    if (!revoked) { response.status(401).end(); return; }
+    response.status(204).end();
   }));
 
   router.route("/sessions/:id/revoke").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {

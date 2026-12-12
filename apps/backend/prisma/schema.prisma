@@ -616,6 +616,7 @@ model TimedAppointment {
   assignments AppointmentAssignment[]
   reminders ScheduledReminder[]
   reminderPreferences AppointmentReminderPreference[]
+  assignmentReminderConfirmations AssignmentReminderConfirmation[]
   comments AppointmentComment[]
   categorySets TimedAppointmentCategorySet[]
   categoryHistory TimedAppointmentCategoryRevision[]
@@ -772,9 +773,25 @@ model AppointmentAssignment {
   audit         AppointmentAssignmentAudit[]
   acknowledgments AppointmentAcknowledgment[]
   notifications InternalNotification[]
+  reminderConfirmation AssignmentReminderConfirmation?
 
   @@index([ownerId, assigneeId, removedAt])
   @@map("appointment_assignments")
+}
+
+model AssignmentReminderConfirmation {
+  assignmentId String @id @map("assignment_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  requestKey String? @map("request_key") @db.Uuid
+  payloadDigest String? @map("payload_digest") @db.Char(64)
+  assignment AppointmentAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  appointment TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([ownerId, requestKey])
+  @@index([ownerId, appointmentId], map: "assignment_reminder_confirmations_owner_appointment_idx")
+  @@map("assignment_reminder_confirmations")
 }
 
 model AppointmentAcknowledgment {

@@ -129,6 +129,10 @@ export const applyApprovedTextChange: ApprovalMutation = async (tx, scope, clock
       VALUES (${randomUUID()}::uuid, ${source.id}::uuid, ${scope.ownerId}::uuid, 'REMOVE', ${now}),
         (${randomUUID()}::uuid, ${assignmentId}::uuid, ${scope.ownerId}::uuid, 'ASSIGN', ${now})
     `;
+    await tx.$executeRaw`
+      INSERT INTO assignment_reminder_confirmations (assignment_id, owner_id, appointment_id, created_at)
+      VALUES (${assignmentId}::uuid, ${scope.ownerId}::uuid, ${request.appointment_id}::uuid, ${now})
+    `;
   }
   await tx.$executeRaw`
     INSERT INTO appointment_acknowledgments (assignment_id, revision, created_at)
@@ -164,6 +168,7 @@ export const applyApprovedTextChange: ApprovalMutation = async (tx, scope, clock
     for (const event of [
       { recipient: source.assignee_id, assignmentId: source.id, kind: "ASSIGNMENT_REASSIGNED_FROM" },
       { recipient: reassignment.targetAssigneeId, assignmentId: newAssignmentId, kind: "ASSIGNMENT_REASSIGNED_TO" },
+      { recipient: scope.ownerId, assignmentId: newAssignmentId, kind: "ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED" },
     ]) {
       const id = randomUUID();
       await tx.$executeRaw`

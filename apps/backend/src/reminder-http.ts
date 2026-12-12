@@ -1,4 +1,5 @@
 import { createInitialReminderBatch } from "./initial-reminder-batch.js";
+import { confirmAssignmentReminders, listAssignmentReminderConfirmations } from "./assignment-reminder-confirmation.js";
 import type { PrismaClient } from "@prisma/client";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
@@ -210,6 +211,34 @@ export function createReminderRouter({ prisma, clock, channel }: { prisma: Prism
     router.route(path).options(handleAuthPreflight(origin, "GET"))
       .get(protectAuthRequest(origin, "GET"), list);
   }
+  router.route("/appointment/:id/pending-assignment-confirmations").options(handleAuthPreflight(origin, "GET"))
+    .get(protectAuthRequest(origin, "GET"), async (request, response) => {
+      const token = readAppointmentAccessToken(request, channel); if (!token) { response.status(401).end(); return; }
+      try {
+        const result = await listAssignmentReminderConfirmations(prisma, token, request.params.id, clock);
+        if (result.status === "invalid") { response.status(400).end(); return; }
+        if (result.status === "unauthorized") { response.status(401).end(); return; }
+        if (result.status === "not-found") { response.status(404).end(); return; }
+        if (result.status !== "ok") { response.status(503).end(); return; }
+        sendAuthJson(response, 200, { revision: result.revision, items: result.items });
+      } catch { response.status(503).end(); }
+    });
+  router.route("/confirm-assignment").options(handleAuthPreflight(origin, "POST"))
+    .post(protectAuthRequest(origin, "POST"), readAuthJson, async (request, response) => {
+      const token = readAppointmentAccessToken(request, channel); if (!token) { response.status(401).end(); return; }
+      try {
+        const result = await confirmAssignmentReminders(prisma, token, request.body, clock);
+        if (result.status === "created" || result.status === "replayed") { sendAuthJson(response, 200, { status: "scheduled" }); return; }
+        if (result.status === "invalid") { response.status(400).end(); return; }
+        if (result.status === "unauthorized") { response.status(401).end(); return; }
+        if (result.status === "not-found") { response.status(404).end(); return; }
+        if (result.status === "version-conflict") { response.status(412).end(); return; }
+        if (result.status === "already-configured" || result.status === "idempotency-conflict" || result.status === "too-many") {
+          sendAuthJson(response, 409, { code: result.status === "too-many" ? "REMINDER_LIMIT" : result.status === "already-configured" ? "ALREADY_CONFIGURED" : "IDEMPOTENCY_CONFLICT" }); return;
+        }
+        response.status(503).end();
+      } catch { response.status(503).end(); }
+    });
   router.route("/initial").options(handleAuthPreflight(origin, "POST")).post(protectAuthRequest(origin, "POST"), readAuthJson, async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }

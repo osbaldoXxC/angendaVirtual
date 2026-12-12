@@ -106,5 +106,36 @@ export function createInternalNotificationsRouter({ prisma, clock, channel }: {
         sendAuthJson(response, 200, result.items[0]);
       } catch { response.status(503).end(); }
     });
+  router.route("/:id/reminder-confirmation").options(handleAuthPreflight(origin, "GET"))
+    .get(protectAuthRequest(origin, "GET"), async (request, response) => {
+      const id = uuid.safeParse(request.params.id);
+      if (!id.success) { response.status(400).end(); return; }
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) { response.status(401).end(); return; }
+      try {
+        const result = await prisma.$transaction(async tx => {
+          const actor = await authenticateAccessToken(tx, token, clock);
+          if (!actor) return { status: "unauthorized" as const };
+          const [row] = await tx.$queryRaw<Array<{ appointment_id: string; title: string; version: number }>>`
+            SELECT a.id AS appointment_id, a.title, a.version FROM internal_notifications n
+            JOIN assignment_reminder_confirmations p ON p.assignment_id = n.assignment_id
+            JOIN appointment_assignments x ON x.id = p.assignment_id AND x.owner_id = p.owner_id AND x.appointment_id = p.appointment_id
+            JOIN timed_appointments a ON a.id = p.appointment_id AND a.owner_id = p.owner_id
+            JOIN owner_assistant_links l ON l.owner_id = x.owner_id AND l.assistant_id = x.assignee_id
+            WHERE n.id = ${id.data}::uuid AND n.kind = 'ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED'
+              AND n.recipient_id = ${actor.userId}::uuid AND p.owner_id = ${actor.userId}::uuid AND p.confirmed_at IS NULL
+              AND x.removed_at IS NULL AND x.completed_at IS NULL AND l.status = 'ACTIVE' AND l.revision = x.link_revision
+              AND a.deleted_at IS NULL AND a.cancelled_at IS NULL AND a.completed_at IS NULL AND a.visibility = 'SHARED'
+            FOR SHARE OF p, x, a, l
+          `;
+          const current = await authenticateAccessToken(tx, token, clock);
+          if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+          return row ? { status: "ok" as const, appointmentId: row.appointment_id, title: row.title, version: row.version } : { status: "not-found" as const };
+        });
+        if (result.status === "unauthorized") { response.status(401).end(); return; }
+        if (result.status !== "ok") { response.status(404).end(); return; }
+        sendAuthJson(response, 200, { appointmentId: result.appointmentId, title: result.title, version: result.version });
+      } catch { response.status(503).end(); }
+    });
   return router;
 }

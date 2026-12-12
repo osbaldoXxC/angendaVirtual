@@ -25,9 +25,9 @@ export async function editOwnedCivilAppointment(prisma: PrismaClient, token: unk
     if (!actor) return { status: "unauthorized" };
     const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
     if (!calendar) return { status: "not-found" };
-    const [appointment] = await tx.$queryRaw<Array<{ version: number; start_date: string; custom_modality_id: string | null; custom_modality_name: string | null; meeting_link: string | null; phone_number: string | null }>>`
-      SELECT version, to_char(start_date, 'YYYY-MM-DD') AS start_date, custom_modality_id, custom_modality_name, meeting_link, phone_number FROM civil_appointments
-      WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL AND cancelled_at IS NULL AND completed_at IS NULL FOR UPDATE
+    const [appointment] = await tx.$queryRaw<Array<{ version: number; start_date: string; custom_modality_id: string | null; custom_modality_name: string | null; meeting_link: string | null; phone_number: string | null; deleted_at: Date | null; cancelled_at: Date | null; completed_at: Date | null }>>`
+      SELECT version, to_char(start_date, 'YYYY-MM-DD') AS start_date, custom_modality_id, custom_modality_name, meeting_link, phone_number, deleted_at, cancelled_at, completed_at FROM civil_appointments
+      WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!appointment) return { status: "not-found" };
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
@@ -39,6 +39,9 @@ export async function editOwnedCivilAppointment(prisma: PrismaClient, token: unk
     `;
     if (prior) return prior.appointment_id === target.data && prior.payload_digest === digest
       ? { status: "replayed", version: prior.result_version } : { status: "idempotency-conflict" };
+    // A confirmed receipt acknowledges the original edit even if a later
+    // operation closed the appointment; a new edit still needs an active row.
+    if (appointment.deleted_at || appointment.cancelled_at || appointment.completed_at) return { status: "not-found" };
     const [otherReceipt] = await tx.$queryRaw<Array<{ found: number }>>`SELECT 1 AS found FROM civil_appointment_deletion_receipts WHERE owner_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid`;
     if (otherReceipt) return { status: "idempotency-conflict" };
     const [completionReceipt] = await tx.$queryRaw<Array<{ found: number }>>`SELECT 1 AS found FROM civil_appointment_completions WHERE owner_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid`;
