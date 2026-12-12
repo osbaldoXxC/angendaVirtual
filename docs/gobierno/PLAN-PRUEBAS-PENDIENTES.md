@@ -254,3 +254,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | A05-HIST-HISTORY-01 | Historial de correcciones | Comprobar propietario, aislamiento, cursores ajenos, versiones, contenido anterior y posterior, revocación y paginación. | Alta | NO EJECUTADA |
 | W01-M02-HIST-HISTORY-01 | Historial de correcciones en clientes | Verificar justificación, autor, fechas, paginación, errores y limpieza al cerrar sesión. | Alta | NO EJECUTADA |
+
+| A04-OWNED-SESSION-01 | Consultas de agenda propia | Comprobar revocación concurrente antes de devolver calendario o listado y aislamiento entre sesiones. | Alta | NO EJECUTADA |
+| W01-M02-HIST-SESSION-01 | Corrección y ciclo de sesión | Comprobar cierre de pantalla o sesión durante carga y envío, sin aplicar respuestas tardías. | Alta | NO EJECUTADA |

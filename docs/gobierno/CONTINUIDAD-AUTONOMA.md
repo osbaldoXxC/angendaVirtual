@@ -97,3 +97,5 @@ ML: preparación candidata de características integra split, vocabulario ajusta
 Corrección histórica parcial de citas TIMED realizadas: título, motivo y lugar, con revisión independiente, justificación y snapshots; sin modificar acuses, realización ni avisos. Migración 026 escrita sin aplicar. No cubre citas pasadas no realizadas ni listado de correcciones. Bloqueada por RPO y sin validar; revisar esquema antes de migración diferencial.
 
 Historial de correcciones TIMED propias disponible en consultas web y móvil; requiere migración 026 aplicada en entorno autorizado y validación pendiente. Corrección de pasadas no realizadas permanece pendiente.
+
+La tabla de correcciones históricas conserva datos y bloquea borrado por FK: incorporar su tratamiento y la auditoría de 365 días al futuro diseño autorizado de purga; no existe job de purga activo. Consultas de agenda propia revalidan sesión y clientes de corrección descartan respuestas tras desmontaje; sin validar.

@@ -31,6 +31,8 @@ export function createOwnedAgendaRouter({ prisma, clock, channel }: { prisma: Pr
       const actor = await authenticateAccessToken(tx, token, clock);
       if (!actor) return { status: "unauthorized" as const };
       const calendar = await tx.calendar.findUnique({ where: { ownerId: actor.userId }, select: { id: true } });
+      const current = await authenticateAccessToken(tx, token, clock);
+      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
       return calendar ? { status: "ok" as const, calendarId: calendar.id } : { status: "not-found" as const };
     });
     if (result.status === "unauthorized") { response.status(401).end(); return; }
@@ -64,6 +66,8 @@ export function createOwnedAgendaRouter({ prisma, clock, channel }: { prisma: Pr
           AND (${cursorStart}::timestamptz IS NULL OR (starts_at, id) > (${cursorStart}::timestamptz, ${parsed.data.cursor ?? null}::uuid))
         ORDER BY starts_at, id LIMIT ${limit}
       `;
+      const current = await authenticateAccessToken(tx, token, clock);
+      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
       const items = rows.slice(0, parsed.data.limit);
       return { status: "ok" as const, calendarId: calendar.id, items: items.map(project), nextCursor: rows.length > parsed.data.limit ? items[items.length - 1].id : null };
     });
