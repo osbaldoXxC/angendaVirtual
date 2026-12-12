@@ -1,11 +1,12 @@
 import { CreateCategorySelector } from "./CreateCategorySelector";
+import { CustomModalitySelector } from "./CustomModalitySelector";
 import { useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { editorStrings } from "./editor-strings";
 import type { Locale } from "./strings";
 import type { createMobileSession } from "./session/mobile-session";
 
-export type EditableAppointment = { id: string; calendarId: string; title: string; reason: string; place: string; address: string | null; modality: string; priority: string; visibility: string; timeZone: string; startsAt: string; endsAt: string | null; version: number; cancelledAt: string | null; completedAt: string | null; completionRevision: number };
+export type EditableAppointment = { id: string; calendarId: string; title: string; reason: string; place: string; address: string | null; modality: string; customModalityId?: string | null; customModalityName?: string | null; priority: string; visibility: string; timeZone: string; startsAt: string; endsAt: string | null; version: number; cancelledAt: string | null; completedAt: string | null; completionRevision: number };
 type Draft = { calendarId: string; title: string; reason: string; place: string; address: string; modality: string; priority: string; visibility: string; timeZone: string; startsAt: string; endsAt: string };
 type Submission = { path: string; body: Record<string, unknown>; mode: "create" | "edit" | "cancel" | "complete" | "delete" | "restore"; targetId?: string };
 type Outcome = "overlap" | "uncertain" | "unavailable" | "completeUnavailable" | "transitionUnavailable" | "invalid" | "categoryUnavailable" | "conflict" | "success" | "unavailableKey" | null;
@@ -16,6 +17,7 @@ export function AppointmentEditor({ locale, mode, appointment, calendarId, sessi
   const t = editorStrings[locale];
   const [draft, setDraft] = useState<Draft>(() => ({ calendarId: appointment?.calendarId ?? calendarId, title: appointment?.title ?? "", reason: appointment?.reason ?? "", place: appointment?.place ?? "", address: appointment?.address ?? "", modality: appointment?.modality ?? "IN_PERSON", priority: appointment?.priority ?? "NORMAL", visibility: appointment?.visibility ?? "PRIVATE", timeZone: appointment?.timeZone ?? "", startsAt: "", endsAt: "" }));
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
+  const [customModalityId, setCustomModalityId] = useState(appointment?.customModalityId ?? "");
   const [pending, setPending] = useState<Submission | null>(null); const [outcome, setOutcome] = useState<Outcome>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
@@ -49,15 +51,15 @@ export function AppointmentEditor({ locale, mode, appointment, calendarId, sessi
   }
   function submit() {
     if (busy || pending || inFlight.current) return;
-    if ((mode === "create" || mode === "edit") && (!draft.title.trim() || !draft.reason.trim() || !draft.place.trim() || !draft.timeZone.trim() || !draft.startsAt.trim() || (draft.modality === "IN_PERSON" && !draft.address.trim()) || (mode === "edit" && appointment?.endsAt && !removeEnd && !draft.endsAt.trim()))) { setOutcome("invalid"); return; }
+    if ((mode === "create" || mode === "edit") && (!draft.title.trim() || !draft.reason.trim() || !draft.place.trim() || !draft.timeZone.trim() || !draft.startsAt.trim() || (draft.modality === "CUSTOM" && !customModalityId) || (draft.modality === "IN_PERSON" && !draft.address.trim()) || (mode === "edit" && appointment?.endsAt && !removeEnd && !draft.endsAt.trim()))) { setOutcome("invalid"); return; }
     if (!globalThis.crypto?.randomUUID) { setOutcome("unavailableKey"); return; }
     const requestKey = globalThis.crypto.randomUUID();
     let submission: Submission;
     if (mode === "delete" && appointment) submission = { mode, targetId: appointment.id, path: `/api/v1/appointments/${appointment.id}/delete`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
     else if (mode === "complete" && appointment) submission = { mode, path: `/api/v1/appointments/${appointment.id}/complete`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
     else if (mode === "cancel" && appointment) submission = { mode, path: `/api/v1/appointments/${appointment.id}/cancel`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
-    else if (mode === "edit" && appointment) submission = { mode, path: `/api/v1/appointments/${appointment.id}/edit`, body: { requestKey, baseVersion: appointment.version, title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
-    else if (mode === "create") submission = { mode, path: "/api/v1/appointments/", body: { requestKey, calendarId: draft.calendarId, ...(categoryIds.length ? { categoryIds: [...categoryIds] } : {}), title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
+    else if (mode === "edit" && appointment) submission = { mode, path: `/api/v1/appointments/${appointment.id}/edit`, body: { requestKey, baseVersion: appointment.version, title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, ...(draft.modality === "CUSTOM" ? { customModalityId } : {}), priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
+    else if (mode === "create") submission = { mode, path: "/api/v1/appointments/", body: { requestKey, calendarId: draft.calendarId, ...(categoryIds.length ? { categoryIds: [...categoryIds] } : {}), title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, ...(draft.modality === "CUSTOM" ? { customModalityId } : {}), priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
     else return;
     setPending(submission); void transmit(submission);
   }
@@ -71,7 +73,7 @@ export function AppointmentEditor({ locale, mode, appointment, calendarId, sessi
     {pending && <Text>{t.locked}</Text>}{createdId !== "" && <Text selectable>{t.id}: {createdId}</Text>}
     {(mode === "create" || mode === "edit") && outcome !== "success" && <>
       {mode === "create" && <>{input(t.calendarId, "calendarId")}<CreateCategorySelector locale={locale} session={session} selected={categoryIds} onChange={setCategoryIds} disabled={Boolean(pending) || busy} onUnauthorized={onUnauthorized} /></>}{input(t.title, "title")}{input(t.reason, "reason")}{input(t.place, "place")}
-      {choices(t.modality, "modality", [["IN_PERSON", t.inPerson], ["VIRTUAL", t.virtual], ["PHONE", t.phone]])}{input(t.address, "address")}
+      {choices(t.modality, "modality", [["IN_PERSON", t.inPerson], ["VIRTUAL", t.virtual], ["PHONE", t.phone], ["CUSTOM", locale === "es-MX" ? "Personalizada" : "Custom"]])}{draft.modality === "CUSTOM" && <CustomModalitySelector locale={locale} session={session} selected={customModalityId} onChange={setCustomModalityId} disabled={Boolean(pending) || busy} onUnauthorized={onUnauthorized} />}{input(t.address, "address")}
       {choices(t.priority, "priority", [["LOW", t.low], ["NORMAL", t.normal], ["HIGH", t.high], ["URGENT", t.urgent]])}
       {choices(t.visibility, "visibility", [["PRIVATE", t.private], ["SHARED", t.shared]], mode === "edit")}
       {input(t.zone, "timeZone")}<Text>{t.hint}</Text>{input(t.start, "startsAt")}{input(t.end, "endsAt", removeEnd)}

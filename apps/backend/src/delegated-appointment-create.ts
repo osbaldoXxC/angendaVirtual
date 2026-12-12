@@ -13,7 +13,7 @@ export async function createDelegatedAppointment(prisma: PrismaClient, token: un
   const owner = z.uuid().transform(v => v.toLowerCase()).safeParse(ownerId), parsed = delegatedSchema.safeParse(body);
   if (!owner.success || !parsed.success) return { status: "invalid" };
   const input = parsed.data;
-  if ((input.modality === "IN_PERSON" && !input.address) || !instantMatchesZone(input.startsAt, input.timeZone) ||
+  if ((input.modality === "CUSTOM") !== !!input.customModalityId || (input.modality === "IN_PERSON" && !input.address) || !instantMatchesZone(input.startsAt, input.timeZone) ||
       (input.endsAt !== undefined && (!instantMatchesZone(input.endsAt, input.timeZone) || Date.parse(input.endsAt) <= Date.parse(input.startsAt)))) return { status: "invalid" };
   const { overlapConfirmation, ...operation } = input;
   const start = new Date(input.startsAt), end = input.endsAt ? new Date(input.endsAt) : null;
@@ -40,6 +40,12 @@ export async function createDelegatedAppointment(prisma: PrismaClient, token: un
       if (prior.link_revision !== link.revision) return { status: "calendar-not-found" };
       return prior.payload_digest === digest ? { status: "replayed", appointmentId: prior.appointment_id } : { status: "idempotency-conflict" };
     }
+    let customName: string | null = null;
+    if (input.customModalityId) {
+      const [custom] = await tx.$queryRaw<Array<{ name: string }>>`SELECT name FROM custom_modalities WHERE id = ${input.customModalityId}::uuid AND owner_id = ${owner.data}::uuid AND retired_at IS NULL FOR UPDATE`;
+      if (!custom) return { status: "category-not-found" };
+      customName = custom.name;
+    }
     for (const categoryId of input.categoryIds ?? []) {
       const [category] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM categories WHERE id = ${categoryId}::uuid AND owner_id = ${owner.data}::uuid AND retired_at IS NULL FOR UPDATE`;
       if (!category) return { status: "category-not-found" };
@@ -60,9 +66,9 @@ export async function createDelegatedAppointment(prisma: PrismaClient, token: un
     if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };
     const id = randomUUID(), now = clock();
     await tx.$executeRaw`
-      INSERT INTO timed_appointments (id, owner_id, calendar_id, title, reason, place, address, modality, priority, visibility, time_zone, starts_at, ends_at, version, created_at)
+      INSERT INTO timed_appointments (id, owner_id, calendar_id, title, reason, place, address, modality, custom_modality_id, custom_modality_name, priority, visibility, time_zone, starts_at, ends_at, version, created_at)
       VALUES (${id}::uuid, ${owner.data}::uuid, ${calendar.id}::uuid, ${input.title}, ${input.reason}, ${input.place}, ${input.address ?? null},
-        ${input.modality}, ${input.priority}, 'SHARED', ${input.timeZone}, ${start}, ${end}, 1, ${now})
+        ${input.modality}, ${input.customModalityId ?? null}::uuid, ${customName}, ${input.priority}, 'SHARED', ${input.timeZone}, ${start}, ${end}, 1, ${now})
     `;
     await tx.$executeRaw`INSERT INTO delegated_appointment_requests (owner_id, assistant_id, request_key, link_revision, payload_digest, appointment_id)
       VALUES (${owner.data}::uuid, ${actor.userId}::uuid, ${input.requestKey}::uuid, ${link.revision}, ${digest}, ${id}::uuid)`;

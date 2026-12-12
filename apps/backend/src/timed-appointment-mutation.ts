@@ -11,7 +11,7 @@ const common = { requestKey: z.uuid(), baseVersion: z.number().int().positive().
 const cancelSchema = z.strictObject({ ...common, confirmed: z.literal(true) });
 const editSchema = z.strictObject({
   ...common, title: text, reason: text, place: text, address: text.optional(),
-  modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE"]),
+  modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE", "CUSTOM"]), customModalityId: z.uuid().transform(value => value.toLowerCase()).optional(),
   priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]),
   visibility: z.enum(["PRIVATE", "SHARED"]), timeZone: text,
   startsAt: instant, endsAt: instant.optional(),
@@ -33,7 +33,7 @@ export async function mutateOwnedTimedAppointment(
   if (!parsed.success) return { status: "invalid" };
   const input = parsed.data;
   const edit = operation === "EDIT" ? editSchema.parse(body) : null;
-  if (edit && ((edit.modality === "IN_PERSON" && !edit.address) ||
+  if (edit && (((edit.modality === "CUSTOM") !== !!edit.customModalityId) || (edit.modality === "IN_PERSON" && !edit.address) ||
     !instantMatchesZone(edit.startsAt, edit.timeZone) ||
     (edit.endsAt !== undefined && (!instantMatchesZone(edit.endsAt, edit.timeZone) ||
       Date.parse(edit.endsAt) <= Date.parse(edit.startsAt))))) return { status: "invalid" };
@@ -44,8 +44,8 @@ export async function mutateOwnedTimedAppointment(
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
     await tx.$queryRaw`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
-    const rows = await tx.$queryRaw<Array<{ version: number; starts_at: Date; cancelled_at: Date | null; deleted_at: Date | null; completed_at: Date | null; visibility: string }>>`
-      SELECT version, starts_at, cancelled_at, deleted_at, completed_at, visibility FROM timed_appointments
+    const rows = await tx.$queryRaw<Array<{ version: number; starts_at: Date; cancelled_at: Date | null; deleted_at: Date | null; completed_at: Date | null; visibility: string; custom_modality_id: string | null; custom_modality_name: string | null }>>`
+      SELECT version, starts_at, cancelled_at, deleted_at, completed_at, visibility, custom_modality_id, custom_modality_name FROM timed_appointments
       WHERE id = ${appointmentId}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!rows[0]) return { status: "not-found" };
@@ -72,6 +72,12 @@ export async function mutateOwnedTimedAppointment(
     if (rows[0].deleted_at || rows[0].cancelled_at || rows[0].completed_at || rows[0].starts_at <= now ||
       (edit && (new Date(edit.startsAt) <= now || edit.visibility !== rows[0].visibility))) return { status: "state-conflict" };
     if (edit) {
+      let customName: string | null = null;
+      if (edit.customModalityId) {
+        if (edit.customModalityId === rows[0].custom_modality_id) customName = rows[0].custom_modality_name;
+        else { const [custom] = await tx.$queryRaw<Array<{ name: string }>>`SELECT name FROM custom_modalities WHERE id = ${edit.customModalityId}::uuid AND owner_id = ${actor.userId}::uuid AND retired_at IS NULL FOR UPDATE`; if (!custom) return { status: "not-found" }; customName = custom.name; }
+        if (!customName) return { status: "unavailable" };
+      }
       const start = new Date(edit.startsAt);
       const end = edit.endsAt ? new Date(edit.endsAt) : null;
       const overlaps = await tx.$queryRaw<Array<{ id: string; version: number }>>`
@@ -89,7 +95,7 @@ export async function mutateOwnedTimedAppointment(
       }
       await tx.$executeRaw`
         UPDATE timed_appointments SET title = ${edit.title}, reason = ${edit.reason}, place = ${edit.place},
-          address = ${edit.address ?? null}, modality = ${edit.modality}, priority = ${edit.priority},
+          address = ${edit.address ?? null}, modality = ${edit.modality}, custom_modality_id = ${edit.customModalityId ?? null}::uuid, custom_modality_name = ${customName}, priority = ${edit.priority},
           visibility = ${edit.visibility}, time_zone = ${edit.timeZone}, starts_at = ${start}, ends_at = ${end},
           version = version + 1 WHERE id = ${appointmentId}::uuid AND owner_id = ${actor.userId}::uuid
       `;

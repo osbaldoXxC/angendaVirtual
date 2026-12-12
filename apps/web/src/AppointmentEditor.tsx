@@ -1,4 +1,5 @@
 import { CreateCategorySelector } from "./CreateCategorySelector";
+import { CustomModalitySelector } from "./CustomModalitySelector";
 import { useRef, useState, type FormEvent } from "react";
 import { post } from "./http";
 import { editorMessages } from "./editor-messages";
@@ -6,7 +7,7 @@ import type { Locale } from "./messages";
 
 export type EditableAppointment = {
   id: string; calendarId: string; title: string; reason: string; place: string; address: string | null;
-  modality: "IN_PERSON" | "VIRTUAL" | "PHONE"; priority: "LOW" | "NORMAL" | "HIGH" | "URGENT";
+  modality: "IN_PERSON" | "VIRTUAL" | "PHONE" | "CUSTOM"; customModalityId?: string | null; customModalityName?: string | null; priority: "LOW" | "NORMAL" | "HIGH" | "URGENT";
   visibility: "PRIVATE" | "SHARED"; timeZone: string; startsAt: string; endsAt: string | null; version: number;
 };
 type Draft = { calendarId: string; title: string; reason: string; place: string; address: string; modality: string; priority: string; visibility: string; timeZone: string; startsAt: string; endsAt: string };
@@ -25,6 +26,7 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
     startsAt: "", endsAt: "",
   }));
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
+  const [customModalityId, setCustomModalityId] = useState(appointment?.customModalityId ?? "");
   const [pending, setPending] = useState<Submission | null>(null);
   const [outcome, setOutcome] = useState<Outcome>(null); const [overlapToken, setOverlapToken] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -61,7 +63,7 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
   }
   function submit(event: FormEvent) {
     event.preventDefault(); if (busy || pending || inFlight.current) return;
-    if ((mode === "create" || mode === "edit") && (!draft.title.trim() || !draft.reason.trim() || !draft.place.trim() || !draft.timeZone.trim() || !draft.startsAt.trim() || (draft.modality === "IN_PERSON" && !draft.address.trim()) || (mode === "edit" && appointment?.endsAt && !removeEnd && !draft.endsAt.trim()))) { setOutcome("invalid"); return; }
+    if ((mode === "create" || mode === "edit") && (!draft.title.trim() || !draft.reason.trim() || !draft.place.trim() || !draft.timeZone.trim() || !draft.startsAt.trim() || (draft.modality === "CUSTOM" && !customModalityId) || (draft.modality === "IN_PERSON" && !draft.address.trim()) || (mode === "edit" && appointment?.endsAt && !removeEnd && !draft.endsAt.trim()))) { setOutcome("invalid"); return; }
     const requestKey = crypto.randomUUID();
     let submission: Submission;
     if (mode === "delete" && appointment) {
@@ -71,9 +73,9 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
     } else if (mode === "cancel" && appointment) {
       submission = { action: "cancel", path: `/api/v1/appointments/${appointment.id}/cancel`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
     } else if (mode === "edit" && appointment) {
-      submission = { action: "edit", path: `/api/v1/appointments/${appointment.id}/edit`, body: { requestKey, baseVersion: appointment.version, title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
+      submission = { action: "edit", path: `/api/v1/appointments/${appointment.id}/edit`, body: { requestKey, baseVersion: appointment.version, title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, ...(draft.modality === "CUSTOM" ? { customModalityId } : {}), priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
     } else if (mode === "create") {
-      submission = { action: "create", path: "/api/v1/appointments/", body: { requestKey, calendarId: draft.calendarId, ...(categoryIds.length ? { categoryIds: [...categoryIds] } : {}), title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
+      submission = { action: "create", path: "/api/v1/appointments/", body: { requestKey, calendarId: draft.calendarId, ...(categoryIds.length ? { categoryIds: [...categoryIds] } : {}), title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, ...(draft.modality === "CUSTOM" ? { customModalityId } : {}), priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
     } else return;
     setPending(submission); void transmit(submission);
   }
@@ -89,7 +91,7 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
         <label>{t.title}<input required value={draft.title} onChange={(e) => update("title", e.target.value)} /></label>
         <label>{t.reason}<input required value={draft.reason} onChange={(e) => update("reason", e.target.value)} /></label>
         <label>{t.place}<input required value={draft.place} onChange={(e) => update("place", e.target.value)} /></label>
-        <label>{t.modality}<select value={draft.modality} onChange={(e) => update("modality", e.target.value)}><option value="IN_PERSON">{t.inPerson}</option><option value="VIRTUAL">{t.virtual}</option><option value="PHONE">{t.phone}</option></select></label>
+        <label>{t.modality}<select value={draft.modality} onChange={(e) => update("modality", e.target.value)}><option value="IN_PERSON">{t.inPerson}</option><option value="VIRTUAL">{t.virtual}</option><option value="PHONE">{t.phone}</option><option value="CUSTOM">{locale === "es-MX" ? "Personalizada" : "Custom"}</option></select></label>{draft.modality === "CUSTOM" && <CustomModalitySelector locale={locale} selected={customModalityId} onChange={setCustomModalityId} disabled={Boolean(pending) || busy} onUnauthorized={onUnauthorized} />}
         <label>{t.address}<input required={draft.modality === "IN_PERSON"} value={draft.address} onChange={(e) => update("address", e.target.value)} /></label>
         <label>{t.priority}<select value={draft.priority} onChange={(e) => update("priority", e.target.value)}><option value="LOW">{t.low}</option><option value="NORMAL">{t.normal}</option><option value="HIGH">{t.high}</option><option value="URGENT">{t.urgent}</option></select></label>
         <label>{t.visibility}<select disabled={mode === "edit"} value={draft.visibility} onChange={(e) => update("visibility", e.target.value)}><option value="PRIVATE">{t.private}</option><option value="SHARED">{t.shared}</option></select></label>

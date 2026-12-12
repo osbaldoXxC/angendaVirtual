@@ -360,3 +360,7 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CIVIL-CUSTOM-MODALITY-02 | Retiro y restauración | Comprobar bloqueo por cita activa, referencia histórica, renombre, restauración de cita eliminada y RPO. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-CUSTOM-MODALITY-01 | Selector civil personalizado | Comprobar catálogo, paginación, selección, sesiones, cambios de propietario y datos históricos. | Alta | NO EJECUTADA |
 | I02-CIVIL-CUSTOM-MODALITY-01 | Migración 037 | Contrastar CHECK, FK compuesta, compatibilidad de datos y modelo Prisma antes de aplicar. | Alta | NO EJECUTADA |
+| A05-TIMED-CUSTOM-MODALITY-01 | Modalidad personalizada TIMED | Comprobar creación y edición propia, creación delegada, vínculo, modalidad ajena/retirada, cruces, idempotencia y RPO. | Alta | NO EJECUTADA |
+| A05-TIMED-CUSTOM-MODALITY-02 | Retiro e historial TIMED | Comprobar retiro con referencias activas, nombre asignado, renombre, revisiones y restauración. | Alta | NO EJECUTADA |
+| W01-M02-TIMED-CUSTOM-MODALITY-01 | Selector TIMED en clientes | Comprobar selección, carga paginada, preservación histórica, sesiones y acceso delegado. | Alta | NO EJECUTADA |
+| I02-TIMED-CUSTOM-MODALITY-01 | Migración 038 | Contrastar CHECK, FK compuesta, compatibilidad de datos y Prisma antes de aplicar. | Alta | NO EJECUTADA |

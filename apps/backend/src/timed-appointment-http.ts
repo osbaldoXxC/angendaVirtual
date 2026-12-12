@@ -682,10 +682,10 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       if (!actor) return { status: "unauthorized" as const };
       const rows = await tx.$queryRaw<Array<{
         id: string; calendar_id: string; title: string; reason: string; place: string;
-        address: string | null; modality: string; priority: string; visibility: string;
+        address: string | null; modality: string; custom_modality_id: string | null; custom_modality_name: string | null; priority: string; visibility: string;
         time_zone: string; starts_at: Date; ends_at: Date | null; cancelled_at: Date | null; completed_at: Date | null; completion_revision: number; version: number;
       }>>`
-        SELECT id, calendar_id, title, reason, place, address, modality, priority,
+        SELECT id, calendar_id, title, reason, place, address, modality, custom_modality_id, custom_modality_name, priority,
                visibility, time_zone, starts_at, ends_at, cancelled_at, completed_at, completion_revision, version
         FROM timed_appointments WHERE id = ${id.data}::uuid
           AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL FOR SHARE
@@ -696,7 +696,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       const row = rows[0];
       const appointment = {
         id: row.id, calendarId: row.calendar_id, title: row.title, reason: row.reason,
-        place: row.place, address: row.address, modality: row.modality, priority: row.priority,
+        place: row.place, address: row.address, modality: row.modality, customModalityId: row.custom_modality_id, customModalityName: row.custom_modality_name, priority: row.priority,
         visibility: row.visibility, timeZone: row.time_zone, startsAt: row.starts_at,
         endsAt: row.ends_at, cancelledAt: row.cancelled_at, completedAt: row.completed_at,
         completionRevision: row.completion_revision, version: row.version,
