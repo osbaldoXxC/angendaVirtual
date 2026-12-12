@@ -356,3 +356,7 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-MODALITY-CATALOG-02 | Historia y retiro de modalidad | Comprobar historial, nombres retirados y bloqueo por referencias activas antes de incorporar modalidades a citas. | Alta | NO EJECUTADA |
 | W01-M02-MODALITY-CATALOG-01 | Catálogo en clientes | Comprobar alta, edición, retiro confirmado, reintento, paginación y limpieza por cambio de propietario/sesión. | Alta | NO EJECUTADA |
 | I02-MODALITY-CATALOG-01 | Migración 036 | Revisar claves, nombres, restricciones, relaciones y modelo Prisma antes de aplicar. | Alta | NO EJECUTADA |
+| A05-CIVIL-CUSTOM-MODALITY-01 | Modalidad civil personalizada | Comprobar creación propia/delegada, vínculo, propietario, modalidad retirada o ajena, edición, snapshots y concurrencia. | Alta | NO EJECUTADA |
+| A05-CIVIL-CUSTOM-MODALITY-02 | Retiro y restauración | Comprobar bloqueo por cita activa, referencia histórica, renombre, restauración de cita eliminada y RPO. | Alta | NO EJECUTADA |
+| W01-M02-CIVIL-CUSTOM-MODALITY-01 | Selector civil personalizado | Comprobar catálogo, paginación, selección, sesiones, cambios de propietario y datos históricos. | Alta | NO EJECUTADA |
+| I02-CIVIL-CUSTOM-MODALITY-01 | Migración 037 | Contrastar CHECK, FK compuesta, compatibilidad de datos y modelo Prisma antes de aplicar. | Alta | NO EJECUTADA |

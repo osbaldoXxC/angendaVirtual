@@ -446,6 +446,8 @@ model CivilAppointment {
   place        String   @db.Text
   address      String?  @db.Text
   modality     String   @db.Text
+  customModalityId String? @map("custom_modality_id") @db.Uuid
+  customModalityName String? @map("custom_modality_name") @db.Text
   priority     String   @db.Text
   visibility   String   @db.Text
   startDate    DateTime @map("start_date") @db.Date

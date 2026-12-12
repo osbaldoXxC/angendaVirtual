@@ -10,7 +10,7 @@ const categoryIds = z.array(z.uuid().transform(value => value.toLowerCase())).ma
   .refine(ids => new Set(ids).size === ids.length).transform(ids => [...ids].sort());
 const common = {
   calendarId: z.uuid(), requestKey: z.uuid(), title: text, reason: text, place: text,
-  address: text.optional(), modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE"]).default("IN_PERSON"),
+  address: text.optional(), modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE", "CUSTOM"]).default("IN_PERSON"), customModalityId: z.uuid().transform(value => value.toLowerCase()).optional(),
   priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).default("NORMAL"),
   visibility: z.enum(["PRIVATE", "SHARED"]), startDate: civilDate, categoryIds: categoryIds.optional(),
 };
@@ -31,7 +31,7 @@ export async function createOwnedCivilAppointment(database: PrismaClient, token:
   const parsed = schema.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
   const input = parsed.data;
-  if ((input.modality === "IN_PERSON" && !input.address) ||
+  if ((input.modality === "CUSTOM") !== !!input.customModalityId || (input.modality === "IN_PERSON" && !input.address) ||
       (input.type === "ALL_DAY" && input.endDate <= input.startDate)) return { status: "invalid" };
   const digest = createHash("sha256").update(JSON.stringify(input)).digest("hex");
   return database.$transaction(async (tx): Promise<Result> => {
@@ -50,6 +50,12 @@ export async function createOwnedCivilAppointment(database: PrismaClient, token:
     `;
     if (prior.length) return prior[0].payload_digest === digest
       ? { status: "replayed", appointmentId: prior[0].appointment_id } : { status: "idempotency-conflict" };
+    let customName: string | null = null;
+    if (input.customModalityId) {
+      const [custom] = await tx.$queryRaw<Array<{ name: string }>>`SELECT name FROM custom_modalities WHERE id = ${input.customModalityId}::uuid AND owner_id = ${actor.userId}::uuid AND retired_at IS NULL FOR UPDATE`;
+      if (!custom) return { status: "category-not-found" };
+      customName = custom.name;
+    }
     for (const categoryId of input.categoryIds ?? []) {
       const [category] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM categories WHERE id = ${categoryId}::uuid AND owner_id = ${actor.userId}::uuid AND retired_at IS NULL FOR UPDATE`;
       if (!category) return { status: "category-not-found" };
@@ -62,9 +68,9 @@ export async function createOwnedCivilAppointment(database: PrismaClient, token:
     const busy = input.type === "ALL_DAY" ? input.busy : null;
     await tx.$executeRaw`
       INSERT INTO civil_appointments (id, owner_id, calendar_id, temporal_type, title, reason, place, address,
-        modality, priority, visibility, start_date, end_date, busy, created_at)
+        modality, custom_modality_id, custom_modality_name, priority, visibility, start_date, end_date, busy, created_at)
       VALUES (${id}::uuid, ${actor.userId}::uuid, ${input.calendarId}::uuid, ${input.type}, ${input.title},
-        ${input.reason}, ${input.place}, ${input.address ?? null}, ${input.modality}, ${input.priority},
+        ${input.reason}, ${input.place}, ${input.address ?? null}, ${input.modality}, ${input.customModalityId ?? null}::uuid, ${customName}, ${input.priority},
         ${input.visibility}, ${input.startDate}::date, ${endDate}::date, ${busy}, ${now})
     `;
     await tx.$executeRaw`

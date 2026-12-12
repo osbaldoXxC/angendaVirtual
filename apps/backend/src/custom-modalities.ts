@@ -45,8 +45,9 @@ export async function mutateCustomModality(prisma: PrismaClient, token: unknown,
     if (duplicate) return { status: "name-conflict" };
     await tx.$executeRaw`UPDATE custom_modalities SET name = ${value.data.name}, version = ${version} WHERE id = ${resultId}::uuid AND owner_id = ${ownerValue}::uuid`;
    } else {
-    // There is currently no supported appointment reference to this catalog.
-    // Add active-reference and history handling before enabling such references.
+    // No timed references exist yet; add their check before enabling them.
+    const [used] = await tx.$queryRaw<Array<{ present: boolean }>>`SELECT EXISTS (SELECT 1 FROM civil_appointments WHERE owner_id = ${ownerValue}::uuid AND custom_modality_id = ${resultId}::uuid AND deleted_at IS NULL AND cancelled_at IS NULL AND completed_at IS NULL) AS present`;
+    if (!used || used.present) return { status: "unavailable" };
     await tx.$executeRaw`UPDATE custom_modalities SET retired_at = ${clock()}, version = ${version} WHERE id = ${resultId}::uuid AND owner_id = ${ownerValue}::uuid`;
    }
   }

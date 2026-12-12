@@ -8,7 +8,7 @@ const text = z.string().trim().min(1).max(4096);
 const categoryIds = z.array(z.uuid().transform(value => value.toLowerCase())).max(10)
   .refine(ids => new Set(ids).size === ids.length).transform(ids => [...ids].sort());
 const schema = z.strictObject({ requestKey: z.uuid().transform(value => value.toLowerCase()), baseVersion: z.number().int().positive().max(2147483646),
-  title: text, reason: text, place: text, address: text.optional(), modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE"]),
+  title: text, reason: text, place: text, address: text.optional(), modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE", "CUSTOM"]), customModalityId: z.uuid().transform(value => value.toLowerCase()).optional(),
   priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]), categoryIds: categoryIds.optional(), confirmed: z.literal(true) });
 type Result = { status: "invalid" | "unauthorized" | "not-found" | "unavailable" | "version-conflict" | "idempotency-conflict" }
   | { status: "applied" | "replayed"; version: number };
@@ -18,15 +18,15 @@ export async function editOwnedCivilAppointment(prisma: PrismaClient, token: unk
   const target = z.uuid().transform(value => value.toLowerCase()).safeParse(appointmentId), parsed = schema.safeParse(body);
   if (!target.success || !parsed.success) return { status: "invalid" };
   const input = parsed.data;
-  if (input.modality === "IN_PERSON" && !input.address) return { status: "invalid" };
+  if ((input.modality === "CUSTOM") !== !!input.customModalityId || (input.modality === "IN_PERSON" && !input.address)) return { status: "invalid" };
   const digest = createHash("sha256").update(JSON.stringify({ appointmentId: target.data, input })).digest("hex");
   return prisma.$transaction(async (tx): Promise<Result> => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" };
     const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
     if (!calendar) return { status: "not-found" };
-    const [appointment] = await tx.$queryRaw<Array<{ version: number; start_date: string }>>`
-      SELECT version, to_char(start_date, 'YYYY-MM-DD') AS start_date FROM civil_appointments
+    const [appointment] = await tx.$queryRaw<Array<{ version: number; start_date: string; custom_modality_id: string | null; custom_modality_name: string | null }>>`
+      SELECT version, to_char(start_date, 'YYYY-MM-DD') AS start_date, custom_modality_id, custom_modality_name FROM civil_appointments
       WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL AND cancelled_at IS NULL AND completed_at IS NULL FOR UPDATE
     `;
     if (!appointment) return { status: "not-found" };
@@ -48,6 +48,12 @@ export async function editOwnedCivilAppointment(prisma: PrismaClient, token: unk
     // the future even in UTC+14; never decide the unresolved current-day boundary.
     const now = clock(), maximumLocalDate = new Date(now.getTime() + 14 * 60 * 60_000).toISOString().slice(0, 10);
     if (appointment.start_date <= maximumLocalDate) return { status: "unavailable" };
+    let customName: string | null = null;
+    if (input.customModalityId) {
+      if (input.customModalityId === appointment.custom_modality_id) customName = appointment.custom_modality_name;
+      else { const [custom] = await tx.$queryRaw<Array<{ name: string }>>`SELECT name FROM custom_modalities WHERE id = ${input.customModalityId}::uuid AND owner_id = ${actor.userId}::uuid AND retired_at IS NULL FOR UPDATE`; if (!custom) return { status: "not-found" }; customName = custom.name; }
+      if (!customName) return { status: "unavailable" };
+    }
     const existing = await tx.$queryRaw<Array<{ category_id: string; retired_at: Date | null }>>`
       SELECT ac.category_id, c.retired_at FROM civil_appointment_categories ac
       JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id
@@ -71,7 +77,7 @@ export async function editOwnedCivilAppointment(prisma: PrismaClient, token: unk
     if (appointment.start_date <= finalMaximumLocalDate) return { status: "unavailable" };
     const version = appointment.version + 1;
     await tx.$executeRaw`UPDATE civil_appointments SET title = ${input.title}, reason = ${input.reason}, place = ${input.place},
-      address = ${input.address ?? null}, modality = ${input.modality}, priority = ${input.priority}, version = ${version}
+      address = ${input.address ?? null}, modality = ${input.modality}, custom_modality_id = ${input.customModalityId ?? null}::uuid, custom_modality_name = ${customName}, priority = ${input.priority}, version = ${version}
       WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
     await tx.$executeRaw`INSERT INTO civil_appointment_mutation_receipts (owner_id, request_key, appointment_id, payload_digest, result_version)
       VALUES (${actor.userId}::uuid, ${input.requestKey}::uuid, ${target.data}::uuid, ${digest}, ${version})`;

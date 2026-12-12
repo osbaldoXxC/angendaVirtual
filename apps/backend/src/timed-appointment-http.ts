@@ -180,10 +180,10 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       }
       const rows = await tx.$queryRaw<Array<{
         id: string; calendar_id: string; temporal_type: string; title: string; reason: string; place: string;
-        address: string | null; modality: string; priority: string; visibility: string;
+        address: string | null; modality: string; custom_modality_id: string | null; custom_modality_name: string | null; priority: string; visibility: string;
         start_date: string; end_date: string | null; busy: boolean | null; version: number; cancelled_at: Date | null; completed_at: Date | null; category_names: string[];
       }>>`
-        SELECT id, calendar_id, temporal_type, title, reason, place, address, modality, priority, visibility,
+        SELECT id, calendar_id, temporal_type, title, reason, place, address, modality, custom_modality_id, custom_modality_name, priority, visibility,
           to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version, cancelled_at, completed_at,
           ARRAY(SELECT c.name FROM civil_appointment_categories ac JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id
             WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY c.name, c.id) AS category_names
@@ -197,7 +197,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       const page = rows.slice(0, 100);
       return { status: "ok" as const, items: page.map((row) => ({
         id: row.id, calendarId: row.calendar_id, type: row.temporal_type, title: row.title, reason: row.reason,
-        place: row.place, address: row.address, modality: row.modality, priority: row.priority,
+        place: row.place, address: row.address, modality: row.modality, customModalityId: row.custom_modality_id, customModalityName: row.custom_modality_name, priority: row.priority,
         visibility: row.visibility, startDate: row.start_date, cancelledAt: row.cancelled_at, completedAt: row.completed_at, categoryNames: row.category_names,
         ...(row.temporal_type === "ALL_DAY" ? { endDate: row.end_date, busy: row.busy } : {}), version: row.version,
       })), nextCursor: rows.length > 100 ? page[page.length - 1].id : null };
@@ -478,10 +478,10 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       if (!actor) return { status: "unauthorized" as const };
       const [row] = await tx.$queryRaw<Array<{
         id: string; calendar_id: string; temporal_type: string; title: string; reason: string; place: string;
-        address: string | null; modality: string; priority: string; visibility: string;
+        address: string | null; modality: string; custom_modality_id: string | null; custom_modality_name: string | null; priority: string; visibility: string;
         start_date: string; end_date: string | null; busy: boolean | null; version: number; category_ids: string[];
       }>>`
-        SELECT id, calendar_id, temporal_type, title, reason, place, address, modality, priority, visibility,
+        SELECT id, calendar_id, temporal_type, title, reason, place, address, modality, custom_modality_id, custom_modality_name, priority, visibility,
           to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version,
           ARRAY(SELECT ac.category_id::text FROM civil_appointment_categories ac WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY ac.category_id) AS category_ids
         FROM civil_appointments a WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL FOR SHARE
@@ -491,7 +491,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
       return { status: "ok" as const, appointment: {
         id: row.id, calendarId: row.calendar_id, type: row.temporal_type, title: row.title, reason: row.reason,
-        place: row.place, address: row.address, modality: row.modality, priority: row.priority,
+        place: row.place, address: row.address, modality: row.modality, customModalityId: row.custom_modality_id, customModalityName: row.custom_modality_name, priority: row.priority,
         visibility: row.visibility, startDate: row.start_date, categoryIds: row.category_ids,
         ...(row.temporal_type === "ALL_DAY" ? { endDate: row.end_date, busy: row.busy } : {}), version: row.version,
       } };
