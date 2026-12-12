@@ -167,3 +167,5 @@ Búsqueda propia por rango en web/móvil admite combinar texto literal y categor
 Búsqueda tolerante propia ahora admite filtro de rango para TIMED y fechas civiles, con cursores restringidos al mismo rango y escaneo acotado. Web/móvil permiten combinar tolerancia, texto, rango y categoría; el asistente de texto no interpreta fechas. Sin validar.
 
 Búsquedas propias literal y tolerante admiten filtro por prioridad para todos los tipos; rango y paginación conservan el filtro. Web/móvil destacan resultados urgentes sin añadir avisos ni permisos. Sin validar.
+
+Catálogo personalizado de modalidades: alta, edición, retiro y consulta paginada para propietario o asistente con vínculo activo, con versiones, actor, recibos, historial y RPO, conectados a web/móvil. Aún no se puede asociar a citas: antes de habilitarlo integrar referencias históricas y bloqueo de retiro por citas activas, formularios y validación. Reutilización de nombres retirados queda bloqueada por regla pendiente. Migración 036 escrita sin aplicar; escrituras bloqueadas por RPO y sin validar.

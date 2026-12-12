@@ -1010,3 +1010,35 @@ model CivilAppointmentCompletion {
   @@unique([ownerId, requestKey])
   @@map("civil_appointment_completions")
 }
+
+// Foreign keys and checks remain defined by the SQL migration.
+model CustomModality {
+  id String @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  name String @db.Text
+  version Int @default(1)
+  retiredAt DateTime? @map("retired_at") @db.Timestamptz(3)
+  @@id([id, ownerId])
+  @@map("custom_modalities")
+}
+model CustomModalityReceipt {
+  ownerId String @map("owner_id") @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  modalityId String @map("modality_id") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  resultVersion Int @map("result_version")
+  @@id([ownerId, actorId, requestKey])
+  @@map("custom_modality_receipts")
+}
+model CustomModalityRevision {
+  modalityId String @map("modality_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  version Int
+  actorId String @map("actor_id") @db.Uuid
+  operation String @db.Text
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
+  snapshot Json @db.JsonB
+  @@id([modalityId, ownerId, version])
+  @@map("custom_modality_revisions")
+}

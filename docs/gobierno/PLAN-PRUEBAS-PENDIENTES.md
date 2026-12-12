@@ -352,3 +352,7 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-TOLERANT-RANGE-01 | Búsqueda tolerante por rango en clientes | Comprobar texto obligatorio, distancia, filtros, páginas vacías con continuación y cambios de sesión. | Alta | NO EJECUTADA |
 | A05-PRIORITY-SEARCH-01 | Filtro de prioridad | Comprobar prioridades, búsqueda sin texto literal, rango, cursores, categoría, responsable, aislamiento y tolerancia. | Alta | NO EJECUTADA |
 | W01-M02-PRIORITY-SEARCH-01 | Prioridad en resultados | Comprobar filtro y distinción urgente en web/móvil con paginación y sesión. | Alta | NO EJECUTADA |
+| A05-MODALITY-CATALOG-01 | Catálogo de modalidades | Comprobar propietario, asistente y revocación de vínculo, unicidad por propietario, versiones, idempotencia, concurrencia y RPO. | Alta | NO EJECUTADA |
+| A05-MODALITY-CATALOG-02 | Historia y retiro de modalidad | Comprobar historial, nombres retirados y bloqueo por referencias activas antes de incorporar modalidades a citas. | Alta | NO EJECUTADA |
+| W01-M02-MODALITY-CATALOG-01 | Catálogo en clientes | Comprobar alta, edición, retiro confirmado, reintento, paginación y limpieza por cambio de propietario/sesión. | Alta | NO EJECUTADA |
+| I02-MODALITY-CATALOG-01 | Migración 036 | Revisar claves, nombres, restricciones, relaciones y modelo Prisma antes de aplicar. | Alta | NO EJECUTADA |
