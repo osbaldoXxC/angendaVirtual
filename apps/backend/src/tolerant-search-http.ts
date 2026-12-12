@@ -8,7 +8,7 @@ import { readAppointmentAccessToken } from "./timed-appointment-http.js";
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 const common = { text: z.string().trim().min(1).max(256), maxEdits: z.number().int().min(0).max(2), cursor: uuid.optional() };
 const schema = z.discriminatedUnion("type", [
-  z.strictObject({ ...common, type: z.literal("TIMED"), categoryId: uuid.optional() }),
+  z.strictObject({ ...common, type: z.literal("TIMED"), categoryId: uuid.optional(), assigneeId: uuid.optional() }),
   z.strictObject({ ...common, type: z.enum(["DATE_ONLY", "ALL_DAY"]) }),
 ]);
 const first = "00000000-0000-0000-0000-000000000000";
@@ -55,6 +55,7 @@ export function createTolerantSearchRouter({ prisma, clock, channel }: { prisma:
         const actor = await authenticateAccessToken(tx, token, clock);
         if (!actor) return { status: "unauthorized" as const };
         const category = input.type === "TIMED" ? input.categoryId ?? null : null;
+        const assignee = input.type === "TIMED" ? input.assigneeId ?? null : null;
         if (category) {
           const [owned] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM categories WHERE id = ${category}::uuid AND owner_id = ${actor.userId}::uuid`;
           if (!owned) return { status: "not-found" as const };
@@ -63,7 +64,8 @@ export function createTolerantSearchRouter({ prisma, clock, channel }: { prisma:
         if (input.type === "TIMED") {
           if (input.cursor) {
             const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`SELECT a.id FROM timed_appointments a WHERE a.id = ${input.cursor}::uuid AND a.owner_id = ${actor.userId}::uuid AND a.deleted_at IS NULL
-              AND (${category}::uuid IS NULL OR EXISTS (SELECT 1 FROM timed_appointment_categories c WHERE c.appointment_id = a.id AND c.owner_id = a.owner_id AND c.category_id = ${category}::uuid))`;
+              AND (${category}::uuid IS NULL OR EXISTS (SELECT 1 FROM timed_appointment_categories c WHERE c.appointment_id = a.id AND c.owner_id = a.owner_id AND c.category_id = ${category}::uuid))
+              AND (${assignee}::uuid IS NULL OR EXISTS (SELECT 1 FROM appointment_assignments x WHERE x.owner_id = a.owner_id AND x.appointment_id = a.id AND x.assignee_id = ${assignee}::uuid AND x.removed_at IS NULL AND (x.assignee_id = a.owner_id OR EXISTS (SELECT 1 FROM owner_assistant_links l WHERE l.owner_id = a.owner_id AND l.assistant_id = x.assignee_id AND l.status = 'ACTIVE' AND l.revision = x.link_revision))))`;
             if (!anchor) return { status: "invalid" as const };
           }
           const rows = await tx.$queryRaw<Array<Common & { starts_at: Date; ends_at: Date | null; cancelled_at: Date | null; category_names: string[] }>>`
@@ -74,6 +76,7 @@ export function createTolerantSearchRouter({ prisma, clock, channel }: { prisma:
             FROM timed_appointments a
             WHERE a.owner_id = ${actor.userId}::uuid AND a.deleted_at IS NULL AND a.id > ${input.cursor ?? first}::uuid
               AND (${category}::uuid IS NULL OR EXISTS (SELECT 1 FROM timed_appointment_categories c WHERE c.appointment_id = a.id AND c.owner_id = a.owner_id AND c.category_id = ${category}::uuid))
+              AND (${assignee}::uuid IS NULL OR EXISTS (SELECT 1 FROM appointment_assignments x WHERE x.owner_id = a.owner_id AND x.appointment_id = a.id AND x.assignee_id = ${assignee}::uuid AND x.removed_at IS NULL AND (x.assignee_id = a.owner_id OR EXISTS (SELECT 1 FROM owner_assistant_links l WHERE l.owner_id = a.owner_id AND l.assistant_id = x.assignee_id AND l.status = 'ACTIVE' AND l.revision = x.link_revision))))
             ORDER BY a.id LIMIT ${scanLimit + 1}
           `;
           const current = await authenticateAccessToken(tx, token, clock);

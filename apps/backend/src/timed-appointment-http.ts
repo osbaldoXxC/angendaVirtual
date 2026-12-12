@@ -130,6 +130,8 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
           AND (${cursorDate}::date IS NULL OR (start_date, id) > (${cursorDate}::date, ${cursor?.success ? cursor.data : null}::uuid))
         ORDER BY start_date, id LIMIT 101
       `;
+      const current = await authenticateAccessToken(tx, token, clock);
+      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
       const page = rows.slice(0, 100);
       return { status: "ok" as const, items: page.map((row) => ({
         id: row.id, calendarId: row.calendar_id, type: row.temporal_type, title: row.title, reason: row.reason,
@@ -164,6 +166,8 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
         FROM civil_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid
       `;
       if (!row) return { status: "not-found" as const };
+      const current = await authenticateAccessToken(tx, token, clock);
+      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
       return { status: "ok" as const, appointment: {
         id: row.id, calendarId: row.calendar_id, type: row.temporal_type, title: row.title, reason: row.reason,
         place: row.place, address: row.address, modality: row.modality, priority: row.priority,

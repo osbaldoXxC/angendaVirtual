@@ -212,3 +212,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-ASSIGNEE-01 | Filtro de responsable | Verificar campos de búsqueda literal, cambios de filtros, paginación y sesión revocada. | Alta | NO EJECUTADA |
 
 | A05-SEARCH-CAT-TEXT-01 | Búsqueda por nombre de categoría | Verificar coincidencia literal y tolerante, nombres retirados asociados, filtros combinados, paginación y aislamiento por propietario. | Alta | NO EJECUTADA |
+
+| A05-SEARCH-FUZZY-ASSIGNEE-01 | Búsqueda tolerante por responsable | Verificar coincidencia tolerante con responsable vigente, vínculo revocado o retirado, categoría combinada, cursor y aislamiento. | Alta | NO EJECUTADA |
+| A05-CIVIL-SESSION-01 | Lectura de citas civiles | Comprobar revocación concurrente antes de devolver detalle o rango y rechazo de sesiones distintas. | Alta | NO EJECUTADA |
