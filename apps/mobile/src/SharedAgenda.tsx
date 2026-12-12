@@ -63,7 +63,7 @@ export function SharedAgenda({ locale, session, onUnauthorized }: { locale: Loca
       setDetail(data); setState("ready");
     } catch { if (turn === generation.current) { setItems([]); setCursor(null); setDetail(null); setState("error"); } }
   }
-  const fmt = (value: string) => { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date) : "—"; };
+  const fmt = (value: string) => { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", hour12: true }).format(date) : "—"; };
   const ack = detail ? (view === "assigned" ? detail.acknowledgment : detail.assignment?.acknowledgment) : null;
   const button = (label: string, action: () => void, selected = false) => <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={action} style={[styles.button, selected && styles.selected]}><Text style={styles.buttonText}>{label}</Text></Pressable>;
   return <View style={styles.panel}><Text accessibilityRole="header" style={styles.heading}>{t.title}</Text>{button(t.owners, () => void loadOwners())}

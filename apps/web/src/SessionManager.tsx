@@ -37,7 +37,7 @@ export function SessionManager({ locale, onUnauthorized, onRevocation }: Props) 
     } catch { if (turn === generation.current) { setSessions([]); setCurrent(""); setStatus("uncertain"); } }
     finally { setBusy(false); }
   }
-  const fmt = (value: string) => { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date) : "—"; };
+  const fmt = (value: string) => { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", hour12: true }).format(date) : "—"; };
   return <section className="session-manager" aria-labelledby="sessions-title"><h2 id="sessions-title">{t.title}</h2>
     {!open ? <button type="button" onClick={() => { setOpen(true); void load(); }}>{t.show}</button> : <>
       <button type="button" disabled={busy} onClick={() => { generation.current++; setOpen(false); setSessions([]); setSelected(null); setCurrent(""); setStatus("idle"); }}>{t.hide}</button>

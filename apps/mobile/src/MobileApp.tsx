@@ -149,7 +149,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
   }
   const label = (key: string, value: string) => <Text style={styles.meta}><Text style={styles.strong}>{key}: </Text>{value}</Text>;
   const button = (text: string, onPress: () => void, secondary = false, disabled = false, accessibleLabel?: string) => <Pressable accessibilityLabel={accessibleLabel ?? text} accessibilityRole="button" accessibilityState={{ disabled: busy || disabled }} disabled={busy || disabled} onPress={onPress} style={[styles.button, secondary && styles.secondary]}><Text style={secondary ? styles.secondaryText : styles.buttonText}>{text}</Text></Pressable>;
-  const fmt = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  const fmt = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", hour12: true }).format(new Date(value));
   return <SafeAreaView style={styles.screen}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
     <View style={styles.header}><Text accessibilityRole="header" style={styles.brand}>{t.app}</Text><View style={styles.row}><Text>{t.language}</Text>{button("ES", () => setLocale("es-MX"), true)}{button("EN", () => setLocale("en-US"), true)}</View></View>
     {notice && <Text accessibilityRole="alert" style={styles.notice}>{t[notice]}</Text>}

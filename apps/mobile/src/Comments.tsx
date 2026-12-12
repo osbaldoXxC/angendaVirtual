@@ -63,7 +63,7 @@ export function Comments({ locale, session, appointmentId, appointmentVersion, o
     } catch { if (turn === generation.current) { clearListing(); clearDraft(); setStatus("uncertain"); } }
     finally { flight.current = false; if (turn === generation.current) setBusy(false); }
   }
-  const fmt = (value: string) => { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date) : "—"; };
+  const fmt = (value: string) => { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", hour12: true }).format(date) : "—"; };
   const button = (label: string, action: () => void, disabled = false) => <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || disabled }} disabled={busy || disabled} onPress={action} style={[styles.button, (busy || disabled) && styles.disabled]}><Text style={styles.buttonText}>{label}</Text></Pressable>;
   return <View style={styles.panel}><Text accessibilityRole="header" style={styles.heading}>{t.title}</Text>{button(t.load, () => void load(), Boolean(pending))}
     {state === "loading" && <Text accessibilityLiveRegion="polite">{t.loading}</Text>}{state === "error" && <Text accessibilityRole="alert">{t.error}</Text>}{state === "ready" && items.length === 0 && <Text>{t.empty}</Text>}

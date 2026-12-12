@@ -62,7 +62,7 @@ export function SharedAgenda({ locale, onUnauthorized }: { locale: Locale; onUna
       setDetail(data); setState("ready");
     } catch { if (turn === generation.current) { setItems([]); setCursor(null); setDetail(null); setState("error"); } }
   }
-  const fmt = (value: string) => { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date) : "—"; };
+  const fmt = (value: string) => { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", hour12: true }).format(date) : "—"; };
   const ack = detail ? (view === "assigned" ? detail.acknowledgment : detail.assignment?.acknowledgment) : null;
   return <section className="shared-agenda" aria-labelledby="shared-title"><h2 id="shared-title">{t.title}</h2><button type="button" onClick={() => void loadOwners()}>{t.owners}</button>
     {ownersState === "loading" && <p role="status">{t.loading}</p>}{ownersState === "error" && <p role="alert">{t.error}</p>}{ownersState === "ready" && owners.length === 0 && !ownersCursor && <p>{t.noOwners}</p>}

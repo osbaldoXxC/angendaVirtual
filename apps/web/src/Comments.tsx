@@ -62,7 +62,7 @@ export function Comments({ locale, appointmentId, appointmentVersion, onUnauthor
     } catch { if (turn === generation.current) { clearListing(); clearDraft(); setStatus("uncertain"); } }
     finally { flight.current = false; if (turn === generation.current) setBusy(false); }
   }
-  const fmt = (value: string) => { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date) : "—"; };
+  const fmt = (value: string) => { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", hour12: true }).format(date) : "—"; };
   return <section className="comments" aria-labelledby={`comments-${appointmentId}`}><h3 id={`comments-${appointmentId}`}>{t.title}</h3><button type="button" disabled={Boolean(pending) || busy} onClick={() => void load()}>{t.load}</button>
     {state === "loading" && <p role="status">{t.loading}</p>}{state === "error" && <p role="alert">{t.error}</p>}{state === "ready" && items.length === 0 && <p>{t.empty}</p>}
     {status && <p role={status === "success" ? "status" : "alert"} className="notice">{t[status]}</p>}

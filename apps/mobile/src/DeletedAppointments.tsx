@@ -49,7 +49,7 @@ export function DeletedAppointments({ locale, session, onUnauthorized, onChanged
     const operation = { id: selected.id, baseVersion: selected.version, requestKey: globalThis.crypto.randomUUID() };
     setPending(operation); void transmit(operation);
   }
-  const fmt = (value: string) => { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date) : "—"; };
+  const fmt = (value: string) => { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", hour12: true }).format(date) : "—"; };
   const button = (label: string, action: () => void, disabled = false) => <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || disabled }} disabled={busy || disabled} onPress={action} style={[styles.button, (busy || disabled) && styles.disabled]}><Text style={styles.buttonText}>{label}</Text></Pressable>;
   return <View style={styles.panel}><Text accessibilityRole="header" style={styles.heading}>{t.title}</Text><Text>{t.description}</Text>
     {button(t.load, () => void load(), Boolean(pending))}

@@ -377,3 +377,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | ML09-VOICE-ADMISSION-01 | Admisión STT | Solicitar NLU por defecto y STT explícito; comprobar validación estricta, límites compartidos, sesión, vínculo, RPO y rechazo de audio o campos adicionales. | Alta | NO EJECUTADA |
 | ML09-VOICE-CANCEL-01 | Cancelación tras revocar vínculo | Cancelar trabajo propio con sesión original después de revocación; comprobar aislamiento entre sesiones, carrera con revocación y conservación de plaza activa hasta parada confirmada. | Alta | NO EJECUTADA |
+
+| M01-CALENDAR-NATIVE-01 | Calendario móvil nativo | Abrir y navegar por día, semana y mes; comprobar paginación civil, estados, prioridad, sesiones y cambios de período. | Alta | NO EJECUTADA |
+| W01-M01-TIME-12H-01 | Visualización de hora | Comprobar AM/PM en idiomas soportados y zonas con medianoche, mediodía y horario de verano; verificar que transporte y fechas civiles no cambian. | Alta | NO EJECUTADA |

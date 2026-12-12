@@ -48,7 +48,7 @@ export function DeletedAppointments({ locale, onUnauthorized, onChanged }: { loc
     const operation = { id: selected.id, baseVersion: selected.version, requestKey: globalThis.crypto.randomUUID() };
     setPending(operation); void transmit(operation);
   }
-  const fmt = (value: string) => { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date) : "—"; };
+  const fmt = (value: string) => { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", hour12: true }).format(date) : "—"; };
   return <section className="deleted-list" aria-labelledby="deleted-title"><h2 id="deleted-title">{t.title}</h2><p>{t.description}</p>
     <button type="button" disabled={busy || Boolean(pending)} onClick={() => void load()}>{t.load}</button>
     {status === "loading" && <p role="status">{t.loading}</p>}{status === "ready" && items.length === 0 && <p>{t.empty}</p>}
