@@ -400,3 +400,8 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M01-SERIES-DRAFT-DETAIL-01 | Detalle e inspección | Comprobar estados, paginación, consultas tardías, contenido autorizado y mensaje de inactividad en web/móvil. | Alta | NO EJECUTADA |
 | M01-READ-REFRESH-01 | Lecturas POST móviles | Comprobar renovación de sesión para calendario, búsqueda y vista previa, aislamiento y rechazo de rutas de mutación en la lista permitida. | Alta | NO EJECUTADA |
 | M01-OFFLINE-MODALITY-01 | Preparación offline | Comprobar modalidades y contactos compatibles, identificación de modalidad, claves repetidas y conflictos sin activar almacenamiento offline. | Alta | NO EJECUTADA |
+
+| A05-CIVIL-SERIES-IDENTITY-01 | Identidad de series | Comprobar revisión vigente, referencias históricas, unicidad de ordinal/cita y aislamiento de propietario en migración 041. | Alta | NO EJECUTADA |
+| A05-CIVIL-SERIES-CHANGE-PLAN-01 | Plan de cambios | Comprobar alcances, ocurrencias pasadas/realizadas, fecha civil ambigua, estados terminales y entradas duplicadas; revalidar transacción futura. | Alta | NO EJECUTADA |
+| W01-M01-SERIES-PROJECTION-01 | Proyección de borrador | Comprobar rangos, paginación, cambio de selección, fin exclusivo, sesión y advertencia de que no crea citas. | Alta | NO EJECUTADA |
+| A06-REMINDER-CANCEL-01 | Cancelación de recordatorio | Comprobar confirmación, reintento, propietario, RPO y carrera con intento de entrega incierto; no afirmar cancelación tras entrega. | Alta | NO EJECUTADA |

@@ -1065,3 +1065,48 @@ model CivilSeriesDraft {
   @@index([ownerId, id], map: "civil_series_drafts_owner_id_idx")
   @@map("civil_series_drafts")
 }
+
+// Infrastructure for recurrence; no series activation route is enabled yet.
+model CivilRecurrenceSeries {
+  id String @id @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  calendarId String @map("calendar_id") @db.Uuid
+  currentRevision Int @map("current_revision")
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  @@unique([id, ownerId])
+  @@map("civil_recurrence_series")
+}
+model CivilRecurrenceRevision {
+  seriesId String @map("series_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  revision Int
+  effectiveFromOrdinal Int @map("effective_from_ordinal")
+  template Json @db.JsonB
+  rule Json @db.JsonB
+  customModalityId String? @map("custom_modality_id") @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  @@id([seriesId, ownerId, revision])
+  @@map("civil_recurrence_revisions")
+}
+model CivilRecurrenceRevisionCategory {
+  seriesId String @map("series_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  revision Int
+  categoryId String @map("category_id") @db.Uuid
+  @@id([seriesId, ownerId, revision, categoryId])
+  @@map("civil_recurrence_revision_categories")
+}
+model CivilRecurrenceOccurrence {
+  seriesId String @map("series_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  ordinal Int
+  appointmentId String @map("appointment_id") @db.Uuid
+  sourceRevision Int @map("source_revision")
+  nominalDate DateTime @map("nominal_date") @db.Date
+  @@id([seriesId, ownerId, ordinal])
+  @@unique([appointmentId, ownerId])
+  @@index([ownerId, nominalDate, seriesId, ordinal], map: "civil_recurrence_occurrences_owner_date_idx")
+  @@map("civil_recurrence_occurrences")
+}

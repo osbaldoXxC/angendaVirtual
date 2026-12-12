@@ -46,7 +46,7 @@ export function createMobileSession(origin: string, store: RefreshStore) {
     return refreshInFlight;
   }
   async function read(path: string, body?: object) {
-    if (body && !["/api/v1/appointments/list", "/api/v1/appointment-search/", "/api/v1/appointment-search/tolerant/", "/api/v1/appointments/civil/recurrence-preview"].includes(path)) throw new TypeError("Invalid read");
+    if (body && !["/api/v1/appointments/list", "/api/v1/appointment-search/", "/api/v1/appointment-search/tolerant/", "/api/v1/appointments/civil/recurrence-preview"].includes(path) && !/^\/api\/v1\/civil-series-drafts\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/window$/i.test(path)) throw new TypeError("Invalid read");
     const turn = generation;
     if (!accessToken && !(await refresh())) return null;
     if (generation !== turn || !accessToken) return null;

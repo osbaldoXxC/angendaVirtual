@@ -199,3 +199,7 @@ Sincronización offline candidata compara UUID de sesión sin distinguir mayúsc
 Series civiles: detalle e inspección orientativa de borradores en web/móvil, con revisión de referencias y fecha; proyección paginada para DATE_ONLY y ALL_DAY con duración civil. Son borradores inactivos: no se han integrado ocurrencias en agenda, disponibilidad, búsqueda, categorías ni ciclo de vida, y faltan reglas de excepciones. Activación sigue cerrada; sin validar.
 
 Sesión móvil distingue búsquedas y vista previa POST de mutaciones para renovar credenciales en lecturas permitidas. La preparación offline candidata acepta modalidad personalizada y datos de contacto compatibles; offline continúa deshabilitado. Sin validar.
+
+Series civiles: migración 041 agrega identidad, revisiones, referencias históricas y vínculo ordinal-cita; existe planificador de cambios de ocurrencias materializadas con preservación conservadora. No hay activación ni integración de ocurrencias con consultas y disponibilidad; excepciones y semántica de estados terminales siguen pendientes. Migración no aplicada. La proyección de borradores está disponible en web/móvil como consulta, sin crear citas.
+
+El buzón web/móvil permite solicitar cancelación confirmada de recordatorios propios; un intento de entrega sin reconciliar impide confirmar cancelación. RPO sigue bloqueando escrituras y envíos siguen deshabilitados. Todo sin validar.

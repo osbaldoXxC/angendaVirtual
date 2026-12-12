@@ -117,12 +117,14 @@ export async function cancelOwnedReminder(
     `;
     if (!reminder) return { status: "not-found" };
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
-    const [outbox] = await tx.$queryRaw<Array<{ dispatched_at: Date | null }>>`
-      SELECT dispatched_at FROM reminder_outbox WHERE reminder_id = ${reminder.id}::uuid FOR UPDATE
+    const [outbox] = await tx.$queryRaw<Array<{ dispatched_at: Date | null; delivery_attempted_at: Date | null }>>`
+      SELECT dispatched_at, delivery_attempted_at FROM reminder_outbox WHERE reminder_id = ${reminder.id}::uuid FOR UPDATE
     `;
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
-    if (reminder.processed_at || outbox?.dispatched_at) return { status: "unavailable" };
+    // An attempted delivery can have succeeded without acknowledgement. Do not
+    // report it as cancelled until that outcome is reconciled.
+    if (reminder.processed_at || outbox?.dispatched_at || outbox?.delivery_attempted_at) return { status: "unavailable" };
     const now = clock();
     await tx.$executeRaw`UPDATE reminder_outbox SET cancelled_at = ${now} WHERE reminder_id = ${reminder.id}::uuid AND cancelled_at IS NULL AND dispatched_at IS NULL`;
     await tx.$executeRaw`UPDATE scheduled_reminders SET cancelled_at = ${now} WHERE id = ${reminder.id}::uuid AND cancelled_at IS NULL AND processed_at IS NULL`;
