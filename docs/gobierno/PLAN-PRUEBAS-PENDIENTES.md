@@ -452,3 +452,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | A05-TIMED-SHARED-RESTORE-01 | Eliminación y restauración TIMED | Comprobar cita compartida sin responsables, conversión a privada, visibilidad de comentarios, reintentos, revocación de acceso y restauración dentro de 90 días. | Alta | NO EJECUTADA |
 | A05-TIMED-DELETE-DELIVERY-01 | Eliminación y entrega incierta | Comprobar que un intento no reconciliado bloquea la eliminación y que la operación sin intento cancela avisos sin duplicar efectos. | Alta | NO EJECUTADA |
+| A05-TIMED-REVISION-CATEGORIES-01 | Historial de revisiones TIMED | Comprobar actor, conjunto vacío frente a historia desconocida, cambios sucesivos, restauración, categoría retirada, paginación y aislamiento del propietario en API, web y móvil. | Alta | NO EJECUTADA |

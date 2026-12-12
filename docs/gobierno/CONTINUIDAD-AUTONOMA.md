@@ -245,3 +245,5 @@ Revocación de asistente crea acuse pendiente para la revisión vigente cuando d
 ML09 añade ciclo candidato en memoria para revisar/editar transcripción y vincular preparación a su revisión y ámbito. No conserva audio, no ejecuta STT ni autoriza acciones; integración y validación pendientes. RPO continúa bloqueando escrituras ordinarias.
 
 Eliminación TIMED propia de cita compartida sin responsables ni solicitudes pendientes la deja privada, preservando historial y evitando reactivar acceso compartido al restaurar; el trigger vigente actualiza la época de visibilidad. Se bloquea si existe entrega incierta. Citas con responsables o solicitudes pendientes siguen sujetas a reglas incompletas; sin validar y RPO bloquea escrituras.
+
+Las revisiones TIMED muestran actor y categorías en web/móvil; la consulta utiliza el último conjunto registrado hasta cada versión y distingue conjunto vacío de historia no disponible. Implementado sin validar; los datos legados anteriores al primer conjunto permanecen desconocidos.

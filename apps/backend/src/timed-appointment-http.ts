@@ -653,15 +653,24 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       `;
       if (!appointment) return { status: "not-found" as const };
       const before = cursor?.success ? cursor.data : 2147483648;
-      const rows = await tx.$queryRaw<Array<{ version: number; operation: string; occurred_at: Date; snapshot: unknown }>>`
-        SELECT version, operation, occurred_at, snapshot FROM timed_appointment_revisions
-        WHERE appointment_id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND version < ${before}
-        ORDER BY version DESC LIMIT 51
+      const rows = await tx.$queryRaw<Array<{ version: number; actor_id: string; operation: string; occurred_at: Date; snapshot: unknown; category_names: string[] | null }>>`
+        SELECT r.version, r.actor_id, r.operation, r.occurred_at, r.snapshot,
+          CASE WHEN history.revision IS NULL THEN NULL ELSE ARRAY(
+            SELECT c.name FROM timed_appointment_category_revisions h
+            JOIN categories c ON c.id = h.category_id AND c.owner_id = h.owner_id
+            WHERE h.appointment_id = r.appointment_id AND h.owner_id = r.owner_id AND h.revision = history.revision
+            ORDER BY c.name, c.id
+          ) END AS category_names
+        FROM timed_appointment_revisions r
+        LEFT JOIN LATERAL (SELECT MAX(s.revision) AS revision FROM timed_appointment_category_sets s
+          WHERE s.appointment_id = r.appointment_id AND s.owner_id = r.owner_id AND s.revision <= r.version) history ON TRUE
+        WHERE r.appointment_id = ${id.data}::uuid AND r.owner_id = ${actor.userId}::uuid AND r.version < ${before}
+        ORDER BY r.version DESC LIMIT 51
       `;
       const current = await authenticateAccessToken(tx, token, clock);
       if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
       const page = rows.slice(0, 50);
-      return { status: "ok" as const, items: page.map(row => ({ version: row.version, operation: row.operation, occurredAt: row.occurred_at, snapshot: row.snapshot })),
+      return { status: "ok" as const, items: page.map(row => ({ version: row.version, actorId: row.actor_id, operation: row.operation, occurredAt: row.occurred_at, snapshot: row.snapshot, categoryNames: row.category_names })),
         nextCursor: rows.length > 50 ? page[page.length - 1].version : null };
     });
     if (result.status === "unauthorized") { response.status(401).end(); return; }
