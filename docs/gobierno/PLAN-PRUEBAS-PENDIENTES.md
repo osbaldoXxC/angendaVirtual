@@ -340,3 +340,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CIVIL-STATE-SEARCH-01 | Búsqueda civil por estado | Comprobar resultados cancelados y realizados en búsquedas literal/tolerante, cursores y aislamiento de propietario. | Alta | NO EJECUTADA |
 | W01-M02-RANGE-STATE-01 | Estado en búsqueda por rango | Comprobar canceladas y realizadas TIMED/DATE_ONLY/ALL_DAY, límites exclusivos, paginación, doble pulsación y sesión. | Alta | NO EJECUTADA |
 | A05-SEARCH-TIMED-STATE-01 | Estado TIMED en búsquedas | Comprobar estado realizado en búsquedas literal/tolerante, propietario y cursores. | Alta | NO EJECUTADA |
+| A05-CIVIL-COMPLETE-HISTORY-01 | Consulta de finalización civil | Comprobar propiedad, sesión revocada, ausencia de registro, cita eliminada, aislamiento y datos mínimos. | Alta | NO EJECUTADA |
+| W01-M02-CIVIL-COMPLETE-HISTORY-01 | Finalización civil en historial | Comprobar carga, errores, fechas, sesión y limpieza de datos en web/móvil. | Alta | NO EJECUTADA |

@@ -380,6 +380,23 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
     }
   }));
 
+  router.route("/civil/:id/completion").options(handleAuthPreflight(origin, "GET")).get(get, handle(async (request, response) => {
+    const id = uuid.safeParse(request.params.id); if (!id.success) { response.status(400).end(); return; }
+    const token = readAppointmentAccessToken(request, channel); if (!token) { response.status(401).end(); return; }
+    const result = await prisma.$transaction(async tx => {
+      const actor = await authenticateAccessToken(tx, token, clock); if (!actor) return { status: "unauthorized" as const };
+      const [appointment] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM civil_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR SHARE`;
+      if (!appointment) return { status: "not-found" as const };
+      const [completion] = await tx.$queryRaw<Array<{ actor_id: string; appointment_version: number; completed_at: Date }>>`
+        SELECT actor_id, appointment_version, completed_at FROM civil_appointment_completions WHERE appointment_id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid`;
+      const current = await authenticateAccessToken(tx, token, clock); if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+      return { status: "ok" as const, completion: completion ? { actorId: completion.actor_id, version: completion.appointment_version, completedAt: completion.completed_at } : null };
+    });
+    if (result.status === "unauthorized") { response.status(401).end(); return; }
+    if (result.status === "not-found") { response.status(404).end(); return; }
+    sendAuthJson(response, 200, { completion: result.completion });
+  }));
+
   const listCivilRevisions: RequestHandler = handle(async (request, response) => {
     const id = uuid.safeParse(request.params.id);
     const cursor = request.params.cursor === undefined ? null : z.string().regex(/^[1-9][0-9]{0,9}$/).transform(Number).refine(value => value <= 2147483647).safeParse(request.params.cursor);
