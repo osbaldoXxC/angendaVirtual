@@ -226,3 +226,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | A06-REM-MINE-01 | Recordatorios propios | Verificar aislamiento propietario/destinatario, revisión vigente, citas canceladas o eliminadas, cursores y sesión revocada. | Alta | NO EJECUTADA |
 | W01-M02-REM-MINE-01 | Buzón de recordatorios | Verificar paginación, errores, horario local y aviso de envío deshabilitado en web y móvil. | Alta | NO EJECUTADA |
+
+| A06-REM-RECEIVED-01 | Recordatorios asignados | Comprobar aislamiento, vínculo vigente/revocado, revisión del vínculo, asignación retirada o completada, privatización y cursores ajenos. | Alta | NO EJECUTADA |
+| W01-M02-REM-RECEIVED-01 | Consulta de recordatorios asignados | Verificar selección de propietario, paginación, errores, cambio de vínculo y ausencia de promesa de envío. | Alta | NO EJECUTADA |
