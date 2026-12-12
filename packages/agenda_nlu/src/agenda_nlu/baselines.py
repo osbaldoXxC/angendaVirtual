@@ -89,6 +89,30 @@ class IntentBaseline:
         return tuple(str(value) for value in self._classifier.predict(self._vectorizer.transform(texts)))
 
 
+    def predict_scores(self, texts: Sequence[str]) -> tuple[dict[str, float], ...]:
+        """Return uncalibrated candidate class probabilities, never a decision.
+
+        Callers must authenticate data provenance, calibrate using authorized
+        validation data, and apply an independently approved rejection policy.
+        This method does not fit, select a threshold, or authorize execution.
+        """
+        if self._vectorizer is None or self._classifier is None:
+            raise RuntimeError("The baseline has not been fitted")
+        if any(not isinstance(text, str) for text in texts):
+            raise TypeError("Inputs must be strings")
+        if not texts:
+            return ()
+        labels = tuple(str(label) for label in self._classifier.classes_)
+        values = self._classifier.predict_proba(self._vectorizer.transform(texts))
+        result = []
+        for row in values:
+            scores = tuple(float(value) for value in row)
+            if len(scores) != len(labels) or any(not isfinite(value) or not 0 <= value <= 1 for value in scores):
+                raise ValueError("Model returned invalid scores")
+            result.append(dict(zip(labels, scores)))
+        return tuple(result)
+
+
 @dataclass(frozen=True)
 class BioTrainingExample:
     split: Literal["train"]

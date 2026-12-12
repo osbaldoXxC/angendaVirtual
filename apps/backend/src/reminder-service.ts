@@ -11,7 +11,7 @@ const createInput = z.strictObject({
   confirmed: z.literal(true),
 });
 const cancelInput = z.strictObject({ reminderId: id });
-type Result = { status: "created" | "cancelled" | "invalid" | "unauthorized" | "not-found" | "unavailable" | "version-conflict" | "too-many" };
+type Result = { status: "created" | "cancelled" | "invalid" | "unauthorized" | "not-found" | "unavailable" | "version-conflict" | "too-many" | "already-configured" };
 
 /**
  * Creates confirmed initial reminders for a currently authorized recipient.
@@ -55,7 +55,7 @@ export async function createConfirmedReminders(
     }
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     const [batch] = await tx.$queryRaw<Array<{ request_key: string }>>`SELECT request_key FROM initial_reminder_batches WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${input.appointmentId}::uuid AND revision = ${input.revision}`;
-    if (batch) return { status: "unavailable" };
+    if (batch) return { status: "already-configured" };
     // Serialize even an empty general-preference set against future updates.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${input.recipientId}::uuid FOR UPDATE`;
     const current = await authenticateAccessToken(tx, accessToken, clock);

@@ -13,7 +13,7 @@ const inputSchema = z.strictObject({
     .refine(values => new Set(values).size === values.length).transform(values => [...values].sort((a, b) => a - b)),
   confirmed: z.literal(true),
 });
-type Result = { status: "created" | "replayed" | "invalid" | "unauthorized" | "not-found" | "unavailable" | "version-conflict" | "idempotency-conflict" | "too-many" };
+type Result = { status: "created" | "replayed" | "invalid" | "unauthorized" | "not-found" | "unavailable" | "version-conflict" | "idempotency-conflict" | "too-many" | "already-configured" };
 
 /** All selected recipients are scheduled atomically. This does not send notifications. */
 export async function createInitialReminderBatch(prisma: PrismaClient, token: unknown, body: unknown, clock: () => Date): Promise<Result> {
@@ -29,7 +29,7 @@ export async function createInitialReminderBatch(prisma: PrismaClient, token: un
     const [prior] = await tx.$queryRaw<Array<{ payload_digest: string }>>`SELECT payload_digest FROM initial_reminder_batches WHERE owner_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid`;
     if (prior) return { status: prior.payload_digest === digest ? "replayed" : "idempotency-conflict" };
     const [batch] = await tx.$queryRaw<Array<{ request_key: string }>>`SELECT request_key FROM initial_reminder_batches WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${input.appointmentId}::uuid AND revision = ${input.revision}`;
-    if (batch) return { status: "unavailable" };
+    if (batch) return { status: "already-configured" };
     const links = new Map<string, number>();
     for (const recipient of input.recipientIds) if (recipient !== actor.userId.toLowerCase()) {
       const [link] = await tx.$queryRaw<Array<{ revision: number; status: string }>>`SELECT revision, status::text AS status FROM owner_assistant_links WHERE owner_id = ${actor.userId}::uuid AND assistant_id = ${recipient}::uuid FOR UPDATE`;
@@ -60,7 +60,7 @@ export async function createInitialReminderBatch(prisma: PrismaClient, token: un
     // Existing per-recipient configurations cannot be merged without an approved change policy.
     const [existing] = await tx.$queryRaw<Array<{ found: number }>>`SELECT 1 AS found FROM scheduled_reminders WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${input.appointmentId}::uuid LIMIT 1`;
     const [existingPrefs] = await tx.$queryRaw<Array<{ found: number }>>`SELECT 1 AS found FROM appointment_reminder_preferences WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${input.appointmentId}::uuid LIMIT 1`;
-    if (existing || existingPrefs) return { status: "unavailable" };
+    if (existing || existingPrefs) return { status: "already-configured" };
     // Recipient locks are acquired in canonical order to serialize preference changes.
     for (const recipient of input.recipientIds) await tx.$queryRaw`SELECT id FROM users WHERE id = ${recipient}::uuid FOR UPDATE`;
     const plans: Array<{ recipient: string; instants: Date[] }> = [];

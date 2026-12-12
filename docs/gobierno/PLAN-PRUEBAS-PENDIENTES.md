@@ -416,3 +416,8 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | I02-INITIAL-REMINDER-BATCH-01 | Migración 043 | Revisar claves, unicidad, retención de recibos y compatibilidad Prisma antes de aplicar. | Alta | NO EJECUTADA |
 | A05-SERIES-REFERENCE-RETIRE-01 | Referencias recurrentes | Comprobar retiro de categorías/modalidades con series indefinidas, finitas pasadas y futuras, límite del escaneo, fechas civiles y concurrencia. | Alta | NO EJECUTADA |
 | A06-COMPLETION-UNCERTAIN-DELIVERY-01 | Finalización con entrega incierta | Comprobar finalización propia/colectiva frente a intento sin reconciliar, cancelación de otros avisos y reintento seguro. | Alta | NO EJECUTADA |
+
+| A06-REQUEST-COMPARE-01 | Comparación de propuesta | Comprobar datos actuales/propuestos, revisiones, expiración, privacidad, revocación de vínculo y sesión en detalle y buzón. | Alta | NO EJECUTADA |
+| A06-REMINDER-EXISTING-BATCH-01 | Configuración existente | Comprobar 409 específico, no presentar reintento incierto, idempotencia del lote y bloqueo de modificación posterior. | Alta | NO EJECUTADA |
+| ML06-CANDIDATE-QUALITY-01 | Informe NLU | Comprobar splits, duplicados, OOD, abstenciones, scores, métricas por intención/operación/riesgo y evitar contaminación del holdout. | Alta | NO EJECUTADA |
+| ML06-CANDIDATE-ENTITY-01 | Métricas de entidades | Comprobar spans exactos, límites, entidades vacías, duplicadas, segmentos y separación de splits con datos autorizados. | Alta | NO EJECUTADA |

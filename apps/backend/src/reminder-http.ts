@@ -219,6 +219,7 @@ export function createReminderRouter({ prisma, clock, channel }: { prisma: Prism
       if (result.status === "unauthorized") { response.status(401).end(); return; }
       if (result.status === "not-found") { response.status(404).end(); return; }
       if (result.status === "version-conflict") { response.status(412).end(); return; }
+      if (result.status === "already-configured") { sendAuthJson(response, 409, { code: "ALREADY_CONFIGURED" }); return; }
       if (result.status === "too-many" || result.status === "idempotency-conflict") { sendAuthJson(response, 409, { code: result.status === "too-many" ? "REMINDER_LIMIT" : "IDEMPOTENCY_CONFLICT" }); return; }
       response.status(503).end();
     } catch { response.status(503).end(); }
@@ -239,6 +240,7 @@ export function createReminderRouter({ prisma, clock, channel }: { prisma: Prism
           case "not-found": response.status(404).end(); return;
           case "version-conflict": response.status(412).end(); return;
           case "too-many": sendAuthJson(response, 409, { code: "REMINDER_LIMIT" }); return;
+          case "already-configured": sendAuthJson(response, 409, { code: "ALREADY_CONFIGURED" }); return;
           case "unavailable": response.status(503).end(); return;
         }
       } catch { response.status(503).end(); }

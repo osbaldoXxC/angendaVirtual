@@ -211,3 +211,7 @@ Colaboración muestra rechazo o retiro según rol y estado. Selector de recordat
 Selección inicial de recordatorios: propietario y responsables vigentes preseleccionados en web/móvil, modificación y confirmación conjunta; el backend revalida la lista completa y registra el lote atómicamente con idempotencia, deduplicación y máximo 20 por destinatario. Migración 043 escrita sin aplicar; cambios posteriores de destinatarios y entrega siguen pendientes.
 
 Retiro de categorías/modalidades contempla referencias de series civiles preparadas, con tratamiento conservador de reglas indefinidas y fechas. Finalización propia/colectiva bloquea intentos de entrega sin reconciliar. No se activan series ni envíos; RPO sigue bloqueando escrituras y nada está validado.
+
+Solicitudes de cambio muestran comparación autorizada de valores actuales/propuestos y aviso de versión, sin conceder aprobación. Configuraciones iniciales de recordatorios existentes se distinguen de respuestas inciertas; cambios posteriores siguen pendientes.
+
+ML06 dispone de informes candidatos de intención, rechazo OOD y spans exactos, segmentados por operación/riesgo, y scores sin calibrar de la baseline. No se evaluó, entrenó, aprobó modelo ni se fijaron umbrales. Sin validar.
