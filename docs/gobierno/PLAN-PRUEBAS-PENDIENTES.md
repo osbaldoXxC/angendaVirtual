@@ -304,3 +304,6 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | A05-CIVIL-CAT-EDIT-02 | Concurrencia y fechas | Comprobar retiro concurrente, revocación de sesión, frontera UTC+14, RPO y rollback. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-CAT-EDIT-01 | Selección de categorías existentes | Comprobar carga preserva selección, paginación, categorías históricas y reintento. | Alta | NO EJECUTADA |
 | I02-CIVIL-CAT-BACKFILL-01 | Migración 031 | Comprobar conjuntos vacíos previos y conservación de asociaciones/historial sin sobrescritura. | Alta | NO EJECUTADA |
+
+| A05-CIVIL-REVISION-01 | Revisiones civiles propias | Comprobar propiedad, actor, categorías por versión, cursores ajenos, revocación de sesión y paginación. | Alta | NO EJECUTADA |
+| W01-M02-CIVIL-REVISION-01 | Historial civil en clientes | Comprobar versiones, categorías, cambios, errores y limpieza de datos al cerrar sesión. | Alta | NO EJECUTADA |

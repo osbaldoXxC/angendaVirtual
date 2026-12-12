@@ -204,6 +204,49 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
     router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, listCivil);
   }
 
+  const listCivilRevisions: RequestHandler = handle(async (request, response) => {
+    const id = uuid.safeParse(request.params.id);
+    const cursor = request.params.cursor === undefined ? null : z.string().regex(/^[1-9][0-9]{0,9}$/).transform(Number).refine(value => value <= 2147483647).safeParse(request.params.cursor);
+    if (!id.success || (cursor && !cursor.success)) { response.status(400).end(); return; }
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    const result = await prisma.$transaction(async tx => {
+      const actor = await authenticateAccessToken(tx, token, clock);
+      if (!actor) return { status: "unauthorized" as const };
+      const [appointment] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM civil_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR SHARE
+      `;
+      if (!appointment) return { status: "not-found" as const };
+      const before = cursor?.success ? cursor.data : 2147483648;
+      if (cursor?.success) {
+        const [anchor] = await tx.$queryRaw<Array<{ version: number }>>`
+          SELECT version FROM civil_appointment_revisions WHERE appointment_id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND version = ${before}
+        `;
+        if (!anchor) return { status: "invalid" as const };
+      }
+      const rows = await tx.$queryRaw<Array<{ version: number; actor_id: string; operation: string; occurred_at: Date; snapshot: unknown; category_names: string[] }>>`
+        SELECT r.version, r.actor_id, r.operation, r.occurred_at, r.snapshot,
+          ARRAY(SELECT c.name FROM civil_appointment_category_revisions h JOIN categories c ON c.id = h.category_id AND c.owner_id = h.owner_id
+            WHERE h.appointment_id = r.appointment_id AND h.owner_id = r.owner_id AND h.revision = r.version ORDER BY c.name, c.id) AS category_names
+        FROM civil_appointment_revisions r WHERE r.appointment_id = ${id.data}::uuid AND r.owner_id = ${actor.userId}::uuid AND r.version < ${before}
+        ORDER BY r.version DESC LIMIT 51
+      `;
+      const current = await authenticateAccessToken(tx, token, clock);
+      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+      const page = rows.slice(0, 50);
+      return { status: "ok" as const, items: page.map(row => ({ version: row.version, actorId: row.actor_id, operation: row.operation,
+        occurredAt: row.occurred_at, snapshot: row.snapshot, categoryNames: row.category_names })),
+        nextCursor: rows.length > 50 ? page[page.length - 1].version : null };
+    });
+    if (result.status === "unauthorized") { response.status(401).end(); return; }
+    if (result.status === "not-found") { response.status(404).end(); return; }
+    if (result.status === "invalid") { response.status(400).end(); return; }
+    sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });
+  });
+  for (const path of ["/civil/:id/revisions", "/civil/:id/revisions/page/:cursor"]) {
+    router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, listCivilRevisions);
+  }
+
   router.route("/civil/:id/edit").options(handleAuthPreflight(origin, "POST"))
     .post(post, readAuthJson, handle(async (request, response) => {
       const token = readAppointmentAccessToken(request, channel);

@@ -123,3 +123,5 @@ Disponibilidad civil de días completos ocupados conectada en web y móvil, con 
 Edición parcial de contenido civil propio conectada a web/móvil, con revisión y categorías históricas; solo acepta fechas futuras en todas las zonas hasta UTC+14. No cambia fecha ni visibilidad; zona efectiva, cambio de categorías, otros estados y límites civiles pendientes. Migración 030 escrita sin aplicar; RPO bloquea escrituras y no se validó.
 
 Edición civil propia admite cambio de categorías activas manteniendo revisiones previas; con referencias retiradas conserva el conjunto y bloquea cambios ambiguos. Migración 031 para conjuntos vacíos previos escrita sin aplicar. RPO, validación y frontera civil siguen pendientes.
+
+Consulta de revisiones civiles propias con categorías históricas conectada a web/móvil, sin validar. Eliminación y restauración civiles siguen pendientes por reglas de cruce y visibilidad; no existe purga activa.
