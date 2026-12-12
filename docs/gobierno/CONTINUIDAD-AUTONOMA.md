@@ -131,3 +131,5 @@ Eliminación lógica y consulta de restauración civiles propias privadas conect
 Restauración civil privada ahora descarta eventos que están inequívocamente fuera de las fechas civiles, usando una envolvente UTC conservadora solo para descartar cruces temporales. Posibles cruces continúan bloqueados hasta resolver sus reglas; no supone una hora ni duración para DATE_ONLY. Sin validar; RPO permanece bloqueado.
 
 Retiro de categorías admite asociaciones exclusivamente históricas o a citas eliminadas, canceladas o finalizadas; preserva referencias y revisiones y no reactiva categorías al restaurar. Todavía bloquea citas civiles no eliminadas y TIMED pendientes incluso pasadas mientras se precisa la frontera temporal; edición con historial mantiene restricción. RPO bloquea escrituras; sin validar.
+
+Categorías TIMED restauradas: la asignación conserva las referencias retiradas y bloquea cambios ambiguos mientras la política de nuevas asociaciones esté pendiente; web/móvil las muestran como históricas y deshabilitan el selector. La edición de otros campos no depende de ese selector. Sin validar; RPO bloquea escrituras.

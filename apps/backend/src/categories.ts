@@ -139,8 +139,10 @@ export async function setTimedAppointmentCategories(prisma: PrismaClient, token:
       `;
       if (category) categoryCount++;
     }
-    const existing = await tx.$queryRaw<Array<{ category_id: string }>>`
-      SELECT category_id FROM timed_appointment_categories WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${target.data}::uuid ORDER BY category_id FOR UPDATE
+    const existing = await tx.$queryRaw<Array<{ category_id: string; retired_at: Date | null }>>`
+      SELECT ac.category_id, c.retired_at FROM timed_appointment_categories ac
+      JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id
+      WHERE ac.owner_id = ${actor.userId}::uuid AND ac.appointment_id = ${target.data}::uuid ORDER BY ac.category_id FOR UPDATE OF ac, c
     `;
     const [assignment] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${target.data}::uuid AND removed_at IS NULL LIMIT 1 FOR UPDATE`;
     const [reminder] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM scheduled_reminders WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${target.data}::uuid AND processed_at IS NULL AND cancelled_at IS NULL LIMIT 1 FOR UPDATE`;
@@ -149,6 +151,8 @@ export async function setTimedAppointmentCategories(prisma: PrismaClient, token:
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
     if (appointment.version !== data.baseVersion) return { status: "version-conflict" as const };
     if (appointment.deleted_at || appointment.cancelled_at || appointment.completed_at || appointment.starts_at <= now || assignment || reminder || pending.some(request => request.expires_at > now)) return { status: "unavailable" as const };
+    // Preserve existing retired references until their mutation policy is defined.
+    if (existing.some(row => row.retired_at !== null)) return { status: "unavailable" as const };
     if (categoryCount !== data.categoryIds.length) return { status: "not-found" as const };
     if (existing.map((row) => row.category_id).join() === data.categoryIds.join()) return { status: "state-conflict" as const };
     const version = data.baseVersion + 1;
