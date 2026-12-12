@@ -347,3 +347,4 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-CIVIL-DATES-01 | Edición de fechas en clientes | Comprobar confirmación, datos inválidos, reintento, paginación y cambios de sesión. | Alta | NO EJECUTADA |
 | A06-CIVIL-SHARED-DETAIL-01 | Detalle civil compartido | Comprobar vínculo vigente, propietario, privacidad, eliminación, revocación concurrente, sesión y aislamiento; historial no accesible. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-SHARED-DETAIL-01 | Detalle civil compartido en clientes | Comprobar carga, cierre, pérdida de acceso, descarte de listas y respuestas tardías. | Alta | NO EJECUTADA |
+| W01-M02-RANGE-FILTERS-01 | Filtros combinados por rango | Comprobar texto, categoría, responsable TIMED, estados, paginación, límites y cambios de sesión en web/móvil. | Alta | NO EJECUTADA |

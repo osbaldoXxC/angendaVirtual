@@ -3,13 +3,14 @@ import { post } from "./http";
 import type { Locale } from "./messages";
 
 type Kind = "TIMED" | "DATE_ONLY" | "ALL_DAY";
-type Query = { type: Kind; rangeStart?: string; rangeEnd?: string; startDate?: string; endDate?: string };
+type Query = { type: Kind; rangeStart?: string; rangeEnd?: string; startDate?: string; endDate?: string; text?: string; categoryId?: string; assigneeId?: string };
 type Item = { id: string; title: string; startsAt?: string; startDate?: string; endDate?: string | null; cancelledAt?: string | null; completedAt?: string | null };
 
 /** Bounds are supplied by the user; no time or timezone is inferred for civil dates. */
 export function DateRangeSearch({ locale, onUnauthorized }: { locale: Locale; onUnauthorized(): void }) {
   const es = locale === "es-MX", turn = useRef(0), flight = useRef(false);
   const [kind, setKind] = useState<Kind>("TIMED"); const [start, setStart] = useState(""); const [end, setEnd] = useState("");
+  const [text, setText] = useState(""); const [categoryId, setCategoryId] = useState(""); const [assigneeId, setAssigneeId] = useState("");
   const [query, setQuery] = useState<Query | null>(null); const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [message, setMessage] = useState("");
   useEffect(() => () => { turn.current++; }, []);
@@ -39,12 +40,16 @@ export function DateRangeSearch({ locale, onUnauthorized }: { locale: Locale; on
     if (!a || !b || (kind === "TIMED" ? !/T.*(?:Z|[+-]\d\d:\d\d)$/.test(a) || !/T.*(?:Z|[+-]\d\d:\d\d)$/.test(b) || !Number.isFinite(Date.parse(a)) || !Number.isFinite(Date.parse(b)) || Date.parse(a) >= Date.parse(b) : !/^\d{4}-\d\d-\d\d$/.test(a) || !/^\d{4}-\d\d-\d\d$/.test(b) || a >= b)) {
       setMessage(es ? "Introduce ambos límites válidos; el final debe ser posterior." : "Enter valid bounds with the end after the start."); return;
     }
-    clear(); const value: Query = kind === "TIMED" ? { type: kind, rangeStart: a, rangeEnd: b } : { type: kind, startDate: a, endDate: b }; void load(value);
+    const searchText = text.trim(), category = categoryId.trim(), assignee = assigneeId.trim();
+    if (searchText.length > 256 || (category && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(category)) || (kind === "TIMED" && assignee && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(assignee))) { setMessage(es ? "Revisa el texto y los identificadores." : "Check the text and identifiers."); return; }
+    const filters = { ...(searchText ? { text: searchText } : {}), ...(category ? { categoryId: category } : {}) };
+    clear(); const value: Query = kind === "TIMED" ? { type: kind, rangeStart: a, rangeEnd: b, ...filters, ...(assignee ? { assigneeId: assignee } : {}) } : { type: kind, startDate: a, endDate: b, ...filters }; void load(value);
   }
   return <section><h2>{es ? "Buscar por rango" : "Search by range"}</h2><p>{es ? "El inicio está incluido y el final excluido. Las fechas civiles no tienen hora." : "The start is inclusive and the end is exclusive. Civil dates have no time."}</p>
     <fieldset disabled={busy}><label>{es ? "Tipo" : "Type"}<select value={kind} onChange={(event) => { clear(); setKind(event.target.value as Kind); setStart(""); setEnd(""); }}><option value="TIMED">{es ? "Con hora" : "Timed"}</option><option value="DATE_ONLY">{es ? "Solo fecha" : "Date only"}</option><option value="ALL_DAY">{es ? "Todo el día" : "All day"}</option></select></label>
       <label>{es ? "Inicio" : "Start"}<input value={start} placeholder={kind === "TIMED" ? "2026-01-01T10:00:00-06:00" : "YYYY-MM-DD"} onChange={(event) => { clear(); setStart(event.target.value); }} /></label>
       <label>{es ? "Final exclusivo" : "Exclusive end"}<input value={end} placeholder={kind === "TIMED" ? "2026-01-02T10:00:00-06:00" : "YYYY-MM-DD"} onChange={(event) => { clear(); setEnd(event.target.value); }} /></label>
+      <label>{es ? "Texto literal (opcional)" : "Literal text (optional)"}<input maxLength={256} value={text} onChange={e => { clear(); setText(e.target.value); }} /></label><label>{es ? "Identificador de categoría (opcional)" : "Category identifier (optional)"}<input value={categoryId} onChange={e => { clear(); setCategoryId(e.target.value); }} /></label>{kind === "TIMED" && <label>{es ? "Identificador de responsable (opcional)" : "Assignee identifier (optional)"}<input value={assigneeId} onChange={e => { clear(); setAssigneeId(e.target.value); }} /></label>}
       <button type="button" onClick={submit}>{es ? "Buscar" : "Search"}</button></fieldset>
     {message && <p role="status">{message}</p>}<ul>{items.map((item) => <li key={item.id}>{item.title}{item.cancelledAt ? (es ? " · Cancelada" : " · Cancelled") : ""}{item.completedAt ? (es ? " · Realizada" : " · Completed") : ""} · {item.startsAt ?? item.startDate}{item.endDate ? ` – ${item.endDate}` : ""}</li>)}</ul>
     {query && cursor && <button type="button" disabled={busy} onClick={() => void load(query, cursor)}>{es ? "Cargar más" : "Load more"}</button>}

@@ -161,3 +161,5 @@ Consulta de finalización civil restringida al propietario, con actor, hora y ve
 Edición de fechas civiles futuras propias conectada en web/móvil: conserva tipo DATE_ONLY/ALL_DAY, final exclusivo, categorías e historial; permite cambiar ocupación de día completo. Mientras se define política de cruces civiles rechaza posibles solapamientos y fechas ambiguas, sin inferir zona. No cubre responsables ni recordatorios civiles futuros; RPO bloquea escrituras. Sin validar.
 
 Detalle de cita civil compartida en web/móvil: consulta dirección, modalidad, prioridad y revisión con vínculo vigente, sesión revalidada y bloqueo de lectura frente a privatización/eliminación. Si se pierde acceso, los clientes descartan la lista cargada. No incluye historial o permisos de edición. Sin validar.
+
+Búsqueda propia por rango en web/móvil admite combinar texto literal y categoría; las citas TIMED también permiten filtrar por responsable vigente. Conserva filtros en paginación y no convierte fechas civiles a horas. Sin validar.
