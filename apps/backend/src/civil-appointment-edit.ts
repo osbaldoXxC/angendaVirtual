@@ -27,7 +27,7 @@ export async function editOwnedCivilAppointment(prisma: PrismaClient, token: unk
     if (!calendar) return { status: "not-found" };
     const [appointment] = await tx.$queryRaw<Array<{ version: number; start_date: string }>>`
       SELECT version, to_char(start_date, 'YYYY-MM-DD') AS start_date FROM civil_appointments
-      WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
+      WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL FOR UPDATE
     `;
     if (!appointment) return { status: "not-found" };
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
@@ -39,6 +39,8 @@ export async function editOwnedCivilAppointment(prisma: PrismaClient, token: unk
     `;
     if (prior) return prior.appointment_id === target.data && prior.payload_digest === digest
       ? { status: "replayed", version: prior.result_version } : { status: "idempotency-conflict" };
+    const [otherReceipt] = await tx.$queryRaw<Array<{ found: number }>>`SELECT 1 AS found FROM civil_appointment_deletion_receipts WHERE owner_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid`;
+    if (otherReceipt) return { status: "idempotency-conflict" };
     if (appointment.version !== input.baseVersion) return { status: "version-conflict" };
     // No effective civil zone is stored yet. Only accept a date that remains in
     // the future even in UTC+14; never decide the unresolved current-day boundary.

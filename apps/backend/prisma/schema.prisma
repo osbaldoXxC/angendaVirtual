@@ -453,6 +453,7 @@ model CivilAppointment {
   busy         Boolean?
   version      Int      @default(1)
   createdAt    DateTime @map("created_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
   calendar     Calendar @relation(fields: [calendarId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
   request      CivilAppointmentRequest?
   revisions    CivilAppointmentRevision[]
@@ -490,6 +491,17 @@ model CivilAppointmentRevision {
 
 // Foreign keys and checks remain defined by the SQL migration.
 // The compound foreign keys are retained in the SQL migration.
+model CivilAppointmentDeletionReceipt {
+  ownerId String @map("owner_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  operation String @db.Text
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  resultVersion Int @map("result_version")
+  @@id([ownerId, requestKey])
+  @@map("civil_appointment_deletion_receipts")
+}
+
 model CivilAppointmentMutationReceipt {
   ownerId String @map("owner_id") @db.Uuid
   requestKey String @map("request_key") @db.Uuid

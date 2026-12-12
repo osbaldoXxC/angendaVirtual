@@ -14,6 +14,7 @@ import { correctCompletedAppointment } from "./historical-correction.js";
 import { createDelegatedAppointment } from "./delegated-appointment-create.js";
 import { createDelegatedCivilAppointment } from "./delegated-civil-create.js";
 import { editOwnedCivilAppointment } from "./civil-appointment-edit.js";
+import { changeCivilDeletion } from "./civil-appointment-deletion.js";
 import { createOwnedTimedAppointment, type VerifyRecoverableRpo } from "./timed-appointment-service.js";
 import { mutateOwnedTimedAppointment } from "./timed-appointment-mutation.js";
 import { completeUnassignedAppointment } from "./appointment-completion.js";
@@ -166,7 +167,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
       if (cursor?.success) {
         const [anchor] = await tx.$queryRaw<Array<{ start_date: string }>>`
           SELECT to_char(start_date, 'YYYY-MM-DD') AS start_date FROM civil_appointments
-          WHERE id = ${cursor.data}::uuid AND owner_id = ${actor.userId}::uuid
+          WHERE id = ${cursor.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL
             AND ${inRange}
         `;
         if (!anchor) return { status: "invalid" as const };
@@ -181,7 +182,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
           to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version,
           ARRAY(SELECT c.name FROM civil_appointment_categories ac JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id
             WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY c.name, c.id) AS category_names
-        FROM civil_appointments a WHERE owner_id = ${actor.userId}::uuid
+        FROM civil_appointments a WHERE owner_id = ${actor.userId}::uuid AND deleted_at IS NULL
           AND ${inRange}
           AND (${cursorDate}::date IS NULL OR (start_date, id) > (${cursorDate}::date, ${cursor?.success ? cursor.data : null}::uuid))
         ORDER BY start_date, id LIMIT 101
@@ -202,6 +203,55 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   });
   for (const path of ["/civil/range/:start/:end", "/civil/range/:start/:end/:cursor"]) {
     router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, listCivil);
+  }
+
+  const listDeletedCivil: RequestHandler = handle(async (request, response) => {
+    const cursor = request.params.cursor === undefined ? null : uuid.safeParse(request.params.cursor);
+    if (cursor && !cursor.success) { response.status(400).end(); return; }
+    const token = readAppointmentAccessToken(request, channel);
+    if (!token) { response.status(401).end(); return; }
+    const result = await prisma.$transaction(async tx => {
+      const actor = await authenticateAccessToken(tx, token, clock);
+      if (!actor) return { status: "unauthorized" as const };
+      const now = clock(), cutoff = new Date(now.getTime() - 90 * 24 * 60 * 60_000);
+      if (cursor?.success) {
+        const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM civil_appointments WHERE id = ${cursor.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NOT NULL`;
+        if (!anchor) return { status: "invalid" as const };
+      }
+      const rows = await tx.$queryRaw<Array<{ id: string; title: string; start_date: string; deleted_at: Date; version: number }>>`
+        SELECT id, title, to_char(start_date, 'YYYY-MM-DD') AS start_date, deleted_at, version FROM civil_appointments
+        WHERE owner_id = ${actor.userId}::uuid AND visibility = 'PRIVATE' AND deleted_at > ${cutoff} AND deleted_at <= ${now}
+          AND id > ${cursor?.success ? cursor.data : "00000000-0000-0000-0000-000000000000"}::uuid ORDER BY id LIMIT 51 FOR SHARE
+      `;
+      const current = await authenticateAccessToken(tx, token, clock), checkedAt = clock();
+      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+      const page = rows.slice(0, 50);
+      const items = page.filter(row => row.deleted_at <= checkedAt && checkedAt.getTime() - row.deleted_at.getTime() < 90 * 24 * 60 * 60_000)
+        .map(row => ({ id: row.id, title: row.title, startDate: row.start_date, deletedAt: row.deleted_at,
+          restorableUntil: new Date(row.deleted_at.getTime() + 90 * 24 * 60 * 60_000), version: row.version }));
+      return { status: "ok" as const, items, nextCursor: rows.length > 50 ? page[page.length - 1].id : null };
+    });
+    if (result.status === "unauthorized") { response.status(401).end(); return; }
+    if (result.status === "invalid") { response.status(400).end(); return; }
+    sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });
+  });
+  for (const path of ["/civil/deleted", "/civil/deleted/page/:cursor"]) router.route(path).options(handleAuthPreflight(origin, "GET")).get(get, listDeletedCivil);
+  for (const operation of ["DELETE", "RESTORE"] as const) {
+    const path = operation === "DELETE" ? "/civil/:id/delete" : "/civil/:id/restore";
+    router.route(path).options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) { response.status(401).end(); return; }
+      const result = await changeCivilDeletion(prisma, token, request.params.id, operation, request.body, clock);
+      switch (result.status) {
+        case "applied": case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
+        case "invalid": response.status(400).end(); return;
+        case "unauthorized": response.status(401).end(); return;
+        case "not-found": response.status(404).end(); return;
+        case "version-conflict": response.status(412).end(); return;
+        case "state-conflict": case "idempotency-conflict": response.status(409).end(); return;
+        case "unavailable": response.status(503).end(); return;
+      }
+    }));
   }
 
   const listCivilRevisions: RequestHandler = handle(async (request, response) => {
@@ -279,7 +329,7 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
         SELECT id, calendar_id, temporal_type, title, reason, place, address, modality, priority, visibility,
           to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version,
           ARRAY(SELECT ac.category_id::text FROM civil_appointment_categories ac WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY ac.category_id) AS category_ids
-        FROM civil_appointments a WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR SHARE
+        FROM civil_appointments a WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL FOR SHARE
       `;
       if (!row) return { status: "not-found" as const };
       const current = await authenticateAccessToken(tx, token, clock);

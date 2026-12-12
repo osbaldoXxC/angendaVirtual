@@ -32,7 +32,7 @@ export function createSharedAgendaRouter({ prisma, clock, channel }: { prisma: P
         const inRange = civilAppointmentInRange(range.data.start, range.data.end);
         if (cursor?.success) {
           const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`
-            SELECT id FROM civil_appointments WHERE id = ${cursor.data}::uuid AND owner_id = ${owner.data}::uuid AND visibility = 'SHARED' AND ${inRange}
+            SELECT id FROM civil_appointments WHERE id = ${cursor.data}::uuid AND owner_id = ${owner.data}::uuid AND deleted_at IS NULL AND visibility = 'SHARED' AND ${inRange}
           `;
           if (!anchor) return { status: "invalid" as const };
         }
@@ -41,7 +41,7 @@ export function createSharedAgendaRouter({ prisma, clock, channel }: { prisma: P
             to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version,
             ARRAY(SELECT c.name FROM civil_appointment_categories ac JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id
               WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY c.name, c.id) AS category_names
-          FROM civil_appointments a WHERE owner_id = ${owner.data}::uuid AND visibility = 'SHARED' AND ${inRange}
+          FROM civil_appointments a WHERE owner_id = ${owner.data}::uuid AND deleted_at IS NULL AND visibility = 'SHARED' AND ${inRange}
             AND id > ${cursor?.success ? cursor.data : "00000000-0000-0000-0000-000000000000"}::uuid ORDER BY id LIMIT 51 FOR SHARE
         `;
         const current = await authenticateAccessToken(tx, token, clock);

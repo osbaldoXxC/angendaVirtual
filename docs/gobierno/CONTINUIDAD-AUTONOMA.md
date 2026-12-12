@@ -125,3 +125,5 @@ Edición parcial de contenido civil propio conectada a web/móvil, con revisión
 Edición civil propia admite cambio de categorías activas manteniendo revisiones previas; con referencias retiradas conserva el conjunto y bloquea cambios ambiguos. Migración 031 para conjuntos vacíos previos escrita sin aplicar. RPO, validación y frontera civil siguen pendientes.
 
 Consulta de revisiones civiles propias con categorías históricas conectada a web/móvil, sin validar. Eliminación y restauración civiles siguen pendientes por reglas de cruce y visibilidad; no existe purga activa.
+
+Eliminación lógica y consulta de restauración civiles propias privadas conectadas a web/móvil; solo fechas indudablemente futuras, restauración hasta 90 días y si no hay otros eventos activos. No hay purga física ni restauración compartida; reglas completas de cruces y zona siguen pendientes. Migración 032 escrita sin aplicar, RPO bloquea escrituras y no se validó.

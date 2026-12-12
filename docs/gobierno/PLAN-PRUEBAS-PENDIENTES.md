@@ -307,3 +307,8 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 
 | A05-CIVIL-REVISION-01 | Revisiones civiles propias | Comprobar propiedad, actor, categorías por versión, cursores ajenos, revocación de sesión y paginación. | Alta | NO EJECUTADA |
 | W01-M02-CIVIL-REVISION-01 | Historial civil en clientes | Comprobar versiones, categorías, cambios, errores y limpieza de datos al cerrar sesión. | Alta | NO EJECUTADA |
+
+| A05-CIVIL-DELETE-01 | Eliminación civil | Comprobar propiedad, privacidad, fecha futura, idempotencia entre operaciones, RPO, versión, retención y rollback. | Alta | NO EJECUTADA |
+| A05-CIVIL-DELETE-02 | Exclusión y restauración | Comprobar exclusión en listas, búsquedas y disponibilidad; historial y bloqueo ante otras citas activas. | Alta | NO EJECUTADA |
+| W01-M02-CIVIL-DELETE-01 | Eliminación civil en clientes | Comprobar advertencia, confirmación, reintento, sesión y restauración restringida. | Alta | NO EJECUTADA |
+| I02-CIVIL-DELETE-01 | Migración 032 | Contrastar modelo, restricciones y retención antes de aplicar. | Alta | NO EJECUTADA |

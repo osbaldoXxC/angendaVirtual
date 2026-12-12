@@ -34,7 +34,7 @@ export function createAvailabilityRouter({ prisma, clock, channel }: { prisma: P
           const rows = await tx.$queryRaw<Array<{ start_date: string; end_date: string }>>`
             SELECT to_char(GREATEST(start_date, ${range.data.startDate}::date), 'YYYY-MM-DD') AS start_date,
               to_char(LEAST(end_date, ${range.data.endDate}::date), 'YYYY-MM-DD') AS end_date
-            FROM civil_appointments WHERE owner_id = ${owner.data}::uuid AND temporal_type = 'ALL_DAY' AND busy = TRUE
+            FROM civil_appointments WHERE owner_id = ${owner.data}::uuid AND deleted_at IS NULL AND temporal_type = 'ALL_DAY' AND busy = TRUE
               AND start_date < ${range.data.endDate}::date AND end_date > ${range.data.startDate}::date
             ORDER BY start_date, end_date, id LIMIT ${limit + 1} FOR SHARE
           `;
