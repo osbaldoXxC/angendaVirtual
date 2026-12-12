@@ -119,6 +119,17 @@ export async function acknowledgeOwnAssignment(
       INSERT INTO appointment_assignment_audit (id, assignment_id, actor_id, operation, occurred_at)
       VALUES (${randomUUID()}::uuid, ${target.data}::uuid, ${actor.userId}::uuid, 'ACKNOWLEDGE', ${now})
     `;
+    if (scope.owner_id !== actor.userId) {
+      const notificationId = randomUUID();
+      await tx.$executeRaw`
+        INSERT INTO internal_notifications (id, recipient_id, assignment_id, appointment_revision, kind, created_at)
+        VALUES (${notificationId}::uuid, ${scope.owner_id}::uuid, ${target.data}::uuid, ${appointment.version}, 'ASSIGNMENT_ACKNOWLEDGED', ${now})
+      `;
+      await tx.$executeRaw`INSERT INTO internal_notification_outbox (notification_id, created_at) VALUES (${notificationId}::uuid, ${now})`;
+    }
+    const finalActor = await authenticateAccessToken(tx, accessToken, clock), finalNow = clock();
+    if (!finalActor || finalActor.sessionId !== actor.sessionId || !(finalNow instanceof Date) || !Number.isFinite(finalNow.getTime()) || finalNow < now || appointment.starts_at <= finalNow)
+      throw new Error("Acknowledgment authority expired");
     return { status: "acknowledged" as const, acknowledgedAt: now, revision: appointment.version };
   });
 }

@@ -15,6 +15,7 @@ const editSchema = z.strictObject({
   priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]),
   visibility: z.enum(["PRIVATE", "SHARED"]), timeZone: text,
   startsAt: instant, endsAt: instant.optional(),
+  discardReminders: z.literal(true).optional(),
   overlapConfirmation: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 });
 
@@ -44,8 +45,8 @@ export async function mutateOwnedTimedAppointment(
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
     await tx.$queryRaw`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
-    const rows = await tx.$queryRaw<Array<{ version: number; starts_at: Date; cancelled_at: Date | null; deleted_at: Date | null; completed_at: Date | null; visibility: string; custom_modality_id: string | null; custom_modality_name: string | null; meeting_link: string | null; phone_number: string | null }>>`
-      SELECT version, starts_at, cancelled_at, deleted_at, completed_at, visibility, custom_modality_id, custom_modality_name, meeting_link, phone_number FROM timed_appointments
+    const rows = await tx.$queryRaw<Array<{ version: number; starts_at: Date; ends_at: Date | null; time_zone: string; title: string; reason: string; place: string; address: string | null; modality: string; priority: string; cancelled_at: Date | null; deleted_at: Date | null; completed_at: Date | null; visibility: string; custom_modality_id: string | null; custom_modality_name: string | null; meeting_link: string | null; phone_number: string | null }>>`
+      SELECT version, starts_at, ends_at, time_zone, title, reason, place, address, modality, priority, cancelled_at, deleted_at, completed_at, visibility, custom_modality_id, custom_modality_name, meeting_link, phone_number FROM timed_appointments
       WHERE id = ${appointmentId}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!rows[0]) return { status: "not-found" };
@@ -82,6 +83,37 @@ export async function mutateOwnedTimedAppointment(
       }
       const start = new Date(edit.startsAt);
       const end = edit.endsAt ? new Date(edit.endsAt) : null;
+      if (rows[0].title === edit.title && rows[0].reason === edit.reason && rows[0].place === edit.place &&
+          rows[0].address === (edit.address ?? null) && rows[0].modality === edit.modality &&
+          rows[0].custom_modality_id === (edit.customModalityId ?? null) && rows[0].meeting_link === meetingLink &&
+          rows[0].phone_number === phoneNumber && rows[0].priority === edit.priority && rows[0].time_zone === edit.timeZone &&
+          rows[0].starts_at.getTime() === start.getTime() && (rows[0].ends_at?.getTime() ?? null) === (end?.getTime() ?? null)) return { status: "state-conflict" };
+      const assignments = await tx.$queryRaw<Array<{ assignee_id: string; link_revision: number | null; status: string | null; revision: number | null }>>`
+        SELECT x.assignee_id, x.link_revision, l.status::text AS status, l.revision FROM appointment_assignments x
+        LEFT JOIN owner_assistant_links l ON l.owner_id = x.owner_id AND l.assistant_id = x.assignee_id
+        WHERE x.owner_id = ${actor.userId}::uuid AND x.appointment_id = ${appointmentId}::uuid AND x.removed_at IS NULL
+        ORDER BY x.id FOR UPDATE OF x
+      `;
+      if (assignments.some(a => a.assignee_id !== actor.userId && (rows[0].visibility !== "SHARED" || a.status !== "ACTIVE" || a.revision !== a.link_revision))) return { status: "unavailable" };
+      const requests = await tx.$queryRaw<Array<{ expires_at: Date }>>`
+        SELECT expires_at FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
+          AND appointment_id = ${appointmentId}::uuid AND status = 'PENDING' ORDER BY id FOR UPDATE
+      `;
+      await tx.$queryRaw`
+        SELECT o.id FROM reminder_outbox o JOIN scheduled_reminders r ON r.id = o.reminder_id
+        WHERE r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${appointmentId}::uuid
+          AND o.cancelled_at IS NULL AND o.dispatched_at IS NULL ORDER BY o.id FOR UPDATE OF o
+      `;
+      const pendingReminders = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM scheduled_reminders WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${appointmentId}::uuid
+          AND cancelled_at IS NULL AND processed_at IS NULL ORDER BY id FOR UPDATE
+      `;
+      const [uncertain] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT o.id FROM reminder_outbox o JOIN scheduled_reminders r ON r.id = o.reminder_id
+        WHERE r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${appointmentId}::uuid
+          AND o.cancelled_at IS NULL AND o.dispatched_at IS NULL AND o.delivery_attempted_at IS NOT NULL LIMIT 1
+      `;
+      if (uncertain || (pendingReminders.length > 0 && edit.discardReminders !== true)) return { status: "unavailable" };
       const overlaps = await tx.$queryRaw<Array<{ id: string; version: number }>>`
         SELECT id, version FROM timed_appointments WHERE owner_id = ${actor.userId}::uuid
           AND id <> ${appointmentId}::uuid AND deleted_at IS NULL AND cancelled_at IS NULL AND (
@@ -99,6 +131,16 @@ export async function mutateOwnedTimedAppointment(
       now = clock();
       if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };
       if (rows[0].starts_at <= now || start <= now) return { status: "state-conflict" };
+      if (requests.some(request => request.expires_at > now)) return { status: "unavailable" };
+      await tx.$executeRaw`
+        UPDATE reminder_outbox o SET cancelled_at = ${now} FROM scheduled_reminders r
+        WHERE o.reminder_id = r.id AND r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${appointmentId}::uuid
+          AND o.dispatched_at IS NULL AND o.cancelled_at IS NULL
+      `;
+      await tx.$executeRaw`
+        UPDATE scheduled_reminders SET cancelled_at = ${now} WHERE owner_id = ${actor.userId}::uuid
+          AND appointment_id = ${appointmentId}::uuid AND processed_at IS NULL AND cancelled_at IS NULL
+      `;
       await tx.$executeRaw`
         UPDATE timed_appointments SET title = ${edit.title}, reason = ${edit.reason}, place = ${edit.place},
           address = ${edit.address ?? null}, modality = ${edit.modality}, custom_modality_id = ${edit.customModalityId ?? null}::uuid, custom_modality_name = ${customName}, meeting_link = ${meetingLink}, phone_number = ${phoneNumber}, priority = ${edit.priority},

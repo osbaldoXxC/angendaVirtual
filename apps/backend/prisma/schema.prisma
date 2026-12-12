@@ -910,6 +910,7 @@ model InternalNotification {
   recipientId     String @map("recipient_id") @db.Uuid
   changeRequestId String? @map("change_request_id") @db.Uuid
   assignmentId    String? @map("assignment_id") @db.Uuid
+  appointmentRevision Int? @map("appointment_revision")
   kind            String @db.Text
   createdAt       DateTime @map("created_at") @db.Timestamptz(3)
   recipient       User @relation(fields: [recipientId], references: [id], onDelete: Restrict, onUpdate: Restrict)

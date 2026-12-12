@@ -26,6 +26,7 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
     startsAt: "", endsAt: "",
   }));
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
+  const [editImpact, setEditImpact] = useState(false);
   const [customModalityId, setCustomModalityId] = useState(appointment?.customModalityId ?? "");
   const [pending, setPending] = useState<Submission | null>(null);
   const [deletionPreview, setDeletionPreview] = useState<{ version: number; impactToken: string; assignments: Array<{ id: string; assigneeId: string; completed: boolean }> } | null>(null);
@@ -77,6 +78,7 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
   }
   function submit(event: FormEvent) {
     event.preventDefault(); if (busy || pending || inFlight.current || (mode === "delete" && !deletionPreview)) return;
+    if (mode === "edit" && !editImpact) { setOutcome("invalid"); return; }
     if ((mode === "create" || mode === "edit") && (!draft.title.trim() || !draft.reason.trim() || !draft.place.trim() || !draft.timeZone.trim() || !draft.startsAt.trim() || (draft.modality === "CUSTOM" && !customModalityId) || (draft.modality === "IN_PERSON" && !draft.address.trim()) || (mode === "edit" && appointment?.endsAt && !removeEnd && !draft.endsAt.trim()))) { setOutcome("invalid"); return; }
     const requestKey = crypto.randomUUID();
     let submission: Submission;
@@ -87,7 +89,7 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
     } else if (mode === "cancel" && appointment) {
       submission = { action: "cancel", path: `/api/v1/appointments/${appointment.id}/cancel`, body: { requestKey, baseVersion: appointment.version, confirmed: true } };
     } else if (mode === "edit" && appointment) {
-      submission = { action: "edit", path: `/api/v1/appointments/${appointment.id}/edit`, body: { requestKey, baseVersion: appointment.version, title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, meetingLink: draft.modality === "VIRTUAL" ? draft.meetingLink.trim() || null : null, phoneNumber: draft.modality === "PHONE" ? draft.phoneNumber.trim() || null : null, ...(draft.modality === "CUSTOM" ? { customModalityId } : {}), priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
+      submission = { action: "edit", path: `/api/v1/appointments/${appointment.id}/edit`, body: { requestKey, baseVersion: appointment.version, discardReminders: true, title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, meetingLink: draft.modality === "VIRTUAL" ? draft.meetingLink.trim() || null : null, phoneNumber: draft.modality === "PHONE" ? draft.phoneNumber.trim() || null : null, ...(draft.modality === "CUSTOM" ? { customModalityId } : {}), priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
     } else if (mode === "create") {
       submission = { action: "create", path: "/api/v1/appointments/", body: { requestKey, calendarId: draft.calendarId, ...(categoryIds.length ? { categoryIds: [...categoryIds] } : {}), title: draft.title, reason: draft.reason, place: draft.place, ...(draft.address ? { address: draft.address } : {}), modality: draft.modality, meetingLink: draft.modality === "VIRTUAL" ? draft.meetingLink.trim() || null : null, phoneNumber: draft.modality === "PHONE" ? draft.phoneNumber.trim() || null : null, ...(draft.modality === "CUSTOM" ? { customModalityId } : {}), priority: draft.priority, visibility: draft.visibility, timeZone: draft.timeZone, startsAt: draft.startsAt, ...(draft.endsAt ? { endsAt: draft.endsAt } : {}) } };
     } else return;
@@ -101,7 +103,7 @@ export function AppointmentEditor({ locale, appointment, mode, calendarId, onClo
     {createdId && <p>{t.id}: <code>{createdId}</code></p>}
     {outcome !== "success" && <form onSubmit={submit}>
       {(mode === "create" || mode === "edit") && <fieldset disabled={Boolean(pending) || busy}>
-        {mode === "create" && <><label>{t.calendarId}<input required value={draft.calendarId} onChange={(e) => update("calendarId", e.target.value)} /></label><CreateCategorySelector locale={locale} selected={categoryIds} onChange={setCategoryIds} disabled={Boolean(pending) || busy} onUnauthorized={onUnauthorized} /></>}
+        {mode === "edit" && <label><input type="checkbox" checked={editImpact} onChange={e => setEditImpact(e.target.checked)} />{locale === "es-MX" ? "Acepto que se cancelen los avisos pendientes y que los responsables deban dar un nuevo acuse. Podré configurar nuevos avisos." : "I understand pending reminders will be cancelled and assignees must acknowledge the new revision. I can configure new reminders."}</label>}{mode === "create" && <><label>{t.calendarId}<input required value={draft.calendarId} onChange={(e) => update("calendarId", e.target.value)} /></label><CreateCategorySelector locale={locale} selected={categoryIds} onChange={setCategoryIds} disabled={Boolean(pending) || busy} onUnauthorized={onUnauthorized} /></>}
         <label>{t.title}<input required value={draft.title} onChange={(e) => update("title", e.target.value)} /></label>
         <label>{t.reason}<input required value={draft.reason} onChange={(e) => update("reason", e.target.value)} /></label>
         <label>{t.place}<input required value={draft.place} onChange={(e) => update("place", e.target.value)} /></label>

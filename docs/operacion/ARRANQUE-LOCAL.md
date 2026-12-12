@@ -48,7 +48,7 @@ repositorio:
   operación necesita listas no vacías `user`, `session` y `global` de objetos
   `{ "limit": ..., "windowMs": ... }`. No existen cuotas predeterminadas.
   RPO sigue bloqueando las escrituras sin evidencia recuperable. Se requieren
-  las migraciones 045–056; la aprobación y reasignación aún no están validadas.
+  las migraciones 045–057; la aprobación y reasignación aún no están validadas.
 - Opcionalmente, solo con `AGENDA_CHANNEL=mobile`, `AGENDA_PUSH_AES_KEY_HEX` (exactamente
   32 bytes) y `AGENDA_PUSH_HMAC_HEX` (al menos 32 bytes), ambas distintas
   entre sí y de todas las demás claves. El router de registro/revocación se

@@ -106,6 +106,14 @@ export async function completeOwnAssignment(
       INSERT INTO appointment_assignment_audit (id, assignment_id, actor_id, operation, occurred_at)
       VALUES (${randomUUID()}::uuid, ${target.data}::uuid, ${actor.userId}::uuid, 'COMPLETE', ${now})
     `;
+    if (scope.owner_id !== actor.userId) {
+      const notificationId = randomUUID();
+      await tx.$executeRaw`
+        INSERT INTO internal_notifications (id, recipient_id, assignment_id, appointment_revision, kind, created_at)
+        VALUES (${notificationId}::uuid, ${scope.owner_id}::uuid, ${target.data}::uuid, ${appointment.version}, 'ASSIGNMENT_COMPLETED', ${now})
+      `;
+      await tx.$executeRaw`INSERT INTO internal_notification_outbox (notification_id, created_at) VALUES (${notificationId}::uuid, ${now})`;
+    }
     await tx.$executeRaw`
       UPDATE reminder_outbox o SET cancelled_at = ${now} FROM scheduled_reminders r
       WHERE o.reminder_id = r.id AND r.owner_id = ${scope.owner_id}::uuid AND r.appointment_id = ${scope.appointment_id}::uuid
@@ -126,6 +134,9 @@ export async function completeOwnAssignment(
         VALUES (${randomUUID()}::uuid, ${scope.appointment_id}::uuid, ${scope.owner_id}::uuid, ${actor.userId}::uuid, 'COMPLETE_COLLECTIVE', ${now})
       `;
     }
+    const finalActor = await authenticateAccessToken(tx, token, clock), finalNow = clock();
+    if (!finalActor || finalActor.sessionId !== actor.sessionId || !(finalNow instanceof Date) || !Number.isFinite(finalNow.getTime()) || finalNow < now)
+      throw new Error("Completion authority expired");
     return { status: "completed", revision: appointment.version, completedAt: now, appointmentCompleted: finalCompletion };
   });
 }

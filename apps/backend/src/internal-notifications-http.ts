@@ -138,5 +138,33 @@ export function createInternalNotificationsRouter({ prisma, clock, channel }: {
         sendAuthJson(response, 200, { appointmentId: result.appointmentId, title: result.title, version: result.version });
       } catch { response.status(503).end(); }
     });
+  router.route("/:id/assignment-progress").options(handleAuthPreflight(origin, "GET"))
+    .get(protectAuthRequest(origin, "GET"), async (request, response) => {
+      const id = uuid.safeParse(request.params.id);
+      if (!id.success) { response.status(400).end(); return; }
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) { response.status(401).end(); return; }
+      try {
+        const result = await prisma.$transaction(async tx => {
+          const actor = await authenticateAccessToken(tx, token, clock);
+          if (!actor) return { status: "unauthorized" as const };
+          const [row] = await tx.$queryRaw<Array<{ appointment_id: string; assignee_id: string; title: string; revision: number; current_version: number; kind: string }>>`
+            SELECT a.id AS appointment_id, x.assignee_id, a.title, n.appointment_revision AS revision, a.version AS current_version, n.kind
+            FROM internal_notifications n JOIN appointment_assignments x ON x.id = n.assignment_id
+            JOIN timed_appointments a ON a.id = x.appointment_id AND a.owner_id = x.owner_id
+            WHERE n.id = ${id.data}::uuid AND n.recipient_id = ${actor.userId}::uuid AND x.owner_id = ${actor.userId}::uuid
+              AND n.kind IN ('ASSIGNMENT_ACKNOWLEDGED', 'ASSIGNMENT_COMPLETED') AND a.deleted_at IS NULL
+            FOR SHARE OF n, x, a
+          `;
+          const current = await authenticateAccessToken(tx, token, clock);
+          if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+          return row ? { status: "ok" as const, item: { appointmentId: row.appointment_id, assigneeId: row.assignee_id,
+            title: row.title, revision: row.revision, currentVersion: row.current_version, kind: row.kind } } : { status: "not-found" as const };
+        });
+        if (result.status === "unauthorized") { response.status(401).end(); return; }
+        if (result.status !== "ok") { response.status(404).end(); return; }
+        sendAuthJson(response, 200, result.item);
+      } catch { response.status(503).end(); }
+    });
   return router;
 }

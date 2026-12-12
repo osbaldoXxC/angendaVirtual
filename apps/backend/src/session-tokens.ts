@@ -41,6 +41,15 @@ export async function issueAuthenticatedSession(
   `;
   if (users.length === 0) return { status: "unknown-user" };
 
+  // Expired sessions no longer have authority, but their registered push
+  // tokens must also be detached before this account opens a new session.
+  // The existing revocation trigger clears encrypted device credentials.
+  // This runs under the account lock and is rolled back with failed LOGIN.
+  await transaction.$executeRaw`
+    UPDATE auth_sessions SET revoked_at = ${now}
+    WHERE user_id = ${userId}::uuid AND revoked_at IS NULL AND expires_at <= ${now}
+  `;
+
   const [active] = await transaction.$queryRaw<Array<{ count: number }>>`
     SELECT COUNT(*)::int AS count
     FROM auth_sessions
