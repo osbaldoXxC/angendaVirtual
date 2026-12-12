@@ -95,3 +95,5 @@ ML: adaptador candidato une consenso con separación por grupos, verifica hash d
 ML: preparación candidata de características integra split, vocabulario ajustado solo en train y etiquetas BIO explícitas sin truncar. Sin corpus aprobado, verificador confiable ni entrenamiento; no se validó.
 
 Corrección histórica parcial de citas TIMED realizadas: título, motivo y lugar, con revisión independiente, justificación y snapshots; sin modificar acuses, realización ni avisos. Migración 026 escrita sin aplicar. No cubre citas pasadas no realizadas ni listado de correcciones. Bloqueada por RPO y sin validar; revisar esquema antes de migración diferencial.
+
+Historial de correcciones TIMED propias disponible en consultas web y móvil; requiere migración 026 aplicada en entorno autorizado y validación pendiente. Corrección de pasadas no realizadas permanece pendiente.
