@@ -227,3 +227,7 @@ El detalle civil del calendario integra fechas, cancelación, finalización, vis
 Búsquedas propias permiten abrir el detalle de resultados con hora. La agenda compartida integra acuse propio con confirmación/reintento y el detalle asignado incluye contacto bajo permisos vigentes. Sin validar; RPO sigue bloqueando escrituras.
 
 ML05 añade borrador temporal en memoria delimitado por actor, propietario, sesión y diálogo, con aclaración y revalidación de reloj/zona. No interpreta ni confirma comandos; faltan gestor de diálogo y validación.
+
+La agenda compartida permite confirmar finalización de asignación propia tras acuse, con reintento de la misma revisión; los permisos se revalidan en servidor. La búsqueda propia abre también detalles civiles y descarta resultados anteriores tras cambios.
+
+ML05 dispone de una política candidata inmutable de contexto temporal de 30 minutos, aislada por ámbito y sin renovar por consulta; no autentica ni selecciona almacenamiento. Sin pruebas ni integración productiva; RPO sigue bloqueando escrituras.

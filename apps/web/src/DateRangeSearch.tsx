@@ -1,3 +1,4 @@
+import { CivilCalendarDetail } from "./CivilCalendarDetail";
 import { useEffect, useRef, useState } from "react";
 import { postReadWithSession } from "./http";
 import type { Locale } from "./messages";
@@ -8,6 +9,7 @@ type Item = { id: string; title: string; startsAt?: string; startDate?: string; 
 
 /** Bounds are supplied by the user; no time or timezone is inferred for civil dates. */
 export function DateRangeSearch({ locale, onUnauthorized, onOpenTimed, openDisabled }: { locale: Locale; onUnauthorized(): void; onOpenTimed(id: string): void; openDisabled: boolean }) {
+  const [civilId, setCivilId] = useState<string | null>(null); const [civilPending, setCivilPending] = useState(false);
   const es = locale === "es-MX", turn = useRef(0), flight = useRef(false);
   const [kind, setKind] = useState<Kind>("TIMED"); const [start, setStart] = useState(""); const [end, setEnd] = useState("");
   const [tolerant, setTolerant] = useState(false); const [maxEdits, setMaxEdits] = useState<0 | 1 | 2>(1);
@@ -16,7 +18,7 @@ export function DateRangeSearch({ locale, onUnauthorized, onOpenTimed, openDisab
   const [cursor, setCursor] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [message, setMessage] = useState("");
   const [priority, setPriority] = useState<"" | "LOW" | "NORMAL" | "HIGH" | "URGENT">("");
   useEffect(() => () => { turn.current++; }, []);
-  function clear() { turn.current++; setQuery(null); setItems([]); setCursor(null); setMessage(""); }
+  function clear() { turn.current++; flight.current = false; setBusy(false); setQuery(null); setItems([]); setCursor(null); setMessage(""); }
   async function load(value: Query, next?: string) {
     if (flight.current) return; flight.current = true; setBusy(true); setMessage(""); const generation = turn.current;
     try {
@@ -34,7 +36,7 @@ export function DateRangeSearch({ locale, onUnauthorized, onOpenTimed, openDisab
       setCursor(data.nextCursor as string | null); setQuery(value);
       if (!data.items.length && !next) setMessage(data.nextCursor ? (es ? "Sin coincidencias aún; hay más páginas." : "No matches yet; more pages remain.") : (es ? "Sin resultados en este rango." : "No results in this range."));
     } catch { if (turn.current === generation) { setItems([]); setCursor(null); setMessage(es ? "No se pudo consultar el rango." : "Could not search this range."); } }
-    finally { flight.current = false; if (turn.current === generation) setBusy(false); }
+    finally { if (turn.current === generation) { flight.current = false; setBusy(false); } }
   }
   function submit() {
     if (flight.current) return;
@@ -48,13 +50,13 @@ export function DateRangeSearch({ locale, onUnauthorized, onOpenTimed, openDisab
     clear(); const value: Query = kind === "TIMED" ? { type: kind, rangeStart: a, rangeEnd: b, ...filters, ...(assignee ? { assigneeId: assignee } : {}) } : { type: kind, startDate: a, endDate: b, ...filters }; void load(value);
   }
   return <section><h2>{es ? "Buscar por rango" : "Search by range"}</h2><p>{es ? "El inicio está incluido y el final excluido. Las fechas civiles no tienen hora." : "The start is inclusive and the end is exclusive. Civil dates have no time."}</p>
-    <fieldset disabled={busy}><label>{es ? "Tipo" : "Type"}<select value={kind} onChange={(event) => { clear(); setKind(event.target.value as Kind); setStart(""); setEnd(""); }}><option value="TIMED">{es ? "Con hora" : "Timed"}</option><option value="DATE_ONLY">{es ? "Solo fecha" : "Date only"}</option><option value="ALL_DAY">{es ? "Todo el día" : "All day"}</option></select></label>
+    <fieldset disabled={busy || civilPending}><label>{es ? "Tipo" : "Type"}<select value={kind} onChange={(event) => { clear(); setKind(event.target.value as Kind); setStart(""); setEnd(""); }}><option value="TIMED">{es ? "Con hora" : "Timed"}</option><option value="DATE_ONLY">{es ? "Solo fecha" : "Date only"}</option><option value="ALL_DAY">{es ? "Todo el día" : "All day"}</option></select></label>
       <label>{es ? "Inicio" : "Start"}<input value={start} placeholder={kind === "TIMED" ? "2026-01-01T10:00:00-06:00" : "YYYY-MM-DD"} onChange={(event) => { clear(); setStart(event.target.value); }} /></label>
       <label>{es ? "Final exclusivo" : "Exclusive end"}<input value={end} placeholder={kind === "TIMED" ? "2026-01-02T10:00:00-06:00" : "YYYY-MM-DD"} onChange={(event) => { clear(); setEnd(event.target.value); }} /></label>
       <label>{es ? "Modo de texto" : "Text mode"}<select value={tolerant ? "tolerant" : "literal"} onChange={e => { clear(); setTolerant(e.target.value === "tolerant"); }}><option value="literal">{es ? "Literal" : "Literal"}</option><option value="tolerant">{es ? "Tolerante" : "Tolerant"}</option></select></label>{tolerant && <label>{es ? "Errores por palabra" : "Edits per word"}<select value={maxEdits} onChange={e => { clear(); setMaxEdits(Number(e.target.value) as 0 | 1 | 2); }}><option value={0}>0</option><option value={1}>1</option><option value={2}>2</option></select></label>}
       <label>{es ? "Texto (requerido si es tolerante)" : "Text (required for tolerant search)"}<input maxLength={256} value={text} onChange={e => { clear(); setText(e.target.value); }} /></label><label>{es ? "Identificador de categoría (opcional)" : "Category identifier (optional)"}<input value={categoryId} onChange={e => { clear(); setCategoryId(e.target.value); }} /></label>{kind === "TIMED" && <label>{es ? "Identificador de responsable (opcional)" : "Assignee identifier (optional)"}<input value={assigneeId} onChange={e => { clear(); setAssigneeId(e.target.value); }} /></label>}
 <label>{es ? "Prioridad" : "Priority"}<select value={priority} onChange={e => { setPriority(e.target.value as typeof priority); clear(); }}><option value="">{es ? "Todas" : "All"}</option><option value="LOW">{es ? "Baja" : "Low"}</option><option value="NORMAL">Normal</option><option value="HIGH">{es ? "Alta" : "High"}</option><option value="URGENT">{es ? "Urgente" : "Urgent"}</option></select></label>      <button type="button" onClick={submit}>{es ? "Buscar" : "Search"}</button></fieldset>
-    {message && <p role="status">{message}</p>}<ul>{items.map((item) => <li key={item.id}>{query?.type === "TIMED" ? <button type="button" disabled={openDisabled} onClick={() => onOpenTimed(item.id)}>{item.title}</button> : item.title}{item.priority === "URGENT" ? (es ? " · Urgente" : " · Urgent") : ""}{item.cancelledAt ? (es ? " · Cancelada" : " · Cancelled") : ""}{item.completedAt ? (es ? " · Realizada" : " · Completed") : ""} · {item.startsAt ?? item.startDate}{item.endDate ? ` – ${item.endDate}` : ""}</li>)}</ul>
+    {message && <p role="status">{message}</p>}<ul>{items.map((item) => <li key={item.id}><button type="button" disabled={openDisabled || civilPending} onClick={() => { if (query?.type === "TIMED") onOpenTimed(item.id); else setCivilId(item.id); }}>{item.title}</button>{item.priority === "URGENT" ? (es ? " · Urgente" : " · Urgent") : ""}{item.cancelledAt ? (es ? " · Cancelada" : " · Cancelled") : ""}{item.completedAt ? (es ? " · Realizada" : " · Completed") : ""} · {item.startsAt ?? item.startDate}{item.endDate ? ` – ${item.endDate}` : ""}</li>)}</ul>
     {query && cursor && <button type="button" disabled={busy} onClick={() => void load(query, cursor)}>{es ? "Cargar más" : "Load more"}</button>}
-  </section>;
+  {civilId && <CivilCalendarDetail key={civilId} locale={locale} appointmentId={civilId} onClose={() => { if (!civilPending) setCivilId(null); }} onUnauthorized={onUnauthorized} onPendingChange={setCivilPending} onChanged={() => { clear(); }} />}</section>;
 }

@@ -9,7 +9,7 @@ type Row = {
   id: string; owner_id: string; title: string; reason: string; place: string; address: string | null;
   modality: string; custom_modality_name: string | null; meeting_link: string | null; phone_number: string | null; priority: string; time_zone: string; starts_at: Date; ends_at: Date | null;
   version: number; cancelled_at: Date | null; completed_at: Date | null;
-  assignment_id: string | null; ack_revision: number | null; acknowledged_at: Date | null;
+  assignment_id: string | null; assignment_completed_at: Date | null; ack_revision: number | null; acknowledged_at: Date | null;
 };
 
 /** Owner selection is an untrusted filter; the current link is authoritative. */
@@ -38,7 +38,7 @@ export async function querySharedAgenda(
     const rows = await tx.$queryRaw<Row[]>`
       SELECT a.id, a.owner_id, a.title, a.reason, a.place, a.address, a.modality, a.custom_modality_name, a.meeting_link, a.phone_number, a.priority,
         a.time_zone, a.starts_at, a.ends_at, a.version, a.cancelled_at, a.completed_at,
-        x.id AS assignment_id, k.revision AS ack_revision, k.acknowledged_at
+        x.id AS assignment_id, x.completed_at AS assignment_completed_at, k.revision AS ack_revision, k.acknowledged_at
       FROM timed_appointments a
       LEFT JOIN appointment_assignments x ON x.appointment_id = a.id AND x.owner_id = a.owner_id
         AND x.assignee_id = ${actor.userId}::uuid AND x.removed_at IS NULL AND x.link_revision = ${link.revision}
@@ -59,7 +59,7 @@ export async function querySharedAgenda(
       assignment: row.assignment_id === null ? null : {
         id: row.assignment_id,
         acknowledgment: row.ack_revision === null ? "unavailable" : row.acknowledged_at ? "acknowledged" : "pending",
-        acknowledgedAt: row.acknowledged_at,
+        acknowledgedAt: row.acknowledged_at, completedAt: row.assignment_completed_at,
       },
       ...(query.kind === "detail" ? { reason: row.reason, place: row.place, address: row.address, modality: row.modality, customModalityName: row.custom_modality_name, meetingLink: row.meeting_link, phoneNumber: row.phone_number } : {}),
     }));

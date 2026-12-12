@@ -9,7 +9,7 @@ type Row = {
   assignment_id: string; owner_id: string; appointment_id: string; title: string; reason: string;
   place: string; address: string | null; modality: string; custom_modality_name: string | null; meeting_link: string | null; phone_number: string | null; priority: string; time_zone: string;
   starts_at: Date; ends_at: Date | null; cancelled_at: Date | null; completed_at: Date | null;
-  version: number; ack_revision: number | null; acknowledged_at: Date | null;
+  version: number; assignment_completed_at: Date | null; ack_revision: number | null; acknowledged_at: Date | null;
 };
 
 /** A restricted assigned view; it does not replace access to all shared appointments. */
@@ -37,7 +37,7 @@ export async function queryAssignedAgenda(
     const rows = await tx.$queryRaw<Row[]>`
       SELECT x.id AS assignment_id, a.owner_id, a.id AS appointment_id, a.title, a.reason,
         a.place, a.address, a.modality, a.custom_modality_name, a.meeting_link, a.phone_number, a.priority, a.time_zone, a.starts_at, a.ends_at,
-        a.cancelled_at, a.completed_at, a.version, k.revision AS ack_revision, k.acknowledged_at
+        a.cancelled_at, a.completed_at, a.version, x.completed_at AS assignment_completed_at, k.revision AS ack_revision, k.acknowledged_at
       FROM appointment_assignments x
       JOIN timed_appointments a ON a.id = x.appointment_id AND a.owner_id = x.owner_id
       JOIN owner_assistant_links l ON l.owner_id = x.owner_id AND l.assistant_id = x.assignee_id
@@ -58,7 +58,7 @@ export async function queryAssignedAgenda(
       title: row.title, startsAt: row.starts_at, endsAt: row.ends_at, timeZone: row.time_zone,
       priority: row.priority, version: row.version, cancelledAt: row.cancelled_at, completedAt: row.completed_at,
       acknowledgment: row.ack_revision === null ? "unavailable" : row.acknowledged_at ? "acknowledged" : "pending",
-      acknowledgedAt: row.acknowledged_at,
+      acknowledgedAt: row.acknowledged_at, assignmentCompletedAt: row.assignment_completed_at,
       ...(query.kind === "detail" ? { reason: row.reason, place: row.place, address: row.address, modality: row.modality, customModalityName: row.custom_modality_name, meetingLink: row.meeting_link, phoneNumber: row.phone_number } : {}),
     }));
     return { status: "ok" as const, items, nextCursor: rows.length > pageSize ? page[page.length - 1].assignment_id : null };

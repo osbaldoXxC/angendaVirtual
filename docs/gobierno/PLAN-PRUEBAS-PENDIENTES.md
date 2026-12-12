@@ -433,3 +433,7 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M01-SEARCH-OPEN-01 | Abrir resultado propio | Comprobar búsqueda literal/tolerante y por rango, apertura de cita con hora, sesión revocada y bloqueo durante ediciones. | Alta | NO EJECUTADA |
 | A06-SHARED-ACK-01 | Acuse compartido | Comprobar detalle compartido/asignado, confirmación, revisión, reintentos, revocación, privacidad y concurrencia. | Alta | NO EJECUTADA |
 | ML05-TEMPORAL-DIALOGUE-01 | Preparación temporal aislada | Comprobar actor/propietario/sesión/diálogo, revisiones obsoletas, aclaración, cambio de zona/día y DST sin autorizar mutaciones. | Alta | NO EJECUTADA |
+
+| A06-SHARED-COMPLETE-01 | Finalización propia compartida | Comprobar acuse previo, accesos, revocación, revisión, finalización parcial/colectiva y reintento incierto. | Alta | NO EJECUTADA |
+| W01-M01-SEARCH-CIVIL-OPEN-01 | Detalle civil desde búsqueda | Comprobar resultados de fecha/día completo, operaciones pendientes, cambio de filtros y respuestas tardías tras edición. | Alta | NO EJECUTADA |
+| ML05-TEMPORAL-CONTEXT-01 | Caducidad de contexto | Comprobar 30 minutos, reloj regresivo, sondeo sin renovación, cambio de ámbito/zona y aclaraciones obsoletas. | Alta | NO EJECUTADA |
