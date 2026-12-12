@@ -4,8 +4,8 @@ import type { createMobileSession } from "./session/mobile-session";
 import type { Locale } from "./strings";
 
 type Kind = "TIMED" | "DATE_ONLY" | "ALL_DAY";
-type Query = { type: Kind; rangeStart?: string; rangeEnd?: string; startDate?: string; endDate?: string; text?: string; categoryId?: string; assigneeId?: string; maxEdits?: 0 | 1 | 2 };
-type Item = { id: string; title: string; startsAt?: string; startDate?: string; endDate?: string | null; cancelledAt?: string | null; completedAt?: string | null };
+type Query = { type: Kind; rangeStart?: string; rangeEnd?: string; startDate?: string; endDate?: string; text?: string; categoryId?: string; assigneeId?: string; priority?: "LOW" | "NORMAL" | "HIGH" | "URGENT"; maxEdits?: 0 | 1 | 2 };
+type Item = { id: string; title: string; startsAt?: string; startDate?: string; endDate?: string | null; cancelledAt?: string | null; completedAt?: string | null; priority?: string };
 
 export function DateRangeSearch({ locale, session, onUnauthorized }: { locale: Locale; session: ReturnType<typeof createMobileSession>; onUnauthorized(): void }) {
   const es = locale === "es-MX", turn = useRef(0), flight = useRef(false);
@@ -14,6 +14,7 @@ export function DateRangeSearch({ locale, session, onUnauthorized }: { locale: L
   const [text, setText] = useState(""); const [categoryId, setCategoryId] = useState(""); const [assigneeId, setAssigneeId] = useState("");
   const [query, setQuery] = useState<Query | null>(null); const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [message, setMessage] = useState("");
+  const [priority, setPriority] = useState<"" | "LOW" | "NORMAL" | "HIGH" | "URGENT">("");
   useEffect(() => () => { turn.current++; }, []);
   function clear() { turn.current++; setQuery(null); setItems([]); setCursor(null); setMessage(""); }
   async function load(value: Query, next?: string) {
@@ -41,7 +42,7 @@ export function DateRangeSearch({ locale, session, onUnauthorized }: { locale: L
     }
     const searchText = text.trim(), category = categoryId.trim(), assignee = assigneeId.trim();
     if ((tolerant && (!searchText || !/[\p{L}\p{N}]/u.test(searchText))) || searchText.length > 256 || (category && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(category)) || (kind === "TIMED" && assignee && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(assignee))) { setMessage(es ? "Revisa el texto y los identificadores." : "Check the text and identifiers."); return; }
-    const filters = { ...(searchText ? { text: searchText } : {}), ...(tolerant ? { maxEdits } : {}), ...(category ? { categoryId: category } : {}) };
+    const filters = { ...(priority ? { priority } : {}), ...(searchText ? { text: searchText } : {}), ...(tolerant ? { maxEdits } : {}), ...(category ? { categoryId: category } : {}) };
     clear(); const value: Query = kind === "TIMED" ? { type: kind, rangeStart: a, rangeEnd: b, ...filters, ...(assignee ? { assigneeId: assignee } : {}) } : { type: kind, startDate: a, endDate: b, ...filters }; void load(value);
   }
   const button = (label: string, action: () => void) => <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={action} style={{ padding: 10, borderWidth: 1 }}><Text>{label}</Text></Pressable>;
@@ -51,7 +52,7 @@ export function DateRangeSearch({ locale, session, onUnauthorized }: { locale: L
     <Text>{es ? "Final exclusivo" : "Exclusive end"}</Text><TextInput accessibilityLabel={es ? "Final exclusivo" : "Exclusive end"} editable={!busy} value={end} placeholder={kind === "TIMED" ? "2026-01-02T10:00:00-06:00" : "YYYY-MM-DD"} onChangeText={(value) => { clear(); setEnd(value); }} style={{ borderWidth: 1, padding: 8 }} />
     {button((!tolerant ? "✓ " : "") + (es ? "Texto literal" : "Literal text"), () => { clear(); setTolerant(false); })}{button((tolerant ? "✓ " : "") + (es ? "Texto tolerante" : "Tolerant text"), () => { clear(); setTolerant(true); })}{tolerant && <><Text>{es ? "Errores por palabra" : "Edits per word"}</Text>{([0,1,2] as const).map(value => <View key={value}>{button((maxEdits === value ? "✓ " : "") + value, () => { clear(); setMaxEdits(value); })}</View>)}</>}
     <Text>{es ? "Texto (requerido si es tolerante)" : "Text (required for tolerant search)"}</Text><TextInput accessibilityLabel={es ? "Texto literal" : "Literal text"} editable={!busy} maxLength={256} value={text} onChangeText={value => { clear(); setText(value); }} style={{ borderWidth: 1, padding: 8 }} /><Text>{es ? "Identificador de categoría (opcional)" : "Category identifier (optional)"}</Text><TextInput accessibilityLabel={es ? "Identificador de categoría" : "Category identifier"} editable={!busy} value={categoryId} onChangeText={value => { clear(); setCategoryId(value); }} style={{ borderWidth: 1, padding: 8 }} />{kind === "TIMED" && <><Text>{es ? "Identificador de responsable (opcional)" : "Assignee identifier (optional)"}</Text><TextInput accessibilityLabel={es ? "Identificador de responsable" : "Assignee identifier"} editable={!busy} value={assigneeId} onChangeText={value => { clear(); setAssigneeId(value); }} style={{ borderWidth: 1, padding: 8 }} /></>}
-    {button(es ? "Buscar" : "Search", submit)}{message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}{items.map((item) => <Text key={item.id}>{item.title}{item.cancelledAt ? (es ? " · Cancelada" : " · Cancelled") : ""}{item.completedAt ? (es ? " · Realizada" : " · Completed") : ""} · {item.startsAt ?? item.startDate}{item.endDate ? ` – ${item.endDate}` : ""}</Text>)}
+<Text>{es ? "Prioridad" : "Priority"}</Text>{([ ["", es ? "Todas" : "All"], ["LOW", es ? "Baja" : "Low"], ["NORMAL", "Normal"], ["HIGH", es ? "Alta" : "High"], ["URGENT", es ? "Urgente" : "Urgent"] ] as [typeof priority, string][]).map(([value,label]) => <View key={value}>{button((priority === value ? "✓ " : "") + label, () => { setPriority(value); clear(); })}</View>)}    {button(es ? "Buscar" : "Search", submit)}{message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}{items.map((item) => <Text key={item.id}>{item.title}{item.priority === "URGENT" ? (es ? " · Urgente" : " · Urgent") : ""}{item.cancelledAt ? (es ? " · Cancelada" : " · Cancelled") : ""}{item.completedAt ? (es ? " · Realizada" : " · Completed") : ""} · {item.startsAt ?? item.startDate}{item.endDate ? ` – ${item.endDate}` : ""}</Text>)}
     {query && cursor ? button(es ? "Cargar más" : "Load more", () => void load(query, cursor)) : null}
   </View>;
 }

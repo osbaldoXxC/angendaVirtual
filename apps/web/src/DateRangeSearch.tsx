@@ -3,8 +3,8 @@ import { post } from "./http";
 import type { Locale } from "./messages";
 
 type Kind = "TIMED" | "DATE_ONLY" | "ALL_DAY";
-type Query = { type: Kind; rangeStart?: string; rangeEnd?: string; startDate?: string; endDate?: string; text?: string; categoryId?: string; assigneeId?: string; maxEdits?: 0 | 1 | 2 };
-type Item = { id: string; title: string; startsAt?: string; startDate?: string; endDate?: string | null; cancelledAt?: string | null; completedAt?: string | null };
+type Query = { type: Kind; rangeStart?: string; rangeEnd?: string; startDate?: string; endDate?: string; text?: string; categoryId?: string; assigneeId?: string; priority?: "LOW" | "NORMAL" | "HIGH" | "URGENT"; maxEdits?: 0 | 1 | 2 };
+type Item = { id: string; title: string; startsAt?: string; startDate?: string; endDate?: string | null; cancelledAt?: string | null; completedAt?: string | null; priority?: string };
 
 /** Bounds are supplied by the user; no time or timezone is inferred for civil dates. */
 export function DateRangeSearch({ locale, onUnauthorized }: { locale: Locale; onUnauthorized(): void }) {
@@ -14,6 +14,7 @@ export function DateRangeSearch({ locale, onUnauthorized }: { locale: Locale; on
   const [text, setText] = useState(""); const [categoryId, setCategoryId] = useState(""); const [assigneeId, setAssigneeId] = useState("");
   const [query, setQuery] = useState<Query | null>(null); const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [message, setMessage] = useState("");
+  const [priority, setPriority] = useState<"" | "LOW" | "NORMAL" | "HIGH" | "URGENT">("");
   useEffect(() => () => { turn.current++; }, []);
   function clear() { turn.current++; setQuery(null); setItems([]); setCursor(null); setMessage(""); }
   async function load(value: Query, next?: string) {
@@ -43,7 +44,7 @@ export function DateRangeSearch({ locale, onUnauthorized }: { locale: Locale; on
     }
     const searchText = text.trim(), category = categoryId.trim(), assignee = assigneeId.trim();
     if ((tolerant && (!searchText || !/[\p{L}\p{N}]/u.test(searchText))) || searchText.length > 256 || (category && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(category)) || (kind === "TIMED" && assignee && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(assignee))) { setMessage(es ? "Revisa el texto y los identificadores." : "Check the text and identifiers."); return; }
-    const filters = { ...(searchText ? { text: searchText } : {}), ...(tolerant ? { maxEdits } : {}), ...(category ? { categoryId: category } : {}) };
+    const filters = { ...(priority ? { priority } : {}), ...(searchText ? { text: searchText } : {}), ...(tolerant ? { maxEdits } : {}), ...(category ? { categoryId: category } : {}) };
     clear(); const value: Query = kind === "TIMED" ? { type: kind, rangeStart: a, rangeEnd: b, ...filters, ...(assignee ? { assigneeId: assignee } : {}) } : { type: kind, startDate: a, endDate: b, ...filters }; void load(value);
   }
   return <section><h2>{es ? "Buscar por rango" : "Search by range"}</h2><p>{es ? "El inicio está incluido y el final excluido. Las fechas civiles no tienen hora." : "The start is inclusive and the end is exclusive. Civil dates have no time."}</p>
@@ -52,8 +53,8 @@ export function DateRangeSearch({ locale, onUnauthorized }: { locale: Locale; on
       <label>{es ? "Final exclusivo" : "Exclusive end"}<input value={end} placeholder={kind === "TIMED" ? "2026-01-02T10:00:00-06:00" : "YYYY-MM-DD"} onChange={(event) => { clear(); setEnd(event.target.value); }} /></label>
       <label>{es ? "Modo de texto" : "Text mode"}<select value={tolerant ? "tolerant" : "literal"} onChange={e => { clear(); setTolerant(e.target.value === "tolerant"); }}><option value="literal">{es ? "Literal" : "Literal"}</option><option value="tolerant">{es ? "Tolerante" : "Tolerant"}</option></select></label>{tolerant && <label>{es ? "Errores por palabra" : "Edits per word"}<select value={maxEdits} onChange={e => { clear(); setMaxEdits(Number(e.target.value) as 0 | 1 | 2); }}><option value={0}>0</option><option value={1}>1</option><option value={2}>2</option></select></label>}
       <label>{es ? "Texto (requerido si es tolerante)" : "Text (required for tolerant search)"}<input maxLength={256} value={text} onChange={e => { clear(); setText(e.target.value); }} /></label><label>{es ? "Identificador de categoría (opcional)" : "Category identifier (optional)"}<input value={categoryId} onChange={e => { clear(); setCategoryId(e.target.value); }} /></label>{kind === "TIMED" && <label>{es ? "Identificador de responsable (opcional)" : "Assignee identifier (optional)"}<input value={assigneeId} onChange={e => { clear(); setAssigneeId(e.target.value); }} /></label>}
-      <button type="button" onClick={submit}>{es ? "Buscar" : "Search"}</button></fieldset>
-    {message && <p role="status">{message}</p>}<ul>{items.map((item) => <li key={item.id}>{item.title}{item.cancelledAt ? (es ? " · Cancelada" : " · Cancelled") : ""}{item.completedAt ? (es ? " · Realizada" : " · Completed") : ""} · {item.startsAt ?? item.startDate}{item.endDate ? ` – ${item.endDate}` : ""}</li>)}</ul>
+<label>{es ? "Prioridad" : "Priority"}<select value={priority} onChange={e => { setPriority(e.target.value as typeof priority); clear(); }}><option value="">{es ? "Todas" : "All"}</option><option value="LOW">{es ? "Baja" : "Low"}</option><option value="NORMAL">Normal</option><option value="HIGH">{es ? "Alta" : "High"}</option><option value="URGENT">{es ? "Urgente" : "Urgent"}</option></select></label>      <button type="button" onClick={submit}>{es ? "Buscar" : "Search"}</button></fieldset>
+    {message && <p role="status">{message}</p>}<ul>{items.map((item) => <li key={item.id}>{item.title}{item.priority === "URGENT" ? (es ? " · Urgente" : " · Urgent") : ""}{item.cancelledAt ? (es ? " · Cancelada" : " · Cancelled") : ""}{item.completedAt ? (es ? " · Realizada" : " · Completed") : ""} · {item.startsAt ?? item.startDate}{item.endDate ? ` – ${item.endDate}` : ""}</li>)}</ul>
     {query && cursor && <button type="button" disabled={busy} onClick={() => void load(query, cursor)}>{es ? "Cargar más" : "Load more"}</button>}
   </section>;
 }

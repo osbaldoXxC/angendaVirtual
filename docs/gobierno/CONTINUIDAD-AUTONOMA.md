@@ -165,3 +165,5 @@ Detalle de cita civil compartida en web/móvil: consulta dirección, modalidad, 
 Búsqueda propia por rango en web/móvil admite combinar texto literal y categoría; las citas TIMED también permiten filtrar por responsable vigente. Conserva filtros en paginación y no convierte fechas civiles a horas. Sin validar.
 
 Búsqueda tolerante propia ahora admite filtro de rango para TIMED y fechas civiles, con cursores restringidos al mismo rango y escaneo acotado. Web/móvil permiten combinar tolerancia, texto, rango y categoría; el asistente de texto no interpreta fechas. Sin validar.
+
+Búsquedas propias literal y tolerante admiten filtro por prioridad para todos los tipos; rango y paginación conservan el filtro. Web/móvil destacan resultados urgentes sin añadir avisos ni permisos. Sin validar.

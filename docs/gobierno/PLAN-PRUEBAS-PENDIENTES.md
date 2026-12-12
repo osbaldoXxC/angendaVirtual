@@ -350,3 +350,5 @@ Los escenarios siguientes están NO EJECUTADOS y no acreditan seguridad ni cierr
 | W01-M02-RANGE-FILTERS-01 | Filtros combinados por rango | Comprobar texto, categoría, responsable TIMED, estados, paginación, límites y cambios de sesión en web/móvil. | Alta | NO EJECUTADA |
 | A05-TOLERANT-RANGE-01 | Búsqueda tolerante por rango | Comprobar intervalos, extremos exclusivos, citas sin fin, fecha civil, acentos, categorías, responsable, cursores y aislamiento. | Alta | NO EJECUTADA |
 | W01-M02-TOLERANT-RANGE-01 | Búsqueda tolerante por rango en clientes | Comprobar texto obligatorio, distancia, filtros, páginas vacías con continuación y cambios de sesión. | Alta | NO EJECUTADA |
+| A05-PRIORITY-SEARCH-01 | Filtro de prioridad | Comprobar prioridades, búsqueda sin texto literal, rango, cursores, categoría, responsable, aislamiento y tolerancia. | Alta | NO EJECUTADA |
+| W01-M02-PRIORITY-SEARCH-01 | Prioridad en resultados | Comprobar filtro y distinción urgente en web/móvil con paginación y sesión. | Alta | NO EJECUTADA |
