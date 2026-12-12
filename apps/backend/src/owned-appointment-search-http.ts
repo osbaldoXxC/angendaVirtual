@@ -98,8 +98,10 @@ export function createOwnedAppointmentSearchRouter({ prisma, clock, channel }: {
             `;
             if (!anchor) return { status: "invalid" as const };
           }
-          const rows = await tx.$queryRaw<Array<{ id: string; title: string; start_date: string; end_date: string | null; priority: string; version: number; cancelled_at: Date | null; completed_at: Date | null }>>`
-            SELECT id, title, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, priority, version, cancelled_at, completed_at
+          const rows = await tx.$queryRaw<Array<{ id: string; title: string; start_date: string; end_date: string | null; priority: string; version: number; cancelled_at: Date | null; completed_at: Date | null; recurrence: { seriesId: string; ordinal: number; nominalDate: string; sourceRevision: number } | null }>>`
+            SELECT id, title, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, priority, version, cancelled_at, completed_at,
+              (SELECT json_build_object('seriesId', o.series_id, 'ordinal', o.ordinal, 'nominalDate', to_char(o.nominal_date, 'YYYY-MM-DD'), 'sourceRevision', o.source_revision)
+               FROM civil_recurrence_occurrences o WHERE o.appointment_id = a.id AND o.owner_id = a.owner_id) AS recurrence
             FROM civil_appointments a WHERE owner_id = ${actor.userId}::uuid AND deleted_at IS NULL AND (${priority}::text IS NULL OR priority = ${priority}) AND temporal_type = ${input.type} AND id > ${input.cursor ?? initial}::uuid
               AND (${text}::text IS NULL OR position(lower(${text}) in lower(a.title)) > 0 OR position(lower(${text}) in lower(a.reason)) > 0 OR position(lower(${text}) in lower(a.place)) > 0 OR EXISTS (
                 SELECT 1 FROM civil_appointment_categories ac JOIN categories cat ON cat.id = ac.category_id AND cat.owner_id = ac.owner_id
@@ -112,7 +114,7 @@ export function createOwnedAppointmentSearchRouter({ prisma, clock, channel }: {
           if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
           const page = rows.slice(0, pageSize);
           return { status: "ok" as const, items: page.map((row) => ({ id: row.id, type: input.type, title: row.title,
-            startDate: row.start_date, cancelledAt: row.cancelled_at, completedAt: row.completed_at, priority: row.priority, ...(input.type === "ALL_DAY" ? { endDate: row.end_date } : {}), version: row.version })),
+            startDate: row.start_date, cancelledAt: row.cancelled_at, completedAt: row.completed_at, priority: row.priority, recurrence: row.recurrence, ...(input.type === "ALL_DAY" ? { endDate: row.end_date } : {}), version: row.version })),
             nextCursor: rows.length > pageSize ? page[page.length - 1].id : null };
         });
         if (result.status === "unauthorized") { response.status(401).end(); return; }

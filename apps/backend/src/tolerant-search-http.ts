@@ -98,10 +98,12 @@ export function createTolerantSearchRouter({ prisma, clock, channel }: { prisma:
             AND (${startDate}::date IS NULL OR (a.start_date < ${endDate}::date AND ((a.temporal_type = 'DATE_ONLY' AND a.start_date >= ${startDate}::date) OR (a.temporal_type = 'ALL_DAY' AND a.end_date > ${startDate}::date))))`;
           if (!anchor) return { status: "invalid" as const };
         }
-        const rows = await tx.$queryRaw<Array<Common & { start_date: string; end_date: string | null; cancelled_at: Date | null; completed_at: Date | null; category_names: string[] }>>`
+        const rows = await tx.$queryRaw<Array<Common & { start_date: string; end_date: string | null; cancelled_at: Date | null; completed_at: Date | null; category_names: string[]; recurrence: { seriesId: string; ordinal: number; nominalDate: string; sourceRevision: number } | null }>>`
           SELECT a.id,a.title,a.reason,a.place,a.priority,to_char(a.start_date,'YYYY-MM-DD') AS start_date,to_char(a.end_date,'YYYY-MM-DD') AS end_date,a.version,a.cancelled_at,a.completed_at,
             ARRAY(SELECT c.name FROM civil_appointment_categories ac JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id
-              WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id) AS category_names
+              WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id) AS category_names,
+            (SELECT json_build_object('seriesId', o.series_id, 'ordinal', o.ordinal, 'nominalDate', to_char(o.nominal_date, 'YYYY-MM-DD'), 'sourceRevision', o.source_revision)
+              FROM civil_recurrence_occurrences o WHERE o.appointment_id = a.id AND o.owner_id = a.owner_id) AS recurrence
           FROM civil_appointments a WHERE a.owner_id = ${actor.userId}::uuid AND a.deleted_at IS NULL AND (${priority}::text IS NULL OR a.priority = ${priority}) AND a.temporal_type = ${input.type} AND a.id > ${input.cursor ?? first}::uuid
             AND (${category}::uuid IS NULL OR EXISTS (SELECT 1 FROM civil_appointment_categories c WHERE c.appointment_id = a.id AND c.owner_id = a.owner_id AND c.category_id = ${category}::uuid))
             AND (${startDate}::date IS NULL OR (a.start_date < ${endDate}::date AND ((a.temporal_type = 'DATE_ONLY' AND a.start_date >= ${startDate}::date) OR (a.temporal_type = 'ALL_DAY' AND a.end_date > ${startDate}::date))))
@@ -111,7 +113,7 @@ export function createTolerantSearchRouter({ prisma, clock, channel }: { prisma:
         if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
         const scanned = rows.slice(0, scanLimit);
         return { status: "ok" as const, items: scanned.filter((r) => matches(query, queryWords, [r.title, r.reason, r.place, ...r.category_names], input.maxEdits))
-          .map((r) => ({ id: r.id, type: input.type, title: r.title, startDate: r.start_date, cancelledAt: r.cancelled_at, completedAt: r.completed_at, priority: r.priority, ...(input.type === "ALL_DAY" ? { endDate: r.end_date } : {}), version: r.version })),
+          .map((r) => ({ id: r.id, type: input.type, title: r.title, startDate: r.start_date, cancelledAt: r.cancelled_at, completedAt: r.completed_at, priority: r.priority, recurrence: r.recurrence, ...(input.type === "ALL_DAY" ? { endDate: r.end_date } : {}), version: r.version })),
           nextCursor: rows.length > scanLimit ? scanned[scanned.length - 1].id : null };
       });
       if (result.status === "unauthorized") { response.status(401).end(); return; }

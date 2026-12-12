@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { digestApprovalCode, generateApprovalCode, verifyApprovalCode } from "./approval-code.js";
 import { authenticateAccessToken } from "./session-tokens.js";
+import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
 import type { NormalizedEmailIdentity } from "./email-identity.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -10,6 +11,9 @@ const WINDOW = 900_000;
 const INTERVAL = 60_000;
 
 type Mail = { identity: NormalizedEmailIdentity; code: string; expiresAt: Date; idempotencyKey: string };
+export type ApprovalMutation = (tx: Prisma.TransactionClient, scope: {
+  ownerId: string; sessionId: string; requestId: string; baseVersion: number;
+}, clock: () => Date) => Promise<"applied" | "denied">;
 type Dependencies = {
   prisma: PrismaClient;
   clock: () => Date;
@@ -17,8 +21,12 @@ type Dependencies = {
   // A separate trusted admission policy must fail closed; global limits remain pending.
   admit: (input: { userId: string; sessionId: string; operation: "start" | "resend" }) => Promise<boolean>;
   provider: (mail: Mail) => Promise<"accepted">;
+  // Trusted transaction-only mutation; never perform external delivery here.
+  // Until a fully implemented request resolver is supplied, approval is closed.
+  apply?: ApprovalMutation;
 };
-type Context = { userId: string; sessionId: string; identity: NormalizedEmailIdentity; version: number };
+type Context = { userId: string; sessionId: string; identity: NormalizedEmailIdentity; version: number; requestExpiresAt: Date; appointmentStartsAt: Date };
+class ApprovalAbort extends Error {}
 
 /** Revalidate all authority under locks. NLU proposals are not yet supported. */
 async function lockContext(tx: Prisma.TransactionClient, token: unknown, requestId: string, clock: () => Date): Promise<Context | null> {
@@ -55,10 +63,11 @@ async function lockContext(tx: Prisma.TransactionClient, token: unknown, request
       request.status !== "PENDING" || request.expires_at <= now || request.base_version !== appointment.version ||
       request.link_revision !== link.revision) return null;
   return { userId: actor.userId, sessionId: actor.sessionId,
-    identity: { localPart: credential.local_part, domainAscii: credential.domain_ascii }, version: request.base_version };
+    identity: { localPart: credential.local_part, domainAscii: credential.domain_ascii }, version: request.base_version,
+    requestExpiresAt: request.expires_at, appointmentStartsAt: appointment.starts_at };
 }
 
-/** Challenge transport only. This service cannot issue an approval proof or approve a request. */
+/** Challenge transport and optional transaction-bound approval. No transferable proof is issued. */
 export function createApprovalChallengeService(deps: Dependencies) {
   if (!(deps.hmacKey instanceof Uint8Array) || deps.hmacKey.byteLength < 32) throw new RangeError("APPROVAL key must contain at least 32 bytes");
   const key = Uint8Array.from(deps.hmacKey);
@@ -153,6 +162,46 @@ export function createApprovalChallengeService(deps: Dependencies) {
         // issue any proof, or approve the request until that rule is approved.
         return "proof-unavailable";
       });
+    },
+    /** Direct OTP approval: no transferable proof is issued. The request
+     * mutation and one-use consumption must commit in the same transaction. */
+    async approve(token: unknown, requestId: string, challengeId: string, code: unknown): Promise<"denied" | "unavailable" | "applied"> {
+      if (!UUID.test(requestId) || !UUID.test(challengeId)) return "denied";
+      const apply = deps.apply;
+      if (!apply) return "unavailable";
+      try {
+        return await deps.prisma.$transaction(async tx => {
+          const context = await lockContext(tx, token, requestId, deps.clock);
+          if (!context) return "denied" as const;
+          if (!(await holdRpoWriteAuthority(tx))) return "unavailable" as const;
+          const [challenge] = await tx.$queryRaw<Array<{ code_digest: string; issued_at: Date; expires_at: Date; attempt_count: number; invalidated_at: Date | null; request_version: number }>>`
+            SELECT code_digest, issued_at, expires_at, attempt_count, invalidated_at, request_version
+            FROM approval_challenges WHERE id = ${challengeId}::uuid AND session_id = ${context.sessionId}::uuid
+              AND request_id = ${requestId}::uuid FOR UPDATE
+          `;
+          const current = await authenticateAccessToken(tx, token, deps.clock), now = deps.clock();
+          if (!current || current.sessionId !== context.sessionId || !challenge || challenge.invalidated_at ||
+              challenge.attempt_count >= 5 || now < challenge.issued_at || now >= challenge.expires_at ||
+              challenge.request_version !== context.version) return "denied" as const;
+          if (!verifyApprovalCode(challengeId, code, challenge.code_digest, key)) {
+            await tx.$executeRaw`UPDATE approval_challenges SET attempt_count = attempt_count + 1 WHERE id = ${challengeId}::uuid`;
+            return "denied" as const;
+          }
+          const outcome = await apply(tx, { ownerId: context.userId, sessionId: context.sessionId,
+            requestId: requestId.toLowerCase(), baseVersion: context.version }, deps.clock);
+          // A denied mutation may have made partial writes. Roll back the entire
+          // transaction, including the tentative approval, on any such result.
+          if (outcome !== "applied") throw new ApprovalAbort();
+          const finalActor = await authenticateAccessToken(tx, token, deps.clock), committedAt = deps.clock();
+          if (!finalActor || finalActor.sessionId !== context.sessionId || committedAt < challenge.issued_at || committedAt >= challenge.expires_at ||
+              committedAt >= context.requestExpiresAt || committedAt >= context.appointmentStartsAt) throw new ApprovalAbort();
+          await tx.$executeRaw`UPDATE approval_challenges SET invalidated_at = ${committedAt} WHERE id = ${challengeId}::uuid`;
+          return "applied" as const;
+        });
+      } catch (error) {
+        if (error instanceof ApprovalAbort) return "denied";
+        throw error;
+      }
     },
   };
 }

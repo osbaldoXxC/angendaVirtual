@@ -43,15 +43,43 @@ export async function createAppointmentChangeRequest(
     if (!scope[0] || scope[0].owner_id === actor.userId) return { status: "not-found" };
     const ownerId = scope[0].owner_id;
     await tx.$queryRaw`SELECT id FROM calendars WHERE owner_id = ${ownerId}::uuid FOR UPDATE`;
-    const links = await tx.$queryRaw<Link[]>`
-      SELECT status, revision FROM owner_assistant_links
-      WHERE owner_id = ${ownerId}::uuid AND assistant_id = ${actor.userId}::uuid FOR UPDATE
+    const reassignment = input.patch.reassignment;
+    // The preliminary assignment lookup selects lock scope only; all
+    // authorization and state are checked again after acquiring the locks.
+    const [sourceScope] = reassignment ? await tx.$queryRaw<Array<{ assignee_id: string }>>`
+      SELECT assignee_id FROM appointment_assignments WHERE id = ${reassignment.assignmentId}::uuid
+        AND owner_id = ${ownerId}::uuid AND appointment_id = ${input.appointmentId}::uuid
+    ` : [];
+    const links = await tx.$queryRaw<Array<Link & { assistant_id: string }>>`
+      SELECT assistant_id, status, revision FROM owner_assistant_links
+      WHERE owner_id = ${ownerId}::uuid AND (assistant_id = ${actor.userId}::uuid
+        OR assistant_id = ${reassignment?.targetAssigneeId ?? null}::uuid
+        OR assistant_id = ${sourceScope?.assignee_id ?? null}::uuid)
+      ORDER BY assistant_id FOR UPDATE
     `;
     const events = await tx.$queryRaw<Event[]>`
       SELECT version, visibility, starts_at, cancelled_at, deleted_at, completed_at FROM timed_appointments
       WHERE id = ${input.appointmentId}::uuid AND owner_id = ${ownerId}::uuid FOR UPDATE
     `;
-    if (!links[0] || links[0].status !== "ACTIVE" || !events[0] || events[0].visibility !== "SHARED") return { status: "not-found" };
+    const requesterLink = links.find(link => link.assistant_id === actor.userId);
+    if (!requesterLink || requesterLink.status !== "ACTIVE" || !events[0] || events[0].visibility !== "SHARED") return { status: "not-found" };
+    if (reassignment) {
+      const [source] = await tx.$queryRaw<Array<{ assignee_id: string; link_revision: number | null; completed_at: Date | null }>>`
+        SELECT assignee_id, link_revision, completed_at FROM appointment_assignments
+        WHERE id = ${reassignment.assignmentId}::uuid AND owner_id = ${ownerId}::uuid
+          AND appointment_id = ${input.appointmentId}::uuid AND removed_at IS NULL FOR UPDATE
+      `;
+      const destination = links.find(link => link.assistant_id === reassignment.targetAssigneeId);
+      const sourceLink = source && links.find(link => link.assistant_id === source.assignee_id);
+      if (!source || source.completed_at || source.assignee_id !== sourceScope?.assignee_id ||
+          (source.assignee_id !== ownerId && (!sourceLink || sourceLink.status !== "ACTIVE" || sourceLink.revision !== source.link_revision)) ||
+          !destination || destination.status !== "ACTIVE" || source.assignee_id === reassignment.targetAssigneeId) return { status: "not-found" };
+      const [existing] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM appointment_assignments WHERE owner_id = ${ownerId}::uuid AND appointment_id = ${input.appointmentId}::uuid
+          AND assignee_id = ${reassignment.targetAssigneeId}::uuid AND removed_at IS NULL FOR UPDATE
+      `;
+      if (existing) return { status: "state-conflict" };
+    }
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
@@ -59,7 +87,7 @@ export async function createAppointmentChangeRequest(
       SELECT id, payload_digest, expires_at, link_revision FROM appointment_change_requests
       WHERE owner_id = ${ownerId}::uuid AND requester_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid
     `;
-    if (previous.length && previous[0].link_revision !== links[0].revision) return { status: "not-found" };
+    if (previous.length && previous[0].link_revision !== requesterLink.revision) return { status: "not-found" };
     if (previous.length) return previous[0].payload_digest === digest
       ? { status: "replayed", requestId: previous[0].id, expiresAt: previous[0].expires_at }
       : { status: "idempotency-conflict" };
@@ -73,7 +101,7 @@ export async function createAppointmentChangeRequest(
       INSERT INTO appointment_change_requests (id, owner_id, appointment_id, requester_id, link_revision,
         base_version, request_key, payload_digest, patch, status, created_at, expires_at)
       VALUES (${requestId}::uuid, ${ownerId}::uuid, ${input.appointmentId}::uuid, ${actor.userId}::uuid,
-        ${links[0].revision}, ${input.baseVersion}, ${input.requestKey}::uuid, ${digest}, ${payload}::jsonb,
+        ${requesterLink.revision}, ${input.baseVersion}, ${input.requestKey}::uuid, ${digest}, ${payload}::jsonb,
         'PENDING', ${now}, ${expiresAt})
     `;
     await tx.$executeRaw`
