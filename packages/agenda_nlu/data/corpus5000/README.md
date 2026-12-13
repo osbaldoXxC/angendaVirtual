@@ -46,3 +46,15 @@ $env:AGENDA_REFERENCE_VERSION = "curated-fc5a1dce61f69c3b"
 ```
 
 La versión corresponde al [experimento de referencias](../../../../docs/ml/EVIDENCIA-REFERENCIAS-CITADAS.json). Si se regenera con otros datos, usa el campo `model` devuelto. La prueba obtiene una inferencia PyTorch real sobre una frase ficticia, resuelve el título con un cliente simulado y descarta la propuesta sin confirmar. La variante de referencias sigue aislada por su menor concordancia global y por la falta de cancelaciones de referencia en validación. El adaptador no expone una ruta pública. Las escrituras requieren autoridad RPO vigente y la integración con PostgreSQL sigue pendiente.
+
+## Citas con hora
+
+`agenda_nlu.creation_candidate.creation_candidate` devuelve un borrador solo si el modelo reconoce la intención de creación y los datos explícitos son compatibles. Por ejemplo, «Agenda “Revisión” el 2028-05-20 de 14:30 a 15:30, para revisar facturas, en oficina, modalidad: virtual». Los fragmentos se conservan en el texto original. Los IDs, la visibilidad, la zona horaria y las confirmaciones quedan fuera de la predicción. Para verificar el intercambio en memoria ejecuta desde la raíz con el entorno Python activo.
+
+```powershell
+$env:PYTHONPATH = "packages/agenda_nlu/src"
+$env:AGENDA_SYNTHETIC_CREATION_MODEL = "1"
+& ./node_modules/.bin/vitest.cmd run apps/backend/tests/nlu-creation-python.test.ts apps/backend/tests/nlu-timed-creation.test.ts
+```
+
+El primer archivo usa el modelo local seleccionado y el segundo simula las transacciones del backend. No se crean citas reales.

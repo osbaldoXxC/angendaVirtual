@@ -1,0 +1,141 @@
+"""Strict single timed-creation candidates; no authorization or operation execution."""
+import re
+from dataclasses import dataclass
+from datetime import date, time
+from pathlib import Path
+from typing import Callable
+
+from .experimental_cli import _preview_rules, _segments
+from .pilot import annotate
+from .request_preparation import prepare_request
+from .scope_policy import REFUSAL, rejects_request
+from .semantic_catalog import load_catalog
+
+
+@dataclass(frozen=True)
+class CreationResult:
+    status: str
+    candidate: dict | None = None
+    questions: tuple[str, ...] = ()
+
+
+def _infer(model, text):
+    from .weak_training import infer_text
+    return infer_text(model, text)
+
+
+_QUOTED = r'(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»“”;\r\n]+)”)'
+_TITLE = re.compile(_QUOTED,re.I)
+_FULL = re.compile(
+    r'(?:crea|agenda|programa)\s+(?:una\s+cita\s+(?:titulada\s+)?)?'+_QUOTED+
+    r'\s+el\s+(\d{4}-\d{2}-\d{2})\s+(a\s+las|de)\s+(\d\d:\d\d)'
+    r'(?:\s+(?:hasta\s+las|a)\s+(\d\d:\d\d))?'
+    r',\s*(?:motivo\s*:\s*|para\s+)([^,;\r\n]+),\s*(?:lugar\s*:\s*|en\s+)([^,;\r\n]+)'
+    r'(?:,\s*modalidad\s*:\s*(presencial|virtual|telefónica))?'
+    r'(?:,\s*dirección\s*:\s*([^,;\r\n]+))?',re.I)
+_DATE = re.compile(r'(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)')
+_TIME = re.compile(r'(?<![\d:])\d{1,2}:\d{2}(?![\d:])')
+_FIELD = re.compile(r'\b(motivo|lugar|modalidad|direcci[oó]n)\s*:\s*([^,;\n]+)', re.I)
+_LABELS = {'motivo':'REASON','lugar':'LOCATION','modalidad':'MODALITY','dirección':'ADDRESS','direccion':'ADDRESS'}
+_MODALITIES = {'presencial':'IN_PERSON', 'virtual':'VIRTUAL', 'telefónica':'PHONE', 'telefonica':'PHONE'}
+
+
+def creation_candidate(text: str, model: Path, *, infer: Callable = _infer) -> CreationResult:
+    """Extract strict literal fields; a complete result is only a backend draft.
+
+    Accepted grammar: creation verb, quoted title, full ISO date, 24-hour
+    HH:MM and explicit `motivo:`, `lugar:`, `modalidad:`, `dirección:` fields.
+    The address is required for presencial. Text after a field ends at a comma,
+    semicolon or newline. No clock, zone, identity, permission or confirmation
+    is inferred; temporal and authorization validation remain server duties.
+    """
+    if not isinstance(text,str) or not text.strip() or not callable(infer):
+        return CreationResult('invalid')
+    if rejects_request(text):
+        return CreationResult('unsupported', questions=(REFUSAL,))
+    if len(text)>512 or "\n" in text or "\r" in text:
+        return CreationResult("invalid")
+    masked = _TITLE.sub(lambda m:" " * len(m[0]),text)
+    segments = _segments(masked)
+    if segments is None or len(segments) != 1:
+        return CreationResult('clarification_required', questions=('¿Puedes indicar una sola cita?',))
+    # Avoid treating words in a quoted title as negation.
+    unquoted = re.sub(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»', '', text)
+    if re.search(r'\b(?:no|nunca|jamás|quizá|quizás|tal vez|no sé|duda)\b', unquoted, re.I):
+        return CreationResult('clarification_required', questions=('¿Puedes aclarar la solicitud y confirmar los datos que deseas indicar?',))
+    try:
+        rule = _preview_rules(masked)
+        if rule.get('status') != 'suggested' or rule.get('intents') != ['CREATE_EVENT'] or 'ambiguous' in rule.get('flags', []):
+            return CreationResult('clarification_required', questions=('¿Puedes indicar claramente que deseas crear una sola cita?',))
+        prediction = infer(model,text)
+        if not isinstance(prediction,dict) or prediction.get('status') != 'experimental_candidate':
+            return CreationResult('unavailable')
+        if prediction.get('intent') != 'CREATE_EVENT':
+            return CreationResult('clarification_required', questions=('La interpretación es ambigua. ¿Deseas crear una cita?',))
+    except (OSError, ValueError, TypeError, RuntimeError, ImportError):
+        return CreationResult('unavailable')
+    matches = []
+    def add(label, match, group=0):
+        value = match.group(group)
+        stripped = value.strip()
+        start = match.start(group) + len(value) - len(value.lstrip())
+        end = start + len(stripped)
+        if stripped:
+            matches.append(dict(label=label,start=start,end=end,value=stripped))
+    full = _FULL.fullmatch(text)
+    if full:
+        if full[5].lower()=="de" and full[7] is None:
+            return CreationResult("missing_information",questions=("¿A qué hora termina la cita?",))
+        for label, group in (("EVENT_TITLE",next(i for i in (1,2,3) if full[i])),("DATE",4),
+                             ("TIME",6),("END_TIME",7),("REASON",8),("LOCATION",9),("MODALITY",10),("ADDRESS",11)):
+            if full[group] is not None:
+                if full[group].strip()!=full[group] or not full[group].strip():
+                    return CreationResult("clarification_required",questions=("¿Puedes precisar los datos de la cita?",))
+                add(label,full,group)
+    else:
+        titles=list(_TITLE.finditer(text))
+        dates=list(_DATE.finditer(masked))
+        times=list(_TIME.finditer(masked))
+        if len(titles)>1 or len(dates)>1 or len(times)>1:
+            return CreationResult("clarification_required",questions=("¿Puedes precisar la fecha y las horas de la cita?",))
+        for title in titles:
+            add("EVENT_TITLE",title,next(i for i in (1,2,3) if title[i]))
+        for label, sequence in (("DATE",dates),("TIME",times)):
+            for match in sequence:
+                add(label,match)
+        for match in _FIELD.finditer(masked):
+            add(_LABELS[match.group(1).casefold()],match,2)
+    labels=[item['label'] for item in matches]
+    if len(labels)!=len(set(labels)):
+        return CreationResult('clarification_required', questions=('¿Puedes indicar un solo valor para cada dato?',))
+    values={item['label']:item['value'] for item in matches}
+    if 'DATE' in values:
+        try: date.fromisoformat(values['DATE'])
+        except ValueError: return CreationResult('clarification_required',questions=('¿Cuál es la fecha válida en formato AAAA-MM-DD?',))
+    if 'TIME' in values:
+        try:
+            if not re.fullmatch(r'\d{2}:\d{2}',values['TIME']): raise ValueError()
+            time.fromisoformat(values['TIME'])
+        except ValueError: return CreationResult('clarification_required',questions=('¿Cuál es la hora válida en formato de 24 horas HH:MM?',))
+    if "END_TIME" in values:
+        try:
+            if time.fromisoformat(values["END_TIME"])<=time.fromisoformat(values["TIME"]):
+                raise ValueError()
+        except ValueError:
+            return CreationResult("clarification_required",questions=("¿Cuál es la hora final posterior al inicio?",))
+    mode=_MODALITIES.get(values.get("MODALITY","presencial").casefold())
+    if mode!="IN_PERSON" and "ADDRESS" in values:
+        return CreationResult("clarification_required",questions=("¿La cita es presencial o a distancia?",))
+    if mode is None:
+        return CreationResult('clarification_required',questions=('¿Cuál es la modalidad: presencial, virtual o telefónica?',))
+    try:
+        matches.sort(key=lambda entry:entry['start'])
+        annotate(text,matches,load_catalog())
+    except (ValueError, TypeError, KeyError):
+        return CreationResult('clarification_required',questions=('¿Puedes aclarar los límites de los datos indicados?',))
+    assessment=prepare_request('CREATE_EVENT',{**values,'EVENT_TYPE':'TIMED','MODALITY':mode})
+    if assessment.status != 'confirmation_required':
+        return CreationResult(assessment.status,questions=assessment.questions)
+    if full is None:
+        return CreationResult("clarification_required",questions=("¿Puedes separar el título, la fecha, las horas, el motivo y el lugar de la cita?",))
+    return CreationResult('candidate',candidate={'intent':'CREATE_EVENT','entities':matches})

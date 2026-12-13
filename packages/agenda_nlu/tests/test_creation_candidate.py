@@ -1,0 +1,52 @@
+import unittest
+from agenda_nlu.auto_pipeline import current_model,local_directory
+from agenda_nlu.creation_candidate import creation_candidate
+
+TEXT='Crea una cita titulada "Revisión" el 2028-05-20 a las 14:30, motivo: informe, lugar: oficina, modalidad: presencial, dirección: calle Pino 12'
+MODEL=local_directory()/'weak'
+
+def infer(intent='CREATE_EVENT'):
+    return lambda path,text: {'status':'experimental_candidate','intent':intent}
+
+
+class CreationCandidateTest(unittest.TestCase):
+    def test_literal_spans_and_virtual(self):
+        for text,mode in ((TEXT,'presencial'),(TEXT.replace('"Revisión"','«Revisión»').replace('modalidad: presencial, dirección: calle Pino 12','modalidad: virtual'),'virtual')):
+            result=creation_candidate(text,MODEL,infer=infer())
+            self.assertEqual(result.status,'candidate')
+            self.assertEqual(set(result.candidate),{'intent','entities'})
+            entities=result.candidate['entities']; values={e['label']:e['value'] for e in entities}
+            self.assertEqual((values['DATE'],values['TIME'],values['MODALITY']),('2028-05-20','14:30',mode))
+            self.assertTrue(all(text[e['start']:e['end']]==e['value'] for e in entities))
+            self.assertEqual('ADDRESS' in values,mode=='presencial')
+
+    def test_missing_conflict_negation_and_ood(self):
+        self.assertEqual(creation_candidate(TEXT.replace(', dirección: calle Pino 12',''),MODEL,infer=infer()).status,'missing_information')
+        self.assertEqual(creation_candidate(TEXT.replace('2028-05-20','2028-02-30'),MODEL,infer=infer()).status,'clarification_required')
+        self.assertEqual(creation_candidate('No '+TEXT,MODEL,infer=infer()).status,'clarification_required')
+        self.assertEqual(creation_candidate(TEXT+' y compra boletos',MODEL,infer=infer()).status,'unsupported')
+        self.assertEqual(creation_candidate(TEXT,MODEL,infer=infer('QUERY_EVENTS')).status,'clarification_required')
+        self.assertEqual(creation_candidate(TEXT+'; crea otra cita',MODEL,infer=infer()).status,'clarification_required')
+
+    def test_optional_end_and_default_mode(self):
+        text = "Agenda «Revisión» el 2028-05-20 de 14:30 a 15:30, para revisar facturas, en oficina, modalidad: virtual"
+        result = creation_candidate(text,MODEL,infer=infer())
+        self.assertEqual(result.status,"candidate")
+        fields = {e["label"]:e["value"] for e in result.candidate["entities"]}
+        self.assertEqual(fields["END_TIME"],"15:30")
+        self.assertEqual(fields["REASON"],"revisar facturas")
+        for bad in ("13:30","14:30","25:30"):
+            self.assertEqual(creation_candidate(text.replace("15:30",bad),MODEL,infer=infer()).status,"clarification_required")
+        implicit = TEXT.replace(", modalidad: presencial","")
+        result = creation_candidate(implicit,MODEL,infer=infer())
+        self.assertEqual(result.status,"candidate")
+        self.assertNotIn("MODALITY",{e["label"] for e in result.candidate["entities"]})
+        self.assertEqual(creation_candidate(implicit.split(", dirección")[0],MODEL,infer=infer()).status,"missing_information")
+        self.assertIsNone(creation_candidate(TEXT+", otra cosa",MODEL,infer=infer()).candidate)
+
+    @unittest.skipUnless((MODEL/"cycle.json").exists(),"local model unavailable")
+    def test_local_model_smoke(self):
+        self.assertEqual(creation_candidate(TEXT,current_model(MODEL)).status,"candidate")
+
+
+if __name__ == '__main__': unittest.main()
