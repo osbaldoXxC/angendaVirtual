@@ -462,7 +462,8 @@ model CivilAppointment {
   cancelledAt  DateTime? @map("cancelled_at") @db.Timestamptz(3)
   completedAt  DateTime? @map("completed_at") @db.Timestamptz(3)
   calendar     Calendar @relation(fields: [calendarId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
-  request      CivilAppointmentRequest?
+  // The request's unique appointment ID limits this inverse relation to one row in PostgreSQL.
+  requests     CivilAppointmentRequest[]
   revisions    CivilAppointmentRevision[]
 
   @@unique([id, ownerId])
@@ -608,7 +609,8 @@ model TimedAppointment {
   visibilityEpoch Int @default(1) @map("visibility_epoch")
 
   calendar Calendar @relation(fields: [calendarId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
-  request TimedAppointmentRequest?
+  // The request's unique appointment ID limits this inverse relation to one row in PostgreSQL.
+  requests TimedAppointmentRequest[]
   auditEntries TimedAppointmentAudit[]
   mutationReceipts TimedAppointmentMutationReceipt[]
   revisions TimedAppointmentRevision[]
@@ -826,7 +828,7 @@ model TimedAppointmentRequest {
   payloadDigest String @map("payload_digest") @db.Char(64)
   appointmentId String @unique @map("appointment_id") @db.Uuid
 
-  appointment TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  appointment TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "timed_appointment_requests_event_owner_fkey")
 
   @@id([ownerId, requestKey])
   @@map("timed_appointment_requests")
