@@ -76,6 +76,12 @@ def models(d, info):
     check(parity["model_metadata_sha256"], digest((d/"metadata.json").read_bytes()))
     check(parity["onnx_sha256"], digest((d/"model.onnx").read_bytes()))
     check(parity["intent_and_bio_decisions_match"], True)
+    if not (d/"hybrid.json").exists():
+        from .validation_hybrid import run as compare
+        save(d/"hybrid.json", compare(d))
+    comparison = read(d/"hybrid.json")
+    check(comparison["input_sha256"], dataset)
+    check(comparison["baseline_sha256"], digest((d/"tensors.npz").read_bytes()))
     return report["selected_configuration"]
 
 
@@ -96,7 +102,7 @@ def run():
         info = prepare(d)
         selected = models(d, info)
         files = ("metadata.json","tensors.npz","train_scores.jsonl","classic.json","report.json",
-                 "model.onnx","onnx.json","augmentation-experiment/report.json",
+                 "model.onnx","onnx.json","hybrid.json","augmentation-experiment/report.json",
                  "augmentation-experiment/metadata.json","augmentation-experiment/tensors.npz")
         save(manifest, {name:digest((d/name).read_bytes()) for name in files})
         accepted, conflicts, invalid = decisions(d, Path.home()/"Downloads", owner_key(create=True))
