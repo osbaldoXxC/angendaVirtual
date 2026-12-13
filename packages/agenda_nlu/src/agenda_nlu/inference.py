@@ -15,6 +15,10 @@ from .models import ModelOutput, RecurrentMultitask, TransformerMultitask
 from .tokenizers import FrozenTokenizer
 
 
+class InvalidBioPrediction(ValueError):
+    """The model predicted an invalid BIO sequence for at least one input."""
+
+
 @dataclass(frozen=True)
 class InferenceResult:
     intention_logits: Tensor
@@ -77,7 +81,10 @@ def infer_batch(model: RecurrentMultitask | TransformerMultitask, tokenizer: Fro
         for index, encoded in enumerate(tokens):
             logits = output.tag_logits[index, :len(encoded)].detach().clone()
             predicted = logits.argmax(dim=-1).tolist()
-            spans = bio_ids_to_spans(texts[index], encoded, predicted, tag_ids)
+            try:
+                spans = bio_ids_to_spans(texts[index], encoded, predicted, tag_ids)
+            except ValueError as error:
+                raise InvalidBioPrediction("Invalid predicted BIO sequence") from error
             results.append(InferenceResult(output.intention_logits[index].detach().clone(), logits, spans))
         return tuple(results)
     finally:
