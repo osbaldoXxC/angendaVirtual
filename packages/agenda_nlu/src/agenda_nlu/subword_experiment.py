@@ -171,6 +171,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--expand", action="store_true",
                         help="Generate scarce intent families and fit the recurrent comparator first")
+    parser.add_argument("--recover", action="store_true",
+                        help="Compare automatic train-only corrections in separate evidence files")
     args = parser.parse_args()
     torch.set_num_threads(1)
     torch.use_deterministic_algorithms(True)
@@ -179,15 +181,19 @@ def main():
     lock.touch(exist_ok=False)
     try:
         evidence_path = DOCS / "EVIDENCIA-INTENCIONES-ESCASAS.json"
-        if args.expand:
+        output_path = DOCS / "EVIDENCIA-SUBPALABRAS.json"
+        if args.recover:
+            evidence_path = DOCS / "EVIDENCIA-CORRECCION-ORIGINALES.json"
+            output_path = DOCS / "EVIDENCIA-SUBPALABRAS-CORREGIDAS.json"
+        if args.expand or args.recover:
             from .rare_experiment import run as expand
-            evidence = expand(root)
+            evidence = expand(root, recover=args.recover)
         else:
             evidence = read(evidence_path)
         report = run(root, evidence)
-        if args.expand:
+        if args.expand or args.recover:
             save(evidence_path, evidence)
-        save(DOCS / "EVIDENCIA-SUBPALABRAS.json", report)
+        save(output_path, report)
     finally:
         lock.unlink()
     print(report["validation_frames"], report["diagnostics"]["correct"], report["exports"])
