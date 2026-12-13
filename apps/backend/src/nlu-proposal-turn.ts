@@ -24,9 +24,9 @@ export class NluProposalTurn {
 
   constructor(private readonly database: PrismaClient, private readonly clock: () => Date) {}
 
-  async creation(token: unknown, ownerSelection: unknown, text: string, candidate: unknown, controls: unknown) {
+  async creation(token: unknown, ownerSelection: unknown, text: string, candidate: unknown, controls: unknown, referenceMs?: number) {
     if (this.#closed) return null;
-    const pending = await prepareTimedCreation(this.database,token,ownerSelection,text,candidate,controls,this.clock);
+    const pending = await prepareTimedCreation(this.database,token,ownerSelection,text,candidate,controls,this.clock,referenceMs);
     return this.#keep(pending);
   }
 

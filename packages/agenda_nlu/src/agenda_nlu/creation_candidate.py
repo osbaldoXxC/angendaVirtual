@@ -27,14 +27,18 @@ def _infer(model, text):
 
 _QUOTED = r'(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»“”;\r\n]+)”)'
 _TITLE = re.compile(_QUOTED,re.I)
+_RELATIVE = r'(?:hoy|ma[ñn]ana|pasado\s+ma[ñn]ana)'
+# Preserve the date mention, without an article. Relative dates stay unresolved
+# until the owner-selected zone and the authenticated server clock are available.
+_DAY = r'(?:el\s+(?=[0-9])|(?='+_RELATIVE+r'))('+EXPLICIT_DATE_PATTERN+'|'+_RELATIVE+r')'
 _FULL = re.compile(
     r'(?:crea|agenda|programa)\s+(?:una\s+cita\s+(?:titulada\s+)?)?'+_QUOTED+
-    r'\s+el\s+('+EXPLICIT_DATE_PATTERN+r')\s+(a\s+las|de)\s+(\d\d:\d\d)'
+    r'\s+'+_DAY+r'\s+(a\s+las|de)\s+(\d\d:\d\d)'
     r'(?:\s+(?:hasta\s+las|a)\s+(\d\d:\d\d))?'
     r',\s*(?:motivo\s*:\s*|para\s+)([^,;\r\n]+),\s*(?:lugar\s*:\s*|en\s+)([^,;\r\n]+)'
     r'(?:,\s*modalidad\s*:\s*(presencial|virtual|telefónica))?'
     r'(?:,\s*dirección\s*:\s*([^,;\r\n]+))?',re.I)
-_DATE = re.compile(r'(?<!\w)'+EXPLICIT_DATE_PATTERN+r'(?!\w)',re.I)
+_DATE = re.compile(r'(?<!\w)(?:'+EXPLICIT_DATE_PATTERN+'|'+_RELATIVE+r')(?!\w)',re.I)
 _TIME = re.compile(r'(?<![\d:])\d{1,2}:\d{2}(?![\d:])')
 _FIELD = re.compile(r'\b(motivo|lugar|modalidad|direcci[oó]n)\s*:\s*([^,;\n]+)', re.I)
 _LABELS = {'motivo':'REASON','lugar':'LOCATION','modalidad':'MODALITY','dirección':'ADDRESS','direccion':'ADDRESS'}
@@ -44,7 +48,7 @@ _MODALITIES = {'presencial':'IN_PERSON', 'virtual':'VIRTUAL', 'telefónica':'PHO
 def creation_candidate(text: str, model: Path, *, infer: Callable = _infer) -> CreationResult:
     """Extract strict literal fields; a complete result is only a backend draft.
 
-    Accepted grammar: creation verb, quoted title, full explicit date, 24-hour
+    Accepted grammar: creation verb, quoted title, explicit or relative day, 24-hour
     HH:MM and explicit `motivo:`, `lugar:`, `modalidad:`, `dirección:` fields.
     The address is required for presencial. Text after a field ends at a comma,
     semicolon or newline. No clock, zone, identity, permission or confirmation
@@ -111,7 +115,7 @@ def creation_candidate(text: str, model: Path, *, infer: Callable = _infer) -> C
         return CreationResult('clarification_required', questions=('¿Puedes indicar un solo valor para cada dato?',))
     values={item['label']:item['value'] for item in matches}
     if 'DATE' in values:
-        if explicit_date(values['DATE']) is None:
+        if not re.fullmatch(_RELATIVE, values['DATE'], re.I) and explicit_date(values['DATE']) is None:
             return CreationResult('clarification_required',questions=('¿Cuál es la fecha válida con año completo?',))
     if 'TIME' in values:
         try:

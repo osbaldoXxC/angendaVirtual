@@ -11,7 +11,7 @@ const copy = {
 } as const;
 
 // A complete, deliberately narrow prefix: nothing after the recognized data is discarded.
-const prefixPattern=/^((?:crea|agenda|programa)(?:\s+una\s+cita(?:\s+titulada)?)?)(?:\s+(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»“”;\r\n]+)”))?(?:\s+el\s+(\d{4}-\d{2}-\d{2})(?:\s+a\s+las\s+(\d{2}:\d{2}))?)?\s*$/iu;
+const prefixPattern=/^((?:crea|agenda|programa)(?:\s+una\s+cita(?:\s+titulada)?)?)(?:\s+(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»“”;\r\n]+)”))?(?:\s+(?:el\s+(\d{4}-\d{2}-\d{2})|(hoy|(?:pasado\s+)?ma[ñn]ana))(?:\s+a\s+las\s+(\d{2}:\d{2}))?)?\s*$/iu;
 
 type Prefix={title:boolean; date:string; time:string};
 function validDate(value:string) {
@@ -25,13 +25,13 @@ function parsePrefix(text:string):Prefix|null {
   const match=prefixPattern.exec(text);
   if (!match) return null;
   const hasTitle=Boolean(match[2] || match[3] || match[4]);
-  if (!hasTitle && (!/\buna\s+cita$/iu.test(match[1]) || match[5])) return null;
+  if (!hasTitle && (!/\buna\s+cita$/iu.test(match[1]) || match[5] || match[6])) return null;
   const title=match[2] ?? match[3] ?? match[4];
   if (hasTitle && (!title.trim() || title!==title.trim())) return null;
   if (match[5] && !validDate(match[5])) return null;
-  if (match[6] && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(match[6])) return null;
-  if (match[6] && /\s$/u.test(text)) return null;
-  return {title:hasTitle,date:match[5] ?? "",time:match[6] ?? ""};
+  if (match[7] && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(match[7])) return null;
+  if (match[7] && /\s$/u.test(text)) return null;
+  return {title:hasTitle,date:match[5] ?? match[6] ?? "",time:match[7] ?? ""};
 }
 
 function Draft({text,locale,onApply,prefix}:{text:string;locale:Locale;onApply:(text:string)=>void;prefix:Prefix}) {

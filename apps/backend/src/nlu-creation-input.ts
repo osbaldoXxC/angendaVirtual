@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { explicitDate, explicitDatePattern } from "./nlu-explicit-date.js";
+import { explicitDate, explicitDatePattern, relativeDate } from "./nlu-explicit-date.js";
 
 const labels = ["EVENT_TITLE", "DATE", "TIME", "END_TIME", "REASON", "LOCATION", "MODALITY", "ADDRESS"] as const;
 const mention = z.strictObject({
@@ -21,7 +21,8 @@ const choices = z.strictObject({
 });
 
 const grammarSource = /^(?:crea|agenda|programa)\s+(?:una\s+cita\s+(?:titulada\s+)?)?(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»“”;\r\n]+)”)\s+el\s+(\d{4}-\d\d-\d\d)\s+(a\s+las|de)\s+([01]\d:[0-5]\d|2[0-3]:[0-5]\d)(?:\s+(?:hasta\s+las|a)\s+([01]\d:[0-5]\d|2[0-3]:[0-5]\d))?,\s*(?:motivo\s*:\s*|para\s+)([^,;\r\n]+),\s*(?:lugar\s*:\s*|en\s+)([^,;\r\n]+)(?:,\s*modalidad\s*:\s*(presencial|virtual|telefónica))?(?:,\s*dirección\s*:\s*([^,;\r\n]+))?$/u.source;
-const grammar = new RegExp(grammarSource.replace(String.raw`\d{4}-\d\d-\d\d`,explicitDatePattern),"diu");
+const grammar = new RegExp(grammarSource.replace(String.raw`\s+el\s+(\d{4}-\d\d-\d\d)`,
+  String.raw`\s+(?:el\s+)?(${explicitDatePattern}|hoy|ma[ñn]ana|pasado\s+ma[ñn]ana)`),"diu");
 const modality = { presencial: "IN_PERSON", virtual: "VIRTUAL", telefónica: "PHONE" } as const;
 
 function localInstant(local: string, zone: string, selected?: string): string | null {
@@ -53,7 +54,7 @@ function localInstant(local: string, zone: string, selected?: string): string | 
 
 /** Check every literal against the host's original text, including Unicode offsets.
  * Unknown forms go back for clarification. The returned fields confer no authority. */
-export function checkedCreationFields(text: string, prediction: unknown, controls: unknown) {
+export function checkedCreationFields(text: string, prediction: unknown, controls: unknown, clock?:()=>Date) {
   if (typeof text !== "string" || text.length > 1024 || Array.from(text).length > 512 || /[\r\n]/.test(text)) return null;
   const match = grammar.exec(text);
   const parsed = candidate.safeParse(prediction);
@@ -75,7 +76,12 @@ export function checkedCreationFields(text: string, prediction: unknown, control
   }
   const kind = modality[(match[10] ?? "presencial").toLowerCase() as keyof typeof modality];
   if (!kind || (kind === "IN_PERSON") !== Boolean(match[11])) return null;
-  const day=explicitDate(match[4]);
+  const isRelative=/^(?:hoy|ma[ñn]ana|pasado\s+ma[ñn]ana)$/iu.test(match[4]);
+  const hasArticle=/\bel\s+$/iu.test(text.slice(0,match.indices[4]![0]));
+  if (isRelative===hasArticle) return null;
+  let day:string|null;
+  try { day=isRelative && clock ? relativeDate(match[4],timeZone,clock()) : isRelative ? null : explicitDate(match[4]); }
+  catch { return null; }
   if (!day) return null;
   const startsAt = localInstant(day+"T"+match[6]+":00",timeZone,selectedOffset);
   if (!startsAt) return null;

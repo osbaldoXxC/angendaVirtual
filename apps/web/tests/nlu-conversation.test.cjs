@@ -13,7 +13,7 @@ test('individual proposals, voice transcript review and session cleanup',async()
       action:'CREATE_EVENT',scope:'OWN',fields:{title:'Cita ficticia',reason:'prueba',place:'oficina',modality:'VIRTUAL',startsAt:'2028-05-20T14:30:00-06:00',timeZone:'America/Guatemala',visibility:'PRIVATE',priority:'NORMAL'}};
     const transport={prepare:async (input,signal)=>{
       window.calls.push(['prepare',input,signal.aborted]);
-      if(['Agenda una cita','Consulta mis citas','Cancela la cita','Agenda una cita; cancela la cita'].includes(input.text))
+      if(['Agenda una cita','Agenda «Revisión» mañana a las 14:30','Consulta mis citas','Cancela la cita','Agenda una cita; cancela la cita'].includes(input.text))
         return {status:'clarification_required',questions:['Faltan datos.']};
       if(input.text.startsWith('Consulta mis citas')) return {status:'review',views:[],answers:[{
         step:0,date:'2028-05-20',timeZone:'America/Guatemala',partial:true,
@@ -72,6 +72,16 @@ test('individual proposals, voice transcript review and session cleanup',async()
     assert.equal(await command.inputValue(),'Agenda una cita titulada «Revisión» el 2028-02-29 a las 14:30, motivo: informe, lugar: oficina, modalidad: presencial, dirección: calle Pino 12');
     assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length),beforeApply);
     assert.equal(await page.locator('article').count(),0);
+    await command.fill('Agenda «Revisión» mañana a las 14:30');
+    await prepare.click();
+    await page.getByLabel('Motivo').fill('informe');
+    assert.equal(await page.getByLabel('Título',{exact:true}).count(),0);
+    assert.equal(await page.getByLabel('Fecha (AAAA-MM-DD)').count(),0);
+    assert.equal(await page.getByLabel('Hora',{exact:true}).count(),0);
+    await page.getByLabel('Lugar').fill('oficina');
+    await page.getByLabel('Modalidad').selectOption('virtual');
+    await apply.click();
+    assert.equal(await command.inputValue(),'Agenda «Revisión» mañana a las 14:30, motivo: informe, lugar: oficina, modalidad: virtual');
     await command.fill('Consulta mis citas');
     await prepare.click();
     await page.getByLabel('Fecha de consulta').fill('2028-02-29');

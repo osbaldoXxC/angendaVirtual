@@ -18,7 +18,7 @@ type Civil={title:string;temporal_type:"ALL_DAY"|"DATE_ONLY";start_date:string;e
 /** Authenticated own-calendar read; recurrence projections are not included. */
 export async function readOwnedDay(db:PrismaClient,token:unknown,
   scope:{actorId:string;sessionId:string;ownerId:string},text:string,prediction:unknown,
-  controls:unknown,clock:()=>Date) {
+  controls:unknown,clock:()=>Date,referenceMs?:number) {
   const parsed=candidate.safeParse(prediction), settings=control.safeParse(controls);
   if (typeof text!=="string" || text.length>1024 || !parsed.success || !settings.success ||
       !scope || typeof scope.actorId!=="string" || typeof scope.sessionId!=="string" ||
@@ -31,7 +31,7 @@ export async function readOwnedDay(db:PrismaClient,token:unknown,
   try {
     if (!/^(?:UTC|[A-Za-z_+-]+(?:\/[A-Za-z0-9_+.-]+)+)$/.test(zone)) return invalid;
     const formatter=new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"});
-    const parts=formatter.formatToParts(clock());
+    const parts=formatter.formatToParts(referenceMs ?? clock());
     const get=(type:string)=>parts.find(part=>part.type===type)?.value;
     today=`${get("year")}-${get("month")}-${get("day")}`;
     if (!civilDate.safeParse(today).success) return invalid;

@@ -9,8 +9,8 @@ import { holdRpoWriteAuthority } from "../src/rpo-write-authority.js";
 
 vi.mock("../src/rpo-write-authority.js", () => ({holdRpoWriteAuthority:vi.fn()}));
 const controls = {timeZone:"America/Guatemala",visibility:"PRIVATE"};
-function example(day="2028-05-20", time="14:30") {
-  const text = 'Crea una cita titulada "📅 Revisión" el '+day+' a las '+time+
+function example(day="2028-05-20", time="14:30", article=true) {
+  const text = 'Crea una cita titulada "📅 Revisión" '+(article?'el ':'')+day+' a las '+time+
     ', motivo: informe, lugar: oficina, modalidad: presencial, dirección: calle Pino 12';
   const entities = Object.entries({EVENT_TITLE:"📅 Revisión",DATE:day,TIME:time,REASON:"informe",
     LOCATION:"oficina",MODALITY:"presencial",ADDRESS:"calle Pino 12"}).map(([label,value])=>{
@@ -21,6 +21,34 @@ function example(day="2028-05-20", time="14:30") {
 }
 
 describe("NLU literal timed fields",()=>{
+  it("resolves relative days using the explicit clock and user time zone",()=>{
+    const clock=()=>new Date("2028-03-12T07:30:00Z");
+    for (const [relative,expected] of [["hoy","2028-03-11"],["mañana","2028-03-12"],["manana","2028-03-12"],
+      ["pasado mañana","2028-03-13"],["pasado manana","2028-03-13"],["PASADO  MAÑANA","2028-03-13"]]) {
+      const data=example(relative,"14:30",false);
+      expect(checkedCreationFields(data.text,data.prediction,{...controls,timeZone:"America/Los_Angeles"},clock)?.startsAt)
+        .toMatch(new RegExp(`^${expected}T14:30:00`));
+      const invalid=example(relative);
+      expect(checkedCreationFields(invalid.text,invalid.prediction,controls,clock)).toBeNull();
+      expect(checkedCreationFields(data.text,data.prediction,controls)).toBeNull();
+    }
+    const gap=example("mañana","02:30",false);
+    expect(checkedCreationFields(gap.text,gap.prediction,
+      {...controls,timeZone:"America/Los_Angeles"},clock)).toBeNull();
+    const forged=example("mañana","14:30",false);
+    forged.prediction.entities[1].value="hoy";
+    expect(checkedCreationFields(forged.text,forged.prediction,controls,clock)).toBeNull();
+  });
+  it("accepts a relative interval with exact Unicode offsets",()=>{
+    const text="Agenda «📅 Revisión» mañana de 14:30 a 15:30, para revisar facturas, en oficina, modalidad: virtual";
+    const entities=Object.entries({EVENT_TITLE:"📅 Revisión",DATE:"mañana",TIME:"14:30",END_TIME:"15:30",
+      REASON:"revisar facturas",LOCATION:"oficina",MODALITY:"virtual"}).map(([label,value])=>{
+      const start=Array.from(text.slice(0,text.indexOf(value))).length;
+      return {label,value,start,end:start+Array.from(value).length};
+    });
+    const fields=checkedCreationFields(text,{intent:"CREATE_EVENT",entities},controls,()=>new Date("2028-01-01T12:00:00Z"));
+    expect(fields).toMatchObject({startsAt:"2028-01-02T14:30:00-06:00",endsAt:"2028-01-02T15:30:00-06:00"});
+  });
   it("validates explicit Spanish dates and retains literal offsets",()=>{
     const {text,prediction}=example("29 de febrero de 2028");
     expect(checkedCreationFields(text,prediction,controls)?.startsAt).toBe("2028-02-29T14:30:00-06:00");
@@ -88,7 +116,7 @@ function fixture(delegated=false) {
   vi.mocked(holdRpoWriteAuthority).mockResolvedValue(false);
   const turn = new NluProposalTurn(database,()=>new Date(state.now));
   const offer = () => turn.creation(token,owner,text,prediction,controls);
-  return {state,writes,prepare,token,turn,offer};
+  return {state,writes,prepare,token,turn,offer,database,owner};
 }
 
 async function setup(delegated=false) {
@@ -101,6 +129,17 @@ async function setup(delegated=false) {
 }
 
 describe("NLU backend confirmation for creation",()=>{
+  it("uses the host clock and refuses elapsed times today",async()=>{
+    const {database,token,owner,state}=fixture();
+    const today=example("hoy","14:30",false);
+    state.now=Date.parse("2028-01-01T12:00:00Z");
+    const prepare=()=>prepareTimedCreation(database,token,owner,today.text,today.prediction,controls,()=>new Date(state.now));
+    const proposal=await prepare();
+    expect(proposal?.view.fields.startsAt).toBe("2028-01-01T14:30:00-06:00");
+    proposal?.discard();
+    state.now=Date.parse("2028-01-01T21:00:00Z");
+    expect(await prepare()).toBeNull();
+  });
   it("blocks absent authority and altered confirmation data",async()=>{
     const {handle,token,answer,confirm,writes}=await setup();
     for(const altered of [{confirmed:false},{token:"sí"},{proposalId:randomUUID()},

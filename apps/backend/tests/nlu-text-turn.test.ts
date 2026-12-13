@@ -292,6 +292,26 @@ describe("NLU text job to server turn",()=>{
       expect(state.writes).toBe(0);
     } finally {host.close();}
   },35000);
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("resolves a relative day for both a read and a pending creation",async()=>{
+    const {db,token,ticket,state}=fixture();
+    let now="2028-04-01T05:59:59Z";
+    const clock=()=>new Date(now);
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-int8");
+    const host=new NluReviewSession();
+    const text="Consulta mis citas de mañana; Agenda «Revisión» mañana de 14:30 a 15:30, para revisar facturas, en oficina, modalidad: virtual";
+    try {
+      const crossesMidnight:TextInference=async (command,execution)=>{
+        now="2028-04-01T06:00:01Z";
+        return infer(command,execution);
+      };
+      const result=await host.prepare(bindRunningText(db,ticket,token,text,[options,options],crossesMidnight,clock));
+      expect(result).toMatchObject({status:"review",answers:[{step:0,date:"2028-04-01"}],
+        views:[{step:1,action:"CREATE_EVENT",fields:{title:"Revisión",startsAt:"2028-04-01T14:30:00-06:00",
+          endsAt:"2028-04-01T15:30:00-06:00"}}]});
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },20000);
   it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("runs Python over pipes without allowing an agenda write",async()=>{
     const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),process.env.LOCALAPPDATA!);
     const {bind,token,state}=fixture();

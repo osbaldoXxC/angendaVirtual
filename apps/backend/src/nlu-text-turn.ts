@@ -82,6 +82,10 @@ export async function prepareAdmittedText(
   try {
     const options=structuredClone(controls);
     if (!(await stillAuthorized(db,token,job,clock))) return unavailable;
+    // All relative mentions in one turn refer to the same local day, even
+    // if the worker crosses midnight. Authorization and expiry use live time.
+    const referenceMs=clock().getTime();
+    if (!Number.isFinite(referenceMs)) return unavailable;
     const parsed=prediction.safeParse(await infer(text,job));
     if (!parsed.success || !(await stillAuthorized(db,token,job,clock))) return unavailable;
     const steps=segments(text,parsed.data);
@@ -103,7 +107,7 @@ export async function prepareAdmittedText(
         if (job.actorId!==job.ownerId) {
           return question(["Selecciona tu propia agenda para consultar tus citas del día."]);
         }
-        const answer=await readOwnedDay(db,token,job,step.text,value,options[index],clock);
+        const answer=await readOwnedDay(db,token,job,step.text,value,options[index],clock,referenceMs);
         if (answer.status==="unavailable") return unavailable;
         if (answer.status!=="ok") {
           return question(["Indica una fecha válida y la zona horaria para consultar tus citas."]);
@@ -115,7 +119,7 @@ export async function prepareAdmittedText(
         return question(["Para cambiar una cita ajena utiliza la solicitud de cambio al propietario."]);
       }
       const view=value.intent==="CREATE_EVENT"
-        ? await turn.creation(token,job.ownerId,step.text,value,options[index])
+        ? await turn.creation(token,job.ownerId,step.text,value,options[index],referenceMs)
         : await turn.cancellation(token,step.text,value);
       if (!view) return question([value.intent==="CREATE_EVENT"
         ? "Revisa los datos, la hora local y la visibilidad de la cita."

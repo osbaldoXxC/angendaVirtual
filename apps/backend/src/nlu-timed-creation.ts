@@ -33,12 +33,13 @@ export interface PendingTimedCreation {
  */
 export async function prepareTimedCreation(
   database: PrismaClient, token: unknown, ownerSelection: unknown, text: string,
-  prediction: unknown, controls: unknown, clock: () => Date,
+  prediction: unknown, controls: unknown, clock: () => Date, referenceMs?: number,
 ): Promise<PendingTimedCreation | null> {
   const target = z.uuid().safeParse(ownerSelection);
   if (!target.success) return null;
   const ownerId = target.data.toLowerCase();
-  const fields = checkedCreationFields(text,prediction,controls);
+  const fields = checkedCreationFields(text,prediction,controls,
+    referenceMs===undefined ? clock : ()=>new Date(referenceMs));
   if (!fields) return null;
   Object.freeze(fields);
   const prepared = await database.$transaction(async tx => {

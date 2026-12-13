@@ -21,6 +21,18 @@ class CreationCandidateTest(unittest.TestCase):
             self.assertNotEqual(creation_candidate(text.replace(date['value'],value),MODEL,infer=infer()).status,'candidate')
         self.assertNotEqual(creation_candidate(text,MODEL,infer=infer('QUERY_EVENTS')).status,'candidate')
 
+    def test_relative_days_are_literal_and_unresolved(self):
+        for day in ("hoy", "mañana", "pasado mañana", "PASADO  MAÑANA"):
+            text=TEXT.replace("Revisión","📅 Revisión").replace("el 2028-05-20", day)
+            result=creation_candidate(text,MODEL,infer=infer())
+            self.assertEqual(result.status,"candidate")
+            entity=next(e for e in result.candidate["entities"] if e["label"]=="DATE")
+            self.assertEqual(entity["value"],day)
+            self.assertEqual(text[entity["start"]:entity["end"]],day)
+        for invalid in ("ayer", "el mañana", "hoy o mañana", "mañana 2028-05-20"):
+            result=creation_candidate(TEXT.replace("el 2028-05-20",invalid),MODEL,infer=infer())
+            self.assertIsNone(result.candidate)
+
     def test_literal_spans_and_virtual(self):
         for text,mode in ((TEXT,'presencial'),(TEXT.replace('"Revisión"','«Revisión»').replace('modalidad: presencial, dirección: calle Pino 12','modalidad: virtual'),'virtual')):
             result=creation_candidate(text,MODEL,infer=infer())
