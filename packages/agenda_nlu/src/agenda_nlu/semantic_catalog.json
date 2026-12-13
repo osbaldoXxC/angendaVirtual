@@ -1,0 +1,211 @@
+{
+  "version": "0.1.0-candidate",
+  "status": "candidate",
+  "intents": {
+    "CREATE_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_TITLE",
+        "DATE",
+        "REASON",
+        "LOCATION"
+      ]
+    },
+    "UPDATE_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE",
+        "CHANGE"
+      ]
+    },
+    "RESCHEDULE_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE",
+        "DATE"
+      ]
+    },
+    "CANCEL_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE"
+      ]
+    },
+    "DELETE_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE"
+      ]
+    },
+    "ASSIGN_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE",
+        "ASSIGNEE"
+      ]
+    },
+    "ACKNOWLEDGE_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE"
+      ]
+    },
+    "COMPLETE_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE"
+      ]
+    },
+    "QUERY_EVENTS": {
+      "kind": "query",
+      "required": []
+    },
+    "CHECK_AVAILABILITY": {
+      "kind": "query",
+      "required": [
+        "DATE"
+      ]
+    },
+    "SET_REMINDER": {
+      "kind": "mutation",
+      "required": [
+        "REMINDER_SCOPE",
+        "REMINDER_OFFSET"
+      ]
+    },
+    "APPROVE_CHANGE_REQUEST": {
+      "kind": "approval",
+      "required": [
+        "REQUEST_REFERENCE"
+      ]
+    },
+    "PROVIDE_INFORMATION": {
+      "kind": "dialogue",
+      "required": []
+    },
+    "CONFIRM_ACTION": {
+      "kind": "dialogue",
+      "required": []
+    },
+    "REJECT_ACTION": {
+      "kind": "dialogue",
+      "required": []
+    },
+    "OUT_OF_SCOPE": {
+      "kind": "unsupported",
+      "required": []
+    },
+    "ADD_COMMENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE",
+        "COMMENT"
+      ]
+    },
+    "EDIT_OWN_COMMENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE",
+        "COMMENT"
+      ]
+    },
+    "RESTORE_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE"
+      ]
+    }
+  },
+  "entities": {
+    "EVENT_TITLE": {
+      "description": "Título"
+    },
+    "EVENT_TYPE": {
+      "description": "Tipo de cita"
+    },
+    "DATE": {
+      "description": "Fecha o rango"
+    },
+    "WEEKDAY": {
+      "description": "Día de semana"
+    },
+    "TIME": {
+      "description": "Hora inicial"
+    },
+    "END_TIME": {
+      "description": "Hora final"
+    },
+    "DURATION": {
+      "description": "Duración"
+    },
+    "LOCATION": {
+      "description": "Lugar"
+    },
+    "ADDRESS": {
+      "description": "Dirección"
+    },
+    "REASON": {
+      "description": "Motivo"
+    },
+    "RELATED_PERSON": {
+      "description": "Persona relacionada"
+    },
+    "ASSIGNEE": {
+      "description": "Responsable"
+    },
+    "CALENDAR_OWNER": {
+      "description": "Propietario"
+    },
+    "EVENT_REFERENCE": {
+      "description": "Referencia de cita"
+    },
+    "CASE_REFERENCE": {
+      "description": "Referencia de expediente"
+    },
+    "PRIORITY": {
+      "description": "Prioridad"
+    },
+    "REMINDER_OFFSET": {
+      "description": "Anticipación del recordatorio"
+    },
+    "RECURRENCE": {
+      "description": "Recurrencia"
+    },
+    "STATUS": {
+      "description": "Estado"
+    },
+    "CHANGE": {
+      "description": "Cambio concreto"
+    },
+    "REMINDER_SCOPE": {
+      "description": "Alcance del recordatorio"
+    },
+    "REQUEST_REFERENCE": {
+      "description": "Referencia de solicitud"
+    },
+    "COMMENT": {
+      "description": "Comentario"
+    },
+    "CATEGORY": {
+      "description": "Categoría"
+    },
+    "MODALITY": {
+      "description": "Modalidad"
+    },
+    "SERIES_SCOPE": {
+      "description": "Alcance de serie"
+    },
+    "RECURRENCE_END": {
+      "description": "Fin de recurrencia"
+    },
+    "MEETING_LINK": {
+      "description": "Enlace de reunión"
+    },
+    "PHONE": {
+      "description": "Teléfono"
+    },
+    "REMINDER_TIME": {
+      "description": "Hora individual de recordatorio"
+    }
+  }
+}
