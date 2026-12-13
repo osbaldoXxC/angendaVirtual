@@ -11,6 +11,12 @@ it.runIf(process.env.AGENDA_SYNTHETIC_CREATION_MODEL === "1")(
   async () => {
     const text = 'Crea una cita titulada "Revisión" el 2028-05-20 a las 14:30, motivo: informe, lugar: oficina, modalidad: presencial, dirección: calle Pino 12';
     const range = "Agenda «Revisión» el 2028-05-20 de 14:30 a 15:30, para revisar facturas, en oficina, modalidad: virtual";
+    const dictated = [
+      "crea una cita titulada revisión mañana a las tres y media de la tarde para revisar facturas en oficina modalidad virtual",
+      "Crea una cita titulada \"Revisión\" mañana a las tres y media de la tarde, motivo: informe, lugar: oficina, modalidad: virtual",
+      "agenda una cita titulada control médico pasado mañana a las nueve de la mañana para revisar resultados en clínica modalidad presencial dirección calle pino doce",
+      "programa una cita titulada entrega mañana de dos de la tarde a cuatro de la tarde para revisar documentos en oficina modalidad virtual",
+    ];
     const python = [
       "import json,sys,torch",
       "from agenda_nlu.auto_pipeline import local_directory,current_model",
@@ -22,10 +28,10 @@ it.runIf(process.env.AGENDA_SYNTHETIC_CREATION_MODEL === "1")(
       "print(json.dumps(results,ensure_ascii=False))",
     ].join("\n");
     const value = execFileSync("python", ["-c", python], {
-      input:JSON.stringify([text,range]), encoding:"utf8", timeout:30000, windowsHide:true,
+      input:JSON.stringify([text,range,...dictated]), encoding:"utf8", timeout:30000, windowsHide:true,
       env:{...process.env, PYTHONIOENCODING:"utf-8"},
     });
-    const [result, ranged] = JSON.parse(value);
+    const [result, ranged, ...spoken] = JSON.parse(value);
     expect(result.status).toBe("candidate");
     const controls = {timeZone:"America/Guatemala", visibility:"PRIVATE"};
     expect(checkedCreationFields(text,result.candidate,controls)).toEqual({
@@ -37,6 +43,20 @@ it.runIf(process.env.AGENDA_SYNTHETIC_CREATION_MODEL === "1")(
       title:"Revisión", startsAt:"2028-05-20T14:30:00-06:00", endsAt:"2028-05-20T15:30:00-06:00",
       reason:"revisar facturas", place:"oficina", modality:"VIRTUAL",
     });
+    const clock = () => new Date("2028-01-01T12:00:00Z");
+    const expected = [
+      {title:"revisión", startsAt:"2028-01-02T15:30:00-06:00", modality:"VIRTUAL"},
+      {title:"Revisión", startsAt:"2028-01-02T15:30:00-06:00", modality:"VIRTUAL"},
+      {title:"control médico", startsAt:"2028-01-03T09:00:00-06:00", address:"calle pino doce"},
+      {title:"entrega", startsAt:"2028-01-02T14:00:00-06:00", endsAt:"2028-01-02T16:00:00-06:00"},
+    ];
+    for (const [index, phrase] of dictated.entries()) {
+      expect(spoken[index].status).toBe("candidate");
+      const candidate = spoken[index].candidate;
+      expect(checkedCreationFields(phrase,candidate,controls,clock)).toMatchObject(expected[index]);
+      expect(checkedCreationFields(phrase.replace("mañana","hoy"),candidate,controls,clock)).toBeNull();
+      expect(checkedCreationFields(phrase,{...candidate,ownerId:randomUUID()},controls,clock)).toBeNull();
+    }
     // Use real token parsing, confirmation and RPO logic. Only SQL is simulated.
     const owner = randomUUID(), calendar = randomUUID(), session = randomUUID(), token = generateOpaqueToken();
     let writes = 0, authorityChecks = 0;

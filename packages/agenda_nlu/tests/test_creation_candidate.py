@@ -67,6 +67,23 @@ class CreationCandidateTest(unittest.TestCase):
         self.assertEqual(creation_candidate(implicit.split(", dirección")[0],MODEL,infer=infer()).status,"missing_information")
         self.assertIsNone(creation_candidate(TEXT+", otra cosa",MODEL,infer=infer()).candidate)
 
+    def test_dictated_creation_requires_unambiguous_times_and_explicit_slots(self):
+        text = "crea una cita titulada revisión mañana a las tres y media de la tarde para revisar facturas en oficina modalidad virtual"
+        result = creation_candidate(text,MODEL,infer=infer())
+        self.assertEqual(result.status,"candidate")
+        entities = result.candidate["entities"]
+        self.assertTrue(all(text[e["start"]:e["end"]]==e["value"] for e in entities))
+        self.assertEqual([e["value"] for e in entities],["revisión","mañana","tres y media de la tarde",
+            "revisar facturas","oficina","virtual"])
+        for literal in ("tres","tres de la noche","doce de la mañana","13 de la tarde","tres o cuatro de la tarde"):
+            bad=text.replace("tres y media de la tarde",literal)
+            self.assertEqual(creation_candidate(bad,MODEL,infer=infer()).status,"clarification_required")
+        for bad in (text.replace("revisión","revisión hoy"), text.replace("oficina","oficina en sala"),
+                    text+" y compra flores", text+" y cancela la cita",text+" dirección calle dos",
+                    text.replace("revisar","no revisar"),text.replace("mañana a","mañana de")):
+            self.assertIsNone(creation_candidate(bad,MODEL,infer=infer()).candidate)
+        self.assertIsNone(creation_candidate(text,MODEL,infer=infer("QUERY_EVENTS")).candidate)
+
     @unittest.skipUnless((MODEL/"cycle.json").exists(),"local model unavailable")
     def test_local_model_smoke(self):
         self.assertEqual(creation_candidate(TEXT,current_model(MODEL)).status,"candidate")

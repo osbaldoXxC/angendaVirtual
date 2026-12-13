@@ -21,6 +21,18 @@ function example(day="2028-05-20", time="14:30", article=true) {
 }
 
 describe("NLU literal timed fields",()=>{
+  it("recomputes spoken hours and rejects ambiguous or contradictory times",()=>{
+    for (const [literal,expected] of [["una y cuarto de la tarde","13:15"],["12 de la tarde","12:00"],
+      ["doce de la noche","00:00"],["nueve y media de la mañana","09:30"]]) {
+      const data=example("29 de febrero de 2028",literal);
+      expect(checkedCreationFields(data.text,data.prediction,controls)?.startsAt)
+        .toBe("2028-02-29T"+expected+":00-06:00");
+    }
+    for (const literal of ["dos","tres de la noche","doce de la mañana","13 de la tarde","25:00","dos o tres"]) {
+      const data=example("29 de febrero de 2028",literal);
+      expect(checkedCreationFields(data.text,data.prediction,controls)).toBeNull();
+    }
+  });
   it("resolves relative days using the explicit clock and user time zone",()=>{
     const clock=()=>new Date("2028-03-12T07:30:00Z");
     for (const [relative,expected] of [["hoy","2028-03-11"],["mañana","2028-03-12"],["manana","2028-03-12"],

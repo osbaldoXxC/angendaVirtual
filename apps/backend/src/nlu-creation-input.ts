@@ -1,3 +1,4 @@
+import { dictatedCreation, hourFields, literalClock } from "./nlu-dictated-creation.js";
 import { z } from "zod";
 import { explicitDate, explicitDatePattern, relativeDate } from "./nlu-explicit-date.js";
 
@@ -20,10 +21,11 @@ const choices = z.strictObject({
   selectedOffset: z.string().regex(/^[+-]\d{2}:[0-5]\d$/).optional(),
 });
 
-const grammarSource = /^(?:crea|agenda|programa)\s+(?:una\s+cita\s+(?:titulada\s+)?)?(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»“”;\r\n]+)”)\s+el\s+(\d{4}-\d\d-\d\d)\s+(a\s+las|de)\s+([01]\d:[0-5]\d|2[0-3]:[0-5]\d)(?:\s+(?:hasta\s+las|a)\s+([01]\d:[0-5]\d|2[0-3]:[0-5]\d))?,\s*(?:motivo\s*:\s*|para\s+)([^,;\r\n]+),\s*(?:lugar\s*:\s*|en\s+)([^,;\r\n]+)(?:,\s*modalidad\s*:\s*(presencial|virtual|telefónica))?(?:,\s*dirección\s*:\s*([^,;\r\n]+))?$/u.source;
-const grammar = new RegExp(grammarSource.replace(String.raw`\s+el\s+(\d{4}-\d\d-\d\d)`,
-  String.raw`\s+(?:el\s+)?(${explicitDatePattern}|hoy|ma[ñn]ana|pasado\s+ma[ñn]ana)`),"diu");
-const modality = { presencial: "IN_PERSON", virtual: "VIRTUAL", telefónica: "PHONE" } as const;
+const prefix = /^(?:crea|agenda|programa)\s+(?:una\s+cita\s+(?:titulada\s+)?)?(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»“”;\r\n]+)”)/u.source;
+const details = /,\s*(?:motivo\s*:\s*|para\s+)([^,;\r\n]+),\s*(?:lugar\s*:\s*|en\s+)([^,;\r\n]+)(?:,\s*modalidad\s*:\s*(presencial|virtual|telefónica))?(?:,\s*dirección\s*:\s*([^,;\r\n]+))?$/u.source;
+const grammar = new RegExp(prefix +
+  String.raw`\s+(?:el\s+)?(${explicitDatePattern}|hoy|ma[ñn]ana|pasado\s+ma[ñn]ana)` + hourFields + details,"diu");
+const modality = { presencial: "IN_PERSON", virtual: "VIRTUAL", telefónica: "PHONE", telefonica: "PHONE" } as const;
 
 function localInstant(local: string, zone: string, selected?: string): string | null {
   if (!/^(?:UTC|[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+)$/.test(zone)) return null;
@@ -56,13 +58,17 @@ function localInstant(local: string, zone: string, selected?: string): string | 
  * Unknown forms go back for clarification. The returned fields confer no authority. */
 export function checkedCreationFields(text: string, prediction: unknown, controls: unknown, clock?:()=>Date) {
   if (typeof text !== "string" || text.length > 1024 || Array.from(text).length > 512 || /[\r\n]/.test(text)) return null;
-  const match = grammar.exec(text);
+  const quoted = grammar.exec(text);
+  const match = quoted ?? dictatedCreation.exec(text);
   const parsed = candidate.safeParse(prediction);
   const selected = choices.safeParse(controls);
   if (!match?.indices || !parsed.success || !selected.success) return null;
   const { timeZone, priority, visibility, selectedOffset, selectedEndOffset } = selected.data;
-  if (!match[7] && (match[5].toLowerCase()==="de" || selectedEndOffset)) return null;
-  const indices = [match[1] ? 1 : match[2] ? 2 : 3, 4, 6, 7, 8, 9, 10, 11];
+  const dayIndex = quoted ? 4 : 2;
+  const titleIndex = !quoted || match[1] ? 1 : match[2] ? 2 : 3;
+  const [date, connector, start, end, reason, place, mode, address] = match.slice(dayIndex);
+  if (!end && (connector.toLowerCase().startsWith("de") || selectedEndOffset)) return null;
+  const indices = [titleIndex, dayIndex, dayIndex+2, dayIndex+3, dayIndex+4, dayIndex+5, dayIndex+6, dayIndex+7];
   const slots = new Map(parsed.data.entities.map(e => [e.label,e]));
   if (slots.size !== parsed.data.entities.length) return null;
   for (const [i,label] of labels.entries()) {
@@ -74,20 +80,23 @@ export function checkedCreationFields(text: string, prediction: unknown, control
         Array.from(text.slice(0,range[0])).length !== entity.start ||
         Array.from(text.slice(0,range[1])).length !== entity.end) return null;
   }
-  const kind = modality[(match[10] ?? "presencial").toLowerCase() as keyof typeof modality];
-  if (!kind || (kind === "IN_PERSON") !== Boolean(match[11])) return null;
-  const isRelative=/^(?:hoy|ma[ñn]ana|pasado\s+ma[ñn]ana)$/iu.test(match[4]);
-  const hasArticle=/\bel\s+$/iu.test(text.slice(0,match.indices[4]![0]));
-  if (isRelative===hasArticle) return null;
+  const kind = modality[(mode ?? "presencial").toLowerCase() as keyof typeof modality];
+  if (!kind || (kind === "IN_PERSON") !== Boolean(address)) return null;
+  const isRelative=/^(?:hoy|ma[ñn]ana|pasado\s+ma[ñn]ana)$/iu.test(date);
+  const hasArticle=/\bel\s+$/iu.test(text.slice(0,match.indices[dayIndex]![0]));
+  if (quoted && isRelative===hasArticle) return null;
   let day:string|null;
-  try { day=isRelative && clock ? relativeDate(match[4],timeZone,clock()) : isRelative ? null : explicitDate(match[4]); }
+  try { day=isRelative && clock ? relativeDate(date,timeZone,clock()) : isRelative ? null : explicitDate(date); }
   catch { return null; }
   if (!day) return null;
-  const startsAt = localInstant(day+"T"+match[6]+":00",timeZone,selectedOffset);
+  const startTime = literalClock(start);
+  const endTime = end ? literalClock(end) : null;
+  if (!startTime || (end && (!endTime || endTime <= startTime))) return null;
+  const startsAt = localInstant(day+"T"+startTime+":00",timeZone,selectedOffset);
   if (!startsAt) return null;
-  const endsAt = match[7] ? localInstant(day+"T"+match[7]+":00",timeZone,selectedEndOffset) : null;
-  if (match[7] && (!endsAt || match[7] <= match[6] || Date.parse(endsAt) <= Date.parse(startsAt))) return null;
-  return { title: match[1] ?? match[2] ?? match[3], reason: match[8], place: match[9], modality: kind,
-    ...(match[11] ? { address: match[11] } : {}), startsAt, ...(endsAt ? { endsAt } : {}),
+  const endsAt = endTime ? localInstant(day+"T"+endTime+":00",timeZone,selectedEndOffset) : null;
+  if (end && (!endsAt || Date.parse(endsAt) <= Date.parse(startsAt))) return null;
+  return { title: match[titleIndex], reason, place, modality: kind,
+    ...(address ? { address } : {}), startsAt, ...(endsAt ? { endsAt } : {}),
     timeZone, visibility, priority };
 }

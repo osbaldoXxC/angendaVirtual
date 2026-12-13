@@ -1,7 +1,7 @@
 """Strict single timed-creation candidates; no authorization or operation execution."""
 import re
 from dataclasses import dataclass
-from datetime import time
+from .dictated_creation import DICTATED, HOURS, literal_clock
 from pathlib import Path
 from typing import Callable
 
@@ -33,8 +33,7 @@ _RELATIVE = r'(?:hoy|ma[ñn]ana|pasado\s+ma[ñn]ana)'
 _DAY = r'(?:el\s+(?=[0-9])|(?='+_RELATIVE+r'))('+EXPLICIT_DATE_PATTERN+'|'+_RELATIVE+r')'
 _FULL = re.compile(
     r'(?:crea|agenda|programa)\s+(?:una\s+cita\s+(?:titulada\s+)?)?'+_QUOTED+
-    r'\s+'+_DAY+r'\s+(a\s+las|de)\s+(\d\d:\d\d)'
-    r'(?:\s+(?:hasta\s+las|a)\s+(\d\d:\d\d))?'
+    r'\s+'+_DAY+HOURS+
     r',\s*(?:motivo\s*:\s*|para\s+)([^,;\r\n]+),\s*(?:lugar\s*:\s*|en\s+)([^,;\r\n]+)'
     r'(?:,\s*modalidad\s*:\s*(presencial|virtual|telefónica))?'
     r'(?:,\s*dirección\s*:\s*([^,;\r\n]+))?',re.I)
@@ -48,8 +47,8 @@ _MODALITIES = {'presencial':'IN_PERSON', 'virtual':'VIRTUAL', 'telefónica':'PHO
 def creation_candidate(text: str, model: Path, *, infer: Callable = _infer) -> CreationResult:
     """Extract strict literal fields; a complete result is only a backend draft.
 
-    Accepted grammar: creation verb, quoted title, explicit or relative day, 24-hour
-    HH:MM and explicit `motivo:`, `lugar:`, `modalidad:`, `dirección:` fields.
+    Accept bounded dictation or quoted title, explicit or relative day, unambiguous
+    hours and explicit `motivo:`, `lugar:`, `modalidad:`, `dirección:` fields.
     The address is required for presencial. Text after a field ends at a comma,
     semicolon or newline. No clock, zone, identity, permission or confirmation
     is inferred; temporal and authorization validation remain server duties.
@@ -88,16 +87,26 @@ def creation_candidate(text: str, model: Path, *, infer: Callable = _infer) -> C
         if stripped:
             matches.append(dict(label=label,start=start,end=end,value=stripped))
     full = _FULL.fullmatch(text)
-    if full:
-        if full[5].lower()=="de" and full[7] is None:
+    dictated = DICTATED.fullmatch(text) if not full else None
+    if full or dictated:
+        if dictated:
+            full = dictated
+            title, day = 1, 2
+        else:
+            title, day = next(i for i in (1,2,3) if full[i]), 4
+        if full[day+1].lower().startswith("de") and full[day+3] is None:
             return CreationResult("missing_information",questions=("¿A qué hora termina la cita?",))
-        for label, group in (("EVENT_TITLE",next(i for i in (1,2,3) if full[i])),("DATE",4),
-                             ("TIME",6),("END_TIME",7),("REASON",8),("LOCATION",9),("MODALITY",10),("ADDRESS",11)):
+        for label, group in (("EVENT_TITLE",title),("DATE",day),("TIME",day+2),("END_TIME",day+3),
+                             ("REASON",day+4),("LOCATION",day+5),("MODALITY",day+6),("ADDRESS",day+7)):
             if full[group] is not None:
                 if full[group].strip()!=full[group] or not full[group].strip():
                     return CreationResult("clarification_required",questions=("¿Puedes precisar los datos de la cita?",))
                 add(label,full,group)
     else:
+        if (not _TITLE.search(text) and re.search(r'\bcita\s+titulada\s+',text,re.I)
+                and re.search(r'\b'+_RELATIVE+r'\s+(?:a\s+las?|de)\s+[^,;]+?\s+para\s+',text,re.I)):
+            return CreationResult("clarification_required",questions=(
+                "¿Puedes precisar un único horario y separar el motivo, el lugar y la modalidad?",))
         titles=list(_TITLE.finditer(text))
         dates=list(_DATE.finditer(masked))
         times=list(_TIME.finditer(masked))
@@ -117,17 +126,14 @@ def creation_candidate(text: str, model: Path, *, infer: Callable = _infer) -> C
     if 'DATE' in values:
         if not re.fullmatch(_RELATIVE, values['DATE'], re.I) and explicit_date(values['DATE']) is None:
             return CreationResult('clarification_required',questions=('¿Cuál es la fecha válida con año completo?',))
-    if 'TIME' in values:
-        try:
-            if not re.fullmatch(r'\d{2}:\d{2}',values['TIME']): raise ValueError()
-            time.fromisoformat(values['TIME'])
-        except ValueError: return CreationResult('clarification_required',questions=('¿Cuál es la hora válida en formato de 24 horas HH:MM?',))
-    if "END_TIME" in values:
-        try:
-            if time.fromisoformat(values["END_TIME"])<=time.fromisoformat(values["TIME"]):
-                raise ValueError()
-        except ValueError:
-            return CreationResult("clarification_required",questions=("¿Cuál es la hora final posterior al inicio?",))
+    if "TIME" in values:
+        start = literal_clock(values["TIME"])
+        if start is None:
+            return CreationResult("clarification_required",questions=("¿A qué hora empieza? Indica la mañana o la tarde, o usa HH:MM en 24 horas.",))
+        if "END_TIME" in values:
+            end = literal_clock(values["END_TIME"])
+            if end is None or end <= start:
+                return CreationResult("clarification_required",questions=("¿Cuál es la hora final posterior al inicio? Indícala en 24 horas.",))
     mode=_MODALITIES.get(values.get("MODALITY","presencial").casefold())
     if mode!="IN_PERSON" and "ADDRESS" in values:
         return CreationResult("clarification_required",questions=("¿La cita es presencial o a distancia?",))
