@@ -1,7 +1,5 @@
 """Train a PyTorch intent head on train-only word and character TF-IDF features."""
 import json
-import re
-import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -9,6 +7,7 @@ import torch
 from sklearn.feature_extraction.text import TfidfVectorizer
 from torch.nn import functional as F
 
+from .compact_features import command_prefix
 from .semantic_catalog import load_catalog
 
 # These are development hyperparameters. Only the original validation loss
@@ -18,17 +17,6 @@ FEATURES = (
     dict(analyzer="word", ngram_range=(1, 2), min_df=1, max_features=10000),
 )
 TEMPERATURES = (.5, .75, 1., 1.25, 1.5, 2., 3.)
-
-
-def command_prefix(text):
-    """Factor out polite openers while preserving negation and Spanish ñ."""
-    folded = unicodedata.normalize("NFC", text.casefold()).translate(str.maketrans("áéíóúü", "aeiouu"))
-    words = re.findall(r"\w+", folded)
-    if words[:2] == ["por", "favor"]:
-        words = words[2:]
-    if words and words[0] in ("podrias", "puedes", "necesito", "quiero"):
-        words = words[1:]
-    return " ".join(words[:3])
 
 
 PREFIX = dict(analyzer="char_wb", preprocessor=command_prefix, ngram_range=(2, 5),

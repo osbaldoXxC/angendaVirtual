@@ -313,7 +313,7 @@ describe("NLU text job to server turn",()=>{
     const transcribe=pythonWavTranscription(join(lab,"venv","Scripts","python.exe"),source,
       join(lab,"vosk-model-small-es-0.42"));
     const infer=pythonTextInference(join(homedir(),".codex","venvs","agenda-torch","Scripts","python.exe"),
-      source,process.env.LOCALAPPDATA!,"experimental-families");
+      source,process.env.LOCALAPPDATA!,"experimental-int8");
     // In Guatemala it is still March 31.
     const {db,clock,ticket,token,active,state}=fixture("2028-04-01T04:30:00Z");
     const voice=new VoiceReviewSession(db,ticket,clock);

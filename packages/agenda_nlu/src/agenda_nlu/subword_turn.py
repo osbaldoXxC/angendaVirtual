@@ -10,10 +10,8 @@ from .semantic_catalog import load_catalog
 from .text_turn import _interpret, main
 
 
-def load_predictor(root, evidence):
-    import torch
-    from .subword_intents import SubwordIntentModel
-    from .validation_hybrid import with_crf_entities
+def load_predictor(root, evidence, *, int8=False):
+    from .crf_inference import with_crf_entities
 
     if not re.fullmatch(r"subword-[0-9a-f]{16}", evidence["directory"]):
         raise ValueError("Invalid classifier version")
@@ -26,23 +24,40 @@ def load_predictor(root, evidence):
     entities = root / evidence["crf_directory"]
     if any(path.resolve().parent != root.resolve() for path in (directory, entities)):
         raise ValueError("Invalid artifact location")
-    for name in ("subwords.json", "subwords.npz"):
-        check(digest((directory/name).read_bytes()), evidence["artifacts"][name])
+    def verified(name):
+        path = directory / name
+        if path.resolve().parent != directory.resolve():
+            raise ValueError("Unexpected model file location")
+        content = path.read_bytes()
+        check(digest(content), evidence["artifacts"][name])
+        return content
+
+    metadata, arrays = verified("subwords.json"), verified("subwords.npz")
     raw = (entities / "entities.crfsuite").read_bytes()
     check(digest(raw), evidence["crf_sha256"])
     tags = {"O": 0}
     for label in sorted(load_catalog()["entities"]):
         for prefix in ("B-", "I-"):
             tags[prefix + label] = len(tags)
-    model = SubwordIntentModel.load(directory)
+    if int8:
+        from .compact_intents import quantized_classifier
+        check(evidence["exports"]["intent.int8.onnx"]["changed_intents"], 0)
+        classify = quantized_classifier(metadata, arrays, verified("intent.int8.onnx"))
+    else:
+        import torch
+        from .subword_intents import SubwordIntentModel
+        model = SubwordIntentModel.load(directory)
+
+        def classify(text):
+            with torch.inference_mode():
+                probabilities = model.logits([text])[0].softmax(dim=0)
+            return model.names[int(probabilities.argmax())], float(probabilities.max())
 
     def predict(selected, text):
         check(selected, directory)
-        with torch.inference_mode():
-            probabilities = model.logits([text])[0].softmax(dim=0)
-        intent = model.names[int(probabilities.argmax())]
+        intent, confidence = classify(text)
         result = {"status": "experimental_candidate", "intent": intent,
-                  "confidence": float(probabilities.max()), "entities": []}
+                  "confidence": confidence, "entities": []}
         if intent == "OUT_OF_SCOPE":
             return result
         return with_crf_entities(text, result, raw, tags)
@@ -50,15 +65,15 @@ def load_predictor(root, evidence):
     return directory, predict
 
 
-def interpret_subwords(text, root, *, family_model=False):
+def interpret_subwords(text, root, *, family_model=False, int8=False):
     docs = Path(__file__).resolve().parents[4] / "docs/ml"
-    if family_model:
+    if family_model or int8:
         experiment = read(docs / "EVIDENCIA-VALIDACION-FAMILIAS.json")
         evidence = experiment["development"]
         check(evidence["training"]["configuration"], experiment["selection"]["selected"])
     else:
         evidence = read(docs / "EVIDENCIA-SUBPALABRAS.json")
-    directory, infer = load_predictor(root, evidence)
+    directory, infer = load_predictor(root, evidence, int8=int8)
     return _interpret(text, directory, infer, previewer=partial(preview_text, infer=infer))
 
 

@@ -78,6 +78,21 @@ class SubwordTests(unittest.TestCase):
             torch.set_num_threads(prior)
 
     @unittest.skipUnless(os.getenv("AGENDA_SYNTHETIC_TEXT_MODEL") == "1", "local model disabled")
+    def test_int8_requires_verified_graph_and_can_handle_multiple_steps(self):
+        root = local_directory() / "weak"
+        path = Path(__file__).resolve().parents[3] / "docs/ml/EVIDENCIA-VALIDACION-FAMILIAS.json"
+        evidence = json.loads(path.read_text(encoding="utf8"))["development"]
+        altered = dict(evidence, artifacts={**evidence["artifacts"], "intent.int8.onnx": "f"*64})
+        with self.assertRaises(ValueError):
+            load_predictor(root, altered, int8=True)
+        phrase = "Consulta mis citas de mañana"
+        result = interpret_subwords("; ".join([phrase]*5), root, int8=True)
+        self.assertEqual(result["status"], "multiple")
+        self.assertEqual([s["result"]["candidate"]["dateText"] for s in result["steps"]], ["mañana"]*5)
+        self.assertEqual(interpret_subwords(phrase+"; hazme una compra", root, int8=True)["status"],
+                         "unsupported")
+
+    @unittest.skipUnless(os.getenv("AGENDA_SYNTHETIC_TEXT_MODEL") == "1", "local model disabled")
     def test_verified_inference_respects_scope_and_isolates_steps(self):
         root = local_directory() / "weak"
         path = Path(__file__).resolve().parents[3] / "docs/ml/EVIDENCIA-SUBPALABRAS.json"
