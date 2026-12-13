@@ -1,5 +1,8 @@
 # Contexto, revisión STT, piloto y alternativas de activación — v1.46
 
+> Decisión vigente ML01–ML10: el propietario es el único revisor humano; se sustituyen requisitos anteriores de doble revisión, acuerdo y consenso. Las 500 frases están aceptadas como candidatas, no sus etiquetas. Se autorizan experimentos locales sintéticos sin etiquetas pendientes. Tras la aprobación del corpus por el propietario se continúa automáticamente con ampliación hacia 5.000 y entrenamiento, evaluación, calibración, optimización e integración local; las nuevas etiquetas requieren su revisión y aprobación, los splits permanecen aislados y publicación/despliegue requieren autorización independiente.
+
+
 > Consulta v2.0: `docs/vigente/04-ML-VOZ-Y-CONTEXTO.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 
@@ -41,5 +44,5 @@ v1.51 — políticas aprobadas de seguridad y privacidad. Referencia canónica: 
 ### Reglas de organización vigentes (actualización v2.1 sobre v1.53)
 - Repositorio privado existente y `develop` activos con avances parciales integrados; preservar cambios ajenos.
 - Integración en `develop` por módulo funcional verificado mediante merge expresamente autorizado; promoción de entregables verificados a `main` mediante autorización independiente. Las features parten de un SHA limpio y verificado de `develop` que incluya dependencias integradas. Fast-forward de ramas locales solo si seguro y autorizado, sin modificar historial ajeno. Sin commits directos en `main` ni `develop`, ni push, PR, merge, rebase, tag, release o despliegue sin autorización específica. Política vigente: commits lógicos, coherentes, verificables y revisables sin límite obligatorio de líneas (sustituye al límite histórico de 200 líneas). Integración no autoriza publicación ni producción.
-- El usuario es el único revisor del 100% del piloto y corpus, incluidas ampliaciones y versiones modificadas; la revisión debe quedar documentada y está pendiente hasta que se realice. La IA no sustituye al usuario; no usar datos privados ni generar piloto o entrenar sin autorización. No bloquea agenda manual.
+- El usuario es el único revisor del 100% del piloto y corpus, incluidas ampliaciones y versiones modificadas; la revisión debe quedar documentada y está pendiente hasta que se realice. La IA no sustituye al usuario; no usar datos privados; se autorizan experimentos locales sintéticos sin etiquetas pendientes. No bloquea agenda manual.
 - Plan maestro canónico de ejecución: `docs/gobierno/PLAN-MAESTRO.md`; reglas operativas A/B/C, auditoría diferencial y paralelismo en `AGENTS.md`. Los pendientes reales siguen en `docs/gobierno/PREGUNTAS.md` sin bloquear trabajo independiente.

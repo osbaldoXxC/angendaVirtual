@@ -1,5 +1,8 @@
 # TTS, historial, retroalimentación y entorno de entrenamiento — v1.47
 
+> Decisión vigente ML01–ML10: el propietario es el único revisor humano; se sustituyen requisitos anteriores de doble revisión, acuerdo y consenso. Las 500 frases están aceptadas como candidatas, no sus etiquetas. Se autorizan experimentos locales sintéticos sin etiquetas pendientes. Tras la aprobación del corpus por el propietario se continúa automáticamente con ampliación hacia 5.000 y entrenamiento, evaluación, calibración, optimización e integración local; las nuevas etiquetas requieren su revisión y aprobación, los splits permanecen aislados y publicación/despliegue requieren autorización independiente.
+
+
 > Consulta v2.0: `docs/vigente/04-ML-VOZ-Y-CONTEXTO.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 

@@ -1,5 +1,8 @@
 # ML01 — Borrador para revisión: catálogo semántico
 
+> Decisión vigente ML01–ML10: el propietario es el único revisor humano; se sustituyen requisitos anteriores de doble revisión, acuerdo y consenso. Las 500 frases están aceptadas como candidatas, no sus etiquetas. Se autorizan experimentos locales sintéticos sin etiquetas pendientes. Tras la aprobación del corpus por el propietario se continúa automáticamente con ampliación hacia 5.000 y entrenamiento, evaluación, calibración, optimización e integración local; las nuevas etiquetas requieren su revisión y aprobación, los splits permanecen aislados y publicación/despliegue requieren autorización independiente.
+
+
 Estado: CANDIDATO, NO APROBADO. Documento de preparación; no constituye contrato implementado, autorización de catálogo de producto, corpus, entrenamiento ni evidencia de pruebas. No se agregan funciones ni etiquetas por inferencia. A01 es dependencia pendiente de verificación completa.
 
 Base consultada: SHA de trabajo e26a84e121b3b56f92b55b2c240da450f6be60ea; SHA-256 de CONTRATO-SEMANTICO.md 2665C4DC0D84C94A8E1F284687F10F1EDFB82171B00825D2AA6E4175F9B1CE85; 06-ML.md 4E9DEB5CBC7787FDEBA61665C4F41F8A8CAF366C8F38A8D97E97550C54B9D9EA; 04-ML-VOZ-Y-CONTEXTO.md FB600D5EC19057885A9B4AEEA536599813A8C8B71963789E328177EDCDCE8DF5. Invalidar tras cambios de fuentes o decisiones. Fuentes: docs/gobierno/tareas/ML01.md; docs/ml/CONTRATO-SEMANTICO.md:5–27,64–79,133,137–138,152; docs/arquitectura/06-ML.md:9–15; docs/vigente/04-ML-VOZ-Y-CONTEXTO.md:6–9; docs/backend/AUTORIZACIONES-PRUEBAS.md:1077–1079,1179–1185.
