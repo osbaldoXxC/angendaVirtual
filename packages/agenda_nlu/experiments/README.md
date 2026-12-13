@@ -1,6 +1,6 @@
 # Evaluación sintética de voz
 
-Desde la raíz se puede reproducir la medición con PowerShell 7 en Windows, System.Speech, Python 3.12 y los modelos locales indicados en [la evidencia de Vosk](../../../docs/ml/EVIDENCIA-STT-SINTETICO.json). La prueba del backend también necesita el entorno de PyTorch en `~/.codex/venvs/agenda-torch` y el ciclo de desarrollo local verificado.
+Desde la raíz se puede reproducir la medición con PowerShell 7 en Windows, System.Speech, Python 3.12 y los modelos locales indicados en [la evidencia de Vosk](../../../docs/ml/EVIDENCIA-STT-SINTETICO.json). La prueba del backend usa el candidato de subpalabras descrito más abajo y necesita el entorno de PyTorch en `~/.codex/venvs/agenda-torch` y el ciclo de desarrollo local verificado.
 
 ```powershell
 $lab = Join-Path $env:LOCALAPPDATA 'AgendaVirtual/ML/stt-lab'
@@ -16,3 +16,19 @@ $env:AGENDA_SYNTHETIC_VOICE_MODEL = '1'
 El generador usa ocho frases ficticias. Repite cada frase con ruido uniforme de semilla fija. El audio PCM16 mono de 16 kHz pasa por memoria a un proceso nuevo por muestra. Los resultados agregados comparan cada texto normalizado y cuentan la presencia literal de los términos críticos. La latencia incluye el arranque del proceso y la carga del modelo. La prueba integrada utiliza sesión y base de datos simuladas y comprueba el rechazo de un correo personal y la revisión de una cita tras corregir el texto.
 
 Ambas voces corresponden a es-ES. Quedan pendientes la evaluación con hablantes de español de México, micrófonos físicos y las mediciones de capacidad conjunta en el entorno ARM64 autorizado. La selección del motor continúa abierta.
+
+## Entrenamiento y comparación de intenciones
+
+Con el ciclo local de desarrollo ya seleccionado, ejecuta desde la raíz en el entorno de entrenamiento.
+
+```powershell
+$env:PYTHONPATH = "packages/agenda_nlu/src"
+$python = Join-Path $HOME '.codex/venvs/agenda-torch/Scripts/python.exe'
+& $python -m agenda_nlu.subword_experiment --expand
+```
+
+El comando genera ejemplos sintéticos para las 15 intenciones con menos de diez ejemplos de entrenamiento en el desarrollo de referencia. Agrupa por plantilla y descarta la familia completa ante coincidencias con otras menciones. Comprueba los roles semánticos, los límites de entidades y la procedencia antes de entrenar. La comparación BiGRU conserva la configuración y semilla de la base. El segundo candidato aprende una clasificación lineal en PyTorch sobre frecuencias TF-IDF de palabras y grupos de caracteres. La validación selecciona la época, la temperatura y el extractor CRF. Los archivos de evaluación independiente quedan reservados para la revisión selectiva del propietario.
+
+La evidencia registra por separado el [comparador recurrente](../../../docs/ml/EVIDENCIA-INTENCIONES-ESCASAS.json) y el [clasificador de subpalabras](../../../docs/ml/EVIDENCIA-SUBPALABRAS.json). La validación automática cubre creación, modificación, consulta y disponibilidad. Las 56 frases sintéticas de diagnóstico prueban las 28 intenciones en desarrollo. Los doce casos conocidos de rechazo sirven para detectar regresiones. Las mediciones de ONNX e INT8 corresponden solo a la capa lineal de intenciones, con entradas TF-IDF ya calculadas.
+
+El anfitrión de pruebas puede seleccionar `experimental-subwords` en `pythonTextInference`. El proceso recibe el texto por entrada estándar y verifica los hashes de los artefactos locales antes de cargar el modelo y el CRF. La integración de voz utiliza ese candidato para comprobar el paso por Vosk, revisión, rechazo, corrección a una cita ficticia y confirmación individual en una base simulada. La promoción del modelo oficial sigue pendiente de evaluación independiente y de los criterios de aceptación.

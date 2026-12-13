@@ -27,7 +27,7 @@ def interpret(text: str, model: Path) -> dict:
     return _interpret(text, model, infer)
 
 
-def _interpret(text, model, infer):
+def _interpret(text, model, infer, previewer=preview_text):
     """Return a literal candidate or safe clarification; no partial batch.
 
     Multiple independent steps retain absolute code-point segment offsets;
@@ -52,7 +52,7 @@ def _interpret(text, model, infer):
                 return {'status':'clarification_required',
                         'questions':['¿A qué cita o propuesta se refiere cada instrucción?']}
             return {'status':'multiple','steps':[{'start':start,'end':end,
-                    'result':_interpret(text[start:end],model,infer)} for start,end in spans]}
+                    'result':_interpret(text[start:end],model,infer,previewer)} for start,end in spans]}
         if _CREATE.match(text):
             result = creation_candidate(text,model,infer=infer)
             if result.status == 'candidate':
@@ -62,11 +62,11 @@ def _interpret(text, model, infer):
             status='unavailable' if result.status=='unavailable' else 'clarification_required'
             return {'status':status,'questions':list(result.questions) or ['¿Puedes precisar los datos de la cita?']}
         if CANCEL.fullmatch(text.strip()):
-            result=cancellation_candidate(text,model)
+            result=cancellation_candidate(text,model,preview=previewer)
             if result is not None:
                 return {'status':'candidate','candidate':result}
             return {'status':'clarification_required','questions':['¿Puedes precisar la cita que deseas cancelar?']}
-        preview=preview_text(text,model)
+        preview=previewer(text,model)
         if preview.status == 'unsupported':
             return {'status':'unsupported','questions':[REFUSAL]}
         if preview.status == 'split_required':
@@ -78,7 +78,7 @@ def _interpret(text, model, infer):
         return {'status':'unavailable','questions':['La interpretación local no está disponible.']}
 
 
-def main():
+def main(*, experimental_subwords=False):
     """Read one JSON object from stdin and write only one JSON object to stdout."""
     try:
         from .auto_pipeline import current_model
@@ -88,6 +88,9 @@ def main():
             result={'status':'clarification_required','questions':['Se requiere un texto de agenda.']}
         elif rejects_request(payload['text']):
             result={'status':'unsupported','questions':[REFUSAL]}
+        elif experimental_subwords:
+            from .subword_turn import interpret_subwords
+            result=interpret_subwords(payload['text'], local_directory()/'weak')
         else:
             result=interpret(payload['text'],current_model(local_directory()/'weak'))
     except (ValueError, TypeError, KeyError, RuntimeError, OSError, ImportError):

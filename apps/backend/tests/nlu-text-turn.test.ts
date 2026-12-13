@@ -261,7 +261,7 @@ describe("NLU text job to server turn",()=>{
     const transcribe=pythonWavTranscription(join(lab,"venv","Scripts","python.exe"),source,
       join(lab,"vosk-model-small-es-0.42"));
     const infer=pythonTextInference(join(homedir(),".codex","venvs","agenda-torch","Scripts","python.exe"),
-      source,process.env.LOCALAPPDATA!);
+      source,process.env.LOCALAPPDATA!,"experimental-subwords");
     const {db,clock,ticket,token,active,state}=fixture();
     const voice=new VoiceReviewSession(db,ticket,clock);
     try {

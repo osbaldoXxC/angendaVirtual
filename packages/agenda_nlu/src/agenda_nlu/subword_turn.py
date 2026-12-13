@@ -1,0 +1,60 @@
+"""Server-selected local development adapter for the PyTorch TF-IDF and CRF pair."""
+from functools import partial
+from pathlib import Path
+import re
+
+from .auto_pipeline import read, check
+from .experimental_cli import preview_text
+from .pilot import digest
+from .semantic_catalog import load_catalog
+from .text_turn import _interpret, main
+
+
+def load_predictor(root, evidence):
+    import torch
+    from .subword_intents import SubwordIntentModel
+    from .validation_hybrid import with_crf_entities
+
+    if not re.fullmatch(r"subword-[0-9a-f]{16}", evidence["directory"]):
+        raise ValueError("Invalid classifier version")
+    if not re.fullmatch(r"[0-9a-f]{64}", evidence["input_sha256"]):
+        raise ValueError("Invalid development version")
+    if not re.fullmatch(r"[0-9a-f]{64}", evidence["crf_input_sha256"]):
+        raise ValueError("Invalid entity training version")
+    check(evidence["crf_directory"], "curated-" + evidence["crf_input_sha256"][:16])
+    directory = root / evidence["directory"]
+    entities = root / evidence["crf_directory"]
+    if any(path.resolve().parent != root.resolve() for path in (directory, entities)):
+        raise ValueError("Invalid artifact location")
+    for name in ("subwords.json", "subwords.npz"):
+        check(digest((directory/name).read_bytes()), evidence["artifacts"][name])
+    raw = (entities / "entities.crfsuite").read_bytes()
+    check(digest(raw), evidence["crf_sha256"])
+    tags = {"O": 0}
+    for label in sorted(load_catalog()["entities"]):
+        for prefix in ("B-", "I-"):
+            tags[prefix + label] = len(tags)
+    model = SubwordIntentModel.load(directory)
+
+    def predict(selected, text):
+        check(selected, directory)
+        with torch.inference_mode():
+            probabilities = model.logits([text])[0].softmax(dim=0)
+        intent = model.names[int(probabilities.argmax())]
+        result = {"status": "experimental_candidate", "intent": intent,
+                  "confidence": float(probabilities.max()), "entities": []}
+        if intent == "OUT_OF_SCOPE":
+            return result
+        return with_crf_entities(text, result, raw, tags)
+
+    return directory, predict
+
+
+def interpret_subwords(text, root):
+    evidence = read(Path(__file__).resolve().parents[4] / "docs/ml/EVIDENCIA-SUBPALABRAS.json")
+    directory, infer = load_predictor(root, evidence)
+    return _interpret(text, directory, infer, previewer=partial(preview_text, infer=infer))
+
+
+if __name__ == "__main__":
+    main(experimental_subwords=True)

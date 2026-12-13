@@ -80,9 +80,6 @@ if __name__=="__main__":
 
 def infer_local(directory, text):
     """Use only the verified local CRF when its validation frame score improved."""
-    import pycrfsuite
-    from .baselines import _features, _validate_bio
-    from .tokenizers import TokenSpan, _tokens
     candidate = w.infer_text(directory,text)
     if candidate["intent"] == "OUT_OF_SCOPE":
         return dict(candidate,entities=[])
@@ -94,6 +91,14 @@ def infer_local(directory, text):
             sha256((directory/"tensors.npz").read_bytes()).hexdigest()!=report["baseline_sha256"]):
         raise ValueError("Mismatched CRF and neural model")
     tags = json.loads((directory/"metadata.json").read_text("utf8"))["tags"]
+    return with_crf_entities(text, candidate, raw, tags)
+
+
+def with_crf_entities(text, candidate, raw, tags):
+    """Apply a verified CRF artifact to the supplied literal utterance."""
+    import pycrfsuite
+    from .baselines import _features, _validate_bio
+    from .tokenizers import TokenSpan, _tokens
     tokens = tuple(TokenSpan(word,start,end,1) for word,start,end in _tokens(text,"word"))
     config = CrfBaselineConfig(1,2,3,.1,.1,40,True)
     model = pycrfsuite.Tagger()
