@@ -1,0 +1,313 @@
+{
+  "scope": "Development only. Weak validation plus separate synthetic diagnostic prompts.",
+  "configuration": "bigru_drop01",
+  "seed": 505,
+  "calibration": {
+    "temperature": 1.0,
+    "validation_nll_after": 1.3055557012557983
+  },
+  "added_train": 135,
+  "added_families": 45,
+  "added_by_intent": {
+    "ADD_COMMENT": 9,
+    "COMPLETE_EVENT": 9,
+    "DELETE_EVENT": 9,
+    "DELETE_OWN_COMMENT": 9,
+    "EDIT_OWN_COMMENT": 9,
+    "PROVIDE_INFORMATION": 9,
+    "QUERY_CHANGE_REQUESTS": 9,
+    "REASSIGN_EVENT": 9,
+    "REJECT_ACTION": 9,
+    "REJECT_CHANGE_REQUEST": 9,
+    "REMOVE_ASSIGNEE": 9,
+    "RESCHEDULE_EVENT": 9,
+    "SET_VISIBILITY": 9,
+    "UPDATE_CHANGE_REQUEST": 9,
+    "WITHDRAW_CHANGE_REQUEST": 9
+  },
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "validation_support": {
+    "CHECK_AVAILABILITY": 15,
+    "CREATE_EVENT": 67,
+    "QUERY_EVENTS": 43,
+    "UPDATE_EVENT": 14
+  },
+  "probe_sha256": "3c0656075d3a664826efbc6d1fed1cb9d6009cb7f05f741daffee53367753537",
+  "baseline": {
+    "version": "curated-7cce87f1527a96d4",
+    "input_sha256": "7cce87f1527a96d405238b9f8ec38af564b82d2c27f955a9c1bc83b2bb93e952",
+    "model_sha256": "7cf5f874b3b4393f181f88e85337b987e586cee2d9cd73cf3e645425c2c675c3",
+    "validation": {
+      "intent_correct": 103,
+      "exact_entities": 101,
+      "exact_frames": 77,
+      "frame_accuracy": 0.5539568345323741,
+      "entity_micro_f1": 0.9272419627749577
+    },
+    "validation_rows": 139,
+    "neural_probe": {
+      "correct": 4,
+      "samples": 56,
+      "by_intent": {
+        "ACKNOWLEDGE_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "ADD_COMMENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "APPROVE_CHANGE_REQUEST": {
+          "correct": 0,
+          "samples": 2
+        },
+        "ASSIGN_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "CANCEL_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "CHECK_AVAILABILITY": {
+          "correct": 0,
+          "samples": 2
+        },
+        "COMPLETE_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "CONFIRM_ACTION": {
+          "correct": 0,
+          "samples": 2
+        },
+        "CREATE_EVENT": {
+          "correct": 1,
+          "samples": 2
+        },
+        "DELETE_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "DELETE_OWN_COMMENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "EDIT_OWN_COMMENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "OUT_OF_SCOPE": {
+          "correct": 1,
+          "samples": 2
+        },
+        "PROVIDE_INFORMATION": {
+          "correct": 0,
+          "samples": 2
+        },
+        "QUERY_CHANGE_REQUESTS": {
+          "correct": 0,
+          "samples": 2
+        },
+        "QUERY_EVENTS": {
+          "correct": 2,
+          "samples": 2
+        },
+        "REASSIGN_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "REJECT_ACTION": {
+          "correct": 0,
+          "samples": 2
+        },
+        "REJECT_CHANGE_REQUEST": {
+          "correct": 0,
+          "samples": 2
+        },
+        "REMOVE_ASSIGNEE": {
+          "correct": 0,
+          "samples": 2
+        },
+        "RESCHEDULE_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "RESTORE_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "SET_REMINDER": {
+          "correct": 0,
+          "samples": 2
+        },
+        "SET_VISIBILITY": {
+          "correct": 0,
+          "samples": 2
+        },
+        "SHARE_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "UPDATE_CHANGE_REQUEST": {
+          "correct": 0,
+          "samples": 2
+        },
+        "UPDATE_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "WITHDRAW_CHANGE_REQUEST": {
+          "correct": 0,
+          "samples": 2
+        }
+      }
+    },
+    "rejection_probe": {
+      "artifact": "curated-7cce87f1527a96d4",
+      "neural_refusals": 6,
+      "guarded_refusals": 12
+    },
+    "onnx_parity_examples": 3
+  },
+  "challenger": {
+    "version": "curated-9b0b6892637b3782",
+    "input_sha256": "9b0b6892637b37820c43cd69d01d822b22e0e37806e0aa4a5268d8aad70bf4ce",
+    "model_sha256": "3e136fb09f3b8bce266d4fbe0657a3c75b6c03b665b4a31304c013a74ee0fd6e",
+    "validation": {
+      "intent_correct": 103,
+      "exact_entities": 99,
+      "exact_frames": 74,
+      "frame_accuracy": 0.5323741007194245,
+      "entity_micro_f1": 0.9228187919463087
+    },
+    "validation_rows": 139,
+    "neural_probe": {
+      "correct": 8,
+      "samples": 56,
+      "by_intent": {
+        "ACKNOWLEDGE_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "ADD_COMMENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "APPROVE_CHANGE_REQUEST": {
+          "correct": 1,
+          "samples": 2
+        },
+        "ASSIGN_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "CANCEL_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "CHECK_AVAILABILITY": {
+          "correct": 0,
+          "samples": 2
+        },
+        "COMPLETE_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "CONFIRM_ACTION": {
+          "correct": 0,
+          "samples": 2
+        },
+        "CREATE_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "DELETE_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "DELETE_OWN_COMMENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "EDIT_OWN_COMMENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "OUT_OF_SCOPE": {
+          "correct": 2,
+          "samples": 2
+        },
+        "PROVIDE_INFORMATION": {
+          "correct": 0,
+          "samples": 2
+        },
+        "QUERY_CHANGE_REQUESTS": {
+          "correct": 0,
+          "samples": 2
+        },
+        "QUERY_EVENTS": {
+          "correct": 0,
+          "samples": 2
+        },
+        "REASSIGN_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "REJECT_ACTION": {
+          "correct": 0,
+          "samples": 2
+        },
+        "REJECT_CHANGE_REQUEST": {
+          "correct": 0,
+          "samples": 2
+        },
+        "REMOVE_ASSIGNEE": {
+          "correct": 1,
+          "samples": 2
+        },
+        "RESCHEDULE_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "RESTORE_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "SET_REMINDER": {
+          "correct": 1,
+          "samples": 2
+        },
+        "SET_VISIBILITY": {
+          "correct": 0,
+          "samples": 2
+        },
+        "SHARE_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "UPDATE_CHANGE_REQUEST": {
+          "correct": 1,
+          "samples": 2
+        },
+        "UPDATE_EVENT": {
+          "correct": 0,
+          "samples": 2
+        },
+        "WITHDRAW_CHANGE_REQUEST": {
+          "correct": 2,
+          "samples": 2
+        }
+      }
+    },
+    "rejection_probe": {
+      "artifact": "curated-9b0b6892637b3782",
+      "neural_refusals": 8,
+      "guarded_refusals": 12
+    },
+    "onnx_parity_examples": 3
+  },
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "activated": false
+}
