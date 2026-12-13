@@ -50,7 +50,7 @@ aside{align-self:start;padding:12px}#list{overflow:auto;max-height:68vh}#list bu
 const $=id=>document.getElementById(id),{rows,catalog,version,purpose,partition}=JSON.parse($("payload").textContent);
 const key=document.querySelector("main").dataset.key,byId=new Map(rows.map(r=>[r.id,r]));
 const flagNames={ambiguous:"Ambigua",incomplete:"Faltan datos",negative:"Negación",correction:"Autocorrección",out_of_scope:"Fuera de alcance"};
-const reasons={blind:"Evaluación sin sugerencias",critical:"Operación sensible",uncertain:"Confianza baja",model_disagreement:"El modelo discrepa",conflicting_votes:"Reglas contradictorias",unlinked:"Datos sin vincular",unresolved_sequence:"Secuencia dudosa",invalid_bio:"Secuencia BIO inválida",split_required:"Dividir la instrucción",invalid_offsets:"Límites inválidos",review_polarity:"Negación o corrección",unclassified:"Sin clasificar",ambiguous:"Ambigua",template_only:"Solo plantilla",rule_only:"Solo regla",unaligned_word:"Revisar límites"};
+const reasons={self_correction:"Fecha rectificada",duplicate_assignment:"Asignación repetida",reminder_question:"Duda sobre un aviso",multiple_recipients:"Varios destinatarios",ambiguous_visibility:"Visibilidad ambigua",unlabeled_creation:"Cita sin datos anotados",conflicting_roles:"Entidades en conflicto",blind:"Evaluación sin sugerencias",critical:"Operación sensible",uncertain:"Confianza baja",model_disagreement:"El modelo discrepa",conflicting_votes:"Reglas contradictorias",unlinked:"Datos sin vincular",unresolved_sequence:"Secuencia dudosa",invalid_bio:"Secuencia BIO inválida",split_required:"Dividir la instrucción",invalid_offsets:"Límites inválidos",review_polarity:"Negación o corrección",unclassified:"Sin clasificar",ambiguous:"Ambigua",template_only:"Solo plantilla",rule_only:"Solo regla",unaligned_word:"Revisar límites"};
 let current,actions=[],entities=[],sel=null,blind=false,pending=false,dirty=false,unsaved=false,saved=new Map();
 const note=s=>$("notice").textContent=s;
 const button=(txt,fn)=>{const b=document.createElement("button");b.textContent=txt;b.onclick=fn;return b};
@@ -98,7 +98,7 @@ function show(row,force=false){
  if(!row||(!force&&dirty&&!confirm("¿Descartar los cambios de la frase actual?")))return;
  current=row;dirty=false;note("");const v=saved.get(row.id)??row.draft??{};
  $("ref").textContent=row.id;$("why").textContent=row.reasons.map(k=>reasons[k]||k).join(" · ");
- $("source").textContent=saved.has(row.id)?"Revisada en esta sesión o avance":row.blind?"Evaluación independiente. Sin predicciones visibles.":"Sugerencia automática sin aprobar · "+row.scenario.replaceAll("_"," ");
+ $("source").textContent=saved.has(row.id)?"Revisada en esta sesión o avance":row.blind?"Evaluación independiente. Sin predicciones visibles.":row.draft?.intents?.length?"Sugerencia automática sin aprobar · "+row.scenario.replaceAll("_"," "):"Sin sugerencia de intención. Revisa la frase.";
  actions=[...v.intents||[]];entities=(v.entities||[]).map(e=>({...e}));$("excess").checked=v.split_required??row.split_required;
  for(const f in flagNames)$(f).checked=!!v.flags?.includes(f);
  $("mode").value=v.context?.mode||"standalone";$("previous").replaceChildren(new Option("Sin turno vinculado",""));

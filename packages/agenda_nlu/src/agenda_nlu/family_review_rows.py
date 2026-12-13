@@ -7,6 +7,7 @@ from .active_learning import PURPOSE, REASONS, select
 from .curation import checked, curate
 from .pilot_cli import guide_version
 from .scope_policy import rejects_request
+from .semantic_refinement import refine
 from .semantic_catalog import load_catalog
 
 
@@ -69,6 +70,11 @@ def family_payload(candidates, index, weak, development, scores, excluded, *, bu
             continue
         intent, entities, reason = curate(row['text'], item)
         if corrected:
+            # Earlier experiments may predate the current semantic quarantine.
+            # Never use a withdrawn label to prefill a family review.
+            corrected, _ = refine(corrected)
+            if corrected is None:
+                continue
             intent, entities = corrected['intent'], corrected['entities']
         elif reason == 'scope_rejection':
             intent, entities = 'OUT_OF_SCOPE', []

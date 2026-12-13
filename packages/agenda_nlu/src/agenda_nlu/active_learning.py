@@ -14,7 +14,9 @@ from .semantic_catalog import load_catalog
 
 PURPOSE = "agenda-nlu-selective-v1"
 DIALOGUE = {"standalone", "clarification", "correction", "confirmation", "rejection", "unresolved"}
-REASONS = {"split_required", "critical", "review_polarity", "conflicting_votes", "invalid_offsets",
+QUARANTINED = {"self_correction", "duplicate_assignment", "reminder_question", "multiple_recipients",
+               "ambiguous_visibility", "unlabeled_creation", "conflicting_roles"}
+REASONS = QUARANTINED | {"split_required", "critical", "review_polarity", "conflicting_votes", "invalid_offsets",
            "unlinked", "unresolved_sequence", "unclassified", "template_only", "rule_only", "unaligned_word"}
 
 
@@ -110,6 +112,8 @@ def select(rows, index, weak, scores, *, budget=80, evaluation=48, reviewed=froz
         rank += sum(w for label,w in (("invalid_offsets",6),("critical",4),("invalid_bio",3),
                      ("conflicting_votes",3),("unclassified",2),("model_disagreement",2),
                      ("ambiguous",1),("template_only",1),("unlinked",1)) if label in issues)
+        if issues & QUARANTINED:
+            rank += 4
         choices[group].append((-rank,tie,key,sorted(issues)))
 
     def balanced(buckets, size):
@@ -133,8 +137,51 @@ def load_scores(path, index):
     return result
 
 
-def review_payload(directory, scores_path, reviewed=frozenset()):
+def training_drafts(directory, curation, rows, index, weak):
+    """Overlay the verified model inputs, never mutate the frozen vote release."""
+    if not curation or curation.get("version")!="curated-es-v3":
+        return weak
+    result = dict(weak)
+    seen = set()
+    for name in ("development", "quarantine"):
+        info = curation[name]
+        path = directory / info["file"]
+        if path.resolve().parent!=directory.resolve() or digest(path.read_bytes())!=info["sha256"]:
+            raise ValueError("Changed review inputs")
+        for item in read_lines(path):
+            key = item["id"]
+            if name=="development" and item["source"].startswith("synthetic-") and key not in rows:
+                continue
+            if index[key]["split"]!="train":
+                continue
+            if key in seen:
+                raise ValueError("Duplicate train decision")
+            seen.add(key)
+            vote = weak[key]
+            if name=="quarantine":
+                reason = item["reason"]
+                if reason in QUARANTINED:
+                    flags = ["correction"] if reason=="self_correction" else ["ambiguous"]
+                    # Do not present a known suspect label as a suggested answer.
+                    result[key] = dict(vote, intents=[], entities=[], flags=flags, issues=[reason])
+                continue
+            if (item["split"]!="train" or item["group"]!=index[key]["group"]
+                    or item["text"]!=rows[key]["text"] or digest(item["text"].encode())!=index[key]["text_sha256"]):
+                raise ValueError("Train suggestion no longer matches the original")
+            if item.get("reviewed_by_human") is not False:
+                continue
+            intent = item["intent"]
+            flags = [flag for flag in vote["flags"] if flag!="multiple"]
+            if intent=="OUT_OF_SCOPE":
+                flags=["out_of_scope"]
+            result[key] = dict(vote, intents=[intent], entities=[dict(e,action=0) for e in item["entities"]],
+                               flags=flags, issues=[i for i in vote["issues"] if i!="split_required"])
+    return result
+
+
+def review_payload(directory, scores_path, reviewed=frozenset(), *, curation=None):
     rows, index, weak = read_state(directory)
+    weak = training_drafts(directory, curation, rows, index, weak)
     scores = load_scores(scores_path, index)
     active, blind = select(rows, index, weak, scores, reviewed=reviewed)
     catalog = load_catalog()
@@ -181,15 +228,24 @@ def verify_selective(path, directory, key):
     rows, index, _ = read_state(directory)
     catalog = load_catalog()
     result = {}
+    blind_sample = None
     approved = datetime.fromisoformat(body["approved_at"])
     for item in body["items"]:
         identity = item["id"]
         when = datetime.fromisoformat(item["recorded_at"])
+        split = index[identity]["split"]
         if (identity in result or approved.utcoffset() is None or when.utcoffset() is None or when > approved
-                or index[identity]["split"] not in ("train","holdout")):
+                or split not in ("train","holdout")):
             raise ValueError("Invalid owner decision")
+        if split == "holdout":
+            if blind_sample is None:
+                holdout_ids = [key for key, assignment in index.items() if assignment["split"] == "holdout"]
+                _, sampled = select(holdout_ids, index, {}, {}, budget=0, evaluation=48)
+                blind_sample = set(sampled)
+            if identity not in blind_sample:
+                raise ValueError("Outside the fixed blind sample")
         bio = check_links(item,rows[identity],rows,index,catalog)
-        result[identity] = dict(item, bio=bio, split=index[identity]["split"], reviewed_by_human=True,
+        result[identity] = dict(item, bio=bio, split=split, reviewed_by_human=True,
                                 approval_sha256=digest(blob.encode()))
     for identity in result:
         seen = set()

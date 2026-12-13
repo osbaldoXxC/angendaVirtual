@@ -3,10 +3,13 @@ import argparse
 from collections import Counter
 from pathlib import Path
 import json
+import os
+import stat
 
 from .active_learning import review_payload, private_form, verify_selective
 from .owner_approval import local_directory, owner_key
 from .curation import prepare as prepare_next
+from .pilot import digest
 
 
 def decisions(directory, inbox, key):
@@ -39,22 +42,75 @@ def decisions(directory, inbox, key):
     return accepted, sorted(conflicts), invalid
 
 
-def write_round(directory, output, reviewed, *, scores=None):
-    if output.exists() or output.suffix.lower() != ".html" or any(
-            (folder/".git").exists() for folder in output.resolve().parents):
-        raise ValueError("Use a fresh private HTML path outside version control")
+def _render_round(directory, reviewed, *, scores=None, curation=None):
     if scores is None:
         from .auto_pipeline import current_model
         scores = current_model(directory)/"train_scores.jsonl"
-    payload = review_payload(directory, scores, frozenset(reviewed))
+    if curation is None and (directory/"cycle.json").exists():
+        curation = json.loads((directory/"cycle.json").read_text("utf8"))
+    ignored = set(reviewed) | set((curation or {}).get("conflicts", []))
+    payload = review_payload(directory, scores, frozenset(ignored), curation=curation)
     if not payload["rows"]:
-        return {"remaining":0}
-    html = private_form(payload,owner_key(create=True))
-    with output.open("x", encoding="utf8") as stream:
-        stream.write(html)
+        return None, {"remaining":0}
+    html = private_form(payload,owner_key(create=True)).encode('utf8')
     blind = sum(row["blind"] for row in payload["rows"])
-    return dict(active=len(payload["rows"])-blind, independent=blind,
-                reasons=dict(Counter(k for row in payload["rows"] for k in row["reasons"])))
+    return html, dict(active=len(payload["rows"])-blind, independent=blind,
+                      reasons=dict(Counter(k for row in payload["rows"] for k in row["reasons"])))
+
+
+def _private_directory(directory):
+    """Reject linked paths and working trees, including broken .git links."""
+    absolute = Path(os.path.abspath(directory))
+    for folder in (absolute, *absolute.parents):
+        if folder.is_symlink() or (hasattr(folder, 'is_junction') and folder.is_junction()):
+            raise ValueError('Private directory cannot contain links')
+        if os.path.lexists(folder/'.git'):
+            raise ValueError('Private directory must be outside version control')
+    if not absolute.is_dir():
+        raise ValueError('Private directory does not exist')
+    return absolute
+
+
+def write_round(directory, output, reviewed, *, scores=None, curation=None):
+    output = Path(output)
+    _private_directory(output.parent)
+    if os.path.lexists(output) or output.suffix.lower() != '.html':
+        raise ValueError('Use a fresh private HTML path outside version control')
+    html, result = _render_round(directory,reviewed,scores=scores,curation=curation)
+    if html is not None:
+        with output.open('xb') as stream:
+            stream.write(html)
+    return result
+
+
+def write_cycle_round(directory, home, reviewed, *, scores=None, curation=None):
+    """Reuse a private form only after checking the full content and file identity."""
+    home = _private_directory(home)
+    html, result = _render_round(directory,reviewed,scores=scores,curation=curation)
+    if not html:
+        return result
+    path = home / ('Revision-selectiva-' + digest(html) + '.html')
+    flags = getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NOFOLLOW', 0)
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | flags, 0o600)
+    except FileExistsError:
+        before = path.lstat()
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+            raise ValueError('Existing review form is not an unlinked regular file')
+        descriptor = os.open(path, os.O_RDONLY | flags)
+        with os.fdopen(descriptor, 'rb') as stream:
+            opened = os.fstat(stream.fileno())
+            if (not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1 or
+                    (opened.st_dev,opened.st_ino) != (before.st_dev,before.st_ino) or
+                    opened.st_size != len(html) or stream.read(len(html)+1) != html):
+                raise ValueError('Existing review form does not match its content')
+            after = path.lstat()
+            if (after.st_dev,after.st_ino,after.st_nlink) != (opened.st_dev,opened.st_ino,1):
+                raise ValueError('Review form changed during verification')
+    else:
+        with os.fdopen(descriptor, 'wb') as stream:
+            stream.write(html)
+    return {**result, 'private_form':path.name}
 
 
 def main():
@@ -69,7 +125,7 @@ def main():
     if args.action=="form":
         if not args.output:
             parser.error("Provide --output")
-        result.update(write_round(args.directory,args.output,approved))
+        result.update(write_round(args.directory,args.output,set(approved)|set(conflicts)))
     if args.action=="prepare":
         result.update(prepare_next(args.directory, approved, conflicts))
     print(json.dumps(result,ensure_ascii=False))

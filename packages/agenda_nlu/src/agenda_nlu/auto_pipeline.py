@@ -7,7 +7,7 @@ from .active_learning import read_state
 from .blind_evaluation import evaluate
 from .owner_approval import local_directory, owner_key
 from .pilot import digest
-from .selective_cli import decisions, prepare_next, write_round
+from .selective_cli import decisions, prepare_next, write_cycle_round
 from .weak_pipeline import export
 
 
@@ -136,12 +136,10 @@ def run(*, compare_weighted=True):
                                                   artifact_hashes=comparison["artifact_hashes"],
                                                   artifact_directory=comparison["artifact_directory"],
                                                   experimental=True)
-        suffix = digest(json.dumps(sorted(accepted)).encode())[:12]
-        form = home/f"Revision-selectiva-{model.name}-{suffix}.html"
-        if not form.exists():
-            result["round"] = write_round(d,form,accepted,scores=model/"train_scores.jsonl")
-        if form.exists():
-            result["private_form"] = form.name
+        round_result = write_cycle_round(d,home,accepted,scores=model/"train_scores.jsonl",curation=result)
+        result["round"] = {k:v for k,v in round_result.items() if k != 'private_form'}
+        if 'private_form' in round_result:
+            result['private_form'] = round_result['private_form']
         # Fix a single baseline before looking at any blind metrics.
         reference = d/"blind-baseline-v2.json"
         if not reference.exists():

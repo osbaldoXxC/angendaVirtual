@@ -84,7 +84,7 @@ def run(root, *, recover=False):
     rows = development(root, cycle, baseline)
     if recover:
         candidates, recovered = recover_training_rows(root, cycle, rows)
-        if not recovered:
+        if not recovered and not cycle.get("selected",{}).get("train",{}).get("source_grammar"):
             raise ValueError("No eligible source corrections")
     else:
         candidates, _ = load_package()

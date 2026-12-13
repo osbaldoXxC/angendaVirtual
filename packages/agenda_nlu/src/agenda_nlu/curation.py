@@ -13,7 +13,8 @@ from .scope_policy import rejects_request
 from .weak_labels import CATALOG
 from .tokenizers import _tokens
 
-VERSION = "curated-es-v2"
+VERSION = "curated-es-v3"
+VALIDATION_VERSION = "curated-es-v2"
 SPECIAL = {"negative", "multiple", "ambiguous", "correction", "out_of_scope"}
 
 
@@ -79,6 +80,9 @@ def save_version(directory, name, body):
 
 def prepare(directory, accepted, conflicts):
     """Called only after verification of selective decisions, never from unsigned drafts."""
+    from .semantic_refinement import refine
+    from .source_corrections import add_source_corrections
+
     directory = Path(directory)
     rows, index, weak = read_state(directory)
     kept, excluded, dialogue, blind = [], [], [], []
@@ -107,7 +111,7 @@ def prepare(directory, accepted, conflicts):
             source, reason = "owner/"+decision["approval_sha256"], "owner"
         else:
             intent,entities,reason = curate(text,weak[key])
-            source = VERSION+"/"+reason
+            source = (VERSION if split=="train" else VALIDATION_VERSION)+"/"+reason
         if not intent:
             excluded.append(dict(id=key,reason=reason))
             continue
@@ -117,8 +121,32 @@ def prepare(directory, accepted, conflicts):
         except ValueError:
             excluded.append(dict(id=key,reason="incompatible_annotation"))
             continue
+        if split=="train" and not decision:
+            example, outcome = refine(example)
+            if example is None:
+                excluded.append(dict(id=key,reason=outcome))
+                continue
+            if outcome=="refined":
+                reason=outcome
         kept.append(example)
         counters[split][reason] += 1
+    eligible = {item["id"] for item in excluded
+                if item["reason"] in ("ambiguous_or_complex","unsupported_vote")
+                and index[item["id"]]["split"]=="train"}
+    eligible.difference_update(accepted)
+    eligible.difference_update(conflicts)
+    recovered = add_source_corrections(kept, rows, index, weak, set(index)-eligible)
+    restored = set()
+    for original in recovered:
+        identity = original["id"]
+        if identity not in eligible or identity in restored:
+            raise ValueError("Ineligible recovery")
+        refined, _ = refine(original)
+        if refined is not None:
+            kept.append(refined)
+            restored.add(identity)
+            counters["train"]["source_grammar"]+=1
+    excluded = [item for item in excluded if item["id"] not in restored]
     train = [r for r in kept if r["split"]=="train"]
     body = encode(kept)
     coverage = dict(training_sha256=digest(body),train_intents=dict(Counter(r["intent"] for r in train)),
@@ -129,7 +157,16 @@ def prepare(directory, accepted, conflicts):
         (stage/"coverage.json").write_text(json.dumps(coverage),"utf8")
         expand(stage/"coverage.json",stage/"base.jsonl",directory/"partitions.json",BASE/ROWS,
                stage/"synthetic.jsonl",stage/"expansion.json")
-        extra = [checked(entry) for entry in read_lines(stage/"synthetic.jsonl")]
+        extra = []
+        for entry in read_lines(stage/"synthetic.jsonl"):
+            item, reason = refine(entry)
+            if item is None:
+                raise ValueError("Uncertain synthetic template: "+reason)
+            extra.append(item)
+        catalog_intents = {r["intent"] for r in train+extra}
+        catalog_entities = {e["label"] for r in train+extra for e in r["entities"]}
+        if catalog_intents!=set(CATALOG["intents"]) or catalog_entities!=set(CATALOG["entities"]):
+            raise ValueError("Incomplete training coverage after refinement")
     result = dict(version=VERSION,selected=counters,synthetic_train=len(extra),
                   excluded_reasons=dict(Counter(r["reason"] for r in excluded)))
     for name, values in (("development",kept+extra),("quarantine",excluded),("owner-dialogue",dialogue),

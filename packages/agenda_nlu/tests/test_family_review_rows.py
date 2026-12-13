@@ -31,6 +31,17 @@ def fixture():
 
 
 class FamilyReviewTest(unittest.TestCase):
+    def test_older_fold_scores_cannot_revive_a_quarantined_draft(self):
+        c,i,w,d,s=fixture()
+        text="Pasado mañana no, en dos semanas mejor, a las 13:00 pon consulta."
+        c["c"]["text"]=text
+        i["c"]["text_sha256"]=w["c"]["text_sha256"]=sha256(text.encode()).hexdigest()
+        row=next(r for r in d if r["id"]=="c")
+        row.update(text=text,intent="CREATE_EVENT",
+                   entities=[dict(label="DATE",start=0,end=13,value="Pasado mañana")])
+        payload=family_payload(c,i,w,d,s,set())
+        self.assertNotIn("c",{r["id"] for r in payload["rows"]})
+
     def test_review_order_corrected_draft_and_blind_selector(self):
         c,i,w,d,s=fixture(); snapshot=deepcopy((c,i,w,d,s))
         payload=family_payload(c,i,w,d,s,{'d'},budget=3,evaluation=3)
