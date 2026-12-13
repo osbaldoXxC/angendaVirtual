@@ -4,7 +4,7 @@ const path=require('node:path');
 const esbuild=require('esbuild');
 const {chromium}=require('playwright');
 
-test('individual proposals, overlap and session cleanup',async()=>{
+test('individual proposals, voice transcript review and session cleanup',async()=>{
   const root=path.resolve(__dirname,'..');
   const source=`import React from 'react'; import {createRoot} from 'react-dom/client';
     import {NluConversation} from './src/NluConversation';
@@ -18,6 +18,21 @@ test('individual proposals, overlap and session cleanup',async()=>{
       return {status:'review',views:[view]};
     },
       click:async (event)=>{window.calls.push(['click',event]);return event.action==='confirm' ? {status:'overlap',confirmationToken:'a'.repeat(64)} : {status:'created'}},
+      voice:{
+        transcribe:async (wav,signal)=>{
+          const buffer=await wav.arrayBuffer();
+          const bytes=new DataView(buffer);
+          const tag=offset=>String.fromCharCode(...new Uint8Array(buffer,offset,4));
+          window.calls.push(['wav',wav.type,wav.size,bytes.getUint32(24,true),bytes.getUint16(22,true),
+            bytes.getUint32(40,true),signal.aborted,[tag(0),tag(8),tag(12),tag(36)],
+            bytes.getUint16(20,true),bytes.getUint16(34,true)]);
+          return {status:'review_required',text:'Cancela la cita equivocada',revision:7};
+        },
+        prepare:async(input)=>{window.calls.push(['voice.prepare',input]);return {status:'review',views:[{
+          proposalId:view.proposalId,expiresAt:view.expiresAt,action:'CANCEL_EVENT',scope:'OWN',
+          title:'Visita por voz',startsAt:view.fields.startsAt,timeZone:view.fields.timeZone}]}},
+        click:async(event)=>{window.calls.push(['voice.click',event]);return {status:'applied'}},
+      },
       close:()=>window.calls.push(['close'])};
     const root=createRoot(document.getElementById('root'));
     window.mount=(session,locale='es-MX')=>root.render(<NluConversation transport={transport} sessionKey={session} locale={locale} onClose={()=>{}} onUnauthorized={()=>{}}/>);
@@ -63,6 +78,59 @@ test('individual proposals, overlap and session cleanup',async()=>{
     await page.getByRole('button',{name:'Review instruction'}).click();
     await page.getByText('My calendar',{exact:true}).waitFor();
     await page.evaluate(()=>window.mount('session-b'));
+    await page.evaluate(()=>{
+      const tracks=window.testAudioTracks=[];
+      const createProcessor=AudioContext.prototype.createScriptProcessor;
+      AudioContext.prototype.createScriptProcessor=function(...args) {
+        const processor=createProcessor.apply(this,args);
+        processor.addEventListener('audioprocess',event=>{
+          if(event.inputBuffer.getChannelData(0).some(sample=>sample!==0)) window.testAudioReceivedSamples=true;
+        });
+        return processor;
+      };
+      Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>{
+        const audio=new AudioContext({sampleRate:16000});
+        const output=audio.createMediaStreamDestination();
+        const oscillator=audio.createOscillator();
+        oscillator.connect(output);
+        oscillator.start();
+        const track=output.stream.getAudioTracks()[0];
+        const stop=track.stop.bind(track);
+        track.stop=()=>{stop();void audio.close();};
+        tracks.push(track);
+        await audio.resume();
+        return output.stream;
+      }},configurable:true});
+    });
+    await page.getByRole('button',{name:'Grabar instrucción'}).click();
+    await page.getByText('Micrófono activo').waitFor();
+    await page.waitForFunction(()=>window.testAudioReceivedSamples===true,undefined,{timeout:5000});
+    await page.getByRole('button',{name:'Terminar grabación'}).click();
+    const transcript=page.getByRole('textbox',{name:'Transcripción',exact:true});
+    await transcript.waitFor();
+    assert.equal(await transcript.inputValue(),'Cancela la cita equivocada');
+    const wav=await page.evaluate(()=>window.calls.find(c=>c[0]==='wav'));
+    assert.equal(wav[1],'audio/wav');
+    assert.equal(wav[2],44+wav[5]);
+    assert.ok(wav[5]>0);
+    assert.deepEqual(wav.slice(3,5),[16000,1]);
+    assert.equal(wav[6],false);
+    assert.deepEqual(wav.slice(7),[['RIFF','WAVE','fmt ','data'],1,16]);
+    await transcript.fill('Cancela la cita correcta');
+    await page.getByRole('button',{name:'Interpretar transcripción'}).click();
+    await page.getByRole('heading',{name:'Cancelar cita: Visita por voz'}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.calls.find(c=>c[0]==='voice.prepare')[1]),
+      {revision:7,text:'Cancela la cita correcta',controls:[]});
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='voice.click').length),0);
+    await page.getByRole('button',{name:'Confirmar esta propuesta'}).click();
+    await page.getByText('Operación aplicada.').waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c[0]==='voice.click').map(c=>c[1].action)),['confirm']);
+
+    await page.getByRole('button',{name:'Grabar instrucción'}).click();
+    await page.getByText('Micrófono activo').waitFor();
+    await page.getByRole('button',{name:'Cancelar audio'}).click();
+    await page.waitForFunction(()=>window.testAudioTracks.every(t=>t.readyState==='ended'));
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='wav').length),1);
     await page.getByLabel('Instrucción en español').fill('Texto privado ficticio');
     await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true}); document.dispatchEvent(new Event('visibilitychange'));});
     await page.waitForFunction(()=>document.querySelector('textarea').value==='');

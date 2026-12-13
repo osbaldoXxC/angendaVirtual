@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Locale } from "./messages";
+import { startWavCapture } from "./wavMicrophone";
 
 /** The host owns the authenticated server turn. Never expose the turn object. */
 export type NluView = Readonly<{
@@ -12,8 +13,18 @@ export type NluPrepared = {status:"review"; views:readonly NluView[]} |
 export type NluClick = {action:"confirm" | "discard"; proposalId:string} |
   {action:"confirm-overlap"; proposalId:string; confirmationToken:string};
 export type NluClickResult = {status:string; confirmationToken?:string};
+type Controls=readonly {timeZone:string; visibility:"PRIVATE" | "SHARED"}[];
+export interface VoiceTransport {
+  transcribe(audio:Blob,signal:AbortSignal):Promise<
+    {status:"review_required";text:string;revision:number} | {status:"invalid"|"stale"|"unavailable"}
+  >;
+  prepare(input:{revision:number;text:string;controls:Controls},signal:AbortSignal):Promise<NluPrepared>;
+  click(event:NluClick,signal:AbortSignal):Promise<NluClickResult>;
+}
+
 export interface NluTransport {
-  prepare(input:{text:string; controls:readonly {timeZone:string; visibility:"PRIVATE" | "SHARED"}[]}, signal:AbortSignal):Promise<NluPrepared>;
+  voice?:VoiceTransport;
+  prepare(input:{text:string; controls:Controls}, signal:AbortSignal):Promise<NluPrepared>;
   click(event:NluClick, signal:AbortSignal):Promise<NluClickResult>;
   /** Discard the server-owned turn and its pending proposals. */
   close():void;
@@ -24,15 +35,47 @@ const copy = {
   "en-US": {title:"Calendar assistant", command:"Instruction in Spanish", zone:"IANA time zone", visibility:"Visibility for new appointments", select:"Select an option", private:"Private", shared:"Shared", prepare:"Review instruction", close:"Close", confirm:"Confirm this proposal", discard:"Discard", overlap:"The time overlaps another appointment. Continue?", confirmOverlap:"Confirm this overlap", expired:"Proposal expired", unavailable:"Could not complete the request. Try again.", applied:"Operation applied.", discarded:"Proposal discarded.", clear:"Editing the instruction discards previous proposals.", loading:"Preparing…", localized:"Assistant instructions are interpreted in Spanish.", create:"Create appointment", cancel:"Cancel appointment", scope:{OWN:"My calendar", DELEGATED:"Selected delegated calendar"}, priority:"Priority", date:"Start date and time", end:"End date and time", mode:"Mode", place:"Place", reason:"Reason", address:"Address"},
 } as const;
 
+const voiceCopy = {
+  "es-MX": {
+    start:"Grabar instrucción", stop:"Terminar grabación", abort:"Cancelar audio",
+    recording:"Micrófono activo", processing:"Transcribiendo…", review:"Revisa y corrige la transcripción antes de enviarla.",
+    transcript:"Transcripción", send:"Interpretar transcripción", error:"No se pudo grabar o transcribir. Puedes escribir la instrucción.",
+  },
+  "en-US": {
+    start:"Record instruction", stop:"Finish recording", abort:"Cancel audio",
+    recording:"Microphone active", processing:"Transcribing…", review:"Review and edit the transcript before sending it.",
+    transcript:"Transcript", send:"Interpret transcript", error:"Could not record or transcribe. You can type the instruction.",
+  },
+} as const;
+
 export function NluConversation({transport, sessionKey, locale, onClose, onUnauthorized}: {transport:NluTransport; sessionKey:string; locale:Locale; onClose:()=>void; onUnauthorized:()=>void}) {
   const t=copy[locale];
+  const voiceText=voiceCopy[locale];
   const [text,setText]=useState(""); const [zone,setZone]=useState("");
   const [visibility,setVisibility]=useState<"" | "PRIVATE" | "SHARED">("");
   const [views,setViews]=useState<readonly NluView[]>([]); const [questions,setQuestions]=useState<readonly string[]>([]);
   const [overlap,setOverlap]=useState<Record<string,string>>({}); const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState(""); const [now,setNow]=useState(Date.now());
   const controller=useRef<AbortController | null>(null); const generation=useRef(0);
-  const reset=()=>{ generation.current++; controller.current?.abort(); controller.current=null; transport.close(); setViews([]); setQuestions([]); setOverlap({}); setBusy(false); setNotice(""); };
+  const [transcriptRevision,setTranscriptRevision]=useState<number>();
+  const [voicePhase,setVoicePhase]=useState<"permission"|"recording"|"transcribing">();
+  const stopCapture=useRef<(()=>void) | undefined>(undefined);
+  const proposalSource=useRef<"text"|"voice">("text");
+
+  const reset=()=>{
+    generation.current++;
+    controller.current?.abort();
+    controller.current=null;
+    stopCapture.current=undefined;
+    transport.close();
+    setTranscriptRevision(undefined);
+    setVoicePhase(undefined);
+    setViews([]);
+    setQuestions([]);
+    setOverlap({});
+    setBusy(false);
+    setNotice("");
+  };
   useEffect(()=>{
     reset(); setText(""); setZone(""); setVisibility("");
     const hidden=()=>{if(document.visibilityState!=="visible") { reset(); setText(""); setZone(""); setVisibility(""); }};
@@ -40,16 +83,74 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
     const timer=window.setInterval(()=>setNow(Date.now()),1000);
     return ()=>{generation.current++; controller.current?.abort(); transport.close(); window.clearInterval(timer); document.removeEventListener("visibilitychange",hidden);};
   },[transport,sessionKey]);
-  async function prepare(event:FormEvent) {
-    event.preventDefault(); reset();
-    if (!text.trim()) {setNotice(t.unavailable); return;}
-    const token=++generation.current; const abort=new AbortController(); controller.current=abort; setBusy(true);
+  async function record() {
+    const voice=transport.voice;
+    if (!voice || busy) return;
+    reset();
+    setText("");
+    const token=++generation.current;
+    const abort=new AbortController();
+    controller.current=abort;
+    const isCurrent=()=>token===generation.current && !abort.signal.aborted;
+    setBusy(true);
+    setVoicePhase("permission");
     try {
-      const controls=zone.trim() && visibility ? Array.from({length:5},()=>({timeZone:zone.trim(),visibility})) : [];
-      const result=await transport.prepare({text,controls},abort.signal);
+      const capture=await startWavCapture(abort.signal);
+      // Await result even after disposal so the recorder's abort is observed.
+      if (isCurrent()) {
+        stopCapture.current=capture.stop;
+        setVoicePhase("recording");
+      }
+      const audio=await capture.result;
+      if (!isCurrent()) return;
+      stopCapture.current=undefined;
+      setVoicePhase("transcribing");
+      const result=await voice.transcribe(audio,abort.signal);
+      if (!isCurrent()) return;
+      if (result.status==="review_required") {
+        setText(result.text);
+        setTranscriptRevision(result.revision);
+      } else setNotice(voiceText.error);
+    } catch {
+      if (isCurrent()) setNotice(voiceText.error);
+    } finally {
+      if (isCurrent()) {
+        setVoicePhase(undefined);
+        setBusy(false);
+        stopCapture.current=undefined;
+      }
+    }
+  }
+
+  async function prepare(event:FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (!text.trim()) {setNotice(t.unavailable); return;}
+    const revision=transcriptRevision;
+    const voice=transport.voice;
+    if (revision===undefined) reset();
+    else {
+      if (!voice) return;
+      setTranscriptRevision(undefined);
+      setText("");
+      setNotice("");
+    }
+    const token=++generation.current;
+    const abort=new AbortController();
+    controller.current=abort;
+    setBusy(true);
+    try {
+      const controls:Controls=zone.trim() && visibility
+        ? Array.from({length:5},()=>({timeZone:zone.trim(),visibility})) : [];
+      const result=revision!==undefined && voice
+        ? await voice.prepare({revision,text:text.trim(),controls},abort.signal)
+        : await transport.prepare({text,controls},abort.signal);
       if(token!==generation.current || abort.signal.aborted) return;
-      if(result.status==="review") {setViews(result.views); setNow(Date.now());}
-      else if(result.status==="unavailable") setNotice(t.unavailable);
+      if(result.status==="review") {
+        proposalSource.current=revision===undefined ? "text" : "voice";
+        setViews(result.views);
+        setNow(Date.now());
+      } else if(result.status==="unavailable") setNotice(t.unavailable);
       else setQuestions(result.questions);
     } catch { if(token===generation.current && !abort.signal.aborted) setNotice(t.unavailable); }
     finally {if(token===generation.current) setBusy(false);}
@@ -60,7 +161,9 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
     try {
       const event:NluClick=action==="confirm-overlap" ? {action,proposalId:view.proposalId,confirmationToken:overlap[view.proposalId]} : {action,proposalId:view.proposalId};
       if(action==="confirm-overlap" && !overlap[view.proposalId]) return;
-      const result=await transport.click(event,abort.signal);
+      const source=proposalSource.current==="voice" ? transport.voice : transport;
+      if (!source) return;
+      const result=await source.click(event,abort.signal);
       if(token!==generation.current || abort.signal.aborted) return;
       if(result.status==="overlap" && typeof result.confirmationToken==="string" && /^[0-9a-f]{64}$/.test(result.confirmationToken)) {
         const confirmationToken=result.confirmationToken;
@@ -77,11 +180,22 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
   return <section className="auth-panel" aria-labelledby="nlu-title">
     <div className="row"><h2 id="nlu-title">{t.title}</h2><button type="button" onClick={()=>{reset(); onClose();}}>{t.close}</button></div>
     <p className="muted">{t.localized} {t.clear}</p>
+    {transport.voice && <div className="row">
+      <button type="button" disabled={busy} onClick={()=>void record()}>{voiceText.start}</button>
+      {voicePhase==="recording" && <button type="button" onClick={()=>stopCapture.current?.()}>{voiceText.stop}</button>}
+      {(voicePhase || transcriptRevision!==undefined) &&
+        <button type="button" onClick={()=>{reset(); setText("");}}>{voiceText.abort}</button>}
+      {voicePhase==="recording" && <span role="status">{voiceText.recording}</span>}
+      {voicePhase==="transcribing" && <span role="status">{voiceText.processing}</span>}
+    </div>}
+    {transcriptRevision!==undefined && <p role="status">{voiceText.review}</p>}
     <form onSubmit={event=>void prepare(event)}>
-      <label>{t.command}<textarea value={text} onChange={event=>{reset(); setText(event.target.value);}} /></label>
-      <label>{t.zone}<input value={zone} onChange={event=>{reset(); setZone(event.target.value);}} placeholder="America/Guatemala" /></label>
-      <label>{t.visibility}<select value={visibility} onChange={event=>{reset(); setVisibility(event.target.value as typeof visibility);}}><option value="">{t.select}</option><option value="PRIVATE">{t.private}</option><option value="SHARED">{t.shared}</option></select></label>
-      <button type="submit" disabled={busy}>{busy ? t.loading : t.prepare}</button>
+      <label>{transcriptRevision===undefined ? t.command : voiceText.transcript}<textarea
+        value={text} maxLength={1024} disabled={!!voicePhase}
+        onChange={event=>{if (transcriptRevision===undefined) reset(); setText(event.target.value);}} /></label>
+      <label>{t.zone}<input value={zone} onChange={event=>{if (transcriptRevision===undefined && !voicePhase) reset(); setZone(event.target.value);}} placeholder="America/Guatemala" /></label>
+      <label>{t.visibility}<select value={visibility} onChange={event=>{if (transcriptRevision===undefined && !voicePhase) reset(); setVisibility(event.target.value as typeof visibility);}}><option value="">{t.select}</option><option value="PRIVATE">{t.private}</option><option value="SHARED">{t.shared}</option></select></label>
+      <button type="submit" disabled={busy}>{busy ? t.loading : transcriptRevision===undefined ? t.prepare : voiceText.send}</button>
     </form>
     {notice && <p role="status">{notice}</p>}{questions.map((question,index)=><p key={index}>{question}</p>)}
     {views.map(view=>{const expired=view.expiresAt<=now; const detail=view.fields;
