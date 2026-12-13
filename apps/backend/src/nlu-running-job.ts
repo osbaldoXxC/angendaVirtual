@@ -1,9 +1,9 @@
 import type { PrismaClient } from "@prisma/client";
 import { digestOpaqueToken } from "./opaque-token.js";
-import { prepareAdmittedText } from "./nlu-text-turn.js";
+import { prepareAdmittedText, type AdmittedTextJob } from "./nlu-text-turn.js";
 import type { TextInference } from "./nlu-python-worker.js";
 
-interface Dispatch {
+export interface Dispatch {
   jobId: string;
   generation: bigint;
   executionToken: string;
@@ -19,12 +19,11 @@ const unavailable = {status:"unavailable"} as const;
 /** Private, volatile dispatch from the coordinator. Construct once at handoff.
  * This never promotes, recovers or releases a job. No execution secret is
  * forwarded to the model. Distributed fencing remains the coordinator's job. */
-export function bindRunningText(
-  db: PrismaClient, dispatch: Dispatch, accessToken: string, text: string,
-  controls: readonly unknown[], infer: TextInference, clock: () => Date,
+export function bindRunningExecution<T>(
+  db: PrismaClient, dispatch: Dispatch, kind: "NLU"|"STT",
+  run: (job:AdmittedTextJob)=>Promise<T>,
 ) {
   const {jobId,generation,executionToken,signal,actorId,sessionId,ownerId,linkRevision}=dispatch;
-  const options=structuredClone(controls);
   let consumed=false;
   return async () => {
     if (consumed || signal.aborted) return unavailable;
@@ -37,7 +36,7 @@ export function bindRunningText(
           JOIN ml_jobs j ON j.id=c.active_job_id AND j.generation=c.generation
           JOIN auth_sessions s ON s.id=j.session_id AND s.user_id=j.user_id
           WHERE c.singleton=TRUE AND j.id=${jobId}::uuid AND j.generation=${generation}
-            AND j.kind='NLU' AND j.status='RUNNING' AND j.execution_digest=${digest}
+            AND j.kind=${kind} AND j.status='RUNNING' AND j.execution_digest=${digest}
             AND j.user_id=${actorId}::uuid AND j.session_id=${sessionId}::uuid AND j.owner_id=${ownerId}::uuid
             AND j.started_at>=j.admitted_at AND j.started_at<j.wait_until
             AND j.started_at<=clock_timestamp() AND j.execution_until>clock_timestamp()
@@ -47,12 +46,22 @@ export function bindRunningText(
       }
       const deadline=await readDeadline();
       if (deadline===undefined || signal.aborted) return unavailable;
-      return await prepareAdmittedText(db,accessToken,{
+      return await run({
         actorId,sessionId,ownerId,linkRevision,signal,deadline,
         isCurrent:async()=>await readDeadline()===deadline,
-      },text,options,infer,clock);
+      });
     } catch {
       return unavailable;
     }
   };
+}
+
+
+export function bindRunningText(
+  db: PrismaClient, dispatch: Dispatch, accessToken: string, text: string,
+  controls: readonly unknown[], infer: TextInference, clock: () => Date,
+) {
+  const options=structuredClone(controls);
+  return bindRunningExecution(db,dispatch,"NLU",job=>
+    prepareAdmittedText(db,accessToken,job,text,options,infer,clock));
 }

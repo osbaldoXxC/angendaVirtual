@@ -1,4 +1,6 @@
 import { NluReviewSession } from "../src/nlu-review-session.js";
+import { VoiceReviewSession } from "../src/voice-review-session.js";
+import { Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import type { PrismaClient } from "@prisma/client";
@@ -39,17 +41,17 @@ function fixture() {
   const prepare=(text:string,infer:TextInference,scope=job)=>
     prepareAdmittedText(db,token,scope,text,[options,options],infer,clock);
   const ticket={...job,jobId:randomUUID(),generation:3n,executionToken:generateOpaqueToken()};
-  const active={running:true,deadline:job.deadline};
+  const active={running:true,deadline:job.deadline,kind:"NLU"};
   db.$queryRaw=vi.fn(async(strings:TemplateStringsArray,...values:unknown[])=>{
     const sql=strings.join("?");
-    for(const guard of ["j.id=c.active_job_id","j.generation=c.generation","j.status='RUNNING'","j.kind='NLU'",
+    for(const guard of ["j.id=c.active_job_id","j.generation=c.generation","j.status='RUNNING'","j.kind=?",
       "s.revoked_at IS NULL","j.execution_until>clock_timestamp()"]) expect(sql).toContain(guard);
-    const expected=[ticket.jobId,3n,digestOpaqueToken(ticket.executionToken),actorId,sessionId,actorId];
+    const expected=[ticket.jobId,3n,active.kind,digestOpaqueToken(ticket.executionToken),actorId,sessionId,actorId];
     return active.running && expected.every((v,i)=>values[i]===v) ? [{execution_until:new Date(active.deadline)}] : [];
   }) as unknown as PrismaClient["$queryRaw"];
   const bind=(text:string,infer:TextInference,dispatch=ticket)=>
     bindRunningText(db,dispatch,token,text,[options],infer,clock);
-  return {prepare,state,job,controller,token,bind,ticket,active};
+  return {prepare,state,job,controller,token,bind,ticket,active,db,clock};
 }
 
 describe("NLU text job to server turn",()=>{
@@ -124,6 +126,59 @@ describe("NLU text job to server turn",()=>{
     expect(await host.click(token,event)).toEqual({status:"discarded"});
     host.close();
     expect(await host.click(token,event)).toEqual({status:"unavailable"});
+  });
+  it("transcribes only an active STT job and interprets only the edited revision in a separate NLU job",async()=>{
+    const {db,clock,ticket,token,active,state}=fixture();
+    const voice=new VoiceReviewSession(db,ticket,clock);
+    const media=Readable.from([Buffer.alloc(2)]);
+    const open=vi.fn(()=>media);
+    const worker=vi.fn(async()=>({status:"review_required",text:"Cancela otra cita"}));
+    expect(await voice.transcribe(ticket,token,open,worker)).toEqual({status:"unavailable"});
+    expect(open).not.toHaveBeenCalled();
+    active.kind="STT";
+    const transcript=await voice.transcribe(ticket,token,open,worker);
+    if(transcript.status!=="review_required") throw Error("Expected a transcript");
+    expect(media.destroyed).toBe(true);
+    const infer=vi.fn(async(_text:string)=>candidate);
+    expect(await voice.prepare(ticket,token,transcript.revision,[options],infer)).toEqual({status:"unavailable"});
+    expect(infer).not.toHaveBeenCalled();
+    const revised=voice.edit(transcript.revision,cancel);
+    if(revised.status!=="review_required") throw Error("Expected an edited transcript");
+    active.kind="NLU";
+    expect(await voice.prepare(ticket,token,transcript.revision,[options],infer)).toEqual({status:"stale"});
+    const review=await voice.prepare(ticket,token,revised.revision,[options],infer);
+    if(review.status!=="review") throw Error("Expected a proposal");
+    expect(infer.mock.calls[0][0]).toBe(cancel);
+    voice.edit(revised.revision,"Cancela otra cita");
+    expect(await voice.click(token,{action:"confirm",proposalId:review.views[0].proposalId}))
+      .toEqual({status:"unavailable"});
+    active.kind="STT";
+    const expired=await voice.transcribe(ticket,token,()=>Readable.from([]),async()=>{
+      state.sessionId=randomUUID();
+      return {status:"review_required",text:cancel};
+    });
+    expect(expired).toEqual({status:"unavailable"});
+    expect(state.writes).toBe(0);
+  });
+  it("aborts the active voice stream on close and discards its late result",async()=>{
+    const {db,clock,ticket,token,active}=fixture();
+    active.kind="STT";
+    const voice=new VoiceReviewSession(db,ticket,clock);
+    const media=Readable.from([]);
+    let workerStarted!:()=>void;
+    const started=new Promise<void>(resolve=>{workerStarted=resolve;});
+    const reply=voice.transcribe(ticket,token,()=>media,async(_media,execution)=>{
+      const cancelled=new Promise<void>(resolve=>execution.signal.addEventListener(
+        "abort",()=>resolve(),{once:true},
+      ));
+      workerStarted();
+      await cancelled;
+      return {status:"review_required",text:cancel};
+    });
+    await started;
+    voice.close();
+    expect(await reply).toEqual({status:"stale"});
+    expect(media.destroyed).toBe(true);
   });
   it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("runs Python over pipes without allowing an agenda write",async()=>{
     const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),process.env.LOCALAPPDATA!);

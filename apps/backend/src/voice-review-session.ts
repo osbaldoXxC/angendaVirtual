@@ -1,0 +1,91 @@
+import type { PrismaClient } from "@prisma/client";
+import type { Readable } from "node:stream";
+import { NluReviewSession } from "./nlu-review-session.js";
+import { bindRunningText, type Dispatch } from "./nlu-running-job.js";
+import type { TextInference } from "./nlu-python-worker.js";
+import { parseSttOutput, type WavTranscription } from "./stt-python-worker.js";
+import { bindRunningStt } from "./stt-running-job.js";
+
+const unavailable={status:"unavailable"} as const;
+const stale={status:"stale"} as const;
+type Scope=Pick<Dispatch,"actorId"|"sessionId"|"ownerId"|"linkRevision">;
+
+/** One authenticated connection and calendar. The host closes it on
+ * disconnect, inactivity, scope change or revocation. Never persist it. */
+export class VoiceReviewSession {
+  readonly #scope:Scope;
+  readonly #review=new NluReviewSession();
+  #revision=0;
+  #transcript?:string;
+  #preparing=false;
+  #active?:AbortController;
+
+  constructor(private readonly db:PrismaClient, scope:Scope, private readonly clock:()=>Date) {
+    const {actorId,sessionId,ownerId,linkRevision}=scope;
+    this.#scope={actorId,sessionId,ownerId,linkRevision};
+  }
+
+  #sameScope(dispatch:Dispatch) {
+    const {actorId,sessionId,ownerId,linkRevision}=this.#scope;
+    return dispatch.actorId===actorId && dispatch.sessionId===sessionId &&
+      dispatch.ownerId===ownerId && dispatch.linkRevision===linkRevision;
+  }
+
+  close() {
+    ++this.#revision;
+    this.#active?.abort();
+    this.#active=undefined;
+    this.#transcript=undefined;
+    this.#preparing=false;
+    this.#review.close();
+  }
+
+  #cancellable(dispatch:Dispatch):Dispatch {
+    const controller=new AbortController();
+    this.#active=controller;
+    return {...dispatch,signal:AbortSignal.any([dispatch.signal,controller.signal])};
+  }
+
+  async transcribe(dispatch:Dispatch,token:string,open:()=>Readable,worker:WavTranscription) {
+    if (!this.#sameScope(dispatch)) return unavailable;
+    this.close();
+    const revision=this.#revision;
+    const result=await bindRunningStt(this.db,this.#cancellable(dispatch),token,open,worker,this.clock)();
+    if (revision!==this.#revision) return stale;
+    this.#active=undefined;
+    if (result.status!=="review_required") return result;
+    this.#transcript=result.text;
+    return {...result,revision};
+  }
+
+  edit(revision:number,text:unknown) {
+    if (!this.#transcript || revision!==this.#revision) return stale;
+    const value=parseSttOutput({status:"review_required",text});
+    if (value.status!=="review_required") return {status:"invalid"} as const;
+    this.close();
+    this.#transcript=value.text;
+    return {...value,revision:this.#revision};
+  }
+
+  /** Called only by the authenticated host after the user submits the visible
+   * revision. Interpretation requires a separate NLU lease. */
+  async prepare(dispatch:Dispatch,token:string,revision:number,controls:readonly unknown[],infer:TextInference) {
+    if (!this.#sameScope(dispatch)) return unavailable;
+    if (!this.#transcript || revision!==this.#revision || this.#preparing) return stale;
+    const text=this.#transcript;
+    this.#preparing=true;
+    try {
+      const result=await this.#review.prepare(bindRunningText(this.db,this.#cancellable(dispatch),token,text,controls,infer,this.clock));
+      return revision===this.#revision ? result : stale;
+    } finally {
+      if (revision===this.#revision) {
+        this.#preparing=false;
+        this.#active=undefined;
+      }
+    }
+  }
+
+  click(token:string,event:unknown) {
+    return this.#review.click(token,event);
+  }
+}

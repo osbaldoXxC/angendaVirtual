@@ -33,7 +33,7 @@ export interface AdmittedTextJob extends NluExecution {
   readonly linkRevision:number | null;
 }
 
-async function stillAuthorized(db:PrismaClient, token:unknown, job:AdmittedTextJob, clock:()=>Date) {
+export async function stillAuthorized(db:PrismaClient, token:unknown, job:AdmittedTextJob, clock:()=>Date) {
   if (!(await currentExecution(job))) return false;
   const matched = await db.$transaction(async tx=>{
     const actor=await authenticateAccessToken(tx,token,clock);

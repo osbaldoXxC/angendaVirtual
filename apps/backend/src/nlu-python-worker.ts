@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { isAbsolute } from "node:path";
+import type { Writable } from "node:stream";
 
 /** Private server-side inference only. The coordinator owns admission, the
  * original deadline and the slot. Cancellation is complete only after close. */
@@ -17,18 +18,22 @@ export async function currentExecution(execution: NluExecution): Promise<boolean
   catch { return false; }
 }
 
-/** Configured once by the trusted host. No executable, path, environment,
- * model selector, token, actor or confirmation is taken from an utterance. */
-export function pythonTextInference(executable: string, source: string, localAppData: string): TextInference {
-  if (![executable,source,localAppData].every(isAbsolute)) throw new Error("Absolute server paths required");
-  return async (text,execution) => {
-    if (typeof text !== "string" || text.length > 1024 || Array.from(text).length > 512 ||
-        !text.trim() || !(await currentExecution(execution))) return null;
+/** Process lifecycle shared by NLU and STT. Only server configuration
+ * supplies module and environment. Wait for actual subprocess closure. */
+export function pythonJsonWorker(
+  executable: string, source: string, module: "text_turn" | "stt_turn",
+  config: {LOCALAPPDATA: string} | {AGENDA_STT_MODEL: string},
+) {
+  if (![executable,source,...Object.values(config)].every(isAbsolute)) {
+    throw new Error("Absolute server paths required");
+  }
+  return async (execution:NluExecution, write:(stdin:Writable)=>Promise<void>|void) => {
+    if (!(await currentExecution(execution))) return null;
     const response = await new Promise<unknown>((resolve) => {
-      const child = spawn(executable, ["-P","-s","-B","-m","agenda_nlu.text_turn"], {
+      const child = spawn(executable, ["-P","-s","-B","-m","agenda_nlu."+module], {
         shell:false,windowsHide:true,stdio:["pipe","pipe","ignore"],
         env:{ SYSTEMROOT:process.env.SYSTEMROOT, TEMP:process.env.TEMP, TMP:process.env.TMP,
-          PYTHONPATH:source, LOCALAPPDATA:localAppData, PYTHONIOENCODING:"utf-8",
+          PYTHONPATH:source, ...config, PYTHONIOENCODING:"utf-8",
           OMP_NUM_THREADS:"1", MKL_NUM_THREADS:"1" },
       });
       let failed=false, size=0;
@@ -56,8 +61,22 @@ export function pythonTextInference(executable: string, source: string, localApp
         catch { resolve(null); }
       });
       if (execution.signal.aborted) stop();
-      else child.stdin.end(JSON.stringify({text}),"utf8");
+      else {
+        Promise.resolve().then(()=>{
+          if (!failed && !execution.signal.aborted) return write(child.stdin);
+        }).catch(stop);
+      }
     }).catch(()=>null);
     return response && await currentExecution(execution) ? response : null;
+  };
+}
+
+
+/** Configured once by the trusted host. The utterance is the sole payload. */
+export function pythonTextInference(executable: string, source: string, localAppData: string): TextInference {
+  const run=pythonJsonWorker(executable,source,"text_turn",{LOCALAPPDATA:localAppData});
+  return async (text,execution) => {
+    if (typeof text !== "string" || text.length > 1024 || Array.from(text).length > 512 || !text.trim()) return null;
+    return run(execution,stdin=>{stdin.end(JSON.stringify({text}),"utf8");});
   };
 }
