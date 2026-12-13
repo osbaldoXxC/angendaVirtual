@@ -104,7 +104,7 @@ def models(directory, data, *, baseline=None):
     return output, report["selected_configuration"]
 
 
-def run():
+def run(*, compare_weighted=True):
     home = local_directory()
     d = home/"weak"
     d.mkdir(parents=True, exist_ok=True)
@@ -127,6 +127,15 @@ def run():
                 model = candidate
         result.update(configuration=selected, model=model.name, experimental=True, approved=len(accepted),
                       conflicts=conflicts, invalid_files=len(invalid))
+        if compare_weighted:
+            from .weighted_experiment import run as weighted_compare
+            comparison = weighted_compare(d, cycle=result)
+            result["weighted_experiment"] = dict(identity=comparison["identity"],
+                                                  baseline=comparison["baseline"],
+                                                  challenger=comparison["challenger"],
+                                                  artifact_hashes=comparison["artifact_hashes"],
+                                                  artifact_directory=comparison["artifact_directory"],
+                                                  experimental=True)
         suffix = digest(json.dumps(sorted(accepted)).encode())[:12]
         form = home/f"Revision-selectiva-{model.name}-{suffix}.html"
         if not form.exists():
@@ -150,4 +159,8 @@ def run():
 
 
 if __name__ == "__main__":
-    print(json.dumps(run(),ensure_ascii=False))
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--compare-weighted', action=argparse.BooleanOptionalAction, default=True, help='Compare a train-weighted candidate without activating it')
+    args = parser.parse_args()
+    print(json.dumps(run(compare_weighted=args.compare_weighted),ensure_ascii=False))
