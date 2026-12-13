@@ -32,7 +32,7 @@ F00 auditoría; F01 fundamentos; F02 backend e identidad; F03 agenda/colaboraci�
 | [S01](tareas/S01.md) | F04 | P1 | M02, A07 | Offline cifrado | Sin acceso vencido, sin persistencia web, datos/claves purgados y aislamiento probado |
 | [S02](tareas/S02.md) | F04 | P1 | S01, A06 | Sincronización offline | Sin overwrites ni bypass, borradores autorizados hasta resolución/vencimiento, recuperación y revocación probadas |
 | [ML01](tareas/ML01.md) | F05 | P0 | A01 | Contrato semántico | Catálogo intenciones/entidades aprobado y contrato sin ejecución directa, especificación versionada |
-| [ML02](tareas/ML02.md) | F05 | P0 | ML01 | Piloto y corpus | 100% revisión documentada por el usuario, sin casos pendientes de resolución, datos ficticios, conjunto de evaluación separado y versionado |
+| [ML02](tareas/ML02.md) | F05 | P0 | ML01 | Piloto y corpus | Validación automática del corpus, procedencia de etiquetas y revisión selectiva del propietario, datos ficticios, conjunto de evaluación separado y versionado |
 | [ML03](tareas/ML03.md) | F05 | P1 | ML02 | Baseline clásico | Mismo split y evidencia comparable; cinco semillas fijadas antes de campaña, media y variabilidad registradas |
 | [ML04](tareas/ML04.md) | F05 | P1 | ML03 | Modelos desde cero | Pesos/tokenizadores desde cero, cinco semillas, reproducibilidad y benchmarking con mismos datos |
 | [ML05](tareas/ML05.md) | F05 | P1 | ML01, A05-T | Motor temporal y diálogo | No inventar fechas/citas, autorización de alternativas y separación por cuenta/sesión/ámbito |
