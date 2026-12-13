@@ -85,6 +85,19 @@ export class VoiceReviewSession {
     }
   }
 
+  /** The transport submits the visible revision and any edits in one request. */
+  async prepareReviewed(dispatch:Dispatch,token:string,input:{
+    revision:number;text:unknown;controls:readonly unknown[];
+  },infer:TextInference) {
+    if (!this.#sameScope(dispatch)) return unavailable;
+    const edited=this.edit(input.revision,input.text);
+    if (edited.status!=="review_required") return unavailable;
+    const result=await this.prepare(dispatch,token,edited.revision,input.controls,infer);
+    // This transcript has been submitted. A later command starts a new turn.
+    if (edited.revision===this.#revision) this.#transcript=undefined;
+    return result.status==="stale" ? unavailable : result;
+  }
+
   click(token:string,event:unknown) {
     return this.#review.click(token,event);
   }

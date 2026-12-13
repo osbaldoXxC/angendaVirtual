@@ -160,6 +160,22 @@ describe("NLU text job to server turn",()=>{
     expect(expired).toEqual({status:"unavailable"});
     expect(state.writes).toBe(0);
   });
+  it("takes the transcript and edits from one submission and consumes the visible revision",async()=>{
+    const {db,clock,ticket,token,active}=fixture();
+    active.kind="STT";
+    const voice=new VoiceReviewSession(db,ticket,clock);
+    const transcript=await voice.transcribe(ticket,token,()=>Readable.from([]),async()=>
+      ({status:"review_required",text:"Cancela otra cita"}));
+    if(transcript.status!=="review_required") throw Error("Expected a transcript");
+    active.kind="NLU";
+    const infer=vi.fn(async(_text:string)=>candidate);
+    const input={revision:transcript.revision,text:cancel,controls:[options]};
+    expect((await voice.prepareReviewed(ticket,token,input,infer)).status).toBe("review");
+    expect(infer.mock.calls[0][0]).toBe(cancel);
+    expect(await voice.prepareReviewed(ticket,token,input,infer)).toEqual({status:"unavailable"});
+    expect(infer).toHaveBeenCalledOnce();
+    voice.close();
+  });
   it("aborts the active voice stream on close and discards its late result",async()=>{
     const {db,clock,ticket,token,active}=fixture();
     active.kind="STT";
