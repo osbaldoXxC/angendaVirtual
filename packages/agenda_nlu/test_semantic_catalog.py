@@ -31,7 +31,7 @@ class SemanticCatalogTest(unittest.TestCase):
         self.assertTrue(all(entry['description'] for entry in catalog['entities'].values()))
         base = {'EVENT_TITLE':'x', 'DATE':'hoy', 'REASON':'x', 'LOCATION':'x',
                 'EVENT_TYPE':'ALL_DAY', 'MODALITY':'IN_PERSON', 'ADDRESS':'  '}
-        self.assertEqual(assess_instruction('CREATE_EVENT', base).missing, ('ADDRESS',))
+        self.assertEqual(assess_instruction('CREATE_EVENT', base).missing, ('END_DATE', 'ADDRESS'))
         base['MODALITY'] = 'en mi oficina'
         self.assertEqual(assess_instruction('CREATE_EVENT', base).clarifications, ('MODALITY',))
         self.assertEqual(assess_instruction('PROVIDE_INFORMATION', {'DATE':'  '}, active_dialogue=True).status, 'missing_information')

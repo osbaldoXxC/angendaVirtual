@@ -76,6 +76,8 @@ def assess_instruction(intent: str, entities: Mapping[str, object], *,
             required.append('EVENT_TYPE')
         elif entities['EVENT_TYPE'] == 'TIMED':
             required.append('TIME')
+        elif entities['EVENT_TYPE'] == 'ALL_DAY':
+            required.append('END_DATE')
         elif entities['EVENT_TYPE'] not in ('DATE_ONLY', 'ALL_DAY'):
             return Assessment('clarification_required', clarifications=('EVENT_TYPE',))
         if not present('MODALITY') or entities['MODALITY'] == 'IN_PERSON':
