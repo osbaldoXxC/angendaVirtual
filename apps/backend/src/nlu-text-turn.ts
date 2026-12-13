@@ -1,0 +1,123 @@
+import type { PrismaClient } from "@prisma/client";
+import { z } from "zod";
+import { authenticateAccessToken } from "./session-tokens.js";
+import { currentExecution, type NluExecution, type TextInference } from "./nlu-python-worker.js";
+import { NluProposalTurn } from "./nlu-proposal-turn.js";
+
+export const outsideAgenda = "No tengo autorización para realizar esa acción y no fui desarrollado para esa función";
+const message = z.strictObject({
+  status:z.enum(["unsupported","split_required","clarification_required","unavailable"]),
+  questions:z.array(z.string().trim().min(1).max(512)).max(16),
+});
+const candidate = z.strictObject({
+  status:z.literal("candidate"),
+  candidate:z.union([
+    z.strictObject({intent:z.literal("CREATE_EVENT"),entities:z.array(z.unknown()).max(38)}),
+    z.strictObject({intent:z.literal("CANCEL_EVENT"),title:z.string().min(1).max(512)}),
+  ]),
+});
+const item = z.union([message,candidate]);
+const prediction = z.union([item,z.strictObject({
+  status:z.literal("multiple"),
+  steps:z.array(z.strictObject({start:z.int().nonnegative(),end:z.int().positive(),result:item})).min(2).max(5),
+})]);
+const separator = /^(?:;\s*(?:(?:y|luego|después)\s+)?|y\s+|(?:luego|después)(?:\s+de\s+eso)?\s*,?\s+)$/iu;
+const unavailable = {status:"unavailable"} as const;
+const question = (questions:string[]) => ({status:"clarification_required",questions} as const);
+
+/** Only the coordinator supplies this context, never the model or HTTP body. */
+export interface AdmittedTextJob extends NluExecution {
+  readonly actorId:string;
+  readonly sessionId:string;
+  readonly ownerId:string;
+  readonly linkRevision:number | null;
+}
+
+async function stillAuthorized(db:PrismaClient, token:unknown, job:AdmittedTextJob, clock:()=>Date) {
+  if (!(await currentExecution(job))) return false;
+  const matched = await db.$transaction(async tx=>{
+    const actor=await authenticateAccessToken(tx,token,clock);
+    if (!actor || actor.userId!==job.actorId || actor.sessionId!==job.sessionId) return false;
+    if (actor.userId===job.ownerId) return job.linkRevision===null;
+    const [link]=await tx.$queryRaw<Array<{revision:number;status:string}>>`
+      SELECT revision, status::text AS status FROM owner_assistant_links
+        WHERE assistant_id = ${actor.userId}::uuid AND owner_id = ${job.ownerId}::uuid FOR SHARE
+    `;
+    return link?.status==="ACTIVE" && link.revision===job.linkRevision;
+  });
+  return matched && await currentExecution(job);
+}
+
+function segments(text:string, result:z.infer<typeof prediction>) {
+  if (result.status!=="multiple") return [{text,result}];
+  const chars=Array.from(text);
+  let cursor=0;
+  const ordered=[];
+  for (const step of result.steps) {
+    if (step.start<cursor || step.end>chars.length || step.end<=step.start) return null;
+    const gap=chars.slice(cursor,step.start).join("");
+    if (cursor===0 ? !!gap.trim() : !separator.test(gap.trimStart())) return null;
+    const part=chars.slice(step.start,step.end).join("");
+    if (!part.trim()) return null;
+    ordered.push({text:part,result:step.result});
+    cursor=step.end;
+  }
+  return chars.slice(cursor).join("").trim() ? null : ordered;
+}
+
+/** No dispatch or confirmation. Return the private turn only to the host.
+ * It must drop the turn on invalidation and send only views to the client. */
+export async function prepareAdmittedText(
+  db:PrismaClient, token:unknown, job:AdmittedTextJob, text:string, controls:readonly unknown[],
+  infer:TextInference, clock:()=>Date,
+) {
+  if (typeof text!=="string" || text.length>1024 || Array.from(text).length>512 ||
+      !text.trim() || /[\r\n]/.test(text) || !Array.isArray(controls) || controls.length>5) {
+    return question(["¿Puedes precisar las instrucciones de agenda?"]);
+  }
+  const turn=new NluProposalTurn(db,clock);
+  let delivered=false;
+  try {
+    const options=structuredClone(controls);
+    if (!(await stillAuthorized(db,token,job,clock))) return unavailable;
+    const parsed=prediction.safeParse(await infer(text,job));
+    if (!parsed.success || !(await stillAuthorized(db,token,job,clock))) return unavailable;
+    const steps=segments(text,parsed.data);
+    if (!steps) return question(["¿Puedes separar claramente las instrucciones?"]);
+    if (steps.some(s=>s.result.status==="unsupported")) return {status:"unsupported",questions:[outsideAgenda]} as const;
+    if (steps.some(s=>s.result.status==="unavailable")) return unavailable;
+    if (steps.some(s=>s.result.status==="split_required")) {
+      return {status:"split_required",questions:["Divide el mensaje en grupos de hasta cinco instrucciones."]} as const;
+    }
+    const missing=steps.flatMap(({result})=>result.status==="clarification_required"
+      ? result.questions.length ? result.questions : ["¿Puedes precisar tu solicitud?"] : []);
+    if (missing.length) return question(missing);
+    const views=[];
+    for (const [index,step] of steps.entries()) {
+      if (step.result.status!=="candidate" || !(await currentExecution(job))) return unavailable;
+      const value=step.result.candidate;
+      if (value.intent==="CANCEL_EVENT" && job.actorId!==job.ownerId) {
+        return question(["Para cambiar una cita ajena utiliza la solicitud de cambio al propietario."]);
+      }
+      const view=value.intent==="CREATE_EVENT"
+        ? await turn.creation(token,job.ownerId,step.text,value,options[index])
+        : await turn.cancellation(token,step.text,value);
+      if (!view) return question([value.intent==="CREATE_EVENT"
+        ? "Revisa los datos, la hora local y la visibilidad de la cita."
+        : "¿Puedes identificar una sola cita vigente de tu agenda?"]);
+      const {proposalId,expiresAt}=view;
+      const scope=job.ownerId===job.actorId ? "OWN" as const : "DELEGATED" as const;
+      const common={proposalId,expiresAt,scope};
+      views.push("fields" in view
+        ? {...common,action:"CREATE_EVENT" as const,fields:view.fields}
+        : {...common,action:"CANCEL_EVENT" as const,title:view.title,startsAt:view.startsAt,timeZone:view.timeZone});
+    }
+    if (!(await stillAuthorized(db,token,job,clock))) return unavailable;
+    delivered=true;
+    return {status:"review",views,turn} as const;
+  } catch {
+    return unavailable;
+  } finally {
+    if (!delivered) turn.close();
+  }
+}

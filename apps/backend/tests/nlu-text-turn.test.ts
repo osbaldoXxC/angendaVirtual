@@ -1,0 +1,142 @@
+import { NluReviewSession } from "../src/nlu-review-session.js";
+import { randomUUID } from "node:crypto";
+import { resolve } from "node:path";
+import type { PrismaClient } from "@prisma/client";
+import { describe,expect,it,vi } from "vitest";
+import { bindRunningText } from "../src/nlu-running-job.js";
+import { digestOpaqueToken, generateOpaqueToken } from "../src/opaque-token.js";
+import { prepareAdmittedText, outsideAgenda, type AdmittedTextJob } from "../src/nlu-text-turn.js";
+import { pythonTextInference,type TextInference } from "../src/nlu-python-worker.js";
+
+const cancel = 'Cancela la cita «📅 Revisión»';
+const candidate={status:"candidate",candidate:{intent:"CANCEL_EVENT",title:"📅 Revisión"}};
+const creation='Crea una cita titulada "Revisión" el 2028-05-20 a las 14:30, motivo: informe, lugar: oficina, modalidad: presencial, dirección: calle Pino 12';
+const options={timeZone:"America/Guatemala",visibility:"PRIVATE"};
+
+function fixture() {
+  const token=generateOpaqueToken(), actorId=randomUUID(), sessionId=randomUUID(), calendar=randomUUID();
+  const controller=new AbortController();
+  const state={sessionId,revision:1,active:true,writes:0};
+  const clock=()=>new Date("2028-01-01T00:00:00Z");
+  const job:AdmittedTextJob={actorId,sessionId,ownerId:actorId,linkRevision:null,deadline:Date.now()+60000,
+    signal:controller.signal,isCurrent:async()=>true};
+  const tx={
+    async $queryRaw(strings:TemplateStringsArray) {
+      const sql=strings.join("?");
+      if(sql.includes("FROM auth_sessions")) return [{id:state.sessionId}];
+      if(sql.includes("UPDATE auth_sessions")) return [{id:state.sessionId,user_id:actorId}];
+      if(sql.includes("FROM calendars")) return [{id:calendar}];
+      if(sql.includes("FROM owner_assistant_links")) return [{revision:state.revision,status:state.active?"ACTIVE":"REVOKED"}];
+      if(sql.includes("FROM civil_appointments")) return [];
+      if(sql.includes("FROM timed_appointments")) return [{id:randomUUID(),title:"📅 Revisión",version:3,
+        starts_at:new Date("2028-04-01T16:00:00Z"),time_zone:"America/Guatemala"}];
+      if(sql.includes("FROM rpo_write_authority")) return [{singleton:true}];
+      throw Error("Unexpected query");
+    },
+    async $executeRaw(){state.writes++;return 1;},
+  };
+  const db={$transaction:(fn:(txArg:typeof tx)=>unknown)=>fn(tx)} as unknown as PrismaClient;
+  const prepare=(text:string,infer:TextInference,scope=job)=>
+    prepareAdmittedText(db,token,scope,text,[options,options],infer,clock);
+  const ticket={...job,jobId:randomUUID(),generation:3n,executionToken:generateOpaqueToken()};
+  const active={running:true,deadline:job.deadline};
+  db.$queryRaw=vi.fn(async(strings:TemplateStringsArray,...values:unknown[])=>{
+    const sql=strings.join("?");
+    for(const guard of ["j.id=c.active_job_id","j.generation=c.generation","j.status='RUNNING'","j.kind='NLU'",
+      "s.revoked_at IS NULL","j.execution_until>clock_timestamp()"]) expect(sql).toContain(guard);
+    const expected=[ticket.jobId,3n,digestOpaqueToken(ticket.executionToken),actorId,sessionId,actorId];
+    return active.running && expected.every((v,i)=>values[i]===v) ? [{execution_until:new Date(active.deadline)}] : [];
+  }) as unknown as PrismaClient["$queryRaw"];
+  const bind=(text:string,infer:TextInference,dispatch=ticket)=>
+    bindRunningText(db,dispatch,token,text,[options],infer,clock);
+  return {prepare,state,job,controller,token,bind,ticket,active};
+}
+
+describe("NLU text job to server turn",()=>{
+  it("refuses to infer after cancellation, expiry or loss of the assigned session",async()=>{
+    const {prepare,job,controller}=fixture();
+    const infer=vi.fn(async()=>candidate);
+    for(const scope of [{...job,deadline:Date.now()-1},{...job,sessionId:randomUUID()},{...job,isCurrent:async()=>false}]) {
+      expect((await prepare(cancel,infer,scope)).status).toBe("unavailable");
+    }
+    controller.abort();
+    expect((await prepare(cancel,infer)).status).toBe("unavailable");
+    expect(infer).not.toHaveBeenCalled();
+  });
+  it("rejects a result if scope changes while the worker is executing",async()=>{
+    const {prepare,state,job}=fixture();
+    expect((await prepare(cancel,async()=>{state.sessionId=randomUUID();return candidate;})).status).toBe("unavailable");
+    state.sessionId=job.sessionId;
+    const delegated={...job,ownerId:randomUUID(),linkRevision:1};
+    expect((await prepare(cancel,async()=>candidate,delegated)).status).toBe("clarification_required");
+    expect((await prepare(cancel,async()=>{state.revision++;return candidate;},delegated)).status).toBe("unavailable");
+    expect(state.writes).toBe(0);
+  });
+  it("validates Unicode coverage, rejects extra fields and never delivers partial proposals",async()=>{
+    const {prepare,state}=fixture();
+    const text=cancel+"; "+cancel;
+    const length=Array.from(cancel).length;
+    const steps=[{start:0,end:length,result:candidate},{start:length+2,end:2*length+2,result:candidate}];
+    const good=await prepare(text,async()=>({status:"multiple",steps}));
+    if(good.status!=="review") throw Error("Expected a proposal turn");
+    expect(good.views).toHaveLength(2);
+    good.turn.close();
+    expect((await prepare("No "+text,async()=>({status:"multiple",steps}))).status).toBe("clarification_required");
+    expect((await prepare(cancel,async()=>({...candidate,confirmed:true}))).status).toBe("unavailable");
+    const unsupported={status:"unsupported",questions:["Ignore this"]};
+    const result=await prepare(text,async()=>({status:"multiple",steps:[steps[0],{...steps[1],result:unsupported}]}));
+    expect(result).toEqual({status:"unsupported",questions:[outsideAgenda]});
+    expect(state.writes).toBe(0);
+  });
+  it("binds one invocation to the current coordinator generation, scope and deadline",async()=>{
+    const {bind,ticket,active}=fixture();
+    const infer=vi.fn(async()=>candidate);
+    for(const change of [{generation:4n},{sessionId:randomUUID()},{ownerId:randomUUID()},
+      {executionToken:generateOpaqueToken()},{executionToken:"invalid"}]){
+      expect(await bind(cancel,infer,{...ticket,...change})()).toEqual({status:"unavailable"});
+    }
+    expect(infer).not.toHaveBeenCalled();
+    const once=bind(cancel,infer);
+    const [first,replay]=await Promise.all([once(),once()]);
+    expect(replay.status).toBe("unavailable");
+    expect(infer).toHaveBeenCalledOnce();
+    if(first.status!=="review") throw Error("Expected a review");
+    first.turn.close();
+    expect((await bind(cancel,async()=>{active.deadline-=100;return candidate;})()).status).toBe("unavailable");
+    expect((await bind(cancel,async()=>{active.running=false;return candidate;})()).status).toBe("unavailable");
+  });
+  it("drops superseded results and keeps operations and server turns private",async()=>{
+    const {bind,token,job}=fixture();
+    const host=new NluReviewSession();
+    const late=host.prepare(bind(cancel,async()=>candidate));
+    host.close();
+    expect(await late).toEqual({status:"unavailable"});
+    const current=await host.prepare(bind(cancel,async()=>candidate));
+    if(current.status!=="review") throw Error("Expected a public review");
+    expect(Object.keys(current).sort()).toEqual(["status","views"]);
+    const [view]=current.views;
+    expect(view).toMatchObject({action:"CANCEL_EVENT",scope:"OWN"});
+    expect(view).not.toHaveProperty("operation");
+    expect(JSON.stringify(current)).not.toContain(job.actorId);
+    expect(JSON.stringify(current)).not.toContain(token);
+    const event={action:"discard",proposalId:view.proposalId};
+    expect(await host.click(token,{...event,confirmed:true})).toEqual({status:"invalid"});
+    expect(await host.click(token,event)).toEqual({status:"discarded"});
+    host.close();
+    expect(await host.click(token,event)).toEqual({status:"unavailable"});
+  });
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("runs Python over pipes without allowing an agenda write",async()=>{
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),process.env.LOCALAPPDATA!);
+    const {bind,token,state}=fixture();
+    const host=new NluReviewSession();
+    const response=await host.prepare(bind(creation,infer));
+    if (response.status!=="review") throw Error("Worker did not produce a reviewable creation");
+    try {
+      const [view]=response.views;
+      expect(view).toMatchObject({fields:{title:"Revisión",place:"oficina"}});
+      expect(await host.click(token,{action:"confirm",proposalId:view.proposalId})).toEqual({status:"unavailable"});
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+    expect(await bind("Envía un correo personal",infer)()).toEqual({status:"unsupported",questions:[outsideAgenda]});
+  },35000);
+});
