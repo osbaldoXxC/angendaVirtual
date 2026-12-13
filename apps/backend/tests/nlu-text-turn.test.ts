@@ -2,18 +2,54 @@ import { NluReviewSession } from "../src/nlu-review-session.js";
 import { VoiceReviewSession } from "../src/voice-review-session.js";
 import { Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
-import { resolve } from "node:path";
+import { execFile } from "node:child_process";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
 import type { PrismaClient } from "@prisma/client";
 import { describe,expect,it,vi } from "vitest";
 import { bindRunningText } from "../src/nlu-running-job.js";
 import { digestOpaqueToken, generateOpaqueToken } from "../src/opaque-token.js";
 import { prepareAdmittedText, outsideAgenda, type AdmittedTextJob } from "../src/nlu-text-turn.js";
 import { pythonTextInference,type TextInference } from "../src/nlu-python-worker.js";
+import { pythonWavTranscription } from "../src/stt-python-worker.js";
 
 const cancel = 'Cancela la cita «📅 Revisión»';
 const candidate={status:"candidate",candidate:{intent:"CANCEL_EVENT",title:"📅 Revisión"}};
 const creation='Crea una cita titulada "Revisión" el 2028-05-20 a las 14:30, motivo: informe, lugar: oficina, modalidad: presencial, dirección: calle Pino 12';
 const options={timeZone:"America/Guatemala",visibility:"PRIVATE"};
+
+async function syntheticWav() {
+  // The utterance and WAV exist only in process memory; stdout carries the binary WAV.
+  const script=`$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Speech
+$s = [System.Speech.Synthesis.SpeechSynthesizer]::new()
+$pcm = [IO.MemoryStream]::new()
+$wav = [IO.MemoryStream]::new()
+$writer = [IO.BinaryWriter]::new($wav)
+try {
+  $s.SelectVoice('Microsoft Helena Desktop')
+  $format = [System.Speech.AudioFormat.SpeechAudioFormatInfo]::new(16000,[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,[System.Speech.AudioFormat.AudioChannel]::Mono)
+  $s.SetOutputToAudioStream($pcm,$format)
+  $s.Speak('Envía un correo personal a mi amiga')
+  $s.SetOutputToNull()
+  $raw = $pcm.ToArray()
+  $writer.Write([Text.Encoding]::ASCII.GetBytes('RIFF'))
+  $writer.Write([int]($raw.Length+36))
+  $writer.Write([Text.Encoding]::ASCII.GetBytes('WAVEfmt '))
+  $writer.Write([int]16); $writer.Write([int16]1); $writer.Write([int16]1)
+  $writer.Write([int]16000); $writer.Write([int]32000); $writer.Write([int16]2); $writer.Write([int16]16)
+  $writer.Write([Text.Encoding]::ASCII.GetBytes('data')); $writer.Write([int]$raw.Length); $writer.Write($raw)
+  $writer.Flush()
+  $bytes = $wav.ToArray()
+  [Console]::OpenStandardOutput().Write($bytes,0,$bytes.Length)
+  [Array]::Clear($raw,0,$raw.Length); [Array]::Clear($bytes,0,$bytes.Length)
+} finally { $writer.Dispose(); $pcm.Dispose(); $s.Dispose() }`;
+  const encoded=Buffer.from(script,"utf16le").toString("base64");
+  const {stdout}=await promisify(execFile)("powershell.exe",["-NoProfile","-NonInteractive","-EncodedCommand",encoded],
+    {encoding:"buffer",maxBuffer:2_000_000,timeout:30000,windowsHide:true});
+  return stdout;
+}
 
 function fixture() {
   const token=generateOpaqueToken(), actorId=randomUUID(), sessionId=randomUUID(), calendar=randomUUID();
@@ -218,4 +254,32 @@ describe("NLU text job to server turn",()=>{
     } finally {host.close();}
     expect(await bind("Envía un correo personal",infer)()).toEqual({status:"unsupported",questions:[outsideAgenda]});
   },35000);
+  it.runIf(process.env.AGENDA_SYNTHETIC_VOICE_MODEL==="1")("reviews synthetic speech through the local STT and NLU processes without writes",async()=>{
+    const wav=await syntheticWav();
+    const lab=join(process.env.LOCALAPPDATA!,"AgendaVirtual","ML","stt-lab");
+    const source=resolve("packages/agenda_nlu/src");
+    const transcribe=pythonWavTranscription(join(lab,"venv","Scripts","python.exe"),source,
+      join(lab,"vosk-model-small-es-0.42"));
+    const infer=pythonTextInference(join(homedir(),".codex","venvs","agenda-torch","Scripts","python.exe"),
+      source,process.env.LOCALAPPDATA!);
+    const {db,clock,ticket,token,active,state}=fixture();
+    const voice=new VoiceReviewSession(db,ticket,clock);
+    try {
+      active.kind="STT";
+      const chunks=Array.from({length:Math.ceil(wav.length/65536)},(_,i)=>wav.subarray(i*65536,(i+1)*65536));
+      const transcript=await voice.transcribe(ticket,token,()=>Readable.from(chunks),transcribe);
+      if(transcript.status!=="review_required") throw Error(`STT failed: ${transcript.status}`);
+      expect(transcript.text).toContain("correo personal");
+      active.kind="NLU";
+      expect(await voice.prepare(ticket,token,transcript.revision,[options],infer))
+        .toEqual({status:"unsupported",questions:[outsideAgenda]});
+      const review=await voice.prepareReviewed(ticket,token,
+        {revision:transcript.revision,text:creation,controls:[options]},infer);
+      if(review.status!=="review") throw Error(`NLU did not produce a creation review: ${review.status}`);
+      expect(review.views).toHaveLength(1);
+      expect(review.views[0]).toMatchObject({action:"CREATE_EVENT",fields:{title:"Revisión",place:"oficina"}});
+      expect(await voice.click(token,{action:"confirm",proposalId:review.views[0].proposalId})).toEqual({status:"unavailable"});
+      expect(state.writes).toBe(0);
+    } finally {voice.close();wav.fill(0);}
+  },90000);
 });
