@@ -68,6 +68,23 @@ describe("owned day read",()=>{
       expect(await f.read(text,day)).toMatchObject({status:"ok",date});
     }
   });
+  it("accepts explicit Spanish dates only when the literal date is valid",async()=>{
+    for(const [text,literal,date] of [
+      ["¿Qué citas tengo el 29 de febrero de 2028?","29 de febrero de 2028","2028-02-29"],
+      ["Consulta mis citas del 3 de mayo de 2029","3 de mayo de 2029","2029-05-03"],
+    ]) {
+      const f=fixture();
+      expect(await f.read(text,literal)).toMatchObject({status:"ok",date});
+      expect(f.queries.filter(q=>q.sql.includes("appointments")).every(q=>q.values.includes(date))).toBe(true);
+    }
+    const f=fixture();
+    expect(await f.read("¿Qué citas tengo el 29 de febrero de 2029?","29 de febrero de 2029")).toEqual({status:"invalid"});
+    expect(await f.read("Consulta mis citas del 31 de abril de 2029","31 de abril de 2029")).toEqual({status:"invalid"});
+    expect(await f.read("Consulta mis citas del 3 de mayo","3 de mayo")).toEqual({status:"invalid"});
+    expect(await f.read("Consulta mis citas del 3 de mayo de 2029 por favor","3 de mayo de 2029")).toEqual({status:"invalid"});
+    expect(await f.read("Consulta mis citas del 3 de mayo de 2029","03 de mayo de 2029")).toEqual({status:"invalid"});
+    expect(f.queries).toHaveLength(0);
+  });
   it("drops results if the session is revoked during the read",async()=>{
     const f=fixture(); f.revoke();
     expect(await f.read("¿Qué tengo hoy?","hoy")).toEqual({status:"unavailable"});

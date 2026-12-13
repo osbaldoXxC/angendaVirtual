@@ -2,6 +2,7 @@
 import json
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 from .creation_candidate import creation_candidate
@@ -12,13 +13,29 @@ from .scope_policy import REFUSAL, rejects_request
 
 _QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»')
 _CREATE = re.compile(r'^\s*(?:crea|agenda|programa)\b', re.I)
+_MONTHS = ('enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre')
 
 
 _DAY_QUERY = re.compile(
     r'¿?\s*(?:qu[eé]\s+(?:tengo(?:\s+en\s+mi\s+agenda)?|citas\s+tengo)(?:\s+el)?'
     r'|(?:mu[eé]strame\s+mi\s+agenda|consulta\s+mis\s+citas)(?:\s+(?:de|del|para))?)'
-    r'\s+(hoy|ma[ñn]ana|pasado\s+ma[ñn]ana|ayer|[0-9]{4}-[0-9]{2}-[0-9]{2})\s*[?.!]?', re.I,
+    r'\s+(hoy|ma[ñn]ana|pasado\s+ma[ñn]ana|ayer|[0-9]{4}-[0-9]{2}-[0-9]{2}'
+    r'|[0-9]{1,2}\s+de\s+(?:' + '|'.join(_MONTHS) + r')\s+de\s+[0-9]{4})\s*[?.!]?', re.I,
 )
+
+
+def _valid_day(value):
+    if not value[0].isdigit():
+        return True
+    try:
+        if '-' in value:
+            date.fromisoformat(value)
+        else:
+            day, _, month, _, year = value.lower().split()
+            date(int(year), _MONTHS.index(month) + 1, int(day))
+        return True
+    except (ValueError, IndexError):
+        return False
 
 
 def interpret(text: str, model: Path) -> dict:
@@ -62,6 +79,8 @@ def _interpret(text, model, infer, previewer=preview_text):
                     'result':_interpret(text[start:end],model,infer,previewer)} for start,end in spans]}
         query = _DAY_QUERY.fullmatch(text.strip())
         if query:
+            if not _valid_day(query[1]):
+                return {'status':'clarification_required','questions':['Indica una fecha válida de tu agenda.']}
             prediction = infer(model, text)
             if not isinstance(prediction, dict) or prediction.get("status") != "experimental_candidate":
                 return {"status": "unavailable", "questions": []}

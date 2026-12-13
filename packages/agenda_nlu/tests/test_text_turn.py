@@ -5,15 +5,31 @@ import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from types import SimpleNamespace
 from agenda_nlu.creation_candidate import CreationResult
 from agenda_nlu.scope_policy import REFUSAL
-from agenda_nlu.text_turn import interpret
+from agenda_nlu.text_turn import interpret, _interpret
 
 TEXT='Crea una cita titulada "Revisión" el 2028-05-20 a las 14:30, motivo: informe, lugar: oficina, modalidad: presencial, dirección: calle Pino 12'
 MODEL=Path('fixture')
 
 
 class TextTurnTest(unittest.TestCase):
+    def test_spanish_full_dates_require_valid_day_and_query_intent(self):
+        infer=lambda _model,_text: {'status':'experimental_candidate','intent':'QUERY_EVENTS'}
+        preview=lambda *_args: SimpleNamespace(status='clarification_required',questions=[])
+        for text, literal in [('¿Qué citas tengo el 29 de febrero de 2028?','29 de febrero de 2028'),
+                              ('Consulta mis citas del 3 de mayo de 2029','3 de mayo de 2029')]:
+            self.assertEqual(_interpret(text,MODEL,infer,preview),
+                             {'status':'candidate','candidate':{'intent':'QUERY_EVENTS','dateText':literal}})
+        for text in ('¿Qué citas tengo el 29 de febrero de 2029?',
+                     'Consulta mis citas del 31 de abril de 2029',
+                     'Consulta mis citas del 3 de mayo',
+                     'Consulta mis citas del 3 de mayo de 2029 por favor'):
+            self.assertNotEqual(_interpret(text,MODEL,infer,preview)['status'],'candidate')
+        wrong=lambda *_args: {'status':'experimental_candidate','intent':'CREATE_EVENT'}
+        self.assertEqual(_interpret('¿Qué citas tengo el 29 de febrero de 2028?',MODEL,wrong,preview)['status'],
+                         'clarification_required')
     def test_single_and_multiple_keep_offsets(self):
         candidate={'intent':'CREATE_EVENT','entities':[]}
         with patch('agenda_nlu.text_turn.creation_candidate',return_value=CreationResult('candidate',candidate)):
