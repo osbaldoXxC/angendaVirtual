@@ -43,7 +43,16 @@ def _infer(path, text):
     return infer_text(path, text)
 
 
-def _preview_one(text: str, model_path: Path, *, infer: Callable = _infer, rules: Callable = suggest) -> Preview:
+_NOMINAL_AGENDA = re.compile(r'\b((?:mi|tu|su|la|una|esta|esa|aquella|nuestra|vuestra)\s+)(agenda)\b', re.I)
+
+
+def _preview_rules(text: str) -> dict:
+    # Keep entity offsets relative to the original text while masking the noun.
+    rule_text = _NOMINAL_AGENDA.sub(lambda match: match[1] + ' ' * len(match[2]), text)
+    return suggest(rule_text)
+
+
+def _preview_one(text: str, model_path: Path, *, infer: Callable = _infer, rules: Callable = _preview_rules) -> Preview:
     """Compare independent candidate signals; never treat confidence as permission."""
     if not isinstance(text, str) or not text.strip() or not callable(infer) or not callable(rules):
         return Preview('invalid')
@@ -125,7 +134,7 @@ def _segments(text: str):
     return spans
 
 
-def preview_text(text: str, model_path: Path, *, infer: Callable = _infer, rules: Callable = suggest) -> Preview:
+def preview_text(text: str, model_path: Path, *, infer: Callable = _infer, rules: Callable = _preview_rules) -> Preview:
     """Prepare at most five independent previews; never emit an executable batch."""
     if not isinstance(text, str) or not text.strip() or not callable(infer) or not callable(rules):
         return Preview('invalid')
@@ -157,7 +166,7 @@ def preview_text(text: str, model_path: Path, *, infer: Callable = _infer, rules
 
 def preview_ratified_transcript(review: TranscriptReview, scope: TemporalScope, revision: int,
                                 model_path: Path, *, ratified: bool, infer: Callable = _infer,
-                                rules: Callable = suggest) -> Preview:
+                                rules: Callable = _preview_rules) -> Preview:
     """Use only an explicitly ratified, assessed, current transcript revision.
 
     The caller owns authentication and must bind ratification to this revision.

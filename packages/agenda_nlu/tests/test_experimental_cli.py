@@ -27,6 +27,23 @@ class ExperimentalCliTest(unittest.TestCase):
         self.assertEqual(multi.status, 'clarification_required')
         self.assertNotIn('confirmas', ' '.join(multi.questions).lower())
 
+    def test_agenda_noun_does_not_add_a_creation_intent(self):
+        calls = []
+
+        def infer(path, text):
+            calls.append(text)
+            intent = 'QUERY_EVENTS' if text.startswith('Consulta') else 'CREATE_EVENT'
+            return {'status': 'experimental_candidate', 'intent': intent}
+
+        text = 'Consulta mi agenda; crea una cita mañana'
+        result = preview_text(text, MODEL, infer=infer)
+        self.assertEqual(result.intents, ('QUERY_EVENTS', 'CREATE_EVENT'))
+        self.assertEqual([step.intents for step in result.steps], [('QUERY_EVENTS',), ('CREATE_EVENT',)])
+        self.assertEqual(calls, ['Consulta mi agenda', 'crea una cita mañana'])
+        query = preview_text('Consulta la agenda mañana', MODEL, infer=infer)
+        self.assertEqual(query.status, 'ready')
+        self.assertEqual(preview_text('Agenda una cita mañana', MODEL, infer=infer).intents, ('CREATE_EVENT',))
+
     def test_explicit_segments_offsets_and_dependencies(self):
         calls = []
         def infer(path, text):
