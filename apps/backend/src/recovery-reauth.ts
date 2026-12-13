@@ -433,8 +433,8 @@ export function createRecoveryReauthService(deps: RecoveryReauthDependencies) {
         },
       );
       if (!result) return null;
-      if ("mail" in result) await dispatch(result.mail);
-      if ("expired" in result) return result;
+      if ("expired" in result) return { expired: true };
+      if (result.mail) await dispatch(result.mail);
       return { challengeId: result.challengeId };
     },
 

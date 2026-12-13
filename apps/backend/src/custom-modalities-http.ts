@@ -67,8 +67,11 @@ export function createCustomModalitiesRouter({ prisma, clock, channel }: { prism
   const path = operation === "CREATE" ? "/:ownerId/create" : operation === "EDIT" ? "/:ownerId/:id/edit" : "/:ownerId/:id/retire";
   router.route(path).options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, async (request, response) => {
    const token = readAppointmentAccessToken(request, channel); if (!token) { response.status(401).end(); return; }
+   const { ownerId } = request.params;
+   const id = operation === "CREATE" || !("id" in request.params) ? null : request.params.id;
+   if (operation !== "CREATE" && typeof id !== "string") { response.status(400).end(); return; }
    try {
-    const result = await mutateCustomModality(prisma, token, request.params.ownerId === "me" ? null : request.params.ownerId, operation === "CREATE" ? null : request.params.id, operation, request.body, clock);
+    const result = await mutateCustomModality(prisma, token, ownerId === "me" ? null : ownerId, id, operation, request.body, clock);
     switch (result.status) {
      case "applied": case "replayed": sendAuthJson(response, result.status === "applied" && operation === "CREATE" ? 201 : 200, { id: result.id, version: result.version }); return;
      case "invalid": response.status(400).end(); return; case "unauthorized": response.status(401).end(); return; case "not-found": response.status(404).end(); return;

@@ -20,8 +20,11 @@ export function createAppointmentCommentsRouter({ prisma, clock, channel }: { pr
   const list: RequestHandler = async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }
+    const { id } = request.params;
+    const cursor = request.params.cursor ?? null;
+    if (typeof id !== "string" || (cursor !== null && typeof cursor !== "string")) { response.status(400).end(); return; }
     try {
-      const result = await listAppointmentComments(prisma, token, request.params.id, request.params.cursor ?? null, clock);
+      const result = await listAppointmentComments(prisma, token, id, cursor, clock);
       if (result.status === "invalid") { response.status(400).end(); return; }
       if (result.status === "unauthorized") { response.status(401).end(); return; }
       if (result.status === "not-found") { response.status(404).end(); return; }
@@ -43,8 +46,11 @@ export function createAppointmentCommentsRouter({ prisma, clock, channel }: { pr
     route.post(post, readAuthJson, authenticate, async (request, response) => {
       const token = readAppointmentAccessToken(request, channel);
       if (!token) { response.status(401).end(); return; }
+      const { id } = request.params;
+      const commentId = action === "CREATE" || !("commentId" in request.params) ? null : request.params.commentId;
+      if (typeof id !== "string" || (action !== "CREATE" && typeof commentId !== "string")) { response.status(400).end(); return; }
       try {
-        const result = await mutateAppointmentComment(prisma, token, request.params.id, action, request.params.commentId ?? null, request.body, clock);
+        const result = await mutateAppointmentComment(prisma, token, id, action, commentId, request.body, clock);
         switch (result.status) {
           case "applied":
           case "replayed": sendAuthJson(response, action === "CREATE" && result.status === "applied" ? 201 : 200, { id: result.id, version: result.version }); return;

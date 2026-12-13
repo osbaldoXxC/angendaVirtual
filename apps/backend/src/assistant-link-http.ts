@@ -25,8 +25,10 @@ export function createAssistantLinkRouter({ prisma, clock, channel }: AssistantL
   const list: RequestHandler = async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }
+    const cursor = request.params.cursor ?? null;
+    if (cursor !== null && typeof cursor !== "string") { response.status(400).end(); return; }
     try {
-      const result = await listOwnAssistantLinks(prisma, token, request.params.cursor ?? null, clock);
+      const result = await listOwnAssistantLinks(prisma, token, cursor, clock);
       if (result.status === "invalid") { response.status(400).end(); return; }
       if (result.status === "unauthorized") { response.status(401).end(); return; }
       sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });

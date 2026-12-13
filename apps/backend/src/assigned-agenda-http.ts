@@ -10,8 +10,11 @@ export function createAssignedAgendaRouter({ prisma, clock, channel }: { prisma:
   const list: RequestHandler = async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }
+    const { ownerId } = request.params;
+    const cursor = request.params.cursor ?? null;
+    if (typeof ownerId !== "string" || (cursor !== null && typeof cursor !== "string")) { response.status(400).end(); return; }
     try {
-      const result = await queryAssignedAgenda(prisma, token, clock, request.params.ownerId, { kind: "list", cursor: request.params.cursor ?? null });
+      const result = await queryAssignedAgenda(prisma, token, clock, ownerId, { kind: "list", cursor });
       if (result.status === "invalid") { response.status(400).end(); return; }
       if (result.status === "unauthorized") { response.status(401).end(); return; }
       if (result.status !== "ok") { response.status(404).end(); return; }

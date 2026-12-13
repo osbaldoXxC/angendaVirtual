@@ -11,8 +11,10 @@ export function createAssignmentRouter({ prisma, clock, channel }: { prisma: Pri
   const acknowledge: RequestHandler = async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }
+    const { id } = request.params;
+    if (typeof id !== "string") { response.status(400).end(); return; }
     try {
-      const result = await acknowledgeOwnAssignment(prisma, token, request.params.id, request.body, clock);
+      const result = await acknowledgeOwnAssignment(prisma, token, id, request.body, clock);
       switch (result.status) {
         case "acknowledged": sendAuthJson(response, 200, { revision: result.revision, acknowledgedAt: result.acknowledgedAt }); return;
         case "invalid": response.status(400).end(); return;

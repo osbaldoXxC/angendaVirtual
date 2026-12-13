@@ -1,12 +1,21 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createRegistrationApp } from "../apps/backend/src/registration-router.js";
+import {
+  createRegistrationApp,
+  type RegistrationTransportService,
+} from "../apps/backend/src/registration-router.js";
 
 let base: string;
 let calls = 0;
 let lastEmail: string | undefined;
-const app = createRegistrationApp({
+const origin = "https://agenda.example.invalid";
+const postHeaders = {
+  "Content-Type": "application/json",
+  Origin: origin,
+  "X-Agenda-CSRF": "1",
+};
+const service: RegistrationTransportService = {
   async register({ email }) {
     calls++;
     lastEmail = email;
@@ -22,7 +31,8 @@ const app = createRegistrationApp({
     lastEmail = email;
     return code === "ABCDEFGH";
   },
-});
+};
+const app = createRegistrationApp(service, { kind: "web", origin });
 const server = createServer(app);
 beforeAll(async () => {
   server.listen(0, "127.0.0.1");
@@ -41,11 +51,27 @@ afterAll(async () => {
 function post(path: string, body: unknown) {
   return fetch(base + path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: postHeaders,
     body: JSON.stringify(body),
   });
 }
 describe("registration HTTP transport with synthetic services", () => {
+  it("rejects web requests without proof of origin and CSRF protection", async () => {
+    const before = calls;
+    const rejectedHeaders: HeadersInit[] = [
+      { ...postHeaders, Origin: "https://untrusted.example.invalid" },
+      { "Content-Type": "application/json", Origin: origin },
+    ];
+    for (const headers of rejectedHeaders) {
+      const response = await fetch(base + "/register", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ email: "owner@example.invalid" }),
+      });
+      expect(response.status).toBe(403);
+    }
+    expect(calls).toBe(before);
+  });
   it("never accepts an initial password or verifies without a chosen password", async () => {
     const before = calls;
     expect(
@@ -170,7 +196,7 @@ describe("registration HTTP transport with synthetic services", () => {
     }
     const response = await fetch(base + "/register", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: postHeaders,
       body: "{",
     });
     expect(response.status).toBe(400);
