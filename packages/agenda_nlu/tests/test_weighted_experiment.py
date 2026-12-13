@@ -6,10 +6,19 @@ from pathlib import Path
 from unittest.mock import patch
 import torch
 from types import SimpleNamespace
-from agenda_nlu.weighted_experiment import weighted_order
+from agenda_nlu.weighted_experiment import intent_weights, weighted_order
 
 
 class WeightedExperimentTest(unittest.TestCase):
+    def test_loss_weights_align_with_vocab_without_reading_validation(self):
+        common=(SimpleNamespace(split='train',intent='A'),)
+        rare=(SimpleNamespace(split='train',intent='B'),)
+        self.assertEqual(intent_weights([common]*100+[rare],('B','A','C')).tolist(),[5.,1.,1.])
+        with self.assertRaises(ValueError):
+            intent_weights([common,(SimpleNamespace(split='validation',intent='A'),)],('A',))
+        with self.assertRaises(ValueError):
+            intent_weights([rare],('A',))
+
     def test_train_only_bounded_reproducible(self):
         train=[(SimpleNamespace(split='train', intent='common'),)]*100 + [(SimpleNamespace(split='train', intent='rare'),)]
         first=weighted_order(train,101)

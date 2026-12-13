@@ -75,3 +75,9 @@ $env:AGENDA_REFERENCE_VERSION = "curated-fc5a1dce61f69c3b"
 ```
 
 `python -m agenda_nlu.text_turn` recibe por entrada estándar un objeto JSON con el único campo `text`. Devuelve una respuesta JSON. Los límites de cada paso se expresan en puntos de código del texto completo, con fin exclusivo. Las entidades se refieren al paso correspondiente. Las creaciones de un mismo turno reutilizan los pesos de PyTorch en memoria. La salida solo sirve para preparar propuestas o pedir aclaraciones.
+
+## Ponderación de la pérdida y rechazo
+
+Ejecuta `python -m agenda_nlu.weighted_experiment --loss-weighting` y luego `python -m agenda_nlu.rejection_probe` con el entorno anterior. La primera orden entrena desde cero durante cinco épocas, conserva todos los ejemplos de entrenamiento y pondera solo la pérdida de intención. La segunda compara las predicciones del clasificador con la política de alcance sobre casos sintéticos conocidos. Los resultados se guardan en `docs/ml/EVIDENCIA-PERDIDA-INTENCIONES.json` y `docs/ml/EVIDENCIA-RECHAZO-SINTETICO.json`.
+
+En los 139 ejemplos de validación automática, el modelo con pérdida ponderada pasó de 77 a 79 interpretaciones exactas con entidades CRF. Ningún ejemplo de esa partición tenía la etiqueta de rechazo. En los 12 casos sintéticos el clasificador pasó de 6 a 4 rechazos correctos. Las reglas interceptaron los 12 y respetaron los tres títulos de control. Se mantiene la versión base. Estos casos son regresiones conocidas y no deben incorporarse como evaluación independiente ni usarse para afirmar calidad oficial.

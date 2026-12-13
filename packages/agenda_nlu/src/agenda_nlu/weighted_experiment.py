@@ -28,19 +28,32 @@ def weighted_order(training, seed, *, cap=5.0):
     return torch.multinomial(weights, len(training), replacement=True, generator=torch.Generator().manual_seed(seed)).tolist()
 
 
-def fit_weighted(seed, architecture, dropout, training, validation, names, tags):
+def intent_weights(training, names):
+    """Preserve all BIO examples and rebalance only the intent loss."""
+    if not training or any(r[0].split != 'train' for r in training):
+        raise ValueError('Expected only training rows')
+    counts=Counter(r[0].intent for r in training)
+    if not set(counts).issubset(names):
+        raise ValueError('Unknown training intent')
+    largest=max(counts.values())
+    return torch.tensor([min(5., math.sqrt(largest/counts[n])) if counts[n] else 1. for n in names])
+
+
+def fit_weighted(seed, architecture, dropout, training, validation, names, tags, *, loss_weighting=False):
     torch.random.default_generator.manual_seed(seed)
     model = w.WeakModel(w._VOCAB_SIZE, w._CHAR_COUNT, len(names), len(tags), architecture)
     optimizer = torch.optim.AdamW(model.parameters(), lr=.006, weight_decay=.0001)
     best, state, best_epoch = float('inf'), None, None
-    for epoch in range(1, 4):
+    weights=intent_weights(training,names) if loss_weighting else None
+    for epoch in range(1, 6 if loss_weighting else 4):
         model.train()
-        order = weighted_order(training, seed + epoch)
+        order = (torch.randperm(len(training),generator=torch.Generator().manual_seed(seed+epoch)).tolist()
+                 if loss_weighting else weighted_order(training, seed + epoch))
         for start in range(0,len(order),32):
             words,chars,mask,intents,labels = w.batch_for([training[i] for i in order[start:start+32]],names)
             optimizer.zero_grad(set_to_none=True)
             il,tl = model(words,chars,mask,dropout)
-            loss = F.cross_entropy(il,intents) + F.cross_entropy(tl.reshape(-1,len(tags)),labels.reshape(-1),ignore_index=-100)
+            loss = F.cross_entropy(il,intents,weight=weights) + F.cross_entropy(tl.reshape(-1,len(tags)),labels.reshape(-1),ignore_index=-100)
             if not torch.isfinite(loss).item(): raise ValueError('Nonfinite loss')
             loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(),1.0,error_if_nonfinite=True); optimizer.step()
         model.eval(); total = 0.0
@@ -60,6 +73,7 @@ def fit_weighted(seed, architecture, dropout, training, validation, names, tags)
 def compare(model, validation, names, tags, crf_bytes):
     """Score neural and fixed-CRF frames on the same validation examples."""
     import pycrfsuite
+    rejection=Counter()
     tagger=pycrfsuite.Tagger(); tagger.open_inmemory(crf_bytes)
     config=CrfBaselineConfig(1,2,3,.1,.1,40,True)
     neural=[]; hybrid=[]; invalid=0
@@ -69,7 +83,13 @@ def compare(model, validation, names, tags, crf_bytes):
                 batch=validation[start:start+32]; words,chars,mask,_,_=w.batch_for(batch,names)
                 intents, logits=model(words,chars,mask)
                 for i,(row,tokens,*_) in enumerate(batch):
-                    correct=names[int(intents[i].argmax())]==row.intent; expected=set(row.spans)
+                    predicted=names[int(intents[i].argmax())]
+                    if row.intent=='OUT_OF_SCOPE':
+                        rejection['expected']+=1
+                        rejection['missed']+=int(predicted!=row.intent)
+                    elif predicted=='OUT_OF_SCOPE':
+                        rejection['false_refusals']+=1
+                    correct=predicted==row.intent; expected=set(row.spans)
                     spans=set(bio_ids_to_spans(row.text,tokens,w.decode(logits[i,:len(tokens)],tags),tags))
                     neural.append((correct,expected,spans))
                     try:
@@ -79,10 +99,10 @@ def compare(model, validation, names, tags, crf_bytes):
                     except (ValueError, KeyError): invalid+=1
                     hybrid.append((correct,expected,spans))
     finally: tagger.close()
-    return {'neural':score(neural),'neural_intent_crf_entities':score(hybrid),'invalid_crf_neural_fallbacks':invalid}
+    return {'rejection':{key:rejection[key] for key in ('expected','missed','false_refusals')},'neural':score(neural),'neural_intent_crf_entities':score(hybrid),'invalid_crf_neural_fallbacks':invalid}
 
 
-def run(directory, *, cycle=None):
+def run(directory, *, cycle=None, loss_weighting=False):
     root=Path(directory); cycle=cycle if cycle is not None else json.loads((root/'cycle.json').read_text('utf-8'))
     short=cycle.get('short_experiment',{})
     data=short.get('data',{}) if short.get('selected') is True else cycle.get('development',{})
@@ -112,7 +132,7 @@ def run(directory, *, cycle=None):
             or hybrid['crf_sha256']!=crf_hash or hybrid['input_sha256']!=fingerprint
             or hybrid['baseline_sha256']!=baseline_hashes['tensors.npz']):
         raise ValueError('Baseline artifact evidence mismatch')
-    identity={'development_sha256':fingerprint,'baseline':model_name,'baseline_hashes':baseline_hashes,
+    identity={'loss_weighting':loss_weighting,'development_sha256':fingerprint,'baseline':model_name,'baseline_hashes':baseline_hashes,
               'configuration':selected,'seed':seed,'method_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
               'trainer_sha256':hashlib.sha256(Path(w.__file__).read_bytes()).hexdigest(),
               'torch_version':str(torch.__version__)}
@@ -141,7 +161,7 @@ def run(directory, *, cycle=None):
         with torch.random.fork_rng(devices=[]):
             w._VOCAB_SIZE,w._CHAR_COUNT=len(tokenizer.vocabulary),len(chars)
             reference=compare(base,validation,names,tags,crf)
-            model,epoch,loss=fit_weighted(seed,*choices[0],train,validation,names,tags)
+            model,epoch,loss=fit_weighted(seed,*choices[0],train,validation,names,tags,loss_weighting=loss_weighting)
             candidate=compare(model,validation,names,tags,crf)
             _,logits,targets,_=w.evaluate(model,validation,names,tags)
             grid=[(float(F.cross_entropy(logits/t,targets)),t) for t in w.TEMPERATURES]
@@ -153,8 +173,8 @@ def run(directory, *, cycle=None):
     finally:
         torch.set_num_threads(old_threads); torch.use_deterministic_algorithms(deterministic,warn_only=warn)
     report={'scope':'experimental weak validation; no test, holdout or activation', 'input_sha256':fingerprint,
-            'selected_configuration':selected,'selected_seed':seed,'epochs':3,'best_epoch':epoch,
-            'sampling':'train-only inverse square root class count capped at 5; replacement; fixed seed per epoch',
+            'selected_configuration':selected,'selected_seed':seed,'epochs':5 if loss_weighting else 3,'best_epoch':epoch,
+            'sampling':'permutation per epoch; train-only inverse square root intent loss weights capped at 5' if loss_weighting else 'train-only inverse square root class count capped at 5; replacement; fixed seed per epoch',
             'train_count':len(train),'validation_count':len(validation),'validation_loss':loss,
             'calibration':{'temperature':temperature,'validation_nll':nll},'crf_sha256':crf_hash,
             'baseline':reference,'challenger':candidate,'test_evaluated':False,'holdout_evaluated':False}
@@ -170,8 +190,13 @@ def run(directory, *, cycle=None):
 
 def main():
     root=Path(os.environ['LOCALAPPDATA'])/'AgendaVirtual'/'ML'/'weak'
-    report=run(root)
+    import argparse
+    cli=argparse.ArgumentParser()
+    cli.add_argument('--loss-weighting',action='store_true')
+    args=cli.parse_args()
+    report=run(root,loss_weighting=args.loss_weighting)
     target=Path(__file__).resolve().parents[4]/'docs/ml/EVIDENCIA-BALANCEO-INTENCIONES.json'
+    if args.loss_weighting: target=target.with_name("EVIDENCIA-PERDIDA-INTENCIONES.json")
     target.write_text(json.dumps(report,indent=2,allow_nan=False)+'\n',encoding='utf-8')
     print(json.dumps(report,ensure_ascii=False))
 
