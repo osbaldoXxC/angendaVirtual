@@ -274,6 +274,22 @@ describe("NLU text job to server turn",()=>{
       expect(state.writes).toBe(0);
     } finally {host.close();}
   },35000);
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("checks a Spanish civil date from the family classifier",async()=>{
+    const {bind,state,token}=fixture();
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-families");
+    const host=new NluReviewSession();
+    try {
+      const result=await host.prepare(bind(creation.replace("2028-05-20","29 de febrero de 2028"),infer));
+      if (result.status!=="review") throw Error("Expected server review");
+      const [view]=result.views;
+      expect(view).toMatchObject({fields:{title:"Revisión",startsAt:"2028-02-29T14:30:00-06:00"}});
+      expect(await host.click(token,{action:"discard",proposalId:view.proposalId})).toEqual({status:"discarded"});
+      expect(await host.prepare(bind("Mándale un correo a Juan",infer)))
+        .toEqual({status:"unsupported",questions:[outsideAgenda]});
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },35000);
   it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("runs Python over pipes without allowing an agenda write",async()=>{
     const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),process.env.LOCALAPPDATA!);
     const {bind,token,state}=fixture();

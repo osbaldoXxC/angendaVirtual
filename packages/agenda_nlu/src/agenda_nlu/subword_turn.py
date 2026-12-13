@@ -50,8 +50,14 @@ def load_predictor(root, evidence):
     return directory, predict
 
 
-def interpret_subwords(text, root):
-    evidence = read(Path(__file__).resolve().parents[4] / "docs/ml/EVIDENCIA-SUBPALABRAS.json")
+def interpret_subwords(text, root, *, family_model=False):
+    docs = Path(__file__).resolve().parents[4] / "docs/ml"
+    if family_model:
+        experiment = read(docs / "EVIDENCIA-VALIDACION-FAMILIAS.json")
+        evidence = experiment["development"]
+        check(evidence["training"]["configuration"], experiment["selection"]["selected"])
+    else:
+        evidence = read(docs / "EVIDENCIA-SUBPALABRAS.json")
     directory, infer = load_predictor(root, evidence)
     return _interpret(text, directory, infer, previewer=partial(preview_text, infer=infer))
 
