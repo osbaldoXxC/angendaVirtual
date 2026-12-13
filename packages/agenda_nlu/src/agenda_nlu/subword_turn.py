@@ -19,7 +19,11 @@ def load_predictor(root, evidence, *, int8=False):
         raise ValueError("Invalid development version")
     if not re.fullmatch(r"[0-9a-f]{64}", evidence["crf_input_sha256"]):
         raise ValueError("Invalid entity training version")
-    check(evidence["crf_directory"], "curated-" + evidence["crf_input_sha256"][:16])
+    if evidence["crf_directory"].startswith("entities-"):
+        check(evidence["crf_input_sha256"], evidence["input_sha256"])
+        check(evidence["crf_directory"], "entities-" + evidence["input_sha256"][:16])
+    else:
+        check(evidence["crf_directory"], "curated-" + evidence["crf_input_sha256"][:16])
     directory = root / evidence["directory"]
     entities = root / evidence["crf_directory"]
     if any(path.resolve().parent != root.resolve() for path in (directory, entities)):

@@ -33,16 +33,35 @@ def evaluate_frames(directory, validation, predictions):
     tagger = pycrfsuite.Tagger()
     tagger.open_inmemory(crf)
     frames = []
+    invalid_bio_predictions = empty_entity_misses = empty_frame_misses = 0
     try:
         for row, intent in zip(validation, predictions, strict=True):
             tokens = tuple(TokenSpan(word, start, end, 1) for word, start, end in _tokens(row.text, "word"))
             labels = tagger.tag([_features(tokens, i, config) for i in range(len(tokens))])
-            _validate_bio(labels, frozenset(tags))
-            spans = bio_ids_to_spans(row.text, tokens, [tags[t] for t in labels], tags)
-            frames.append((intent == row.intent, set(row.spans), set() if intent == "OUT_OF_SCOPE" else set(spans)))
+            if len(labels) != len(tokens):
+                raise ValueError("Each token requires exactly one prediction")
+            correct, expected = intent == row.intent, set(row.spans)
+            try:
+                _validate_bio(labels, frozenset(tags))
+            except ValueError:
+                invalid_bio_predictions += 1
+                spans = ()
+                # The shared scorer treats matching empty sets as exact.
+                if not expected:
+                    empty_entity_misses += 1
+                    empty_frame_misses += int(correct)
+            else:
+                spans = bio_ids_to_spans(row.text, tokens, [tags[t] for t in labels], tags)
+            frames.append((correct, expected, set() if intent == "OUT_OF_SCOPE" else set(spans)))
     finally:
         tagger.close()
-    return score(frames)
+    metrics = score(frames)
+    if invalid_bio_predictions:
+        metrics["invalid_bio_predictions"] = invalid_bio_predictions
+        metrics["exact_entities"] -= empty_entity_misses
+        metrics["exact_frames"] -= empty_frame_misses
+        metrics["frame_accuracy"] = metrics["exact_frames"] / len(frames)
+    return metrics
 
 
 def export_heads(model, directory, validation):
@@ -95,14 +114,14 @@ def evaluate_probes(model):
                                     for text, pred in zip(CASES, negative, strict=True))}
 
 
-def choose_crf(root, evidence, validation, predictions):
+def choose_crf(root, evidence, validation, predictions, *, refined=None):
     """Compare both encoders on identical validation rows, including spans."""
     results = {}
-    for key in ("baseline", "challenger"):
-        fingerprint = evidence[key]["input_sha256"]
+    for key in ("baseline", "challenger") if refined is None else ("refined",):
+        fingerprint = evidence[key]["input_sha256"] if key!="refined" else refined
         if len(fingerprint) != 64 or any(c not in "0123456789abcdef" for c in fingerprint):
             raise ValueError("Invalid CRF input fingerprint")
-        directory = root / ("curated-" + fingerprint[:16])
+        directory = root / (("entities-" if key=="refined" else "curated-") + fingerprint[:16])
         source = root / ("development-" + fingerprint[:16] + ".jsonl")
         check(digest(source.read_bytes()), fingerprint)
         check(read(directory / "hybrid.json")["input_sha256"], fingerprint)
@@ -113,7 +132,7 @@ def choose_crf(root, evidence, validation, predictions):
     return root / selected, results
 
 
-def run(root, evidence, *, fit_options=None, trainer=fit, intent_source=None):
+def run(root, evidence, *, fit_options=None, trainer=fit, intent_source=None, refined_entities=False):
     fingerprint = evidence["challenger"]["input_sha256"] if intent_source is None else intent_source
     if len(fingerprint) != 64 or any(c not in "0123456789abcdef" for c in fingerprint):
         raise ValueError("Invalid input fingerprint")
@@ -140,7 +159,8 @@ def run(root, evidence, *, fit_options=None, trainer=fit, intent_source=None):
         restored = SubwordIntentModel.load(directory)
         torch.testing.assert_close(model.logits(texts), restored.logits(texts))
         predictions = restored.predict(texts)
-        crf, scores = choose_crf(root, evidence, validation, predictions)
+        crf, scores = choose_crf(root, evidence, validation, predictions,
+                                 refined=actual if refined_entities else None)
         report = {
             "scope": "Weak validation and synthetic diagnostics only. No activation.",
             "input_sha256": actual, "crf_directory": crf.name,
