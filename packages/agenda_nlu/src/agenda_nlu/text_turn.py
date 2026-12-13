@@ -22,6 +22,12 @@ _DAY_QUERY = re.compile(
 )
 
 
+_AVAILABILITY = re.compile(
+    r'consulta\s+(?:la\s+)?disponibilidad\s+(?:(?:de|del|para)\s+)?'
+    r'(hoy|ma[ñn]ana|pasado\s+ma[ñn]ana|'+EXPLICIT_DATE_PATTERN+r')\s*[.?!]?', re.I,
+)
+
+
 def _valid_day(value):
     if not value[0].isdigit():
         return True
@@ -67,23 +73,25 @@ def _interpret(text, model, infer, previewer=preview_text):
                         'questions':['¿A qué cita o propuesta se refiere cada instrucción?']}
             return {'status':'multiple','steps':[{'start':start,'end':end,
                     'result':_interpret(text[start:end],model,infer,previewer)} for start,end in spans]}
-        if re.fullmatch(r'¿?(?:qu[eé] (?:tengo|citas tengo)|consulta mis citas|mu[eé]strame mi agenda)[?.!]?',
+        if re.fullmatch(r'¿?(?:qu[eé] (?:tengo|citas tengo)|consulta (?:la )?disponibilidad|consulta mis citas|mu[eé]strame mi agenda)[?.!]?',
                         text.strip(), re.I):
             return {'status':'clarification_required','questions':['¿Qué día quieres consultar?']}
         if re.fullmatch(r'cancela (?:la|mi) (?:cita|reunión)[.!]?', text.strip(), re.I):
             return {'status':'clarification_required','questions':['¿Cuál es el título exacto de la cita que quieres cancelar?']}
-        query = _DAY_QUERY.fullmatch(text.strip())
+        availability = _AVAILABILITY.fullmatch(text.strip())
+        query = availability or _DAY_QUERY.fullmatch(text.strip())
         if query:
             if not _valid_day(query[1]):
                 return {'status':'clarification_required','questions':['Indica una fecha válida de tu agenda.']}
             prediction = infer(model, text)
             if not isinstance(prediction, dict) or prediction.get("status") != "experimental_candidate":
                 return {"status": "unavailable", "questions": []}
-            if prediction.get("intent") != "QUERY_EVENTS":
-                return {"status": "clarification_required",
-                        "questions": ["¿Quieres consultar las citas de tu agenda para ese día?"]}
-            return {"status": "candidate",
-                    "candidate": {"intent": "QUERY_EVENTS", "dateText": query[1]}}
+            expected = "CHECK_AVAILABILITY" if availability else "QUERY_EVENTS"
+            if prediction.get("intent") != expected:
+                prompt = ("¿Quieres consultar la disponibilidad de la agenda delegada para ese día?"
+                          if availability else "¿Quieres consultar las citas de tu agenda para ese día?")
+                return {"status": "clarification_required", "questions": [prompt]}
+            return {"status": "candidate", "candidate": {"intent": expected, "dateText": query[1]}}
         if _CREATE.match(text):
             result = creation_candidate(text,model,infer=infer)
             if result.status == 'candidate':

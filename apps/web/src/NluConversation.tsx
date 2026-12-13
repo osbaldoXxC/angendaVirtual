@@ -23,7 +23,16 @@ export type DayAnswer = Readonly<{
     endDate?:string;
   }[];
 }>;
-export type NluPrepared = {status:"review"; views:readonly NluView[]; answers?:readonly DayAnswer[]} |
+export type BusyAnswer = Readonly<{
+  step:number;
+  date:string;
+  timeZone:string;
+  partial:true;
+  allDayBusy:boolean;
+  intervals:readonly {startsAt:string;endsAt:string}[];
+}>;
+type ReadAnswer=DayAnswer | BusyAnswer;
+export type NluPrepared = {status:"review"; views:readonly NluView[]; answers?:readonly ReadAnswer[]} |
   {status:"unsupported" | "split_required" | "clarification_required"; questions:readonly string[]} | {status:"unavailable"};
 export type NluClick = {action:"confirm" | "discard"; proposalId:string} |
   {action:"confirm-overlap"; proposalId:string; confirmationToken:string};
@@ -65,6 +74,22 @@ const voiceCopy = {
   },
 } as const;
 
+function BusyIntervals({answer,locale}:{answer:BusyAnswer;locale:Locale}) {
+  const spanish=locale==="es-MX";
+  const format=new Intl.DateTimeFormat(locale,{timeZone:answer.timeZone,day:"numeric",month:"short",
+    hour:"numeric",minute:"2-digit",timeZoneName:"shortOffset"});
+  return <article>
+    <h3>{spanish ? "Ocupación de agenda delegada" : "Delegated calendar busy times"} · {answer.date}</h3>
+    <p>{answer.timeZone}</p>
+    {answer.allDayBusy && <p>{spanish ? "Ocupada todo el día" : "Busy all day"}</p>}
+    {!answer.allDayBusy && answer.intervals.length>0 && <ul>{answer.intervals.map((range,i)=>
+      <li key={i}>{format.format(new Date(range.startsAt))} – {format.format(new Date(range.endsAt))}</li>)}</ul>}
+    <p role="status">{spanish
+      ? "Información parcial. Los horarios que no aparecen podrían estar ocupados."
+      : "Partial results. Other times may also be busy."}</p>
+  </article>;
+}
+
 function DayAppointments({answer,locale}:{answer:DayAnswer;locale:Locale}) {
   const spanish=locale==="es-MX";
   const date=new Intl.DateTimeFormat(locale,{dateStyle:"full",timeZone:"UTC"})
@@ -93,7 +118,7 @@ function DayAppointments({answer,locale}:{answer:DayAnswer;locale:Locale}) {
 function FollowUp({text,locale,onApply}:{text:string;locale:Locale;onApply:(command:string)=>void}) {
   const [answer,setAnswer]=useState("");
   const spanish=locale==="es-MX";
-  const day=/^¿?(?:qu[eé] (?:tengo|citas tengo)|consulta mis citas|mu[eé]strame mi agenda)[?.!]?$/iu.test(text);
+  const day=/^¿?(?:qu[eé] (?:tengo|citas tengo)|consulta (?:la )?disponibilidad|consulta mis citas|mu[eé]strame mi agenda)[?.!]?$/iu.test(text);
   const cancellation=/^cancela (?:la|mi) (?:cita|reunión)[.!]?$/iu.test(text);
   if (!day && !cancellation) return <NluCreationDraft text={text} locale={locale} onApply={onApply}/>;
   const title=answer.trim();
@@ -120,7 +145,7 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
   const [visibility,setVisibility]=useState<"" | "PRIVATE" | "SHARED">("");
   const [clarify,setClarify]=useState(false);
   const instruction=useRef<HTMLTextAreaElement>(null);
-  const [answers,setAnswers]=useState<readonly DayAnswer[]>([]);
+  const [answers,setAnswers]=useState<readonly ReadAnswer[]>([]);
   const [views,setViews]=useState<readonly NluView[]>([]); const [questions,setQuestions]=useState<readonly string[]>([]);
   const [overlap,setOverlap]=useState<Record<string,string>>({}); const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState(""); const [now,setNow]=useState(Date.now());
@@ -292,6 +317,7 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
       instruction.current?.focus();
     }}/>}
     {[...answers,...views].sort((a,b)=>(a.step ?? 0)-(b.step ?? 0)).map(view=>{
+      if ("intervals" in view) return <BusyIntervals key={"busy-"+view.step} answer={view} locale={locale} />;
       if ("items" in view) return <DayAppointments key={"day-"+view.step} answer={view} locale={locale} />;
       const expired=view.expiresAt<=now; const detail=view.fields;
       return <article key={view.proposalId}>

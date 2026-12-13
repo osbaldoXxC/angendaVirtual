@@ -15,6 +15,18 @@ MODEL=Path('fixture')
 
 
 class TextTurnTest(unittest.TestCase):
+    def test_availability_emits_only_a_literal_day_after_agreement(self):
+        def infer(_, text):
+            return {"status":"experimental_candidate","intent":"CHECK_AVAILABILITY"}
+        for phrase, day in (("Consulta la disponibilidad de mañana","mañana"),
+                            ("Consulta disponibilidad del 29 de febrero de 2028","29 de febrero de 2028")):
+            self.assertEqual(_interpret(phrase,MODEL,infer),
+                             {"status":"candidate","candidate":{"intent":"CHECK_AVAILABILITY","dateText":day}})
+            mismatch=lambda *_: {"status":"experimental_candidate","intent":"QUERY_EVENTS"}
+            self.assertEqual(_interpret(phrase,MODEL,mismatch)["status"],"clarification_required")
+        for missing in ("Consulta disponibilidad","Consulta disponibilidad del 31 de febrero de 2028"):
+            self.assertEqual(_interpret(missing,MODEL,infer)["status"],"clarification_required")
+
     def test_missing_day_and_missing_title_never_become_proposals(self):
         for text, question in (("Consulta mis citas", "¿Qué día quieres consultar?"),
                                ("¿Qué tengo?", "¿Qué día quieres consultar?"),

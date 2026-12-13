@@ -69,6 +69,8 @@ function fixture(now="2028-01-01T00:00:00Z") {
       if(sql.includes("FROM calendars")) return [{id:calendar}];
       if(sql.includes("FROM owner_assistant_links")) return [{revision:state.revision,status:state.active?"ACTIVE":"REVOKED"}];
       if(sql.includes("FROM civil_appointments")) return [];
+      if(sql.includes("GREATEST(starts_at")) return [{starts_at:new Date("2028-04-01T16:00:00Z"),
+        ends_at:new Date("2028-04-01T17:00:00Z"),title:"Privada",id:randomUUID()}];
       if(sql.includes("FROM timed_appointments")) return [{id:randomUUID(),title:"📅 Revisión",version:3,
         starts_at:new Date("2028-04-01T16:00:00Z"),time_zone:"America/Guatemala"}];
       if(sql.includes("FROM rpo_write_authority")) return [{singleton:true}];
@@ -113,6 +115,27 @@ describe("NLU text job to server turn",()=>{
     expect((await prepare(cancel,async()=>{state.revision++;return candidate;},delegated)).status).toBe("unavailable");
     expect(state.writes).toBe(0);
   });
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("only discloses partial intervals for delegated availability",async()=>{
+    const {prepare,job,state}=fixture("2028-03-31T12:00:00Z");
+    const scope={...job,ownerId:randomUUID(),linkRevision:1};
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-int8");
+    const text="Consulta la disponibilidad de mañana";
+    const result=await prepare(text,infer,scope);
+    if(result.status!=="review") throw Error("Expected partial availability");
+    try {
+      expect(result.views).toEqual([]);
+      expect(result.answers).toEqual([{step:0,date:"2028-04-01",timeZone:"America/Guatemala",partial:true,
+        allDayBusy:false,intervals:[{startsAt:"2028-04-01T16:00:00.000Z",endsAt:"2028-04-01T17:00:00.000Z"}]}]);
+      const prediction={status:"candidate",candidate:{intent:"CHECK_AVAILABILITY",dateText:"mañana"}};
+      expect((await prepare(text,async()=>prediction)).status).toBe("clarification_required");
+      expect((await prepare(text,async()=>({...prediction,candidate:{...prediction.candidate,ownerId:job.actorId}}),
+        scope)).status).toBe("unavailable");
+      state.revision++;
+      expect((await prepare(text,async()=>prediction,scope)).status).toBe("unavailable");
+      expect(state.writes).toBe(0);
+    } finally {result.turn.close();}
+  },20000);
   it("validates Unicode coverage, rejects extra fields and never delivers partial proposals",async()=>{
     const {prepare,state}=fixture();
     const text=cancel+"; "+cancel;

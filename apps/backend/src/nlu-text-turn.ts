@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { currentExecution, type NluExecution, type TextInference } from "./nlu-python-worker.js";
+import { readAvailability } from "./nlu-availability.js";
 import { readOwnedDay } from "./nlu-owned-day.js";
 import { NluProposalTurn } from "./nlu-proposal-turn.js";
 
@@ -14,6 +15,7 @@ const candidate = z.strictObject({
   status:z.literal("candidate"),
   candidate:z.union([
     z.strictObject({intent:z.literal("CREATE_EVENT"),entities:z.array(z.unknown()).max(38)}),
+    z.strictObject({intent:z.literal("CHECK_AVAILABILITY"),dateText:z.string().min(1).max(40)}),
     z.strictObject({intent:z.literal("QUERY_EVENTS"),dateText:z.string().min(1).max(40)}),
     z.strictObject({intent:z.literal("CANCEL_EVENT"),title:z.string().min(1).max(512)}),
   ]),
@@ -103,6 +105,19 @@ export async function prepareAdmittedText(
     for (const [index,step] of steps.entries()) {
       if (step.result.status!=="candidate" || !(await currentExecution(job))) return unavailable;
       const value=step.result.candidate;
+      if (value.intent==="CHECK_AVAILABILITY") {
+        if (job.actorId===job.ownerId) {
+          return question(["Para ver tus propias citas, indica el día con una frase como «Consulta mis citas de mañana»."]);
+        }
+        const {actorId,ownerId,sessionId,linkRevision}=job;
+        const answer=await readAvailability(db,token,{actorId,ownerId,sessionId,linkRevision},
+          step.text,value,options[index],clock,referenceMs);
+        if (answer.status==="unavailable") return unavailable;
+        if (answer.status!=="ok") return question(["Indica una fecha válida y la zona horaria de la consulta."]);
+        answers.push({step:index,date:answer.date,timeZone:answer.timeZone,partial:true as const,
+          intervals:answer.intervals,allDayBusy:answer.allDayBusy});
+        continue;
+      }
       if (value.intent==="QUERY_EVENTS") {
         if (job.actorId!==job.ownerId) {
           return question(["Selecciona tu propia agenda para consultar tus citas del día."]);

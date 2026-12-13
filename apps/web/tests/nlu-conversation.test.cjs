@@ -15,6 +15,9 @@ test('individual proposals, voice transcript review and session cleanup',async()
       window.calls.push(['prepare',input,signal.aborted]);
       if(['Agenda una cita','Agenda «Revisión» mañana a las 14:30','Consulta mis citas','Cancela la cita','Agenda una cita; cancela la cita'].includes(input.text))
         return {status:'clarification_required',questions:['Faltan datos.']};
+      if(input.text.startsWith('Consulta disponibilidad')) return {status:'review',views:[],answers:[{
+        step:0,date:'2028-05-20',timeZone:'America/Guatemala',partial:true,allDayBusy:false,
+        intervals:[{startsAt:'2028-05-20T20:30:00Z',endsAt:'2028-05-20T21:30:00Z'}]}]};
       if(input.text.startsWith('Consulta mis citas')) return {status:'review',views:[],answers:[{
         step:0,date:'2028-05-20',timeZone:'America/Guatemala',partial:true,
         items:[{kind:'TIMED',title:'Consulta ficticia',startsAt:'2028-05-20T20:30:00Z'},
@@ -96,6 +99,14 @@ test('individual proposals, voice transcript review and session cleanup',async()
     await apply.click();
     assert.equal(await command.inputValue(),'Cancela la cita «Consulta ficticia»');
     assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='click').length),0);
+    await command.fill('Consulta disponibilidad mañana');
+    await prepare.click();
+    await page.getByText(/Ocupación de agenda delegada/).waitFor();
+    await page.getByText(/Información parcial/).waitFor();
+    assert.equal(await page.locator('article li').count(),1);
+    assert.equal(await page.getByRole('button',{name:'Confirmar esta propuesta'}).count(),0);
+    await command.fill('Cambio de contexto');
+    assert.equal(await page.locator('article').count(),0);
     await page.evaluate(()=>{window.calls=[];});
     await page.getByLabel('Instrucción en español').fill('Consulta mis citas de hoy');
     await page.getByLabel('Zona horaria IANA').fill('America/Guatemala');
