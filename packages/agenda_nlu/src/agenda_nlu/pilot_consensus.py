@@ -105,7 +105,7 @@ def prepare_reviewed(rows, catalog, review, groups, config: SplitConfig, *,
                 or not _name(group['template_family']) or not _name(group['speaker'])):
             raise ValueError('Invalid source or grouping')
         text, item = row['text'], record.review
-        if (item.example_id != key or not _name(item.reviewer_id) or item.text_length != len(text)
+        if (item.example_id != key or item.reviewer_id != 'titular' or item.text_length != len(text)
                 or record.text_sha256 != digest(text.encode('utf-8')) or record.text_version != 'sha256'
                 or record.guide_version != version or not _name(record.evidence_reference)
                 or not isinstance(record.recorded_at, datetime) or record.recorded_at.tzinfo is None

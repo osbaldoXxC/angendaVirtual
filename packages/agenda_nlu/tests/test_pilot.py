@@ -3,7 +3,7 @@ import json
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from agenda_nlu.pilot import annotate, candidates, compare, digest, progress, read_review, to_codepoint
+from agenda_nlu.pilot import annotate, candidates, compare, digest, progress, read_historical_review, to_codepoint
 from agenda_nlu.pilot_cli import guide_version, render
 from agenda_nlu.pilot_consensus import prepare_adjudicated
 from agenda_nlu.grouped_split import SplitConfig
@@ -67,7 +67,7 @@ class PilotTests(TestCase):
                 json.dumps(dict(review, reviewer_id=who, **(changes if key == "demo" else {})))
                 for key, review in items.items()
             ), "utf8")
-            return read_review(self.path, rows, self.catalog, self.version)
+            return read_historical_review(self.path, rows, self.catalog, self.version)
 
         first = read("test1")
         for same in ("test1", "TEST1"):

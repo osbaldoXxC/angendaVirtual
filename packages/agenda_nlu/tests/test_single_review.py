@@ -15,7 +15,7 @@ class SingleReviewTest(unittest.TestCase):
         self.rows = {key: {'text': 'Buscar cita ' + key} for key in ('x', 'y', 'z', 'w')}
         self.groups = {key: {'template_family': 'f' + key, 'speaker': 's' + key} for key in self.rows}
         row = dict(id='x', text_sha256=digest(b'Buscar cita'), guide_version=guide_version(self.catalog),
-                   reviewer_id='usuario', evidence_reference='evidencia', recorded_at='2027-01-01T00:00:00+00:00',
+                   reviewer_id='titular', evidence_reference='evidencia', recorded_at='2027-01-01T00:00:00+00:00',
                    flags=['multiple'], intents=['QUERY_EVENTS', 'QUERY_EVENTS'], entities=[])
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'review.jsonl'

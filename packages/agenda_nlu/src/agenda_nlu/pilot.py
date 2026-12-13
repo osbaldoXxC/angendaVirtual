@@ -106,7 +106,15 @@ def annotate(text, raw, catalog, *, unit="codepoint"):
 
 
 def read_review(path, rows, catalog, version):
-    """Validate the sole reviewer’s complete annotation file. References still require human verification."""
+    """Read only the owner's annotation draft. Approval requires a separate signed release."""
+    result = read_historical_review(path, rows, catalog, version)
+    if any(r.review.reviewer_id != "titular" for r in result[0].values()):
+        raise ValueError("Only the project owner may review this dataset")
+    return result
+
+
+def read_historical_review(path, rows, catalog, version):
+    """Parse archived annotations without granting approval or training access."""
     records, metadata = {}, {}
     for item in read_lines(path):
         key = item["id"]

@@ -1,9 +1,9 @@
-"""Review with one JSONL file offline. The optional compare command only compares legacy submissions."""
+"""Review with one JSONL file offline. Only the project owner may submit annotations."""
 import argparse
 import json
 from pathlib import Path
 
-from .pilot import candidates, compare, digest, progress, read_review
+from .pilot import candidates, digest, progress, read_review
 from .semantic_catalog import load_catalog
 
 
@@ -21,22 +21,22 @@ def render(rows, catalog):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("form", "status", "bio", "compare"))
+    parser.add_argument("action", choices=("form", "status", "bio"))
     parser.add_argument("--batch", type=Path, action="append", default=[])
     parser.add_argument("--review", type=Path, action="append", default=[])
     parser.add_argument("--output", type=Path)
     parser.add_argument("--new-only", action="store_true", help="Review only the final appended batch")
     args = parser.parse_args()
-    allowed = {"form": (0,), "status": (0, 1), "bio": (1,), "compare": (2,)}
+    allowed = {"form": (0,), "status": (0, 1), "bio": (1,)}
     if len(args.review) not in allowed[args.action]:
         parser.error("Incorrect number of --review files")
-    if args.action in {"form", "bio", "compare"} and args.output is None:
+    if args.action in {"form", "bio"} and args.output is None:
         parser.error("--output is required")
     catalog = load_catalog()
     rows = candidates(*args.batch)
     if args.new_only:
         if not args.batch or args.action == "status":
-            parser.error("--new-only requires --batch and form, bio or compare")
+            parser.error("--new-only requires --batch and form or bio")
         prior = candidates(*args.batch[:-1])
         rows = {k: v for k, v in rows.items() if k not in prior}
     reviews = [read_review(p, rows, catalog, guide_version(catalog)) for p in args.review]
@@ -47,8 +47,7 @@ def main():
                                           training_approved=False, **item), ensure_ascii=False) + "\n"
                          for k, item in reviews[0][1].items())
     else:
-        report = (compare(*reviews) if args.action == "compare"
-                  else progress(rows, catalog, reviews[0][1] if reviews else None))
+        report = progress(rows, catalog, reviews[0][1] if reviews else None)
         result = json.dumps(report, indent=2, ensure_ascii=False)
     if args.output:
         with args.output.open("x", encoding="utf-8", newline="\n") as file:

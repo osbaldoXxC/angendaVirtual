@@ -18,12 +18,12 @@ button,.button{cursor:pointer;font-weight:600;font-size:14px}button:hover,.butto
 #identity{flex:1}#guide{font-size:13px;letter-spacing:1px;color:#00655b;font-weight:bold}#index{width:85px}
 @media(max-width:600px){section{padding:14px}#phrase{font-size:20px}.row>*{max-width:100%}}
 </style>
-<main>
+<main data-owner-key="">
 <header><div><div id="guide">AGENDA VIRTUAL · ML02</div><h1>Mi revisión del piloto</h1></div>
 <div><strong id="count"></strong><br><progress id="progress"></progress></div></header>
 <p class="muted">Catálogo candidato. Solo necesitas tu propia revisión. Anota cada frase una vez. Descarga el avance antes de cerrar. Esta página no transmite ni conserva datos al cerrarse.</p>
 <section><div class="row">
-<label for="identity">Código de revisor</label><input id="identity" value="titular" placeholder="Tu seudónimo" autocomplete="off">
+<strong>Revisor único · Propietario del proyecto</strong>
 <label class="button">Abrir mi avance<input type="file" id="upload" accept=".jsonl" hidden></label>
 <button id="download">Descargar avance</button></div></section>
 <nav><div class="row"><button id="prev">← Anterior</button><label>Frase <input type="number" min="1" id="index"></label><button id="next">Siguiente →</button></div>
@@ -42,6 +42,12 @@ button,.button{cursor:pointer;font-weight:600;font-size:14px}button:hover,.butto
 </section>
 <div id="notice" role="status"></div>
 <nav><small id="state"></small><button id="save" class="primary">Registrar revisión y avanzar →</button></nav>
+<section id="release" hidden>
+<h2>Aprobación del propietario</h2>
+<p>Solo tú puedes aprobar este lote. Mantén privada esta copia del formulario. Descargar el avance no autoriza el entrenamiento.</p>
+<button id="approve" class="primary" disabled>Aprobar mis etiquetas y continuar</button>
+<small>Se habilita cuando hayas registrado todas las frases.</small>
+</section>
 </main>
 <script id="payload" type="application/json">__PILOT__</script>
 <script>
@@ -77,7 +83,7 @@ function show(i){
  pos=i;dirty=false;const r=rows[pos],v=saved.get(r.id);notice("");
  el("index").value=i+1;el("ref").textContent=r.id;el("group").textContent=r.scenario_group.replaceAll("_"," ");
  el("count").textContent=saved.size+" de "+rows.length+" registradas";el("progress").value=saved.size;
- el("prev").disabled=!i;el("next").disabled=i===rows.length-1;el("identity").disabled=!!saved.size;
+ el("prev").disabled=!i;el("next").disabled=i===rows.length-1;el("approve").disabled=saved.size!==rows.length;
  el("state").textContent=v?"Revisión registrada · puedes corregirla":"Pendiente de revisión";
  actions=[...v?.intents||[]];entities=[...v?.entities||[]];for(const f in names)el(f).checked=!!v?.flags.includes(f);
  el("intent").value=el("entity").value="";paint()
@@ -98,8 +104,8 @@ el("mark").onclick=()=>{
  entities.push({...selection,label:el("entity").value});entities.sort((a,b)=>a.start-b.start);dirty=true;notice("");paint()
 };
 el("save").onclick=()=>{
- const reviewer_id=el("identity").value.trim(), r=rows[pos];
- if(!reviewer_id||!actions.length)return notice("Indica tu código y añade al menos una intención.");
+ const reviewer_id="titular", r=rows[pos];
+ if(!actions.length)return notice("Añade al menos una intención.");
  const recorded_at=new Date().toISOString(), flags=Object.keys(names).filter(k=>el(k).checked);
  saved.set(r.id,{id:r.id,text_sha256:r.sha,guide_version:version,reviewer_id,recorded_at,
  evidence_reference:[reviewer_id,r.id,recorded_at].join("/"),intents:[...actions],entities:[...entities],flags});
@@ -127,9 +133,30 @@ el("upload").onchange=async e=>{
  if(!Object.hasOwn(catalog.entities,s.label)||!Number.isInteger(s.start)||!Number.isInteger(s.end)||s.start<end||s.end<=s.start||
  s.end>Array.from(row.text).length||Array.from(row.text).slice(s.start,s.end).join("")!==s.value||s.value!==s.value.trim())throw Error();end=s.end}
  who=v.reviewer_id;next.set(v.id,v)}
+ if(who!=="titular"){
+ notice("Este avance usa otro código de revisor. Abre tu revisión de titular.");return;
+ }
  if((dirty||!exported)&&!confirm("¿Reemplazar el avance sin descargar?"))return;
- saved=next;el("identity").value=who;dirty=false;exported=true;show(Math.max(0,rows.findIndex(r=>!saved.has(r.id))))
+ saved=next;dirty=false;exported=true;show(Math.max(0,rows.findIndex(r=>!saved.has(r.id))))
  }catch{notice("No se pudo abrir el avance. Comprueba el archivo, el catálogo y las frases.")}finally{e.target.value=""}
+};
+const ownerKey=document.querySelector("main").dataset.ownerKey;
+el("release").hidden=!ownerKey;
+el("approve").onclick=async()=>{
+ if(!ownerKey||dirty||saved.size!==rows.length)return notice("Registra todos los cambios antes de aprobar.");
+ if(!confirm("Como propietario, apruebo las etiquetas de estas "+rows.length+" frases para continuar el trabajo local de AgendaNLU. La aprobación solo cubre esta versión. ¿Descargar la aprobación?"))return;
+ try{
+ const review=rows.map(r=>JSON.stringify(saved.get(r.id))+"\n").join("");
+ const payload=JSON.stringify({purpose:"agenda-nlu-owner-release-v1",approved_at:new Date().toISOString(),review});
+ const bytes=Uint8Array.from(ownerKey.match(/../g),v=>parseInt(v,16));
+ const key=await crypto.subtle.importKey("raw",bytes,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const sig=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(payload));
+ const signature=Array.from(new Uint8Array(sig),n=>n.toString(16).padStart(2,"0")).join("");
+ const url=URL.createObjectURL(new Blob([JSON.stringify({payload,signature})],{type:"application/json"}));
+ const link=document.createElement("a");link.href=url;link.download="Agenda-ML-aprobacion-"+rows.length+".json";link.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+ notice("Conserva el archivo de aprobación en Descargas para que se detecte. Cualquier cambio requiere aprobar la versión actualizada.");
+ }catch{notice("No se pudo generar la aprobación. Descarga el avance y abre el formulario privado en un navegador con Web Crypto.")}
 };
 window.onbeforeunload=e=>{if(dirty||!exported){e.preventDefault();e.returnValue=true}};show(0);
 </script></html>

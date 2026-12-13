@@ -11,7 +11,17 @@
     "automated": "El usuario comunicó una revisión adicional de ChatGPT. No cuenta como revisor humano.",
     "pending": "Faltan las etiquetas del usuario por frase. La aprobación inicial abarca el uso de las frases como base del piloto.",
     "required_human_reviewers": 1,
-    "reviewer": "usuario titular"
+    "reviewer": "propietario del proyecto",
+    "scope": "ML01–ML10"
   },
-  "training_approved": false
+  "training_approved": false,
+  "synthetic_experiments_allowed": true,
+  "after_owner_approval": [
+    "expand_candidates",
+    "train_from_scratch",
+    "evaluate",
+    "calibrate",
+    "optimize",
+    "integrate_locally"
+  ]
 }
