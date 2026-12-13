@@ -1,0 +1,41 @@
+import unittest
+from pathlib import Path
+from agenda_nlu.experimental_cli import preview_text, preview_ratified_transcript
+from agenda_nlu.temporal_dialogue import TemporalScope
+from agenda_nlu.transcription_review import begin_transcript_review, edit_transcript, record_uncertainty_assessment
+
+MODEL = Path('unused')
+SCOPE = TemporalScope(*('00000000-0000-0000-0000-000000000001',) * 4)
+
+
+def model(intent):
+    return lambda path, text: {'status':'experimental_candidate', 'intent':intent, 'confidence':.99, 'entities':[]}
+
+
+class ExperimentalCliTest(unittest.TestCase):
+    def test_divergence_negation_and_excess(self):
+        self.assertEqual(preview_text('Cancela mañana', MODEL, infer=model('CREATE_EVENT')).status, 'clarification_required')
+        self.assertEqual(preview_text('No canceles la cita', MODEL, infer=model('CANCEL_EVENT')).status, 'clarification_required')
+        self.assertEqual(preview_text('Haz seis cosas: crea A, crea B, crea C, crea D, crea E y crea F', MODEL, infer=model('CREATE_EVENT')).status, 'split_required')
+        self.assertEqual(preview_text('Redacta un poema sobre la luna', MODEL, infer=model('CREATE_EVENT')).status, 'unsupported')
+
+    def test_no_automatic_confirmation(self):
+        result = preview_text('Cancela la cita', MODEL, infer=model('CANCEL_EVENT'))
+        self.assertEqual(result.status, 'missing_information')
+        self.assertTrue(result.questions)
+        multi = preview_text('Cancela mañana y crea otra cita', MODEL, infer=model('CANCEL_EVENT'))
+        self.assertEqual(multi.status, 'clarification_required')
+        self.assertNotIn('confirmas', ' '.join(multi.questions).lower())
+
+    def test_voice_revision_requires_ratification_and_assessment(self):
+        review = begin_transcript_review(SCOPE, 'Cancela la cita').review
+        self.assertEqual(preview_ratified_transcript(review, SCOPE, 1, MODEL, ratified=False, infer=model('CANCEL_EVENT')).status, 'review_required')
+        self.assertEqual(preview_ratified_transcript(review, SCOPE, 1, MODEL, ratified=True, infer=model('CANCEL_EVENT')).status, 'review_required')
+        ready = record_uncertainty_assessment(review, SCOPE, 1, ()).review
+        self.assertEqual(preview_ratified_transcript(ready, SCOPE, 1, MODEL, ratified=True, infer=model('CANCEL_EVENT')).status, 'missing_information')
+        changed = edit_transcript(ready, SCOPE, 1, 'Cancela otra cita').review
+        self.assertEqual(preview_ratified_transcript(changed, SCOPE, 1, MODEL, ratified=True, infer=model('CANCEL_EVENT')).status, 'review_required')
+
+
+if __name__ == '__main__':
+    unittest.main()
