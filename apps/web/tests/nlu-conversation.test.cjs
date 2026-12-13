@@ -13,6 +13,8 @@ test('individual proposals, voice transcript review and session cleanup',async()
       action:'CREATE_EVENT',scope:'OWN',fields:{title:'Cita ficticia',reason:'prueba',place:'oficina',modality:'VIRTUAL',startsAt:'2028-05-20T14:30:00-06:00',timeZone:'America/Guatemala',visibility:'PRIVATE',priority:'NORMAL'}};
     const transport={prepare:async (input,signal)=>{
       window.calls.push(['prepare',input,signal.aborted]);
+      if(['Agenda una cita','Consulta mis citas','Cancela la cita','Agenda una cita; cancela la cita'].includes(input.text))
+        return {status:'clarification_required',questions:['Faltan datos.']};
       if(input.text.startsWith('Consulta mis citas')) return {status:'review',views:[],answers:[{
         step:0,date:'2028-05-20',timeZone:'America/Guatemala',partial:true,
         items:[{kind:'TIMED',title:'Consulta ficticia',startsAt:'2028-05-20T20:30:00Z'},
@@ -48,6 +50,43 @@ test('individual proposals, voice transcript review and session cleanup',async()
   try {
     const page=await browser.newPage(); await page.setContent('<div id="root"></div>');
     await page.addScriptTag({content:bundle.outputFiles[0].text});
+    const command=page.getByLabel('Instrucción en español');
+    const prepare=page.getByRole('button',{name:'Revisar instrucción'});
+    const apply=page.getByRole('button',{name:'Usar instrucción completa'});
+    await command.fill('Agenda una cita; cancela la cita');
+    await prepare.click();
+    await page.getByText('Faltan datos.').waitFor();
+    assert.equal(await apply.count(),0);
+    await command.fill('Agenda una cita');
+    await prepare.click();
+    await page.getByLabel('Título',{exact:true}).fill('Revisión');
+    await page.getByLabel('Fecha (AAAA-MM-DD)').fill('2028-02-29');
+    await page.getByLabel('Hora',{exact:true}).fill('14:30');
+    await page.getByLabel('Motivo').fill('informe');
+    await page.getByLabel('Lugar').fill('oficina');
+    await page.getByLabel('Modalidad').selectOption('presencial');
+    assert.equal(await apply.isDisabled(),true);
+    await page.getByLabel('Dirección').fill('calle Pino 12');
+    const beforeApply=await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length);
+    await apply.click();
+    assert.equal(await command.inputValue(),'Agenda una cita titulada «Revisión» el 2028-02-29 a las 14:30, motivo: informe, lugar: oficina, modalidad: presencial, dirección: calle Pino 12');
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length),beforeApply);
+    assert.equal(await page.locator('article').count(),0);
+    await command.fill('Consulta mis citas');
+    await prepare.click();
+    await page.getByLabel('Fecha de consulta').fill('2028-02-29');
+    await apply.click();
+    assert.equal(await command.inputValue(),'Consulta mis citas del 2028-02-29');
+    await command.fill('Cancela la cita');
+    await prepare.click();
+    const title=page.getByLabel('Título exacto');
+    await title.fill('No válida; cancela otra');
+    assert.equal(await apply.isDisabled(),true);
+    await title.fill('Consulta ficticia');
+    await apply.click();
+    assert.equal(await command.inputValue(),'Cancela la cita «Consulta ficticia»');
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='click').length),0);
+    await page.evaluate(()=>{window.calls=[];});
     await page.getByLabel('Instrucción en español').fill('Consulta mis citas de hoy');
     await page.getByLabel('Zona horaria IANA').fill('America/Guatemala');
     await page.getByRole('button',{name:'Revisar instrucción'}).click();

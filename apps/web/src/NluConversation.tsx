@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { NluCreationDraft } from "./NluCreationDraft";
 import type { Locale } from "./messages";
 import { startWavCapture } from "./wavMicrophone";
 
@@ -89,11 +90,36 @@ function DayAppointments({answer,locale}:{answer:DayAnswer;locale:Locale}) {
   </article>;
 }
 
+function FollowUp({text,locale,onApply}:{text:string;locale:Locale;onApply:(command:string)=>void}) {
+  const [answer,setAnswer]=useState("");
+  const spanish=locale==="es-MX";
+  const day=/^¿?(?:qu[eé] (?:tengo|citas tengo)|consulta mis citas|mu[eé]strame mi agenda)[?.!]?$/iu.test(text);
+  const cancellation=/^cancela (?:la|mi) (?:cita|reunión)[.!]?$/iu.test(text);
+  if (!day && !cancellation) return <NluCreationDraft text={text} locale={locale} onApply={onApply}/>;
+  const title=answer.trim();
+  const ready=day ? /^\d{4}-\d{2}-\d{2}$/.test(answer) : !!title && !/["«»“”;\r\n]/.test(answer);
+  const base=text.replace(/[.!?]$/u,"");
+  const command=day ? base+(/^(?:consulta|mu[eé]strame)/iu.test(base) ? " del " : " el ")+answer+
+    (text.endsWith("?")?"?":"") : base+" «"+title+"»";
+  return <fieldset>
+    <legend>{spanish ? "Completar instrucción" : "Complete instruction"}</legend>
+    <label>{day ? (spanish?"Fecha de consulta":"Date to check") : (spanish?"Título exacto":"Exact title")}
+      <input type={day?"date":"text"} maxLength={450} value={answer} onChange={event=>setAnswer(event.target.value)}/>
+    </label>
+    {ready && <p>{command}</p>}
+    <button type="button" disabled={!ready} onClick={()=>onApply(command)}>
+      {spanish ? "Usar instrucción completa" : "Use complete instruction"}
+    </button>
+  </fieldset>;
+}
+
 export function NluConversation({transport, sessionKey, locale, onClose, onUnauthorized}: {transport:NluTransport; sessionKey:string; locale:Locale; onClose:()=>void; onUnauthorized:()=>void}) {
   const t=copy[locale];
   const voiceText=voiceCopy[locale];
   const [text,setText]=useState(""); const [zone,setZone]=useState("");
   const [visibility,setVisibility]=useState<"" | "PRIVATE" | "SHARED">("");
+  const [clarify,setClarify]=useState(false);
+  const instruction=useRef<HTMLTextAreaElement>(null);
   const [answers,setAnswers]=useState<readonly DayAnswer[]>([]);
   const [views,setViews]=useState<readonly NluView[]>([]); const [questions,setQuestions]=useState<readonly string[]>([]);
   const [overlap,setOverlap]=useState<Record<string,string>>({}); const [busy,setBusy]=useState(false);
@@ -112,6 +138,7 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
     transport.close();
     setTranscriptRevision(undefined);
     setVoicePhase(undefined);
+    setClarify(false);
     setViews([]);
     setAnswers([]);
     setQuestions([]);
@@ -176,6 +203,7 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
       if (!voice) return;
       setTranscriptRevision(undefined);
       setText("");
+      setClarify(false);
       setQuestions([]);
       setNotice("");
     }
@@ -198,6 +226,7 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
       } else if(result.status==="unavailable") setNotice(t.unavailable);
       else {
         setQuestions(result.questions);
+        setClarify(result.status==="clarification_required");
         const next="transcriptRevision" in result ? result.transcriptRevision : undefined;
         if (revision!==undefined && typeof next==="number" && Number.isSafeInteger(next) && next>revision &&
             (result.status==="clarification_required" || result.status==="split_required")) {
@@ -245,13 +274,23 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
     {transcriptRevision!==undefined && <p role="status">{voiceText.review}</p>}
     <form onSubmit={event=>void prepare(event)}>
       <label>{transcriptRevision===undefined ? t.command : voiceText.transcript}<textarea
-        value={text} maxLength={1024} disabled={!!voicePhase}
-        onChange={event=>{if (transcriptRevision===undefined) reset(); setText(event.target.value);}} /></label>
+        ref={instruction} value={text} maxLength={1024} disabled={!!voicePhase}
+        onChange={event=>{
+          if (transcriptRevision===undefined) reset();
+          else {setClarify(false); setQuestions([]);}
+          setText(event.target.value);
+        }} /></label>
       <label>{t.zone}<input value={zone} onChange={event=>{if (transcriptRevision===undefined && !voicePhase) reset(); setZone(event.target.value);}} placeholder="America/Guatemala" /></label>
       <label>{t.visibility}<select value={visibility} onChange={event=>{if (transcriptRevision===undefined && !voicePhase) reset(); setVisibility(event.target.value as typeof visibility);}}><option value="">{t.select}</option><option value="PRIVATE">{t.private}</option><option value="SHARED">{t.shared}</option></select></label>
       <button type="submit" disabled={busy}>{busy ? t.loading : transcriptRevision===undefined ? t.prepare : voiceText.send}</button>
     </form>
     {notice && <p role="status">{notice}</p>}{questions.map((question,index)=><p key={index}>{question}</p>)}
+    {clarify && !!text && !busy && <FollowUp text={text.trim()} locale={locale} onApply={command=>{
+      if (transcriptRevision===undefined) reset();
+      else {setQuestions([]); setClarify(false);}
+      setText(command);
+      instruction.current?.focus();
+    }}/>}
     {[...answers,...views].sort((a,b)=>(a.step ?? 0)-(b.step ?? 0)).map(view=>{
       if ("items" in view) return <DayAppointments key={"day-"+view.step} answer={view} locale={locale} />;
       const expired=view.expiresAt<=now; const detail=view.fields;

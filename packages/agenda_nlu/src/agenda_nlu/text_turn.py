@@ -67,6 +67,11 @@ def _interpret(text, model, infer, previewer=preview_text):
                         'questions':['¿A qué cita o propuesta se refiere cada instrucción?']}
             return {'status':'multiple','steps':[{'start':start,'end':end,
                     'result':_interpret(text[start:end],model,infer,previewer)} for start,end in spans]}
+        if re.fullmatch(r'¿?(?:qu[eé] (?:tengo|citas tengo)|consulta mis citas|mu[eé]strame mi agenda)[?.!]?',
+                        text.strip(), re.I):
+            return {'status':'clarification_required','questions':['¿Qué día quieres consultar?']}
+        if re.fullmatch(r'cancela (?:la|mi) (?:cita|reunión)[.!]?', text.strip(), re.I):
+            return {'status':'clarification_required','questions':['¿Cuál es el título exacto de la cita que quieres cancelar?']}
         query = _DAY_QUERY.fullmatch(text.strip())
         if query:
             if not _valid_day(query[1]):

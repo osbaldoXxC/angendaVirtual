@@ -15,6 +15,15 @@ MODEL=Path('fixture')
 
 
 class TextTurnTest(unittest.TestCase):
+    def test_missing_day_and_missing_title_never_become_proposals(self):
+        for text, question in (("Consulta mis citas", "¿Qué día quieres consultar?"),
+                               ("¿Qué tengo?", "¿Qué día quieres consultar?"),
+                               ("Cancela mi cita", "¿Cuál es el título exacto de la cita que quieres cancelar?")):
+            self.assertEqual(interpret(text, MODEL),
+                             {"status": "clarification_required", "questions": [question]})
+        self.assertEqual(interpret("Cancela mi cita; hazme una compra", MODEL),
+                         {"status": "unsupported", "questions": [REFUSAL]})
+
     def test_spanish_full_dates_require_valid_day_and_query_intent(self):
         infer=lambda _model,_text: {'status':'experimental_candidate','intent':'QUERY_EVENTS'}
         preview=lambda *_args: SimpleNamespace(status='clarification_required',questions=[])
