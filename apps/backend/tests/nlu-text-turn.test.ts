@@ -59,6 +59,7 @@ function fixture() {
   const job:AdmittedTextJob={actorId,sessionId,ownerId:actorId,linkRevision:null,deadline:Date.now()+60000,
     signal:controller.signal,isCurrent:async()=>true};
   const tx={
+    calendar:{findUnique:async()=>({id:calendar})},
     async $queryRaw(strings:TemplateStringsArray) {
       const sql=strings.join("?");
       if(sql.includes("FROM auth_sessions")) return [{id:state.sessionId}];
@@ -240,6 +241,39 @@ describe("NLU text job to server turn",()=>{
     expect(await reply).toEqual({status:"stale"});
     expect(media.destroyed).toBe(true);
   });
+  it("keeps a day read distinct from individual proposals and refuses delegated substitution",async()=>{
+    const {prepare,job,state}=fixture();
+    const query="Consulta mis citas del 2028-04-01";
+    const day={status:"candidate",candidate:{intent:"QUERY_EVENTS",dateText:"2028-04-01"}};
+    const text=query+"; "+cancel;
+    const combined=await prepare(text,async()=>({status:"multiple",steps:[
+      {start:0,end:query.length,result:day},
+      {start:query.length+2,end:Array.from(text).length,result:candidate},
+    ]}));
+    if (combined.status!=="review") throw Error("Expected a mixed review");
+    try {
+      expect(combined.views).toHaveLength(1);
+      expect(combined.views[0].step).toBe(1);
+      expect(combined.answers).toEqual([{step:0,date:"2028-04-01",timeZone:"America/Guatemala",partial:true,
+        items:[{kind:"TIMED",title:"📅 Revisión",startsAt:"2028-04-01T16:00:00.000Z"}]}]);
+    } finally {combined.turn.close();}
+    const delegated={...job,ownerId:randomUUID(),linkRevision:1};
+    expect((await prepare(query,async()=>day,delegated)).status).toBe("clarification_required");
+    expect((await prepare(query+" de otro propietario",async()=>day)).status).toBe("clarification_required");
+    expect(state.writes).toBe(0);
+  });
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("serves a literal day from the subword candidate",async()=>{
+    const {bind,state}=fixture();
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-subwords");
+    const host=new NluReviewSession();
+    try {
+      const result=await host.prepare(bind("Consulta mis citas del 2028-04-01",infer));
+      expect(result).toMatchObject({status:"review",views:[],answers:[{date:"2028-04-01",
+        items:[{title:"📅 Revisión"}]}]});
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },35000);
   it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("runs Python over pipes without allowing an agenda write",async()=>{
     const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),process.env.LOCALAPPDATA!);
     const {bind,token,state}=fixture();

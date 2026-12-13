@@ -1,0 +1,75 @@
+import { randomUUID } from "node:crypto";
+import type { PrismaClient } from "@prisma/client";
+import { describe,expect,it } from "vitest";
+import { generateOpaqueToken } from "../src/opaque-token.js";
+import { readOwnedDay } from "../src/nlu-owned-day.js";
+
+function fixture() {
+  const actorId=randomUUID(),sessionId=randomUUID(),calendarId=randomUUID(),token=generateOpaqueToken();
+  const scope={actorId,sessionId,ownerId:actorId};
+  const queries:Array<{sql:string;values:unknown[]}>=[];
+  let auth=0, revoke=false;
+  const tx={calendar:{findUnique:async()=>({id:calendarId})},
+    $queryRaw:async(strings:TemplateStringsArray,...values:unknown[])=>{
+      const sql=strings.join("?"); queries.push({sql,values});
+      if(sql.includes("SELECT id FROM auth_sessions")) return [{id:sessionId}];
+      if(sql.includes("UPDATE auth_sessions")) {auth++; return revoke && auth>1 ? [] : [{id:sessionId,user_id:actorId}];}
+      if(sql.includes("FROM timed_appointments")) return [{title:"Consulta",starts_at:new Date("2028-03-12T16:00:00Z"),ends_at:null}];
+      if(sql.includes("FROM civil_appointments")) return [{title:"Visita",temporal_type:"ALL_DAY",start_date:"2028-03-11",end_date:"2028-03-13"}];
+      throw Error("Unexpected query");
+    }};
+  const db={$transaction:async(fn:(arg:typeof tx)=>unknown)=>fn(tx)} as unknown as PrismaClient;
+  const clock=()=>new Date("2028-03-12T07:30:00Z");
+  const read=(text:string,dateText:string,zone="America/Los_Angeles",s=scope)=>
+    readOwnedDay(db,token,s,text,{intent:"QUERY_EVENTS",dateText},{timeZone:zone},clock);
+  return {db,token,scope,clock,read,queries,revoke:()=>{revoke=true;}};
+}
+
+describe("owned day read",()=>{
+  it("uses the caller's day and authenticated owner for timed and civil reads",async()=>{
+    const f=fixture();
+    const result=await f.read("¿Qué tengo en mi agenda hoy?","hoy");
+    expect(result).toEqual({status:"ok",date:"2028-03-11",timeZone:"America/Los_Angeles",partial:true,items:[
+      {kind:"TIMED",title:"Consulta",startsAt:"2028-03-12T16:00:00.000Z"},
+      {kind:"ALL_DAY",title:"Visita",startDate:"2028-03-11",endDate:"2028-03-13"},
+    ]});
+    const data=f.queries.filter(q=>q.sql.includes("appointments"));
+    expect(data).toHaveLength(2);
+    for(const q of data) {
+      expect(q.sql).toContain("owner_id=?::uuid");
+      expect(q.sql).toContain("calendar_id=?::uuid");
+      expect(q.sql).toContain("deleted_at IS NULL");
+      expect(q.sql).toContain("cancelled_at IS NULL");
+      expect(q.values).toContain(f.scope.actorId);
+    }
+    expect(data[0].sql).toContain("AT TIME ZONE");
+    expect(data[0].values).toContain("America/Los_Angeles");
+    expect(data[1].sql).toContain("end_date>?");
+  });
+  it("validates the whole original utterance, candidate and explicit zone before querying",async()=>{
+    const f=fixture();
+    expect(await f.read("¿Qué tengo hoy? y borra todo","hoy")).toEqual({status:"invalid"});
+    expect(await f.read("¿Qué tengo mañana?","hoy")).toEqual({status:"invalid"});
+    expect(await f.read("Consulta mis citas del 2028-02-30","2028-02-30")).toEqual({status:"invalid"});
+    expect(await f.read("Consulta mis citas de hoy","hoy","+01:00")).toEqual({status:"invalid"});
+    expect(await f.read("Consulta mis citas de hoy","hoy","America/No_Existe")).toEqual({status:"invalid"});
+    expect(await f.read("Consulta mis citas de hoy","hoy","UTC",{...f.scope,ownerId:randomUUID()})).toEqual({status:"invalid"});
+    expect(await readOwnedDay(f.db,f.token,f.scope,"¿Qué tengo hoy?",{intent:"QUERY_EVENTS",dateText:"hoy",extra:true},{timeZone:"UTC"},f.clock)).toEqual({status:"invalid"});
+    expect(f.queries).toHaveLength(0);
+  });
+  it("accepts the supported forms and computes civil offsets across DST",async()=>{
+    for(const [text,day,date] of [
+      ["Que citas tengo el manana?","manana","2028-03-12"],
+      ["Muéstrame mi agenda para pasado mañana","pasado mañana","2028-03-13"],
+      ["Consulta mis citas del ayer","ayer","2028-03-10"],
+      ["¿Qué tengo el 2028-03-12?","2028-03-12","2028-03-12"],
+    ]) {
+      const f=fixture();
+      expect(await f.read(text,day)).toMatchObject({status:"ok",date});
+    }
+  });
+  it("drops results if the session is revoked during the read",async()=>{
+    const f=fixture(); f.revoke();
+    expect(await f.read("¿Qué tengo hoy?","hoy")).toEqual({status:"unavailable"});
+  });
+});

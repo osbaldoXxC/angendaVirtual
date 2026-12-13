@@ -298,3 +298,9 @@ La conexión web requiere un transporte inyectado. No hay ruta pública habilita
 La interfaz web ofrece grabación si el anfitrión inyecta `NluTransport.voice`. Envía el WAV mediante `transcribe` y conserva la revisión devuelta mientras el usuario edita el texto. `prepareReviewed` recibe la revisión, el texto corregido y los controles. Consume la revisión y usa un trabajo NLU admitido por separado. Cuando el NLU pide aclarar o dividir la instrucción, entrega una revisión nueva de la transcripción para que el usuario pueda corregirla y volver a enviarla. La confirmación se dirige al mismo flujo que preparó la propuesta. `NluTransport.close` debe cerrar ambos flujos y cancelar sus trabajos en curso. Se usa WAV en memoria, con detención y liberación del micrófono al cancelar, ocultar la página o perder la sesión.
 
 El transporte público y la selección y medición del modelo acústico siguen pendientes.
+
+### Consulta diaria mediante texto o transcripción revisada
+
+El candidato `QUERY_EVENTS` contiene únicamente la mención literal del día. El servidor contrasta la instrucción completa, verifica que actor y propietario coincidan, obtiene la agenda de la sesión autenticada y resuelve hoy, ayer, mañana, pasado mañana o una fecha ISO. La zona IANA procede de los controles de la interfaz. Para las citas con hora se calculan ambos límites locales del día en PostgreSQL. Las citas civiles se consultan por fecha y las de todo el día tienen fin exclusivo.
+
+La respuesta incluye hasta 50 citas propias vigentes y marca la cobertura parcial. Incluye ocurrencias ya materializadas. La vista presenta el título, las fechas o las horas, sin identificadores de calendario ni botones de mutación. En instrucciones mixtas conserva el orden de las consultas y las propuestas individuales. Al aplicar una operación se descartan los resultados previos. La verificación local utiliza transacciones simuladas.

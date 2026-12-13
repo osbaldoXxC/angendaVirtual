@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { currentExecution, type NluExecution, type TextInference } from "./nlu-python-worker.js";
+import { readOwnedDay } from "./nlu-owned-day.js";
 import { NluProposalTurn } from "./nlu-proposal-turn.js";
 
 export const outsideAgenda = "No tengo autorización para realizar esa acción y no fui desarrollado para esa función";
@@ -13,6 +14,7 @@ const candidate = z.strictObject({
   status:z.literal("candidate"),
   candidate:z.union([
     z.strictObject({intent:z.literal("CREATE_EVENT"),entities:z.array(z.unknown()).max(38)}),
+    z.strictObject({intent:z.literal("QUERY_EVENTS"),dateText:z.string().min(1).max(40)}),
     z.strictObject({intent:z.literal("CANCEL_EVENT"),title:z.string().min(1).max(512)}),
   ]),
 });
@@ -93,9 +95,22 @@ export async function prepareAdmittedText(
       ? result.questions.length ? result.questions : ["¿Puedes precisar tu solicitud?"] : []);
     if (missing.length) return question(missing);
     const views=[];
+    const answers=[];
     for (const [index,step] of steps.entries()) {
       if (step.result.status!=="candidate" || !(await currentExecution(job))) return unavailable;
       const value=step.result.candidate;
+      if (value.intent==="QUERY_EVENTS") {
+        if (job.actorId!==job.ownerId) {
+          return question(["Selecciona tu propia agenda para consultar tus citas del día."]);
+        }
+        const answer=await readOwnedDay(db,token,job,step.text,value,options[index],clock);
+        if (answer.status==="unavailable") return unavailable;
+        if (answer.status!=="ok") {
+          return question(["Indica una fecha válida y la zona horaria para consultar tus citas."]);
+        }
+        answers.push({step:index,date:answer.date,timeZone:answer.timeZone,items:answer.items,partial:answer.partial});
+        continue;
+      }
       if (value.intent==="CANCEL_EVENT" && job.actorId!==job.ownerId) {
         return question(["Para cambiar una cita ajena utiliza la solicitud de cambio al propietario."]);
       }
@@ -107,14 +122,14 @@ export async function prepareAdmittedText(
         : "¿Puedes identificar una sola cita vigente de tu agenda?"]);
       const {proposalId,expiresAt}=view;
       const scope=job.ownerId===job.actorId ? "OWN" as const : "DELEGATED" as const;
-      const common={proposalId,expiresAt,scope};
+      const common={proposalId,expiresAt,scope,step:index};
       views.push("fields" in view
         ? {...common,action:"CREATE_EVENT" as const,fields:view.fields}
         : {...common,action:"CANCEL_EVENT" as const,title:view.title,startsAt:view.startsAt,timeZone:view.timeZone});
     }
     if (!(await stillAuthorized(db,token,job,clock))) return unavailable;
     delivered=true;
-    return {status:"review",views,turn} as const;
+    return {status:"review",views,turn,answers} as const;
   } catch {
     return unavailable;
   } finally {

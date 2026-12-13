@@ -13,6 +13,10 @@ test('individual proposals, voice transcript review and session cleanup',async()
       action:'CREATE_EVENT',scope:'OWN',fields:{title:'Cita ficticia',reason:'prueba',place:'oficina',modality:'VIRTUAL',startsAt:'2028-05-20T14:30:00-06:00',timeZone:'America/Guatemala',visibility:'PRIVATE',priority:'NORMAL'}};
     const transport={prepare:async (input,signal)=>{
       window.calls.push(['prepare',input,signal.aborted]);
+      if(input.text.startsWith('Consulta mis citas')) return {status:'review',views:[],answers:[{
+        step:0,date:'2028-05-20',timeZone:'America/Guatemala',partial:true,
+        items:[{kind:'TIMED',title:'Consulta ficticia',startsAt:'2028-05-20T20:30:00Z'},
+          {kind:'DATE_ONLY',title:'Recordatorio de prueba',startDate:'2028-05-20'}]}]};
       if(input.text.startsWith('Cancela')) return {status:'review',views:[{proposalId:view.proposalId,expiresAt:view.expiresAt,action:'CANCEL_EVENT',scope:'OWN',title:'Visita ficticia',startsAt:view.fields.startsAt,timeZone:view.fields.timeZone}]};
       if(input.text.includes('delegada')) return {status:'review',views:[{...view,scope:'DELEGATED',fields:{...view.fields,visibility:'SHARED'}}]};
       return {status:'review',views:[view]};
@@ -44,6 +48,16 @@ test('individual proposals, voice transcript review and session cleanup',async()
   try {
     const page=await browser.newPage(); await page.setContent('<div id="root"></div>');
     await page.addScriptTag({content:bundle.outputFiles[0].text});
+    await page.getByLabel('Instrucción en español').fill('Consulta mis citas de hoy');
+    await page.getByLabel('Zona horaria IANA').fill('America/Guatemala');
+    await page.getByRole('button',{name:'Revisar instrucción'}).click();
+    await page.getByText('Consulta ficticia',{exact:true}).waitFor();
+    await page.getByText(/Vista parcial/).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Confirmar esta propuesta'}).count(),0);
+    assert.deepEqual(await page.evaluate(()=>window.calls.find(c=>c[0]==='prepare')[1].controls[0]),
+      {timeZone:'America/Guatemala'});
+    await page.getByLabel('Instrucción en español').fill('Nueva instrucción');
+    assert.equal(await page.getByText('Consulta ficticia',{exact:true}).count(),0);
     await page.getByLabel('Instrucción en español').fill('Crea una cita ficticia');
     await page.getByLabel('Zona horaria IANA').fill('America/Guatemala');
     await page.getByLabel('Visibilidad de citas nuevas').selectOption('PRIVATE');

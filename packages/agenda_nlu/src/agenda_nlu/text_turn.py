@@ -14,6 +14,13 @@ _QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»')
 _CREATE = re.compile(r'^\s*(?:crea|agenda|programa)\b', re.I)
 
 
+_DAY_QUERY = re.compile(
+    r'¿?\s*(?:qu[eé]\s+(?:tengo(?:\s+en\s+mi\s+agenda)?|citas\s+tengo)(?:\s+el)?'
+    r'|(?:mu[eé]strame\s+mi\s+agenda|consulta\s+mis\s+citas)(?:\s+(?:de|del|para))?)'
+    r'\s+(hoy|ma[ñn]ana|pasado\s+ma[ñn]ana|ayer|[0-9]{4}-[0-9]{2}-[0-9]{2})\s*[?.!]?', re.I,
+)
+
+
 def interpret(text: str, model: Path) -> dict:
     predictor = None
 
@@ -53,6 +60,16 @@ def _interpret(text, model, infer, previewer=preview_text):
                         'questions':['¿A qué cita o propuesta se refiere cada instrucción?']}
             return {'status':'multiple','steps':[{'start':start,'end':end,
                     'result':_interpret(text[start:end],model,infer,previewer)} for start,end in spans]}
+        query = _DAY_QUERY.fullmatch(text.strip())
+        if query:
+            prediction = infer(model, text)
+            if not isinstance(prediction, dict) or prediction.get("status") != "experimental_candidate":
+                return {"status": "unavailable", "questions": []}
+            if prediction.get("intent") != "QUERY_EVENTS":
+                return {"status": "clarification_required",
+                        "questions": ["¿Quieres consultar las citas de tu agenda para ese día?"]}
+            return {"status": "candidate",
+                    "candidate": {"intent": "QUERY_EVENTS", "dateText": query[1]}}
         if _CREATE.match(text):
             result = creation_candidate(text,model,infer=infer)
             if result.status == 'candidate':

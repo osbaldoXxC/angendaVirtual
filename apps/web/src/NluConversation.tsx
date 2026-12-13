@@ -4,16 +4,30 @@ import { startWavCapture } from "./wavMicrophone";
 
 /** The host owns the authenticated server turn. Never expose the turn object. */
 export type NluView = Readonly<{
-  proposalId: string; expiresAt: number; action:"CREATE_EVENT" | "CANCEL_EVENT"; scope:"OWN" | "DELEGATED";
+  step?:number; proposalId: string; expiresAt: number; action:"CREATE_EVENT" | "CANCEL_EVENT"; scope:"OWN" | "DELEGATED";
   fields?: Readonly<{title:string; reason:string; place:string; modality:string; address?:string; startsAt:string; endsAt?:string; timeZone:string; visibility:string; priority:string}>;
   title?: string; startsAt?: string; timeZone?: string;
 }>;
-export type NluPrepared = {status:"review"; views:readonly NluView[]} |
+export type DayAnswer = Readonly<{
+  step:number;
+  date:string;
+  timeZone:string;
+  partial:boolean;
+  items:readonly {
+    kind:"TIMED" | "ALL_DAY" | "DATE_ONLY";
+    title:string;
+    startsAt?:string;
+    endsAt?:string;
+    startDate?:string;
+    endDate?:string;
+  }[];
+}>;
+export type NluPrepared = {status:"review"; views:readonly NluView[]; answers?:readonly DayAnswer[]} |
   {status:"unsupported" | "split_required" | "clarification_required"; questions:readonly string[]} | {status:"unavailable"};
 export type NluClick = {action:"confirm" | "discard"; proposalId:string} |
   {action:"confirm-overlap"; proposalId:string; confirmationToken:string};
 export type NluClickResult = {status:string; confirmationToken?:string};
-type Controls=readonly {timeZone:string; visibility:"PRIVATE" | "SHARED"}[];
+type Controls=readonly {timeZone:string; visibility?:"PRIVATE" | "SHARED"}[];
 export interface VoiceTransport {
   transcribe(audio:Blob,signal:AbortSignal):Promise<
     {status:"review_required";text:string;revision:number} | {status:"invalid"|"stale"|"unavailable"}
@@ -50,11 +64,37 @@ const voiceCopy = {
   },
 } as const;
 
+function DayAppointments({answer,locale}:{answer:DayAnswer;locale:Locale}) {
+  const spanish=locale==="es-MX";
+  const date=new Intl.DateTimeFormat(locale,{dateStyle:"full",timeZone:"UTC"})
+    .format(new Date(answer.date+"T12:00:00Z"));
+  const instant=new Intl.DateTimeFormat(locale,{
+    day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZone:answer.timeZone,
+  });
+  function when(item:DayAnswer["items"][number]) {
+    if (item.kind==="ALL_DAY") return spanish ? "Todo el día" : "All day";
+    if (item.kind==="DATE_ONLY" || !item.startsAt) return spanish ? "Sin hora" : "No time set";
+    const start=instant.format(new Date(item.startsAt));
+    return item.endsAt ? start+" – "+instant.format(new Date(item.endsAt)) : start;
+  }
+  return <article>
+    <h3>{spanish ? "Mi agenda" : "My calendar"} · {date}</h3>
+    <p>{answer.timeZone}</p>
+    {answer.items.length ? <ul>{answer.items.map((item,index)=>
+      <li key={index}><strong>{item.title}</strong> · {when(item)}</li>)}</ul>
+      : <p>{spanish ? "La consulta no devolvió citas." : "The search returned no appointments."}</p>}
+    {answer.partial && <p role="status">{spanish
+      ? "Vista parcial. Revisa el calendario para ver más citas y repeticiones."
+      : "Partial results. Check the calendar for additional and repeating appointments."}</p>}
+  </article>;
+}
+
 export function NluConversation({transport, sessionKey, locale, onClose, onUnauthorized}: {transport:NluTransport; sessionKey:string; locale:Locale; onClose:()=>void; onUnauthorized:()=>void}) {
   const t=copy[locale];
   const voiceText=voiceCopy[locale];
   const [text,setText]=useState(""); const [zone,setZone]=useState("");
   const [visibility,setVisibility]=useState<"" | "PRIVATE" | "SHARED">("");
+  const [answers,setAnswers]=useState<readonly DayAnswer[]>([]);
   const [views,setViews]=useState<readonly NluView[]>([]); const [questions,setQuestions]=useState<readonly string[]>([]);
   const [overlap,setOverlap]=useState<Record<string,string>>({}); const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState(""); const [now,setNow]=useState(Date.now());
@@ -73,6 +113,7 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
     setTranscriptRevision(undefined);
     setVoicePhase(undefined);
     setViews([]);
+    setAnswers([]);
     setQuestions([]);
     setOverlap({});
     setBusy(false);
@@ -143,14 +184,15 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
     controller.current=abort;
     setBusy(true);
     try {
-      const controls:Controls=zone.trim() && visibility
-        ? Array.from({length:5},()=>({timeZone:zone.trim(),visibility})) : [];
+      const controls:Controls=zone.trim()
+        ? Array.from({length:5},()=>({timeZone:zone.trim(),...(visibility ? {visibility} : {})})) : [];
       const result=revision!==undefined && voice
         ? await voice.prepare({revision,text:text.trim(),controls},abort.signal)
         : await transport.prepare({text,controls},abort.signal);
       if(token!==generation.current || abort.signal.aborted) return;
       if(result.status==="review") {
         proposalSource.current=revision===undefined ? "text" : "voice";
+        setAnswers(result.answers ?? []);
         setViews(result.views);
         setNow(Date.now());
       } else if(result.status==="unavailable") setNotice(t.unavailable);
@@ -181,6 +223,7 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
         setOverlap(previous=>({...previous,[view.proposalId]:confirmationToken}));
       } else if(result.status==="unauthorized") { reset(); onUnauthorized();
       } else if(result.status==="applied" || result.status==="discarded" || result.status==="created" || result.status==="replayed") {
+        if (result.status!=="discarded") setAnswers([]);
         setViews(previous=>previous.filter(item=>item.proposalId!==view.proposalId));
         setOverlap(previous=>{const next={...previous}; delete next[view.proposalId]; return next;});
         setNotice(result.status==="discarded" ? t.discarded : t.applied);
@@ -209,7 +252,9 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
       <button type="submit" disabled={busy}>{busy ? t.loading : transcriptRevision===undefined ? t.prepare : voiceText.send}</button>
     </form>
     {notice && <p role="status">{notice}</p>}{questions.map((question,index)=><p key={index}>{question}</p>)}
-    {views.map(view=>{const expired=view.expiresAt<=now; const detail=view.fields;
+    {[...answers,...views].sort((a,b)=>(a.step ?? 0)-(b.step ?? 0)).map(view=>{
+      if ("items" in view) return <DayAppointments key={"day-"+view.step} answer={view} locale={locale} />;
+      const expired=view.expiresAt<=now; const detail=view.fields;
       return <article key={view.proposalId}>
         <h3>{view.action === "CREATE_EVENT" ? t.create : t.cancel}: {detail?.title ?? view.title}</h3>
         <p>{t.scope[view.scope]}</p>

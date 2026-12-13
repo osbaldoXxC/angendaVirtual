@@ -26,7 +26,8 @@ export class NluReviewSession {
     }
     if (response.status!=="review") return response;
     this.#turn=response.turn;
-    return {status:"review",views:response.views} as const;
+    const result={status:"review",views:response.views} as const;
+    return response.answers.length ? {...result,answers:response.answers} : result;
   }
 
   async click(currentToken:string,event:unknown) {
