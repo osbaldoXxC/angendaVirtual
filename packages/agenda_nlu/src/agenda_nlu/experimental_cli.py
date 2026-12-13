@@ -6,6 +6,7 @@ This is not a calibrated OOD detector and must not be used as an execution gate.
 import argparse
 import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -20,11 +21,21 @@ from .transcription_review import (TranscriptReview, begin_transcript_review, ed
 
 
 @dataclass(frozen=True)
+class PreviewStep:
+    start: int
+    end: int
+    status: str
+    intents: tuple[str, ...] = ()
+    questions: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Preview:
     status: str
     intents: tuple[str, ...] = ()
     questions: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
+    steps: tuple[PreviewStep, ...] = ()
 
 
 def _infer(path, text):
@@ -32,7 +43,7 @@ def _infer(path, text):
     return infer_text(path, text)
 
 
-def preview_text(text: str, model_path: Path, *, infer: Callable = _infer, rules: Callable = suggest) -> Preview:
+def _preview_one(text: str, model_path: Path, *, infer: Callable = _infer, rules: Callable = suggest) -> Preview:
     """Compare independent candidate signals; never treat confidence as permission."""
     if not isinstance(text, str) or not text.strip() or not callable(infer) or not callable(rules):
         return Preview('invalid')
@@ -83,6 +94,67 @@ def preview_text(text: str, model_path: Path, *, infer: Callable = _infer, rules
         return Preview('unavailable', warnings=('Inferencia local no disponible; revisa el modelo y sus dependencias.',))
 
 
+# Split only at explicit instruction boundaries. A time or person joined by
+# "y" is not a boundary unless a recognized verb follows it.
+_VERB = r'(?:agenda(?:r|me)?|agéndame|crea|crear|anota|registra|programa|reserva|cancela|cancelar|elimina|borra|restaura|mueve|reprograma|cambia|modifica|asigna|reasigna|retira|comparte|consulta|busca|muestra|muéstrame|recuérdame|avísame|aprueba|rechaza|confirma|agrega|añade|no\s+(?:cancela|canceles|agendes|crees|asignes))\b'
+_BOUNDARY = re.compile(r';\s*(?:(?:y|luego|después)\s+)?|(?:\by\s+|\b(?:luego|después)(?:\s+de\s+eso)?\s*,?\s+)(?=' + _VERB + ')', re.I)
+_REFERENCE = re.compile(r'\b(?:esa cita|esa reunión|ese evento|la misma|el mismo|cámbiala|cámbialo|cancélala|asígnala|asígnale|recuérdame(?:lo|la))\b', re.I)
+
+
+def _segments(text: str):
+    spans = []
+    start = 0
+    for match in _BOUNDARY.finditer(text):
+        left, right = start, match.start()
+        while left < right and text[left].isspace():
+            left += 1
+        while right > left and text[right - 1].isspace():
+            right -= 1
+        if left == right:
+            return None
+        spans.append((left, right))
+        start = match.end()
+    left, right = start, len(text)
+    while left < right and text[left].isspace():
+        left += 1
+    while right > left and text[right - 1].isspace():
+        right -= 1
+    if left == right:
+        return None
+    spans.append((left, right))
+    return spans
+
+
+def preview_text(text: str, model_path: Path, *, infer: Callable = _infer, rules: Callable = suggest) -> Preview:
+    """Prepare at most five independent previews; never emit an executable batch."""
+    if not isinstance(text, str) or not text.strip() or not callable(infer) or not callable(rules):
+        return Preview('invalid')
+    try:
+        if rules(text).get('status') == 'split_required':
+            return Preview('split_required', questions=('Divide el mensaje en grupos de hasta cinco instrucciones.',))
+    except (ValueError, TypeError, AttributeError):
+        return Preview('invalid')
+    spans = _segments(text)
+    if spans is None:
+        return Preview('clarification_required', questions=('¿Puedes separar claramente las instrucciones?',))
+    if len(spans) > 5:
+        return Preview('split_required', questions=('Divide el mensaje en grupos de hasta cinco instrucciones.',))
+    if len(spans) == 1:
+        return _preview_one(text, model_path, infer=infer, rules=rules)
+    steps = []
+    for index, (start, end) in enumerate(spans):
+        part = text[start:end]
+        if index and _REFERENCE.search(part):
+            outcome = Preview('clarification_required', questions=('¿A qué cita o propuesta te refieres?',))
+        else:
+            outcome = _preview_one(part, model_path, infer=infer, rules=rules)
+        steps.append(PreviewStep(start, end, outcome.status, outcome.intents, outcome.questions))
+    return Preview('clarification_required' if any(s.status not in ('ready', 'preview_only') for s in steps) else 'preview_only',
+                   tuple(intent for step in steps for intent in step.intents),
+                   warnings=('Cada paso requiere revisión independiente; no se ha ejecutado ninguna operación.',),
+                   steps=tuple(steps))
+
+
 def preview_ratified_transcript(review: TranscriptReview, scope: TemporalScope, revision: int,
                                 model_path: Path, *, ratified: bool, infer: Callable = _infer,
                                 rules: Callable = suggest) -> Preview:
@@ -121,7 +193,8 @@ def main():
     else:
         result = preview_text(text, args.model)
     print(json.dumps({'status':result.status, 'intents':result.intents, 'questions':result.questions,
-                      'warnings':result.warnings}, ensure_ascii=False, indent=2))
+                      'warnings':result.warnings, 'steps':[{'start':s.start, 'end':s.end, 'status':s.status,
+                      'intents':s.intents, 'questions':s.questions} for s in result.steps]}, ensure_ascii=False, indent=2))
 
 
 if __name__ == '__main__':

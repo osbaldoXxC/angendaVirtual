@@ -27,6 +27,25 @@ class ExperimentalCliTest(unittest.TestCase):
         self.assertEqual(multi.status, 'clarification_required')
         self.assertNotIn('confirmas', ' '.join(multi.questions).lower())
 
+    def test_explicit_segments_offsets_and_dependencies(self):
+        calls = []
+        def infer(path, text):
+            calls.append(text)
+            intent = 'CANCEL_EVENT' if text.lower().startswith('cancela') else 'QUERY_EVENTS'
+            return {'status':'experimental_candidate', 'intent':intent}
+        text = 'Cancela la cita de Ana y Luis; luego consulta mañana'
+        result = preview_text(text, MODEL, infer=infer)
+        self.assertEqual(len(result.steps), 2)
+        self.assertEqual([text[s.start:s.end] for s in result.steps], ['Cancela la cita de Ana y Luis', 'consulta mañana'])
+        self.assertEqual(calls, ['Cancela la cita de Ana y Luis', 'consulta mañana'])
+        self.assertNotIn('confirmas', ' '.join(result.questions).lower())
+        dependent = preview_text('Cancela la cita; luego consulta esa cita', MODEL, infer=infer)
+        self.assertEqual(dependent.steps[1].status, 'clarification_required')
+        self.assertEqual(preview_text('consulta A; consulta B; consulta C; consulta D; consulta E; consulta F', MODEL, infer=infer).status, 'split_required')
+        for separator in ('; ', ' y ', ' luego ', ' después '):
+            result = preview_text('consulta A' + separator + 'consulta B', MODEL, infer=infer)
+            self.assertEqual(len(result.steps), 2)
+
     def test_voice_revision_requires_ratification_and_assessment(self):
         review = begin_transcript_review(SCOPE, 'Cancela la cita').review
         self.assertEqual(preview_ratified_transcript(review, SCOPE, 1, MODEL, ratified=False, infer=model('CANCEL_EVENT')).status, 'review_required')
