@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 import json
 
 from .active_learning import read_state
+from .blind_evaluation import evaluate
 from .corpus5000 import BASE, ROWS
 from .coverage_expansion import expand
 from .owner_approval import local_directory, owner_key
@@ -113,6 +114,7 @@ def run():
                 result["round"] = write_round(d, form, accepted)
             if form.exists():
                 result["private_form"] = form.name
+            result["blind"] = evaluate(d, accepted)
         save(d/"cycle.json", result)
         return result
     finally:
