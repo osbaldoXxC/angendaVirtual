@@ -27,6 +27,7 @@ def load_catalog(path: Path | None = None) -> dict:
     for label, entry in intents.items():
         if (not label or not isinstance(entry, dict) or entry.get('kind') not in
                 ('mutation', 'approval', 'query', 'dialogue', 'unsupported') or
+                not isinstance(entry.get('description'), str) or not entry['description'].strip() or
                 not isinstance(entry.get('required'), list) or
                 any(not isinstance(e, str) or e not in entities for e in entry['required']) or
                 len(set(entry['required'])) != len(entry['required'])):
@@ -50,7 +51,9 @@ def assess_instruction(intent: str, entities: Mapping[str, object], *,
     The caller must supply ambiguity and context flags; this is not a parser.
     """
     catalog = load_catalog()
-    if not isinstance(entities, Mapping) or any(k not in catalog['entities'] for k in entities):
+    if (not isinstance(intent, str) or not isinstance(entities, Mapping)
+            or any(type(flag) is not bool for flag in (ambiguous, negated, active_dialogue, recurring_target))
+            or any(k not in catalog['entities'] for k in entities)):
         return Assessment('invalid')
     if intent not in catalog['intents'] or catalog['intents'][intent]['kind'] == 'unsupported':
         return Assessment('unsupported')
@@ -60,7 +63,13 @@ def assess_instruction(intent: str, entities: Mapping[str, object], *,
         return Assessment('clarification_required', clarifications=('ambiguous_reference_or_expression',))
     if catalog['intents'][intent]['kind'] == 'dialogue' and not active_dialogue:
         return Assessment('clarification_required', clarifications=('active_dialogue',))
-    present = lambda key: key in entities and entities[key] is not None and entities[key] != '' and entities[key] != []
+    def present(key):
+        value = entities.get(key)
+        if isinstance(value, str):
+            return bool(value.strip())
+        if isinstance(value, (list, tuple)):
+            return bool(value) and all(isinstance(item, str) and bool(item.strip()) for item in value)
+        return False
     required = list(catalog['intents'][intent]['required'])
     if intent == 'CREATE_EVENT':
         if not present('EVENT_TYPE'):
@@ -69,11 +78,15 @@ def assess_instruction(intent: str, entities: Mapping[str, object], *,
             required.append('TIME')
         elif entities['EVENT_TYPE'] not in ('DATE_ONLY', 'ALL_DAY'):
             return Assessment('clarification_required', clarifications=('EVENT_TYPE',))
-        if not present('MODALITY') or entities['MODALITY'] == 'in_person':
+        if not present('MODALITY') or entities['MODALITY'] == 'IN_PERSON':
             required.append('ADDRESS')
-    if intent == 'SET_REMINDER' and entities.get('REMINDER_SCOPE') == 'event':
+        elif entities['MODALITY'] not in ('VIRTUAL', 'PHONE', 'CUSTOM'):
+            return Assessment('clarification_required', clarifications=('MODALITY',))
+    if intent == 'PROVIDE_INFORMATION' and not any(present(k) for k in entities):
+        return Assessment('missing_information', ('dialogue_information',))
+    if intent == 'SET_REMINDER' and entities.get('REMINDER_SCOPE') == 'EVENT':
         required.append('EVENT_REFERENCE')
-    if recurring_target and intent in ('UPDATE_EVENT', 'RESCHEDULE_EVENT', 'CANCEL_EVENT', 'DELETE_EVENT', 'ASSIGN_EVENT'):
+    if recurring_target and intent in ('UPDATE_EVENT', 'RESCHEDULE_EVENT', 'CANCEL_EVENT', 'DELETE_EVENT', 'ASSIGN_EVENT', 'REASSIGN_EVENT', 'REMOVE_ASSIGNEE'):
         required.append('SERIES_SCOPE')
     missing = tuple(k for k in required if not present(k))
     return Assessment('missing_information', missing) if missing else Assessment('ready')
