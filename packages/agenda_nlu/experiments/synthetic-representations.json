@@ -1,0 +1,923 @@
+{
+  "scope": "synthetic only; no approval or deployment",
+  "dataset_sha256": "f63e2a0c579ac8081f39fca5b547dca57915267eac3d025f3f71775b42e38038",
+  "split_counts": {
+    "train": 105,
+    "validation": 35,
+    "test": 35
+  },
+  "group_counts": {
+    "train": 15,
+    "validation": 5,
+    "test": 5
+  },
+  "seeds": [
+    101,
+    202,
+    303,
+    404,
+    505
+  ],
+  "torch_version": "2.15.0+cpu",
+  "python_version": "3.12.16",
+  "platform": "Windows-10-10.0.19044-SP0",
+  "threads": 1,
+  "model": "BiGRU from scratch",
+  "configuration": {
+    "embedding": 12,
+    "hidden": 12,
+    "layers": 1,
+    "dropout": 0.1,
+    "epochs_max": 8,
+    "batch_size": 24,
+    "patience": 3,
+    "learning_rate": 0.01,
+    "weight_decay": 0.0001,
+    "clip": 1
+  },
+  "selection_rule": "mean validation intent accuracy over five seeds; word wins ties; epoch by validation loss",
+  "validation_mean_intent_accuracy": {
+    "word": 0.2,
+    "character": 0.6114285714285714
+  },
+  "selected_representation": "character",
+  "validation_runs": {
+    "word": [
+      {
+        "seed": 101,
+        "best_epoch": 4,
+        "metrics": {
+          "examples": 35,
+          "intent_accuracy": 0.2,
+          "bio_token_accuracy": 0.46153846153846156,
+          "invalid_bio_sequences": 5,
+          "entity_exact_f1": 0.0,
+          "by_intent": {
+            "crear": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            },
+            "consultar": {
+              "support": 7,
+              "correct": 1,
+              "accuracy": 0.14285714285714285
+            },
+            "cancelar": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            },
+            "mover": {
+              "support": 7,
+              "correct": 6,
+              "accuracy": 0.8571428571428571
+            },
+            "compartir": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            }
+          },
+          "by_entity": {
+            "EVENT": {
+              "support": 10,
+              "predicted": 0,
+              "true_positive": 0,
+              "f1": 0.0
+            },
+            "DATE": {
+              "support": 10,
+              "predicted": 0,
+              "true_positive": 0,
+              "f1": 0.0
+            },
+            "PERSON": {
+              "support": 10,
+              "predicted": 20,
+              "true_positive": 0,
+              "f1": 0.0
+            }
+          }
+        }
+      },
+      {
+        "seed": 202,
+        "best_epoch": 5,
+        "metrics": {
+          "examples": 35,
+          "intent_accuracy": 0.2,
+          "bio_token_accuracy": 0.7692307692307693,
+          "invalid_bio_sequences": 15,
+          "entity_exact_f1": 0.6,
+          "by_intent": {
+            "crear": {
+              "support": 7,
+              "correct": 5,
+              "accuracy": 0.7142857142857143
+            },
+            "consultar": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            },
+            "cancelar": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            },
+            "mover": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            },
+            "compartir": {
+              "support": 7,
+              "correct": 2,
+              "accuracy": 0.2857142857142857
+            }
+          },
+          "by_entity": {
+            "EVENT": {
+              "support": 10,
+              "predicted": 5,
+              "true_positive": 0,
+              "f1": 0.0
+            },
+            "DATE": {
+              "support": 10,
+              "predicted": 5,
+              "true_positive": 5,
+              "f1": 0.6666666666666666
+            },
+            "PERSON": {
+              "support": 10,
+              "predicted": 10,
+              "true_positive": 10,
+              "f1": 1.0
+            }
+          }
+        }
+      },
+      {
+        "seed": 303,
+        "best_epoch": 8,
+        "metrics": {
+          "examples": 35,
+          "intent_accuracy": 0.2,
+          "bio_token_accuracy": 1.0,
+          "invalid_bio_sequences": 0,
+          "entity_exact_f1": 1.0,
+          "by_intent": {
+            "crear": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            },
+            "consultar": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            },
+            "cancelar": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            },
+            "mover": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            },
+            "compartir": {
+              "support": 7,
+              "correct": 7,
+              "accuracy": 1.0
+            }
+          },
+          "by_entity": {
+            "EVENT": {
+              "support": 10,
+              "predicted": 10,
+              "true_positive": 10,
+              "f1": 1.0
+            },
+            "DATE": {
+              "support": 10,
+              "predicted": 10,
+              "true_positive": 10,
+              "f1": 1.0
+            },
+            "PERSON": {
+              "support": 10,
+              "predicted": 10,
+              "true_positive": 10,
+              "f1": 1.0
+            }
+          }
+        }
+      },
+      {
+        "seed": 404,
+        "best_epoch": 8,
+        "metrics": {
+          "examples": 35,
+          "intent_accuracy": 0.2,
+          "bio_token_accuracy": 0.9615384615384616,
+          "invalid_bio_sequences": 0,
+          "entity_exact_f1": 0.9230769230769231,
+          "by_intent": {
+            "crear": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            },
+            "consultar": {
+              "support": 7,
+              "correct": 4,
+              "accuracy": 0.5714285714285714
+            },
+            "cancelar": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            },
+            "mover": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            },
+            "compartir": {
+              "support": 7,
+              "correct": 3,
+              "accuracy": 0.42857142857142855
+            }
+          },
+          "by_entity": {
+            "EVENT": {
+              "support": 10,
+              "predicted": 10,
+              "true_positive": 10,
+              "f1": 1.0
+            },
+            "DATE": {
+              "support": 10,
+              "predicted": 10,
+              "true_positive": 10,
+              "f1": 1.0
+            },
+            "PERSON": {
+              "support": 10,
+              "predicted": 15,
+              "true_positive": 10,
+              "f1": 0.8
+            }
+          }
+        }
+      },
+      {
+        "seed": 505,
+        "best_epoch": 8,
+        "metrics": {
+          "examples": 35,
+          "intent_accuracy": 0.2,
+          "bio_token_accuracy": 1.0,
+          "invalid_bio_sequences": 0,
+          "entity_exact_f1": 1.0,
+          "by_intent": {
+            "crear": {
+              "support": 7,
+              "correct": 5,
+              "accuracy": 0.7142857142857143
+            },
+            "consultar": {
+              "support": 7,
+              "correct": 1,
+              "accuracy": 0.14285714285714285
+            },
+            "cancelar": {
+              "support": 7,
+              "correct": 1,
+              "accuracy": 0.14285714285714285
+            },
+            "mover": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            },
+            "compartir": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            }
+          },
+          "by_entity": {
+            "EVENT": {
+              "support": 10,
+              "predicted": 10,
+              "true_positive": 10,
+              "f1": 1.0
+            },
+            "DATE": {
+              "support": 10,
+              "predicted": 10,
+              "true_positive": 10,
+              "f1": 1.0
+            },
+            "PERSON": {
+              "support": 10,
+              "predicted": 10,
+              "true_positive": 10,
+              "f1": 1.0
+            }
+          }
+        }
+      }
+    ],
+    "character": [
+      {
+        "seed": 101,
+        "best_epoch": 8,
+        "metrics": {
+          "examples": 35,
+          "intent_accuracy": 0.6285714285714286,
+          "bio_token_accuracy": 0.7642585551330798,
+          "invalid_bio_sequences": 32,
+          "entity_exact_f1": 0.0,
+          "by_intent": {
+            "crear": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            },
+            "consultar": {
+              "support": 7,
+              "correct": 7,
+              "accuracy": 1.0
+            },
+            "cancelar": {
+              "support": 7,
+              "correct": 5,
+              "accuracy": 0.7142857142857143
+            },
+            "mover": {
+              "support": 7,
+              "correct": 3,
+              "accuracy": 0.42857142857142855
+            },
+            "compartir": {
+              "support": 7,
+              "correct": 7,
+              "accuracy": 1.0
+            }
+          },
+          "by_entity": {
+            "EVENT": {
+              "support": 10,
+              "predicted": 0,
+              "true_positive": 0,
+              "f1": 0.0
+            },
+            "DATE": {
+              "support": 10,
+              "predicted": 0,
+              "true_positive": 0,
+              "f1": 0.0
+            },
+            "PERSON": {
+              "support": 10,
+              "predicted": 0,
+              "true_positive": 0,
+              "f1": 0.0
+            }
+          }
+        }
+      },
+      {
+        "seed": 202,
+        "best_epoch": 8,
+        "metrics": {
+          "examples": 35,
+          "intent_accuracy": 0.7142857142857143,
+          "bio_token_accuracy": 0.6780735107731305,
+          "invalid_bio_sequences": 33,
+          "entity_exact_f1": 0.0,
+          "by_intent": {
+            "crear": {
+              "support": 7,
+              "correct": 4,
+              "accuracy": 0.5714285714285714
+            },
+            "consultar": {
+              "support": 7,
+              "correct": 5,
+              "accuracy": 0.7142857142857143
+            },
+            "cancelar": {
+              "support": 7,
+              "correct": 6,
+              "accuracy": 0.8571428571428571
+            },
+            "mover": {
+              "support": 7,
+              "correct": 6,
+              "accuracy": 0.8571428571428571
+            },
+            "compartir": {
+              "support": 7,
+              "correct": 4,
+              "accuracy": 0.5714285714285714
+            }
+          },
+          "by_entity": {
+            "EVENT": {
+              "support": 10,
+              "predicted": 0,
+              "true_positive": 0,
+              "f1": 0.0
+            },
+            "DATE": {
+              "support": 10,
+              "predicted": 0,
+              "true_positive": 0,
+              "f1": 0.0
+            },
+            "PERSON": {
+              "support": 10,
+              "predicted": 0,
+              "true_positive": 0,
+              "f1": 0.0
+            }
+          }
+        }
+      },
+      {
+        "seed": 303,
+        "best_epoch": 8,
+        "metrics": {
+          "examples": 35,
+          "intent_accuracy": 0.5142857142857142,
+          "bio_token_accuracy": 0.6679340937896071,
+          "invalid_bio_sequences": 31,
+          "entity_exact_f1": 0.0,
+          "by_intent": {
+            "crear": {
+              "support": 7,
+              "correct": 6,
+              "accuracy": 0.8571428571428571
+            },
+            "consultar": {
+              "support": 7,
+              "correct": 2,
+              "accuracy": 0.2857142857142857
+            },
+            "cancelar": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            },
+            "mover": {
+              "support": 7,
+              "correct": 3,
+              "accuracy": 0.42857142857142855
+            },
+            "compartir": {
+              "support": 7,
+              "correct": 7,
+              "accuracy": 1.0
+            }
+          },
+          "by_entity": {
+            "EVENT": {
+              "support": 10,
+              "predicted": 0,
+              "true_positive": 0,
+              "f1": 0.0
+            },
+            "DATE": {
+              "support": 10,
+              "predicted": 0,
+              "true_positive": 0,
+              "f1": 0.0
+            },
+            "PERSON": {
+              "support": 10,
+              "predicted": 0,
+              "true_positive": 0,
+              "f1": 0.0
+            }
+          }
+        }
+      },
+      {
+        "seed": 404,
+        "best_epoch": 8,
+        "metrics": {
+          "examples": 35,
+          "intent_accuracy": 0.5142857142857142,
+          "bio_token_accuracy": 0.70595690747782,
+          "invalid_bio_sequences": 30,
+          "entity_exact_f1": 0.0,
+          "by_intent": {
+            "crear": {
+              "support": 7,
+              "correct": 0,
+              "accuracy": 0.0
+            },
+            "consultar": {
+              "support": 7,
+              "correct": 7,
+              "accuracy": 1.0
+            },
+            "cancelar": {
+              "support": 7,
+              "correct": 4,
+              "accuracy": 0.5714285714285714
+            },
+            "mover": {
+              "support": 7,
+              "correct": 5,
+              "accuracy": 0.7142857142857143
+            },
+            "compartir": {
+              "support": 7,
+              "correct": 2,
+              "accuracy": 0.2857142857142857
+            }
+          },
+          "by_entity": {
+            "EVENT": {
+              "support": 10,
+              "predicted": 0,
+              "true_positive": 0,
+              "f1": 0.0
+            },
+            "DATE": {
+              "support": 10,
+              "predicted": 0,
+              "true_positive": 0,
+              "f1": 0.0
+            },
+            "PERSON": {
+              "support": 10,
+              "predicted": 0,
+              "true_positive": 0,
+              "f1": 0.0
+            }
+          }
+        }
+      },
+      {
+        "seed": 505,
+        "best_epoch": 8,
+        "metrics": {
+          "examples": 35,
+          "intent_accuracy": 0.6857142857142857,
+          "bio_token_accuracy": 0.7693282636248415,
+          "invalid_bio_sequences": 33,
+          "entity_exact_f1": 0.0,
+          "by_intent": {
+            "crear": {
+              "support": 7,
+              "correct": 1,
+              "accuracy": 0.14285714285714285
+            },
+            "consultar": {
+              "support": 7,
+              "correct": 7,
+              "accuracy": 1.0
+            },
+            "cancelar": {
+              "support": 7,
+              "correct": 5,
+              "accuracy": 0.7142857142857143
+            },
+            "mover": {
+              "support": 7,
+              "correct": 6,
+              "accuracy": 0.8571428571428571
+            },
+            "compartir": {
+              "support": 7,
+              "correct": 5,
+              "accuracy": 0.7142857142857143
+            }
+          },
+          "by_entity": {
+            "EVENT": {
+              "support": 10,
+              "predicted": 0,
+              "true_positive": 0,
+              "f1": 0.0
+            },
+            "DATE": {
+              "support": 10,
+              "predicted": 0,
+              "true_positive": 0,
+              "f1": 0.0
+            },
+            "PERSON": {
+              "support": 10,
+              "predicted": 0,
+              "true_positive": 0,
+              "f1": 0.0
+            }
+          }
+        }
+      }
+    ]
+  },
+  "test_selected_runs": [
+    {
+      "seed": 101,
+      "metrics": {
+        "examples": 35,
+        "intent_accuracy": 0.5142857142857142,
+        "bio_token_accuracy": 0.7568181818181818,
+        "invalid_bio_sequences": 32,
+        "entity_exact_f1": 0.0,
+        "by_intent": {
+          "crear": {
+            "support": 7,
+            "correct": 0,
+            "accuracy": 0.0
+          },
+          "consultar": {
+            "support": 7,
+            "correct": 7,
+            "accuracy": 1.0
+          },
+          "cancelar": {
+            "support": 7,
+            "correct": 3,
+            "accuracy": 0.42857142857142855
+          },
+          "mover": {
+            "support": 7,
+            "correct": 3,
+            "accuracy": 0.42857142857142855
+          },
+          "compartir": {
+            "support": 7,
+            "correct": 5,
+            "accuracy": 0.7142857142857143
+          }
+        },
+        "by_entity": {
+          "EVENT": {
+            "support": 10,
+            "predicted": 0,
+            "true_positive": 0,
+            "f1": 0.0
+          },
+          "DATE": {
+            "support": 10,
+            "predicted": 0,
+            "true_positive": 0,
+            "f1": 0.0
+          },
+          "PERSON": {
+            "support": 10,
+            "predicted": 0,
+            "true_positive": 0,
+            "f1": 0.0
+          }
+        }
+      }
+    },
+    {
+      "seed": 202,
+      "metrics": {
+        "examples": 35,
+        "intent_accuracy": 0.6,
+        "bio_token_accuracy": 0.6693181818181818,
+        "invalid_bio_sequences": 33,
+        "entity_exact_f1": 0.0,
+        "by_intent": {
+          "crear": {
+            "support": 7,
+            "correct": 1,
+            "accuracy": 0.14285714285714285
+          },
+          "consultar": {
+            "support": 7,
+            "correct": 6,
+            "accuracy": 0.8571428571428571
+          },
+          "cancelar": {
+            "support": 7,
+            "correct": 4,
+            "accuracy": 0.5714285714285714
+          },
+          "mover": {
+            "support": 7,
+            "correct": 5,
+            "accuracy": 0.7142857142857143
+          },
+          "compartir": {
+            "support": 7,
+            "correct": 5,
+            "accuracy": 0.7142857142857143
+          }
+        },
+        "by_entity": {
+          "EVENT": {
+            "support": 10,
+            "predicted": 0,
+            "true_positive": 0,
+            "f1": 0.0
+          },
+          "DATE": {
+            "support": 10,
+            "predicted": 0,
+            "true_positive": 0,
+            "f1": 0.0
+          },
+          "PERSON": {
+            "support": 10,
+            "predicted": 0,
+            "true_positive": 0,
+            "f1": 0.0
+          }
+        }
+      }
+    },
+    {
+      "seed": 303,
+      "metrics": {
+        "examples": 35,
+        "intent_accuracy": 0.3142857142857143,
+        "bio_token_accuracy": 0.6988636363636364,
+        "invalid_bio_sequences": 32,
+        "entity_exact_f1": 0.0,
+        "by_intent": {
+          "crear": {
+            "support": 7,
+            "correct": 5,
+            "accuracy": 0.7142857142857143
+          },
+          "consultar": {
+            "support": 7,
+            "correct": 0,
+            "accuracy": 0.0
+          },
+          "cancelar": {
+            "support": 7,
+            "correct": 1,
+            "accuracy": 0.14285714285714285
+          },
+          "mover": {
+            "support": 7,
+            "correct": 2,
+            "accuracy": 0.2857142857142857
+          },
+          "compartir": {
+            "support": 7,
+            "correct": 3,
+            "accuracy": 0.42857142857142855
+          }
+        },
+        "by_entity": {
+          "EVENT": {
+            "support": 10,
+            "predicted": 0,
+            "true_positive": 0,
+            "f1": 0.0
+          },
+          "DATE": {
+            "support": 10,
+            "predicted": 0,
+            "true_positive": 0,
+            "f1": 0.0
+          },
+          "PERSON": {
+            "support": 10,
+            "predicted": 0,
+            "true_positive": 0,
+            "f1": 0.0
+          }
+        }
+      }
+    },
+    {
+      "seed": 404,
+      "metrics": {
+        "examples": 35,
+        "intent_accuracy": 0.5428571428571428,
+        "bio_token_accuracy": 0.6943181818181818,
+        "invalid_bio_sequences": 30,
+        "entity_exact_f1": 0.0,
+        "by_intent": {
+          "crear": {
+            "support": 7,
+            "correct": 1,
+            "accuracy": 0.14285714285714285
+          },
+          "consultar": {
+            "support": 7,
+            "correct": 6,
+            "accuracy": 0.8571428571428571
+          },
+          "cancelar": {
+            "support": 7,
+            "correct": 5,
+            "accuracy": 0.7142857142857143
+          },
+          "mover": {
+            "support": 7,
+            "correct": 4,
+            "accuracy": 0.5714285714285714
+          },
+          "compartir": {
+            "support": 7,
+            "correct": 3,
+            "accuracy": 0.42857142857142855
+          }
+        },
+        "by_entity": {
+          "EVENT": {
+            "support": 10,
+            "predicted": 0,
+            "true_positive": 0,
+            "f1": 0.0
+          },
+          "DATE": {
+            "support": 10,
+            "predicted": 0,
+            "true_positive": 0,
+            "f1": 0.0
+          },
+          "PERSON": {
+            "support": 10,
+            "predicted": 0,
+            "true_positive": 0,
+            "f1": 0.0
+          }
+        }
+      }
+    },
+    {
+      "seed": 505,
+      "metrics": {
+        "examples": 35,
+        "intent_accuracy": 0.6285714285714286,
+        "bio_token_accuracy": 0.7284090909090909,
+        "invalid_bio_sequences": 32,
+        "entity_exact_f1": 0.0,
+        "by_intent": {
+          "crear": {
+            "support": 7,
+            "correct": 0,
+            "accuracy": 0.0
+          },
+          "consultar": {
+            "support": 7,
+            "correct": 6,
+            "accuracy": 0.8571428571428571
+          },
+          "cancelar": {
+            "support": 7,
+            "correct": 7,
+            "accuracy": 1.0
+          },
+          "mover": {
+            "support": 7,
+            "correct": 7,
+            "accuracy": 1.0
+          },
+          "compartir": {
+            "support": 7,
+            "correct": 2,
+            "accuracy": 0.2857142857142857
+          }
+        },
+        "by_entity": {
+          "EVENT": {
+            "support": 10,
+            "predicted": 0,
+            "true_positive": 0,
+            "f1": 0.0
+          },
+          "DATE": {
+            "support": 10,
+            "predicted": 0,
+            "true_positive": 0,
+            "f1": 0.0
+          },
+          "PERSON": {
+            "support": 10,
+            "predicted": 0,
+            "true_positive": 0,
+            "f1": 0.0
+          }
+        }
+      }
+    }
+  ],
+  "test_mean_intent_accuracy": 0.5199999999999999,
+  "limitations": [
+    "synthetic templates, small held-out groups, shared entity values across splits",
+    "no human review, threshold calibration, production data, or deployment approval",
+    "invalid BIO counted as no spans and reported separately"
+  ]
+}
