@@ -1,0 +1,95 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { Locale } from "./messages";
+
+/** The host owns the authenticated server turn. Never expose the turn object. */
+export type NluView = Readonly<{
+  proposalId: string; expiresAt: number; action:"CREATE_EVENT" | "CANCEL_EVENT"; scope:"OWN" | "DELEGATED";
+  fields?: Readonly<{title:string; reason:string; place:string; modality:string; address?:string; startsAt:string; endsAt?:string; timeZone:string; visibility:string; priority:string}>;
+  title?: string; startsAt?: string; timeZone?: string;
+}>;
+export type NluPrepared = {status:"review"; views:readonly NluView[]} |
+  {status:"unsupported" | "split_required" | "clarification_required"; questions:readonly string[]} | {status:"unavailable"};
+export type NluClick = {action:"confirm" | "discard"; proposalId:string} |
+  {action:"confirm-overlap"; proposalId:string; confirmationToken:string};
+export type NluClickResult = {status:string; confirmationToken?:string};
+export interface NluTransport {
+  prepare(input:{text:string; controls:readonly {timeZone:string; visibility:"PRIVATE" | "SHARED"}[]}, signal:AbortSignal):Promise<NluPrepared>;
+  click(event:NluClick, signal:AbortSignal):Promise<NluClickResult>;
+  /** Discard the server-owned turn and its pending proposals. */
+  close():void;
+}
+
+const copy = {
+  "es-MX": {title:"Asistente de agenda", command:"Instrucción en español", zone:"Zona horaria IANA", visibility:"Visibilidad de citas nuevas", select:"Selecciona una opción", private:"Privada", shared:"Compartida", prepare:"Revisar instrucción", close:"Cerrar", confirm:"Confirmar esta propuesta", discard:"Descartar", overlap:"Hay un cruce de horario. ¿Deseas continuar?", confirmOverlap:"Confirmar este cruce", expired:"Propuesta vencida", unavailable:"No se pudo completar la solicitud. Inténtalo de nuevo.", applied:"Operación aplicada.", discarded:"Propuesta descartada.", clear:"Al editar la instrucción se descartan las propuestas anteriores.", loading:"Preparando…", localized:"Las instrucciones del asistente se interpretan en español.", create:"Crear cita", cancel:"Cancelar cita", scope:{OWN:"Mi agenda", DELEGATED:"Agenda delegada seleccionada"}, priority:"Prioridad", date:"Fecha y hora de inicio", end:"Fecha y hora de fin", mode:"Modalidad", place:"Lugar", reason:"Motivo", address:"Dirección"},
+  "en-US": {title:"Calendar assistant", command:"Instruction in Spanish", zone:"IANA time zone", visibility:"Visibility for new appointments", select:"Select an option", private:"Private", shared:"Shared", prepare:"Review instruction", close:"Close", confirm:"Confirm this proposal", discard:"Discard", overlap:"The time overlaps another appointment. Continue?", confirmOverlap:"Confirm this overlap", expired:"Proposal expired", unavailable:"Could not complete the request. Try again.", applied:"Operation applied.", discarded:"Proposal discarded.", clear:"Editing the instruction discards previous proposals.", loading:"Preparing…", localized:"Assistant instructions are interpreted in Spanish.", create:"Create appointment", cancel:"Cancel appointment", scope:{OWN:"My calendar", DELEGATED:"Selected delegated calendar"}, priority:"Priority", date:"Start date and time", end:"End date and time", mode:"Mode", place:"Place", reason:"Reason", address:"Address"},
+} as const;
+
+export function NluConversation({transport, sessionKey, locale, onClose, onUnauthorized}: {transport:NluTransport; sessionKey:string; locale:Locale; onClose:()=>void; onUnauthorized:()=>void}) {
+  const t=copy[locale];
+  const [text,setText]=useState(""); const [zone,setZone]=useState("");
+  const [visibility,setVisibility]=useState<"" | "PRIVATE" | "SHARED">("");
+  const [views,setViews]=useState<readonly NluView[]>([]); const [questions,setQuestions]=useState<readonly string[]>([]);
+  const [overlap,setOverlap]=useState<Record<string,string>>({}); const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState(""); const [now,setNow]=useState(Date.now());
+  const controller=useRef<AbortController | null>(null); const generation=useRef(0);
+  const reset=()=>{ generation.current++; controller.current?.abort(); controller.current=null; transport.close(); setViews([]); setQuestions([]); setOverlap({}); setBusy(false); setNotice(""); };
+  useEffect(()=>{
+    reset(); setText(""); setZone(""); setVisibility("");
+    const hidden=()=>{if(document.visibilityState!=="visible") { reset(); setText(""); setZone(""); setVisibility(""); }};
+    document.addEventListener("visibilitychange",hidden);
+    const timer=window.setInterval(()=>setNow(Date.now()),1000);
+    return ()=>{generation.current++; controller.current?.abort(); transport.close(); window.clearInterval(timer); document.removeEventListener("visibilitychange",hidden);};
+  },[transport,sessionKey]);
+  async function prepare(event:FormEvent) {
+    event.preventDefault(); reset();
+    if (!text.trim()) {setNotice(t.unavailable); return;}
+    const token=++generation.current; const abort=new AbortController(); controller.current=abort; setBusy(true);
+    try {
+      const controls=zone.trim() && visibility ? Array.from({length:5},()=>({timeZone:zone.trim(),visibility})) : [];
+      const result=await transport.prepare({text,controls},abort.signal);
+      if(token!==generation.current || abort.signal.aborted) return;
+      if(result.status==="review") {setViews(result.views); setNow(Date.now());}
+      else if(result.status==="unavailable") setNotice(t.unavailable);
+      else setQuestions(result.questions);
+    } catch { if(token===generation.current && !abort.signal.aborted) setNotice(t.unavailable); }
+    finally {if(token===generation.current) setBusy(false);}
+  }
+  async function click(view:NluView, action:"confirm" | "discard" | "confirm-overlap") {
+    if(busy || view.expiresAt<=Date.now()) return;
+    const token=++generation.current; const abort=new AbortController(); controller.current=abort; setBusy(true);
+    try {
+      const event:NluClick=action==="confirm-overlap" ? {action,proposalId:view.proposalId,confirmationToken:overlap[view.proposalId]} : {action,proposalId:view.proposalId};
+      if(action==="confirm-overlap" && !overlap[view.proposalId]) return;
+      const result=await transport.click(event,abort.signal);
+      if(token!==generation.current || abort.signal.aborted) return;
+      if(result.status==="overlap" && typeof result.confirmationToken==="string" && /^[0-9a-f]{64}$/.test(result.confirmationToken)) {
+        const confirmationToken=result.confirmationToken;
+        setOverlap(previous=>({...previous,[view.proposalId]:confirmationToken}));
+      } else if(result.status==="unauthorized") { reset(); onUnauthorized();
+      } else if(result.status==="applied" || result.status==="discarded" || result.status==="created" || result.status==="replayed") {
+        setViews(previous=>previous.filter(item=>item.proposalId!==view.proposalId));
+        setOverlap(previous=>{const next={...previous}; delete next[view.proposalId]; return next;});
+        setNotice(result.status==="discarded" ? t.discarded : t.applied);
+      } else setNotice(t.unavailable);
+    } catch { if(token===generation.current && !abort.signal.aborted) setNotice(t.unavailable); }
+    finally {if(token===generation.current) setBusy(false);}
+  }
+  return <section className="auth-panel" aria-labelledby="nlu-title">
+    <div className="row"><h2 id="nlu-title">{t.title}</h2><button type="button" onClick={()=>{reset(); onClose();}}>{t.close}</button></div>
+    <p className="muted">{t.localized} {t.clear}</p>
+    <form onSubmit={event=>void prepare(event)}>
+      <label>{t.command}<textarea value={text} onChange={event=>{reset(); setText(event.target.value);}} /></label>
+      <label>{t.zone}<input value={zone} onChange={event=>{reset(); setZone(event.target.value);}} placeholder="America/Guatemala" /></label>
+      <label>{t.visibility}<select value={visibility} onChange={event=>{reset(); setVisibility(event.target.value as typeof visibility);}}><option value="">{t.select}</option><option value="PRIVATE">{t.private}</option><option value="SHARED">{t.shared}</option></select></label>
+      <button type="submit" disabled={busy}>{busy ? t.loading : t.prepare}</button>
+    </form>
+    {notice && <p role="status">{notice}</p>}{questions.map((question,index)=><p key={index}>{question}</p>)}
+    {views.map(view=>{const expired=view.expiresAt<=now; const detail=view.fields;
+      return <article key={view.proposalId}>
+        <h3>{view.action === "CREATE_EVENT" ? t.create : t.cancel}: {detail?.title ?? view.title}</h3>
+        <p>{t.scope[view.scope]}</p>
+        {detail ? <dl><dt>{t.zone}</dt><dd>{detail.timeZone}</dd><dt>{t.visibility}</dt><dd>{detail.visibility}</dd><dt>{t.priority}</dt><dd>{detail.priority}</dd><dt>{t.date}</dt><dd>{detail.startsAt}</dd>{detail.endsAt && <><dt>{t.end}</dt><dd>{detail.endsAt}</dd></>}<dt>{t.mode}</dt><dd>{detail.modality}</dd><dt>{t.place}</dt><dd>{detail.place}</dd><dt>{t.reason}</dt><dd>{detail.reason}</dd>{detail.address && <><dt>{t.address}</dt><dd>{detail.address}</dd></>}</dl> : <p>{view.startsAt} {view.timeZone}</p>}
+        {expired ? <p role="status">{t.expired}</p> : <><button type="button" disabled={busy || !!overlap[view.proposalId]} onClick={()=>void click(view,"confirm")}>{t.confirm}</button><button type="button" disabled={busy} onClick={()=>void click(view,"discard")}>{t.discard}</button>{overlap[view.proposalId] && <div><p role="alert">{t.overlap}</p><button type="button" disabled={busy} onClick={()=>void click(view,"confirm-overlap")}>{t.confirmOverlap}</button></div>}</>}
+      </article>})}
+  </section>;
+}
