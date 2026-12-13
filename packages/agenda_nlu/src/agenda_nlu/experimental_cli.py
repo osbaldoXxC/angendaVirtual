@@ -5,7 +5,6 @@ This is not a calibrated OOD detector and must not be used as an execution gate.
 """
 import argparse
 import json
-import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +12,7 @@ from typing import Callable
 from uuid import uuid4
 
 from .preannotation import suggest
+from .scope_policy import REFUSAL, rejects_request
 from .request_preparation import prepare_request
 from .semantic_catalog import load_catalog
 from .temporal_dialogue import TemporalScope
@@ -39,6 +39,12 @@ class Preview:
 
 
 def _infer(path, text):
+    from .owner_approval import local_directory
+    if path.resolve().parent == (local_directory()/"weak").resolve() and path.name.startswith("curated-"):
+        from .auto_pipeline import current_model
+        if current_model(path.parent).resolve() == path.resolve():
+            from .validation_hybrid import infer_local
+            return infer_local(path,text)
     from .weak_training import infer_text
     return infer_text(path, text)
 
@@ -72,7 +78,7 @@ def _preview_one(text: str, model_path: Path, *, infer: Callable = _infer, rules
         if not intents:
             return Preview('clarification_required', questions=('¿Qué deseas hacer con tu agenda?',))
         if 'OUT_OF_SCOPE' in intents or 'out_of_scope' in flags:
-            return Preview('unsupported', tuple(intents), ('No puedo preparar esa solicitud de agenda.',))
+            return Preview('unsupported', tuple(intents), (REFUSAL,))
         model = infer(model_path, text)
         if (not isinstance(model, dict) or model.get('status') != 'experimental_candidate'
                 or model.get('intent') not in catalog['intents']):
@@ -92,6 +98,20 @@ def _preview_one(text: str, model_path: Path, *, infer: Callable = _infer, rules
             if item.get('action') is None or label in fields:
                 return Preview('clarification_required', tuple(intents), ('¿Puedes precisar a qué dato te refieres?',))
             fields[label] = value
+        # Accept only literal, unambiguous descriptive spans for questions.
+        # References, identities, permissions and confirmation never come from the model.
+        if model.get("entity_source") == "crf":
+            eligible = {"EVENT_TITLE","REASON","LOCATION","ADDRESS","TIME","DATE","DURATION","MODALITY"}
+            for span in model["entities"]:
+                label,start,end = span["label"],span["start"],span["end"]
+                if label not in eligible:
+                    continue
+                if (type(start) is not int or type(end) is not int or not 0<=start<end<=len(text)
+                        or text[start:end]!=span["text"]):
+                    return Preview("invalid")
+                if label in fields and fields[label]!=span["text"]:
+                    return Preview("clarification_required", tuple(intents), ("¿Puedes precisar ese dato?",))
+                fields[label]=span["text"]
         result = prepare_request(intents[0], fields, ambiguous='ambiguous' in flags,
                                  negated='negative' in flags, active_dialogue=False)
         if result.status == 'confirmation_required':
@@ -138,6 +158,8 @@ def preview_text(text: str, model_path: Path, *, infer: Callable = _infer, rules
     """Prepare at most five independent previews; never emit an executable batch."""
     if not isinstance(text, str) or not text.strip() or not callable(infer) or not callable(rules):
         return Preview('invalid')
+    if rejects_request(text):
+        return Preview('unsupported', questions=(REFUSAL,))
     try:
         if rules(text).get('status') == 'split_required':
             return Preview('split_required', questions=('Divide el mensaje en grupos de hasta cinco instrucciones.',))
@@ -182,9 +204,13 @@ def preview_ratified_transcript(review: TranscriptReview, scope: TemporalScope, 
 
 def main():
     parser = argparse.ArgumentParser(description='Previsualización experimental local; no ejecuta acciones.')
-    parser.add_argument('--model', type=Path, default=Path(os.environ.get('LOCALAPPDATA', '.')) / 'AgendaVirtual' / 'ML' / 'weak')
+    parser.add_argument('--model', type=Path, default=None)
     parser.add_argument('--voice-transcript', action='store_true', help='Revisar texto transcrito ya disponible; no captura audio.')
     args = parser.parse_args()
+    if args.model is None:
+        from .auto_pipeline import current_model
+        from .owner_approval import local_directory
+        args.model = current_model(local_directory()/'weak')
     text = input('Texto: ')
     if args.voice_transcript:
         scope = TemporalScope(*(str(uuid4()) for _ in range(4)))

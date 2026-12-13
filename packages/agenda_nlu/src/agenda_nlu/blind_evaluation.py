@@ -45,7 +45,7 @@ def measure(examples, predict):
                 exact_entity_f1=2*counts["entity_hits"]/denom if denom else None)
 
 
-def evaluate(directory, accepted):
+def evaluate(directory, accepted, *, baseline=None):
     """Caller has verified signatures. Never accept a user-chosen checkpoint or split."""
     rows, index, weak = read_state(directory)
     _, blind = select(rows, index, weak, {})
@@ -54,10 +54,11 @@ def evaluate(directory, accepted):
         raise ValueError("Outside the fixed blind sample")
     if not decisions:
         return dict(status="pending", signed=0, sample=len(blind))
-    manifest = json.loads((directory/"artifacts.json").read_text("utf8"))
+    baseline = baseline or directory
+    manifest = json.loads((baseline/"artifacts.json").read_text("utf8"))
     identity = {}
     for name in ("metadata.json","tensors.npz"):
-        identity[name] = digest((directory/name).read_bytes())
+        identity[name] = digest((baseline/name).read_bytes())
         if identity[name] != manifest[name]:
             raise ValueError("Baseline changed")
     identity["partition"] = digest((directory/"partitions.json").read_bytes())
@@ -71,7 +72,7 @@ def evaluate(directory, accepted):
         return result
     from .weak_training import infer_text
     result = measure(((rows[k]["text"], decisions[k]) for k in blind if k in decisions),
-                     lambda text: infer_text(directory, text))
+                     lambda text: infer_text(baseline, text))
     result.update(identity=identity, signed=len(decisions), sample=len(blind),
                   status="complete" if len(blind)==len(decisions) else "partial",
                   scope="Selective blind baseline only. Do not fit, calibrate or promote from these results.")

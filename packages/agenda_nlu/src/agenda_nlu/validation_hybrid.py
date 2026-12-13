@@ -23,8 +23,8 @@ def score(pairs):
                 entity_micro_f1=2*hits/(total+predicted) if total+predicted else None)
 
 
-def run(directory):
-    source = directory/"training.jsonl"
+def run(directory, *, source=None):
+    source = source or directory/"training.jsonl"
     fingerprint = sha256(source.read_bytes()).hexdigest()
     if fingerprint != json.loads((directory/"report.json").read_text("utf8"))["input_sha256"]:
         raise ValueError("Baseline and dataset differ")
@@ -38,6 +38,7 @@ def run(directory):
     validation = [example for example in records if example[0].split=="validation"]
     crf = BioCrfBaseline(CrfBaselineConfig(1,2,3,.1,.1,40,True),frozenset(tags))
     crf.fit_train(train)
+    crf_bytes = crf.native_bytes()
     neural, hybrid = [], []
     invalid = 0
     threads = torch.get_num_threads()
@@ -62,7 +63,8 @@ def run(directory):
                     hybrid.append((correct,expected,spans))
     finally:
         torch.set_num_threads(threads)
-    return dict(scope="Weak validation only. No evaluation of test or blind examples.",
+    (directory/"entities.crfsuite").write_bytes(crf_bytes)
+    return dict(crf_sha256=sha256(crf_bytes).hexdigest(),scope="Weak validation only. No evaluation of test or blind examples.",
                 input_sha256=fingerprint, baseline_sha256=sha256((directory/"tensors.npz").read_bytes()).hexdigest(),
                 train=len(train),validation=len(validation),neural=score(neural),
                 neural_intent_crf_entities=score(hybrid), invalid_crf_neural_fallbacks=invalid)
@@ -74,3 +76,35 @@ if __name__=="__main__":
     result = json.dumps(run(directory),indent=2,allow_nan=False)
     (directory/"hybrid.json").write_text(result+"\n",encoding="utf8")
     print(result)
+
+
+def infer_local(directory, text):
+    """Use only the verified local CRF when its validation frame score improved."""
+    import pycrfsuite
+    from .baselines import _features, _validate_bio
+    from .tokenizers import TokenSpan, _tokens
+    candidate = w.infer_text(directory,text)
+    if candidate["intent"] == "OUT_OF_SCOPE":
+        return dict(candidate,entities=[])
+    report = json.loads((directory/"hybrid.json").read_text("utf8"))
+    if report["neural_intent_crf_entities"]["exact_frames"] <= report["neural"]["exact_frames"]:
+        return candidate
+    raw = (directory/"entities.crfsuite").read_bytes()
+    if (sha256(raw).hexdigest()!=report["crf_sha256"] or
+            sha256((directory/"tensors.npz").read_bytes()).hexdigest()!=report["baseline_sha256"]):
+        raise ValueError("Mismatched CRF and neural model")
+    tags = json.loads((directory/"metadata.json").read_text("utf8"))["tags"]
+    tokens = tuple(TokenSpan(word,start,end,1) for word,start,end in _tokens(text,"word"))
+    config = CrfBaselineConfig(1,2,3,.1,.1,40,True)
+    model = pycrfsuite.Tagger()
+    model.open_inmemory(raw)
+    try:
+        labels = model.tag([_features(tokens,i,config) for i in range(len(tokens))])
+        _validate_bio(labels,frozenset(tags))
+        entities = bio_ids_to_spans(text,tokens,[tags[t] for t in labels],tags)
+    except ValueError:
+        return candidate
+    finally:
+        model.close()
+    return dict(candidate,entities=[dict(label=e.entity_type,start=e.start,end=e.end,text=text[e.start:e.end])
+                                    for e in entities],entity_source="crf")

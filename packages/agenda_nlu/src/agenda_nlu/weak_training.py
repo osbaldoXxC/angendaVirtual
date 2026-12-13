@@ -35,7 +35,7 @@ class Record:
     source: str
 
 
-def load_records(path):
+def load_records(path, *, development_only=False):
     """Validate identities, full group isolation and Unicode offsets before training."""
     raw = Path(path).read_bytes()
     if len(raw) > 50_000_000: raise ValueError('Dataset exceeds limit')
@@ -63,7 +63,8 @@ def load_records(path):
         if any(a.end > b.start for a, b in zip(spans, spans[1:])): raise ValueError('Overlapping spans')
         rows.append(Record(item['id'], item['text'], item['split'], item['group'], item['intent'], tuple(spans), item['source']))
         ids.add(item['id'])
-    if any(not any(x.split == s for x in rows) for s in ('train', 'validation', 'test')): raise ValueError('Empty split')
+    required = {'train','validation'} if development_only else {'train','validation','test'}
+    if {x.split for x in rows} != required: raise ValueError('Empty split')
     return rows, sha256(raw).hexdigest()
 
 
@@ -254,10 +255,10 @@ def infer_text(path,text):
             'entities':[{'label':s.entity_type,'start':s.start,'end':s.end,'text':text[s.start:s.end]} for s in spans]}
 
 
-def run(input_path, output_dir):
-    """Select architecture by five-seed validation loss, then evaluate test."""
+def run(input_path, output_dir, *, development_only=False):
+    """Select architecture by five-seed validation loss, optionally evaluate a separate test."""
     global _VOCAB_SIZE, _CHAR_COUNT
-    rows, digest=load_records(input_path)
+    rows, digest=load_records(input_path, development_only=development_only)
     tokenizer,chars,names,tags,encoded=prepare(rows)
     _VOCAB_SIZE,_CHAR_COUNT=len(tokenizer.vocabulary),len(chars)
     partitions={split:[x for x in encoded if x[0].split==split] for split in ('train','validation','test')}
@@ -278,11 +279,14 @@ def run(input_path, output_dir):
             validation, logits, labels, _=evaluate(model,partitions['validation'],names,tags)
             losses=[float(F.cross_entropy(logits/t,labels)) for t in TEMPERATURES]
             temperature=TEMPERATURES[min(range(len(losses)),key=lambda i:(losses[i],i))]
-            test,_,_,_=evaluate(model,partitions['test'],names,tags)
+            test = None if development_only else evaluate(model,partitions['test'],names,tags)[0]
             _,_,_,scores=evaluate(model,partitions['train'],names,tags,collect_scores=True,temperature=temperature)
             output_dir=Path(output_dir); output_dir.mkdir(parents=True,exist_ok=True)
             architecture = next(arch for name, arch, _ in CONFIGS if name == selected)
             write_artifact(output_dir,model,tokenizer,chars,names,tags,architecture,temperature)
+            if development_only:
+                original = {r.id for r in rows if not r.source.startswith('synthetic-')}
+                scores = [r for r in scores if r['id'] in original]
             (output_dir/'train_scores.jsonl').write_text(''.join(json.dumps(x,ensure_ascii=False,allow_nan=False)+'\n' for x in scores),encoding='utf-8')
     finally:
         torch.use_deterministic_algorithms(old_det,warn_only=old_warn); torch.set_num_threads(old_threads)

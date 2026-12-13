@@ -6,7 +6,7 @@ import hmac
 import json
 from pathlib import Path
 
-from .corpus5000 import load_frozen_holdout, load_package
+from .corpus5000 import BASE, load_frozen_holdout, load_package
 from .owner_approval import owner_key, local_directory
 from .pilot import FLAGS, _object, annotate, digest, read_lines
 from .pilot_cli import guide_version
@@ -58,6 +58,9 @@ def read_state(directory):
     if (digest((directory/"partitions.json").read_bytes()) != coverage["assignment_sha256"]
             or digest((directory/"training.jsonl").read_bytes()) != coverage["training_sha256"]):
         raise ValueError("Dataset changed since preparation")
+    manifest = json.loads((BASE/"manifest.json").read_text("utf8"), object_pairs_hook=_object)
+    if digest((directory/"weak.jsonl").read_bytes()) != manifest["weak_es_v1_sha256"]:
+        raise ValueError("Weak annotation votes or entities differ from the versioned release")
     weak = {}
     groups = {}
     for item in read_lines(directory/"weak.jsonl"):
@@ -140,7 +143,14 @@ def review_payload(directory, scores_path, reviewed=frozenset()):
         row = rows[key]
         common = dict(id=key, text=row["text"], sha=index[key]["text_sha256"], group=index[key]["group"])
         if key in active:
+            from .curation import curate
             item = weak[key]
+            intent, entities, reason = curate(row["text"],item)
+            if reason=="scope_rejection":
+                item = dict(item,intents=["OUT_OF_SCOPE"],entities=[],flags=["out_of_scope"],issues=[])
+            elif reason=="time_range":
+                item = dict(item,entities=entities)
+                item["entities"] = [dict(e,action=0) for e in entities]
             common.update(reasons=active[key], blind=False, scenario=row["scenario_group"],
                           draft={k:item[k] for k in ("intents","entities","flags")},
                           split_required="split_required" in item["issues"])

@@ -25,6 +25,13 @@ class Corpus5000HoldoutTest(unittest.TestCase):
             training_ids = {item["id"] for item in read_lines(directory / "training.jsonl")}
             self.assertTrue(holdout_ids.isdisjoint(training_ids))
 
+            source = directory/"weak.jsonl"
+            body = source.read_bytes()
+            source.write_bytes(body.replace(b'"eligible_single": true',b'"eligible_single": false',1))
+            with self.assertRaisesRegex(ValueError, "Weak annotation"):
+                read_state(directory)
+            source.write_bytes(body)
+
             # Keep the local artifacts mutually consistent while moving a whole
             # connected group out of the independent evaluation partition.
             group = index[min(holdout_ids)]["group"]

@@ -19,6 +19,34 @@ class ExperimentalCliTest(unittest.TestCase):
         self.assertEqual(preview_text('Haz seis cosas: crea A, crea B, crea C, crea D, crea E y crea F', MODEL, infer=model('CREATE_EVENT')).status, 'split_required')
         self.assertEqual(preview_text('Redacta un poema sobre la luna', MODEL, infer=model('CREATE_EVENT')).status, 'unsupported')
 
+    def test_model_out_of_scope_disagreement_requires_clarification(self):
+        text = 'Agenda mi reunión para mañana'
+        result = preview_text(text, MODEL, infer=model('OUT_OF_SCOPE'))
+        self.assertEqual(result.status, 'clarification_required')
+        self.assertEqual(result.intents, ('CREATE_EVENT',))
+        self.assertEqual(result.questions, (
+            'La interpretación no es inequívoca. ¿Puedes separar o precisar tu solicitud?',
+        ))
+        batch = preview_text(f'Consulta mi agenda; {text}', MODEL, infer=model('OUT_OF_SCOPE'))
+        self.assertEqual(batch.status, 'clarification_required')
+        self.assertEqual(batch.steps[1].status, result.status)
+        self.assertEqual(batch.steps[1].questions, result.questions)
+
+    def test_scope_policy_and_explicit_rule_use_the_literal_refusal(self):
+        def deny_inference(*args):
+            self.fail('The model must not be called for an explicit out-of-scope request')
+
+        def out_of_scope_rule(text):
+            return {'status': 'suggested', 'intents': ['OUT_OF_SCOPE'], 'entities': [], 'flags': []}
+
+        policy = preview_text('Consulta el clima', MODEL, infer=deny_inference)
+        rule = preview_text('Solicitud externa ficticia', MODEL, infer=deny_inference, rules=out_of_scope_rule)
+        for result in (policy, rule):
+            self.assertEqual(result.status, 'unsupported')
+            self.assertEqual(result.questions, (
+                'No tengo autorización para realizar esa acción y no fui desarrollado para esa función',
+            ))
+
     def test_no_automatic_confirmation(self):
         result = preview_text('Cancela la cita', MODEL, infer=model('CANCEL_EVENT'))
         self.assertEqual(result.status, 'missing_information')

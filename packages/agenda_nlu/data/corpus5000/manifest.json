@@ -16,5 +16,6 @@
   "original_html_in_archive_only": true,
   "archive_reconstructed": true,
   "reviewer": "titular",
-  "annotations_approved": false
+  "annotations_approved": false,
+  "weak_es_v1_sha256": "1ee1b6d778afb21e0b5b415192e852e89da29ec753a56195903f7ba468309bee"
 }
