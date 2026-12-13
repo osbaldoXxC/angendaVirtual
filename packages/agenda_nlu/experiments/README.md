@@ -68,3 +68,9 @@ Los [resultados de estabilidad](../../../docs/ml/EVIDENCIA-ESTABILIDAD-SEMILLAS.
 El texto y la voz revisada permiten consultar la agenda diaria propia, consultar ocupación parcial de una agenda delegada y preparar propuestas individuales de creación con hora y cancelación por título. Los días relativos usan una referencia del servidor por turno y la zona indicada. La autorización y la vigencia se vuelven a comprobar con la hora actual. El formulario de aclaración solo modifica el texto editable. El backend valida de nuevo el mensaje y exige confirmación individual para cada propuesta.
 
 Las pruebas locales usaron transacciones simuladas y voces sintéticas. Quedan pendientes la evaluación ciega selectiva, la verificación con PostgreSQL en un entorno sintético autorizado, los ensayos de voz en dispositivos objetivo y la verificación de recuperación para habilitar escrituras ordinarias. La ejecución del coordinador en producción y la activación oficial permanecen deshabilitadas.
+
+### Ampliación según errores entre familias
+
+Ejecuta `& $python -m agenda_nlu.repair_experiment` después de la comparación por familias. El generador selecciona intenciones con menos del 60 % de aciertos sobre sus propios ejemplos de desarrollo. Es una heurística de ampliación. Las plantillas validan roles, límites Unicode y alcance, y se descartan por familia si el texto o la estructura coinciden con ejemplos reservados. Cada ronda conserva exactamente los identificadores de validación interna y recibe la ampliación solo en entrenamiento.
+
+Los [resultados de ampliación](../../../docs/ml/EVIDENCIA-AMPLIACION-POR-FAMILIAS.json) son diagnósticos adaptativos porque esas rondas también sirvieron para detectar las carencias. Se conservan el conjunto de validación externo de 139 frases y los dos CRF anteriores para aislar el efecto del cambio en intención. El aumento de rechazos erróneos sigue registrado. Las métricas no sustituyen la evaluación independiente.

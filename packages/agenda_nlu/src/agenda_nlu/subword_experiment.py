@@ -113,17 +113,18 @@ def choose_crf(root, evidence, validation, predictions):
     return root / selected, results
 
 
-def run(root, evidence, *, fit_options=None, trainer=fit):
-    info = evidence["challenger"]
-    fingerprint = info["input_sha256"]
+def run(root, evidence, *, fit_options=None, trainer=fit, intent_source=None):
+    fingerprint = evidence["challenger"]["input_sha256"] if intent_source is None else intent_source
     if len(fingerprint) != 64 or any(c not in "0123456789abcdef" for c in fingerprint):
         raise ValueError("Invalid input fingerprint")
     suffix = fingerprint[:16]
-    crf = root / ("curated-" + suffix)
     source = root / ("development-" + suffix + ".jsonl")
     rows, actual = load_records(source, development_only=True)
     check(fingerprint, actual)
-    check(read(crf / "hybrid.json")["input_sha256"], actual)
+    # An intent-only expansion may reuse both earlier entity encoders.
+    # Reject any change to the external validation before fitting anything.
+    validation_bytes = encode([row for row in read_lines(source) if row["split"] == "validation"])
+    check(digest(validation_bytes), evidence["validation_sha256"])
     examples = [(intent, text) for intent, texts in PROBES.items() for text in texts]
     check(digest(json.dumps(examples, ensure_ascii=False).encode()), evidence["probe_sha256"])
     training = [r for r in rows if r.split == "train"]
