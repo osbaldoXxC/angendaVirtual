@@ -83,6 +83,37 @@ class ScopePolicyTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertFalse(rejects_request(text))
 
+    def test_external_requests_and_agenda_context(self):
+        for text in (
+            'Escríbele un correo a Marta',
+            'Envíale un mensaje por WhatsApp a Diego',
+            '¿Podrías mandarle un mensaje a Diego por WhatsApp?',
+            'Por favor, ¿me compras leche?',
+            'Haz el pedido en Amazon',
+            '¿Puedes hacer mis compras?',
+            'Busca hoteles en París',
+            '¿Puedes buscar un hotel en París?',
+            '¿Quién ganó el partido?',
+            '¿Cuál fue el resultado del partido?',
+            'Consulta mis citas y compra leche',
+            'Recuérdame que llame al banco y envía un correo a Diego',
+            'Consulta mis citas y luego podrías enviar un correo a Diego',
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(rejects_request(text))
+        for text in (
+            'Recuérdame ir al banco y comprar leche mañana',
+            'Recuérdame que debo llamar y enviar un correo electrónico',
+            'Agenda una cita para ir al banco y hacer mis compras',
+            'Recuérdame iniciar sesión y revisar el correo de autenticación',
+            'Busca hoteles en mi agenda',
+            'Busca mi cita sobre hoteles en París',
+            'Agenda una cita titulada «¿Quién ganó el partido? Escríbele un correo a Marta»',
+            'No hagas el pedido en Amazon',
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(rejects_request(text))
+
     def test_refusal_has_priority_over_inference(self):
         def prohibited(*args): raise AssertionError('Must not infer')
         result = preview_text('Agenda una cita y compra un boleto', Path('unused'), infer=prohibited, rules=prohibited)

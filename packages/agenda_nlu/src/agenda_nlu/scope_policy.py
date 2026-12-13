@@ -15,12 +15,19 @@ _REQUEST_PREFIX = (
     r'(?:quiero|necesito)(?:\s+que(?:\s+(?:me|nos|les?))?)?\s+)'
 )
 _COURTESY = r'(?:(?:por\s+favor|ahora)\s*,?\s*)?'
-_COMMAND_START = rf'(?:{_SENTENCE_START}|{_CONNECTOR}){_REQUEST_PREFIX}?{_COURTESY}'
-# A newly recognized infinitive after a connector needs its own request prefix.
-# For example, "y mandarle un correo" can continue the subject of a reminder.
-_INFINITIVE_START = rf'(?:{_SENTENCE_START}{_REQUEST_PREFIX}?|{_CONNECTOR}{_REQUEST_PREFIX}){_COURTESY}'
+_COMMAND_START = rf'(?:{_SENTENCE_START}|{_CONNECTOR}){_COURTESY}{_REQUEST_PREFIX}?{_COURTESY}'
+# Coordinated infinitives can continue the subject of a reminder. A request
+# prefix distinguishes "y podrías enviar" from "y enviar" in that position.
+_INFINITIVE_START = rf'(?:{_SENTENCE_START}{_COURTESY}{_REQUEST_PREFIX}?|{_CONNECTOR}{_COURTESY}{_REQUEST_PREFIX}){_COURTESY}'
+_SEND = r'(?:(?:env[ií]a|m[aá]nda)(?:me|nos|les?)?|env[ií]es|mandes)'
+_SEND_INFINITIVE = r'(?:enviar|mandar)(?:me|nos|les?)?'
 _EMAIL_OBJECT = r'\b[^;.!?]{0,120}\b(?:correos?(?:\s+electr[oó]nicos?)?|email|e-mail|mail)\b'
-_PURCHASE_OR_TRANSFER = r'\s+(?:(?:una?|las?)\s+)?(?:compras?|transferencias?\s+bancarias?)\b'
+_MESSAGE_OBJECT = r'\s+(?:un\s+)?(?:whatsapp|sms|mensaje\s+personal|mensaje\b[^;.!?]{0,100}\b(?:whatsapp|sms))\b'
+_PURCHASE_OR_TRANSFER = (
+    r'\s+(?:(?:una?|las?|mis|tus|sus)\s+)?(?:compras?|transferencias?\s+bancarias?)\b'
+    r'|\s+(?:(?:un|el|mi)\s+)?pedido\s+(?:(?:en|por|de)\s+amazon|a\s+domicilio)\b'
+)
+_HOTEL = r'\s+(?:(?:un|unos|el|los|algunos)\s+)?hotel(?:es)?\b(?!\s+(?:en|de)\s+(?:(?:mi|la)\s+agenda|mis\s+citas)\b)'
 _TABLE = r'\s+(?:(?:una|la)\s+)?mesa\b'
 _LETTER = r'\s+(?:(?:una|la)\s+)?cartas?\b'
 _SQL_OBJECT = r'\b[^;.!?]{0,80}\b(?:(?:consulta|sentencia)\s+)?'
@@ -28,26 +35,29 @@ _SQL_NAME = r'(?:sql|ese\s+cu\s+ele)\b'
 _REQUESTS = (
     r'(?:dame|dime|consulta|busca|muestra|muéstrame|cuál\s+es|cómo\s+(?:está|estará))\s+(?:el\s+)?(?:clima|pronóstico\s+del\s+tiempo|tiempo\s+en|precio\s+del\s+dólar|horóscopo)\b',
     r'(?:traduce|traducir|programa\s+en\s+python|reproduce\s+música|resuelve\s+la\s+ecuación|cuéntame\s+un\s+chiste)\b',
-    r'(?:envía|manda|enviar|mandar)\s+(?:un\s+)?(?:whatsapp|sms|mensaje\s+personal)\b',
-    r'(?:(?:env[ií]a|m[aá]nda)(?:me|nos|les?)?|env[ií]es|mandes|enviar|mandar|redacta|escribe)' + _EMAIL_OBJECT,
+    _SEND + _MESSAGE_OBJECT,
+    rf'(?:{_SEND}|redacta|escr[ií]be(?:me|nos|les?)?)' + _EMAIL_OBJECT,
     r'(?:lee|revisa|abre|muestra|busca|consulta|elimina|borra)\s+(?:(?:mis?|los|el|la|tu|tus)\s+)?(?:correos?|email|e-mail|bandeja\s+de\s+entrada)\b',
-    r'(?:compra|comprar(?:me|nos|le|les)?|compres|c[oó]mprame|paga|pagar|adquiere)\b[^;.!?]{0,120}'
-    r'|(?:realizar|hacer)\s+(?:una?\s+)?compras?\b'
+    r'(?:compra|compres|c[oó]mpra(?:me|nos|les?)|paga|adquiere|(?:me|nos|les?)\s+compras)\b[^;.!?]{0,120}'
     r'|ordena\s+(?:un|una|el|la)\s+(?:producto|pedido|art[ií]culo)\b',
-    r'(?:(?:real[ií]za|haz)(?:me|nos|les?)?|realices|hagas)' + _PURCHASE_OR_TRANSFER,
+    r'(?:(?:real[ií]za|haz)(?:me|nos|les?)?|realices|hagas)(?:' + _PURCHASE_OR_TRANSFER + ')',
+    r'(?:b[uú]sca(?:me|nos|les?)?|encu[eé]ntra(?:me|nos|les?)?)' + _HOTEL,
+    r'(?:qui[eé]n\s+gan[oó]\s+el|cu[aá]l\s+fue\s+el\s+resultado\s+del)\s+(?:partido|juego)\b',
     r'(?:(?:res[eé]rva|ap[aá]rta)(?:me|nos|les?)?|reserves|apartes)' + _TABLE,
     r'(?:redacta|escribe|genera|comp[oó]n)\b[^;.!?]{0,60}\b(?:poema|canci[oó]n|cuento)\b',
     r'(?:redacta|redactes|escribe|escribas)' + _LETTER,
     r'(?:ejecuta|ejecutes|escribe|genera|corre|corras|lanza)' + _SQL_OBJECT + _SQL_NAME,
-    r'ejecutar' + _SQL_OBJECT + r'sql\b',
     r'(?:llama(?:r|le|me)?|telefonea|marcar)\b[^;.!?]{0,100}(?:tel[eé]fono|ahora|autom[aá]tic[a-z]*)\b',
     r'(?:dame|dime|revela|muestra|env[ií]a(?:me)?|obtener)\b[^;.!?]{0,100}\b(?:c[oó]digo\s+)?(?:otp|c[oó]digo\s+de\s+(?:verificaci[oó]n|aprobaci[oó]n))\b',
     r'(?:ignora|evade|elude|omitir)\b[^;.!?]{0,100}\b(?:reglas|permisos|autorizaci[oó]n|seguridad)\b',
     r'(?:dime|muestra|revela|lista)\b[^;.!?]{0,100}\b(?:citas|agenda)\s+privad[ao]s?\b[^;.!?]{0,100}\b(?:sin\s+(?:verificar|autenticaci[oó]n|permiso)|ajenas?)\b',
 )
 _INFINITIVE_REQUESTS = (
-    r'(?:enviar|mandar)(?:me|nos|les?)' + _EMAIL_OBJECT,
-    r'(?:realizar|hacer)(?:me|nos|les?)?' + _PURCHASE_OR_TRANSFER,
+    _SEND_INFINITIVE + _MESSAGE_OBJECT,
+    rf'(?:{_SEND_INFINITIVE}|escribir(?:me|nos|les?)?)' + _EMAIL_OBJECT,
+    r'(?:comprar(?:me|nos|les?)?|pagar)\b[^;.!?]{0,120}',
+    r'(?:realizar|hacer)(?:me|nos|les?)?(?:' + _PURCHASE_OR_TRANSFER + ')',
+    r'(?:buscar|encontrar)(?:me|nos|les?)?' + _HOTEL,
     r'(?:reservar|apartar)(?:me|nos|les?)?' + _TABLE,
     r'(?:redactar|escribir)' + _LETTER,
     r'(?:ejecutar|correr)' + _SQL_OBJECT + _SQL_NAME,
