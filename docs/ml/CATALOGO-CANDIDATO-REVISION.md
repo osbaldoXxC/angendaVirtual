@@ -60,7 +60,7 @@ Todos: NO EJECUTADOS. No son corpus ni datos de entrenamiento. Cada caso debe vi
 2. Resolución de DELETE y formalización o exclusión de comentario/restauración/compartir/aprobar; alcance, roles y seguridad se mantienen según las fuentes, sin inventar endpoints o clases.
 3. Entidades para categorías/modalidades/alcance y series, multiplicidad, offsets exactos, normalización y límites wire; validar antes de generación o anotación.
 4. Comparar opciones de rechazo OOD y calibración, límites de entrada y métricas/umbrales con evaluación futura; no seleccionar por propuesta.
-5. A01 y mapeo de AP; para ML02 hacen falta además dos revisores humanos independientes designados, catálogo/guía/estrategia aprobados y doble revisión. Sin corpus ni entrenamiento en este borrador.
+5. A01 y mapeo de AP; para ML02 hacen falta además catálogo/guía/estrategia aprobados y revisión documentada del usuario. Sin corpus ni entrenamiento en este borrador.
 
 ## Actualización del inventario candidato 0.2.0
 

@@ -4,6 +4,8 @@
 
 Estado: diseñadas, NO EJECUTADAS. A04/A06/A07/W02/M02/ML08.
 
+> La política posterior de ML02 asigna la revisión exclusivamente al usuario. Los criterios históricos AP887, AP900, AP901, AP945, AP963, AP964, AP966–AP968, AP1004, AP1005, AP1007, AP1218 y AP1219 en cuanto exigen revisores múltiples, acuerdo o consenso quedan sustituidos en esos aspectos; sus textos se conservan para trazabilidad y no constituyen evidencia ni gates vigentes. Se mantiene la revisión documentada del usuario y los demás controles aplicables.
+
 | ID | Caso | Resultado esperado |
 |---|---|---|
 | AP01 | Asistente autorizado crea cita para propietario | Persiste con actor y propietario distintos |
