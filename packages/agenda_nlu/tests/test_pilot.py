@@ -45,10 +45,10 @@ class PilotTests(TestCase):
 
     def test_owner_coverage_and_multiple_actions(self):
         rows = {
-            "demo": {"text": "a y b"},
-            "demo-2": {"text": "Programa un ensayo"},
-            "demo-3": {"text": "Añade una cita de prueba"},
-            "demo-4": {"text": "Crea un evento ficticio"},
+            "demo": {"text": "a y b", "scenario_group": "multiple"},
+            "demo-2": {"text": "Programa un ensayo", "scenario_group": "create_event"},
+            "demo-3": {"text": "Añade una cita de prueba", "scenario_group": "create_event"},
+            "demo-4": {"text": "Crea un evento ficticio", "scenario_group": "create_event"},
         }
         recorded_at = "2026-12-12T15:00:00Z"
         items = {
