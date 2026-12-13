@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { civilDate } from "./civil-temporal.js";
+import { explicitDate } from "./nlu-explicit-date.js";
 
 const candidate=z.strictObject({intent:z.literal("QUERY_EVENTS"),dateText:z.string()});
 const control=z.strictObject({
@@ -9,7 +10,6 @@ const control=z.strictObject({
   visibility:z.enum(["PRIVATE","SHARED"]).optional(),
 });
 const grammar=/^¿?\s*(?:qu[eé]\s+(?:tengo(?:\s+en\s+mi\s+agenda)?|citas\s+tengo)(?:\s+el)?|(?:mu[eé]strame\s+mi\s+agenda|consulta\s+mis\s+citas)(?:\s+(?:de|del|para))?)\s+(hoy|ma[ñn]ana|pasado\s+ma[ñn]ana|ayer|[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+de\s+[0-9]{4})\s*[?.!]?$/iu;
-const months=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
 const unavailable={status:"unavailable"} as const;
 const invalid={status:"invalid"} as const;
 type Timed={title:string;starts_at:Date;ends_at:Date|null};
@@ -39,8 +39,9 @@ export async function readOwnedDay(db:PrismaClient,token:unknown,
   const raw=match[1].toLocaleLowerCase("es").replace(/\s+/g," ").replace(/ñ/g,"n");
   let date:string;
   if (/^\d/.test(raw)) {
-    const spanish=/^(\d{1,2}) de ([a-z]+) de (\d{4})$/.exec(raw);
-    date=spanish ? `${spanish[3]}-${String(months.indexOf(spanish[2])+1).padStart(2,"0")}-${spanish[1].padStart(2,"0")}` : raw;
+    const parsedDate=explicitDate(raw);
+    if (!parsedDate) return invalid;
+    date=parsedDate;
   }
   else {
     const offset:Record<string,number>={ayer:-1,hoy:0,manana:1,"pasado manana":2};

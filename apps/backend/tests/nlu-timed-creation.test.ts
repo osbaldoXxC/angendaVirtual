@@ -21,6 +21,18 @@ function example(day="2028-05-20", time="14:30") {
 }
 
 describe("NLU literal timed fields",()=>{
+  it("validates explicit Spanish dates and retains literal offsets",()=>{
+    const {text,prediction}=example("29 de febrero de 2028");
+    expect(checkedCreationFields(text,prediction,controls)?.startsAt).toBe("2028-02-29T14:30:00-06:00");
+    for(const day of ["29 de febrero de 2029","31 de abril de 2028","3 de mayo","mañana"]) {
+      const bad=example(day);
+      expect(checkedCreationFields(bad.text,bad.prediction,controls)).toBeNull();
+    }
+    expect(checkedCreationFields(text.replace("29 de febrero","28 de febrero"),prediction,controls)).toBeNull();
+    expect(checkedCreationFields(text,prediction,{...controls,timeZone:"America/No_Existe"})).toBeNull();
+    const gap=example("12 de marzo de 2028","02:30");
+    expect(checkedCreationFields(gap.text,gap.prediction,{...controls,timeZone:"America/New_York"})).toBeNull();
+  });
   it("requires exact original Unicode spans and host visibility",()=>{
     const {text,prediction}=example();
     const fields=checkedCreationFields(text,prediction,controls);

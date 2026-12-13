@@ -1,7 +1,7 @@
 """Strict single timed-creation candidates; no authorization or operation execution."""
 import re
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import time
 from pathlib import Path
 from typing import Callable
 
@@ -10,6 +10,7 @@ from .pilot import annotate
 from .request_preparation import prepare_request
 from .scope_policy import REFUSAL, rejects_request
 from .semantic_catalog import load_catalog
+from .explicit_date import EXPLICIT_DATE_PATTERN, explicit_date
 
 
 @dataclass(frozen=True)
@@ -28,12 +29,12 @@ _QUOTED = r'(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»�
 _TITLE = re.compile(_QUOTED,re.I)
 _FULL = re.compile(
     r'(?:crea|agenda|programa)\s+(?:una\s+cita\s+(?:titulada\s+)?)?'+_QUOTED+
-    r'\s+el\s+(\d{4}-\d{2}-\d{2})\s+(a\s+las|de)\s+(\d\d:\d\d)'
+    r'\s+el\s+('+EXPLICIT_DATE_PATTERN+r')\s+(a\s+las|de)\s+(\d\d:\d\d)'
     r'(?:\s+(?:hasta\s+las|a)\s+(\d\d:\d\d))?'
     r',\s*(?:motivo\s*:\s*|para\s+)([^,;\r\n]+),\s*(?:lugar\s*:\s*|en\s+)([^,;\r\n]+)'
     r'(?:,\s*modalidad\s*:\s*(presencial|virtual|telefónica))?'
     r'(?:,\s*dirección\s*:\s*([^,;\r\n]+))?',re.I)
-_DATE = re.compile(r'(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)')
+_DATE = re.compile(r'(?<!\w)'+EXPLICIT_DATE_PATTERN+r'(?!\w)',re.I)
 _TIME = re.compile(r'(?<![\d:])\d{1,2}:\d{2}(?![\d:])')
 _FIELD = re.compile(r'\b(motivo|lugar|modalidad|direcci[oó]n)\s*:\s*([^,;\n]+)', re.I)
 _LABELS = {'motivo':'REASON','lugar':'LOCATION','modalidad':'MODALITY','dirección':'ADDRESS','direccion':'ADDRESS'}
@@ -43,7 +44,7 @@ _MODALITIES = {'presencial':'IN_PERSON', 'virtual':'VIRTUAL', 'telefónica':'PHO
 def creation_candidate(text: str, model: Path, *, infer: Callable = _infer) -> CreationResult:
     """Extract strict literal fields; a complete result is only a backend draft.
 
-    Accepted grammar: creation verb, quoted title, full ISO date, 24-hour
+    Accepted grammar: creation verb, quoted title, full explicit date, 24-hour
     HH:MM and explicit `motivo:`, `lugar:`, `modalidad:`, `dirección:` fields.
     The address is required for presencial. Text after a field ends at a comma,
     semicolon or newline. No clock, zone, identity, permission or confirmation
@@ -110,8 +111,8 @@ def creation_candidate(text: str, model: Path, *, infer: Callable = _infer) -> C
         return CreationResult('clarification_required', questions=('¿Puedes indicar un solo valor para cada dato?',))
     values={item['label']:item['value'] for item in matches}
     if 'DATE' in values:
-        try: date.fromisoformat(values['DATE'])
-        except ValueError: return CreationResult('clarification_required',questions=('¿Cuál es la fecha válida en formato AAAA-MM-DD?',))
+        if explicit_date(values['DATE']) is None:
+            return CreationResult('clarification_required',questions=('¿Cuál es la fecha válida con año completo?',))
     if 'TIME' in values:
         try:
             if not re.fullmatch(r'\d{2}:\d{2}',values['TIME']): raise ValueError()

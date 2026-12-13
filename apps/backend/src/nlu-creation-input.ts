@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { explicitDate, explicitDatePattern } from "./nlu-explicit-date.js";
 
 const labels = ["EVENT_TITLE", "DATE", "TIME", "END_TIME", "REASON", "LOCATION", "MODALITY", "ADDRESS"] as const;
 const mention = z.strictObject({
@@ -19,7 +20,8 @@ const choices = z.strictObject({
   selectedOffset: z.string().regex(/^[+-]\d{2}:[0-5]\d$/).optional(),
 });
 
-const grammar = /^(?:crea|agenda|programa)\s+(?:una\s+cita\s+(?:titulada\s+)?)?(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»“”;\r\n]+)”)\s+el\s+(\d{4}-\d\d-\d\d)\s+(a\s+las|de)\s+([01]\d:[0-5]\d|2[0-3]:[0-5]\d)(?:\s+(?:hasta\s+las|a)\s+([01]\d:[0-5]\d|2[0-3]:[0-5]\d))?,\s*(?:motivo\s*:\s*|para\s+)([^,;\r\n]+),\s*(?:lugar\s*:\s*|en\s+)([^,;\r\n]+)(?:,\s*modalidad\s*:\s*(presencial|virtual|telefónica))?(?:,\s*dirección\s*:\s*([^,;\r\n]+))?$/diu;
+const grammarSource = /^(?:crea|agenda|programa)\s+(?:una\s+cita\s+(?:titulada\s+)?)?(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»“”;\r\n]+)”)\s+el\s+(\d{4}-\d\d-\d\d)\s+(a\s+las|de)\s+([01]\d:[0-5]\d|2[0-3]:[0-5]\d)(?:\s+(?:hasta\s+las|a)\s+([01]\d:[0-5]\d|2[0-3]:[0-5]\d))?,\s*(?:motivo\s*:\s*|para\s+)([^,;\r\n]+),\s*(?:lugar\s*:\s*|en\s+)([^,;\r\n]+)(?:,\s*modalidad\s*:\s*(presencial|virtual|telefónica))?(?:,\s*dirección\s*:\s*([^,;\r\n]+))?$/u.source;
+const grammar = new RegExp(grammarSource.replace(String.raw`\d{4}-\d\d-\d\d`,explicitDatePattern),"diu");
 const modality = { presencial: "IN_PERSON", virtual: "VIRTUAL", telefónica: "PHONE" } as const;
 
 function localInstant(local: string, zone: string, selected?: string): string | null {
@@ -73,9 +75,11 @@ export function checkedCreationFields(text: string, prediction: unknown, control
   }
   const kind = modality[(match[10] ?? "presencial").toLowerCase() as keyof typeof modality];
   if (!kind || (kind === "IN_PERSON") !== Boolean(match[11])) return null;
-  const startsAt = localInstant(match[4]+"T"+match[6]+":00",timeZone,selectedOffset);
+  const day=explicitDate(match[4]);
+  if (!day) return null;
+  const startsAt = localInstant(day+"T"+match[6]+":00",timeZone,selectedOffset);
   if (!startsAt) return null;
-  const endsAt = match[7] ? localInstant(match[4]+"T"+match[7]+":00",timeZone,selectedEndOffset) : null;
+  const endsAt = match[7] ? localInstant(day+"T"+match[7]+":00",timeZone,selectedEndOffset) : null;
   if (match[7] && (!endsAt || match[7] <= match[6] || Date.parse(endsAt) <= Date.parse(startsAt))) return null;
   return { title: match[1] ?? match[2] ?? match[3], reason: match[8], place: match[9], modality: kind,
     ...(match[11] ? { address: match[11] } : {}), startsAt, ...(endsAt ? { endsAt } : {}),

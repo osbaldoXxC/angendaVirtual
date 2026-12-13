@@ -10,6 +10,17 @@ def infer(intent='CREATE_EVENT'):
 
 
 class CreationCandidateTest(unittest.TestCase):
+    def test_explicit_spanish_date_keeps_unicode_literal_offsets(self):
+        text=TEXT.replace('Revisión','📅 Revisión').replace('2028-05-20','29 de febrero de 2028')
+        result=creation_candidate(text,MODEL,infer=infer())
+        self.assertEqual(result.status,'candidate')
+        date=next(e for e in result.candidate['entities'] if e['label']=='DATE')
+        self.assertEqual(date['value'],'29 de febrero de 2028')
+        self.assertEqual(text[date['start']:date['end']],date['value'])
+        for value in ('29 de febrero de 2029','31 de abril de 2028','3 de mayo','mañana'):
+            self.assertNotEqual(creation_candidate(text.replace(date['value'],value),MODEL,infer=infer()).status,'candidate')
+        self.assertNotEqual(creation_candidate(text,MODEL,infer=infer('QUERY_EVENTS')).status,'candidate')
+
     def test_literal_spans_and_virtual(self):
         for text,mode in ((TEXT,'presencial'),(TEXT.replace('"Revisión"','«Revisión»').replace('modalidad: presencial, dirección: calle Pino 12','modalidad: virtual'),'virtual')):
             result=creation_candidate(text,MODEL,infer=infer())
