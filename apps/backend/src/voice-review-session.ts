@@ -93,9 +93,12 @@ export class VoiceReviewSession {
     const edited=this.edit(input.revision,input.text);
     if (edited.status!=="review_required") return unavailable;
     const result=await this.prepare(dispatch,token,edited.revision,input.controls,infer);
-    // This transcript has been submitted. A later command starts a new turn.
-    if (edited.revision===this.#revision) this.#transcript=undefined;
-    return result.status==="stale" ? unavailable : result;
+    if (edited.revision!==this.#revision || result.status==="stale") return unavailable;
+    if (result.status==="clarification_required" || result.status==="split_required") {
+      return {...result,transcriptRevision:edited.revision};
+    }
+    this.#transcript=undefined;
+    return result;
   }
 
   click(token:string,event:unknown) {

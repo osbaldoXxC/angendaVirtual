@@ -168,12 +168,20 @@ describe("NLU text job to server turn",()=>{
       ({status:"review_required",text:"Cancela otra cita"}));
     if(transcript.status!=="review_required") throw Error("Expected a transcript");
     active.kind="NLU";
-    const infer=vi.fn(async(_text:string)=>candidate);
-    const input={revision:transcript.revision,text:cancel,controls:[options]};
-    expect((await voice.prepareReviewed(ticket,token,input,infer)).status).toBe("review");
-    expect(infer.mock.calls[0][0]).toBe(cancel);
+    const infer=vi.fn(async(_text:string):Promise<unknown>=>candidate);
+    infer.mockResolvedValueOnce({status:"clarification_required",questions:["¿Cuál cita?"]});
+    const input={revision:transcript.revision,text:"Cancela una cita",controls:[options]};
+    const clarification=await voice.prepareReviewed(ticket,token,input,infer);
+    if (clarification.status!=="clarification_required" || !("transcriptRevision" in clarification)) {
+      throw Error("Expected a new transcript revision");
+    }
+    expect(clarification.transcriptRevision).toBeGreaterThan(input.revision);
     expect(await voice.prepareReviewed(ticket,token,input,infer)).toEqual({status:"unavailable"});
-    expect(infer).toHaveBeenCalledOnce();
+    const corrected={...input,revision:Number(clarification.transcriptRevision),text:cancel};
+    expect((await voice.prepareReviewed(ticket,token,corrected,infer)).status).toBe("review");
+    expect(infer.mock.calls[1][0]).toBe(cancel);
+    expect(await voice.prepareReviewed(ticket,token,corrected,infer)).toEqual({status:"unavailable"});
+    expect(infer).toHaveBeenCalledTimes(2);
     voice.close();
   });
   it("aborts the active voice stream on close and discards its late result",async()=>{

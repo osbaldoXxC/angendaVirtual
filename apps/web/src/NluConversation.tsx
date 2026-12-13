@@ -18,7 +18,9 @@ export interface VoiceTransport {
   transcribe(audio:Blob,signal:AbortSignal):Promise<
     {status:"review_required";text:string;revision:number} | {status:"invalid"|"stale"|"unavailable"}
   >;
-  prepare(input:{revision:number;text:string;controls:Controls},signal:AbortSignal):Promise<NluPrepared>;
+  prepare(input:{revision:number;text:string;controls:Controls},signal:AbortSignal):Promise<
+    NluPrepared & {transcriptRevision?:number}
+  >;
   click(event:NluClick,signal:AbortSignal):Promise<NluClickResult>;
 }
 
@@ -133,6 +135,7 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
       if (!voice) return;
       setTranscriptRevision(undefined);
       setText("");
+      setQuestions([]);
       setNotice("");
     }
     const token=++generation.current;
@@ -151,7 +154,15 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
         setViews(result.views);
         setNow(Date.now());
       } else if(result.status==="unavailable") setNotice(t.unavailable);
-      else setQuestions(result.questions);
+      else {
+        setQuestions(result.questions);
+        const next="transcriptRevision" in result ? result.transcriptRevision : undefined;
+        if (revision!==undefined && typeof next==="number" && Number.isSafeInteger(next) && next>revision &&
+            (result.status==="clarification_required" || result.status==="split_required")) {
+          setText(text);
+          setTranscriptRevision(next);
+        }
+      }
     } catch { if(token===generation.current && !abort.signal.aborted) setNotice(t.unavailable); }
     finally {if(token===generation.current) setBusy(false);}
   }
