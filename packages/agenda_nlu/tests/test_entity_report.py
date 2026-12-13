@@ -6,7 +6,7 @@ from agenda_nlu.entity_report import EntityPrediction, EntitySpan, TokenSpan, ev
 LABELS = {"O": 0, "B-date": 1, "I-date": 2, "B-name": 3}
 ROW = EntityPrediction("a", "validation", "próximo día", (EntitySpan(0, 11, "date"),),
                        (TokenSpan("próximo", 0, 7, 4), TokenSpan("día", 8, 11, 5)),
-                       ("B-date", "I-date"))
+                       ("B-date", "I-date"), "create", "write", "high")
 
 
 class EntityTests(TestCase):
@@ -15,13 +15,13 @@ class EntityTests(TestCase):
         wrong = replace(ROW, example_id="c", predicted_bio=("O", "B-name"))
         report = evaluate_entities([ROW, partial, wrong], LABELS)
         self.assertEqual(report.exact_sequences, 1)
-        self.assertEqual(report.micro.f1, 1 / 3)
-        self.assertEqual(report.per_entity["date"].precision, .5)
-        self.assertEqual(report.per_entity["name"].f1, 0)
+        self.assertEqual(report.quality.overall.micro.f1, 1 / 3)
+        self.assertEqual(report.quality.overall.by_entity["date"].precision, .5)
+        self.assertEqual(report.quality.overall.by_entity["name"].f1, 0)
 
     def test_empty_entities_do_not_inflate_f1(self):
         empty = replace(ROW, expected=(), predicted_bio=("O", "O"))
-        self.assertIsNone(evaluate_entities([empty], LABELS).micro.f1)
+        self.assertIsNone(evaluate_entities([empty], LABELS).quality.overall.micro.f1)
 
     def test_invalid_evidence(self):
         for rows in ([ROW, ROW], [replace(ROW, split="train")],
