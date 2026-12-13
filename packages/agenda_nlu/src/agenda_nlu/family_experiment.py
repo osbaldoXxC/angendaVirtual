@@ -30,28 +30,49 @@ def summarize(pairs):
     }
 
 
-def compare(training):
+def fold_predictions(folds, config):
+    scores = {}
+    pairs = []
+    for train, valid in folds:
+        model, _ = fit(train, valid, out_of_fold=True, **config)
+        with torch.inference_mode():
+            logits = model.logits([row.text for row in valid])
+            top = logits.softmax(dim=1).topk(2, dim=1).values.tolist()
+            predictions = logits.argmax(dim=1).tolist()
+        for row, (first, second), label in zip(valid, top, predictions, strict=True):
+            if row.id in scores:
+                raise ValueError("Duplicate out-of-fold prediction")
+            intent = model.names[label]
+            scores[row.id] = dict(intent=intent, confidence=first, margin=first-second)
+            pairs.append((row.intent, intent))
+    return scores, pairs
+
+
+def compare(training, *, collect=None):
     folds = family_folds(training)
     fold_ids = [[r.id for r in valid] for _, valid in folds]
     check(sorted(i for ids in fold_ids for i in ids), sorted(r.id for r in training))
     results = []
+    predictions = []
     for profile in ("original", "prefix"):
         for balance in (False, True):
             config = dict(profile=profile, balance=balance, epochs=20, fixed=True, seed=505)
-            pairs = []
-            for train, valid in folds:
-                model, _ = fit(train, valid, **config)
-                # Score uncalibrated decisions. The fold never chooses its own checkpoint.
-                indexes = model.logits([r.text for r in valid]).argmax(1).tolist()
-                pairs.extend((r.intent, model.names[i]) for r, i in zip(valid, indexes, strict=True))
+            scores, pairs = fold_predictions(folds, config)
+            predictions.append(scores)
             results.append(dict(configuration=config, **summarize(pairs)))
     chosen = max(results, key=lambda score: (score["macro_f1"], -score["missed_refusals"],
                                               -score["false_refusals"], score["correct"]))
+    if collect is not None:
+        collect.update(predictions[results.index(chosen)])
     return dict(fold_sizes=list(map(len, fold_ids)), folds_sha256=digest(json.dumps(fold_ids).encode()),
                 comparisons=results, selected=chosen["configuration"])
 
 
 def main():
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--review", action="store_true", help="Generate a private owner review from held-out families")
+    args = parser.parse_args()
     torch.set_num_threads(1)
     torch.use_deterministic_algorithms(True)
     root = local_directory() / "weak"
@@ -65,11 +86,15 @@ def main():
         rows, actual = load_records(root / ("development-" + fingerprint[:16] + ".jsonl"),
                                     development_only=True)
         check(actual, fingerprint)
-        selection = compare([r for r in rows if r.split == "train"])
+        scores = {}
+        selection = compare([r for r in rows if r.split == "train"], collect=scores)
         report = run(root, evidence, fit_options=selection["selected"])
         save(DOCS / "EVIDENCIA-VALIDACION-FAMILIAS.json",
              {"selection": selection, "development": report})
         print(selection["selected"], report["validation_frames"], report["diagnostics"]["correct"])
+        if args.review:
+            from .family_review import finalize
+            print(finalize(root, root / ("development-" + fingerprint[:16] + ".jsonl"), fingerprint, scores))
     finally:
         lock.unlink()
 

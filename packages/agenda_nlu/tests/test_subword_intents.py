@@ -53,6 +53,15 @@ class SubwordTests(unittest.TestCase):
             torch.set_num_threads(1)
             model, settings = fit(train, valid, epochs=2, profile="prefix", balance=True, fixed=True)
             self.assertEqual(settings["selected_epoch"], 2)
+            # Fold probabilities must not depend on the reserved labels, even via temperature.
+            from dataclasses import replace
+            unseen = [replace(valid[0], intent="label_unavailable")]
+            fold, info = fit(train, unseen, epochs=2, profile="prefix", balance=True,
+                             fixed=True, out_of_fold=True)
+            self.assertEqual(info["temperature"], 1.)
+            torch.testing.assert_close(fold.weight, model.weight)
+            with self.assertRaises(ValueError):
+                fit(train, valid, out_of_fold=True)
             self.assertEqual(len(model.vectorizers), 3)
             with TemporaryDirectory() as folder:
                 model.save(folder)

@@ -58,4 +58,21 @@ class FamilyFoldsTest(unittest.TestCase):
             summarize([('A','B')])
 
 
+
+    def test_collection_uses_only_the_winning_variant(self):
+        from agenda_nlu.family_experiment import compare
+        from unittest.mock import patch
+        data = [row(str(i),str(i),name) for i,name in enumerate(["A","A","B","B"])]
+        def score(folds, config):
+            wins = config["profile"] == "prefix" and not config["balance"]
+            pairs = [(r.intent, r.intent if wins else "A") for _, valid in folds for r in valid]
+            return {r.id: wins for _, valid in folds for r in valid}, pairs
+        scores = {}
+        with patch("agenda_nlu.family_experiment.fold_predictions", side_effect=score):
+            selection = compare(data, collect=scores)
+        self.assertEqual(scores, {r.id: True for r in data})
+        self.assertEqual(selection["selected"]["profile"], "prefix")
+        self.assertFalse(selection["selected"]["balance"])
+
+
 if __name__ == '__main__': unittest.main()

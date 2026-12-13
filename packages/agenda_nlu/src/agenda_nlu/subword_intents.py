@@ -51,7 +51,10 @@ def matrix(vectorizers, texts):
         [vectorizer.transform(texts).toarray() for vectorizer in vectorizers], axis=1))
 
 
-def fit(training, validation, *, seed=505, epochs=20, profile="original", balance=False, fixed=False):
+def fit(training, validation, *, seed=505, epochs=20, profile="original", balance=False, fixed=False,
+        out_of_fold=False):
+    if out_of_fold and not fixed:
+        raise ValueError("Out-of-fold predictions require a fixed epoch count")
     if type(epochs) is not int or epochs <= 0:
         raise ValueError("A positive epoch count is required")
     if not validation or any(row.split != "validation" for row in validation):
@@ -63,9 +66,10 @@ def fit(training, validation, *, seed=505, epochs=20, profile="original", balanc
         raise ValueError("Every intent needs training support")
     vectorizers = features(training, profile)
     train = matrix(vectorizers, [row.text for row in training])
-    valid = matrix(vectorizers, [row.text for row in validation])
+    if not out_of_fold:
+        valid = matrix(vectorizers, [row.text for row in validation])
+        truth = torch.tensor([names.index(row.intent) for row in validation])
     target = torch.tensor([names.index(row.intent) for row in training])
-    truth = torch.tensor([names.index(row.intent) for row in validation])
     counts = torch.bincount(target).float()
     weights = (counts.max() / counts).sqrt().clamp(max=5)
     if balance:
@@ -91,11 +95,17 @@ def fit(training, validation, *, seed=505, epochs=20, profile="original", balanc
                     raise ValueError("Invalid training loss")
                 loss.backward()
                 optimizer.step()
+            if out_of_fold:
+                continue
             with torch.inference_mode():
                 logits = head(valid)
                 nll = F.cross_entropy(logits, truth).item()
                 if fixed or best is None or nll < best[0]:
                     best = (nll, epoch, head.weight.detach().clone())
+    if out_of_fold:
+        return SubwordIntentModel(vectorizers, names, head.weight.detach().clone(), 1., profile), {
+            "seed": seed, "epochs": epochs, "selected_epoch": epochs, "temperature": 1.,
+        }
     nll, epoch, weight = best
     valid_logits = F.linear(valid, weight)
     calibrated, temperature = min((F.cross_entropy(valid_logits / t, truth).item(), t)
