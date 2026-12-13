@@ -71,3 +71,23 @@ class OwnerReleaseTests(TestCase):
         self.assertEqual(set(records), {"fixture", "new"})
         with self.assertRaises(ValueError):
             load_approved_batches([first, first], [self.rows, self.rows], self.catalog, self.key)
+
+    def test_signed_batches_connect_to_grouped_partitions(self):
+        from unittest.mock import patch
+        from agenda_nlu.candidate_dataset import prepare_candidate_dataset
+        from agenda_nlu.grouped_split import SplitConfig
+
+        batches, paths, groups = [], [], {}
+        for n in range(4):
+            key, text = f"fixture-{n}", f"prueba {n}"
+            self.path = self.inbox / f"batch-{n}.json"
+            self.store(id=key, text_sha256=digest(text.encode()))
+            batches.append({key: dict(id=key, text=text, scenario_group="test")})
+            paths.append(self.path)
+            groups[key] = dict(template_family=f"f{n}", speaker=f"s{n}")
+        with patch("agenda_nlu.owner_approval.owner_key", return_value=self.key):
+            result = prepare_candidate_dataset(paths, batches, self.catalog, groups,
+                                               SplitConfig("fixture", 1, 1, 1, 1),
+                                               frozen_holdout_ids=frozenset({"fixture-3"}))
+        self.assertEqual(result.dataset.split.assignments["fixture-3"], "holdout")
+        self.assertEqual(set(result.dataset.split.assignments.values()), {"train", "validation", "test", "holdout"})

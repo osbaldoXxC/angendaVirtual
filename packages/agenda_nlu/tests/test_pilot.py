@@ -3,10 +3,8 @@ import json
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from agenda_nlu.pilot import annotate, candidates, compare, digest, progress, read_historical_review, to_codepoint
+from agenda_nlu.pilot import annotate, candidates, digest, progress, read_review, to_codepoint
 from agenda_nlu.pilot_cli import guide_version, render
-from agenda_nlu.pilot_consensus import prepare_adjudicated
-from agenda_nlu.grouped_split import SplitConfig
 from agenda_nlu.semantic_catalog import load_catalog
 
 
@@ -45,7 +43,7 @@ class PilotTests(TestCase):
             with self.assertRaises(ValueError):
                 annotate(text, invalid, self.catalog, unit="utf16")
 
-    def test_independence_coverage_and_multiple_actions(self):
+    def test_owner_coverage_and_multiple_actions(self):
         rows = {
             "demo": {"text": "a y b"},
             "demo-2": {"text": "Programa un ensayo"},
@@ -67,37 +65,15 @@ class PilotTests(TestCase):
                 json.dumps(dict(review, reviewer_id=who, **(changes if key == "demo" else {})))
                 for key, review in items.items()
             ), "utf8")
-            return read_historical_review(self.path, rows, self.catalog, self.version)
+            return read_review(self.path, rows, self.catalog, self.version)
 
-        first = read("test1")
-        for same in ("test1", "TEST1"):
-            with self.assertRaises(ValueError):
-                compare(first, read(same))
-        second = read("test2", flags=["negative", "multiple"])
-        result = compare(first, second)
-        self.assertEqual(len(result["conflicts"]), 1)
-        self.assertEqual(result["conflicts"][0]["second_flags"], ["multiple", "negative"])
-        self.assertFalse(result["training_approved"])
+        records, metadata = read("titular")
+        self.assertEqual(set(records), set(rows))
+        self.assertEqual(metadata["demo"]["intents"], ["CREATE_EVENT", "CREATE_EVENT"])
+        self.assertEqual(progress(rows, self.catalog, metadata)["cases"]["multiple"], 1)
+        with self.assertRaises(ValueError):
+            read("other")
         for change in (dict(flags=[]), dict(text_sha256="x"), dict(guide_version="x"),
                        dict(intents=["NEW", "NEW"])):
             with self.assertRaises(ValueError):
-                read("test1", **change)
-
-        decisions = [
-            dict(id=key, intents=review["intents"], flags=review["flags"], entities=[],
-                 template_family=f"fixture-{key}", speaker=f"speaker-{key}", rationale="unit",
-                 discussion_reference="test-only", version="fixture",
-                 ratifications=[dict(reviewer_id=code, recorded_at=recorded_at,
-                                     evidence_reference="test/" + code) for code in ("test1", "test2")])
-            for key, review in items.items()
-        ]
-        args = (rows, self.catalog, first, second, decisions, SplitConfig("fixture", 1, 1, 1, 1))
-        with self.assertRaises(ValueError):
-            prepare_adjudicated(*args, verify_evidence=lambda *_: False)
-        corpus = prepare_adjudicated(*args, verify_evidence=lambda *_: True)
-        self.assertEqual(corpus.dataset.split.counts, {"train": 1, "validation": 1, "test": 1, "holdout": 1})
-        self.assertEqual(corpus.actions["demo"], tuple(item["intents"]))
-        self.assertEqual(corpus.needs_separate_evaluation, {"demo"})
-        decisions[0]["ratifications"].pop()
-        with self.assertRaises(ValueError):
-            prepare_adjudicated(*args, verify_evidence=lambda *_: True)
+                read("titular", **change)

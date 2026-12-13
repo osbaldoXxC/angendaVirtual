@@ -1,6 +1,5 @@
 """Local candidate import and single-review annotation exchange. Never admits training data."""
 from collections import Counter
-from dataclasses import asdict
 from datetime import datetime
 from hashlib import sha256
 import json
@@ -8,8 +7,8 @@ from pathlib import Path
 from unicodedata import normalize
 
 from .bio_alignment import EntitySpan, spans_to_bio_ids
-from .review_agreement import Review, Span, compare_independent_reviews
-from .review_consensus import ReviewRecord, disagreement
+from .review_agreement import Review, Span
+from .review_consensus import ReviewRecord
 from .tokenizers import TokenSpan
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -107,14 +106,6 @@ def annotate(text, raw, catalog, *, unit="codepoint"):
 
 def read_review(path, rows, catalog, version):
     """Read only the owner's annotation draft. Approval requires a separate signed release."""
-    result = read_historical_review(path, rows, catalog, version)
-    if any(r.review.reviewer_id != "titular" for r in result[0].values()):
-        raise ValueError("Only the project owner may review this dataset")
-    return result
-
-
-def read_historical_review(path, rows, catalog, version):
-    """Parse archived annotations without granting approval or training access."""
     records, metadata = {}, {}
     for item in read_lines(path):
         key = item["id"]
@@ -128,13 +119,13 @@ def read_historical_review(path, rows, catalog, version):
                 or len(set(flags)) != len(flags) or not isinstance(intents, list) or not intents
                 or any(not _name(i) or i not in catalog["intents"] for i in intents)
                 or (len(intents) > 1) != ("multiple" in flags)
-                or not _name(item["reviewer_id"]) or not _name(item["evidence_reference"])):
+                or item["reviewer_id"] != "titular" or not _name(item["evidence_reference"])):
             raise ValueError("Invalid labels or missing provenance")
         spans, bio = annotate(text, item["entities"], catalog)
         recorded = datetime.fromisoformat(item["recorded_at"])
         if recorded.utcoffset() is None:
             raise ValueError("Missing timezone")
-        # Preserve repeated actions in order. Composite keys are for agreement only.
+        # Preserve repeated actions in order. Composite keys preserve the sequence for validation.
         review = Review(key, item["reviewer_id"], len(text), json.dumps(intents), spans)
         records[key] = ReviewRecord(review, item["text_sha256"], "sha256", version,
                                     recorded, item["evidence_reference"])
@@ -142,24 +133,6 @@ def read_historical_review(path, rows, catalog, version):
     if rows.keys() != records.keys() or len({r.review.reviewer_id for r in records.values()}) != 1:
         raise ValueError("Expected one reviewer and complete coverage")
     return records, metadata
-
-
-def compare(left, right):
-    first, a = left
-    second, b = right
-    if {r.review.reviewer_id.casefold() for r in first.values()} & {
-        r.review.reviewer_id.casefold() for r in second.values()
-    }:
-        raise ValueError("Distinct reviewer identities are required")
-    agreement = compare_independent_reviews([r.review for r in first.values()],
-                                           [r.review for r in second.values()])
-    conflicts = []
-    for key in first:
-        diff = disagreement(first[key], second[key])
-        if a[key] != b[key]:
-            conflicts.append(dict(**asdict(diff), first_flags=a[key]["flags"], second_flags=b[key]["flags"],
-                                  first_intents=a[key]["intents"], second_intents=b[key]["intents"]))
-    return dict(agreement=asdict(agreement), conflicts=conflicts, training_approved=False)
 
 
 def progress(rows, catalog, metadata=None):
