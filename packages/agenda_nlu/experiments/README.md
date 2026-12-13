@@ -56,3 +56,15 @@ El formulario personal en `%LOCALAPPDATA%\AgendaVirtual\ML` concentra hasta 32 b
 El servidor de pruebas selecciona `experimental-int8` para ejecutar la capa de intenciones ONNX INT8 en CPU con el CRF verificado. El proceso reconstruye los grupos TF-IDF con NumPy y los IDF originales. No importa PyTorch ni scikit-learn en esa ruta. Lee el contenedor NPZ original y solo deserializa los IDF. El tamaño del archivo ONNX excluye vocabularios, NPZ, CRF y bibliotecas.
 
 El comando `& $python -m agenda_nlu.compact_benchmark` comprueba las entradas numéricas, la intención y las entidades sobre cada frase de validación. Cronometra tres consultas por alternativa en procesos nuevos, con importaciones y comunicación por tuberías. La [evidencia de inferencia local](../../../docs/ml/EVIDENCIA-INFERENCIA-INT8.json) corresponde a Windows x64. La confianza puede variar y los tiempos no miden el servicio de producción, la cola, la transcripción ni la base de datos. El ensayo de voz del backend utiliza esta ruta para consultar el día siguiente según la zona horaria del propietario con la transcripción revisada sin cambios.
+
+### Estabilidad con cinco semillas
+
+Tras la comparación entre familias, ejecuta `& $python -m agenda_nlu.seed_experiment`. Se reutiliza la semilla 505 tras verificar sus artefactos. Las semillas 101, 202, 303 y 404 entrenan desde cero con las mismas filas, ponderaciones y épocas. La evaluación de cada miembro usa el mismo CRF. Se verifica que coincidan los vocabularios, los IDF y el orden de intenciones antes de promediar los pesos sin calibrar. El promedio se calibra una sola vez y se exporta como capa lineal única.
+
+Los [resultados de estabilidad](../../../docs/ml/EVIDENCIA-ESTABILIDAD-SEMILLAS.json) reflejan la variabilidad debida a las semillas sobre una única partición de desarrollo. Los miembros discreparon en diez intenciones de las 139 filas de validación. El promedio acertó una instrucción completa más que el miembro 505. Este experimento no cambia el modelo seleccionado por el servidor.
+
+### Alcance de los turnos de prueba
+
+El texto y la voz revisada permiten consultar la agenda diaria propia, consultar ocupación parcial de una agenda delegada y preparar propuestas individuales de creación con hora y cancelación por título. Los días relativos usan una referencia del servidor por turno y la zona indicada. La autorización y la vigencia se vuelven a comprobar con la hora actual. El formulario de aclaración solo modifica el texto editable. El backend valida de nuevo el mensaje y exige confirmación individual para cada propuesta.
+
+Las pruebas locales usaron transacciones simuladas y voces sintéticas. Quedan pendientes la evaluación ciega selectiva, la verificación con PostgreSQL en un entorno sintético autorizado, los ensayos de voz en dispositivos objetivo y la verificación de recuperación para habilitar escrituras ordinarias. La ejecución del coordinador en producción y la activación oficial permanecen deshabilitadas.

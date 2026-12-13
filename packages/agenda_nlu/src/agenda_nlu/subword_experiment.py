@@ -113,7 +113,7 @@ def choose_crf(root, evidence, validation, predictions):
     return root / selected, results
 
 
-def run(root, evidence, *, fit_options=None):
+def run(root, evidence, *, fit_options=None, trainer=fit):
     info = evidence["challenger"]
     fingerprint = info["input_sha256"]
     if len(fingerprint) != 64 or any(c not in "0123456789abcdef" for c in fingerprint):
@@ -129,7 +129,7 @@ def run(root, evidence, *, fit_options=None):
     training = [r for r in rows if r.split == "train"]
     validation = [r for r in rows if r.split == "validation"]
     texts = [r.text for r in validation]
-    model, settings = fit(training, validation, **(fit_options or {}))
+    model, settings = trainer(training, validation, **(fit_options or {}))
     if fit_options:
         settings["configuration"] = fit_options
     with TemporaryDirectory(dir=root) as tmp:
