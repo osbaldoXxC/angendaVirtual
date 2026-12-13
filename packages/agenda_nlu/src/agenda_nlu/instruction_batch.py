@@ -25,7 +25,7 @@ class InstructionInput:
     """
     start: int
     end: int
-    operation: Literal["QUERY", "MUTATION", "UNKNOWN"]
+    operation: Literal["QUERY", "MUTATION", "DIALOGUE", "UNKNOWN"]
     temporal: TemporalInput | None = None
 
 
@@ -34,7 +34,7 @@ class PreparedInstruction:
     ordinal: int
     start: int
     end: int
-    operation: Literal["QUERY", "MUTATION"]
+    operation: Literal["QUERY", "MUTATION", "DIALOGUE"]
     temporal_context: TemporalContext | None
     temporal_status: Literal["not_provided", "ready", "clarification_required"]
 
@@ -94,7 +94,7 @@ def prepare_instruction_batch(
     for item in instructions:
         if (not isinstance(item, InstructionInput) or type(item.start) is not int or type(item.end) is not int
                 or not 0 <= item.start < item.end <= len(text) or item.start < previous_end
-                or item.operation not in ("QUERY", "MUTATION", "UNKNOWN")
+                or item.operation not in ("QUERY", "MUTATION", "DIALOGUE", "UNKNOWN")
                 or (item.temporal is not None and not isinstance(item.temporal, TemporalInput))):
             return BatchOutcome("invalid")
         if not _is_separator(text[previous_end:item.start]) or not text[item.start:item.end].strip():
