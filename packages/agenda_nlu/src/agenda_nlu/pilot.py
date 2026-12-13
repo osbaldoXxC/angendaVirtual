@@ -1,4 +1,4 @@
-"""Local candidate import and independent annotation exchange. Never admits training data."""
+"""Local candidate import and single-review annotation exchange. Never admits training data."""
 from collections import Counter
 from dataclasses import asdict
 from datetime import datetime
@@ -106,7 +106,7 @@ def annotate(text, raw, catalog, *, unit="codepoint"):
 
 
 def read_review(path, rows, catalog, version):
-    """Validate a complete independent review. References still require human verification."""
+    """Validate the sole reviewer’s complete annotation file. References still require human verification."""
     records, metadata = {}, {}
     for item in read_lines(path):
         key = item["id"]
@@ -157,6 +157,7 @@ def compare(left, right):
 def progress(rows, catalog, metadata=None):
     counts = Counter(i for row in (metadata or {}).values() for i in row["intents"])
     return dict(candidates=len(rows), remaining=5000 - len(rows),
+                required_human_reviewers=1, annotation_complete=bool(rows) and rows.keys() == (metadata or {}).keys(),
                 scenarios=dict(Counter(row["scenario_group"] for row in rows.values())),
                 annotated=len(metadata or {}), intent_occurrences={i: counts[i] for i in catalog["intents"]},
                 unobserved_intents=[i for i in catalog["intents"] if not counts[i]],

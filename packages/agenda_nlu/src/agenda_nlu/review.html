@@ -19,11 +19,11 @@ button,.button{cursor:pointer;font-weight:600;font-size:14px}button:hover,.butto
 @media(max-width:600px){section{padding:14px}#phrase{font-size:20px}.row>*{max-width:100%}}
 </style>
 <main>
-<header><div><div id="guide">AGENDA VIRTUAL · ML02</div><h1>Revisión independiente</h1></div>
+<header><div><div id="guide">AGENDA VIRTUAL · ML02</div><h1>Mi revisión del piloto</h1></div>
 <div><strong id="count"></strong><br><progress id="progress"></progress></div></header>
-<p class="muted">Catálogo candidato. Trabaja sin consultar las respuestas de otra persona. Descarga el avance antes de cerrar. Esta página no transmite ni conserva datos al cerrarse.</p>
+<p class="muted">Catálogo candidato. Solo necesitas tu propia revisión. Anota cada frase una vez. Descarga el avance antes de cerrar. Esta página no transmite ni conserva datos al cerrarse.</p>
 <section><div class="row">
-<label for="identity">Código de revisor</label><input id="identity" placeholder="Seudónimo individual" autocomplete="off">
+<label for="identity">Código de revisor</label><input id="identity" value="titular" placeholder="Tu seudónimo" autocomplete="off">
 <label class="button">Abrir mi avance<input type="file" id="upload" accept=".jsonl" hidden></label>
 <button id="download">Descargar avance</button></div></section>
 <nav><div class="row"><button id="prev">← Anterior</button><label>Frase <input type="number" min="1" id="index"></label><button id="next">Siguiente →</button></div>

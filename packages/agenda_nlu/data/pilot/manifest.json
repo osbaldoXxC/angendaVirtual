@@ -9,7 +9,9 @@
   "review": {
     "initial": "El usuario comunicó una revisión humana inicial del conjunto.",
     "automated": "El usuario comunicó una revisión adicional de ChatGPT. No cuenta como revisor humano.",
-    "pending": "Faltan dos anotaciones independientes trazables por ejemplo y el consenso ratificado. La revisión inicial no contiene etiquetas BIO verificables."
+    "pending": "Faltan las etiquetas del usuario por frase. La aprobación inicial abarca el uso de las frases como base del piloto.",
+    "required_human_reviewers": 1,
+    "reviewer": "usuario titular"
   },
   "training_approved": false
 }

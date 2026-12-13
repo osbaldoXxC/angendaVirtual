@@ -1,4 +1,4 @@
-"""Generate offline review forms and compare JSONL annotations without network calls."""
+"""Review with one JSONL file offline. The optional compare command only compares legacy submissions."""
 import argparse
 import json
 from pathlib import Path

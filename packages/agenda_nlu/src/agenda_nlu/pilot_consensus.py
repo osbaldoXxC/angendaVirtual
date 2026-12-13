@@ -1,4 +1,4 @@
-"""Adjudication bridge. Structural checks do not authenticate human reviewers."""
+"""Use prepare_reviewed for ML02. prepare_adjudicated reads legacy paired evidence only."""
 from dataclasses import dataclass
 from datetime import datetime
 import json

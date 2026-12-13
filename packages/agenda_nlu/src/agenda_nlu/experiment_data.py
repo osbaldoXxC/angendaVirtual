@@ -28,7 +28,7 @@ class ExperimentData:
 
 
 def corpus_fingerprint(corpus: AdjudicatedCorpus, catalog: dict) -> str:
-    """Bind each assignment, ordered action sequence, original text and ratification."""
+    """Bind each assignment, ordered action sequence, original text and review fingerprint."""
     source = corpus.dataset
     split = source.split
     keys = source.annotations.keys()
@@ -62,7 +62,7 @@ def prepare_experiment(corpus: AdjudicatedCorpus, catalog: dict, vocabulary: Voc
                        verify_release: Callable[[str], bool]) -> ExperimentData:
     """Only fit the tokenizer after external authorization of the immutable input.
 
-    The verified release must cover the catalog, consensus, partition manifest
+    The verified release must cover the catalog, owner review, partition manifest
     and separate evaluation plan. No authorization is inferred from a checksum.
     """
     fingerprint = corpus_fingerprint(corpus, catalog)
