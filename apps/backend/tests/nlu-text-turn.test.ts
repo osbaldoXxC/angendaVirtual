@@ -19,7 +19,7 @@ const candidate={status:"candidate",candidate:{intent:"CANCEL_EVENT",title:"📅
 const creation='Crea una cita titulada "Revisión" el 2028-05-20 a las 14:30, motivo: informe, lugar: oficina, modalidad: presencial, dirección: calle Pino 12';
 const options={timeZone:"America/Guatemala",visibility:"PRIVATE"};
 
-async function syntheticWav() {
+async function syntheticWav(utterance: "refusal" | "tomorrow" = "refusal") {
   // The utterance and WAV exist only in process memory; stdout carries the binary WAV.
   const script=`$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Speech
@@ -31,7 +31,7 @@ try {
   $s.SelectVoice('Microsoft Helena Desktop')
   $format = [System.Speech.AudioFormat.SpeechAudioFormatInfo]::new(16000,[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,[System.Speech.AudioFormat.AudioChannel]::Mono)
   $s.SetOutputToAudioStream($pcm,$format)
-  $s.Speak('Envía un correo personal a mi amiga')
+  $s.Speak($env:AGENDA_SYNTHETIC_UTTERANCE)
   $s.SetOutputToNull()
   $raw = $pcm.ToArray()
   $writer.Write([Text.Encoding]::ASCII.GetBytes('RIFF'))
@@ -47,15 +47,17 @@ try {
 } finally { $writer.Dispose(); $pcm.Dispose(); $s.Dispose() }`;
   const encoded=Buffer.from(script,"utf16le").toString("base64");
   const {stdout}=await promisify(execFile)("powershell.exe",["-NoProfile","-NonInteractive","-EncodedCommand",encoded],
-    {encoding:"buffer",maxBuffer:2_000_000,timeout:30000,windowsHide:true});
+    {encoding:"buffer",maxBuffer:2_000_000,timeout:30000,windowsHide:true,
+      env:{...process.env,AGENDA_SYNTHETIC_UTTERANCE:utterance==="tomorrow"
+        ? "Consulta mis citas de mañana" : "Envía un correo personal a mi amiga"}});
   return stdout;
 }
 
-function fixture() {
+function fixture(now="2028-01-01T00:00:00Z") {
   const token=generateOpaqueToken(), actorId=randomUUID(), sessionId=randomUUID(), calendar=randomUUID();
   const controller=new AbortController();
   const state={sessionId,revision:1,active:true,writes:0};
-  const clock=()=>new Date("2028-01-01T00:00:00Z");
+  const clock=()=>new Date(now);
   const job:AdmittedTextJob={actorId,sessionId,ownerId:actorId,linkRevision:null,deadline:Date.now()+60000,
     signal:controller.signal,isCurrent:async()=>true};
   const tx={
@@ -303,6 +305,31 @@ describe("NLU text job to server turn",()=>{
       expect(state.writes).toBe(0);
     } finally {host.close();}
     expect(await bind("Envía un correo personal",infer)()).toEqual({status:"unsupported",questions:[outsideAgenda]});
+  },35000);
+  it.runIf(process.env.AGENDA_SYNTHETIC_VOICE_MODEL==="1")("answers an unedited spoken query across local midnight",async()=>{
+    const wav=await syntheticWav("tomorrow");
+    const lab=join(process.env.LOCALAPPDATA!,"AgendaVirtual","ML","stt-lab");
+    const source=resolve("packages/agenda_nlu/src");
+    const transcribe=pythonWavTranscription(join(lab,"venv","Scripts","python.exe"),source,
+      join(lab,"vosk-model-small-es-0.42"));
+    const infer=pythonTextInference(join(homedir(),".codex","venvs","agenda-torch","Scripts","python.exe"),
+      source,process.env.LOCALAPPDATA!,"experimental-families");
+    // In Guatemala it is still March 31.
+    const {db,clock,ticket,token,active,state}=fixture("2028-04-01T04:30:00Z");
+    const voice=new VoiceReviewSession(db,ticket,clock);
+    try {
+      active.kind="STT";
+      const chunks=Array.from({length:Math.ceil(wav.length/65536)},(_,i)=>wav.subarray(i*65536,(i+1)*65536));
+      const transcript=await voice.transcribe(ticket,token,()=>Readable.from(chunks),transcribe);
+      if(transcript.status!=="review_required") throw Error("Missing transcript");
+      expect(transcript.text).toBe("consulta mis citas de mañana");
+      active.kind="NLU";
+      const result=await voice.prepareReviewed(ticket,token,
+        {revision:transcript.revision,text:transcript.text,controls:[options]},infer);
+      expect(result).toMatchObject({status:"review",views:[],answers:[{date:"2028-04-01",
+        timeZone:"America/Guatemala",items:[{title:"📅 Revisión"}]}]});
+      expect(state.writes).toBe(0);
+    } finally {voice.close();}
   },35000);
   it.runIf(process.env.AGENDA_SYNTHETIC_VOICE_MODEL==="1")("reviews synthetic speech through the local STT and NLU processes without writes",async()=>{
     const wav=await syntheticWav();
