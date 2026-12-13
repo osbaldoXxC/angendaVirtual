@@ -31,3 +31,18 @@ El formulario privado de la carpeta ML contiene la clave local. Consérvalo en e
 Guarda las decisiones firmadas Agenda-ML-selectiva*.json en Descargas. El siguiente ciclo verifica versión, firma, texto, vínculos de acción y ámbito. Las decisiones contradictorias quedan apartadas hasta resolverlas. Las correcciones compatibles cambian la huella de desarrollo y generan automáticamente una nueva variante local en curated-*. Las correcciones en conflicto se excluyen. Los casos de diálogo y la referencia ciega quedan en archivos independientes. Las correcciones nunca cambian validación o prueba. La revisión completa del corpus no es un requisito.
 
 La vista previa local separa hasta cinco instrucciones explícitas. El modelo neuronal predice una acción por segmento. El adaptador de voz solo interpreta la revisión vigente con evaluación de incertidumbre resuelta por el servidor. La CLI manual exige ratificación. La síntesis mediante motor local inyectado solo pronuncia mensajes públicos prefijados. Faltan evaluación humana independiente selectiva, cobertura multiacción, pruebas de audio real, TTS y validación en el entorno objetivo. No hay promoción automática. Cualquier operación exige permisos y comprobaciones del backend y las confirmaciones correspondientes.
+
+## Reproducción de los experimentos de intención y referencia
+
+El ciclo compara además el muestreo ponderado de intenciones con el mismo CRF en validación. Se puede omitir mediante `--no-compare-weighted`. Cambiar el muestreo no cambia el modelo activo. Consulta [la evidencia de balanceo](../../../../docs/ml/EVIDENCIA-BALANCEO-INTENCIONES.json).
+
+Para evaluar el enlace experimental con el backend, ejecuta desde la raíz con el entorno Python activo y PYTHONPATH configurado como arriba.
+
+```powershell
+python -m agenda_nlu.reference_experiment
+$env:AGENDA_SYNTHETIC_REFERENCE_MODEL = "1"
+$env:AGENDA_REFERENCE_VERSION = "curated-fc5a1dce61f69c3b"
+& ./node_modules/.bin/vitest.cmd run apps/backend/tests/nlu-owned-cancellation.test.ts
+```
+
+La versión corresponde al [experimento de referencias](../../../../docs/ml/EVIDENCIA-REFERENCIAS-CITADAS.json). Si se regenera con otros datos, usa el campo `model` devuelto. La prueba obtiene una inferencia PyTorch real sobre una frase ficticia, resuelve el título con un cliente simulado y descarta la propuesta sin confirmar. La variante de referencias sigue aislada por su menor concordancia global y por la falta de cancelaciones de referencia en validación. El adaptador no expone una ruta pública. Las escrituras requieren autoridad RPO vigente y la integración con PostgreSQL sigue pendiente.
