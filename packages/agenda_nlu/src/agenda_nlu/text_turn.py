@@ -1,0 +1,98 @@
+"""One experimental local agenda turn; no action, approval or identifiers."""
+import json
+import re
+import sys
+from pathlib import Path
+
+from .creation_candidate import creation_candidate
+from .experimental_cli import _preview_rules, _segments, _REFERENCE, preview_text
+from .quoted_reference import CANCEL, cancellation_candidate
+from .scope_policy import REFUSAL, rejects_request
+
+
+_QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»')
+_CREATE = re.compile(r'^\s*(?:crea|agenda|programa)\b', re.I)
+
+
+def interpret(text: str, model: Path) -> dict:
+    predictor = None
+
+    def infer(directory, part):
+        nonlocal predictor
+        if predictor is None:
+            from .weak_training import turn_predictor
+            predictor = turn_predictor(model)
+        return predictor(directory, part)
+
+    return _interpret(text, model, infer)
+
+
+def _interpret(text, model, infer):
+    """Return a literal candidate or safe clarification; no partial batch.
+
+    Multiple independent steps retain absolute code-point segment offsets;
+    entity offsets in each result are relative to its segment. Dependencies
+    require clarification before returning candidates. The caller must enforce
+    authorization; confidence and a local model do not grant permission.
+    """
+    if not isinstance(text,str) or not text.strip() or len(text)>512 or '\n' in text or '\r' in text:
+        return {'status':'clarification_required','questions':['Escribe una instrucción de agenda clara y completa.']}
+    if rejects_request(text):
+        return {'status':'unsupported','questions':[REFUSAL]}
+    masked = _QUOTED.sub(lambda match:'■'*len(match.group()),text)
+    try:
+        rules = _preview_rules(masked)
+        spans = _segments(masked)
+        if rules.get('status') == 'split_required' or (spans is not None and len(spans)>5):
+            return {'status':'split_required','questions':['Divide el mensaje en grupos de hasta cinco instrucciones.']}
+        if spans is None:
+            return {'status':'clarification_required','questions':['¿Puedes separar claramente las instrucciones?']}
+        if len(spans)>1:
+            if any(_REFERENCE.search(text[start:end]) or re.search(r'\b(?:la anterior|el anterior|esa propuesta|ese horario|la siguiente)\b', text[start:end], re.I) for start,end in spans[1:]):
+                return {'status':'clarification_required',
+                        'questions':['¿A qué cita o propuesta se refiere cada instrucción?']}
+            return {'status':'multiple','steps':[{'start':start,'end':end,
+                    'result':_interpret(text[start:end],model,infer)} for start,end in spans]}
+        if _CREATE.match(text):
+            result = creation_candidate(text,model,infer=infer)
+            if result.status == 'candidate':
+                return {'status':'candidate','candidate':result.candidate}
+            if result.status == 'unsupported':
+                return {'status':'unsupported','questions':[REFUSAL]}
+            status='unavailable' if result.status=='unavailable' else 'clarification_required'
+            return {'status':status,'questions':list(result.questions) or ['¿Puedes precisar los datos de la cita?']}
+        if CANCEL.fullmatch(text.strip()):
+            result=cancellation_candidate(text,model)
+            if result is not None:
+                return {'status':'candidate','candidate':result}
+            return {'status':'clarification_required','questions':['¿Puedes precisar la cita que deseas cancelar?']}
+        preview=preview_text(text,model)
+        if preview.status == 'unsupported':
+            return {'status':'unsupported','questions':[REFUSAL]}
+        if preview.status == 'split_required':
+            return {'status':'split_required','questions':list(preview.questions)}
+        if preview.status == 'unavailable':
+            return {'status':'unavailable','questions':['La interpretación local no está disponible.']}
+        return {'status':'clarification_required','questions':list(preview.questions) or ['¿Puedes precisar qué deseas hacer?']}
+    except (ValueError, TypeError, KeyError, RuntimeError, OSError, ImportError):
+        return {'status':'unavailable','questions':['La interpretación local no está disponible.']}
+
+
+def main():
+    """Read one JSON object from stdin and write only one JSON object to stdout."""
+    try:
+        from .auto_pipeline import current_model
+        from .owner_approval import local_directory
+        payload=json.load(sys.stdin)
+        if not isinstance(payload,dict) or set(payload)!={'text'} or not isinstance(payload['text'],str):
+            result={'status':'clarification_required','questions':['Se requiere un texto de agenda.']}
+        elif rejects_request(payload['text']):
+            result={'status':'unsupported','questions':[REFUSAL]}
+        else:
+            result=interpret(payload['text'],current_model(local_directory()/'weak'))
+    except (ValueError, TypeError, KeyError, RuntimeError, OSError, ImportError):
+        result={'status':'unavailable','questions':['La interpretación local no está disponible.']}
+    sys.stdout.write(json.dumps(result,ensure_ascii=False,separators=(',',':'))+'\n')
+
+
+if __name__=='__main__': main()

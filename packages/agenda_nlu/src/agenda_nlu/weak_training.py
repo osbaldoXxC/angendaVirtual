@@ -241,7 +241,24 @@ def load_artifact(path):
 def infer_text(path,text):
     """Return model candidate with offsets; never execute or approve an action."""
     if not isinstance(text,str) or not text.strip() or len(text)>512: raise ValueError('Invalid text')
-    model,tokenizer,chars,names,tags,temp=load_artifact(path)
+    return _infer_loaded(load_artifact(path),text)
+
+
+def turn_predictor(path):
+    """Lazily load one neural artifact for one turn. Never cache utterances."""
+    artifact=None
+    def infer(directory,text):
+        nonlocal artifact
+        if directory!=path or not isinstance(text,str) or not text.strip() or len(text)>512:
+            raise ValueError('Invalid turn input')
+        if artifact is None:
+            artifact=load_artifact(path)
+        return _infer_loaded(artifact,text)
+    return infer
+
+
+def _infer_loaded(artifact,text):
+    model,tokenizer,chars,names,tags,temp=artifact
     row=Record('inference',text,'test','inference',names[0],(),'local')
     tokens=tokenizer.encode(text)
     if not tokens or len(tokens)>96 or any(len(t.text)>64 for t in tokens): raise ValueError('Text exceeds limits')

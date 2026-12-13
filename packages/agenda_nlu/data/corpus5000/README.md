@@ -58,3 +58,20 @@ $env:AGENDA_SYNTHETIC_CREATION_MODEL = "1"
 ```
 
 El primer archivo usa el modelo local seleccionado y el segundo simula las transacciones del backend. No se crean citas reales.
+
+## Turno textual experimental
+
+Desde la raíz, con Python del entorno de entrenamiento activo, usa el modelo local verificado. La prueba de referencias usa la versión experimental indicada arriba y comprueba su relación con la base. Los datos de ensayo son ficticios. Estas pruebas no miden calidad sobre el conjunto independiente.
+
+```powershell
+$env:PYTHONPATH = "packages/agenda_nlu/src"
+$env:AGENDA_PYTHON = (Get-Command python).Source
+$env:AGENDA_SYNTHETIC_TEXT_MODEL = "1"
+$env:AGENDA_SYNTHETIC_CREATION_MODEL = "1"
+$env:AGENDA_SYNTHETIC_REFERENCE_MODEL = "1"
+$env:AGENDA_REFERENCE_VERSION = "curated-fc5a1dce61f69c3b"
+& $env:AGENDA_PYTHON -m unittest discover -s packages/agenda_nlu/tests -p test_text_turn.py
+& ./node_modules/.bin/vitest.cmd run apps/backend/tests/nlu- --maxWorkers=1
+```
+
+`python -m agenda_nlu.text_turn` recibe por entrada estándar un objeto JSON con el único campo `text`. Devuelve una respuesta JSON. Los límites de cada paso se expresan en puntos de código del texto completo, con fin exclusivo. Las entidades se refieren al paso correspondiente. Las creaciones de un mismo turno reutilizan los pesos de PyTorch en memoria. La salida solo sirve para preparar propuestas o pedir aclaraciones.
