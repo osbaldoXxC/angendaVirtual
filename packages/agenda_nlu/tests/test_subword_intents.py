@@ -40,6 +40,34 @@ class SubwordTests(unittest.TestCase):
         finally:
             torch.set_num_threads(prior)
 
+
+    def test_prefix_model_normalization_and_balanced_roundtrip(self):
+        from agenda_nlu.subword_intents import command_prefix
+        self.assertEqual(command_prefix("Por favor, ¿podrías añadir la cita de mañana?"), "añadir la cita")
+        self.assertEqual(command_prefix("No borres mi cita"), "no borres mi")
+        train = [Record(str(i), "Crea cita " + name, "train", str(i), name, (), "test")
+                 for i, name in enumerate(PROBES)]
+        valid = [Record("eval", "palabraexclusiva", "validation", "eval", "QUERY_EVENTS", (), "test")]
+        prior = torch.get_num_threads()
+        try:
+            torch.set_num_threads(1)
+            model, settings = fit(train, valid, epochs=2, profile="prefix", balance=True, fixed=True)
+            self.assertEqual(settings["selected_epoch"], 2)
+            self.assertEqual(len(model.vectorizers), 3)
+            with TemporaryDirectory() as folder:
+                model.save(folder)
+                restored = SubwordIntentModel.load(folder)
+                texts = ["Por favor, consulta mis citas", "No borres mi cita"]
+                torch.testing.assert_close(model.logits(texts), restored.logits(texts))
+                path = Path(folder) / "subwords.json"
+                metadata = json.loads(path.read_text(encoding="utf8"))
+                metadata["profile"] = "unknown"
+                path.write_text(json.dumps(metadata), encoding="utf8")
+                with self.assertRaises(ValueError):
+                    SubwordIntentModel.load(folder)
+        finally:
+            torch.set_num_threads(prior)
+
     @unittest.skipUnless(os.getenv("AGENDA_SYNTHETIC_TEXT_MODEL") == "1", "local model disabled")
     def test_verified_inference_respects_scope_and_isolates_steps(self):
         root = local_directory() / "weak"

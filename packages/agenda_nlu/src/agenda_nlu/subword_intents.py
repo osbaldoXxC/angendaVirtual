@@ -1,5 +1,7 @@
 """Train a PyTorch intent head on train-only word and character TF-IDF features."""
 import json
+import re
+import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -18,11 +20,29 @@ FEATURES = (
 TEMPERATURES = (.5, .75, 1., 1.25, 1.5, 2., 3.)
 
 
-def features(rows):
+def command_prefix(text):
+    """Factor out polite openers while preserving negation and Spanish ñ."""
+    folded = unicodedata.normalize("NFC", text.casefold()).translate(str.maketrans("áéíóúü", "aeiouu"))
+    words = re.findall(r"\w+", folded)
+    if words[:2] == ["por", "favor"]:
+        words = words[2:]
+    if words and words[0] in ("podrias", "puedes", "necesito", "quiero"):
+        words = words[1:]
+    return " ".join(words[:3])
+
+
+PREFIX = dict(analyzer="char_wb", preprocessor=command_prefix, ngram_range=(2, 5),
+              min_df=1, max_features=5000)
+PROFILES = {"original": FEATURES, "prefix": (*FEATURES, PREFIX)}
+
+
+def features(rows, profile="original"):
+    if profile not in PROFILES:
+        raise ValueError("Unknown feature profile")
     if not rows or any(row.split != "train" for row in rows):
         raise ValueError("Expected training rows only")
     return [TfidfVectorizer(**config, sublinear_tf=True, dtype=np.float32)
-            .fit([row.text for row in rows]) for config in FEATURES]
+            .fit([row.text for row in rows]) for config in PROFILES[profile]]
 
 
 def matrix(vectorizers, texts):
@@ -31,7 +51,7 @@ def matrix(vectorizers, texts):
         [vectorizer.transform(texts).toarray() for vectorizer in vectorizers], axis=1))
 
 
-def fit(training, validation, *, seed=505, epochs=20):
+def fit(training, validation, *, seed=505, epochs=20, profile="original", balance=False, fixed=False):
     if type(epochs) is not int or epochs <= 0:
         raise ValueError("A positive epoch count is required")
     if not validation or any(row.split != "validation" for row in validation):
@@ -41,13 +61,18 @@ def fit(training, validation, *, seed=505, epochs=20):
     names = tuple(sorted(load_catalog()["intents"]))
     if set(row.intent for row in training) != set(names):
         raise ValueError("Every intent needs training support")
-    vectorizers = features(training)
+    vectorizers = features(training, profile)
     train = matrix(vectorizers, [row.text for row in training])
     valid = matrix(vectorizers, [row.text for row in validation])
     target = torch.tensor([names.index(row.intent) for row in training])
     truth = torch.tensor([names.index(row.intent) for row in validation])
     counts = torch.bincount(target).float()
     weights = (counts.max() / counts).sqrt().clamp(max=5)
+    if balance:
+        from collections import Counter
+        sizes = Counter(row.group for row in training)
+        factors = torch.tensor([sizes[row.group] ** -0.5 for row in training])
+        factors *= weights[target]
     best = None
     with torch.random.fork_rng(devices=[]):
         torch.random.default_generator.manual_seed(seed)
@@ -57,7 +82,11 @@ def fit(training, validation, *, seed=505, epochs=20):
             for indices in torch.randperm(len(training)).split(64):
                 optimizer.zero_grad(set_to_none=True)
                 logits = head(train[indices])
-                loss = F.cross_entropy(logits, target[indices], weight=weights)
+                if balance:
+                    losses = F.cross_entropy(logits, target[indices], reduction="none")
+                    loss = (losses * factors[indices]).sum() / factors[indices].sum()
+                else:
+                    loss = F.cross_entropy(logits, target[indices], weight=weights)
                 if not torch.isfinite(loss):
                     raise ValueError("Invalid training loss")
                 loss.backward()
@@ -65,20 +94,21 @@ def fit(training, validation, *, seed=505, epochs=20):
             with torch.inference_mode():
                 logits = head(valid)
                 nll = F.cross_entropy(logits, truth).item()
-                if best is None or nll < best[0]:
+                if fixed or best is None or nll < best[0]:
                     best = (nll, epoch, head.weight.detach().clone())
     nll, epoch, weight = best
     valid_logits = F.linear(valid, weight)
     calibrated, temperature = min((F.cross_entropy(valid_logits / t, truth).item(), t)
                                   for t in TEMPERATURES)
-    return SubwordIntentModel(vectorizers, names, weight, temperature), {
+    return SubwordIntentModel(vectorizers, names, weight, temperature, profile), {
         "seed": seed, "epochs": epochs, "selected_epoch": epoch, "features": weight.shape[1],
         "temperature": temperature, "validation_nll": nll, "calibrated_validation_nll": calibrated,
     }
 
 
 class SubwordIntentModel:
-    def __init__(self, vectorizers, names, weight, temperature):
+    def __init__(self, vectorizers, names, weight, temperature, profile="original"):
+        self.profile = profile
         self.vectorizers = vectorizers
         self.names = names
         self.weight = weight
@@ -99,6 +129,8 @@ class SubwordIntentModel:
         directory = Path(directory)
         metadata = {"names": self.names, "temperature": self.temperature,
                     "terms": [v.get_feature_names_out().tolist() for v in self.vectorizers]}
+        if self.profile != "original":
+            metadata["profile"] = self.profile
         (directory / "subwords.json").write_text(json.dumps(metadata, ensure_ascii=False), encoding="utf8")
         np.savez(directory / "subwords.npz", weight=self.weight.numpy(),
                  **{f"idf_{i}": v.idf_ for i, v in enumerate(self.vectorizers)})
@@ -111,9 +143,12 @@ class SubwordIntentModel:
         temperature = metadata["temperature"]
         if names != tuple(sorted(load_catalog()["intents"])) or temperature not in TEMPERATURES:
             raise ValueError("Unknown catalog or temperature")
+        profile = metadata.get("profile", "original")
+        if profile not in PROFILES:
+            raise ValueError("Unknown feature profile")
         vectorizers = []
         with np.load(directory / "subwords.npz", allow_pickle=False) as arrays:
-            for i, (config, terms) in enumerate(zip(FEATURES, metadata["terms"], strict=True)):
+            for i, (config, terms) in enumerate(zip(PROFILES[profile], metadata["terms"], strict=True)):
                 if not 0 < len(terms) <= config["max_features"] or len(set(terms)) != len(terms):
                     raise ValueError("Invalid vocabulary")
                 vectorizer = TfidfVectorizer(**config, sublinear_tf=True, dtype=np.float32, vocabulary=terms)
@@ -126,4 +161,4 @@ class SubwordIntentModel:
             width = sum(len(terms) for terms in metadata["terms"])
             if weight.shape != (len(names), width) or weight.dtype != np.float32 or not np.isfinite(weight).all():
                 raise ValueError("Invalid model weights")
-        return cls(vectorizers, names, torch.from_numpy(weight), temperature)
+        return cls(vectorizers, names, torch.from_numpy(weight), temperature, profile)
