@@ -24,7 +24,7 @@ _HEADER = (CREATE_VERB+r'\s+(?:una\s+cita\s+titulada\s+)?(?:'+_QUOTED+
 _PARTIAL = re.compile(_HEADER+r'(?:\s+para\s+(?P<reason>'+_FIELD+r'))?'
                       r'(?:\s+en\s+(?P<place>'+_FIELD+r'))?'
                       r'(?:\s+modalidad\s+(?P<mode>virtual|telef[oó]nica|presencial))?'
-                      r'(?:\s+direcci[oó]n\s+(?P<address>'+_FIELD+r'))?',re.I)
+                      r'(?:\s+direcci[oó]n\s+(?P<address>'+_FIELD+r'))?\.?',re.I)
 _START = re.compile(r'^\s*'+CREATE_VERB+r'\b',re.I)
 _MARKER = re.compile(r'\b(?:sin\s+hora|todo\s+el\s+d[ií]a)\b',re.I)
 _UNSAFE = re.compile(r'\b(?:no|nunca|jamás|quizás?|tal\s+vez|duda|sin|con|entre|también|después|pero|'

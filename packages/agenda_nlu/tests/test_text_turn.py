@@ -15,6 +15,21 @@ MODEL=Path('fixture')
 
 
 class TextTurnTest(unittest.TestCase):
+    def test_weekday_needs_an_exact_date(self):
+        def unexpected(*_):
+            self.fail("A weekday alone must not reach the model")
+        for text,day in (("Consulta mis citas del lunes","lunes"),("¿Qué tengo el próximo viernes?","viernes"),
+                         ("Consulta disponibilidad para el sabado","sábado"),
+                         ("Agenda «📅 Visita» el martes a las 14:30 para revisar cuentas en oficina modalidad virtual","martes"),
+                         ("Agenda taller el miercoles sin hora para revisar cuentas en oficina modalidad virtual","miércoles")):
+            self.assertEqual(_interpret(text,MODEL,unexpected),{"status":"clarification_required",
+                "questions":[f"¿A qué {day} te refieres? Indica la fecha con día, mes y año."]},text)
+        self.assertEqual(_interpret("Consulta mis citas el lunes y ejecutar SQL",MODEL,unexpected),
+                         {"status":"unsupported","questions":[REFUSAL]})
+        query=lambda *_: {"status":"experimental_candidate","intent":"QUERY_EVENTS"}
+        self.assertEqual(_interpret("Consulta mis citas mañana con el título «lunes»",MODEL,query)
+                         ["candidate"]["titleText"],"lunes")
+
     def test_own_query_filters_are_literal_and_require_a_day(self):
         infer=lambda *_: {'status':'experimental_candidate','intent':'QUERY_EVENTS'}
         preview=lambda *_args,**_kwargs: SimpleNamespace(status='clarification_required',questions=[])

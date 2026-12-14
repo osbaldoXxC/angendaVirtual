@@ -15,7 +15,7 @@ const quoted=/«(?<angle>[^«»"“”;\r\n]+)»|"(?<straight>[^«»"“”;\r\n
 const header=String.raw`^(?:por\s+favor,?\s+)?(?:crea|agenda|ag[eé]ndame|programa|reserva)\s+(?:una\s+cita\s+titulada\s+)?(?:${quoted}|(?<bare>${field}))\s+`;
 const single=String.raw`(?:el\s+(?<explicit>${date})|(?<relative>${future}))\s+(?<noTime>sin\s+hora)`;
 const full=String.raw`(?:el\s+(?<day>${date})|del\s+(?<first>${date})\s+al\s+(?<last>${date})\s+inclusive)\s+(?<allDay>todo\s+el\s+d[ií]a)(?:\s+(?<busy>ocupado|libre))?`;
-const details=String.raw`\s+para\s+(?<reason>${field})\s+en\s+(?<place>${field})\s+modalidad\s+(?<mode>virtual|telef[oó]nica|presencial)(?:\s+direcci[oó]n\s+(?<address>${field}))?$`;
+const details=String.raw`\s+para\s+(?<reason>${field})\s+en\s+(?<place>${field})\s+modalidad\s+(?<mode>virtual|telef[oó]nica|presencial)(?:\s+direcci[oó]n\s+(?<address>${field}))?\.?$`;
 const grammar=new RegExp(header+"(?:"+single+"|"+full+")"+details,"diu");
 const unclear=/(?:^|\s)(?:sin|con|entre|tambi[eé]n|despu[eé]s|pero|salvo|excepto|pendiente|por\s+definir|ocupado|libre)(?=\s|$)/iu;
 

@@ -2,6 +2,8 @@
 
 ## Punto de control local del 14 de diciembre de 2026
 
+En el modo experimental, una consulta o creación que solo indica un día de la semana pide fecha. El selector comprueba el día civil sin consultar el reloj del dispositivo. La persona puede aplicar el cambio al texto y revisar la instrucción completa. El servidor vuelve a interpretar todas las instrucciones y conserva la autorización, la visibilidad y la confirmación individual. Una prueba con INT8 y una sesión simulada resolvió una consulta, una cita con hora y otra sin hora en el mismo turno, sin escrituras.
+
 Para reanudar los perfiles locales de diálogo y fechas una vez disponible el modelo de rechazo, ejecutar desde la raíz del repositorio con el entorno de entrenamiento ya instalado.
 
 ```powershell

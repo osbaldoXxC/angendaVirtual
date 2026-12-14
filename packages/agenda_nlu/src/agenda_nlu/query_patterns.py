@@ -23,9 +23,17 @@ DAY_QUERY = re.compile(
 )
 MISSING_DAY = re.compile(r'¿?\s*(?:'+_OWN_DAY+r'|consulta\s+(?:la\s+)?disponibilidad)\s*[?.!]?',re.I)
 
+# Weekday names without a civil date can only lead to a question. Keep
+# this form out of the executable day and range patterns.
+WEEKDAY_NAME = r'(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)'
+WEEKDAY_QUERY = re.compile(
+    r'¿?\s*(?:'+_OWN_DAY+r'|consulta\s+(?:la\s+)?disponibilidad)'
+    r'(?:\s+(?:de|del|el|para(?:\s+el)?))?\s+(?:(?:pr[oó]ximo|este|pasado)\s+)?'
+    r'('+WEEKDAY_NAME+r')\s*[?.!]?',re.I)
+
 
 AVAILABILITY = re.compile(
-    r'¿?\s*consulta\s+(?:la\s+)?disponibilidad\s+(?:(?:de|del|para)\s+)?'
+    r'¿?\s*consulta\s+(?:la\s+)?disponibilidad\s+(?:(?:de|del|el|para(?:\s+el)?)\s+)?'
     r'('+FUTURE_RELATIVE_PATTERN+r'|'+EXPLICIT_DATE_PATTERN+r')\s*[.?!]?', re.I,
 )
 

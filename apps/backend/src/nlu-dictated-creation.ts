@@ -19,18 +19,22 @@ const word = "(?!(?:hoy|ayer|anteayer|pasado|ma[ñn]ana|dentro|hace|d[ií]as?|se
   "borra|reprograma|modifica|anula|luego|adem[aá]s|tal|vez|duda)(?![\\p{L}\\p{N}_]))[a-záéíóúñü0-9]+";
 const field = "(" + word + "(?:\\s+" + word + "){0,11})";
 export const dictatedField = field;
-const header =
-  String.raw`^(?:por\s+favor,?\s+)?(?:crea|agenda|ag[eé]ndame|programa|reserva)\s+(?:una\s+cita\s+titulada\s+)?` + field +
+const request = String.raw`^(?:por\s+favor,?\s+)?(?:crea|agenda|ag[eé]ndame|programa|reserva)\s+(?:una\s+cita\s+titulada\s+)?`;
+const quotedTitle = /(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»“”;\r\n]+)”)/u.source;
+const when =
   String.raw`\s+(?:para\s+)?(?:el\s+(?=[0-9])|(?=${relative}))(${explicitDatePattern}|${relative})` + hourFields;
+const header = request + field + when;
 const purpose = "\\s+para\\s+" + field;
 const place = "\\s+en\\s+" + field;
-const details = "\\s+modalidad\\s+(presencial|virtual|telef[oó]nica)(?:\\s+direcci[oó]n\\s+" + field + ")?$";
-export const dictatedCreation = new RegExp(header + purpose + place + details, "diu");
-export const placeFirstCreation = new RegExp(header + place + purpose + details, "diu");
+const details = "\\s+modalidad\\s+(presencial|virtual|telef[oó]nica)(?:\\s+direcci[oó]n\\s+" + field + ")?";
+const naturalDetails = purpose + place + details + "\\.?$";
+export const dictatedCreation = new RegExp(header + naturalDetails, "diu");
+export const quotedDictatedCreation = new RegExp(request + quotedTitle + when + naturalDetails, "diu");
+export const placeFirstCreation = new RegExp(header + place + purpose + details + "\\.?$", "diu");
 
 const replyField = "(?:\\s+que\\s+faltaba)?\\s+es\\s+" + field;
 export const answeredCreation = new RegExp(header + "(?:" + purpose + "|" + place + ")" +
-  details.slice(0,-1) + "\\.\\s+El\\s+(?:motivo" + replyField + "|lugar" + replyField +
+  details + "\\.\\s+El\\s+(?:motivo" + replyField + "|lugar" + replyField +
   "(?:,\\s+direcci[oó]n\\s+" + field + ")?)\\.?$", "diu");
 const ambiguousReply = /(?:^|\s)(?:con|sin|entre|y|tambi[eé]n|despu[eé]s|pero|salvo|excepto|presencial|virtual|telef[oó]nica|si|pendiente|por\s+definir)(?=\s|$)/iu;
 

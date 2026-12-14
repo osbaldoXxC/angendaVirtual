@@ -1,7 +1,7 @@
 """Strict single timed-creation candidates; no authorization or operation execution."""
 import re
 from dataclasses import dataclass
-from .dictated_creation import (ANSWER, DICTATED, HOURS, PLACE_FIRST, answer_slots, dictated_questions,
+from .dictated_creation import (ANSWER, CREATE_VERB, DICTATED, DICTATED_DETAILS, HOURS, PLACE_FIRST, answer_slots, dictated_questions,
                                 clock_question, literal_clock, reply_matches, title_question)
 from pathlib import Path
 from typing import Callable
@@ -34,6 +34,8 @@ _RELATIVE = FUTURE_RELATIVE_PATTERN
 # Preserve the date mention, without an article. Relative dates stay unresolved
 # until the owner-selected zone and the authenticated server clock are available.
 _DAY = r'(?:el\s+(?=[0-9])|(?='+_RELATIVE+r'))('+EXPLICIT_DATE_PATTERN+'|'+_RELATIVE+r')'
+_NATURAL_QUOTED = re.compile(CREATE_VERB+r'\s+(?:una\s+cita\s+titulada\s+)?'+_QUOTED+
+                             r'\s+(?:para\s+)?'+_DAY+HOURS+DICTATED_DETAILS,re.I)
 _FULL = re.compile(
     r'(?:crea|agenda|programa)\s+(?:una\s+cita\s+(?:titulada\s+)?)?'+_QUOTED+
     r'\s+'+_DAY+HOURS+
@@ -94,7 +96,7 @@ def creation_candidate(text: str, model: Path, *, infer: Callable = _infer, dial
         end = start + len(stripped)
         if stripped:
             matches.append(dict(label=label,start=start,end=end,value=stripped))
-    full = _FULL.fullmatch(text)
+    full = _FULL.fullmatch(text) or _NATURAL_QUOTED.fullmatch(text)
     dictated = DICTATED.fullmatch(text) if not full else None
     alternate = PLACE_FIRST.fullmatch(text) if not full and not dictated else None
     dictated = dictated or alternate or answer

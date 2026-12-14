@@ -301,6 +301,27 @@ describe("NLU text job to server turn",()=>{
     ]}))).toEqual({status:"clarification_required",questions:["¿Puedes separar claramente las instrucciones?"]});
     expect(state.writes).toBe(0);
   });
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("requests matching dates without guessing weekdays through INT8",async()=>{
+    const {db,clock,ticket,token,state}=fixture("2028-02-01T04:30:00Z");
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-civil-int8");
+    const host=new NluReviewSession();
+    const prepare=(text:string)=>host.prepare(bindRunningText(db,ticket,token,text,[options,options,options],infer,clock));
+    const text=["Consulta mis citas del lunes",
+      "Agenda «📅 Visita» el martes a las 14:30 para revisar cuentas en oficina modalidad virtual.",
+      "Agenda visita el lunes sin hora para revisar facturas en oficina modalidad virtual"].join("; ");
+    try {
+      const result=await prepare(text);
+      expect(result).toMatchObject({status:"clarification_required",steps:[{step:0},{step:1},{step:2}]});
+      expect(result).not.toHaveProperty("views");
+      const resolved=await prepare(text.replaceAll("lunes","2028-05-22").replace("martes","2028-05-23"));
+      expect(resolved).toMatchObject({status:"review",views:[
+        {step:1,fields:{title:"📅 Visita",startsAt:"2028-05-23T14:30:00-06:00"}},
+        {step:2,fields:{type:"DATE_ONLY",startDate:"2028-05-22"}}],
+        answers:[{step:0,date:"2028-05-22"}]});
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },20000);
   it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("asks which half of the day for each ambiguous clock and rechecks the edited batch",async()=>{
     const {db,clock,ticket,token,state}=fixture("2028-02-01T04:30:00Z");
     const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),

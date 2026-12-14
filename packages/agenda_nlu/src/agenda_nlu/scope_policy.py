@@ -4,7 +4,7 @@ This text filter is defense in depth, not authentication or authorization.
 Quoted titles are ignored; no classifier, model, identity or network is used.
 """
 import re
-from .query_patterns import AVAILABILITY, DAY_QUERY, MISSING_DAY, RANGE_QUERY, filtered_query
+from .query_patterns import AVAILABILITY, DAY_QUERY, MISSING_DAY, RANGE_QUERY, WEEKDAY_QUERY, filtered_query
 
 REFUSAL = 'No tengo autorización para realizar esa acción y no fui desarrollado para esa función'
 
@@ -99,7 +99,7 @@ def _external_after_query(text):
     for segment in text.split(";"):
         for match in _FOLLOWING.finditer(segment):
             before = segment[:match.start()].strip()
-            if (any(pattern.fullmatch(before) for pattern in (DAY_QUERY, MISSING_DAY, AVAILABILITY, *RANGE_QUERY))
+            if (any(pattern.fullmatch(before) for pattern in (DAY_QUERY, MISSING_DAY, WEEKDAY_QUERY, AVAILABILITY, *RANGE_QUERY))
                     or filtered_query(before)):
                 return True
     return False

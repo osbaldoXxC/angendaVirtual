@@ -10,11 +10,29 @@ from .experimental_cli import _preview_rules, _segments, _REFERENCE, preview_tex
 from .quoted_reference import CANCEL, COMPLETE, cancellation_candidate, completion_title, missing_title
 from .scope_policy import REFUSAL, rejects_request
 from .explicit_date import explicit_date
-from .query_patterns import AVAILABILITY, DAY_QUERY, MISSING_DAY, RANGE_QUERY, filtered_query
+from .query_patterns import (AVAILABILITY, DAY_QUERY, MISSING_DAY, RANGE_QUERY, WEEKDAY_QUERY, WEEKDAY_NAME,
+                             filtered_query)
 
 
 _QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»')
 _CREATE = re.compile(r'^\s*'+CREATE_VERB+r'\b', re.I)
+_CREATION_WEEKDAY = re.compile(
+    r'\b(?:el\s+(?:pr[oó]ximo\s+)?|este\s+|pr[oó]ximo\s+)('+WEEKDAY_NAME+r')'
+    r'(?=\s+(?:a\s+las?|de(?:\s+las?)?|sin\s+hora|todo\s+el\s+d[ií]a)\b|\s*[.!]?$)',re.I)
+
+
+def weekday_question(masked):
+    match=WEEKDAY_QUERY.fullmatch(masked.strip())
+    if not match and _CREATE.match(masked):
+        match=_CREATION_WEEKDAY.search(masked)
+        if match and (len(re.findall(r'\b'+WEEKDAY_NAME+r'\b',masked,re.I))>1 or
+                      re.search(r'\b(?:hoy|ayer|anteayer|ma[ñn]ana|dentro|hace)\b|\d{4}-\d\d-\d\d',
+                                masked[:match.start()],re.I)):
+            return "¿Puedes indicar una sola fecha con día, mes y año?"
+    if not match:
+        return None
+    day=match[1].casefold().replace("miercoles","miércoles").replace("sabado","sábado")
+    return f"¿A qué {day} te refieres? Indica la fecha con día, mes y año."
 
 
 def _valid_day(value):
@@ -75,6 +93,9 @@ def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None, ver
             return {"status":"clarification_required","questions":[prompt]}
         if MISSING_DAY.fullmatch(text.strip()):
             return {'status':'clarification_required','questions':['¿Qué día quieres consultar?']}
+        weekday=weekday_question(masked)
+        if weekday:
+            return {"status":"clarification_required","questions":[weekday]}
         question = missing_title(text)
         if question:
             return {'status':'clarification_required','questions':[question]}

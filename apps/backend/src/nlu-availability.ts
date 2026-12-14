@@ -6,7 +6,7 @@ import { explicitDate, explicitDatePattern, futureDayPattern, relativeDate } fro
 const predictionSchema=z.strictObject({intent:z.literal("CHECK_AVAILABILITY"),dateText:z.string()});
 const controlSchema=z.strictObject({timeZone:z.string().min(1).max(100),visibility:z.enum(["PRIVATE","SHARED"]).optional()});
 const scopeSchema=z.strictObject({actorId:z.uuid(),ownerId:z.uuid(),sessionId:z.uuid(),linkRevision:z.number().int().nonnegative().nullable()});
-const grammar=new RegExp(String.raw`^¿?\s*consulta\s+(?:la\s+)?disponibilidad\s+(?:(?:de|del|para)\s+)?(${futureDayPattern}|${explicitDatePattern})\s*[.?!]?$`,"iu");
+const grammar=new RegExp(String.raw`^¿?\s*consulta\s+(?:la\s+)?disponibilidad\s+(?:(?:de|del|el|para(?:\s+el)?)\s+)?(${futureDayPattern}|${explicitDatePattern})\s*[.?!]?$`,"iu");
 const invalid={status:"invalid"} as const;
 const unavailable={status:"unavailable"} as const;
 type Interval={starts_at:Date;ends_at:Date};

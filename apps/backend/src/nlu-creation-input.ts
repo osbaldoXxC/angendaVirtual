@@ -1,4 +1,5 @@
-import { answeredCreation, answeredSlots, clearDictatedTitle, dictatedCreation, hourFields, literalClock, placeFirstCreation } from "./nlu-dictated-creation.js";
+import { answeredCreation, answeredSlots, clearDictatedTitle, dictatedCreation, hourFields, literalClock,
+  placeFirstCreation, quotedDictatedCreation } from "./nlu-dictated-creation.js";
 import { z } from "zod";
 import { creationPriority, prioritySetting } from "./nlu-creation-priority.js";
 import { durationAfterStart, elapsedEnd } from "./nlu-duration.js";
@@ -64,7 +65,7 @@ export function checkedCreationFields(text: string, prediction: unknown, control
   const input=creationPriority(text,prediction,selected.data.priority);
   if (!input) return null;
   text=input.text;
-  const quoted = grammar.exec(text);
+  const quoted = grammar.exec(text) ?? quotedDictatedCreation.exec(text);
   const standard = quoted ?? dictatedCreation.exec(text);
   const ordered = standard ?? placeFirstCreation.exec(text);
   const match = ordered ?? answeredCreation.exec(text);

@@ -731,3 +731,76 @@ test('local ambiguous clock clarification preserves the entire instruction',asyn
     }
   } finally {await browser.close();}
 });
+
+test('weekday clarification asks for a matching date and preserves the instruction',async()=>{
+  const root=path.resolve(__dirname,'..');
+  const source=`import React from 'react'; import {createRoot} from 'react-dom/client'; import {flushSync} from 'react-dom';
+    import {NluWeekdayClarification,ambiguousWeekday} from './src/NluWeekdayClarification';
+    const root=createRoot(document.getElementById('root')); window.applied=[];
+    window.canClarify=ambiguousWeekday;
+    window.mountWeekday=(text,locale='es-MX')=>flushSync(()=>root.render(<NluWeekdayClarification key={text+locale}
+      text={text} locale={locale} onApply={value=>window.applied.push(value)}/>));`;
+  const bundle=await esbuild.build({stdin:{contents:source,resolveDir:root,sourcefile:'weekday-fixture.tsx',loader:'tsx'},
+    bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic'});
+  const browser=await chromium.launch({headless:true});
+  try {
+    const page=await browser.newPage();
+    await page.setContent('<div id="root"></div>');
+    await page.addScriptTag({content:bundle.outputFiles[0].text});
+    for (const [input,date,expected] of [
+      ['Consulta mis citas del lunes','2028-05-22','Consulta mis citas del 2028-05-22'],
+      ['¿Qué tengo el próximo viernes?','2028-05-19','¿Qué tengo el 2028-05-19?'],
+      ['¿Qué tengo este lunes?','2028-05-22','¿Qué tengo 2028-05-22?'],
+      ['¿Qué tengo el pasado viernes?','2028-05-19','¿Qué tengo el 2028-05-19?'],
+      ['Consulta disponibilidad del sábado','2028-05-20','Consulta disponibilidad del 2028-05-20'],
+      ['Agenda «📅 Visita» el martes a las 14:30 para revisar cuentas en oficina modalidad virtual',
+       '2028-05-23','Agenda «📅 Visita» el 2028-05-23 a las 14:30 para revisar cuentas en oficina modalidad virtual'],
+      ['Agenda visita el lunes sin hora para revisar facturas en oficina modalidad virtual',
+       '2028-05-22','Agenda visita el 2028-05-22 sin hora para revisar facturas en oficina modalidad virtual'],
+      ...['este lunes','próximo lunes','el próximo lunes'].map(day=>[
+        `Agenda visita ${day} sin hora para revisar cuentas en oficina modalidad virtual`,
+        '2028-05-22','Agenda visita el 2028-05-22 sin hora para revisar cuentas en oficina modalidad virtual',
+      ]),
+      ...['',' libre',' ocupado'].map(availability=>[
+        `Agenda visita el lunes todo el día${availability} para revisar cuentas en oficina modalidad virtual`,
+        '2028-05-22',`Agenda visita el 2028-05-22 todo el día${availability} para revisar cuentas en oficina modalidad virtual`,
+      ]),
+    ]) {
+      assert.equal(await page.evaluate(value=>window.canClarify(value),input),true,input);
+      await page.evaluate(value=>window.mountWeekday(value),input);
+      const dateField=page.getByLabel('Fecha correspondiente');
+      await dateField.waitFor();
+      assert.equal(await dateField.inputValue(),'');
+      const apply=page.getByRole('button',{name:'Usar instrucción completa'});
+      assert.equal(await apply.isDisabled(),true);
+      await dateField.fill(date);
+      await page.getByText(expected,{exact:true}).waitFor();
+      const count=await page.evaluate(()=>window.applied.length);
+      await apply.click();
+      assert.equal(await page.evaluate(()=>window.applied.length),count+1);
+      assert.equal(await page.evaluate(()=>window.applied.at(-1)),expected);
+    }
+    const first='Consulta mis citas del lunes';
+    await page.evaluate(value=>window.mountWeekday(value,'en-US'),first);
+    const english=page.getByLabel('Matching date');
+    await english.waitFor();
+    await english.fill('2028-05-23');
+    await page.getByText('The date does not match the specified weekday.').waitFor();
+    assert.equal(await page.getByRole('button',{name:'Use complete instruction'}).isDisabled(),true);
+    await english.fill('2028-05-22');
+    await page.getByText('Consulta mis citas del 2028-05-22',{exact:true}).waitFor();
+    for (const invalid of [
+      'Consulta mis citas del lunes y martes',
+      'Consulta mis citas del lunes 2028-05-22',
+      'Consulta disponibilidad del sábado y compra pan',
+      'Agenda «Visita del lunes» el martes sin hora para revisar cuentas en oficina modalidad virtual',
+      'Agenda «Visita a las tres» el martes sin hora para revisar cuentas en oficina modalidad virtual',
+      'Agenda visita con Ana el lunes sin hora para revisar cuentas en oficina modalidad virtual',
+      'Agenda visita este lunes a las tres para revisar cuentas en oficina modalidad virtual',
+      'Agenda visita el lunes todo el día libre ocupado para revisar cuentas en oficina modalidad virtual',
+      'Agenda una cita el lunes sin hora para revisar cuentas en oficina modalidad virtual',
+      'Cancela la cita el lunes',
+      'Agenda visita el lunes sin hora para revisar cuentas en oficina modalidad virtual; cancela otra cita',
+    ]) assert.equal(await page.evaluate(value=>window.canClarify(value),invalid),false,invalid);
+  } finally {await browser.close();}
+});

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { NluCreationDraft } from "./NluCreationDraft";
 import { ambiguousClock, NluClockClarification } from "./NluClockClarification";
+import { ambiguousWeekday, NluWeekdayClarification } from "./NluWeekdayClarification";
 import type { Locale } from "./messages";
 import { startWavCapture } from "./wavMicrophone";
 import { VoicePrivacyPanel, type VoicePreferences } from "./VoicePrivacyPanel";
@@ -218,6 +219,7 @@ function FollowUp({text,locale,onApply}:{text:string;locale:Locale;onApply:(comm
   const day=/^¿?\s*(?:qu[eé]\s+(?:tengo(?:\s+(?:en\s+mi\s+agenda|agendado|programado))?|citas\s+tengo|hay\s+en\s+mi\s+agenda)|tengo\s+citas|dime\s+qu[eé]\s+citas\s+tengo|cu[aá]les\s+son\s+mis\s+citas|c[oó]mo\s+(?:est[aá]\s+mi\s+agenda|tengo\s+la\s+agenda)|(?:mu[eé]strame|consulta|ens[eé][ñn]ame|ver|quiero\s+ver)\s+(?:mi\s+agenda|mis\s+citas)|consulta\s+(?:la\s+)?disponibilidad)\s*[?.!]?$/iu.test(text);
   const search=pendingSearch(text);
   const needsDate=day || !!search;
+  if (ambiguousWeekday(text)) return <NluWeekdayClarification key={text} text={text} locale={locale} onApply={onApply}/>;
   if (ambiguousClock(text)) return <NluClockClarification key={text} text={text} locale={locale} onApply={onApply}/>;
   if (!needsDate && !missing && !extracted) return <NluCreationDraft text={text} locale={locale} onApply={onApply}/>;
   const title=answer.trim();
