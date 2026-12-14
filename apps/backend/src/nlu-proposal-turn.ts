@@ -2,8 +2,9 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { prepareTimedCreation, type PendingTimedCreation } from "./nlu-timed-creation.js";
 import { prepareQuotedCancellation, type PendingOwnedCancellation } from "./timed-appointment-mutation.js";
+import { prepareQuotedCompletion, type PendingOwnedCompletion } from "./appointment-completion.js";
 
-type Pending = PendingTimedCreation | PendingOwnedCancellation;
+type Pending = PendingTimedCreation | PendingOwnedCancellation | PendingOwnedCompletion;
 type Slot = { pending: Pending; timeout: NodeJS.Timeout; busy: boolean };
 const button = z.discriminatedUnion("action", [
   z.strictObject({ action:z.literal("confirm"), proposalId:z.uuid() }),
@@ -34,6 +35,11 @@ export class NluProposalTurn {
     if (this.#closed) return null;
     const pending = await prepareQuotedCancellation(this.database,token,text,candidate,this.clock);
     return this.#keep(pending);
+  }
+
+  async completion(token: unknown, text: string, candidate: unknown) {
+    if (this.#closed) return null;
+    return this.#keep(await prepareQuotedCompletion(this.database,token,text,candidate,this.clock));
   }
 
   #keep<T extends Pending>(pending: T | null): T["view"] | null {

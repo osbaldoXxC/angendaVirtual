@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .creation_candidate import creation_candidate
 from .experimental_cli import _preview_rules, _segments, _REFERENCE, preview_text
-from .quoted_reference import CANCEL, cancellation_candidate
+from .quoted_reference import CANCEL, COMPLETE, cancellation_candidate, completion_title, missing_title
 from .scope_policy import REFUSAL, rejects_request
 from .explicit_date import EXPLICIT_DATE_PATTERN, explicit_date
 
@@ -81,8 +81,19 @@ def _interpret(text, model, infer, previewer=preview_text):
                     'result':_interpret(text[start:end],model,infer,previewer)} for start,end in spans]}
         if _MISSING_DAY.fullmatch(text.strip()):
             return {'status':'clarification_required','questions':['¿Qué día quieres consultar?']}
-        if re.fullmatch(r'cancela (?:la|mi) (?:cita|reunión)[.!]?', text.strip(), re.I):
-            return {'status':'clarification_required','questions':['¿Cuál es el título exacto de la cita que quieres cancelar?']}
+        question = missing_title(text)
+        if question:
+            return {'status':'clarification_required','questions':[question]}
+        if COMPLETE.fullmatch(text.strip()):
+            title = completion_title(text)
+            if title is None:
+                return {'status':'clarification_required','questions':['¿Cuál es el título exacto de la cita que quieres marcar como realizada?']}
+            prediction = infer(model, text)
+            if not isinstance(prediction, dict) or prediction.get('status') != 'experimental_candidate':
+                return {'status':'unavailable','questions':[]}
+            if prediction.get('intent') != 'COMPLETE_EVENT':
+                return {'status':'clarification_required','questions':['¿Quieres marcar esa cita como realizada?']}
+            return {'status':'candidate','candidate':{'intent':'COMPLETE_EVENT','title':title}}
         availability = _AVAILABILITY.fullmatch(text.strip())
         query = availability or _DAY_QUERY.fullmatch(text.strip())
         if query:
@@ -122,7 +133,7 @@ def _interpret(text, model, infer, previewer=preview_text):
         return {'status':'unavailable','questions':['La interpretación local no está disponible.']}
 
 
-def main(*, experimental_subwords=False, family_model=False, int8=False):
+def main(*, experimental_subwords=False, family_model=False, int8=False, quoted=False):
     """Read one JSON object from stdin and write only one JSON object to stdout."""
     try:
         from .auto_pipeline import current_model
@@ -132,9 +143,10 @@ def main(*, experimental_subwords=False, family_model=False, int8=False):
             result={'status':'clarification_required','questions':['Se requiere un texto de agenda.']}
         elif rejects_request(payload['text']):
             result={'status':'unsupported','questions':[REFUSAL]}
-        elif experimental_subwords or family_model or int8:
+        elif experimental_subwords or family_model or int8 or quoted:
             from .subword_turn import interpret_subwords
-            result=interpret_subwords(payload['text'], local_directory()/'weak', family_model=family_model,int8=int8)
+            result=interpret_subwords(payload['text'], local_directory()/'weak', family_model=family_model,
+                                      int8=int8,quoted=quoted)
         else:
             result=interpret(payload['text'],current_model(local_directory()/'weak'))
     except (ValueError, TypeError, KeyError, RuntimeError, OSError, ImportError):

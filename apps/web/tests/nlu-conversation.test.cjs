@@ -13,7 +13,7 @@ test('individual proposals, voice transcript review and session cleanup',async()
       action:'CREATE_EVENT',scope:'OWN',fields:{title:'Cita ficticia',reason:'prueba',place:'oficina',modality:'VIRTUAL',startsAt:'2028-05-20T14:30:00-06:00',timeZone:'America/Guatemala',visibility:'PRIVATE',priority:'NORMAL'}};
     const transport={prepare:async (input,signal)=>{
       window.calls.push(['prepare',input,signal.aborted]);
-      if(['Agenda una cita','Agenda «Revisión» mañana a las 14:30','Consulta mis citas','¿Qué tengo agendado?','¿Cuáles son mis citas?','Cancela la cita','Agenda una cita; cancela la cita'].includes(input.text) || input.text.startsWith('crea una cita titulada'))
+      if(window.forceClarification || ['Agenda una cita','Agenda «Revisión» mañana a las 14:30','Consulta mis citas','¿Qué tengo agendado?','¿Cuáles son mis citas?','Cancela la cita','Agenda una cita; cancela la cita','Marca como realizada la cita','Completa la cita'].includes(input.text) || input.text.startsWith('crea una cita titulada'))
         return {status:'clarification_required',questions:['Faltan datos.']};
       if(input.text.startsWith('Consulta disponibilidad')) return {status:'review',views:[],answers:[{
         step:0,date:'2028-05-20',timeZone:'America/Guatemala',partial:true,allDayBusy:false,
@@ -23,10 +23,13 @@ test('individual proposals, voice transcript review and session cleanup',async()
         items:[{kind:'TIMED',title:'Consulta ficticia',startsAt:'2028-05-20T20:30:00Z'},
           {kind:'DATE_ONLY',title:'Recordatorio de prueba',startDate:'2028-05-20'}]}]};
       if(input.text.startsWith('Cancela')) return {status:'review',views:[{proposalId:view.proposalId,expiresAt:view.expiresAt,action:'CANCEL_EVENT',scope:'OWN',title:'Visita ficticia',startsAt:view.fields.startsAt,timeZone:view.fields.timeZone}]};
+      if(input.text.startsWith('Completa') || input.text.startsWith('Marca como realizada')) return {status:'review',views:[{
+        proposalId:view.proposalId,expiresAt:view.expiresAt,step:0,action:input.text.includes('desconocida')?'UNKNOWN':'COMPLETE_EVENT',
+        scope:input.text.includes('delegada')?'DELEGATED':'OWN',title:'Visita de prueba',startsAt:view.fields.startsAt,timeZone:view.fields.timeZone}]};
       if(input.text.includes('delegada')) return {status:'review',views:[{...view,scope:'DELEGATED',fields:{...view.fields,visibility:'SHARED'}}]};
       return {status:'review',views:[view]};
     },
-      click:async (event)=>{window.calls.push(['click',event]);return event.action==='confirm' ? {status:'overlap',confirmationToken:'a'.repeat(64)} : {status:'created'}},
+      click:async (event)=>{window.calls.push(['click',event]);if(window.completing)return {status:window.replaying?'replayed':'completed'};return event.action==='confirm' ? {status:'overlap',confirmationToken:'a'.repeat(64)} : {status:'created'}},
       voice:{
         transcribe:async (wav,signal)=>{
           const buffer=await wav.arrayBuffer();
@@ -148,6 +151,71 @@ test('individual proposals, voice transcript review and session cleanup',async()
     await apply.click();
     assert.equal(await command.inputValue(),'Cancela la cita «Consulta ficticia»');
     assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='click').length),0);
+    for (const instruction of ['Marca como realizada la cita','Completa la cita']) {
+      await command.fill(instruction);
+      await prepare.click();
+      await page.getByLabel('Título exacto').fill('Visita de prueba');
+      await apply.click();
+      assert.equal(await command.inputValue(),instruction+' «Visita de prueba»');
+    }
+    await page.evaluate(()=>{window.forceClarification=true;});
+    for (const instruction of ['Por favor, da por realizada mi reunión','Marca como completada mi cita',
+      'Por favor cancela mi reunión','Cancelar la cita']) {
+      await command.fill(instruction);
+      assert.equal(await page.getByLabel('Título exacto').count(),0);
+      await prepare.click();
+      await page.getByLabel('Título exacto').fill('Visita ficticia');
+      const before=await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length);
+      await page.getByText(instruction+' «Visita ficticia»',{exact:true}).waitFor();
+      await apply.click();
+      assert.equal(await command.inputValue(),instruction+' «Visita ficticia»');
+      assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length),before);
+    }
+    for (const instruction of ['Por favor, da por realizada mi reunión','Marca como completada mi cita',
+      'Por favor cancela mi reunión','Cancelar la cita']) {
+      await command.fill(instruction+' titulada Revisión anual');
+      assert.equal(await page.getByLabel('Título exacto').count(),0);
+      await prepare.click();
+      const field=page.getByLabel('Título exacto');
+      assert.equal(await field.inputValue(),'Revisión anual');
+      await field.fill('Revisión corregida');
+      const before=await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length);
+      await page.getByText(instruction+' «Revisión corregida»',{exact:true}).waitFor();
+      await apply.click();
+      assert.equal(await command.inputValue(),instruction+' «Revisión corregida»');
+      assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length),before);
+    }
+    for (const suffix of ['Revisión y cancela la cita','No revisión','«Revisión»','Revisión, oficina',
+      'Revisión para oficina','Revisión mañana','Revisión lunes','Revisión a las tres',
+      'Revisión 2028-02-29','Revisión; completa la cita','Revisión / otra']) {
+      await command.fill('Cancelar la cita titulada '+suffix);
+      await prepare.click();
+      await page.getByText('Faltan datos.').waitFor();
+      assert.equal(await page.getByLabel('Título exacto').count(),0,suffix);
+    }
+    await command.fill('cancela'+' '.repeat(480)+'la cita');
+    await prepare.click();
+    await page.getByLabel('Título exacto').fill('Título suficientemente largo');
+    assert.equal(await apply.isDisabled(),true);
+    await page.evaluate(()=>{window.forceClarification=false;});
+    for (const bad of ['Completa la cita delegada','Completa la cita desconocida']) {
+      await command.fill(bad);
+      await prepare.click();
+      await page.getByText('No se pudo completar la solicitud. Inténtalo de nuevo.').waitFor();
+      assert.equal(await page.getByRole('button',{name:'Confirmar esta propuesta'}).count(),0);
+      assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='click').length),0);
+    }
+    for (const replaying of [false,true]) {
+      await page.evaluate(value=>{window.completing=true;window.replaying=value;},replaying);
+      await command.fill('Completa la cita «Visita de prueba»');
+      await prepare.click();
+      await page.getByRole('heading',{name:'Marcar cita como realizada: Visita de prueba'}).waitFor();
+      await page.getByText('2028-05-20T14:30:00-06:00 America/Guatemala').waitFor();
+      assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='click').length),replaying?1:0);
+      await page.getByRole('button',{name:'Confirmar esta propuesta'}).click();
+      await page.getByText('Operación aplicada.').waitFor();
+    }
+    await page.evaluate(()=>{window.completing=false;window.calls=[];});
     await command.fill('Consulta disponibilidad mañana');
     await prepare.click();
     await page.getByText(/Ocupación de agenda delegada/).waitFor();

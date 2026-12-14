@@ -18,6 +18,7 @@ const candidate = z.strictObject({
     z.strictObject({intent:z.literal("CHECK_AVAILABILITY"),dateText:z.string().min(1).max(40)}),
     z.strictObject({intent:z.literal("QUERY_EVENTS"),dateText:z.string().min(1).max(40)}),
     z.strictObject({intent:z.literal("CANCEL_EVENT"),title:z.string().min(1).max(512)}),
+    z.strictObject({intent:z.literal("COMPLETE_EVENT"),title:z.string().min(1).max(512)}),
   ]),
 });
 const item = z.union([message,candidate]);
@@ -133,18 +134,24 @@ export async function prepareAdmittedText(
       if (value.intent==="CANCEL_EVENT" && job.actorId!==job.ownerId) {
         return question(["Para cambiar una cita ajena utiliza la solicitud de cambio al propietario."]);
       }
+      if (value.intent==="COMPLETE_EVENT" && job.actorId!==job.ownerId) {
+        return question(["Solo puedes marcar como realizada una cita propia sin responsables asignados."]);
+      }
       const view=value.intent==="CREATE_EVENT"
         ? await turn.creation(token,job.ownerId,step.text,value,options[index],referenceMs)
+        : value.intent==="COMPLETE_EVENT" ? await turn.completion(token,step.text,value)
         : await turn.cancellation(token,step.text,value);
       if (!view) return question([value.intent==="CREATE_EVENT"
         ? "Revisa los datos, la hora local y la visibilidad de la cita."
+        : value.intent==="COMPLETE_EVENT" ? "¿Puedes indicar el título exacto de una sola cita propia vigente con hora y sin responsables asignados?"
         : "¿Puedes identificar una sola cita vigente de tu agenda?"]);
       const {proposalId,expiresAt}=view;
       const scope=job.ownerId===job.actorId ? "OWN" as const : "DELEGATED" as const;
       const common={proposalId,expiresAt,scope,step:index};
       views.push("fields" in view
         ? {...common,action:"CREATE_EVENT" as const,fields:view.fields}
-        : {...common,action:"CANCEL_EVENT" as const,title:view.title,startsAt:view.startsAt,timeZone:view.timeZone});
+        : {...common,action:value.intent==="COMPLETE_EVENT" ? "COMPLETE_EVENT" as const : "CANCEL_EVENT" as const,
+          title:view.title,startsAt:view.startsAt,timeZone:view.timeZone});
     }
     if (!(await stillAuthorized(db,token,job,clock))) return unavailable;
     delivered=true;

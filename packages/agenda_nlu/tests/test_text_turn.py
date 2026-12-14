@@ -15,6 +15,51 @@ MODEL=Path('fixture')
 
 
 class TextTurnTest(unittest.TestCase):
+    def test_dictated_title_requires_explicit_follow_up(self):
+        def unexpected(*args, **kwargs):
+            self.fail("No prediction may complete the title")
+        for text, action in (("Por favor, da por realizada mi reunión","marcar como realizada"),
+                             ("Marca como completada mi cita titulada revisión","marcar como realizada"),
+                             ("Por favor cancela mi reunión titulada sesión de archivo","cancelar"),
+                             ("Cancelar la cita","cancelar")):
+            result = _interpret(text, MODEL, unexpected, unexpected)
+            self.assertEqual(result, {"status":"clarification_required","questions":[
+                f"¿Cuál es el título exacto de la cita que quieres {action}?"]})
+        self.assertEqual(_interpret("Completa mi cita titulada visita y compra boletos", MODEL,
+                                    unexpected, unexpected),{"status":"unsupported","questions":[REFUSAL]})
+
+    def test_completion_requires_grammar_and_model_agreement(self):
+        infer=lambda *_: {'status':'experimental_candidate','intent':'COMPLETE_EVENT'}
+        preview=lambda *_: SimpleNamespace(status='clarification_required',questions=[])
+        for text in ('Marca como realizada la cita «Revisión ficticia»',
+                     'Por favor, completa mi reunión "Revisión ficticia".',
+                     'Da por realizada «Revisión ficticia»',
+                     'Marca como completada «Revisión ficticia»'):
+            with self.subTest(text=text):
+                self.assertEqual(_interpret(text,MODEL,infer,preview),
+                    {'status':'candidate','candidate':{'intent':'COMPLETE_EVENT','title':'Revisión ficticia'}})
+        mismatch=lambda *_: {'status':'experimental_candidate','intent':'CANCEL_EVENT'}
+        self.assertEqual(_interpret('Completa «Revisión»',MODEL,mismatch,preview)['status'], 'clarification_required')
+        self.assertEqual(_interpret('Completa «Revisión»',MODEL,lambda *_: {},preview)['status'], 'unavailable')
+        for text in ('Marca como realizada la cita', 'Completa la cita'):
+            self.assertIn('título exacto', _interpret(text,MODEL,infer,preview)['questions'][0])
+        for text in ('No completes «Revisión»', 'Completa « Revisión»', 'Completa «Revisión »',
+                     'Completa «Revisión» mañana', 'Completa «Revisión; otra»',
+                     'Completa «Revisión» y luego no completes «Otra»'):
+            self.assertNotEqual(_interpret(text,MODEL,infer,preview)['status'], 'candidate')
+
+    def test_completion_segments_and_refusal(self):
+        infer=lambda *_: {'status':'experimental_candidate','intent':'COMPLETE_EVENT'}
+        preview=lambda *_: SimpleNamespace(status='clarification_required',questions=[])
+        text='Completa «Primera» y completa «Segunda»'
+        result=_interpret(text,MODEL,infer,preview)
+        self.assertEqual(result['status'], 'multiple')
+        self.assertEqual([text[s['start']:s['end']] for s in result['steps']],
+                         ['Completa «Primera»', 'completa «Segunda»'])
+        self.assertEqual([s['result']['candidate']['title'] for s in result['steps']], ['Primera','Segunda'])
+        self.assertEqual(_interpret('; '.join(['Completa «Prueba»']*6),MODEL,infer,preview)['status'], 'split_required')
+        self.assertEqual(_interpret('Completa «Prueba» y compra pan',MODEL,infer,preview)['status'], 'unsupported')
+
     def test_daily_paraphrases_and_missing_day(self):
         infer=lambda *_: {"status":"experimental_candidate","intent":"QUERY_EVENTS"}
         preview=lambda *_args: SimpleNamespace(status="clarification_required",questions=[])

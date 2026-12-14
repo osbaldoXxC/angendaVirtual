@@ -5,7 +5,7 @@ import { startWavCapture } from "./wavMicrophone";
 
 /** The host owns the authenticated server turn. Never expose the turn object. */
 export type NluView = Readonly<{
-  step?:number; proposalId: string; expiresAt: number; action:"CREATE_EVENT" | "CANCEL_EVENT"; scope:"OWN" | "DELEGATED";
+  step?:number; proposalId: string; expiresAt: number; action:"CREATE_EVENT" | "CANCEL_EVENT" | "COMPLETE_EVENT"; scope:"OWN" | "DELEGATED";
   fields?: Readonly<{title:string; reason:string; place:string; modality:string; address?:string; startsAt:string; endsAt?:string; timeZone:string; visibility:string; priority:string}>;
   title?: string; startsAt?: string; timeZone?: string;
 }>;
@@ -57,9 +57,17 @@ export interface NluTransport {
 }
 
 const copy = {
-  "es-MX": {title:"Asistente de agenda", command:"Instrucción en español", zone:"Zona horaria IANA", visibility:"Visibilidad de citas nuevas", select:"Selecciona una opción", private:"Privada", shared:"Compartida", prepare:"Revisar instrucción", close:"Cerrar", confirm:"Confirmar esta propuesta", discard:"Descartar", overlap:"Hay un cruce de horario. ¿Deseas continuar?", confirmOverlap:"Confirmar este cruce", expired:"Propuesta vencida", unavailable:"No se pudo completar la solicitud. Inténtalo de nuevo.", applied:"Operación aplicada.", discarded:"Propuesta descartada.", clear:"Al editar la instrucción se descartan las propuestas anteriores.", loading:"Preparando…", localized:"Las instrucciones del asistente se interpretan en español.", create:"Crear cita", cancel:"Cancelar cita", scope:{OWN:"Mi agenda", DELEGATED:"Agenda delegada seleccionada"}, priority:"Prioridad", date:"Fecha y hora de inicio", end:"Fecha y hora de fin", mode:"Modalidad", place:"Lugar", reason:"Motivo", address:"Dirección"},
-  "en-US": {title:"Calendar assistant", command:"Instruction in Spanish", zone:"IANA time zone", visibility:"Visibility for new appointments", select:"Select an option", private:"Private", shared:"Shared", prepare:"Review instruction", close:"Close", confirm:"Confirm this proposal", discard:"Discard", overlap:"The time overlaps another appointment. Continue?", confirmOverlap:"Confirm this overlap", expired:"Proposal expired", unavailable:"Could not complete the request. Try again.", applied:"Operation applied.", discarded:"Proposal discarded.", clear:"Editing the instruction discards previous proposals.", loading:"Preparing…", localized:"Assistant instructions are interpreted in Spanish.", create:"Create appointment", cancel:"Cancel appointment", scope:{OWN:"My calendar", DELEGATED:"Selected delegated calendar"}, priority:"Priority", date:"Start date and time", end:"End date and time", mode:"Mode", place:"Place", reason:"Reason", address:"Address"},
+  "es-MX": {title:"Asistente de agenda", command:"Instrucción en español", zone:"Zona horaria IANA", visibility:"Visibilidad de citas nuevas", select:"Selecciona una opción", private:"Privada", shared:"Compartida", prepare:"Revisar instrucción", close:"Cerrar", confirm:"Confirmar esta propuesta", discard:"Descartar", overlap:"Hay un cruce de horario. ¿Deseas continuar?", confirmOverlap:"Confirmar este cruce", expired:"Propuesta vencida", unavailable:"No se pudo completar la solicitud. Inténtalo de nuevo.", applied:"Operación aplicada.", discarded:"Propuesta descartada.", clear:"Al editar la instrucción se descartan las propuestas anteriores.", loading:"Preparando…", localized:"Las instrucciones del asistente se interpretan en español.", create:"Crear cita", cancel:"Cancelar cita", complete:"Marcar cita como realizada", scope:{OWN:"Mi agenda", DELEGATED:"Agenda delegada seleccionada"}, priority:"Prioridad", date:"Fecha y hora de inicio", end:"Fecha y hora de fin", mode:"Modalidad", place:"Lugar", reason:"Motivo", address:"Dirección"},
+  "en-US": {title:"Calendar assistant", command:"Instruction in Spanish", zone:"IANA time zone", visibility:"Visibility for new appointments", select:"Select an option", private:"Private", shared:"Shared", prepare:"Review instruction", close:"Close", confirm:"Confirm this proposal", discard:"Discard", overlap:"The time overlaps another appointment. Continue?", confirmOverlap:"Confirm this overlap", expired:"Proposal expired", unavailable:"Could not complete the request. Try again.", applied:"Operation applied.", discarded:"Proposal discarded.", clear:"Editing the instruction discards previous proposals.", loading:"Preparing…", localized:"Assistant instructions are interpreted in Spanish.", create:"Create appointment", cancel:"Cancel appointment", complete:"Mark appointment completed", scope:{OWN:"My calendar", DELEGATED:"Selected delegated calendar"}, priority:"Priority", date:"Start date and time", end:"End date and time", mode:"Mode", place:"Place", reason:"Reason", address:"Address"},
 } as const;
+
+function supportedView(view:NluView) {
+  if (view.action === "CREATE_EVENT") return view.scope === "OWN" || view.scope === "DELEGATED";
+  if (view.action === "CANCEL_EVENT") return view.scope === "OWN";
+  return view.action === "COMPLETE_EVENT" && view.scope === "OWN" &&
+    typeof view.title === "string" && !!view.title.trim() && typeof view.startsAt === "string" &&
+    Number.isFinite(Date.parse(view.startsAt)) && typeof view.timeZone === "string" && !!view.timeZone.trim();
+}
 
 const voiceCopy = {
   "es-MX": {
@@ -116,16 +124,22 @@ function DayAppointments({answer,locale}:{answer:DayAnswer;locale:Locale}) {
 }
 
 function FollowUp({text,locale,onApply}:{text:string;locale:Locale;onApply:(command:string)=>void}) {
-  const [answer,setAnswer]=useState("");
+  const prefix="(?:por favor,?\\s+)?(?:cancel(?:a|ar)|marca\\s+como\\s+(?:realizada|completada)|da\\s+por\\s+realizada|completa)\\s+(?:la|mi)\\s+(?:cita|reunión)";
+  const missing=new RegExp("^(?:"+prefix+")[.!]?$","iu").test(text);
+  const dictated=new RegExp("^("+prefix+") titulada ([\\p{L}\\p{M}]+(?: [\\p{L}\\p{M}]+)*)$","iu").exec(text);
+  // Only isolate a plain title when the rest cannot resemble another command,
+  // role, date, time, or instruction connector. Ambiguity stays with the user.
+  const extra=/(?:^|\s)(?:y|o|ni|no|nunca|sin|luego|despu[eé]s|tambi[eé]n|que|para|por|con|en|a|de|del|el|al|desde|hasta|hoy|ma[ñn]ana|ayer|pasado|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|cero|una?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|hora|horas|minuto|minutos|mediod[ií]a|medianoche|tarde|noche|motivo|lugar|modalidad|direcci[oó]n|cancela|cancelar|completa|marca|crea|agenda|programa|cambia|mueve|reagenda|consulta|elimina|borra|haz|realiza|env[ií]a|manda|compra|reserva|dime|revisa|modifica|actualiza|llama)(?=\s|$)/iu;
+  const extracted=dictated && !extra.test(dictated[2]) ? dictated : null;
+  const [answer,setAnswer]=useState(extracted?.[2] ?? "");
   const spanish=locale==="es-MX";
   const day=/^¿?\s*(?:qu[eé]\s+(?:tengo(?:\s+(?:en\s+mi\s+agenda|agendado|programado))?|citas\s+tengo|hay\s+en\s+mi\s+agenda)|tengo\s+citas|dime\s+qu[eé]\s+citas\s+tengo|cu[aá]les\s+son\s+mis\s+citas|c[oó]mo\s+(?:est[aá]\s+mi\s+agenda|tengo\s+la\s+agenda)|(?:mu[eé]strame|consulta|ens[eé][ñn]ame|ver|quiero\s+ver)\s+(?:mi\s+agenda|mis\s+citas)|consulta\s+(?:la\s+)?disponibilidad)\s*[?.!]?$/iu.test(text);
-  const cancellation=/^cancela (?:la|mi) (?:cita|reunión)[.!]?$/iu.test(text);
-  if (!day && !cancellation) return <NluCreationDraft text={text} locale={locale} onApply={onApply}/>;
+  if (!day && !missing && !extracted) return <NluCreationDraft text={text} locale={locale} onApply={onApply}/>;
   const title=answer.trim();
-  const ready=day ? /^\d{4}-\d{2}-\d{2}$/.test(answer) : !!title && !/["«»“”;\r\n]/.test(answer);
-  const base=text.replace(/[.!?]$/u,"").trimEnd();
+  const base=(extracted?.[1] ?? text).replace(/[.!?]$/u,"").trimEnd();
   const command=day ? base+(/^¿?\s*(?:consulta|mu[eé]strame|ens[eé][ñn]ame|ver|quiero\s+ver|cu[aá]les\s+son)/iu.test(base) ? " del " : " el ")+answer+
     (text.endsWith("?")?"?":"") : base+" «"+title+"»";
+  const ready=(day ? /^\d{4}-\d{2}-\d{2}$/.test(answer) : !!title && !/["«»“”;\r\n]/.test(answer)) && Array.from(command).length<=512;
   return <fieldset>
     <legend>{spanish ? "Completar instrucción" : "Complete instruction"}</legend>
     <label>{day ? (spanish?"Fecha de consulta":"Date to check") : (spanish?"Título exacto":"Exact title")}
@@ -263,7 +277,7 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
     finally {if(token===generation.current) setBusy(false);}
   }
   async function click(view:NluView, action:"confirm" | "discard" | "confirm-overlap") {
-    if(busy || view.expiresAt<=Date.now()) return;
+    if(busy || !supportedView(view) || view.expiresAt<=Date.now()) return;
     const token=++generation.current; const abort=new AbortController(); controller.current=abort; setBusy(true);
     try {
       const event:NluClick=action==="confirm-overlap" ? {action,proposalId:view.proposalId,confirmationToken:overlap[view.proposalId]} : {action,proposalId:view.proposalId};
@@ -276,7 +290,7 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
         const confirmationToken=result.confirmationToken;
         setOverlap(previous=>({...previous,[view.proposalId]:confirmationToken}));
       } else if(result.status==="unauthorized") { reset(); onUnauthorized();
-      } else if(result.status==="applied" || result.status==="discarded" || result.status==="created" || result.status==="replayed") {
+      } else if(result.status==="applied" || result.status==="discarded" || result.status==="created" || result.status==="completed" || result.status==="replayed") {
         if (result.status!=="discarded") setAnswers([]);
         setViews(previous=>previous.filter(item=>item.proposalId!==view.proposalId));
         setOverlap(previous=>{const next={...previous}; delete next[view.proposalId]; return next;});
@@ -319,9 +333,10 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
     {[...answers,...views].sort((a,b)=>(a.step ?? 0)-(b.step ?? 0)).map(view=>{
       if ("intervals" in view) return <BusyIntervals key={"busy-"+view.step} answer={view} locale={locale} />;
       if ("items" in view) return <DayAppointments key={"day-"+view.step} answer={view} locale={locale} />;
-      const expired=view.expiresAt<=now; const detail=view.fields;
+      if (!supportedView(view)) return <article key={view.proposalId}><p role="status">{t.unavailable}</p></article>;
+      const expired=view.expiresAt<=now; const detail=view.action === "CREATE_EVENT" ? view.fields : undefined;
       return <article key={view.proposalId}>
-        <h3>{view.action === "CREATE_EVENT" ? t.create : t.cancel}: {detail?.title ?? view.title}</h3>
+        <h3>{view.action === "CREATE_EVENT" ? t.create : view.action === "COMPLETE_EVENT" ? t.complete : t.cancel}: {view.action === "CREATE_EVENT" ? detail?.title : view.title}</h3>
         <p>{t.scope[view.scope]}</p>
         {detail ? <dl><dt>{t.zone}</dt><dd>{detail.timeZone}</dd><dt>{t.visibility}</dt><dd>{detail.visibility}</dd><dt>{t.priority}</dt><dd>{detail.priority}</dd><dt>{t.date}</dt><dd>{detail.startsAt}</dd>{detail.endsAt && <><dt>{t.end}</dt><dd>{detail.endsAt}</dd></>}<dt>{t.mode}</dt><dd>{detail.modality}</dd><dt>{t.place}</dt><dd>{detail.place}</dd><dt>{t.reason}</dt><dd>{detail.reason}</dd>{detail.address && <><dt>{t.address}</dt><dd>{detail.address}</dd></>}</dl> : <p>{view.startsAt} {view.timeZone}</p>}
         {expired ? <p role="status">{t.expired}</p> : <><button type="button" disabled={busy || !!overlap[view.proposalId]} onClick={()=>void click(view,"confirm")}>{t.confirm}</button><button type="button" disabled={busy} onClick={()=>void click(view,"discard")}>{t.discard}</button>{overlap[view.proposalId] && <div><p role="alert">{t.overlap}</p><button type="button" disabled={busy} onClick={()=>void click(view,"confirm-overlap")}>{t.confirmOverlap}</button></div>}</>}
