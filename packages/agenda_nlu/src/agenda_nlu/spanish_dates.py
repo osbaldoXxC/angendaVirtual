@@ -8,6 +8,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from .relative_dates import relative_offset
 
 
 @dataclass(frozen=True)
@@ -22,20 +23,13 @@ _MONTHS = {name: index for index, name in enumerate((
     'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
     'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'), 1)}
 _ABSOLUTE = re.compile(r'(?:el\s+)?(\d{1,2})\s+de\s+([a-záéíóúñ]+)(?:\s+(?:de(?:l)?\s+)?(\d{4}))?')
-_RELATIVE = re.compile(r'(?:dentro de|en|hace)\s+(\d{1,4})\s+(día|días|semana|semanas)')
 
 
 def _one(expression: str, today: date) -> SpanishDateResult:
-    relations = {'anteayer': -2, 'ayer': -1, 'hoy': 0, 'mañana': 1, 'pasado mañana': 2}
     try:
-        if expression in relations:
-            return SpanishDateResult('resolved', today + timedelta(days=relations[expression]))
-        relative = _RELATIVE.fullmatch(expression)
-        if relative:
-            amount = int(relative.group(1)) * (7 if relative.group(2).startswith('semana') else 1)
-            if expression.startswith('hace'):
-                amount = -amount
-            return SpanishDateResult('resolved', today + timedelta(days=amount))
+        offset = relative_offset(expression)
+        if offset is not None:
+            return SpanishDateResult('resolved', today + timedelta(days=offset))
         absolute = _ABSOLUTE.fullmatch(expression)
         if absolute:
             day, month, year = absolute.groups()

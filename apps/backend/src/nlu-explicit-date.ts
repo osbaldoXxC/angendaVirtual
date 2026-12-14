@@ -1,4 +1,6 @@
 import { civilDate } from "./civil-temporal.js";
+import { relativeDayOffset } from "../../../packages/shared/src/relative-day.js";
+export { futureDayPattern, queryDayPattern } from "../../../packages/shared/src/relative-day.js";
 
 const months=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
 export const explicitDatePattern=String.raw`(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}\s+de\s+(?:${months.join("|")})\s+de\s+[0-9]{4})`;
@@ -12,20 +14,23 @@ export function explicitDate(value:string):string|null {
   return civilDate.safeParse(iso).success ? iso : null;
 }
 
-/** Resolve a relative Spanish day in the user's zone, using the supplied clock. */
+export function shiftCivilDay(today:string,offset:number):string|null {
+  if (!civilDate.safeParse(today).success || !Number.isSafeInteger(offset)) return null;
+  const day=new Date(`${today}T00:00:00.000Z`);
+  day.setUTCDate(day.getUTCDate()+offset);
+  if (!Number.isFinite(day.getTime()) || day.getUTCFullYear()<1 || day.getUTCFullYear()>9999) return null;
+  return day.toISOString().slice(0,10);
+}
+
+/** Derive the user's civil day first. Do not add elapsed hours across DST. */
 export function relativeDate(value:string, zone:string, now:Date):string|null {
-  const relative=value.toLowerCase().replace(/\s+/g," ").replace(/ñ/g,"n");
-  const offsets:Record<string,number>={hoy:0,manana:1,"pasado manana":2};
-  if (!Object.hasOwn(offsets,relative) || !(now instanceof Date) || !Number.isFinite(now.getTime())) return null;
+  const offset=relativeDayOffset(value);
+  if (offset===null || offset<0 || !(now instanceof Date) || !Number.isFinite(now.getTime())) return null;
   try {
     if (!/^(?:UTC|[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+)$/.test(zone)) return null;
     const parts=new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now);
     const get=(type:string)=>parts.find(part=>part.type===type)?.value;
     const today=`${get("year")}-${get("month")}-${get("day")}`;
-    if (!civilDate.safeParse(today).success) return null;
-    const day=new Date(`${today}T00:00:00.000Z`);
-    day.setUTCDate(day.getUTCDate()+offsets[relative]);
-    const resolved=day.toISOString().slice(0,10);
-    return civilDate.safeParse(resolved).success ? resolved : null;
+    return shiftCivilDay(today,offset);
   } catch { return null; }
 }

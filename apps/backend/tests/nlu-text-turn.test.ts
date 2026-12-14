@@ -444,6 +444,24 @@ describe("NLU text job to server turn",()=>{
       expect(state.writes).toBe(0);
     } finally {host.close();}
   },35000);
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("interprets past and future offsets across five INT8 instructions",async()=>{
+    const {db,clock,ticket,token,state}=fixture("2028-04-01T04:30:00Z");
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-refusals-int8");
+    const command=["Consulta mis citas desde hace dos días hasta dentro de una semana",
+      "¿Qué tengo dentro de tres días?", "Consulta mis citas de anteayer",
+      "Agenda revisión dentro de una semana a las nueve de la mañana en oficina para revisar gastos modalidad virtual",
+      "Programa revisión en dos días a las 14:15 para revisar gastos en oficina modalidad virtual"].join("; ");
+    const host=new NluReviewSession();
+    try {
+      const result=await host.prepare(bindRunningText(db,ticket,token,command,Array(5).fill(options),infer,clock));
+      expect(result).toMatchObject({status:"review",answers:[
+        {step:0,date:"2028-03-29",throughDate:"2028-04-07"},{step:1,date:"2028-04-03"},{step:2,date:"2028-03-29"}],
+        views:[{step:3,action:"CREATE_EVENT",fields:{startsAt:"2028-04-07T09:00:00-06:00"}},
+          {step:4,action:"CREATE_EVENT",fields:{startsAt:"2028-04-02T14:15:00-06:00"}}]});
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },20000);
   it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("prepares natural unquoted creations through INT8 without writing",async()=>{
     const {db,clock,ticket,token,state}=fixture("2028-04-01T04:30:00Z");
     const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),

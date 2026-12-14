@@ -21,6 +21,22 @@ function example(day="2028-05-20", time="14:30", article=true) {
 }
 
 describe("NLU literal timed fields",()=>{
+  it("applies relative weeks across DST without moving the wall clock or allowing past offsets",()=>{
+    const clock=()=>new Date("2028-03-12T07:30:00Z");
+    const settings={...controls,timeZone:"America/Los_Angeles"};
+    for(const [mention,expected] of [["dentro de dos semanas","2028-03-25"],["en un día","2028-03-12"],
+      ["en 12 dias","2028-03-23"],["en una semana","2028-03-18"]]) {
+      const data=example(mention,"14:30",false);
+      expect(checkedCreationFields(data.text,data.prediction,settings,clock)?.startsAt)
+        .toBe(expected+"T14:30:00-07:00");
+    }
+    for(const mention of ["en 1 días","en 0 semanas","anteayer","hace tres días","en dos semanas mañana"]) {
+      const data=example(mention,"14:30",false);
+      expect(checkedCreationFields(data.text,data.prediction,settings,clock)).toBeNull();
+    }
+    const gap=example("dentro de un día","02:30",false);
+    expect(checkedCreationFields(gap.text,gap.prediction,settings,clock)).toBeNull();
+  });
   it("binds both spoken field orders to the original roles and rejects invented controls",()=>{
     const clock=()=>new Date("2028-01-01T12:00:00Z");
     function parse(title:string, reversed=false, change=false, reason="revisar las cuentas") {

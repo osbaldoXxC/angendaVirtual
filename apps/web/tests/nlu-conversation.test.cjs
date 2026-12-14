@@ -220,6 +220,8 @@ test('individual proposals, voice transcript review and session cleanup',async()
     assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length),beforePlaceFirst);
     for (const [instruction,reason,place] of [
       ['Agenda reunión de ventas mañana a las tres de la tarde para revisar gastos en oficina',false,false],
+      ['Agenda revisión dentro de una semana a las nueve de la mañana en oficina para revisar gastos',false,false],
+      ['Programa revisión en dos días a las 14:15',true,true],
       ['Por favor, programa control mensual para el 20 de mayo de 2028 a las 14:30 para revisar facturas en oficina',false,false],
       ['Agéndame una cita de seguimiento para mañana a las 10:00',true,true],
       ['Crea una cita titulada revisión el 2028-05-20 a las 10:00',true,true]]) {

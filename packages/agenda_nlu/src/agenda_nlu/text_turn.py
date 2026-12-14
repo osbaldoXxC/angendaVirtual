@@ -10,6 +10,7 @@ from .experimental_cli import _preview_rules, _segments, _REFERENCE, preview_tex
 from .quoted_reference import CANCEL, COMPLETE, cancellation_candidate, completion_title, missing_title
 from .scope_policy import REFUSAL, rejects_request
 from .explicit_date import EXPLICIT_DATE_PATTERN, explicit_date
+from .relative_dates import FUTURE_RELATIVE_PATTERN, QUERY_RELATIVE_PATTERN
 
 
 _QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»')
@@ -22,7 +23,7 @@ _OWN_DAY = (
     r'|c[oó]mo\s+(?:est[aá]\s+mi\s+agenda|tengo\s+la\s+agenda)'
     r'|(?:mu[eé]strame|consulta|ens[eé][ñn]ame|ver|quiero\s+ver)\s+(?:mi\s+agenda|mis\s+citas))'
 )
-_DAY = r'(hoy|ma[ñn]ana|pasado\s+ma[ñn]ana|ayer|' + EXPLICIT_DATE_PATTERN + r')'
+_DAY = r'(' + QUERY_RELATIVE_PATTERN + r'|' + EXPLICIT_DATE_PATTERN + r')'
 _RANGE_QUERY = tuple(re.compile(r'¿?\s*'+_OWN_DAY+r'\s+'+start+_DAY+connector+_DAY+r'\s*[?.!]?',re.I)
                      for start,connector in (
                          (r'entre\s+(?:el\s+)?',r'\s+y\s+(?:el\s+)?'),
@@ -37,7 +38,7 @@ _MISSING_DAY = re.compile(r'¿?\s*(?:'+_OWN_DAY+r'|consulta\s+(?:la\s+)?disponib
 
 _AVAILABILITY = re.compile(
     r'¿?\s*consulta\s+(?:la\s+)?disponibilidad\s+(?:(?:de|del|para)\s+)?'
-    r'(hoy|ma[ñn]ana|pasado\s+ma[ñn]ana|'+EXPLICIT_DATE_PATTERN+r')\s*[.?!]?', re.I,
+    r'('+FUTURE_RELATIVE_PATTERN+r'|'+EXPLICIT_DATE_PATTERN+r')\s*[.?!]?', re.I,
 )
 
 

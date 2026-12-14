@@ -11,6 +11,7 @@ from .request_preparation import prepare_request
 from .scope_policy import REFUSAL, rejects_request
 from .semantic_catalog import load_catalog
 from .explicit_date import EXPLICIT_DATE_PATTERN, explicit_date
+from .relative_dates import FUTURE_RELATIVE_PATTERN
 
 
 @dataclass(frozen=True)
@@ -27,7 +28,7 @@ def _infer(model, text):
 
 _QUOTED = r'(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»“”;\r\n]+)”)'
 _TITLE = re.compile(_QUOTED,re.I)
-_RELATIVE = r'(?:hoy|ma[ñn]ana|pasado\s+ma[ñn]ana)'
+_RELATIVE = FUTURE_RELATIVE_PATTERN
 # Preserve the date mention, without an article. Relative dates stay unresolved
 # until the owner-selected zone and the authenticated server clock are available.
 _DAY = r'(?:el\s+(?=[0-9])|(?='+_RELATIVE+r'))('+EXPLICIT_DATE_PATTERN+'|'+_RELATIVE+r')'

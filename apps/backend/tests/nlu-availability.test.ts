@@ -31,6 +31,16 @@ function fixture() {
 }
 
 describe("NLU delegated availability",()=>{
+  it("limits relative offsets to future dates and retains busy-only output",async()=>{
+    const f=fixture();
+    for(const literal of ["ayer","anteayer","hace dos días","dentro de un semanas"]) {
+      expect(await f.read("Consulta disponibilidad "+literal,literal)).toEqual({status:"invalid"});
+    }
+    expect(f.queries).toHaveLength(0);
+    const view=await f.read("Consulta disponibilidad dentro de tres días","dentro de tres días");
+    expect(view).toMatchObject({status:"ok",date:"2028-03-14",partial:true});
+    expect(JSON.stringify(view)).not.toContain("title");
+  });
   it("returns merged busy-only intervals, with civil occupancy and zone-bound SQL",async()=>{
     const f=fixture();
     expect(await f.read("Consulta la disponibilidad para mañana","mañana")).toEqual({

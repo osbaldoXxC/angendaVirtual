@@ -26,6 +26,28 @@ function fixture() {
 }
 
 describe("owned day read",()=>{
+  it("counts calendar days from one local clock and checks both relative literals",async()=>{
+    const f=fixture();
+    for(const [date,expected] of [["anteayer","2028-03-09"],["hace 2 semanas","2028-02-26"],
+      ["hace once días","2028-02-29"],["dentro de dos días","2028-03-13"],["EN UNA SEMANA","2028-03-18"]]) {
+      expect(await f.read("Consulta mis citas "+date,date)).toMatchObject({status:"ok",date:expected});
+    }
+    const query={intent:"QUERY_EVENTS",dateText:"hace dos días",throughText:"dentro de una semana"};
+    const text="Consulta mis citas desde hace dos días hasta dentro de una semana";
+    const zone={timeZone:"America/Los_Angeles"};
+    expect(await readOwnedDay(f.db,f.token,f.scope,text,query,zone,f.clock))
+      .toMatchObject({status:"ok",date:"2028-03-09",throughDate:"2028-03-18"});
+    const before=f.queries.length;
+    expect(await readOwnedDay(f.db,f.token,f.scope,text,{...query,throughText:"en 1 semana"},zone,f.clock))
+      .toEqual({status:"invalid"});
+    const reverse="Consulta mis citas desde dentro de una semana hasta hace dos días";
+    expect(await readOwnedDay(f.db,f.token,f.scope,reverse,
+      {...query,dateText:query.throughText,throughText:query.dateText},zone,f.clock)).toEqual({status:"invalid"});
+    for(const date of ["en 01 día","hace 1 semanas","en un semana","dentro de tres días o mañana","en 10000 semanas"]) {
+      expect(await f.read("Consulta mis citas "+date,date)).toEqual({status:"invalid"});
+    }
+    expect(f.queries.length).toBe(before);
+  });
   it("binds both endpoints to one reference and includes the last day across DST",async()=>{
     const f=fixture();
     const query={intent:"QUERY_EVENTS",dateText:"hoy",throughText:"mañana"};

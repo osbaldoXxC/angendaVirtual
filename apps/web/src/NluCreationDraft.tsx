@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Locale } from "./messages";
+import { futureDayPattern } from "../../../packages/shared/src/relative-day";
 
 const copy = {
   "es-MX": {heading:"Completa los datos de la cita", title:"Título", date:"Fecha (AAAA-MM-DD)", time:"Hora",
@@ -11,10 +12,10 @@ const copy = {
 } as const;
 
 // A complete, deliberately narrow prefix: nothing after the recognized data is discarded.
-const prefixPattern=/^((?:crea|agenda|programa)(?:\s+una\s+cita(?:\s+titulada)?)?)(?:\s+(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»“”;\r\n]+)”))?(?:\s+(?:el\s+(\d{4}-\d{2}-\d{2})|(hoy|(?:pasado\s+)?ma[ñn]ana))(?:\s+a\s+las\s+(\d{2}:\d{2}))?)?\s*$/iu;
+const prefixPattern=new RegExp(String.raw`^((?:crea|agenda|programa)(?:\s+una\s+cita(?:\s+titulada)?)?)(?:\s+(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»“”;\r\n]+)”))?(?:\s+(?:el\s+(\d{4}-\d{2}-\d{2})|(${futureDayPattern}))(?:\s+a\s+las\s+(\d{2}:\d{2}))?)?\s*$`,"iu");
 
 // Keep the same field order and literal separators required by dictated creation.
-const dictatedWord="(?!(?:hoy|ayer|pasado|ma[ñn]ana|para|en|modalidad|direcci[oó]n|motivo|lugar|"+
+const dictatedWord="(?!(?:hoy|ayer|anteayer|pasado|ma[ñn]ana|dentro|hace|d[ií]as?|semanas?|para|en|modalidad|direcci[oó]n|motivo|lugar|"+
   "crea|agenda|ag[eé]ndame|programa|reserva|cancela|elimina|cambia|mueve|consulta|env[ií]a|compra|"+
   "titulada|asigna|reasigna|comparte|completa|marca|aprueba|rechaza|confirma|restaura|"+
   "recu[eé]rdame|av[ií]same|repite|cada|prioridad|responsables?|privad[ao]|compartid[ao]|"+
@@ -25,7 +26,7 @@ const dictatedWord="(?!(?:hoy|ayer|pasado|ma[ñn]ana|para|en|modalidad|direcci[o
 const dictatedField=dictatedWord+"(?:\\s+"+dictatedWord+"){0,11}";
 const dictatedHeader="^(?:por\\s+favor,?\\s+)?(?:crea|agenda|ag[eé]ndame|programa|reserva)\\s+"+
   "(?:una\\s+cita\\s+titulada\\s+)?("+dictatedField+")"+
-  "\\s+(?:para\\s+)?(hoy|ma[ñn]ana|pasado\\s+ma[ñn]ana|el\\s+(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}\\s+de\\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\\s+de\\s+[0-9]{4}))\\s+a\\s+las?\\s+"+
+  "\\s+(?:para\\s+)?("+futureDayPattern+"|el\\s+(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}\\s+de\\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\\s+de\\s+[0-9]{4}))\\s+a\\s+las?\\s+"+
   "((?:[01][0-9]|2[0-3]):[0-5][0-9]|(?:una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|[1-9]|1[0-2])"+
   "(?:\\s+y\\s+(?:cuarto|media))?\\s+de\\s+la\\s+(?:ma[ñn]ana|tarde|noche))";
 const dictatedSuffix="(?:\\s+modalidad\\s+(presencial|virtual|telef[oó]nica))?(?:\\s+direcci[oó]n\\s+("+dictatedField+"))?$";

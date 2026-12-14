@@ -1,6 +1,6 @@
 import { clearDictatedTitle, dictatedCreation, hourFields, literalClock, placeFirstCreation } from "./nlu-dictated-creation.js";
 import { z } from "zod";
-import { explicitDate, explicitDatePattern, relativeDate } from "./nlu-explicit-date.js";
+import { explicitDate, explicitDatePattern, futureDayPattern, relativeDate } from "./nlu-explicit-date.js";
 
 const labels = ["EVENT_TITLE", "DATE", "TIME", "END_TIME", "REASON", "LOCATION", "MODALITY", "ADDRESS"] as const;
 const mention = z.strictObject({
@@ -24,7 +24,7 @@ const choices = z.strictObject({
 const prefix = /^(?:crea|agenda|programa)\s+(?:una\s+cita\s+(?:titulada\s+)?)?(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»“”;\r\n]+)”)/u.source;
 const details = /,\s*(?:motivo\s*:\s*|para\s+)([^,;\r\n]+),\s*(?:lugar\s*:\s*|en\s+)([^,;\r\n]+)(?:,\s*modalidad\s*:\s*(presencial|virtual|telefónica))?(?:,\s*dirección\s*:\s*([^,;\r\n]+))?$/u.source;
 const grammar = new RegExp(prefix +
-  String.raw`\s+(?:el\s+)?(${explicitDatePattern}|hoy|ma[ñn]ana|pasado\s+ma[ñn]ana)` + hourFields + details,"diu");
+  String.raw`\s+(?:el\s+)?(${explicitDatePattern}|${futureDayPattern})` + hourFields + details,"diu");
 const modality = { presencial: "IN_PERSON", virtual: "VIRTUAL", telefónica: "PHONE", telefonica: "PHONE" } as const;
 
 function localInstant(local: string, zone: string, selected?: string): string | null {
@@ -86,7 +86,7 @@ export function checkedCreationFields(text: string, prediction: unknown, control
   }
   const kind = modality[(mode ?? "presencial").toLowerCase() as keyof typeof modality];
   if (!kind || (kind === "IN_PERSON") !== Boolean(address)) return null;
-  const isRelative=/^(?:hoy|ma[ñn]ana|pasado\s+ma[ñn]ana)$/iu.test(date);
+  const isRelative=!/^\d/u.test(date);
   const hasArticle=/\bel\s+$/iu.test(text.slice(0,match.indices[dayIndex]![0]));
   if (quoted && isRelative===hasArticle) return null;
   let day:string|null;

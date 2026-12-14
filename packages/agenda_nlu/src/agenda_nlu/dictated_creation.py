@@ -4,6 +4,7 @@ from datetime import time
 
 from .spanish_times import normalize_time
 from .explicit_date import EXPLICIT_DATE_PATTERN, explicit_date
+from .relative_dates import FUTURE_RELATIVE_PATTERN
 
 
 CLOCK = (r'(?:[0-9]{2}:[0-9]{2}|(?:una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|[1-9]|1[0-2])'
@@ -11,7 +12,7 @@ CLOCK = (r'(?:[0-9]{2}:[0-9]{2}|(?:una|dos|tres|cuatro|cinco|seis|siete|ocho|nue
 HOURS = (r'\s+(a\s+las?|de(?:\s+las?)?)\s+('+CLOCK+r')'
          r'(?:\s+(?:hasta\s+las?|a(?:\s+las?)?)\s+('+CLOCK+r'))?')
 # Bare STT text needs explicit separators. Do not absorb a second date, slot or command.
-_WORD = (r'(?!(?:hoy|ayer|pasado|ma[ñn]ana|para|en|modalidad|direcci[oó]n|motivo|lugar|'
+_WORD = (r'(?!(?:hoy|ayer|anteayer|pasado|ma[ñn]ana|dentro|hace|d[ií]as?|semanas?|para|en|modalidad|direcci[oó]n|motivo|lugar|'
          r'crea|agenda|ag[eé]ndame|programa|reserva|cancela|elimina|cambia|mueve|consulta|env[ií]a|compra|'
          r'titulada|asigna|reasigna|comparte|completa|marca|aprueba|rechaza|confirma|restaura|'
          r'recu[eé]rdame|av[ií]same|repite|cada|prioridad|responsables?|privad[ao]|compartid[ao]|'
@@ -21,7 +22,7 @@ _WORD = (r'(?!(?:hoy|ayer|pasado|ma[ñn]ana|para|en|modalidad|direcci[oó]n|moti
          r'borra|reprograma|modifica|anula|luego|adem[aá]s|tal|vez|duda)(?!\w))[a-záéíóúñü0-9]+')
 _FIELD = '('+_WORD+r'(?:\s+'+_WORD+r'){0,11})'
 CREATE_VERB = r'(?:por\s+favor,?\s+)?(?:crea|agenda|ag[eé]ndame|programa|reserva)'
-_RELATIVE = r'(?:hoy|ma[ñn]ana|pasado\s+ma[ñn]ana)'
+_RELATIVE = FUTURE_RELATIVE_PATTERN
 _HEADER = (CREATE_VERB+r'\s+(?:una\s+cita\s+titulada\s+)?'+_FIELD+
            r'\s+(?:para\s+)?(?:el\s+(?=[0-9])|(?='+_RELATIVE+r'))('+EXPLICIT_DATE_PATTERN+'|'+_RELATIVE+r')')
 _GENERIC = re.compile(r'(?:(?:una?|la|el|mi)\s+)?(?:cita|reuni[oó]n|evento|actividad|turno|espacio)',re.I)

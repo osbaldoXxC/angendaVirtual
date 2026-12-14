@@ -1,4 +1,4 @@
-import { explicitDatePattern } from "./nlu-explicit-date.js";
+import { explicitDatePattern, futureDayPattern as relative } from "./nlu-explicit-date.js";
 
 // Reparse the user's original wording, never trust the model to resolve a clock.
 const words = ["una","dos","tres","cuatro","cinco","seis","siete","ocho","nueve","diez","once","doce"];
@@ -8,7 +8,7 @@ const period = String.raw`(?:\s+de\s+la\s+(?:ma[ñn]ana|tarde|noche))?`;
 const clock = "(?:[0-9]{2}:[0-9]{2}|" + hour + fraction + period + ")";
 export const hourFields = "\\s+(a\\s+las?|de(?:\\s+las?)?)\\s+(" + clock + ")" +
   "(?:\\s+(?:hasta\\s+las?|a(?:\\s+las?)?)\\s+(" + clock + "))?";
-const word = "(?!(?:hoy|ayer|pasado|ma[ñn]ana|para|en|modalidad|direcci[oó]n|motivo|lugar|" +
+const word = "(?!(?:hoy|ayer|anteayer|pasado|ma[ñn]ana|dentro|hace|d[ií]as?|semanas?|para|en|modalidad|direcci[oó]n|motivo|lugar|" +
   "crea|agenda|ag[eé]ndame|programa|reserva|cancela|elimina|cambia|mueve|consulta|env[ií]a|compra|" +
   "titulada|asigna|reasigna|comparte|completa|marca|aprueba|rechaza|confirma|restaura|" +
   "recu[eé]rdame|av[ií]same|repite|cada|prioridad|responsables?|privad[ao]|compartid[ao]|" +
@@ -17,7 +17,6 @@ const word = "(?!(?:hoy|ayer|pasado|ma[ñn]ana|para|en|modalidad|direcci[oó]n|m
   "no|nunca|jam[aá]s|quiz[aá]s?|o|hasta|desde|la\\s+una|las\\s+(?:cero|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci(?:s[eé]is|siete|ocho|nueve)|veinte|veinti(?:un[ao]|[uú]n|d[oó]s|tr[eé]s|cuatro)|[0-9]+)|corrige|corrijo|correcci[oó]n|sino|mejor|" +
   "borra|reprograma|modifica|anula|luego|adem[aá]s|tal|vez|duda)(?![\\p{L}\\p{N}_]))[a-záéíóúñü0-9]+";
 const field = "(" + word + "(?:\\s+" + word + "){0,11})";
-const relative = String.raw`(?:hoy|ma[ñn]ana|pasado\s+ma[ñn]ana)`;
 const header =
   String.raw`^(?:por\s+favor,?\s+)?(?:crea|agenda|ag[eé]ndame|programa|reserva)\s+(?:una\s+cita\s+titulada\s+)?` + field +
   String.raw`\s+(?:para\s+)?(?:el\s+(?=[0-9])|(?=${relative}))(${explicitDatePattern}|${relative})` + hourFields;

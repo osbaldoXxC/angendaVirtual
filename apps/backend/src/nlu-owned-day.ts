@@ -2,7 +2,8 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { civilDate } from "./civil-temporal.js";
-import { explicitDate, explicitDatePattern } from "./nlu-explicit-date.js";
+import { explicitDate, explicitDatePattern, queryDayPattern, shiftCivilDay } from "./nlu-explicit-date.js";
+import { relativeDayOffset } from "../../../packages/shared/src/relative-day.js";
 
 const candidate=z.strictObject({intent:z.literal("QUERY_EVENTS"),dateText:z.string().min(1).max(40),throughText:z.string().min(1).max(40).optional()});
 const control=z.strictObject({
@@ -11,7 +12,7 @@ const control=z.strictObject({
 });
 // Only whole-day questions about the authenticated user's own agenda.
 const query=/^¿?\s*(?:qu[eé]\s+(?:tengo(?:\s+(?:en\s+mi\s+agenda|agendado|programado))?|citas\s+tengo|hay\s+en\s+mi\s+agenda)|tengo\s+citas|dime\s+qu[eé]\s+citas\s+tengo|cu[aá]les\s+son\s+mis\s+citas|c[oó]mo\s+(?:est[aá]\s+mi\s+agenda|tengo\s+la\s+agenda)|(?:mu[eé]strame|consulta|ens[eé][ñn]ame|ver|quiero\s+ver)\s+(?:mi\s+agenda|mis\s+citas))/u.source;
-const day=String.raw`(hoy|ma[ñn]ana|pasado\s+ma[ñn]ana|ayer|${explicitDatePattern})`;
+const day=String.raw`(${queryDayPattern}|${explicitDatePattern})`;
 const grammar=new RegExp(query+String.raw`(?:\s+(?:de|del|el|para(?:\s+el)?))?\s+${day}\s*[?.!]?$`,"iu");
 const ranges=[
   [/entre\s+(?:el\s+)?/u,/\s+y\s+(?:el\s+)?/u],
@@ -20,14 +21,9 @@ const ranges=[
 ].map(([start,connector])=>new RegExp(query+String.raw`\s+${start.source}${day}${connector.source}${day}\s*[?.!]?$`,"iu"));
 
 function resolveDay(literal:string,today:string) {
-  const raw=literal.toLocaleLowerCase("es").replace(/\s+/g," ").replace(/ñ/g,"n");
-  if (/^\d/.test(raw)) return explicitDate(raw);
-  const offset:Record<string,number>={ayer:-1,hoy:0,manana:1,"pasado manana":2};
-  if (!Object.hasOwn(offset,raw)) return null;
-  const value=new Date(`${today}T00:00:00.000Z`);
-  value.setUTCDate(value.getUTCDate()+offset[raw]);
-  const date=value.toISOString().slice(0,10);
-  return civilDate.safeParse(date).success ? date : null;
+  if (/^\d/.test(literal)) return explicitDate(literal);
+  const offset=relativeDayOffset(literal);
+  return offset===null ? null : shiftCivilDay(today,offset);
 }
 const unavailable={status:"unavailable"} as const;
 const invalid={status:"invalid"} as const;
