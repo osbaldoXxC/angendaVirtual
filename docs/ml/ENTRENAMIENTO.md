@@ -16,6 +16,9 @@ $python = "$HOME/.codex/venvs/agenda-torch/Scripts/python.exe"
 & $python -m agenda_nlu.refusal_families
 & $python -m agenda_nlu.refusal_expansion
 & $python -m agenda_nlu.compact_benchmark --refusals
+& $python -m agenda_nlu.phrase_folds
+& $python -m agenda_nlu.phrase_experiment
+& $python -m agenda_nlu.family_calibration --review
 ```
 
 El servidor puede seleccionar explícitamente `experimental-titles-int8` o `experimental-refusals-int8` en `pythonTextInference`. Ambos perfiles son de desarrollo. La entrada del usuario no elige el modelo. El segundo añade 88 ejemplos de rechazo a los 2,025 de entrenamiento y reutiliza el extractor solo tras verificar que todos sus ejemplos siguen idénticos.
@@ -26,6 +29,11 @@ El servidor puede seleccionar explícitamente `experimental-titles-int8` o `expe
 | [Ampliación de rechazos](EVIDENCIA-AMPLIACION-RECHAZO.json) | 134/139 intenciones y 38/139 interpretaciones completas. Cuatro falsos rechazos frente a tres antes de ampliar |
 | [Familias de entrenamiento separadas](EVIDENCIA-RECHAZO-FAMILIAS.json) | Con la ampliación, los fallos del clasificador al detectar solicitudes ajenas pasan de 68 a 17 entre 117. Los rechazos de solicitudes legítimas pasan de 11 a 8 entre 1,908 |
 | [Inferencia local](EVIDENCIA-INFERENCIA-RECHAZO.json) | El grafo INT8 conserva las 139 intenciones y sus entidades respecto de la misma variante PyTorch |
+| [Selección de extractor por familias](EVIDENCIA-TRAMOS-FAMILIAS.json) | En 1,908 ejemplos de entrenamiento fuera de su grupo, el perfil temporal sube de 668 a 752 interpretaciones exactas y de 0.747 a 0.777 en F1 de entidades. Las abstenciones por BIO inválido bajan de 52 a 17 |
+| [Validación del extractor elegido](EVIDENCIA-EXTRACCION-FRASES.json) | Mejora de 38 a 55 interpretaciones exactas sobre 139, pero el F1 de entidades baja de 0.747 a 0.708. Se conserva el extractor anterior para las propuestas |
+| [Puntuación para la revisión selectiva](EVIDENCIA-CALIBRACION-FAMILIAS.json) | Tres ajustes de PyTorch con familias omitidas. La temperatura 1.25 reduce la pérdida logarítmica interna de 0.792 a 0.749. En validación débil resulta peor que 0.5, con pérdidas respectivas de 0.150 y 0.077. La calibración del servidor permanece intacta |
+
+La opción `--review` guarda en el directorio privado local las predicciones de las familias omitidas y un formulario versionado. Puntúa únicamente filas de entrenamiento. El formulario permite revisar hasta 32 casos prioritarios y mantiene la muestra independiente de 48 sin sugerencias. Generarlo no equivale a aprobar las respuestas. Las puntuaciones ordenan la revisión y carecen de autoridad para proponer o confirmar operaciones.
 
 La validación fija carece de ejemplos fuera de alcance. Las reglas de rechazo también intervienen en la supervisión débil. Los recuentos por familias y las pruebas sintéticas sirven para detectar regresiones durante el desarrollo. La evaluación independiente selectiva, la prueba reservada, la promoción y la habilitación de escrituras siguen pendientes. El backend conserva autenticación, alcance, revisión individual de propuestas, control de versión y autoridad de escritura RPO. El dictado requiere revisar la transcripción antes de resolver la cita.
 
