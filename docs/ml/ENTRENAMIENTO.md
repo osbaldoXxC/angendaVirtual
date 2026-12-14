@@ -19,6 +19,8 @@ $python = "$HOME/.codex/venvs/agenda-torch/Scripts/python.exe"
 & $python -m agenda_nlu.phrase_folds
 & $python -m agenda_nlu.phrase_experiment
 & $python -m agenda_nlu.family_calibration --review
+& $python -m agenda_nlu.scope_comparison
+& $python -m agenda_nlu.scope_export
 ```
 
 El servidor puede seleccionar explícitamente `experimental-titles-int8` o `experimental-refusals-int8` en `pythonTextInference`. Ambos perfiles son de desarrollo. La entrada del usuario no elige el modelo. El segundo añade 88 ejemplos de rechazo a los 2,025 de entrenamiento y reutiliza el extractor solo tras verificar que todos sus ejemplos siguen idénticos.
@@ -32,6 +34,8 @@ El servidor puede seleccionar explícitamente `experimental-titles-int8` o `expe
 | [Selección de extractor por familias](EVIDENCIA-TRAMOS-FAMILIAS.json) | En 1,908 ejemplos de entrenamiento fuera de su grupo, el perfil temporal sube de 668 a 752 interpretaciones exactas y de 0.747 a 0.777 en F1 de entidades. Las abstenciones por BIO inválido bajan de 52 a 17 |
 | [Validación del extractor elegido](EVIDENCIA-EXTRACCION-FRASES.json) | Mejora de 38 a 55 interpretaciones exactas sobre 139, pero el F1 de entidades baja de 0.747 a 0.708. Se conserva el extractor anterior para las propuestas |
 | [Puntuación para la revisión selectiva](EVIDENCIA-CALIBRACION-FAMILIAS.json) | Tres ajustes de PyTorch con familias omitidas. La temperatura 1.25 reduce la pérdida logarítmica interna de 0.792 a 0.749. En validación débil resulta peor que 0.5, con pérdidas respectivas de 0.150 y 0.077. La calibración del servidor permanece intacta |
+| [Detección de solicitudes ajenas](EVIDENCIA-DETECCION-AJENAS.json) | En las mismas 2,025 frases omitidas, la precisión media del detector binario es 0.953 frente a 0.921 con la clase de rechazo, 0.666 con distancia a centroides y 0.074 con incertidumbre. En los primeros 101 puestos, la clase de rechazo recupera 97 casos ajenos y el detector binario recupera 90 |
+| [Exportación del detector](EVIDENCIA-INT8-AJENAS.json) | El grafo pasa de 78,274 a 20,534 bytes. Comparado con PyTorch, INT8 mantiene el signo en 139 frases de validación débil y 71 controles sintéticos. En esos controles el signo separa 12 de 14 solicitudes ajenas y clasifica mal dos de agenda. El signo se usa solo para diagnosticar la cuantización |
 
 La opción `--review` guarda en el directorio privado local las predicciones de las familias omitidas y un formulario versionado. Puntúa únicamente filas de entrenamiento. El formulario permite revisar hasta 32 casos prioritarios y mantiene la muestra independiente de 48 sin sugerencias. Generarlo no equivale a aprobar las respuestas. Las puntuaciones ordenan la revisión y carecen de autoridad para proponer o confirmar operaciones.
 
