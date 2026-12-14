@@ -61,6 +61,23 @@ describe("NLU literal timed fields",()=>{
     const fields=checkedCreationFields(text,{intent:"CREATE_EVENT",entities},controls,()=>new Date("2028-01-01T12:00:00Z"));
     expect(fields).toMatchObject({startsAt:"2028-01-02T14:30:00-06:00",endsAt:"2028-01-02T15:30:00-06:00"});
   });
+  it("rejects corrections, secondary commands and ambiguous times in dictation", () => {
+    const clock = () => new Date("2028-01-01T12:00:00Z");
+    const check = (place: string, time = "tres de la tarde") => {
+      const text = `Crea una cita titulada revisión hoy a las ${time} para revisar facturas en ${place} modalidad virtual`;
+      const entities = Object.entries({EVENT_TITLE: "revisión", DATE: "hoy", TIME: time,
+        REASON: "revisar facturas", LOCATION: place, MODALITY: "virtual"}).map(([label, value]) => {
+        const start = text.indexOf(value);
+        return {label, value, start, end: start + value.length};
+      });
+      return checkedCreationFields(text, {intent: "CREATE_EVENT", entities}, controls, clock);
+    };
+    expect(check("oficina mejorada")).toMatchObject({place: "oficina mejorada"});
+    for (const place of ["oficina mejor salón", "oficina luego borra la cita", "oficina borra la cita"]) {
+      expect(check(place), place).toBeNull();
+    }
+    expect(check("oficina", "doce de la manana")).toBeNull();
+  });
   it("validates explicit Spanish dates and retains literal offsets",()=>{
     const {text,prediction}=example("29 de febrero de 2028");
     expect(checkedCreationFields(text,prediction,controls)?.startsAt).toBe("2028-02-29T14:30:00-06:00");

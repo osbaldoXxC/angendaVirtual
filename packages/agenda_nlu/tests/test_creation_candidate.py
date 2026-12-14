@@ -75,7 +75,8 @@ class CreationCandidateTest(unittest.TestCase):
         self.assertTrue(all(text[e["start"]:e["end"]]==e["value"] for e in entities))
         self.assertEqual([e["value"] for e in entities],["revisión","mañana","tres y media de la tarde",
             "revisar facturas","oficina","virtual"])
-        for literal in ("tres","tres de la noche","doce de la mañana","13 de la tarde","tres o cuatro de la tarde"):
+        for literal in ("tres","tres de la noche","doce de la mañana","doce de la manana",
+                        "13 de la tarde","tres o cuatro de la tarde"):
             bad=text.replace("tres y media de la tarde",literal)
             self.assertEqual(creation_candidate(bad,MODEL,infer=infer()).status,"clarification_required")
         for bad in (text.replace("revisión","revisión hoy"), text.replace("oficina","oficina en sala"),
@@ -83,6 +84,42 @@ class CreationCandidateTest(unittest.TestCase):
                     text.replace("revisar","no revisar"),text.replace("mañana a","mañana de")):
             self.assertIsNone(creation_candidate(bad,MODEL,infer=infer()).candidate)
         self.assertIsNone(creation_candidate(text,MODEL,infer=infer("QUERY_EVENTS")).candidate)
+
+    def test_dictation_rejects_corrections_and_secondary_commands_in_fields(self):
+        text = ("crea una cita titulada revisión hoy a las tres de la tarde "
+                "para revisar facturas en {} modalidad virtual")
+        for place in ("oficina mejor salón", "oficina luego borra la cita", "oficina borra la cita"):
+            with self.subTest(place=place):
+                self.assertIsNone(creation_candidate(text.format(place), MODEL, infer=infer()).candidate)
+        result = creation_candidate(text.format("oficina mejorada"), MODEL, infer=infer())
+        self.assertEqual(result.status, "candidate")
+
+    def test_partial_dictation_only_asks_for_missing_fields(self):
+        prefix="crea una cita titulada revisión mañana"
+        start=" a las tres y media de la tarde"
+        reason=" para revisar facturas"
+        place=" en oficina"
+        mode=" modalidad virtual"
+        question="¿La cita es presencial, virtual o telefónica?"
+        for tail, questions in (
+            (start,("¿Cuál es el motivo?","¿Cuál es el lugar?",question)),
+            (start+reason,("¿Cuál es el lugar?",question)),
+            (start+reason+place,(question,)),
+            (reason+place+mode,("¿A qué hora comienza?",)),
+            (start+place+mode,("¿Cuál es el motivo?",)),
+            (start+reason+mode,("¿Cuál es el lugar?",)),
+            (" de dos de la tarde"+place,("¿A qué hora termina la cita?",)),
+        ):
+            with self.subTest(tail=tail):
+                result=creation_candidate(prefix+tail,MODEL,infer=infer())
+                self.assertIsNone(result.candidate)
+                self.assertEqual(result.questions,questions)
+        for tail in (" a las tres", " de cuatro de la tarde a dos de la tarde", " a las tres de la noche"):
+            result=creation_candidate(prefix+tail+reason,MODEL,infer=infer())
+            self.assertEqual(len(result.questions),1)
+            self.assertIn("hora",result.questions[0])
+            self.assertIsNone(result.candidate)
+        self.assertEqual(creation_candidate(prefix+start+" y compra flores",MODEL,infer=infer()).status,"unsupported")
 
     @unittest.skipUnless((MODEL/"cycle.json").exists(),"local model unavailable")
     def test_local_model_smoke(self):

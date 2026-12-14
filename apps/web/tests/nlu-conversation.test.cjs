@@ -13,7 +13,7 @@ test('individual proposals, voice transcript review and session cleanup',async()
       action:'CREATE_EVENT',scope:'OWN',fields:{title:'Cita ficticia',reason:'prueba',place:'oficina',modality:'VIRTUAL',startsAt:'2028-05-20T14:30:00-06:00',timeZone:'America/Guatemala',visibility:'PRIVATE',priority:'NORMAL'}};
     const transport={prepare:async (input,signal)=>{
       window.calls.push(['prepare',input,signal.aborted]);
-      if(['Agenda una cita','Agenda «Revisión» mañana a las 14:30','Consulta mis citas','Cancela la cita','Agenda una cita; cancela la cita'].includes(input.text))
+      if(['Agenda una cita','Agenda «Revisión» mañana a las 14:30','Consulta mis citas','Cancela la cita','Agenda una cita; cancela la cita'].includes(input.text) || input.text.startsWith('crea una cita titulada'))
         return {status:'clarification_required',questions:['Faltan datos.']};
       if(input.text.startsWith('Consulta disponibilidad')) return {status:'review',views:[],answers:[{
         step:0,date:'2028-05-20',timeZone:'America/Guatemala',partial:true,allDayBusy:false,
@@ -85,6 +85,46 @@ test('individual proposals, voice transcript review and session cleanup',async()
     await page.getByLabel('Modalidad').selectOption('virtual');
     await apply.click();
     assert.equal(await command.inputValue(),'Agenda «Revisión» mañana a las 14:30, motivo: informe, lugar: oficina, modalidad: virtual');
+    const base='crea una cita titulada revisión mañana a las tres y media de la tarde';
+    await command.fill(base);
+    await prepare.click();
+    assert.equal(await page.getByLabel('Título',{exact:true}).count(),0);
+    assert.equal(await page.getByLabel('Fecha (AAAA-MM-DD)').count(),0);
+    assert.equal(await page.getByLabel('Hora',{exact:true}).count(),0);
+    await page.getByLabel('Motivo').fill('revisar facturas');
+    await page.getByLabel('Lugar').fill('oficina');
+    await page.getByLabel('Modalidad').selectOption('presencial');
+    assert.equal(await apply.isDisabled(),true);
+    await page.getByLabel('Dirección').fill('calle pino 12');
+    const beforeDictation=await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length);
+    await apply.click();
+    assert.equal(await command.inputValue(),base+' para revisar facturas en oficina modalidad presencial dirección calle pino 12');
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length),beforeDictation);
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='click').length),0);
+    for (const suffix of [' para revisar facturas',' para revisar facturas en oficina',' en oficina']) {
+      await command.fill(base+suffix);
+      await prepare.click();
+      if (suffix===' en oficina') await page.getByLabel('Motivo').fill('revisar facturas');
+      else assert.equal(await page.getByLabel('Motivo').count(),0);
+      if (!suffix.includes(' en oficina')) await page.getByLabel('Lugar').fill('oficina');
+      else assert.equal(await page.getByLabel('Lugar').count(),0);
+      await page.getByLabel('Modalidad').selectOption('virtual');
+      await page.getByText(base+' para revisar facturas en oficina modalidad virtual',{exact:true}).waitFor();
+      await apply.click();
+      assert.equal(await command.inputValue(),base+' para revisar facturas en oficina modalidad virtual');
+    }
+    for (const invalid of [base+' para revisar facturas y cancela la cita',
+      base+' para revisar facturas no en oficina',base+' para revisar facturas o cuentas',
+      base+' para revisar facturas corrige la hora',base+' modalidad virtual',
+      'crea una cita titulada revisión mañana a las tres para revisar facturas',
+      'crea una cita titulada revisión mañana a las doce de la manana',
+      'crea una cita titulada revisión mañana a las doce de la mañana',
+      'crea una cita titulada revisión mañana a las tres de la noche']) {
+      await command.fill(invalid);
+      await prepare.click();
+      await page.getByText('Faltan datos.').waitFor();
+      assert.equal(await apply.count(),0,invalid);
+    }
     await command.fill('Consulta mis citas');
     await prepare.click();
     await page.getByLabel('Fecha de consulta').fill('2028-02-29');

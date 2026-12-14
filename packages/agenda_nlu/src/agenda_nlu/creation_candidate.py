@@ -1,7 +1,7 @@
 """Strict single timed-creation candidates; no authorization or operation execution."""
 import re
 from dataclasses import dataclass
-from .dictated_creation import DICTATED, HOURS, literal_clock
+from .dictated_creation import DICTATED, HOURS, dictated_questions, literal_clock
 from pathlib import Path
 from typing import Callable
 
@@ -103,6 +103,9 @@ def creation_candidate(text: str, model: Path, *, infer: Callable = _infer) -> C
                     return CreationResult("clarification_required",questions=("¿Puedes precisar los datos de la cita?",))
                 add(label,full,group)
     else:
+        questions = dictated_questions(text)
+        if questions:
+            return CreationResult("clarification_required",questions=questions)
         if (not _TITLE.search(text) and re.search(r'\bcita\s+titulada\s+',text,re.I)
                 and re.search(r'\b'+_RELATIVE+r'\s+(?:a\s+las?|de)\s+[^,;]+?\s+para\s+',text,re.I)):
             return CreationResult("clarification_required",questions=(

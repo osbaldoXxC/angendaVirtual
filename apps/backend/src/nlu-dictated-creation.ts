@@ -8,7 +8,8 @@ export const hourFields = "\\s+(a\\s+las?|de(?:\\s+las?)?)\\s+(" + clock + ")" +
   "(?:\\s+(?:hasta\\s+las?|a(?:\\s+las?)?)\\s+(" + clock + "))?";
 const word = "(?!(?:hoy|ayer|pasado|ma[ñn]ana|para|en|modalidad|direcci[oó]n|motivo|lugar|" +
   "crea|agenda|programa|cancela|elimina|cambia|mueve|consulta|env[ií]a|compra|" +
-  "no|nunca|jam[aá]s|quiz[aá]s?|o|hasta|desde|las)(?![\\p{L}\\p{N}_]))[a-záéíóúñü0-9]+";
+  "no|nunca|jam[aá]s|quiz[aá]s?|o|hasta|desde|las|corrige|corrijo|correcci[oó]n|sino|mejor|" +
+  "borra|reprograma|modifica|anula|luego|adem[aá]s|tal|vez|duda)(?![\\p{L}\\p{N}_]))[a-záéíóúñü0-9]+";
 const field = "(" + word + "(?:\\s+" + word + "){0,11})";
 export const dictatedCreation = new RegExp(
   "^(?:crea|agenda|programa)\\s+una\\s+cita\\s+titulada\\s+" + field +

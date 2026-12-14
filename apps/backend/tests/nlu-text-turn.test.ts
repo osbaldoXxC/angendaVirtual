@@ -368,8 +368,20 @@ describe("NLU text job to server turn",()=>{
       if(transcript.status!=="review_required") throw Error("Missing transcript");
       expect(transcript.text).toBe("crea una cita titulada revisión mañana a las tres y media de la tarde para revisar facturas en oficina modalidad virtual");
       active.kind="NLU";
+      const partial=transcript.text.replace(" modalidad virtual","");
+      const clarification=await voice.prepareReviewed(ticket,token,
+        {revision:transcript.revision,text:partial,controls:[options]},infer);
+      expect(clarification).toMatchObject({status:"clarification_required",
+        questions:["¿La cita es presencial, virtual o telefónica?"]});
+      expect(state.writes).toBe(0);
+      if (!("transcriptRevision" in clarification) || typeof clarification.transcriptRevision!=="number") {
+        throw Error("Missing revised transcript");
+      }
+      expect(await voice.prepareReviewed(ticket,token,
+        {revision:transcript.revision,text:transcript.text,controls:[options]},infer))
+        .toEqual({status:"unavailable"});
       const result=await voice.prepareReviewed(ticket,token,
-        {revision:transcript.revision,text:transcript.text,controls:[options]},infer);
+        {revision:clarification.transcriptRevision,text:transcript.text,controls:[options]},infer);
       expect(result).toMatchObject({status:"review",views:[{action:"CREATE_EVENT",fields:{
         title:"revisión", startsAt:"2028-04-01T15:30:00-06:00",reason:"revisar facturas",place:"oficina",
         modality:"VIRTUAL",visibility:"PRIVATE"}}]});
