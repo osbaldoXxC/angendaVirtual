@@ -4,7 +4,7 @@ import { NluReviewSession } from "./nlu-review-session.js";
 import { bindRunningText, type Dispatch } from "./nlu-running-job.js";
 import type { TextInference } from "./nlu-python-worker.js";
 import { parseSttOutput, type WavTranscription } from "./stt-python-worker.js";
-import { bindRunningStt } from "./stt-running-job.js";
+import { bindRunningStt, VoicePrivacy } from "./stt-running-job.js";
 
 const unavailable={status:"unavailable"} as const;
 const stale={status:"stale"} as const;
@@ -19,10 +19,12 @@ export class VoiceReviewSession {
   #transcript?:string;
   #preparing=false;
   #active?:AbortController;
+  readonly #privacy:VoicePrivacy;
 
   constructor(private readonly db:PrismaClient, scope:Scope, private readonly clock:()=>Date) {
     const {actorId,sessionId,ownerId,linkRevision}=scope;
     this.#scope={actorId,sessionId,ownerId,linkRevision};
+    this.#privacy=new VoicePrivacy(this.#scope);
   }
 
   #sameScope(dispatch:Dispatch) {
@@ -32,6 +34,16 @@ export class VoiceReviewSession {
   }
 
   close() {
+    this.#privacy.revoke();
+    this.#clearTurn();
+  }
+
+  configure(token:string,input:unknown) {
+    this.#clearTurn();
+    return this.#privacy.configure(this.db,token,input,this.clock);
+  }
+
+  #clearTurn() {
     ++this.#revision;
     this.#active?.abort();
     this.#active=undefined;
@@ -46,11 +58,12 @@ export class VoiceReviewSession {
     return {...dispatch,signal:AbortSignal.any([dispatch.signal,controller.signal])};
   }
 
-  async transcribe(dispatch:Dispatch,token:string,open:()=>Readable,worker:WavTranscription) {
-    if (!this.#sameScope(dispatch)) return unavailable;
-    this.close();
+  async transcribe(dispatch:Dispatch,token:string,privacyRevision:number,open:()=>Readable,worker:WavTranscription) {
+    if (!VoicePrivacy.current(this.#privacy,privacyRevision,dispatch)) return unavailable;
+    this.#clearTurn();
     const revision=this.#revision;
-    const result=await bindRunningStt(this.db,this.#cancellable(dispatch),token,open,worker,this.clock)();
+    const result=await bindRunningStt(this.db,this.#cancellable(dispatch),token,open,worker,this.clock,
+      this.#privacy,privacyRevision)();
     if (revision!==this.#revision) return stale;
     this.#active=undefined;
     if (result.status!=="review_required") return result;
@@ -62,7 +75,7 @@ export class VoiceReviewSession {
     if (!this.#transcript || revision!==this.#revision) return stale;
     const value=parseSttOutput({status:"review_required",text});
     if (value.status!=="review_required") return {status:"invalid"} as const;
-    this.close();
+    this.#clearTurn();
     this.#transcript=value.text;
     return {...value,revision:this.#revision};
   }

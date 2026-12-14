@@ -39,9 +39,9 @@ export interface AdmittedTextJob extends NluExecution {
   readonly linkRevision:number | null;
 }
 
-export async function stillAuthorized(db:PrismaClient, token:unknown, job:AdmittedTextJob, clock:()=>Date) {
-  if (!(await currentExecution(job))) return false;
-  const matched = await db.$transaction(async tx=>{
+export async function authorizedScope(db:PrismaClient, token:unknown,
+  job:Pick<AdmittedTextJob,"actorId"|"sessionId"|"ownerId"|"linkRevision">, clock:()=>Date) {
+  return db.$transaction(async tx=>{
     const actor=await authenticateAccessToken(tx,token,clock);
     if (!actor || actor.userId!==job.actorId || actor.sessionId!==job.sessionId) return false;
     if (actor.userId===job.ownerId) return job.linkRevision===null;
@@ -51,7 +51,10 @@ export async function stillAuthorized(db:PrismaClient, token:unknown, job:Admitt
     `;
     return link?.status==="ACTIVE" && link.revision===job.linkRevision;
   });
-  return matched && await currentExecution(job);
+}
+
+export async function stillAuthorized(db:PrismaClient, token:unknown, job:AdmittedTextJob, clock:()=>Date) {
+  return await currentExecution(job) && await authorizedScope(db,token,job,clock) && await currentExecution(job);
 }
 
 function segments(text:string, result:z.infer<typeof prediction>) {

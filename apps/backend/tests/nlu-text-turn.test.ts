@@ -1,5 +1,6 @@
 import { NluReviewSession } from "../src/nlu-review-session.js";
 import { VoiceReviewSession } from "../src/voice-review-session.js";
+import { bindRunningStt, VoicePrivacy } from "../src/stt-running-job.js";
 import { Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
@@ -18,6 +19,13 @@ const cancel = 'Cancela la cita «📅 Revisión»';
 const candidate={status:"candidate",candidate:{intent:"CANCEL_EVENT",title:"📅 Revisión"}};
 const creation='Crea una cita titulada "Revisión" el 2028-05-20 a las 14:30, motivo: informe, lugar: oficina, modalidad: presencial, dirección: calle Pino 12';
 const options={timeZone:"America/Guatemala",visibility:"PRIVATE"};
+const silent={microphone:true,notices:false,name:false,case:false,address:false,time:false,reason:false,rate:1};
+
+async function configureVoice(voice:VoiceReviewSession,token:string) {
+  const result=await voice.configure(token,silent);
+  if(result.status!=="configured") throw Error("Expected explicit voice privacy");
+  return result.revision;
+}
 
 async function syntheticWav(utterance: "refusal" | "tomorrow" | "dictated" | "natural" | "completion" = "refusal") {
   // The utterance and WAV exist only in process memory; stdout carries the binary WAV.
@@ -100,6 +108,51 @@ function fixture(now="2028-01-01T00:00:00Z") {
 }
 
 describe("NLU text job to server turn",()=>{
+  it("requires explicit voice privacy for the current authenticated session before opening audio",async()=>{
+    const {db,clock,ticket,token,active,state}=fixture();
+    active.kind="STT";
+    const voice=new VoiceReviewSession(db,ticket,clock);
+    const open=vi.fn(()=>Readable.from([]));
+    const worker=vi.fn(async()=>({status:"review_required",text:cancel}));
+    expect(await voice.transcribe(ticket,token,0,open,worker)).toEqual({status:"unavailable"});
+    for(const settings of [{}, {...silent,microphone:false}, {...silent,case:undefined},
+      {...silent,name:1}, {...silent,rate:.8}, {...silent,readSecrets:true}]) {
+      expect(await voice.configure(token,settings)).toEqual({status:"unavailable"});
+    }
+    const old=await configureVoice(voice,token);
+    const current=await configureVoice(voice,token);
+    expect(await voice.transcribe(ticket,token,old,open,worker)).toEqual({status:"unavailable"});
+    expect(await voice.transcribe({...ticket,ownerId:randomUUID()},token,current,open,worker)).toEqual({status:"unavailable"});
+    const fake={...silent} as unknown as VoicePrivacy;
+    expect(await bindRunningStt(db,ticket,token,open,worker,clock,fake,current)()).toEqual({status:"unavailable"});
+    const pending=voice.configure(token,silent);
+    voice.close();
+    expect(await pending).toEqual({status:"unavailable"});
+    expect(await voice.transcribe(ticket,token,current,open,worker)).toEqual({status:"unavailable"});
+    state.sessionId=randomUUID();
+    expect(await voice.configure(token,silent)).toEqual({status:"unavailable"});
+    expect(open).not.toHaveBeenCalled();
+    expect(worker).not.toHaveBeenCalled();
+    expect(state.writes).toBe(0);
+  });
+
+  it("revokes an active voice job on a privacy change and discards its transcript",async()=>{
+    const {db,clock,ticket,token,active}=fixture();
+    active.kind="STT";
+    const voice=new VoiceReviewSession(db,ticket,clock);
+    const revision=await configureVoice(voice,token);
+    const audio=Readable.from([]);
+    let cancelled=false;
+    const result=await voice.transcribe(ticket,token,revision,()=>audio,async(_stream,job)=>{
+      await voice.configure(token,{...silent,rate:1.25});
+      cancelled=job.signal.aborted && !await job.isCurrent();
+      return {status:"review_required",text:cancel};
+    });
+    expect(result).toEqual({status:"stale"});
+    expect(audio.destroyed).toBe(true);
+    expect(cancelled).toBe(true);
+    expect(voice.edit(revision,cancel)).toEqual({status:"stale"});
+  });
   it("asks which terminal action was intended before presenting contradictory proposals",async()=>{
     const {prepare,state}=fixture();
     const complete="Completa la cita «📅 Revisión»";
@@ -265,13 +318,14 @@ describe("NLU text job to server turn",()=>{
   it("transcribes only an active STT job and interprets only the edited revision in a separate NLU job",async()=>{
     const {db,clock,ticket,token,active,state}=fixture();
     const voice=new VoiceReviewSession(db,ticket,clock);
+    const privacyRevision=await configureVoice(voice,token);
     const media=Readable.from([Buffer.alloc(2)]);
     const open=vi.fn(()=>media);
     const worker=vi.fn(async()=>({status:"review_required",text:"Cancela otra cita"}));
-    expect(await voice.transcribe(ticket,token,open,worker)).toEqual({status:"unavailable"});
+    expect(await voice.transcribe(ticket,token,privacyRevision,open,worker)).toEqual({status:"unavailable"});
     expect(open).not.toHaveBeenCalled();
     active.kind="STT";
-    const transcript=await voice.transcribe(ticket,token,open,worker);
+    const transcript=await voice.transcribe(ticket,token,privacyRevision,open,worker);
     if(transcript.status!=="review_required") throw Error("Expected a transcript");
     expect(media.destroyed).toBe(true);
     const infer=vi.fn(async(_text:string)=>candidate);
@@ -288,7 +342,7 @@ describe("NLU text job to server turn",()=>{
     expect(await voice.click(token,{action:"confirm",proposalId:review.views[0].proposalId}))
       .toEqual({status:"unavailable"});
     active.kind="STT";
-    const expired=await voice.transcribe(ticket,token,()=>Readable.from([]),async()=>{
+    const expired=await voice.transcribe(ticket,token,privacyRevision,()=>Readable.from([]),async()=>{
       state.sessionId=randomUUID();
       return {status:"review_required",text:cancel};
     });
@@ -299,7 +353,8 @@ describe("NLU text job to server turn",()=>{
     const {db,clock,ticket,token,active}=fixture();
     active.kind="STT";
     const voice=new VoiceReviewSession(db,ticket,clock);
-    const transcript=await voice.transcribe(ticket,token,()=>Readable.from([]),async()=>
+    const privacyRevision=await configureVoice(voice,token);
+    const transcript=await voice.transcribe(ticket,token,privacyRevision,()=>Readable.from([]),async()=>
       ({status:"review_required",text:"Cancela otra cita"}));
     if(transcript.status!=="review_required") throw Error("Expected a transcript");
     active.kind="NLU";
@@ -323,10 +378,11 @@ describe("NLU text job to server turn",()=>{
     const {db,clock,ticket,token,active}=fixture();
     active.kind="STT";
     const voice=new VoiceReviewSession(db,ticket,clock);
+    const privacyRevision=await configureVoice(voice,token);
     const media=Readable.from([]);
     let workerStarted!:()=>void;
     const started=new Promise<void>(resolve=>{workerStarted=resolve;});
-    const reply=voice.transcribe(ticket,token,()=>media,async(_media,execution)=>{
+    const reply=voice.transcribe(ticket,token,privacyRevision,()=>media,async(_media,execution)=>{
       const cancelled=new Promise<void>(resolve=>execution.signal.addEventListener(
         "abort",()=>resolve(),{once:true},
       ));
@@ -464,10 +520,11 @@ describe("NLU text job to server turn",()=>{
       source,process.env.LOCALAPPDATA!,"experimental-titles-int8");
     const {db,clock,ticket,token,active,state}=fixture();
     const voice=new VoiceReviewSession(db,ticket,clock);
+    const privacyRevision=await configureVoice(voice,token);
     try {
       active.kind="STT";
       const chunks=Array.from({length:Math.ceil(wav.length/65536)},(_,i)=>wav.subarray(i*65536,(i+1)*65536));
-      const transcript=await voice.transcribe(ticket,token,()=>Readable.from(chunks),transcribe);
+      const transcript=await voice.transcribe(ticket,token,privacyRevision,()=>Readable.from(chunks),transcribe);
       if(transcript.status!=="review_required") throw Error("Missing transcript");
       expect(transcript.text).toBe("completa la cita titulada revisión");
       active.kind="NLU";
@@ -499,10 +556,11 @@ describe("NLU text job to server turn",()=>{
     // In Guatemala it is still March 31.
     const {db,clock,ticket,token,active,state}=fixture("2028-04-01T04:30:00Z");
     const voice=new VoiceReviewSession(db,ticket,clock);
+    const privacyRevision=await configureVoice(voice,token);
     try {
       active.kind="STT";
       const chunks=Array.from({length:Math.ceil(wav.length/65536)},(_,i)=>wav.subarray(i*65536,(i+1)*65536));
-      const transcript=await voice.transcribe(ticket,token,()=>Readable.from(chunks),transcribe);
+      const transcript=await voice.transcribe(ticket,token,privacyRevision,()=>Readable.from(chunks),transcribe);
       if(transcript.status!=="review_required") throw Error("Missing transcript");
       expect(transcript.text).toBe(utterance==="natural"
         ? "agenda revisión mañana a las tres y media de la tarde en oficina para revisar facturas modalidad virtual"
@@ -539,10 +597,11 @@ describe("NLU text job to server turn",()=>{
     // In Guatemala it is still March 31.
     const {db,clock,ticket,token,active,state}=fixture("2028-04-01T04:30:00Z");
     const voice=new VoiceReviewSession(db,ticket,clock);
+    const privacyRevision=await configureVoice(voice,token);
     try {
       active.kind="STT";
       const chunks=Array.from({length:Math.ceil(wav.length/65536)},(_,i)=>wav.subarray(i*65536,(i+1)*65536));
-      const transcript=await voice.transcribe(ticket,token,()=>Readable.from(chunks),transcribe);
+      const transcript=await voice.transcribe(ticket,token,privacyRevision,()=>Readable.from(chunks),transcribe);
       if(transcript.status!=="review_required") throw Error("Missing transcript");
       expect(transcript.text).toBe("consulta mis citas de mañana");
       active.kind="NLU";
@@ -563,10 +622,11 @@ describe("NLU text job to server turn",()=>{
       source,process.env.LOCALAPPDATA!,"experimental-subwords");
     const {db,clock,ticket,token,active,state}=fixture();
     const voice=new VoiceReviewSession(db,ticket,clock);
+    const privacyRevision=await configureVoice(voice,token);
     try {
       active.kind="STT";
       const chunks=Array.from({length:Math.ceil(wav.length/65536)},(_,i)=>wav.subarray(i*65536,(i+1)*65536));
-      const transcript=await voice.transcribe(ticket,token,()=>Readable.from(chunks),transcribe);
+      const transcript=await voice.transcribe(ticket,token,privacyRevision,()=>Readable.from(chunks),transcribe);
       if(transcript.status!=="review_required") throw Error(`STT failed: ${transcript.status}`);
       expect(transcript.text).toContain("correo personal");
       active.kind="NLU";
