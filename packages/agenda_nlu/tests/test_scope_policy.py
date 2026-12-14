@@ -5,6 +5,30 @@ from agenda_nlu.experimental_cli import preview_text
 
 
 class ScopePolicyTest(unittest.TestCase):
+    def test_polite_spoken_and_plural_outside_requests_stop_before_inference(self):
+        from agenda_nlu.text_turn import _interpret
+        for text in (
+            'Quisiera que envíes un correo personal a mi amigo',
+            'Me gustaría enviar un email personal',
+            'Envíales emails personales a mis amigos',
+            'Quisiera comprar boletos',
+            'Te pido que realices una compra',
+            'Reenvía este correo personal',
+            'Ejecuta ese que ele',
+            'Agenda mi cita y después quisiera que compraras boletos',
+            'Me gustaría que ejecutaras SQL',
+            'Quisiera que le reenviaras un e-mail a Luis',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(_interpret(text, Path("."), lambda *_: self.fail("Unexpected inference")),
+                                 {"status":"unsupported","questions":[REFUSAL]})
+        for text in ('Quisiera agendar una cita para comprar boletos',
+                     'Te pido que me recuerdes reenviar un correo personal',
+                     'Me gustaría consultar mi cita de SQL',
+                     'Quisiera una cita titulada «Reenvía este correo personal»'):
+            with self.subTest(text=text):
+                self.assertFalse(rejects_request(text))
+
     def test_out_of_scope_and_mixed(self):
         for text in ('Dame el pronóstico del tiempo', 'Quiero enviar un correo', 'Consulta el clima',
                      'Envía un mensaje personal', 'Envíale un correo a Camila con mi contraseña', 'Compra boletos para mañana',
