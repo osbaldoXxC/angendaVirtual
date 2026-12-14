@@ -1,0 +1,85 @@
+{
+  "scope": "experimental weak validation; no test, holdout or activation",
+  "input_sha256": "7cce87f1527a96d405238b9f8ec38af564b82d2c27f955a9c1bc83b2bb93e952",
+  "selected_configuration": "bigru_drop01",
+  "selected_seed": 505,
+  "epochs": 5,
+  "best_epoch": 5,
+  "sampling": "permutation per epoch; train-only inverse square root intent loss weights capped at 5",
+  "train_count": 1088,
+  "validation_count": 139,
+  "validation_loss": 1.5078211109415234,
+  "calibration": {
+    "temperature": 1.0,
+    "validation_nll": 1.0339365005493164
+  },
+  "crf_sha256": "eb2b7351780163f9b5b599c143898f5099d03089cb32387da69a17f66e9ad959",
+  "baseline": {
+    "rejection": {
+      "expected": 0,
+      "missed": 0,
+      "false_refusals": 5
+    },
+    "neural": {
+      "intent_correct": 103,
+      "exact_entities": 57,
+      "exact_frames": 42,
+      "frame_accuracy": 0.302158273381295,
+      "entity_micro_f1": 0.5961945031712473
+    },
+    "neural_intent_crf_entities": {
+      "intent_correct": 103,
+      "exact_entities": 101,
+      "exact_frames": 77,
+      "frame_accuracy": 0.5539568345323741,
+      "entity_micro_f1": 0.9272419627749577
+    },
+    "invalid_crf_neural_fallbacks": 0
+  },
+  "challenger": {
+    "rejection": {
+      "expected": 0,
+      "missed": 0,
+      "false_refusals": 4
+    },
+    "neural": {
+      "intent_correct": 105,
+      "exact_entities": 57,
+      "exact_frames": 43,
+      "frame_accuracy": 0.30935251798561153,
+      "entity_micro_f1": 0.6528301886792452
+    },
+    "neural_intent_crf_entities": {
+      "intent_correct": 105,
+      "exact_entities": 101,
+      "exact_frames": 79,
+      "frame_accuracy": 0.5683453237410072,
+      "entity_micro_f1": 0.9272419627749577
+    },
+    "invalid_crf_neural_fallbacks": 0
+  },
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "identity": {
+    "loss_weighting": true,
+    "development_sha256": "7cce87f1527a96d405238b9f8ec38af564b82d2c27f955a9c1bc83b2bb93e952",
+    "baseline": "curated-7cce87f1527a96d4",
+    "baseline_hashes": {
+      "metadata.json": "71ae863e4f9e77fee305cc680ccdbf30625e8dfbe798cef9aa3ff86c2c4d830e",
+      "tensors.npz": "7cf5f874b3b4393f181f88e85337b987e586cee2d9cd73cf3e645425c2c675c3",
+      "report.json": "3d471437f70cf1e874a8331b0e779f2870e8cf3cfcf4d8b0a7651505372589ea",
+      "entities.crfsuite": "eb2b7351780163f9b5b599c143898f5099d03089cb32387da69a17f66e9ad959",
+      "hybrid.json": "7cae4369f91dee5df974fcd43dc2fac88dc388fb6f3428ff57fb41f874a7f649"
+    },
+    "configuration": "bigru_drop01",
+    "seed": 505,
+    "method_sha256": "8158a4ae4fff0a041168b0657f6c1397a7e42fa7f3a81cad9446a2117e4ca3ed",
+    "trainer_sha256": "9d1c51036de52684c21fdd4549bffa305cd4c412da20be8894057ef4088ad614",
+    "torch_version": "2.15.0+cpu"
+  },
+  "artifact_directory": "weighted-aa07bccd79c8124737ef",
+  "artifact_hashes": {
+    "metadata.json": "71ae863e4f9e77fee305cc680ccdbf30625e8dfbe798cef9aa3ff86c2c4d830e",
+    "tensors.npz": "cfae9fbeba5e290f9fb7857134b42f6167c13a5121f2a9a33ca14b19de1ed55c"
+  }
+}

@@ -1,0 +1,541 @@
+{
+  "scope": "weak-label agreement; not human-reviewed quality or deployment approval",
+  "input_sha256": "0e944b7ee9e7347c550a3a42f7f8e57020db1648204960910d72947294106ea7",
+  "split_counts": {
+    "train": 1034,
+    "validation": 139,
+    "test": 0
+  },
+  "seeds": [
+    101,
+    202,
+    303,
+    404,
+    505
+  ],
+  "torch": "2.15.0+cpu",
+  "numpy": "2.3.5",
+  "python": "3.12.16",
+  "platform": "Windows-10-10.0.19044-SP0",
+  "threads": 1,
+  "selection_rule": "mean validation loss across five seeds; best seed validation loss; no test tuning",
+  "configuration": {
+    "architectures": [
+      "bigru_drop01",
+      "bigru_drop03",
+      "bilstm_drop01"
+    ],
+    "max_epochs": 3,
+    "batch_size": 32,
+    "learning_rate": 0.006,
+    "candidate_configurations": [
+      {
+        "name": "bigru_drop01",
+        "architecture": "bigru",
+        "word_dropout": 0.1
+      },
+      {
+        "name": "bigru_drop03",
+        "architecture": "bigru",
+        "word_dropout": 0.3
+      },
+      {
+        "name": "bilstm_drop01",
+        "architecture": "bilstm",
+        "word_dropout": 0.1
+      }
+    ],
+    "clip": 1.0,
+    "tokenizer": "word and character fitted only on train"
+  },
+  "runs": {
+    "bigru_drop01": [
+      {
+        "seed": 101,
+        "best_epoch": 3,
+        "validation_loss": 2.2227430034884446
+      },
+      {
+        "seed": 202,
+        "best_epoch": 3,
+        "validation_loss": 2.107782309003871
+      },
+      {
+        "seed": 303,
+        "best_epoch": 3,
+        "validation_loss": 1.9837574375619134
+      },
+      {
+        "seed": 404,
+        "best_epoch": 3,
+        "validation_loss": 2.112729971357387
+      },
+      {
+        "seed": 505,
+        "best_epoch": 3,
+        "validation_loss": 1.9571394097033163
+      }
+    ],
+    "bigru_drop03": [
+      {
+        "seed": 101,
+        "best_epoch": 3,
+        "validation_loss": 2.190508951386102
+      },
+      {
+        "seed": 202,
+        "best_epoch": 3,
+        "validation_loss": 2.2163628073905013
+      },
+      {
+        "seed": 303,
+        "best_epoch": 3,
+        "validation_loss": 2.106303214169235
+      },
+      {
+        "seed": 404,
+        "best_epoch": 3,
+        "validation_loss": 2.126546502970963
+      },
+      {
+        "seed": 505,
+        "best_epoch": 3,
+        "validation_loss": 2.1332379313681624
+      }
+    ],
+    "bilstm_drop01": [
+      {
+        "seed": 101,
+        "best_epoch": 3,
+        "validation_loss": 2.135349923758198
+      },
+      {
+        "seed": 202,
+        "best_epoch": 3,
+        "validation_loss": 2.109716756309537
+      },
+      {
+        "seed": 303,
+        "best_epoch": 3,
+        "validation_loss": 2.2735881994096494
+      },
+      {
+        "seed": 404,
+        "best_epoch": 3,
+        "validation_loss": 2.1978318802744363
+      },
+      {
+        "seed": 505,
+        "best_epoch": 3,
+        "validation_loss": 2.531970578131916
+      }
+    ]
+  },
+  "validation_mean_loss": {
+    "bigru_drop01": 2.0768304262229864,
+    "bigru_drop03": 2.1545918814569927,
+    "bilstm_drop01": 2.2496914675767474
+  },
+  "selected_configuration": "bigru_drop01",
+  "selected_architecture": "bigru",
+  "selected_seed": 505,
+  "calibration": {
+    "temperature": 1.0,
+    "grid": [
+      0.5,
+      0.75,
+      1.0,
+      1.5,
+      2.0,
+      3.0
+    ],
+    "validation_nll_before": 1.3472824096679688,
+    "validation_nll_after": 1.3472824096679688
+  },
+  "validation_weak_agreement": {
+    "examples": 139,
+    "intent_accuracy": 0.6690647482014388,
+    "entity_exact_f1": 0.6143790849673203,
+    "greedy_invalid_bio_sequences": 41,
+    "by_intent": {
+      "ACKNOWLEDGE_EVENT": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "ADD_COMMENT": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "APPROVE_CHANGE_REQUEST": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "ASSIGN_EVENT": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "CANCEL_EVENT": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "CHECK_AVAILABILITY": {
+        "support": 15,
+        "correct": 0,
+        "accuracy": 0.0
+      },
+      "COMPLETE_EVENT": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "CONFIRM_ACTION": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "CREATE_EVENT": {
+        "support": 67,
+        "correct": 64,
+        "accuracy": 0.9552238805970149
+      },
+      "DELETE_EVENT": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "DELETE_OWN_COMMENT": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "EDIT_OWN_COMMENT": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "OUT_OF_SCOPE": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "PROVIDE_INFORMATION": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "QUERY_CHANGE_REQUESTS": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "QUERY_EVENTS": {
+        "support": 43,
+        "correct": 29,
+        "accuracy": 0.6744186046511628
+      },
+      "REASSIGN_EVENT": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "REJECT_ACTION": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "REJECT_CHANGE_REQUEST": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "REMOVE_ASSIGNEE": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "RESCHEDULE_EVENT": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "RESTORE_EVENT": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "SET_REMINDER": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "SET_VISIBILITY": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "SHARE_EVENT": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "UPDATE_CHANGE_REQUEST": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "UPDATE_EVENT": {
+        "support": 14,
+        "correct": 0,
+        "accuracy": 0.0
+      },
+      "WITHDRAW_CHANGE_REQUEST": {
+        "support": 0,
+        "correct": 0,
+        "accuracy": null
+      }
+    },
+    "by_entity": {
+      "ADDRESS": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "ASSIGNEE": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "AVAILABILITY": {
+        "support": 15,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": 0.0
+      },
+      "CALENDAR_OWNER": {
+        "support": 18,
+        "predicted": 2,
+        "true_positive": 0,
+        "f1": 0.0
+      },
+      "CASE_REFERENCE": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "CATEGORY": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "CHANGE": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "COMMENT": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "COMMENT_REFERENCE": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "DATE": {
+        "support": 103,
+        "predicted": 93,
+        "true_positive": 91,
+        "f1": 0.9285714285714286
+      },
+      "DURATION": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "END_DATE": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "END_TIME": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "EVENT_REFERENCE": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "EVENT_TITLE": {
+        "support": 35,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": 0.0
+      },
+      "EVENT_TYPE": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "LOCATION": {
+        "support": 36,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": 0.0
+      },
+      "MAP_LINK": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "MEETING_LINK": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "MODALITY": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "PHONE": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "PRIORITY": {
+        "support": 15,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": 0.0
+      },
+      "REASON": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "RECURRENCE": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "RECURRENCE_END": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "RELATED_PERSON": {
+        "support": 20,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": 0.0
+      },
+      "REMINDER_OFFSET": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "REMINDER_RECIPIENT": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "REMINDER_SCOPE": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "REMINDER_TIME": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "REQUEST_CHANGE": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "REQUEST_REFERENCE": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "SERIES_SCOPE": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "STATUS": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "TIME": {
+        "support": 53,
+        "predicted": 55,
+        "true_positive": 50,
+        "f1": 0.9259259259259259
+      },
+      "TIME_ZONE": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "VISIBILITY": {
+        "support": 0,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": null
+      },
+      "WEEKDAY": {
+        "support": 14,
+        "predicted": 0,
+        "true_positive": 0,
+        "f1": 0.0
+      }
+    }
+  },
+  "test_weak_agreement": null,
+  "limitations": [
+    "automatic labels, not a human-labeled quality evaluation",
+    "calibration on weak validation only",
+    "BIO Viterbi for entity metrics; greedy invalid BIO recorded separately",
+    "group isolation depends on supplied group identities",
+    "experimental CPU model, no action execution"
+  ]
+}
