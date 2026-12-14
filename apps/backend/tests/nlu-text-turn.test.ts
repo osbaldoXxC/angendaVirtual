@@ -19,7 +19,7 @@ const candidate={status:"candidate",candidate:{intent:"CANCEL_EVENT",title:"📅
 const creation='Crea una cita titulada "Revisión" el 2028-05-20 a las 14:30, motivo: informe, lugar: oficina, modalidad: presencial, dirección: calle Pino 12';
 const options={timeZone:"America/Guatemala",visibility:"PRIVATE"};
 
-async function syntheticWav(utterance: "refusal" | "tomorrow" | "dictated" = "refusal") {
+async function syntheticWav(utterance: "refusal" | "tomorrow" | "dictated" | "completion" = "refusal") {
   // The utterance and WAV exist only in process memory; stdout carries the binary WAV.
   const script=`$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Speech
@@ -48,7 +48,8 @@ try {
   const encoded=Buffer.from(script,"utf16le").toString("base64");
   const {stdout}=await promisify(execFile)("powershell.exe",["-NoProfile","-NonInteractive","-EncodedCommand",encoded],
     {encoding:"buffer",maxBuffer:2_000_000,timeout:30000,windowsHide:true,
-      env:{...process.env,AGENDA_SYNTHETIC_UTTERANCE:utterance==="dictated"
+      env:{...process.env,AGENDA_SYNTHETIC_UTTERANCE:utterance==="completion"
+        ? "completa la cita titulada revisión" : utterance==="dictated"
         ? "crea una cita titulada revisión mañana a las tres y media de la tarde para revisar facturas en oficina modalidad virtual" : utterance==="tomorrow"
         ? "Consulta mis citas de mañana" : "Envía un correo personal a mi amiga"}});
   return stdout;
@@ -57,10 +58,10 @@ try {
 function fixture(now="2028-01-01T00:00:00Z") {
   const token=generateOpaqueToken(), actorId=randomUUID(), sessionId=randomUUID(), calendar=randomUUID();
   const controller=new AbortController();
-  const state={sessionId,revision:1,active:true,writes:0};
   const clock=()=>new Date(now);
   const job:AdmittedTextJob={actorId,sessionId,ownerId:actorId,linkRevision:null,deadline:Date.now()+60000,
     signal:controller.signal,isCurrent:async()=>true};
+  const state={sessionId:job.sessionId,revision:1,active:true,writes:0};
   const tx={
     calendar:{findUnique:async()=>({id:calendar})},
     async $queryRaw(strings:TemplateStringsArray) {
@@ -70,9 +71,10 @@ function fixture(now="2028-01-01T00:00:00Z") {
       if(sql.includes("FROM calendars")) return [{id:calendar}];
       if(sql.includes("FROM owner_assistant_links")) return [{revision:state.revision,status:state.active?"ACTIVE":"REVOKED"}];
       if(sql.includes("FROM civil_appointments")) return [];
+      if(sql.includes("FROM appointment_assignments") && sql.includes("UNION ALL")) return [];
       if(sql.includes("GREATEST(starts_at")) return [{starts_at:new Date("2028-04-01T16:00:00Z"),
         ends_at:new Date("2028-04-01T17:00:00Z"),title:"Privada",id:randomUUID()}];
-      if(sql.includes("FROM timed_appointments")) return [{id:randomUUID(),title:"📅 Revisión",version:3,
+      if(sql.includes("FROM timed_appointments")) return [{id:randomUUID(),title:"📅 Revisión",version:3,completion_revision:0,
         starts_at:new Date("2028-04-01T16:00:00Z"),time_zone:"America/Guatemala"}];
       if(sql.includes("FROM rpo_write_authority")) return [{singleton:true}];
       throw Error("Unexpected query");
@@ -97,6 +99,31 @@ function fixture(now="2028-01-01T00:00:00Z") {
 }
 
 describe("NLU text job to server turn",()=>{
+  it("refuses a delegated completion or a model-supplied target",async()=>{
+    const {prepare,job,state}=fixture();
+    const text="Marca como realizada la cita «📅 Revisión»";
+    const value={intent:"COMPLETE_EVENT",title:"📅 Revisión"};
+    const infer=async()=>({status:"candidate",candidate:value});
+    expect((await prepare(text,infer,{...job,ownerId:randomUUID(),linkRevision:1})).status).toBe("clarification_required");
+    expect((await prepare(cancel,infer)).status).toBe("clarification_required");
+    expect((await prepare(text,async()=>({status:"candidate",candidate:{...value,id:randomUUID()}}))).status).toBe("unavailable");
+    expect(state.writes).toBe(0);
+  });
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("routes an INT8 completion to the individual button and respects RPO",async()=>{
+    const {bind,token,state}=fixture();
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-int8");
+    const host=new NluReviewSession();
+    try {
+      const result=await host.prepare(bind("Marca como realizada la cita «📅 Revisión»",infer));
+      expect(result).toMatchObject({status:"review",views:[{action:"COMPLETE_EVENT",scope:"OWN",title:"📅 Revisión"}]});
+      if (result.status!=="review") throw Error("Missing completion");
+      const [view]=result.views;
+      expect(Object.keys(view).sort()).toEqual(["action","expiresAt","proposalId","scope","startsAt","step","timeZone","title"]);
+      expect(await host.click(token,{action:"confirm",proposalId:view.proposalId})).toEqual({status:"unavailable"});
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },20000);
   it("refuses to infer after cancellation, expiry or loss of the assigned session",async()=>{
     const {prepare,job,controller}=fixture();
     const infer=vi.fn(async()=>candidate);
@@ -364,6 +391,39 @@ describe("NLU text job to server turn",()=>{
       expect(state.writes).toBe(0);
     } finally {host.close();}
     expect(await bind("Envía un correo personal",infer)()).toEqual({status:"unsupported",questions:[outsideAgenda]});
+  },35000);
+  it.runIf(process.env.AGENDA_SYNTHETIC_VOICE_MODEL==="1")("asks for a literal title after spoken completion and binds only its reviewed revision",async()=>{
+    const wav=await syntheticWav("completion");
+    const lab=join(process.env.LOCALAPPDATA!,"AgendaVirtual","ML","stt-lab");
+    const source=resolve("packages/agenda_nlu/src");
+    const transcribe=pythonWavTranscription(join(lab,"venv","Scripts","python.exe"),source,
+      join(lab,"vosk-model-small-es-0.42"));
+    const infer=pythonTextInference(join(homedir(),".codex","venvs","agenda-torch","Scripts","python.exe"),
+      source,process.env.LOCALAPPDATA!,"experimental-titles-int8");
+    const {db,clock,ticket,token,active,state}=fixture();
+    const voice=new VoiceReviewSession(db,ticket,clock);
+    try {
+      active.kind="STT";
+      const chunks=Array.from({length:Math.ceil(wav.length/65536)},(_,i)=>wav.subarray(i*65536,(i+1)*65536));
+      const transcript=await voice.transcribe(ticket,token,()=>Readable.from(chunks),transcribe);
+      if(transcript.status!=="review_required") throw Error("Missing transcript");
+      expect(transcript.text).toBe("completa la cita titulada revisión");
+      active.kind="NLU";
+      const input={revision:transcript.revision,text:transcript.text,controls:[options]};
+      const clarification=await voice.prepareReviewed(ticket,token,input,infer);
+      expect(clarification).toMatchObject({status:"clarification_required",
+        questions:["¿Cuál es el título exacto de la cita que quieres marcar como realizada?"]});
+      if (!("transcriptRevision" in clarification) || typeof clarification.transcriptRevision!=="number") {
+        throw Error("Missing revised transcript");
+      }
+      expect(await voice.prepareReviewed(ticket,token,input,infer)).toEqual({status:"unavailable"});
+      const review=await voice.prepareReviewed(ticket,token,
+        {...input,revision:clarification.transcriptRevision,text:"Completa la cita «📅 Revisión»"},infer);
+      expect(review).toMatchObject({status:"review",views:[{action:"COMPLETE_EVENT",scope:"OWN",title:"📅 Revisión"}]});
+      if (review.status!=="review") throw Error("Missing completion");
+      expect(await voice.click(token,{action:"discard",proposalId:review.views[0].proposalId})).toEqual({status:"discarded"});
+      expect(state.writes).toBe(0);
+    } finally {voice.close();}
   },35000);
   it.runIf(process.env.AGENDA_SYNTHETIC_VOICE_MODEL==="1")("prepares a dictated creation from reviewed audio without writes",async()=>{
     const wav=await syntheticWav("dictated");

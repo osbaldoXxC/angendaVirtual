@@ -24,7 +24,8 @@ VALUES = {
                "ordenar el material","confirmar las medidas","preparar la clase","repartir las tareas"),
 }
 VALUES["EVENT_REFERENCE"] = tuple("la "+value for value in VALUES["EVENT_TITLE"])
-INTENTS = {"CREATE_EVENT","UPDATE_EVENT","RESCHEDULE_EVENT","QUERY_EVENTS","CHECK_AVAILABILITY"}
+QUOTED = {"COMPLETE_EVENT", "CANCEL_EVENT"}
+INTENTS = {"CREATE_EVENT","UPDATE_EVENT","RESCHEDULE_EVENT","QUERY_EVENTS","CHECK_AVAILABILITY"} | QUOTED
 
 
 def render(intent, pattern):
@@ -33,7 +34,8 @@ def render(intent, pattern):
     if (intent not in INTENTS or not roles or len(roles)!=len(set(roles)) or
             not set(roles)<=VALUES.keys() or any(spec or conversion for _,_,spec,conversion in parts) or
             ("END_TIME" in roles and "TIME" not in roles) or
-            ("EVENT_TITLE" in roles)!=(intent=="CREATE_EVENT") or
+            ("EVENT_TITLE" in roles)!=(intent=="CREATE_EVENT" or intent in QUOTED) or
+            (intent in QUOTED and roles != ["EVENT_TITLE"]) or
             (intent in ("UPDATE_EVENT","RESCHEDULE_EVENT") and "EVENT_REFERENCE" not in roles)):
         raise ValueError("Invalid slot template")
     skeleton = " ".join(chunk for literal,role,_,_ in parts
@@ -55,6 +57,11 @@ def render(intent, pattern):
                 value = value[3:]
             entities.append(dict(label=role,value=value,start=len(text),end=len(text)+len(value)))
             text += value
+        if intent in QUOTED:
+            from .quoted_reference import CANCEL, COMPLETE
+            match = (CANCEL if intent=="CANCEL_EVENT" else COMPLETE).fullmatch(text)
+            if not match or (match[1] or match[2]) != entities[0]["value"]:
+                raise ValueError("Expected an exact quoted appointment title")
         if "END_TIME" in roles and not literal_clock(VALUES["TIME"][i])<literal_clock(VALUES["END_TIME"][i]):
             raise ValueError("Contradictory time interval")
         rows.append(checked(dict(id=family+"-"+str(i),group=family,split="train",text=text,

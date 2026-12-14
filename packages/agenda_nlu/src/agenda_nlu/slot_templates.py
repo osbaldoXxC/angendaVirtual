@@ -50,3 +50,14 @@ def templates():
         ("CHECK_AVAILABILITY", "¿Hay alguna franja sin citas para {DATE}?"),
         ("CHECK_AVAILABILITY", "Dime si mi calendario tiene disponibilidad para {DATE} a las {TIME}."),
     ]
+
+
+def pairs():
+    for verb, cancel, noun, title in (
+        ("Marca como realizada", "Cancela", "mi cita", "«{EVENT_TITLE}»"),
+        ("Completa", "Cancela", "la reunión", '"{EVENT_TITLE}"'),
+        ("Da por realizada", "Cancelar", "mi reunión", "«{EVENT_TITLE}»"),
+        ("Marca como completada", "Por favor, cancela", "la cita", '"{EVENT_TITLE}"'),
+    ):
+        for intent, command in (("COMPLETE_EVENT",verb), ("CANCEL_EVENT",cancel)):
+            yield intent, f"{command} {noun} {title}."

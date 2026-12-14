@@ -81,9 +81,27 @@ def load_predictor(root, evidence, *, int8=False):
     return directory, predict
 
 
-def interpret_subwords(text, root, *, family_model=False, int8=False):
+def quoted_evidence(docs):
+    parent = read(docs / "EVIDENCIA-AMPLIACION-ENTIDADES.json")["development"]
+    report = read(docs / "EVIDENCIA-TITULOS-LITERALES.json")
+    model = report["development"]
+    check(report["comparison_directory"],parent["directory"])
+    check(model["validation_sha256"],parent["validation_sha256"])
+    check(model["training"]["configuration"],parent["training"]["configuration"])
+    check(model["input_sha256"],model["crf_input_sha256"])
+    check(model["validation_count"],model["exports"]["intent.int8.onnx"]["validation_examples"])
+    if any(model[key] is not False for key in ("test_evaluated","holdout_evaluated","activated")):
+        raise ValueError("Expected a development-only experiment")
+    return model
+
+
+def interpret_subwords(text, root, *, family_model=False, int8=False, quoted=False):
     docs = Path(__file__).resolve().parents[4] / "docs/ml"
-    if family_model or int8:
+    if quoted:
+        if not int8 or family_model:
+            raise ValueError("Expected the explicit title INT8 profile")
+        evidence = quoted_evidence(docs)
+    elif family_model or int8:
         experiment = read(docs / "EVIDENCIA-VALIDACION-FAMILIAS.json")
         evidence = experiment["development"]
         check(evidence["training"]["configuration"], experiment["selection"]["selected"])

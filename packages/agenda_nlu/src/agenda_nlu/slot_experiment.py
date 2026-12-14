@@ -21,7 +21,7 @@ from .subword_turn import load_predictor
 from .weak_training import load_records
 
 
-def experiment(root):
+def experiment(root, *, patterns=None):
     base = read(DOCS/"EVIDENCIA-AMPLIACION-CIVIL.json")["development"]
     diagnostic = read(DOCS/"EVIDENCIA-CONTEXTO-ENTIDADES.json")
     check(base["input_sha256"],diagnostic["input_sha256"])
@@ -34,7 +34,7 @@ def experiment(root):
     sample = probes(guards)
     check(digest(encode(sample)),diagnostic["synthetic_sha256"])
     baseline = diagnostic["comparisons"]["baseline"]["synthetic"]
-    additions, skipped = generate(templates(),[*guards,*sample],baseline["missing"])
+    additions, skipped = generate(templates() if patterns is None else patterns,[*guards,*sample],baseline["missing"])
     if not additions:
         raise ValueError("No independent slot families")
     groups = {r["group"] for r in additions}

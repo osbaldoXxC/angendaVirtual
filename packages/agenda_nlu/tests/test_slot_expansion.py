@@ -2,12 +2,12 @@ import unittest
 
 from agenda_nlu.pilot import digest
 from agenda_nlu.slot_expansion import generate, render, INTENTS, VALUES
-from agenda_nlu.slot_templates import templates
+from agenda_nlu.slot_templates import pairs, templates
 
 
 class SlotExpansionTest(unittest.TestCase):
     def test_training_only_with_unicode_literal_roles(self):
-        extra, _ = generate(templates(),[],{k:1 for k in VALUES})
+        extra, _ = generate([*templates(), *pairs()],[],{k:1 for k in VALUES})
         self.assertEqual({row["intent"] for row in extra},INTENTS)
         self.assertEqual(len({row["id"] for row in extra}),len(extra))
         for row in extra:
@@ -26,6 +26,9 @@ class SlotExpansionTest(unittest.TestCase):
 
     def test_misassigned_duplicate_or_unapproved_roles_fail(self):
         for intent, pattern in (("QUERY_EVENTS","Consulta {EVENT_TITLE}"),
+                                ("COMPLETE_EVENT","Cancela la cita «{EVENT_TITLE}»"),
+                                ("CANCEL_EVENT","Cancela {EVENT_TITLE}"),
+                                ("COMPLETE_EVENT","Completa «{EVENT_TITLE}» el {DATE}"),
                                 ("CREATE_EVENT","Pon {EVENT_REFERENCE}"),
                                 ("CHECK_AVAILABILITY","Consulta {END_TIME}"),
                                 ("CREATE_EVENT","Crea {EVENT_TITLE} el {DATE} o el {DATE}"),
