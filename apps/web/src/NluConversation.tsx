@@ -5,10 +5,14 @@ import { startWavCapture } from "./wavMicrophone";
 import { VoicePrivacyPanel, type VoicePreferences } from "./VoicePrivacyPanel";
 import { createLocalVoiceFeedback, type Playback, type VoiceNotice } from "./localVoiceFeedback";
 
+type CreationCommon=Readonly<{title:string;reason:string;place:string;modality:string;address?:string;visibility:string;priority:string}>;
+type TimedCreation=CreationCommon & Readonly<{type?:"TIMED";startsAt:string;endsAt?:string;timeZone:string}>;
+type CivilCreation=CreationCommon & (Readonly<{type:"DATE_ONLY";startDate:string}> |
+  Readonly<{type:"ALL_DAY";startDate:string;endDate:string;busy:boolean}>);
 /** The host owns the authenticated server turn. Never expose the turn object. */
 export type NluView = Readonly<{
   step?:number; proposalId: string; expiresAt: number; action:"CREATE_EVENT" | "CANCEL_EVENT" | "COMPLETE_EVENT"; scope:"OWN" | "DELEGATED";
-  fields?: Readonly<{title:string; reason:string; place:string; modality:string; address?:string; startsAt:string; endsAt?:string; timeZone:string; visibility:string; priority:string}>;
+  fields?: TimedCreation | CivilCreation;
   title?: string; startsAt?: string; timeZone?: string;
 }>;
 export type DayAnswer = Readonly<{
@@ -44,7 +48,7 @@ export type NluPrepared = {status:"review"; views:readonly NluView[]; answers?:r
 export type NluClick = {action:"confirm" | "discard"; proposalId:string} |
   {action:"confirm-overlap"; proposalId:string; confirmationToken:string};
 export type NluClickResult = {status:string; confirmationToken?:string};
-type Controls=readonly {timeZone:string; visibility?:"PRIVATE" | "SHARED"}[];
+type Controls=readonly {timeZone?:string; visibility?:"PRIVATE" | "SHARED"}[];
 export interface VoiceTransport {
   configure(preferences:VoicePreferences,signal:AbortSignal):Promise<
     {status:"configured";revision:number} | {status:"unavailable"}
@@ -71,12 +75,53 @@ const copy = {
   "en-US": {title:"Calendar assistant", command:"Instruction in Spanish", zone:"IANA time zone", visibility:"Visibility for new appointments", select:"Select an option", private:"Private", shared:"Shared", prepare:"Review instruction", close:"Close", confirm:"Confirm this proposal", discard:"Discard", overlap:"The time overlaps another appointment. Continue?", confirmOverlap:"Confirm this overlap", expired:"Proposal expired", unavailable:"Could not complete the request. Try again.", applied:"Operation applied.", discarded:"Proposal discarded.", clear:"Editing the instruction discards previous proposals.", loading:"Preparing…", localized:"Assistant instructions are interpreted in Spanish.", create:"Create appointment", cancel:"Cancel appointment", complete:"Mark appointment completed", scope:{OWN:"My calendar", DELEGATED:"Selected delegated calendar"}, priority:"Priority", date:"Start date and time", end:"End date and time", mode:"Mode", place:"Place", reason:"Reason", address:"Address"},
 } as const;
 
+function civilDate(value:unknown) {
+  if (typeof value!=="string" || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
+  const [year,month,day]=value.split("-").map(Number);
+  const leap=year%4===0 && (year%100!==0 || year%400===0);
+  return year>=1 && month>=1 && month<=12 && day>=1 && day<=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][month-1];
+}
+
 function supportedView(view:NluView) {
-  if (view.action === "CREATE_EVENT") return view.scope === "OWN" || view.scope === "DELEGATED";
+  if (view.action === "CREATE_EVENT") {
+    const fields=view.fields;
+    if (!fields || typeof fields!=="object") return false;
+    if (fields.type==="DATE_ONLY" || fields.type==="ALL_DAY") {
+      if (view.scope!=="OWN" || "startsAt" in view || "endsAt" in view || "timeZone" in view ||
+          "startsAt" in fields || "endsAt" in fields || "timeZone" in fields ||
+          !civilDate(fields.startDate) ||
+          ![fields.title,fields.reason,fields.place,fields.modality,fields.visibility,fields.priority]
+            .every(value=>typeof value==="string" && !!value.trim()) ||
+          (fields.address!==undefined && (typeof fields.address!=="string" || !fields.address.trim()))) return false;
+      if (fields.type==="DATE_ONLY") return !("endDate" in fields) && !("busy" in fields);
+      return civilDate(fields.endDate) && fields.endDate>fields.startDate && typeof fields.busy==="boolean";
+    }
+    return (fields.type===undefined || fields.type==="TIMED") &&
+      !("startDate" in fields) && !("endDate" in fields) && !("busy" in fields) &&
+      (view.scope === "OWN" || view.scope === "DELEGATED");
+  }
   if (view.action === "CANCEL_EVENT") return view.scope === "OWN";
   return view.action === "COMPLETE_EVENT" && view.scope === "OWN" &&
     typeof view.title === "string" && !!view.title.trim() && typeof view.startsAt === "string" &&
     Number.isFinite(Date.parse(view.startsAt)) && typeof view.timeZone === "string" && !!view.timeZone.trim();
+}
+
+function CreationDetails({detail,locale}:{detail:TimedCreation|CivilCreation;locale:Locale}) {
+  const t=copy[locale];
+  const spanish=locale==="es-MX";
+  const civil=detail.type==="DATE_ONLY" || detail.type==="ALL_DAY";
+  return <dl>
+    {civil ? <>
+      <dt>{spanish?"Tipo de fecha":"Date type"}</dt><dd>{detail.type==="DATE_ONLY" ? (spanish?"Sin hora":"No time set") : (spanish?"Día completo":"All day")}</dd>
+      <dt>{spanish?"Fecha de inicio":"Start date"}</dt><dd>{detail.startDate}</dd>
+      {detail.type==="ALL_DAY" && <><dt>{spanish?"Día de fin excluido":"Exclusive end date"}</dt><dd>{detail.endDate}</dd>
+        <dt>{spanish?"Disponibilidad":"Availability"}</dt><dd>{detail.busy ? (spanish?"Ocupado":"Busy") : (spanish?"Libre":"Free")}</dd></>}
+    </> : <><dt>{t.zone}</dt><dd>{detail.timeZone}</dd><dt>{t.date}</dt><dd>{detail.startsAt}</dd>
+      {detail.endsAt && <><dt>{t.end}</dt><dd>{detail.endsAt}</dd></>}</>}
+    <dt>{t.visibility}</dt><dd>{detail.visibility}</dd><dt>{t.priority}</dt><dd>{detail.priority}</dd>
+    <dt>{t.mode}</dt><dd>{detail.modality}</dd><dt>{t.place}</dt><dd>{detail.place}</dd>
+    <dt>{t.reason}</dt><dd>{detail.reason}</dd>{detail.address && <><dt>{t.address}</dt><dd>{detail.address}</dd></>}
+  </dl>;
 }
 
 const voiceCopy = {
@@ -365,8 +410,9 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
     controller.current=abort;
     setBusy(true);
     try {
-      const controls:Controls=zone.trim()
-        ? Array.from({length:5},()=>({timeZone:zone.trim(),...(visibility ? {visibility} : {})})) : [];
+      const controls:Controls=zone.trim() || visibility
+        ? Array.from({length:5},()=>({...(zone.trim() ? {timeZone:zone.trim()} : {}),
+            ...(visibility ? {visibility} : {})})) : [];
       const result=revision!==undefined && voice
         ? await voice.prepare({revision,text:text.trim(),controls},abort.signal)
         : await transport.prepare({text,controls},abort.signal);
@@ -482,7 +528,7 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
       return <article key={view.proposalId}>
         <h3>{view.action === "CREATE_EVENT" ? t.create : view.action === "COMPLETE_EVENT" ? t.complete : t.cancel}: {view.action === "CREATE_EVENT" ? detail?.title : view.title}</h3>
         <p>{t.scope[view.scope]}</p>
-        {detail ? <dl><dt>{t.zone}</dt><dd>{detail.timeZone}</dd><dt>{t.visibility}</dt><dd>{detail.visibility}</dd><dt>{t.priority}</dt><dd>{detail.priority}</dd><dt>{t.date}</dt><dd>{detail.startsAt}</dd>{detail.endsAt && <><dt>{t.end}</dt><dd>{detail.endsAt}</dd></>}<dt>{t.mode}</dt><dd>{detail.modality}</dd><dt>{t.place}</dt><dd>{detail.place}</dd><dt>{t.reason}</dt><dd>{detail.reason}</dd>{detail.address && <><dt>{t.address}</dt><dd>{detail.address}</dd></>}</dl> : <p>{view.startsAt} {view.timeZone}</p>}
+        {detail ? <CreationDetails detail={detail} locale={locale}/> : <p>{view.startsAt} {view.timeZone}</p>}
         {expired ? <p role="status">{t.expired}</p> : <><button type="button" disabled={busy || !!overlap[view.proposalId]} onClick={()=>void click(view,"confirm")}>{t.confirm}</button><button type="button" disabled={busy} onClick={()=>void click(view,"discard")}>{t.discard}</button>{overlap[view.proposalId] && <div><p role="alert">{t.overlap}</p><button type="button" disabled={busy} onClick={()=>void click(view,"confirm-overlap")}>{t.confirmOverlap}</button></div>}</>}
       </article>})}
   </section>;

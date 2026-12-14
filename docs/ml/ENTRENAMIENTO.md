@@ -23,6 +23,13 @@ $python = "$HOME/.codex/venvs/agenda-torch/Scripts/python.exe"
 & $python -m agenda_nlu.scope_export
 & $python -m agenda_nlu.dialogue_experiment
 & $python -m agenda_nlu.dialogue_probe
+& $python -m agenda_nlu.civil_augmentation
+& $python -m agenda_nlu.civil_probe
+& $python -m agenda_nlu.civil_context
+& $python -m agenda_nlu.civil_context --bounds
+& $python -m agenda_nlu.civil_augmentation --locations
+& $python -m agenda_nlu.civil_probe --locations
+& $python -m agenda_nlu.civil_context --bounds --locations
 ```
 
 El servidor puede seleccionar explícitamente `experimental-titles-int8` o `experimental-refusals-int8` en `pythonTextInference`. Ambos perfiles son de desarrollo. La entrada del usuario no elige el modelo. El segundo añade 88 ejemplos de rechazo a los 2,025 de entrenamiento y reutiliza el extractor solo tras verificar que todos sus ejemplos siguen idénticos.
@@ -40,6 +47,13 @@ El servidor puede seleccionar explícitamente `experimental-titles-int8` o `expe
 | [Exportación del detector](EVIDENCIA-INT8-AJENAS.json) | El grafo pasa de 78,274 a 20,534 bytes. Comparado con PyTorch, INT8 mantiene el signo en 139 frases de validación débil y 71 controles sintéticos. En esos controles el signo separa 12 de 14 solicitudes ajenas y clasifica mal dos de agenda. El signo se usa solo para diagnosticar la cuantización |
 | [Respuestas literales](EVIDENCIA-DIALOGO-LITERAL.json) | Se recuperan 43 ejemplos de entrenamiento, con dos en cuarentena. Con 2,156 filas se obtienen 126/139 intenciones y 36/139 interpretaciones completas. El perfil general conserva la versión anterior |
 | [Transferencia de diálogo](EVIDENCIA-TRANSFERENCIA-DIALOGO.json) | Se pasa de 14 a 23 aciertos en 30 controles sintéticos nuevos. Una de doce negativas sobre propuestas aún se clasifica como cancelación |
+| [Fechas civiles](EVIDENCIA-CIVIL.json) | Se encontraron tres fechas finales en creaciones de entrenamiento. Con 36 frases sintéticas extra, PyTorch alcanza 130/139 intenciones y el extractor 44/139 interpretaciones completas. [En los controles](EVIDENCIA-TRANSFERENCIA-CIVIL.json) pierde los 12 extremos finales con el mes en palabras |
+| [Intervalos](EVIDENCIA-INTERVALOS-CIVILES.json) y [límites de frases](EVIDENCIA-LIMITES-CIVILES.json) | La posición de la fecha recupera 12/12 extremos. Con los separadores de campos se reconocen títulos y motivos pero se fragmentan los lugares de varias palabras |
+| [Lugares de varias palabras](EVIDENCIA-LUGARES-CIVILES.json) | Con 72 ejemplos sintéticos repartidos en tres familias, 132/139 intenciones y 38/139 interpretaciones completas. El perfil de límites del CRF alcanza [24/24 casos sintéticos y 26/139 en validación débil](EVIDENCIA-LIMITES-LUGARES.json). Estos controles se usaron para desarrollar las variantes y no miden generalización independiente |
+
+El umbral experimental de ampliación es de 24 menciones `END_DATE` de creación en entrenamiento. Se agrupan variantes verbales y se descarta la familia completa ante colisiones. `--locations` equilibra los nombres cortos y largos. Ambas variantes parten de las mismas 2,113 filas y usan la misma validación. Los [controles de lugares](EVIDENCIA-TRANSFERENCIA-LUGARES.json) distinguen las predicciones del CRF de los resultados que combinan el modelo y las reglas.
+
+El servidor de desarrollo puede optar por `experimental-civil-int8`. Conserva el perfil de diálogo y usa la nueva pareja de modelos solo para comprobar fechas, tipo temporal y disponibilidad. La discrepancia exige aclaración. En agenda propia se admiten `sin hora` con fecha absoluta o relativa y `todo el día` con fecha absoluta o rango explícitamente inclusivo. Se muestra el fin exclusivo y la ocupación, sin convertir la cita a medianoche. La visibilidad se elige aparte. La confirmación exige sesión, calendario propio y autoridad RPO vigentes. Se comprobó el recorrido con audio sintético local, Vosk e INT8, y la confirmación con dobles transaccionales. Las escrituras reales permanecen cerradas.
 
 El perfil local opcional `experimental-dialogue-int8` usa el modelo de rechazo general para las instrucciones y el modelo nuevo solo para las respuestas literales y los descartes de propuestas. Una negativa sobre una propuesta nunca prepara una cancelación. En el dictado incompleto se conserva el texto y se añade el motivo o el lugar. El clasificador y la extracción BIO deben coincidir con la respuesta. El servidor vuelve a validar los campos y sus posiciones en el texto. Cada corrección de una instrucción múltiple conserva los demás pasos y obliga a revisar el turno completo. Las consultas propias admiten título exacto y prioridad. La preparación de este experimento verifica las correcciones firmadas antes de entrenar.
 

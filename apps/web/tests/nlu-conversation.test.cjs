@@ -13,6 +13,17 @@ test('individual proposals, voice transcript review and session cleanup',async()
       action:'CREATE_EVENT',scope:'OWN',fields:{title:'Cita ficticia',reason:'prueba',place:'oficina',modality:'VIRTUAL',startsAt:'2028-05-20T14:30:00-06:00',timeZone:'America/Guatemala',visibility:'PRIVATE',priority:'NORMAL'}};
     const transport={prepare:async (input,signal)=>{
       window.calls.push(['prepare',input,signal.aborted]);
+      if(input.text.startsWith('Vista civil ')) {
+        const kind=input.text.slice('Vista civil '.length);
+        const common={title:'Visita sin hora',reason:'revisar material',place:'oficina',modality:'VIRTUAL',visibility:'PRIVATE',priority:'NORMAL'};
+        const fields=kind==='all' || kind==='free' || kind==='bad-end' || kind==='missing-busy'
+          ? {...common,type:'ALL_DAY',startDate:'2028-05-20',endDate:kind==='bad-end'?'2028-05-20':'2028-05-23',
+             ...(kind==='missing-busy'?{}:{busy:kind!=='free'})}
+          : {...common,type:'DATE_ONLY',startDate:kind==='bad-date'?'2028-02-30':'2028-05-20',
+             ...(kind==='mixed'?{startsAt:'2028-05-20T10:00:00Z'}:{}),...(kind==='extra'?{busy:false}:{})};
+        return {status:'review',views:[{proposalId:view.proposalId,expiresAt:view.expiresAt,action:'CREATE_EVENT',
+          scope:kind==='delegated'?'DELEGATED':'OWN',fields}]};
+      }
       if(input.text.startsWith('📅 Consulta mis citas; Cancela la cita; Completa la cita')) {
         const at=value=>Array.from(input.text.slice(0,input.text.indexOf(value))).length;
         const start=at('Cancela la cita'), end=at('Completa la cita');
@@ -49,7 +60,7 @@ test('individual proposals, voice transcript review and session cleanup',async()
       if(input.text.includes('delegada')) return {status:'review',views:[{...view,scope:'DELEGATED',fields:{...view.fields,visibility:'SHARED'}}]};
       return {status:'review',views:[view]};
     },
-      click:async (event)=>{window.calls.push(['click',event]);if(window.completing)return {status:window.replaying?'replayed':'completed'};return event.action==='confirm' ? {status:'overlap',confirmationToken:'a'.repeat(64)} : {status:'created'}},
+      click:async (event)=>{window.calls.push(['click',event]);if(window.completing)return {status:window.replaying?'replayed':'completed'};return event.action==='confirm' ? {status:'overlap',confirmationToken:'a'.repeat(64)} : {status:event.action==='discard'?'discarded':'created'}},
       voice:{
         configure:async (settings,signal)=>{
           window.calls.push(['privacy',settings,signal.aborted]);
@@ -95,6 +106,42 @@ test('individual proposals, voice transcript review and session cleanup',async()
     const draftReason=page.getByRole('textbox',{name:'Motivo',exact:true});
     const draftPlace=page.getByRole('textbox',{name:'Lugar',exact:true});
     const draftAddress=page.getByRole('textbox',{name:'Dirección',exact:true});
+    await command.fill('Vista civil date');
+    await page.getByLabel('Visibilidad de citas nuevas').selectOption('PRIVATE');
+    await prepare.click();
+    await page.getByRole('heading',{name:'Crear cita: Visita sin hora'}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').at(-1)[1].controls),
+      Array(5).fill({visibility:'PRIVATE'}));
+    await page.getByText('Sin hora',{exact:true}).waitFor();
+    await page.getByText('2028-05-20',{exact:true}).waitFor();
+    assert.equal(await page.getByText('Zona horaria IANA',{exact:true}).count(),1);
+    assert.equal(await page.locator('article').getByText('Zona horaria IANA',{exact:true}).count(),0);
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='click').length),0);
+    await page.getByRole('button',{name:'Descartar',exact:true}).click();
+    await page.getByText('Propuesta descartada.').waitFor();
+    await page.getByLabel('Visibilidad de citas nuevas').selectOption('');
+    assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c[0]==='click').map(c=>c[1].action)),['discard']);
+    await page.evaluate(()=>{window.calls=[];});
+    for (const [kind,label] of [['all','Ocupado'],['free','Libre']]) {
+      await command.fill('Vista civil '+kind);
+      await prepare.click();
+      await page.getByText('Día completo',{exact:true}).waitFor();
+      await page.getByText('Día de fin excluido',{exact:true}).waitFor();
+      await page.getByText('2028-05-23',{exact:true}).waitFor();
+      await page.getByText(label,{exact:true}).waitFor();
+      await page.evaluate(()=>window.mount('session-a','en-US'));
+      await page.getByText('Exclusive end date',{exact:true}).waitFor();
+      await page.getByText(kind==='all'?'Busy':'Free',{exact:true}).waitFor();
+      await page.evaluate(()=>window.mount('session-a'));
+      await page.getByText('Día completo',{exact:true}).waitFor();
+    }
+    for (const kind of ['mixed','bad-date','bad-end','missing-busy','extra','delegated']) {
+      await command.fill('Vista civil '+kind);
+      await prepare.click();
+      await page.getByText('No se pudo completar la solicitud. Inténtalo de nuevo.').waitFor();
+      assert.equal(await page.getByRole('button',{name:'Confirmar esta propuesta'}).count(),0,kind);
+      assert.equal(await page.getByRole('button',{name:'Descartar',exact:true}).count(),0,kind);
+    }
     const multiple='📅 Consulta mis citas; Cancela la cita; Completa la cita';
     await command.fill(multiple);
     await prepare.click();

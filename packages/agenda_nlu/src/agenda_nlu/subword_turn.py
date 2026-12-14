@@ -147,10 +147,36 @@ def dialogue_evidence(docs, parent):
     return model
 
 
-def interpret_subwords(text, root, *, family_model=False, int8=False, quoted=False, refusals=False, dialogue=False):
+def civil_evidence(docs,parent):
+    report = read(docs/"EVIDENCIA-LUGARES-CIVILES.json")
+    model = report["development"]
+    context = read(docs/"EVIDENCIA-LIMITES-LUGARES.json")
+    check(report["baseline_sha256"],parent["input_sha256"])
+    check(report["methods"],["civil-template-es-v1","civil-template-es-v2"])
+    check(report["added"],report["roles"]["EVENT_TYPE"])
+    check(model["input_sha256"],model["crf_input_sha256"])
+    check(model["input_sha256"],context["input_sha256"])
+    check(model["train_count"],parent["train_count"]+report["added"])
+    check(model["training"]["configuration"],parent["training"]["configuration"])
+    check(model["validation_count"],parent["validation_count"])
+    check(model["exports"]["intent.int8.onnx"]["validation_examples"],model["validation_count"])
+    check(model["exports"]["intent.int8.onnx"]["changed_intents"],0)
+    check(context["validation"]["rows"],model["validation_count"])
+    for item in (context,model):
+        check(item["validation_sha256"],parent["validation_sha256"])
+        if any(item[k] is not False for k in ("test_evaluated","holdout_evaluated","activated")):
+            raise ValueError("Expected development-only civil models")
+    profile = context["profile"]
+    check(set(profile),{"crf_directory","crf_profile","crf_sha256"})
+    check(profile["crf_profile"],"spanish-bounds-v1")
+    return dict(model,**profile)
+
+
+def interpret_subwords(text, root, *, family_model=False, int8=False, quoted=False, refusals=False,
+                       dialogue=False, civil=False):
     docs = Path(__file__).resolve().parents[4] / "docs/ml"
-    if quoted or refusals or dialogue:
-        if not int8 or family_model or sum((quoted,refusals,dialogue))!=1:
+    if quoted or refusals or dialogue or civil:
+        if not int8 or family_model or sum((quoted,refusals,dialogue,civil))!=1:
             raise ValueError("Expected a single explicit INT8 profile")
         evidence = corrected_evidence(docs) if quoted else refusal_evidence(docs)
     elif family_model or int8:
@@ -160,15 +186,18 @@ def interpret_subwords(text, root, *, family_model=False, int8=False, quoted=Fal
     else:
         evidence = read(docs / "EVIDENCIA-SUBPALABRAS.json")
     directory, infer = load_predictor(root, evidence, int8=int8)
-    specialist = None
-    def resolve_reply(reply):
-        nonlocal specialist
-        if specialist is None:
-            specialist = load_predictor(root,dialogue_evidence(docs,evidence),int8=True)
-        location,predict = specialist
-        return predict(location,reply)
+    def lazy_specialist(select):
+        specialist = None
+        def resolve(part):
+            nonlocal specialist
+            if specialist is None:
+                specialist = load_predictor(root,select(docs,evidence),int8=True)
+            location,predict = specialist
+            return predict(location,part)
+        return resolve
     return _interpret(text, directory, infer, previewer=partial(preview_text, infer=infer),
-                      dialogue=resolve_reply if dialogue else None)
+                      dialogue=lazy_specialist(dialogue_evidence) if dialogue or civil else None,
+                      verify_dates=lazy_specialist(civil_evidence) if civil else None)
 
 
 if __name__ == "__main__":

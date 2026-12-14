@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from .creation_candidate import creation_candidate
+from .civil_candidate import civil_candidate
 from .dictated_creation import CREATE_VERB, dialogue_kind
 from .experimental_cli import _preview_rules, _segments, _REFERENCE, preview_text
 from .quoted_reference import CANCEL, COMPLETE, cancellation_candidate, completion_title, missing_title
@@ -36,7 +37,7 @@ def interpret(text: str, model: Path) -> dict:
     return _interpret(text, model, infer)
 
 
-def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None):
+def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None, verify_dates=None):
     """Return a literal candidate or safe clarification; no partial batch.
 
     Multiple independent steps retain absolute code-point segment offsets;
@@ -61,7 +62,8 @@ def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None):
                 return {'status':'clarification_required',
                         'questions':['¿A qué cita o propuesta se refiere cada instrucción?']}
             return {'status':'multiple','steps':[{'start':start,'end':end,
-                    'result':_interpret(text[start:end],model,infer,previewer,dialogue=dialogue)} for start,end in spans]}
+                    'result':_interpret(text[start:end],model,infer,previewer,dialogue=dialogue,
+                                        verify_dates=verify_dates)} for start,end in spans]}
         kind = dialogue_kind(text)
         if kind:
             prompt = "¿Puedes aclarar a qué cita o propuesta te refieres?"
@@ -124,7 +126,9 @@ def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None):
                     candidate['priorityText'] = filtered['priority']
             return {"status": "candidate", "candidate": candidate}
         if _CREATE.match(text):
-            result = creation_candidate(text,model,infer=infer,dialogue=dialogue)
+            result = civil_candidate(text,model,infer=infer,verify_dates=verify_dates)
+            if result is None:
+                result = creation_candidate(text,model,infer=infer,dialogue=dialogue)
             if result.status == 'candidate':
                 return {'status':'candidate','candidate':result.candidate}
             if result.status == 'unsupported':
@@ -148,7 +152,8 @@ def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None):
         return {'status':'unavailable','questions':['La interpretación local no está disponible.']}
 
 
-def main(*, experimental_subwords=False, family_model=False, int8=False, quoted=False, refusals=False, dialogue=False):
+def main(*, experimental_subwords=False, family_model=False, int8=False, quoted=False, refusals=False,
+         dialogue=False, civil=False):
     """Read one JSON object from stdin and write only one JSON object to stdout."""
     try:
         from .auto_pipeline import current_model
@@ -158,10 +163,10 @@ def main(*, experimental_subwords=False, family_model=False, int8=False, quoted=
             result={'status':'clarification_required','questions':['Se requiere un texto de agenda.']}
         elif rejects_request(payload['text']):
             result={'status':'unsupported','questions':[REFUSAL]}
-        elif experimental_subwords or family_model or int8 or quoted or refusals or dialogue:
+        elif experimental_subwords or family_model or int8 or quoted or refusals or dialogue or civil:
             from .subword_turn import interpret_subwords
             result=interpret_subwords(payload['text'], local_directory()/'weak', family_model=family_model,
-                                      int8=int8,quoted=quoted,refusals=refusals,dialogue=dialogue)
+                                      int8=int8,quoted=quoted,refusals=refusals,dialogue=dialogue,civil=civil)
         else:
             result=interpret(payload['text'],current_model(local_directory()/'weak'))
     except (ValueError, TypeError, KeyError, RuntimeError, OSError, ImportError):

@@ -21,7 +21,7 @@ export async function currentExecution(execution: NluExecution): Promise<boolean
 /** Process lifecycle shared by NLU and STT. Only server configuration
  * supplies module and environment. Wait for actual subprocess closure. */
 export function pythonJsonWorker(
-  executable: string, source: string, module: "text_turn" | "stt_turn" | "subword_turn" | "family_turn" | "int8_turn" | "quoted_turn" | "refusal_turn" | "dialogue_turn",
+  executable: string, source: string, module: "text_turn" | "stt_turn" | "subword_turn" | "family_turn" | "int8_turn" | "quoted_turn" | "refusal_turn" | "dialogue_turn" | "civil_turn",
   config: {LOCALAPPDATA: string} | {AGENDA_STT_MODEL: string},
 ) {
   if (![executable,source,...Object.values(config)].every(isAbsolute)) {
@@ -76,9 +76,10 @@ export function pythonJsonWorker(
 export function pythonTextInference(
   executable: string, source: string, localAppData: string,
   variant: "baseline" | "experimental-subwords" | "experimental-families" | "experimental-int8" |
-    "experimental-titles-int8" | "experimental-refusals-int8" | "experimental-dialogue-int8" = "baseline",
+    "experimental-titles-int8" | "experimental-refusals-int8" | "experimental-dialogue-int8" | "experimental-civil-int8" = "baseline",
 ): TextInference {
-  const module = variant === "experimental-dialogue-int8" ? "dialogue_turn" :
+  const module = variant === "experimental-civil-int8" ? "civil_turn" :
+    variant === "experimental-dialogue-int8" ? "dialogue_turn" :
     variant === "experimental-refusals-int8" ? "refusal_turn" :
     variant === "experimental-titles-int8" ? "quoted_turn" :
     variant === "experimental-int8" ? "int8_turn" :

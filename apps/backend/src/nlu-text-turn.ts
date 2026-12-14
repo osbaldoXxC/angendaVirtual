@@ -169,7 +169,9 @@ export async function prepareAdmittedText(
         : value.intent==="COMPLETE_EVENT" ? await turn.completion(token,step.text,value)
         : await turn.cancellation(token,step.text,value);
       if (!view) return question([value.intent==="CREATE_EVENT"
-        ? "Revisa los datos, la hora local y la visibilidad de la cita."
+        ? value.entities.some(e=>e && typeof e==="object" && "label" in e && e.label==="EVENT_TYPE")
+          ? "Para una cita propia sin hora o de día completo, revisa la fecha y la visibilidad. Las fechas relativas necesitan zona horaria."
+          : "Revisa los datos, la hora local y la visibilidad de la cita."
         : value.intent==="COMPLETE_EVENT" ? "¿Puedes indicar el título exacto de una sola cita propia vigente con hora y sin responsables asignados?"
         : "¿Puedes identificar una sola cita vigente de tu agenda?"]);
       const {proposalId,expiresAt}=view;

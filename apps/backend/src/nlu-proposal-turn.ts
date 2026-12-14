@@ -1,10 +1,11 @@
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { prepareTimedCreation, type PendingTimedCreation } from "./nlu-timed-creation.js";
+import { prepareCivilCreation, type PendingCivilCreation } from "./nlu-civil-creation.js";
 import { prepareQuotedCancellation, type PendingOwnedCancellation } from "./timed-appointment-mutation.js";
 import { prepareQuotedCompletion, type PendingOwnedCompletion } from "./appointment-completion.js";
 
-type Pending = PendingTimedCreation | PendingOwnedCancellation | PendingOwnedCompletion;
+type Pending = PendingTimedCreation | PendingCivilCreation | PendingOwnedCancellation | PendingOwnedCompletion;
 type Slot = { pending: Pending; timeout: NodeJS.Timeout; busy: boolean };
 const button = z.discriminatedUnion("action", [
   z.strictObject({ action:z.literal("confirm"), proposalId:z.uuid() }),
@@ -27,7 +28,8 @@ export class NluProposalTurn {
 
   async creation(token: unknown, ownerSelection: unknown, text: string, candidate: unknown, controls: unknown, referenceMs?: number) {
     if (this.#closed) return null;
-    const pending = await prepareTimedCreation(this.database,token,ownerSelection,text,candidate,controls,this.clock,referenceMs);
+    const pending = await prepareTimedCreation(this.database,token,ownerSelection,text,candidate,controls,this.clock,referenceMs)
+      ?? await prepareCivilCreation(this.database,token,ownerSelection,text,candidate,controls,this.clock,referenceMs);
     return this.#keep(pending);
   }
 

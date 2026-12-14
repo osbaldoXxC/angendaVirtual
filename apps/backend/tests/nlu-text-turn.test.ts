@@ -27,7 +27,7 @@ async function configureVoice(voice:VoiceReviewSession,token:string) {
   return result.revision;
 }
 
-async function syntheticWav(utterance: "refusal" | "tomorrow" | "dictated" | "natural" | "completion" = "refusal") {
+async function syntheticWav(utterance: "refusal" | "tomorrow" | "dictated" | "natural" | "completion" | "civil" = "refusal") {
   // The utterance and WAV exist only in process memory; stdout carries the binary WAV.
   const script=`$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Speech
@@ -57,7 +57,8 @@ try {
   const {stdout}=await promisify(execFile)("powershell.exe",["-NoProfile","-NonInteractive","-EncodedCommand",encoded],
     {encoding:"buffer",maxBuffer:2_000_000,timeout:30000,windowsHide:true,
       env:{...process.env,AGENDA_SYNTHETIC_UTTERANCE:utterance==="completion"
-        ? "completa la cita titulada revisión" : utterance==="natural"
+        ? "completa la cita titulada revisión" : utterance==="civil"
+        ? "agenda revisión mañana sin hora para revisar facturas en oficina modalidad virtual" : utterance==="natural"
         ? "agenda revisión mañana a las tres y media de la tarde en oficina para revisar facturas modalidad virtual" : utterance==="dictated"
         ? "crea una cita titulada revisión mañana a las tres y media de la tarde para revisar facturas en oficina modalidad virtual" : utterance==="tomorrow"
         ? "Consulta mis citas de mañana" : "Envía un correo personal a mi amiga"}});
@@ -298,6 +299,33 @@ describe("NLU text job to server turn",()=>{
     ]}))).toEqual({status:"clarification_required",questions:["¿Puedes separar claramente las instrucciones?"]});
     expect(state.writes).toBe(0);
   });
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("prepares three own civil drafts through INT8 without midnight or partial writes",async()=>{
+    const {db,clock,ticket,token,state}=fixture("2028-02-01T04:30:00Z");
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-civil-int8");
+    const host=new NluReviewSession();
+    const texts=["Agenda «📅 Visita» mañana sin hora",
+      "Agenda «Taller» del 2028-02-28 al 2028-02-29 inclusive todo el día libre",
+      "Agenda «Taller» el 2028-03-05 todo el día"];
+    const text=texts.map(v=>v+" para revisar las cuentas en oficina modalidad virtual").join("; ");
+    try {
+      const review=await host.prepare(bindRunningText(db,ticket,token,text,Array(3).fill(options),infer,clock));
+      expect(review).toMatchObject({status:"review",views:[
+        {step:0,scope:"OWN",action:"CREATE_EVENT",fields:{type:"DATE_ONLY",title:"📅 Visita",startDate:"2028-02-01"}},
+        {step:1,fields:{type:"ALL_DAY",startDate:"2028-02-28",endDate:"2028-03-01",busy:false}},
+        {step:2,fields:{type:"ALL_DAY",startDate:"2028-03-05",endDate:"2028-03-06",busy:true}},
+      ]});
+      if (review.status!=="review") throw Error("Civil proposals missing");
+      for (const view of review.views) {
+        expect(view).not.toHaveProperty("operation");
+        expect(view).not.toHaveProperty("ownerId");
+        expect(view).not.toHaveProperty("fields.startsAt");
+        expect(view).not.toHaveProperty("fields.timeZone");
+        expect(await host.click(token,{action:"discard",proposalId:view.proposalId})).toEqual({status:"discarded"});
+      }
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },20000);
   it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("routes literal dialogue through INT8 without acting on a proposal rejection",async()=>{
     const {db,clock,ticket,token,state}=fixture("2028-04-01T04:30:00Z");
     const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
@@ -663,7 +691,7 @@ describe("NLU text job to server turn",()=>{
       expect(state.writes).toBe(0);
     } finally {voice.close();}
   },35000);
-  it.runIf(process.env.AGENDA_SYNTHETIC_VOICE_MODEL==="1").each(["dictated","natural"] as const)(
+  it.runIf(process.env.AGENDA_SYNTHETIC_VOICE_MODEL==="1").each(["dictated","natural","civil"] as const)(
     "prepares a %s creation from reviewed audio without writes",async(utterance)=>{
     const wav=await syntheticWav(utterance);
     const lab=join(process.env.LOCALAPPDATA!,"AgendaVirtual","ML","stt-lab");
@@ -671,7 +699,8 @@ describe("NLU text job to server turn",()=>{
     const transcribe=pythonWavTranscription(join(lab,"venv","Scripts","python.exe"),source,
       join(lab,"vosk-model-small-es-0.42"));
     const infer=pythonTextInference(join(homedir(),".codex","venvs","agenda-torch","Scripts","python.exe"),
-      source,process.env.LOCALAPPDATA!,utterance==="natural" ? "experimental-refusals-int8" : "experimental-int8");
+      source,process.env.LOCALAPPDATA!,utterance==="civil" ? "experimental-civil-int8" :
+        utterance==="natural" ? "experimental-refusals-int8" : "experimental-int8");
     // In Guatemala it is still March 31.
     const {db,clock,ticket,token,active,state}=fixture("2028-04-01T04:30:00Z");
     const voice=new VoiceReviewSession(db,ticket,clock);
@@ -681,6 +710,18 @@ describe("NLU text job to server turn",()=>{
       const chunks=Array.from({length:Math.ceil(wav.length/65536)},(_,i)=>wav.subarray(i*65536,(i+1)*65536));
       const transcript=await voice.transcribe(ticket,token,privacyRevision,()=>Readable.from(chunks),transcribe);
       if(transcript.status!=="review_required") throw Error("Missing transcript");
+      if (utterance==="civil") {
+        expect(transcript.text).toBe("agenda revisión mañana sin hora para revisar facturas en oficina modalidad virtual");
+        active.kind="NLU";
+        const result=await voice.prepareReviewed(ticket,token,
+          {revision:transcript.revision,text:transcript.text,controls:[options]},infer);
+        expect(result).toMatchObject({status:"review",views:[{scope:"OWN",action:"CREATE_EVENT",
+          fields:{type:"DATE_ONLY",title:"revisión",startDate:"2028-04-01",reason:"revisar facturas",
+            place:"oficina",modality:"VIRTUAL",visibility:"PRIVATE"}}]});
+        expect(result).not.toHaveProperty("views.0.fields.startsAt");
+        expect(state.writes).toBe(0);
+        return;
+      }
       expect(transcript.text).toBe(utterance==="natural"
         ? "agenda revisión mañana a las tres y media de la tarde en oficina para revisar facturas modalidad virtual"
         : "crea una cita titulada revisión mañana a las tres y media de la tarde para revisar facturas en oficina modalidad virtual");

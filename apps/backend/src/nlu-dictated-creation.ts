@@ -17,6 +17,7 @@ const word = "(?!(?:hoy|ayer|anteayer|pasado|ma[ñn]ana|dentro|hace|d[ií]as?|se
   "no|nunca|jam[aá]s|quiz[aá]s?|o|hasta|desde|la\\s+una|las\\s+(?:cero|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci(?:s[eé]is|siete|ocho|nueve)|veinte|veinti(?:un[ao]|[uú]n|d[oó]s|tr[eé]s|cuatro)|[0-9]+)|corrige|corrijo|correcci[oó]n|sino|mejor|" +
   "borra|reprograma|modifica|anula|luego|adem[aá]s|tal|vez|duda)(?![\\p{L}\\p{N}_]))[a-záéíóúñü0-9]+";
 const field = "(" + word + "(?:\\s+" + word + "){0,11})";
+export const dictatedField = field;
 const header =
   String.raw`^(?:por\s+favor,?\s+)?(?:crea|agenda|ag[eé]ndame|programa|reserva)\s+(?:una\s+cita\s+titulada\s+)?` + field +
   String.raw`\s+(?:para\s+)?(?:el\s+(?=[0-9])|(?=${relative}))(${explicitDatePattern}|${relative})` + hourFields;
