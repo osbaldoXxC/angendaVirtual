@@ -51,7 +51,7 @@ def classical(data, validation, model):
                          for key in ("intent_correct", "exact_frames", "entity_micro_f1")})
 
 
-def details(rows, results):
+def details(rows, results, *, sources=("crf",)):
     catalog = load_catalog()["intents"]
     by_intent, by_operation, by_entity = (defaultdict(Counter) for _ in range(3))
     for row, result in zip(rows, results, strict=True):
@@ -61,7 +61,7 @@ def details(rows, results):
         for key, table in ((expected, by_intent), (catalog[expected]["kind"], by_operation)):
             table[key].update(support=1, intent_correct=int(expected == observed),
                               exact_frames=int(expected == observed and gold == prediction and
-                                               (observed == "OUT_OF_SCOPE" or result.get("entity_source") == "crf")),
+                                               (observed == "OUT_OF_SCOPE" or result.get("entity_source") in sources)),
                               false_refusal=int(expected != observed and observed == "OUT_OF_SCOPE"),
                               wrong_mutation_or_approval=int(expected != observed and
                                   catalog[observed]["kind"] in ("mutation", "approval")))

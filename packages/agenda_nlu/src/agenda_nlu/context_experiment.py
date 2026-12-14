@@ -16,7 +16,7 @@ from .subword_turn import load_predictor
 from .validation_hybrid import score
 
 
-def evaluate(rows, predict):
+def evaluate(rows, predict, *, sources=("crf",)):
     pairs, intents = [], []
     counts, missing, additions = Counter(), Counter(), Counter()
     empty_invalid = joint_invalid = 0
@@ -33,7 +33,7 @@ def evaluate(rows, predict):
                     or intent=="OUT_OF_SCOPE"):
                 raise ValueError("Invalid literal prediction")
             spans.add((start,end,e["label"]))
-        if intent!="OUT_OF_SCOPE" and result.get("entity_source")!="crf":
+        if intent!="OUT_OF_SCOPE" and result.get("entity_source") not in sources:
             if spans:
                 raise ValueError("Cannot mix abstention and extraction")
             counts["invalid_bio_abstention"] += 1
