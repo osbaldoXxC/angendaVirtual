@@ -4,6 +4,7 @@ from hashlib import sha256
 import re
 
 from .curation import checked
+from .spanish_times import normalize_duration
 
 _MONTHS = {name: i for i, name in enumerate(('enero','febrero','marzo','abril','mayo','junio',
                                              'julio','agosto','septiembre','octubre','noviembre','diciembre'), 1)}
@@ -30,9 +31,22 @@ _RULES = (
   rf'Consulta las solicitudes rechazadas sobre (?P<EVENT_REFERENCE>{_TEXT}?) del (?P<DATE>{_DAY})\.'),
 )
 _RULES = {family: (intent, re.compile(pattern)) for family, intent, pattern in _RULES}
+_CLOCK = r'(?:[01]\d|2[0-3]):[0-5]\d'
+_CIVIL = {
+    'civil_sin_hora:06': ('CREATE_EVENT', re.compile(
+        rf'Cita civil (?P<EVENT_TYPE>sin horario): (?P<EVENT_TITLE>{_TEXT}), (?P<DATE>{_DAY}), '
+        rf'(?P<LOCATION>{_TEXT}), para (?P<REASON>{_TEXT})\.')),
+    'civil_todo_el_dia:02': ('CREATE_EVENT', re.compile(
+        rf'Agrega (?P<EVENT_TITLE>{_TEXT}?) el (?P<DATE>{_DAY}) como evento de (?P<EVENT_TYPE>día completo), '
+        r'pero sigo (?P<AVAILABILITY>disponible) para otras citas\.')),
+    'disponibilidad_y_cruces:05': ('CHECK_AVAILABILITY', re.compile(
+        rf'¿Hay espacio para (?P<DURATION>{_TEXT}?) el (?P<DATE>{_DAY}) a partir de las (?P<TIME>{_CLOCK})\?')),
+    'disponibilidad_y_cruces:10': ('CHECK_AVAILABILITY', re.compile(
+        rf'Dime qué huecos autorizados tengo entre (?P<TIME>{_CLOCK}) y (?P<END_TIME>{_CLOCK}) el (?P<DATE>{_DAY})\.')),
+}
 
 
-def add_source_corrections(rows, candidates, assignments, weak, excluded_ids):
+def add_source_corrections(rows, candidates, assignments, weak, excluded_ids, *, civil=False):
     """Use only assigned train records; original votes never imply human review."""
     if (not isinstance(rows, list) or not isinstance(candidates, dict) or
             not isinstance(assignments, dict) or not isinstance(weak, dict) or
@@ -50,7 +64,9 @@ def add_source_corrections(rows, candidates, assignments, weak, excluded_ids):
         provenance = vote.get('provenance')
         if not isinstance(provenance, dict):
             continue
-        rule = _RULES.get(provenance.get('template_family'))
+        family = provenance.get('template_family')
+        extended = civil and family in _CIVIL
+        rule = (_CIVIL if extended else _RULES).get(family)
         text = row.get('text')
         if (not rule or not isinstance(text, str) or row.get('id') != key or vote.get('id') != key or
                 vote.get('reviewed_by_human') is not False or vote.get('split') != 'train' or
@@ -64,8 +80,16 @@ def add_source_corrections(rows, candidates, assignments, weak, excluded_ids):
         if not match:
             continue
         if any(re.search(r'\b(?:no|nunca|jamás|sin)\b', value, re.I)
-               for label, value in match.groupdict().items() if label not in ('COMMENT', '_date', '_time')):
+               for label, value in match.groupdict().items() if label not in ('COMMENT', '_date', '_time','EVENT_TYPE')):
             continue
+        if extended:
+            fields = match.groupdict()
+            if (family.split(':')[0] != row['scenario_group'] or
+                    ('DURATION' in fields and normalize_duration(fields['DURATION']).status!='resolved') or
+                    ('END_TIME' in fields and fields['TIME'] >= fields['END_TIME']) or
+                    any(re.search(r'\b(?:quizás?|mejor|cancela|elimina|crea|agrega|compra|envía|o)\b', v, re.I)
+                        for k,v in fields.items() if k in ('EVENT_TITLE','LOCATION','REASON'))):
+                continue
         date_value = match.groupdict().get('DATE') or match.groupdict().get('_date')
         if date_value:
             day, _, month, _, year = date_value.split()
@@ -81,7 +105,7 @@ def add_source_corrections(rows, candidates, assignments, weak, excluded_ids):
                     for label, value in match.groupdict().items() if not label.startswith('_')]
         corrected = dict(id=key, text=text, text_sha256=provenance['text_sha256'],
                          intent=rule[0], entities=entities, group=assignment['group'], split='train',
-                         source=provenance['source'], annotation_method='source-grammar-es-v1',
+                         source=provenance['source'], annotation_method='civil-es-v1' if extended else 'source-grammar-es-v1',
                          provenance=dict(provenance), reviewed_by_human=False)
         try:
             output.append(checked(corrected))

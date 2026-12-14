@@ -36,6 +36,35 @@ def fixture(cases=CASES):
 
 
 class CorrectionsTest(unittest.TestCase):
+    def test_civil_and_availability_are_versioned_train_only_and_literal(self):
+        cases = (
+            ('civil_sin_hora:06','CREATE_EVENT','Cita civil sin horario: reunión, 29 de febrero de 2028, el jardín, para revisar el diseño.'),
+            ('civil_todo_el_dia:02','CREATE_EVENT','Agrega revisión el 5 de marzo de 2028 como evento de día completo, pero sigo disponible para otras citas.'),
+            ('disponibilidad_y_cruces:05','CHECK_AVAILABILITY','¿Hay espacio para una hora y media el 3 de abril de 2028 a partir de las 09:30?'),
+            ('disponibilidad_y_cruces:10','CHECK_AVAILABILITY','Dime qué huecos autorizados tengo entre 15:05 y 16:05 el 6 de abril de 2028.'),
+        )
+        c,a,w=fixture(cases)
+        self.assertEqual(add_source_corrections([],c,a,w,set()),[])
+        records=add_source_corrections([],c,a,w,set(),civil=True)
+        self.assertEqual(len(records),4)
+        for record, labels in zip(records, (
+            ['EVENT_TYPE','EVENT_TITLE','DATE','LOCATION','REASON'],
+            ['EVENT_TITLE','DATE','EVENT_TYPE','AVAILABILITY'],
+            ['DURATION','DATE','TIME'],['TIME','END_TIME','DATE']),strict=True):
+            self.assertFalse(record['reviewed_by_human'])
+            self.assertEqual(record['annotation_method'],'civil-es-v1')
+            self.assertEqual([e['label'] for e in record['entities']],labels)
+            for e in record['entities']:
+                self.assertEqual(record['text'][e['start']:e['end']],e['value'])
+        a['id-0']['split']='holdout'
+        w['id-1']['votes']['template']='UPDATE_EVENT'
+        w['id-2']['reviewed_by_human']=True
+        self.assertEqual(add_source_corrections([],c,a,w,{'id-3'},civil=True),[])
+        invalid=[(family,intent,text.replace(old,new)) for (family,intent,text),(old,new) in zip(cases,(
+            ('2028','2027'),('revisión','revisión o consulta'),('una hora y media','un rato'),('16:05','14:05')),strict=True)]
+        c,a,w=fixture(invalid)
+        self.assertEqual(add_source_corrections([],c,a,w,set(),civil=True),[])
+
     def test_families_and_unicode_spans_preserve_provenance(self):
         candidates, assignments, weak = fixture()
         before = deepcopy((candidates,assignments,weak))

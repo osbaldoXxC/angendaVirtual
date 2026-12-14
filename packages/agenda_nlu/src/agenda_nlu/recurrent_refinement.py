@@ -10,7 +10,7 @@ from .weak_training import CONFIGS, SEEDS
 
 
 def compare(root, accepted, conflicts):
-    cycle = prepare(root, accepted, conflicts)
+    cycle = prepare(root, accepted, conflicts, version="curated-es-v3")
     data = cycle["development"]
     rows = read_lines(root/data["file"])
     validation = encode([r for r in rows if r["split"]=="validation"])

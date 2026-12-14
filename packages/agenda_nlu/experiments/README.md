@@ -92,3 +92,9 @@ La prueba de voz con `AGENDA_SYNTHETIC_VOICE_MODEL=1` en `nlu-text-turn.test.ts`
 ### Entrenamiento por familias y reanudación
 
 Con el entorno PyTorch anterior, ejecutar `& $python -m agenda_nlu.regularization_experiment`. Las [cinco configuraciones](../../../docs/ml/EVIDENCIA-REGULARIZACION.json) comparten tres particiones internas por familia sobre 1,531 ejemplos de entrenamiento. Los puntos de control privados se validan por huella del código, datos, partición y parámetros antes de reutilizarlos. Se descartan los ajustes que aumentan los rechazos indebidos o las omisiones de rechazo en el paquete o en su ampliación. Con descarte aleatorio de características del 25 % durante entrenamiento, se acertaron 689 de 939 intenciones del paquete frente a 674 de referencia. Esta métrica mide el clasificador sin el filtro de alcance. Persisten 48 omisiones de rechazo en el paquete. INT8 conservó las decisiones de intención de las 139 filas de validación automática. No se ha autorizado una promoción con estos resultados.
+
+### Ampliación de fechas civiles y disponibilidad
+
+Ejecutar `& $python -m agenda_nlu.civil_experiment` tras la regularización. El [experimento](../../../docs/ml/EVIDENCIA-AMPLIACION-CIVIL.json) incorpora únicamente las 68 anotaciones recuperadas de cuatro familias a la base experimental de 1,531 ejemplos. Se conserva el resto del entrenamiento para aislar el efecto de la ampliación. Requiere que sigan vigentes las etiquetas iniciales del paquete. Se valida que no cambie la referencia automática de 139 frases y se comparan los dos clasificadores INT8 con ambos extractores.
+
+El nuevo clasificador obtuvo 131 aciertos de intención frente a 128. Con cualquiera de los clasificadores, las interpretaciones completas pasaron de 38 a 35 al sustituir el extractor, aunque el F1 micro de entidades subió. La validación solo abarca cuatro intenciones y no resuelve las discrepancias de etiquetado. Se mantiene el modelo activo sin cambios.

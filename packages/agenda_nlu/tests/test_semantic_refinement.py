@@ -12,6 +12,11 @@ def example(text,intent,**entities):
 
 
 class RefinementTest(unittest.TestCase):
+    def test_clock_range_does_not_absorb_hour_of_second_endpoint(self):
+        row = example("Dime qué huecos tengo entre 15:05 y 16:05 el 6 de abril de 2028.",
+                      "CHECK_AVAILABILITY", TIME="15:05", END_TIME="16:05", DATE="6 de abril de 2028")
+        self.assertEqual(refine(row), (row, "unchanged"))
+
     def test_corrects_role_and_literal_extent_with_lineage(self):
         day = "12 de octubre de 2028"
         row = example(f"Deja el resto igual, solo cambia la hora final de sesión 📅 del {day} a las 17:30.",

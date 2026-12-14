@@ -8,7 +8,8 @@ from .curation import checked, encode
 from .pilot import digest
 
 METHOD = "literal-roles-es-v1"
-_TIME_CONTINUATION = re.compile(r" y (?:media|cuarto|[1-5]?[0-9])(?: de la (?:mañana|tarde|noche))?\b", re.I)
+# "entre 15:05 y 16:05" contains two clocks, never a minute suffix "y 16".
+_TIME_CONTINUATION = re.compile(r" y (?:media|cuarto|[1-5]?[0-9])(?: de la (?:mañana|tarde|noche))?\b(?!:)", re.I)
 _DAY = r"\d{1,2} de [a-z]+ de [0-9]{4}"
 _TEXT = r"[^,;:?!.\r\n]+?"
 _ACTIONS = {

@@ -13,7 +13,7 @@ from .scope_policy import rejects_request
 from .weak_labels import CATALOG
 from .tokenizers import _tokens
 
-VERSION = "curated-es-v3"
+VERSION = "curated-es-v4"
 VALIDATION_VERSION = "curated-es-v2"
 SPECIAL = {"negative", "multiple", "ambiguous", "correction", "out_of_scope"}
 
@@ -78,11 +78,13 @@ def save_version(directory, name, body):
     return dict(file=target.name,sha256=digest(body),rows=body.count(b"\n"))
 
 
-def prepare(directory, accepted, conflicts):
+def prepare(directory, accepted, conflicts, *, version=VERSION):
     """Called only after verification of selective decisions, never from unsigned drafts."""
     from .semantic_refinement import refine
     from .source_corrections import add_source_corrections
 
+    if version not in ("curated-es-v3", VERSION):
+        raise ValueError("Unsupported curation version")
     directory = Path(directory)
     rows, index, weak = read_state(directory)
     kept, excluded, dialogue, blind = [], [], [], []
@@ -111,7 +113,7 @@ def prepare(directory, accepted, conflicts):
             source, reason = "owner/"+decision["approval_sha256"], "owner"
         else:
             intent,entities,reason = curate(text,weak[key])
-            source = (VERSION if split=="train" else VALIDATION_VERSION)+"/"+reason
+            source = (version if split=="train" else VALIDATION_VERSION)+"/"+reason
         if not intent:
             excluded.append(dict(id=key,reason=reason))
             continue
@@ -135,7 +137,7 @@ def prepare(directory, accepted, conflicts):
                 and index[item["id"]]["split"]=="train"}
     eligible.difference_update(accepted)
     eligible.difference_update(conflicts)
-    recovered = add_source_corrections(kept, rows, index, weak, set(index)-eligible)
+    recovered = add_source_corrections(kept, rows, index, weak, set(index)-eligible, civil=version==VERSION)
     restored = set()
     for original in recovered:
         identity = original["id"]
@@ -145,7 +147,8 @@ def prepare(directory, accepted, conflicts):
         if refined is not None:
             kept.append(refined)
             restored.add(identity)
-            counters["train"]["source_grammar"]+=1
+            method = "civil_grammar" if original["annotation_method"]=="civil-es-v1" else "source_grammar"
+            counters["train"][method]+=1
     excluded = [item for item in excluded if item["id"] not in restored]
     train = [r for r in kept if r["split"]=="train"]
     body = encode(kept)
@@ -167,7 +170,7 @@ def prepare(directory, accepted, conflicts):
         catalog_entities = {e["label"] for r in train+extra for e in r["entities"]}
         if catalog_intents!=set(CATALOG["intents"]) or catalog_entities!=set(CATALOG["entities"]):
             raise ValueError("Incomplete training coverage after refinement")
-    result = dict(version=VERSION,selected=counters,synthetic_train=len(extra),
+    result = dict(version=version,selected=counters,synthetic_train=len(extra),
                   excluded_reasons=dict(Counter(r["reason"] for r in excluded)))
     for name, values in (("development",kept+extra),("quarantine",excluded),("owner-dialogue",dialogue),
                          ("independent-reference",blind)):
