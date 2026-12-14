@@ -63,6 +63,25 @@ def checked(row):
     return row
 
 
+def owner_example(identity, text, assignment, decision):
+    """Materialize a signed standalone training row, or give its exclusion reason."""
+    if (decision["reviewed_by_human"] is not True or decision["split"]!="train"
+            or assignment["split"]!="train"):
+        raise ValueError("Decision outside signed review scope")
+    if (len(decision["intents"])!=1 or decision["context"]["mode"]!="standalone"
+            or set(decision["flags"]) & (SPECIAL-{"out_of_scope"})):
+        return None, "dialogue"
+    intent = decision["intents"][0]
+    if not intent:
+        return None, "owner"
+    entities = [{k:v for k,v in e.items() if k!="action"} for e in decision["entities"]]
+    try:
+        return checked(dict(id=identity,text=text,intent=intent,entities=entities,group=assignment["group"],
+                            split="train",reviewed_by_human=True,source="owner/"+decision["approval_sha256"])), "owner"
+    except ValueError:
+        return None, "incompatible_annotation"
+
+
 def encode(rows):
     return "".join(json.dumps(row,sort_keys=True,ensure_ascii=False)+"\n" for row in rows).encode()
 
@@ -106,26 +125,27 @@ def prepare(directory, accepted, conflicts, *, version=VERSION):
             excluded.append(dict(id=key,reason="conflict"))
             continue
         if decision:
-            if (len(decision["intents"])!=1 or decision["context"]["mode"]!="standalone"
-                    or set(decision["flags"]) & (SPECIAL-{"out_of_scope"})):
+            example, reason = owner_example(key,text,index[key],decision)
+            if reason=="dialogue":
                 dialogue.append(decision)
-                continue
-            intent = decision["intents"][0]
-            entities = [{k:v for k,v in e.items() if k!="action"} for e in decision["entities"]]
-            source, reason = "owner/"+decision["approval_sha256"], "owner"
-        else:
-            intent,entities,reason = curate(text,weak[key])
-            source = (version if split=="train" else VALIDATION_VERSION)+"/"+reason
+            elif example is None:
+                excluded.append(dict(id=key,reason=reason))
+            else:
+                kept.append(example)
+                counters[split][reason] += 1
+            continue
+        intent,entities,reason = curate(text,weak[key])
+        source = (version if split=="train" else VALIDATION_VERSION)+"/"+reason
         if not intent:
             excluded.append(dict(id=key,reason=reason))
             continue
         try:
             example = checked(dict(id=key,text=text,intent=intent,entities=entities,group=index[key]["group"],
-                                   split=split,reviewed_by_human=bool(decision),source=source))
+                                   split=split,reviewed_by_human=False,source=source))
         except ValueError:
             excluded.append(dict(id=key,reason="incompatible_annotation"))
             continue
-        if split=="train" and not decision:
+        if split=="train":
             example, outcome = refine(example)
             if example is None:
                 excluded.append(dict(id=key,reason=outcome))
