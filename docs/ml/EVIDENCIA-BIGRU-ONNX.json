@@ -1,0 +1,304 @@
+{
+  "scope": "One unpadded utterance. INT8 linear heads or intent alone. GRU remains FP32.",
+  "refit": {
+    "design": {
+      "dataset_sha256": "cc8f0f6e4acab4e59d8b41adaca352dff969797dabb409325f6c8b05851e68be",
+      "sweep_design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+      "recipe": {
+        "seeds": [
+          101,
+          202,
+          303,
+          404,
+          505
+        ],
+        "epochs": 8,
+        "batch": 64,
+        "lr": 0.006,
+        "weight_decay": 0.0001,
+        "embedding": 32,
+        "hidden": 32,
+        "layers": 1,
+        "heads": 4,
+        "feedforward": 64,
+        "max_positions": 96,
+        "selection": "mean exact frames, then entity micro F1, then intent; no seed selection",
+        "torch": "2.15.0+cpu",
+        "grid": [
+          [
+            "bigru",
+            0.1
+          ],
+          [
+            "bigru",
+            0.3
+          ],
+          [
+            "bilstm",
+            0.1
+          ],
+          [
+            "bilstm",
+            0.3
+          ],
+          [
+            "transformer",
+            0.1
+          ],
+          [
+            "transformer",
+            0.3
+          ]
+        ],
+        "version": 1
+      },
+      "train": 2529,
+      "validation": 139,
+      "fit_order": "150ac4e77fde78ffe10025c6fca92b67d2983b390bb2f1c9f25284b5a207cb56",
+      "validation_order": "f433a71a1ac2489f823ddf964c936030a82643fa387aa5fb66567b7075c0680b",
+      "vocabulary": "9423eff634508896bbb4b44413c34838357d672f71a31bf431ac48d7ca09c2a9",
+      "labels": "7219ff94de0a0a83d3ea7b07a263fc1c359dde66b1354315126852989ac47cdf",
+      "purpose": "full-train-refit-validation-report-only-v1"
+    },
+    "runs": [
+      {
+        "identity": {
+          "design": "90a30d369418fa16cfb21d1048556a12a2b8b0e62a4a81fc23b38982a18032f0",
+          "architecture": "bigru",
+          "config": {
+            "vocab_size": 1482,
+            "pad_id": 0,
+            "intention_count": 28,
+            "tag_count": 77,
+            "embedding_size": 32,
+            "hidden_size": 32,
+            "layers": 1,
+            "dropout": 0.1,
+            "attention_heads": 4,
+            "feedforward_size": 64,
+            "max_positions": 96
+          },
+          "seed": 101
+        },
+        "directory": "joint-ac33bdd4b43baa764c58cc8c",
+        "sha256": "88709dac04de62e4e86c2c95485d6e81ca42d6624485ca7a9e832e1e9c269195",
+        "metrics": {
+          "intent_correct": 125,
+          "exact_entities": 35,
+          "exact_frames": 34,
+          "frame_accuracy": 0.2446043165467626,
+          "entity_micro_f1": 0.6127659574468085,
+          "missed_refusals": 0,
+          "false_refusals": 0
+        },
+        "parameters": 66921
+      },
+      {
+        "identity": {
+          "design": "90a30d369418fa16cfb21d1048556a12a2b8b0e62a4a81fc23b38982a18032f0",
+          "architecture": "bigru",
+          "config": {
+            "vocab_size": 1482,
+            "pad_id": 0,
+            "intention_count": 28,
+            "tag_count": 77,
+            "embedding_size": 32,
+            "hidden_size": 32,
+            "layers": 1,
+            "dropout": 0.1,
+            "attention_heads": 4,
+            "feedforward_size": 64,
+            "max_positions": 96
+          },
+          "seed": 202
+        },
+        "directory": "joint-ee50e66e1bda94a658b8bfbc",
+        "sha256": "dc09617f7707fe066b66107964aa928ff5583c01a0e1dd013e06b22511f6e621",
+        "metrics": {
+          "intent_correct": 125,
+          "exact_entities": 24,
+          "exact_frames": 23,
+          "frame_accuracy": 0.16546762589928057,
+          "entity_micro_f1": 0.5797101449275363,
+          "missed_refusals": 0,
+          "false_refusals": 0
+        },
+        "parameters": 66921
+      },
+      {
+        "identity": {
+          "design": "90a30d369418fa16cfb21d1048556a12a2b8b0e62a4a81fc23b38982a18032f0",
+          "architecture": "bigru",
+          "config": {
+            "vocab_size": 1482,
+            "pad_id": 0,
+            "intention_count": 28,
+            "tag_count": 77,
+            "embedding_size": 32,
+            "hidden_size": 32,
+            "layers": 1,
+            "dropout": 0.1,
+            "attention_heads": 4,
+            "feedforward_size": 64,
+            "max_positions": 96
+          },
+          "seed": 303
+        },
+        "directory": "joint-2f8feeb6ba410ac3aa66b2c3",
+        "sha256": "24ee07048a5b1a23a2ff1d043c35fe90cb5b67dd38835c616035fbece547a6c0",
+        "metrics": {
+          "intent_correct": 124,
+          "exact_entities": 16,
+          "exact_frames": 14,
+          "frame_accuracy": 0.10071942446043165,
+          "entity_micro_f1": 0.5354107648725213,
+          "missed_refusals": 0,
+          "false_refusals": 0
+        },
+        "parameters": 66921
+      },
+      {
+        "identity": {
+          "design": "90a30d369418fa16cfb21d1048556a12a2b8b0e62a4a81fc23b38982a18032f0",
+          "architecture": "bigru",
+          "config": {
+            "vocab_size": 1482,
+            "pad_id": 0,
+            "intention_count": 28,
+            "tag_count": 77,
+            "embedding_size": 32,
+            "hidden_size": 32,
+            "layers": 1,
+            "dropout": 0.1,
+            "attention_heads": 4,
+            "feedforward_size": 64,
+            "max_positions": 96
+          },
+          "seed": 404
+        },
+        "directory": "joint-5c365291c8571a5b8b055bda",
+        "sha256": "177a70b2cda7336aeaabdc1d11c052562798a5a5a037e28fd8840a431af8fd98",
+        "metrics": {
+          "intent_correct": 132,
+          "exact_entities": 32,
+          "exact_frames": 28,
+          "frame_accuracy": 0.2014388489208633,
+          "entity_micro_f1": 0.6111111111111112,
+          "missed_refusals": 0,
+          "false_refusals": 0
+        },
+        "parameters": 66921
+      },
+      {
+        "identity": {
+          "design": "90a30d369418fa16cfb21d1048556a12a2b8b0e62a4a81fc23b38982a18032f0",
+          "architecture": "bigru",
+          "config": {
+            "vocab_size": 1482,
+            "pad_id": 0,
+            "intention_count": 28,
+            "tag_count": 77,
+            "embedding_size": 32,
+            "hidden_size": 32,
+            "layers": 1,
+            "dropout": 0.1,
+            "attention_heads": 4,
+            "feedforward_size": 64,
+            "max_positions": 96
+          },
+          "seed": 505
+        },
+        "directory": "joint-855e9742dbe5ed9d39838734",
+        "sha256": "b804f787a0f0ee7e8f46543ee938a3bdc88af7cfb47d1353a76967db4432b7a5",
+        "metrics": {
+          "intent_correct": 133,
+          "exact_entities": 3,
+          "exact_frames": 3,
+          "frame_accuracy": 0.02158273381294964,
+          "entity_micro_f1": 0.5606694560669456,
+          "missed_refusals": 0,
+          "false_refusals": 0
+        },
+        "parameters": 66921
+      }
+    ],
+    "summary": {
+      "intent_correct": {
+        "mean": 127.8,
+        "sd": 3.867815921162743
+      },
+      "exact_entities": {
+        "mean": 22.0,
+        "sd": 11.575836902790225
+      },
+      "exact_frames": {
+        "mean": 20.4,
+        "sd": 10.89219904335208
+      },
+      "frame_accuracy": {
+        "mean": 0.14676258992805755,
+        "sd": 0.07836114419677756
+      },
+      "entity_micro_f1": {
+        "mean": 0.5799334868849846,
+        "sd": 0.029676391006879483
+      },
+      "missed_refusals": {
+        "mean": 0.0,
+        "sd": 0.0
+      },
+      "false_refusals": {
+        "mean": 0.0,
+        "sd": 0.0
+      }
+    }
+  },
+  "checkpoint": "b804f787a0f0ee7e8f46543ee938a3bdc88af7cfb47d1353a76967db4432b7a5",
+  "seed": 505,
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "validation_count": 139,
+  "onnx": "1.23.2",
+  "onnxruntime": "1.32.0",
+  "torch": "2.15.0+cpu",
+  "results": {
+    "fp32": {
+      "sha256": "59a91480f254a568f82627af3d505e3d2f6e72501c44e8181fa561792c42cb14",
+      "bytes": 270367,
+      "integer_matmuls": 0,
+      "max_logit_error": 3.337860107421875e-06,
+      "changed_intents": 0,
+      "changed_frames": 0,
+      "parity": "PASS"
+    },
+    "per_channel": {
+      "sha256": "8e39297b7b4a30f51262ade0f7bc11c1e1cef5aa98032659c88dfa54294d486c",
+      "bytes": 253567,
+      "integer_matmuls": 2,
+      "max_logit_error": 0.05381345748901367,
+      "changed_intents": 0,
+      "changed_frames": 2,
+      "parity": "FAIL"
+    },
+    "per_tensor": {
+      "sha256": "776e79ac443144eb81813f8305d51432d002ace6ddf76f370256f5c53cb5a003",
+      "bytes": 253041,
+      "integer_matmuls": 2,
+      "max_logit_error": 0.06660699844360352,
+      "changed_intents": 0,
+      "changed_frames": 5,
+      "parity": "FAIL"
+    },
+    "intent_only": {
+      "sha256": "493d2eb8519864b48aba43cf76d7eac5be466be5275606a0a2cfd663f5468608",
+      "bytes": 267065,
+      "integer_matmuls": 1,
+      "max_logit_error": 0.03265237808227539,
+      "changed_intents": 0,
+      "changed_frames": 0,
+      "parity": "PASS"
+    }
+  },
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "activated": false
+}

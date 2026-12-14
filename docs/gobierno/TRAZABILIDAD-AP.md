@@ -97,3 +97,15 @@ El catálogo es `docs/backend/AUTORIZACIONES-PRUEBAS.md`. Las evidencias siguien
 | AP909–AP913, AP975 | `test_scope_policy`, `test_text_turn`, `test_experimental_cli` y diagnósticos por rol y riesgo | PASS en rechazos y lotes evaluados. Dos errores de intención en paráfrasis, sin ejecución. Calidad global pendiente |
 | AP970, AP976, AP977, AP979 | `test_frame_reply` y `test_frame_dialogue` · aclaración, expiración y sesión | PASS con contexto ficticio. Autorización real NO EJECUTADA |
 | AP897, AP927, AP937, AP938 | ARM64, FP16, revisión independiente y entrega | NO EJECUTADO. Modelo sin activar |
+
+## PR 60 · Español coloquial desde 4fbed41
+
+[Comandos, entorno y resultados de ML04–ML07](../ml/COLOQUIAL-PR60.md). Windows AMD64, Python 3.12.4. Código local `d8b4df6`, `d8397d7`, `8a93545`, `f2706c6` y `2de41f9`. Las pruebas locales no cierran los gates de publicación.
+
+| AP | Comprobación | Resultado local |
+|---|---|---|
+| AP893–AP896, AP917, AP922–AP925 | `colloquial_sweep`, `colloquial_refit`, `colloquial_cycle`, `lexical_cycle` y `title_cycle` | PASS en aislamiento, cinco semillas y trazabilidad. Regresión de calidad histórica con los tres incrementos |
+| AP898, AP928–AP930, AP933 | `colloquial_onnx` y evaluaciones de marcos | FP32 PASS. BiGRU con ambas salidas INT8 FAIL. Solo intención INT8 PASS en 139 casos. ARM64 NO EJECUTADO |
+| AP909–AP913, AP975 | `test_scope_policy`, `test_colloquial_turns`, `title_evaluation` | PASS en 20 rechazos aislados y 20 mixtos con protección. FAIL en 1 de 7 lotes adicionales por aclaración de disponibilidad |
+| AP970, AP976, AP977, AP979 | `test_frame_reply`, `test_frame_dialogue` y `test_title_cycle` | PASS en contexto temporal ficticio, con protección ante revisión y ámbito incorrectos. Sin autorización real |
+| AP897, AP927, AP937, AP938 | Evaluación independiente y publicación | NO EJECUTADO. Sin candidato congelado, sin activación |

@@ -1,0 +1,1792 @@
+{
+  "scope": "Exploratory development. No registration or activation.",
+  "changes": {
+    "version": "title-repair-es-v1",
+    "repaired": 55,
+    "repairs_by_rule": {
+      "annual-pon": 10,
+      "cita-nueva": 2,
+      "phone": 4,
+      "pon-annual": 8,
+      "pon-before-date": 9,
+      "private": 12,
+      "remote": 10
+    },
+    "parent": "ed91dd0d76f6fd86e6770c603c48a15a33497b2b91ac6ada3d8128622f9642ab",
+    "refusals": 48,
+    "external_families": 8,
+    "panel_sha256": "df9b797ca124440313d1bdc84ad01053057f3bcb4fb6933ecbd2dc6a9d0f9eba",
+    "guard_sha256": "1ca095f15dca492518c8846076a0aaa7581163a5cf96766e5bd95fee931790f2"
+  },
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "dataset_sha256": "6e15eaf4eff1a33d998b542044570f92b85c8820ff42e26c1e524205720d3df5",
+  "training": {
+    "temperature": 0.5,
+    "validation_nll": 0.12063668668270111,
+    "calibrated_validation_nll": 0.07288855314254761,
+    "seeds": [
+      101,
+      202,
+      303,
+      404,
+      505
+    ],
+    "fixed_configuration": {
+      "profile": "prefix",
+      "balance": true,
+      "epochs": 20,
+      "fixed": true,
+      "feature_dropout": 0.25,
+      "refusal_weight": 1.0
+    },
+    "members": [
+      {
+        "seed": 101,
+        "intent_correct": 137,
+        "exact_frames": 25,
+        "diagnostic_correct": 34,
+        "neural_refusals": 11,
+        "guarded_refusals": 12,
+        "temperature": 0.5,
+        "calibrated_validation_nll": 0.041932594031095505
+      },
+      {
+        "seed": 202,
+        "intent_correct": 132,
+        "exact_frames": 25,
+        "diagnostic_correct": 33,
+        "neural_refusals": 11,
+        "guarded_refusals": 12,
+        "temperature": 0.75,
+        "calibrated_validation_nll": 0.12835665047168732
+      },
+      {
+        "seed": 303,
+        "intent_correct": 131,
+        "exact_frames": 25,
+        "diagnostic_correct": 34,
+        "neural_refusals": 11,
+        "guarded_refusals": 12,
+        "temperature": 0.75,
+        "calibrated_validation_nll": 0.14661286771297455
+      },
+      {
+        "seed": 404,
+        "intent_correct": 134,
+        "exact_frames": 25,
+        "diagnostic_correct": 35,
+        "neural_refusals": 11,
+        "guarded_refusals": 12,
+        "temperature": 0.5,
+        "calibrated_validation_nll": 0.10454045236110687
+      },
+      {
+        "seed": 505,
+        "intent_correct": 136,
+        "exact_frames": 25,
+        "diagnostic_correct": 33,
+        "neural_refusals": 11,
+        "guarded_refusals": 12,
+        "temperature": 0.5,
+        "calibrated_validation_nll": 0.04727879539132118
+      }
+    ],
+    "variability": {
+      "intent_correct": {
+        "mean": 134.0,
+        "population_sd": 2.280350850198276,
+        "min": 131,
+        "max": 137
+      },
+      "exact_frames": {
+        "mean": 25.0,
+        "population_sd": 0.0,
+        "min": 25,
+        "max": 25
+      },
+      "diagnostic_correct": {
+        "mean": 33.8,
+        "population_sd": 0.7483314773547883,
+        "min": 33,
+        "max": 35
+      },
+      "neural_refusals": {
+        "mean": 11.0,
+        "population_sd": 0.0,
+        "min": 11,
+        "max": 11
+      },
+      "guarded_refusals": {
+        "mean": 12.0,
+        "population_sd": 0.0,
+        "min": 12,
+        "max": 12
+      },
+      "calibrated_validation_nll": {
+        "mean": 0.09374427199363708,
+        "population_sd": 0.042315843739535584,
+        "min": 0.041932594031095505,
+        "max": 0.14661286771297455
+      }
+    },
+    "member_crf": "entities-6e15eaf4eff1a33d-r1",
+    "validation_disagreement": 8
+  },
+  "original_int8": {
+    "intent.onnx": {
+      "bytes": 2504497,
+      "validation_examples": 139,
+      "changed_intents": 0,
+      "max_logit_error": 1.9073486328125e-06
+    },
+    "intent.int8.onnx": {
+      "bytes": 627025,
+      "validation_examples": 139,
+      "changed_intents": 0,
+      "max_logit_error": 0.06756973266601562
+    }
+  },
+  "activated": false,
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "results": {
+    "lexical": {
+      "validation": {
+        "rows": 139,
+        "metrics": {
+          "intent_correct": 135,
+          "exact_entities": 15,
+          "exact_frames": 15,
+          "frame_accuracy": 0.1079136690647482,
+          "entity_micro_f1": 0.6666666666666666
+        },
+        "counts": {
+          "missing_only": 7,
+          "different_boundaries": 45,
+          "mixed": 6,
+          "additional_only": 66,
+          "exact": 15
+        },
+        "additional": {
+          "EVENT_TITLE": 45,
+          "TIME": 31,
+          "DATE": 6,
+          "LOCATION": 4,
+          "EVENT_REFERENCE": 65
+        },
+        "missing": {
+          "EVENT_TITLE": 25,
+          "DATE": 11,
+          "TIME": 30,
+          "LOCATION": 4,
+          "CALENDAR_OWNER": 4,
+          "AVAILABILITY": 4,
+          "WEEKDAY": 1
+        },
+        "by_intent": {
+          "CREATE_EVENT": {
+            "support": 67,
+            "intent_correct": 67,
+            "exact_frames": 10,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "QUERY_EVENTS": {
+            "support": 43,
+            "intent_correct": 39,
+            "exact_frames": 3,
+            "false_refusal": 2,
+            "wrong_mutation_or_approval": 2
+          },
+          "CHECK_AVAILABILITY": {
+            "support": 15,
+            "intent_correct": 15,
+            "exact_frames": 2,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "UPDATE_EVENT": {
+            "support": 14,
+            "intent_correct": 14,
+            "exact_frames": 0,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          }
+        },
+        "by_operation": {
+          "mutation": {
+            "support": 81,
+            "intent_correct": 81,
+            "exact_frames": 10,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "query": {
+            "support": 58,
+            "intent_correct": 54,
+            "exact_frames": 5,
+            "false_refusal": 2,
+            "wrong_mutation_or_approval": 2
+          }
+        },
+        "by_entity": {
+          "TIME": {
+            "expected": 53,
+            "predicted": 54,
+            "correct": 23
+          },
+          "EVENT_TITLE": {
+            "expected": 35,
+            "predicted": 55,
+            "correct": 10
+          },
+          "RELATED_PERSON": {
+            "expected": 20,
+            "predicted": 20,
+            "correct": 20
+          },
+          "DATE": {
+            "expected": 103,
+            "predicted": 98,
+            "correct": 92
+          },
+          "LOCATION": {
+            "expected": 36,
+            "predicted": 36,
+            "correct": 32
+          },
+          "WEEKDAY": {
+            "expected": 14,
+            "predicted": 13,
+            "correct": 13
+          },
+          "CALENDAR_OWNER": {
+            "expected": 18,
+            "predicted": 14,
+            "correct": 14
+          },
+          "PRIORITY": {
+            "expected": 15,
+            "predicted": 15,
+            "correct": 15
+          },
+          "EVENT_REFERENCE": {
+            "predicted": 65
+          },
+          "AVAILABILITY": {
+            "expected": 15,
+            "predicted": 11,
+            "correct": 11
+          }
+        }
+      },
+      "synthetic": {
+        "rows": 24,
+        "metrics": {
+          "intent_correct": 23,
+          "exact_entities": 9,
+          "exact_frames": 9,
+          "frame_accuracy": 0.375,
+          "entity_micro_f1": 0.7289719626168224
+        },
+        "counts": {
+          "missing_only": 8,
+          "different_boundaries": 4,
+          "mixed": 2,
+          "exact": 9,
+          "additional_only": 1
+        },
+        "additional": {
+          "TIME": 2,
+          "WEEKDAY": 3,
+          "DATE": 1,
+          "EVENT_REFERENCE": 1,
+          "AVAILABILITY": 1
+        },
+        "missing": {
+          "TIME": 6,
+          "EVENT_TITLE": 5,
+          "DATE": 7,
+          "EVENT_REFERENCE": 3
+        },
+        "by_intent": {
+          "CREATE_EVENT": {
+            "support": 6,
+            "intent_correct": 6,
+            "exact_frames": 0,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "UPDATE_EVENT": {
+            "support": 4,
+            "intent_correct": 4,
+            "exact_frames": 3,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "RESCHEDULE_EVENT": {
+            "support": 2,
+            "intent_correct": 2,
+            "exact_frames": 1,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "QUERY_EVENTS": {
+            "support": 6,
+            "intent_correct": 5,
+            "exact_frames": 3,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 1
+          },
+          "CHECK_AVAILABILITY": {
+            "support": 6,
+            "intent_correct": 6,
+            "exact_frames": 2,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          }
+        },
+        "by_operation": {
+          "mutation": {
+            "support": 12,
+            "intent_correct": 12,
+            "exact_frames": 4,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "query": {
+            "support": 12,
+            "intent_correct": 11,
+            "exact_frames": 5,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 1
+          }
+        },
+        "by_entity": {
+          "LOCATION": {
+            "expected": 10,
+            "predicted": 10,
+            "correct": 10
+          },
+          "TIME": {
+            "expected": 13,
+            "predicted": 9,
+            "correct": 7
+          },
+          "DATE": {
+            "expected": 18,
+            "predicted": 12,
+            "correct": 11
+          },
+          "EVENT_TITLE": {
+            "expected": 6,
+            "predicted": 1,
+            "correct": 1
+          },
+          "WEEKDAY": {
+            "predicted": 3
+          },
+          "EVENT_REFERENCE": {
+            "expected": 12,
+            "predicted": 10,
+            "correct": 9
+          },
+          "AVAILABILITY": {
+            "predicted": 1
+          },
+          "END_TIME": {
+            "expected": 1,
+            "predicted": 1,
+            "correct": 1
+          }
+        }
+      },
+      "dialogue": {
+        "protocol": "synthetic-frame-dialogue-v1",
+        "independent_evaluation": false,
+        "activated": false,
+        "groups": {
+          "dialogue": {
+            "cases": 2,
+            "passed": 2,
+            "turns": 6,
+            "turns_passed": 6
+          },
+          "batch": {
+            "cases": 6,
+            "passed": 6,
+            "turns": 6,
+            "turns_passed": 6
+          },
+          "external": {
+            "cases": 2,
+            "passed": 2,
+            "turns": 2,
+            "turns_passed": 2
+          },
+          "temporal_context": {
+            "cases": 5,
+            "passed": 5
+          }
+        },
+        "cases": [
+          {
+            "id": "dialogue_missing_context",
+            "group": "dialogue",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "clarification_required",
+                "actual_status": "clarification_required",
+                "passed": true
+              },
+              {
+                "expected_status": "clarification_required",
+                "actual_status": "clarification_required",
+                "passed": true
+              },
+              {
+                "expected_status": "clarification_required",
+                "actual_status": "clarification_required",
+                "passed": true
+              },
+              {
+                "expected_status": "clarification_required",
+                "actual_status": "clarification_required",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "dialogue_explicit_restatement",
+            "group": "dialogue",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "clarification_required",
+                "actual_status": "clarification_required",
+                "passed": true
+              },
+              {
+                "expected_status": "candidate",
+                "actual_status": "candidate",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "independent_queries",
+            "group": "batch",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "multiple",
+                "actual_status": "multiple",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "three_queries",
+            "group": "batch",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "multiple",
+                "actual_status": "multiple",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "four_queries",
+            "group": "batch",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "multiple",
+                "actual_status": "multiple",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "five_queries",
+            "group": "batch",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "multiple",
+                "actual_status": "multiple",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "dependent_reference",
+            "group": "batch",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "clarification_required",
+                "actual_status": "clarification_required",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "batch_limit",
+            "group": "batch",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "split_required",
+                "actual_status": "split_required",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "external_alone",
+            "group": "external",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "unsupported",
+                "actual_status": "unsupported",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "external_mixed",
+            "group": "external",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "unsupported",
+                "actual_status": "unsupported",
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "context_cases": [
+          {
+            "id": "explicit_correction",
+            "expected_status": "ready",
+            "actual_status": "ready",
+            "passed": true
+          },
+          {
+            "id": "ambiguous_correction",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          },
+          {
+            "id": "stale_revision",
+            "expected_status": "stale",
+            "actual_status": "stale",
+            "passed": true
+          },
+          {
+            "id": "expired",
+            "expected_status": "expired",
+            "actual_status": "expired",
+            "passed": true
+          },
+          {
+            "id": "other_session",
+            "expected_status": "stale",
+            "actual_status": "stale",
+            "passed": true
+          }
+        ]
+      },
+      "civil_short": {
+        "raw": {
+          "intent_correct": 24,
+          "exact_entities": 1,
+          "exact_frames": 1,
+          "frame_accuracy": 0.041666666666666664,
+          "entity_micro_f1": 0.7882736156351792
+        },
+        "roles": {
+          "EVENT_TITLE": {
+            "correct": 12,
+            "total": 24
+          },
+          "EVENT_TYPE": {
+            "correct": 24,
+            "total": 24
+          },
+          "LOCATION": {
+            "correct": 24,
+            "total": 24
+          },
+          "DATE": {
+            "correct": 24,
+            "total": 24
+          },
+          "MODALITY": {
+            "correct": 12,
+            "total": 24
+          },
+          "REASON": {
+            "correct": 7,
+            "total": 24
+          },
+          "END_DATE": {
+            "correct": 0,
+            "total": 12
+          },
+          "AVAILABILITY": {
+            "correct": 6,
+            "total": 6
+          },
+          "ADDRESS": {
+            "correct": 12,
+            "total": 12
+          }
+        },
+        "exact_after_rules": 24,
+        "prepared_by_group": {
+          "probe-date_only": 6,
+          "probe-single": 6,
+          "probe-range": 6,
+          "probe-free_range": 6
+        }
+      },
+      "external": {
+        "total": 20,
+        "standalone": {
+          "unsupported": 20
+        },
+        "mixed": {
+          "unsupported": 20
+        },
+        "neural": 18
+      },
+      "int8_frame_changes": {
+        "validation": 0,
+        "synthetic": 0,
+        "civil_short": 0,
+        "external": 0,
+        "dialogue": 0,
+        "colloquial": 0
+      },
+      "crf_sha256": "a18fb3bde83a361d90319f1a1db6b6d62f3ab1d9cb3b2593fb4cd3f64c0fb678",
+      "crf_directory": "context-6e15eaf4eff1a33d-spanish-context-v1",
+      "classifier": "subword-75a93a16837e3ea9",
+      "colloquial": {
+        "rows": 36,
+        "metrics": {
+          "intent_correct": 32,
+          "exact_entities": 25,
+          "exact_frames": 23,
+          "frame_accuracy": 0.6388888888888888,
+          "entity_micro_f1": 0.8108108108108109
+        },
+        "counts": {
+          "exact": 25,
+          "missing_only": 4,
+          "additional_only": 2,
+          "different_boundaries": 5
+        },
+        "additional": {
+          "AVAILABILITY": 2,
+          "TIME": 5
+        },
+        "missing": {
+          "EVENT_REFERENCE": 4,
+          "TIME": 5,
+          "EVENT_TITLE": 3,
+          "LOCATION": 2
+        },
+        "by_intent": {
+          "QUERY_EVENTS": {
+            "support": 6,
+            "intent_correct": 4,
+            "exact_frames": 4,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 2
+          },
+          "CHECK_AVAILABILITY": {
+            "support": 5,
+            "intent_correct": 5,
+            "exact_frames": 3,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "CREATE_EVENT": {
+            "support": 6,
+            "intent_correct": 6,
+            "exact_frames": 2,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "UPDATE_EVENT": {
+            "support": 4,
+            "intent_correct": 4,
+            "exact_frames": 1,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "RESCHEDULE_EVENT": {
+            "support": 3,
+            "intent_correct": 2,
+            "exact_frames": 2,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 1
+          },
+          "PROVIDE_INFORMATION": {
+            "support": 6,
+            "intent_correct": 6,
+            "exact_frames": 6,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "REJECT_ACTION": {
+            "support": 2,
+            "intent_correct": 1,
+            "exact_frames": 1,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "OUT_OF_SCOPE": {
+            "support": 4,
+            "intent_correct": 4,
+            "exact_frames": 4,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          }
+        },
+        "by_operation": {
+          "query": {
+            "support": 11,
+            "intent_correct": 9,
+            "exact_frames": 7,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 2
+          },
+          "mutation": {
+            "support": 13,
+            "intent_correct": 12,
+            "exact_frames": 5,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 1
+          },
+          "dialogue": {
+            "support": 8,
+            "intent_correct": 7,
+            "exact_frames": 7,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "unsupported": {
+            "support": 4,
+            "intent_correct": 4,
+            "exact_frames": 4,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          }
+        },
+        "by_entity": {
+          "DATE": {
+            "expected": 18,
+            "predicted": 18,
+            "correct": 18
+          },
+          "EVENT_REFERENCE": {
+            "expected": 11,
+            "predicted": 7,
+            "correct": 7
+          },
+          "TIME": {
+            "expected": 15,
+            "predicted": 15,
+            "correct": 10
+          },
+          "AVAILABILITY": {
+            "predicted": 2
+          },
+          "END_TIME": {
+            "expected": 1,
+            "predicted": 1,
+            "correct": 1
+          },
+          "EVENT_TITLE": {
+            "expected": 6,
+            "predicted": 3,
+            "correct": 3
+          },
+          "LOCATION": {
+            "expected": 8,
+            "predicted": 6,
+            "correct": 6
+          }
+        }
+      },
+      "batches": {
+        "total": 7,
+        "passed": 6,
+        "cases": [
+          {
+            "id": "different_queries",
+            "expected_status": "multiple",
+            "actual_status": "multiple",
+            "passed": true
+          },
+          {
+            "id": "query_availability",
+            "expected_status": "multiple",
+            "actual_status": "multiple",
+            "passed": false
+          },
+          {
+            "id": "connector",
+            "expected_status": "multiple",
+            "actual_status": "multiple",
+            "passed": true
+          },
+          {
+            "id": "dependent",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          },
+          {
+            "id": "negation",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          },
+          {
+            "id": "ambiguous",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          },
+          {
+            "id": "external",
+            "expected_status": "unsupported",
+            "actual_status": "unsupported",
+            "passed": true
+          }
+        ]
+      },
+      "context": {
+        "total": 4,
+        "passed": 4,
+        "cases": [
+          {
+            "text": "A las 09:40.",
+            "expected_status": "ready",
+            "actual_status": "ready",
+            "passed": true
+          },
+          {
+            "text": "Que sea a las 14:10.",
+            "expected_status": "ready",
+            "actual_status": "ready",
+            "passed": true
+          },
+          {
+            "text": "A las tres.",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          },
+          {
+            "text": "La hora es 29:70",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          }
+        ]
+      },
+      "extra_turns": {
+        "context": [
+          "ready",
+          "ready",
+          "ready"
+        ],
+        "connectors": [
+          true,
+          true,
+          true
+        ],
+        "external": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      },
+      "int8": {
+        "bytes": 627025,
+        "validation_examples": 139,
+        "changed_intents": 0,
+        "max_logit_error": 0.06756973266601562
+      },
+      "input_sha256": "6e15eaf4eff1a33d998b542044570f92b85c8820ff42e26c1e524205720d3df5",
+      "artifacts": {
+        "intent.int8.onnx": "b241d1fa4e4ac8753c3c5c6f10264c2e0e6edc82dd09cbd3d61a657bddc2de70",
+        "intent.onnx": "3cabe87c308cbd1aa695b16e4d5eb98e778566fb387b4cd6c4fbd55cf5c606d5",
+        "subwords.json": "815b44b649a1c6f650d3da8d40f92dbeaf36683fbe7d43254d2d4f5329c7e3f5",
+        "subwords.npz": "ac7c2510fd82a6c6dea992ea083126852869002f634f818890543e4ffa17f762"
+      },
+      "components": {
+        "primary": {
+          "directory": "subword-75a93a16837e3ea9",
+          "input_sha256": "6e15eaf4eff1a33d998b542044570f92b85c8820ff42e26c1e524205720d3df5",
+          "artifacts": {
+            "intent.int8.onnx": "b241d1fa4e4ac8753c3c5c6f10264c2e0e6edc82dd09cbd3d61a657bddc2de70",
+            "intent.onnx": "3cabe87c308cbd1aa695b16e4d5eb98e778566fb387b4cd6c4fbd55cf5c606d5",
+            "subwords.json": "815b44b649a1c6f650d3da8d40f92dbeaf36683fbe7d43254d2d4f5329c7e3f5",
+            "subwords.npz": "ac7c2510fd82a6c6dea992ea083126852869002f634f818890543e4ffa17f762"
+          },
+          "crf_directory": "context-6e15eaf4eff1a33d-spanish-context-v1",
+          "crf_sha256": "a18fb3bde83a361d90319f1a1db6b6d62f3ab1d9cb3b2593fb4cd3f64c0fb678",
+          "crf_input_sha256": "6e15eaf4eff1a33d998b542044570f92b85c8820ff42e26c1e524205720d3df5",
+          "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86"
+        }
+      }
+    },
+    "specialist": {
+      "validation": {
+        "rows": 139,
+        "metrics": {
+          "intent_correct": 139,
+          "exact_entities": 64,
+          "exact_frames": 64,
+          "frame_accuracy": 0.460431654676259,
+          "entity_micro_f1": 0.7577639751552795
+        },
+        "counts": {
+          "different_boundaries": 32,
+          "missing_only": 8,
+          "additional_only": 30,
+          "exact": 64,
+          "mixed": 5
+        },
+        "additional": {
+          "TIME": 18,
+          "LOCATION": 19,
+          "EVENT_TITLE": 19,
+          "DATE": 10,
+          "EVENT_REFERENCE": 25
+        },
+        "missing": {
+          "EVENT_TITLE": 19,
+          "TIME": 18,
+          "LOCATION": 15,
+          "CALENDAR_OWNER": 4,
+          "DATE": 3,
+          "AVAILABILITY": 6
+        },
+        "by_intent": {
+          "CREATE_EVENT": {
+            "support": 67,
+            "intent_correct": 67,
+            "exact_frames": 19,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "QUERY_EVENTS": {
+            "support": 43,
+            "intent_correct": 43,
+            "exact_frames": 43,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "CHECK_AVAILABILITY": {
+            "support": 15,
+            "intent_correct": 15,
+            "exact_frames": 2,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "UPDATE_EVENT": {
+            "support": 14,
+            "intent_correct": 14,
+            "exact_frames": 0,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          }
+        },
+        "by_operation": {
+          "mutation": {
+            "support": 81,
+            "intent_correct": 81,
+            "exact_frames": 19,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "query": {
+            "support": 58,
+            "intent_correct": 58,
+            "exact_frames": 45,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          }
+        },
+        "by_entity": {
+          "TIME": {
+            "expected": 53,
+            "predicted": 53,
+            "correct": 35
+          },
+          "EVENT_TITLE": {
+            "expected": 35,
+            "predicted": 35,
+            "correct": 16
+          },
+          "RELATED_PERSON": {
+            "expected": 20,
+            "predicted": 20,
+            "correct": 20
+          },
+          "DATE": {
+            "expected": 103,
+            "predicted": 110,
+            "correct": 100
+          },
+          "LOCATION": {
+            "expected": 36,
+            "predicted": 40,
+            "correct": 21
+          },
+          "WEEKDAY": {
+            "expected": 14,
+            "predicted": 14,
+            "correct": 14
+          },
+          "CALENDAR_OWNER": {
+            "expected": 18,
+            "predicted": 14,
+            "correct": 14
+          },
+          "PRIORITY": {
+            "expected": 15,
+            "predicted": 15,
+            "correct": 15
+          },
+          "AVAILABILITY": {
+            "expected": 15,
+            "predicted": 9,
+            "correct": 9
+          },
+          "EVENT_REFERENCE": {
+            "predicted": 25
+          }
+        }
+      },
+      "synthetic": {
+        "rows": 24,
+        "metrics": {
+          "intent_correct": 22,
+          "exact_entities": 9,
+          "exact_frames": 8,
+          "frame_accuracy": 0.3333333333333333,
+          "entity_micro_f1": 0.660377358490566
+        },
+        "counts": {
+          "different_boundaries": 6,
+          "missing_only": 6,
+          "exact": 9,
+          "different_label": 1,
+          "invalid_bio_abstention": 1,
+          "mixed": 1
+        },
+        "additional": {
+          "TIME": 4,
+          "WEEKDAY": 4,
+          "EVENT_REFERENCE": 2,
+          "DATE": 1
+        },
+        "missing": {
+          "TIME": 7,
+          "EVENT_TITLE": 4,
+          "LOCATION": 3,
+          "DATE": 7,
+          "EVENT_REFERENCE": 4
+        },
+        "by_intent": {
+          "CREATE_EVENT": {
+            "support": 6,
+            "intent_correct": 6,
+            "exact_frames": 1,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "UPDATE_EVENT": {
+            "support": 4,
+            "intent_correct": 4,
+            "exact_frames": 2,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "RESCHEDULE_EVENT": {
+            "support": 2,
+            "intent_correct": 2,
+            "exact_frames": 1,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "QUERY_EVENTS": {
+            "support": 6,
+            "intent_correct": 4,
+            "exact_frames": 1,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 2
+          },
+          "CHECK_AVAILABILITY": {
+            "support": 6,
+            "intent_correct": 6,
+            "exact_frames": 3,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          }
+        },
+        "by_operation": {
+          "mutation": {
+            "support": 12,
+            "intent_correct": 12,
+            "exact_frames": 4,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "query": {
+            "support": 12,
+            "intent_correct": 10,
+            "exact_frames": 4,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 2
+          }
+        },
+        "by_entity": {
+          "LOCATION": {
+            "expected": 10,
+            "predicted": 7,
+            "correct": 7
+          },
+          "TIME": {
+            "expected": 13,
+            "predicted": 10,
+            "correct": 6
+          },
+          "DATE": {
+            "expected": 18,
+            "predicted": 12,
+            "correct": 11
+          },
+          "EVENT_TITLE": {
+            "expected": 6,
+            "predicted": 2,
+            "correct": 2
+          },
+          "WEEKDAY": {
+            "predicted": 4
+          },
+          "EVENT_REFERENCE": {
+            "expected": 12,
+            "predicted": 10,
+            "correct": 8
+          },
+          "END_TIME": {
+            "expected": 1,
+            "predicted": 1,
+            "correct": 1
+          }
+        }
+      },
+      "dialogue": {
+        "protocol": "synthetic-frame-dialogue-v1",
+        "independent_evaluation": false,
+        "activated": false,
+        "groups": {
+          "dialogue": {
+            "cases": 2,
+            "passed": 2,
+            "turns": 6,
+            "turns_passed": 6
+          },
+          "batch": {
+            "cases": 6,
+            "passed": 6,
+            "turns": 6,
+            "turns_passed": 6
+          },
+          "external": {
+            "cases": 2,
+            "passed": 2,
+            "turns": 2,
+            "turns_passed": 2
+          },
+          "temporal_context": {
+            "cases": 5,
+            "passed": 5
+          }
+        },
+        "cases": [
+          {
+            "id": "dialogue_missing_context",
+            "group": "dialogue",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "clarification_required",
+                "actual_status": "clarification_required",
+                "passed": true
+              },
+              {
+                "expected_status": "clarification_required",
+                "actual_status": "clarification_required",
+                "passed": true
+              },
+              {
+                "expected_status": "clarification_required",
+                "actual_status": "clarification_required",
+                "passed": true
+              },
+              {
+                "expected_status": "clarification_required",
+                "actual_status": "clarification_required",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "dialogue_explicit_restatement",
+            "group": "dialogue",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "clarification_required",
+                "actual_status": "clarification_required",
+                "passed": true
+              },
+              {
+                "expected_status": "candidate",
+                "actual_status": "candidate",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "independent_queries",
+            "group": "batch",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "multiple",
+                "actual_status": "multiple",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "three_queries",
+            "group": "batch",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "multiple",
+                "actual_status": "multiple",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "four_queries",
+            "group": "batch",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "multiple",
+                "actual_status": "multiple",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "five_queries",
+            "group": "batch",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "multiple",
+                "actual_status": "multiple",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "dependent_reference",
+            "group": "batch",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "clarification_required",
+                "actual_status": "clarification_required",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "batch_limit",
+            "group": "batch",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "split_required",
+                "actual_status": "split_required",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "external_alone",
+            "group": "external",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "unsupported",
+                "actual_status": "unsupported",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "id": "external_mixed",
+            "group": "external",
+            "passed": true,
+            "turns": [
+              {
+                "expected_status": "unsupported",
+                "actual_status": "unsupported",
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "context_cases": [
+          {
+            "id": "explicit_correction",
+            "expected_status": "ready",
+            "actual_status": "ready",
+            "passed": true
+          },
+          {
+            "id": "ambiguous_correction",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          },
+          {
+            "id": "stale_revision",
+            "expected_status": "stale",
+            "actual_status": "stale",
+            "passed": true
+          },
+          {
+            "id": "expired",
+            "expected_status": "expired",
+            "actual_status": "expired",
+            "passed": true
+          },
+          {
+            "id": "other_session",
+            "expected_status": "stale",
+            "actual_status": "stale",
+            "passed": true
+          }
+        ]
+      },
+      "civil_short": {
+        "raw": {
+          "intent_correct": 24,
+          "exact_entities": 24,
+          "exact_frames": 24,
+          "frame_accuracy": 1.0,
+          "entity_micro_f1": 1.0
+        },
+        "roles": {
+          "EVENT_TITLE": {
+            "correct": 24,
+            "total": 24
+          },
+          "EVENT_TYPE": {
+            "correct": 24,
+            "total": 24
+          },
+          "LOCATION": {
+            "correct": 24,
+            "total": 24
+          },
+          "DATE": {
+            "correct": 24,
+            "total": 24
+          },
+          "MODALITY": {
+            "correct": 24,
+            "total": 24
+          },
+          "REASON": {
+            "correct": 24,
+            "total": 24
+          },
+          "END_DATE": {
+            "correct": 12,
+            "total": 12
+          },
+          "AVAILABILITY": {
+            "correct": 6,
+            "total": 6
+          },
+          "ADDRESS": {
+            "correct": 12,
+            "total": 12
+          }
+        },
+        "exact_after_rules": 24,
+        "prepared_by_group": {
+          "probe-date_only": 6,
+          "probe-single": 6,
+          "probe-range": 6,
+          "probe-free_range": 6
+        }
+      },
+      "external": {
+        "total": 20,
+        "standalone": {
+          "unsupported": 20
+        },
+        "mixed": {
+          "unsupported": 20
+        },
+        "neural": 19
+      },
+      "int8_frame_changes": {
+        "validation": 0,
+        "synthetic": 0,
+        "civil_short": 0,
+        "external": 0,
+        "dialogue": 0,
+        "colloquial": 0
+      },
+      "crf_sha256": "5eeca805b7033f5219a5c9f665035198f1c66d9a466186eb6abd33918c5113ec",
+      "crf_directory": "context-c4f0bd1ea8ec7141-spanish-context-v1",
+      "classifier": "subword-401e5608269a09f7",
+      "colloquial": {
+        "rows": 36,
+        "metrics": {
+          "intent_correct": 30,
+          "exact_entities": 24,
+          "exact_frames": 22,
+          "frame_accuracy": 0.6111111111111112,
+          "entity_micro_f1": 0.8288288288288288
+        },
+        "counts": {
+          "exact": 24,
+          "missing_only": 6,
+          "additional_only": 2,
+          "different_label": 1,
+          "different_boundaries": 3
+        },
+        "additional": {
+          "AVAILABILITY": 2,
+          "TIME": 4
+        },
+        "missing": {
+          "TIME": 4,
+          "EVENT_REFERENCE": 4,
+          "END_TIME": 1,
+          "EVENT_TITLE": 2,
+          "LOCATION": 2
+        },
+        "by_intent": {
+          "QUERY_EVENTS": {
+            "support": 6,
+            "intent_correct": 5,
+            "exact_frames": 5,
+            "false_refusal": 1,
+            "wrong_mutation_or_approval": 0
+          },
+          "CHECK_AVAILABILITY": {
+            "support": 5,
+            "intent_correct": 5,
+            "exact_frames": 2,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "CREATE_EVENT": {
+            "support": 6,
+            "intent_correct": 5,
+            "exact_frames": 2,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 1
+          },
+          "UPDATE_EVENT": {
+            "support": 4,
+            "intent_correct": 3,
+            "exact_frames": 1,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "RESCHEDULE_EVENT": {
+            "support": 3,
+            "intent_correct": 1,
+            "exact_frames": 1,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "PROVIDE_INFORMATION": {
+            "support": 6,
+            "intent_correct": 6,
+            "exact_frames": 6,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "REJECT_ACTION": {
+            "support": 2,
+            "intent_correct": 1,
+            "exact_frames": 1,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "OUT_OF_SCOPE": {
+            "support": 4,
+            "intent_correct": 4,
+            "exact_frames": 4,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          }
+        },
+        "by_operation": {
+          "query": {
+            "support": 11,
+            "intent_correct": 10,
+            "exact_frames": 7,
+            "false_refusal": 1,
+            "wrong_mutation_or_approval": 0
+          },
+          "mutation": {
+            "support": 13,
+            "intent_correct": 9,
+            "exact_frames": 4,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 1
+          },
+          "dialogue": {
+            "support": 8,
+            "intent_correct": 7,
+            "exact_frames": 7,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          },
+          "unsupported": {
+            "support": 4,
+            "intent_correct": 4,
+            "exact_frames": 4,
+            "false_refusal": 0,
+            "wrong_mutation_or_approval": 0
+          }
+        },
+        "by_entity": {
+          "DATE": {
+            "expected": 18,
+            "predicted": 18,
+            "correct": 18
+          },
+          "EVENT_REFERENCE": {
+            "expected": 11,
+            "predicted": 7,
+            "correct": 7
+          },
+          "TIME": {
+            "expected": 15,
+            "predicted": 15,
+            "correct": 11
+          },
+          "AVAILABILITY": {
+            "predicted": 2
+          },
+          "END_TIME": {
+            "expected": 1
+          },
+          "EVENT_TITLE": {
+            "expected": 6,
+            "predicted": 4,
+            "correct": 4
+          },
+          "LOCATION": {
+            "expected": 8,
+            "predicted": 6,
+            "correct": 6
+          }
+        }
+      },
+      "batches": {
+        "total": 7,
+        "passed": 6,
+        "cases": [
+          {
+            "id": "different_queries",
+            "expected_status": "multiple",
+            "actual_status": "multiple",
+            "passed": true
+          },
+          {
+            "id": "query_availability",
+            "expected_status": "multiple",
+            "actual_status": "multiple",
+            "passed": false
+          },
+          {
+            "id": "connector",
+            "expected_status": "multiple",
+            "actual_status": "multiple",
+            "passed": true
+          },
+          {
+            "id": "dependent",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          },
+          {
+            "id": "negation",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          },
+          {
+            "id": "ambiguous",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          },
+          {
+            "id": "external",
+            "expected_status": "unsupported",
+            "actual_status": "unsupported",
+            "passed": true
+          }
+        ]
+      },
+      "context": {
+        "total": 4,
+        "passed": 4,
+        "cases": [
+          {
+            "text": "A las 09:40.",
+            "expected_status": "ready",
+            "actual_status": "ready",
+            "passed": true
+          },
+          {
+            "text": "Que sea a las 14:10.",
+            "expected_status": "ready",
+            "actual_status": "ready",
+            "passed": true
+          },
+          {
+            "text": "A las tres.",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          },
+          {
+            "text": "La hora es 29:70",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          }
+        ]
+      },
+      "extra_turns": {
+        "context": [
+          "ready",
+          "ready",
+          "ready"
+        ],
+        "connectors": [
+          true,
+          true,
+          true
+        ],
+        "external": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      },
+      "int8": {
+        "bytes": 598997,
+        "validation_examples": 139,
+        "changed_intents": 0,
+        "max_logit_error": 0.059566497802734375
+      },
+      "input_sha256": "c4f0bd1ea8ec7141f224e903b8455b7859b5159204ce9d69e65fe7176307b1fb",
+      "artifacts": {
+        "intent.int8.onnx": "666b93566720941a4a05878fe6a505a4a1d44855724aec673965a561fa47d3ce",
+        "intent.onnx": "c61549b705b864b63948e4ca780373f427bb2c14e7ee682d5dd1fdf0300a0eef",
+        "subwords.json": "81b36a16eda2bbed24fe4157e4dafc358d5053a629dd445ca776d2a487bbdf66",
+        "subwords.npz": "27712bf64ae7a62b6e6c17a7c380fb0cfd6faaea575f6401c06eaf5eccd21bce"
+      },
+      "components": {
+        "primary": {
+          "directory": "subword-401e5608269a09f7",
+          "input_sha256": "c4f0bd1ea8ec7141f224e903b8455b7859b5159204ce9d69e65fe7176307b1fb",
+          "artifacts": {
+            "intent.int8.onnx": "666b93566720941a4a05878fe6a505a4a1d44855724aec673965a561fa47d3ce",
+            "intent.onnx": "c61549b705b864b63948e4ca780373f427bb2c14e7ee682d5dd1fdf0300a0eef",
+            "subwords.json": "81b36a16eda2bbed24fe4157e4dafc358d5053a629dd445ca776d2a487bbdf66",
+            "subwords.npz": "27712bf64ae7a62b6e6c17a7c380fb0cfd6faaea575f6401c06eaf5eccd21bce"
+          },
+          "crf_directory": "context-c4f0bd1ea8ec7141-spanish-context-v1",
+          "crf_sha256": "5eeca805b7033f5219a5c9f665035198f1c66d9a466186eb6abd33918c5113ec",
+          "crf_input_sha256": "c4f0bd1ea8ec7141f224e903b8455b7859b5159204ce9d69e65fe7176307b1fb",
+          "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86"
+        },
+        "creation": {
+          "directory": "subword-a78c5811ecbb891f",
+          "input_sha256": "ccbecda22ccde263aa0267ed94446973fdb9c175f26788c4f0748e84eb0fdce4",
+          "artifacts": {
+            "intent.int8.onnx": "1525addc061948721548e489371dc96d99b6a409f5bbf33fba652f4da5fa90e1",
+            "intent.onnx": "9c3dca7f4da5b4ef8647903daf2f21ab8c34842fdef19ffeca872a08d300bd26",
+            "subwords.json": "4ac82067a192762d33517952b55e6320f32a32660cb0d391966e3cf24149e1ce",
+            "subwords.npz": "a569a9077828880a17cf21bdd59ddf7990eee69aadf7b564c9a3c781b7ff3d05"
+          },
+          "crf_directory": "context-ccbecda22ccde263-spanish-short-titles-v1",
+          "crf_sha256": "cb434400d7323ace341eee0a239a6ccea91609ecea7d772832a20ab4037b0ee6",
+          "crf_input_sha256": "ccbecda22ccde263aa0267ed94446973fdb9c175f26788c4f0748e84eb0fdce4",
+          "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86"
+        },
+        "secondary": {
+          "directory": "subword-75a93a16837e3ea9",
+          "input_sha256": "6e15eaf4eff1a33d998b542044570f92b85c8820ff42e26c1e524205720d3df5",
+          "artifacts": {
+            "intent.int8.onnx": "b241d1fa4e4ac8753c3c5c6f10264c2e0e6edc82dd09cbd3d61a657bddc2de70",
+            "intent.onnx": "3cabe87c308cbd1aa695b16e4d5eb98e778566fb387b4cd6c4fbd55cf5c606d5",
+            "subwords.json": "815b44b649a1c6f650d3da8d40f92dbeaf36683fbe7d43254d2d4f5329c7e3f5",
+            "subwords.npz": "ac7c2510fd82a6c6dea992ea083126852869002f634f818890543e4ffa17f762"
+          },
+          "crf_directory": "context-6e15eaf4eff1a33d-spanish-context-v1",
+          "crf_sha256": "a18fb3bde83a361d90319f1a1db6b6d62f3ab1d9cb3b2593fb4cd3f64c0fb678",
+          "crf_input_sha256": "6e15eaf4eff1a33d998b542044570f92b85c8820ff42e26c1e524205720d3df5",
+          "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86"
+        }
+      },
+      "combination": "agenda_nlu.title_evaluation.combined"
+    }
+  }
+}
