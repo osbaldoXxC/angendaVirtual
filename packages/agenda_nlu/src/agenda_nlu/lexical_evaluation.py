@@ -81,7 +81,8 @@ def evaluate_cycle(data, combine=combined):
                                                          **primary["profiles"][PROFILE])))
         if name == "specialist":
             item["components"].update(creation=component(base), secondary=component(lexical))
-            item["combination"] = combine.__module__ + "." + combine.__name__
+            # Running with python -m binds the function's module to __main__.
+            item["combination"] = combine.__globals__["__spec__"].name + "." + combine.__name__
         result["results"][name] = item
         print(name, [item[k]["metrics"] for k in ("validation", "synthetic", "colloquial")],
               item["civil_short"]["raw"], item["int8_frame_changes"], item["extra_turns"], flush=True)
