@@ -13,6 +13,16 @@ test('individual proposals, voice transcript review and session cleanup',async()
       action:'CREATE_EVENT',scope:'OWN',fields:{title:'Cita ficticia',reason:'prueba',place:'oficina',modality:'VIRTUAL',startsAt:'2028-05-20T14:30:00-06:00',timeZone:'America/Guatemala',visibility:'PRIVATE',priority:'NORMAL'}};
     const transport={prepare:async (input,signal)=>{
       window.calls.push(['prepare',input,signal.aborted]);
+      if(input.text.startsWith('📅 Consulta mis citas; Cancela la cita; Completa la cita')) {
+        const at=value=>Array.from(input.text.slice(0,input.text.indexOf(value))).length;
+        const start=at('Cancela la cita'), end=at('Completa la cita');
+        const steps=[{step:1,start,end:start+Array.from('Cancela la cita').length,questions:['¿Cuál cancelas?']},
+          {step:2,start:end,end:end+Array.from('Completa la cita').length,questions:['¿Cuál completas?']}];
+        if(window.invalidSteps==='overlap') steps[1].start=steps[0].end-1;
+        if(window.invalidSteps==='duplicate') steps[1].step=steps[0].step;
+        if(window.invalidSteps==='outside') steps[1].end=999;
+        return {status:'clarification_required',questions:['Aclara los tramos.'],steps};
+      }
       if(['Consulta mis citas con prioridad alta','Busca mis citas tituladas «Archivo»','¿Tengo citas con el título «Visita»?'].includes(input.text))
         return {status:'clarification_required',questions:['¿Qué día quieres consultar?']};
       if(input.text==='Consulta mis citas de hoy tituladas «Archivo» con prioridad alta')
@@ -53,9 +63,16 @@ test('individual proposals, voice transcript review and session cleanup',async()
           window.calls.push(['wav',wav.type,wav.size,bytes.getUint32(24,true),bytes.getUint16(22,true),
             bytes.getUint32(40,true),signal.aborted,[tag(0),tag(8),tag(12),tag(36)],
             bytes.getUint16(20,true),bytes.getUint16(34,true)]);
-          return {status:'review_required',text:'Cancela la cita equivocada',revision:7};
+          return {status:'review_required',text:window.multiVoice?'  📅 Consulta mis citas; Cancela la cita; Completa la cita  ':'Cancela la cita equivocada',revision:7};
         },
         prepare:async(input)=>{window.calls.push(['voice.prepare',input]);
+          if(window.multiVoice && input.revision===7) {
+            const at=value=>Array.from(input.text.slice(0,input.text.indexOf(value))).length;
+            const first=at('Cancela la cita'), second=at('Completa la cita');
+            return {status:'clarification_required',questions:['Aclara los tramos.'],transcriptRevision:8,
+              steps:[{step:1,start:first,end:first+Array.from('Cancela la cita').length,questions:['¿Cuál cancelas?']},
+                {step:2,start:second,end:second+Array.from('Completa la cita').length,questions:['¿Cuál completas?']}]};
+          }
           if(input.revision===7) return {status:'clarification_required',questions:['¿Cuál cita?'],transcriptRevision:8};
           return {status:'review',views:[{
           proposalId:view.proposalId,expiresAt:view.expiresAt,action:'CANCEL_EVENT',scope:'OWN',
@@ -78,6 +95,39 @@ test('individual proposals, voice transcript review and session cleanup',async()
     const draftReason=page.getByRole('textbox',{name:'Motivo',exact:true});
     const draftPlace=page.getByRole('textbox',{name:'Lugar',exact:true});
     const draftAddress=page.getByRole('textbox',{name:'Dirección',exact:true});
+    const multiple='📅 Consulta mis citas; Cancela la cita; Completa la cita';
+    await command.fill(multiple);
+    await prepare.click();
+    await page.getByRole('heading',{name:'Instrucción 2',exact:true}).waitFor();
+    await page.getByText('¿Cuál cancelas?').waitFor();
+    await page.getByText('¿Cuál completas?').waitFor();
+    assert.equal(await page.locator('mark').nth(0).innerText(),'Cancela la cita');
+    assert.equal(await page.locator('mark').nth(1).innerText(),'Completa la cita');
+    assert.equal(await page.getByText('Aclara los tramos.').count(),0);
+    const editableStep=page.getByLabel('Editar instrucción 3');
+    assert.equal(await editableStep.getAttribute('maxlength'),'1024');
+    await editableStep.fill('Completa\notra');
+    assert.equal(await page.getByRole('button',{name:'Aplicar cambios al mensaje'}).isDisabled(),true);
+    await editableStep.fill('a'.repeat(510));
+    assert.equal(await page.getByRole('button',{name:'Aplicar cambios al mensaje'}).isDisabled(),true);
+    const firstStep=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Instrucción 2',exact:true})});
+    await firstStep.getByLabel('Título exacto').fill('Faro');
+    await firstStep.getByRole('button',{name:'Usar instrucción completa'}).click();
+    await page.getByLabel('Editar instrucción 3').fill('Completa la cita «Brújula»');
+    const beforeMulti=await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length);
+    await page.getByRole('button',{name:'Aplicar cambios al mensaje'}).click();
+    assert.equal(await command.inputValue(),'📅 Consulta mis citas; Cancela la cita «Faro»; Completa la cita «Brújula»');
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length),beforeMulti);
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='click').length),0);
+    for(const invalid of ['overlap','duplicate','outside']) {
+      await page.evaluate(value=>{window.invalidSteps=value;},invalid);
+      await command.fill(multiple);
+      await prepare.click();
+      await page.getByText('Aclara los tramos.').waitFor();
+      assert.equal(await page.getByRole('button',{name:'Aplicar cambios al mensaje'}).count(),0);
+      assert.equal(await command.inputValue(),multiple);
+    }
+    await page.evaluate(()=>{window.invalidSteps=undefined;});
     await command.fill('Agenda una cita; cancela la cita');
     await prepare.click();
     await page.getByText('Faltan datos.').waitFor();
@@ -513,11 +563,29 @@ test('individual proposals, voice transcript review and session cleanup',async()
       'Hay una propuesta para revisar.','La operación se aplicó.',
     ]);
 
+    await page.evaluate(()=>{window.multiVoice=true;window.testAudioReceivedSamples=false;});
+    await record.click();
+    await page.getByText('Micrófono activo').waitFor();
+    await page.waitForFunction(()=>window.testAudioReceivedSamples===true,undefined,{timeout:5000});
+    await page.getByRole('button',{name:'Terminar grabación'}).click();
+    await transcript.waitFor();
+    await page.getByRole('button',{name:'Interpretar transcripción'}).click();
+    await page.getByRole('heading',{name:'Instrucción 2',exact:true}).waitFor();
+    assert.equal(await transcript.inputValue(),multiple);
+    await page.getByLabel('Editar instrucción 2').fill('Cancela la cita «Faro»');
+    const beforeVoiceSteps=await page.evaluate(()=>window.calls.filter(c=>c[0]==='voice.prepare').length);
+    await page.getByRole('button',{name:'Aplicar cambios al mensaje'}).click();
+    assert.equal(await transcript.inputValue(),'📅 Consulta mis citas; Cancela la cita «Faro»; Completa la cita');
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='voice.prepare').length),beforeVoiceSteps);
+    await page.getByText('Revisa y corrige la transcripción antes de enviarla.').waitFor();
+    await page.getByRole('button',{name:'Cancelar audio'}).click();
+    await page.evaluate(()=>{window.multiVoice=false;});
+
     await page.getByRole('button',{name:'Grabar instrucción'}).click();
     await page.getByText('Micrófono activo').waitFor();
     await page.getByRole('button',{name:'Cancelar audio'}).click();
     await page.waitForFunction(()=>window.testAudioTracks.every(t=>t.readyState==='ended'));
-    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='wav').length),1);
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='wav').length),2);
     await page.getByLabel('Instrucción en español').fill('Texto privado ficticio');
     await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true}); document.dispatchEvent(new Event('visibilitychange'));});
     await page.waitForFunction(()=>document.querySelector('textarea').value==='');

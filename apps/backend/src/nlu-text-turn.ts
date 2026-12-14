@@ -28,7 +28,10 @@ const prediction = z.union([item,z.strictObject({
 })]);
 const separator = /^(?:;\s*(?:(?:y|luego|después)\s+)?|y\s+|(?:luego|después)(?:\s+de\s+eso)?\s*,?\s+)$/iu;
 const unavailable = {status:"unavailable"} as const;
-const question = (questions:string[]) => ({status:"clarification_required",questions} as const);
+type IncompleteStep={step:number;start:number;end:number;questions:string[]};
+const question = (questions:string[],steps?:IncompleteStep[]) => ({
+  status:"clarification_required",questions,...(steps ? {steps} : {}),
+} as const);
 
 /** Only the coordinator supplies this context, never the model or HTTP body. */
 export interface AdmittedTextJob extends NluExecution {
@@ -57,8 +60,8 @@ export async function stillAuthorized(db:PrismaClient, token:unknown, job:Admitt
 }
 
 function segments(text:string, result:z.infer<typeof prediction>) {
-  if (result.status!=="multiple") return [{text,result}];
   const chars=Array.from(text);
+  if (result.status!=="multiple") return [{text,result,start:0,end:chars.length}];
   let cursor=0;
   const ordered=[];
   for (const step of result.steps) {
@@ -66,8 +69,8 @@ function segments(text:string, result:z.infer<typeof prediction>) {
     const gap=chars.slice(cursor,step.start).join("");
     if (cursor===0 ? !!gap.trim() : !separator.test(gap.trimStart())) return null;
     const part=chars.slice(step.start,step.end).join("");
-    if (!part.trim()) return null;
-    ordered.push({text:part,result:step.result});
+    if (!part.trim() || /["«»“”;]/u.test(part.replace(/"[^"«»“”]*"|«[^"«»“”]*»|“[^"«»“”]*”/gu,""))) return null;
+    ordered.push({text:part,result:step.result,start:step.start,end:step.end});
     cursor=step.end;
   }
   return chars.slice(cursor).join("").trim() ? null : ordered;
@@ -101,9 +104,13 @@ export async function prepareAdmittedText(
     if (steps.some(s=>s.result.status==="split_required")) {
       return {status:"split_required",questions:["Divide el mensaje en grupos de hasta cinco instrucciones."]} as const;
     }
-    const missing=steps.flatMap(({result})=>result.status==="clarification_required"
-      ? result.questions.length ? result.questions : ["¿Puedes precisar tu solicitud?"] : []);
-    if (missing.length) return question(missing);
+    const missing=steps.flatMap(({result,start,end},step)=>result.status==="clarification_required"
+      ? [{step,start,end,questions:result.questions.length ? result.questions : ["¿Puedes precisar tu solicitud?"]}] : []);
+    if (missing.length) {
+      // Only return spans of the original incomplete instructions. Never
+      // expose partial reads, draft IDs or proposed operations during repair.
+      return question(missing.flatMap(part=>part.questions),steps.length===1 ? undefined : missing);
+    }
     // Two terminal state changes on one literal reference are not independent.
     // Ask before resolving appointments, so a conflict cannot expose a partial turn.
     const terminal=new Map<string,"CANCEL_EVENT"|"COMPLETE_EVENT">();

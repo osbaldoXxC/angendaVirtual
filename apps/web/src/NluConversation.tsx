@@ -37,8 +37,10 @@ export type BusyAnswer = Readonly<{
   intervals:readonly {startsAt:string;endsAt:string}[];
 }>;
 type ReadAnswer=DayAnswer | BusyAnswer;
+type ClarificationStep=Readonly<{step:number;start:number;end:number;questions:readonly string[]}>;
 export type NluPrepared = {status:"review"; views:readonly NluView[]; answers?:readonly ReadAnswer[]} |
-  {status:"unsupported" | "split_required" | "clarification_required"; questions:readonly string[]} | {status:"unavailable"};
+  {status:"unsupported" | "split_required"; questions:readonly string[]} |
+  {status:"clarification_required"; questions:readonly string[]; steps?:readonly ClarificationStep[]} | {status:"unavailable"};
 export type NluClick = {action:"confirm" | "discard"; proposalId:string} |
   {action:"confirm-overlap"; proposalId:string; confirmationToken:string};
 export type NluClickResult = {status:string; confirmationToken?:string};
@@ -188,12 +190,64 @@ function FollowUp({text,locale,onApply}:{text:string;locale:Locale;onApply:(comm
   </fieldset>;
 }
 
+function validSteps(value:unknown,text:string):value is readonly ClarificationStep[] {
+  if (!Array.isArray(value) || !value.length || value.length>5 || Array.from(text).length>512) return false;
+  const seen=new Set<number>();
+  let end=0;
+  let previousStep=-1;
+  return value.every(item=>{
+    if (!item || typeof item!=="object" || !Number.isSafeInteger(item.step) || item.step<0 || item.step>4 ||
+        seen.has(item.step) || item.step<=previousStep || !Number.isSafeInteger(item.start) || !Number.isSafeInteger(item.end) ||
+        item.start<end || item.start<0 || item.end<=item.start || item.end>Array.from(text).length ||
+        !Array.isArray(item.questions) || !item.questions.length ||
+        item.questions.some((question:unknown)=>typeof question!=="string" || !question.trim())) return false;
+    seen.add(item.step); end=item.end; previousStep=item.step;
+    return true;
+  });
+}
+
+function MultiFollowUp({text,steps,locale,onApply}:{text:string;steps:readonly ClarificationStep[];locale:Locale;onApply:(text:string)=>void}) {
+  const points=Array.from(text);
+  const [values,setValues]=useState(()=>steps.map(item=>points.slice(item.start,item.end).join("")));
+  const spanish=locale==="es-MX";
+  let cursor=0;
+  let assembled="";
+  steps.forEach((item,index)=>{
+    assembled+=points.slice(cursor,item.start).join("")+values[index];
+    cursor=item.end;
+  });
+  assembled+=points.slice(cursor).join("");
+  const changed=assembled!==text;
+  const ready=changed && values.every(value=>!!value.trim()) && !/[\r\n]/u.test(assembled) && Array.from(assembled).length<=512;
+  const update=(index:number,value:string)=>setValues(old=>old.map((entry,i)=>i===index?value:entry));
+  return <section aria-label={spanish?"Aclarar instrucciones":"Clarify instructions"}>
+    {steps.map((item,index)=><article key={item.step}>
+      <h3>{spanish?"Instrucción":"Instruction"} {item.step+1}</h3>
+      <p><mark>{points.slice(item.start,item.end).join("")}</mark></p>
+      {item.questions.map((question,i)=><p key={i}>{question}</p>)}
+      <label>{spanish?`Editar instrucción ${item.step+1}`:`Edit instruction ${item.step+1}`}
+        <textarea maxLength={1024} value={values[index]} onChange={event=>update(index,event.target.value)}/>
+      </label>
+      <FollowUp key={item.step+":"+values[index]} text={values[index].trim()} locale={locale} onApply={command=>{
+        const before=values[index].match(/^\s*/u)?.[0] ?? "";
+        const after=values[index].match(/\s*$/u)?.[0] ?? "";
+        update(index,before+command+after);
+      }}/>
+    </article>)}
+    {ready && <p>{assembled}</p>}
+    <button type="button" disabled={!ready} onClick={()=>{if(ready) onApply(assembled);}}>
+      {spanish?"Aplicar cambios al mensaje":"Apply changes to message"}
+    </button>
+  </section>;
+}
+
 export function NluConversation({transport, sessionKey, locale, onClose, onUnauthorized}: {transport:NluTransport; sessionKey:string; locale:Locale; onClose:()=>void; onUnauthorized:()=>void}) {
   const t=copy[locale];
   const voiceText=voiceCopy[locale];
   const [text,setText]=useState(""); const [zone,setZone]=useState("");
   const [visibility,setVisibility]=useState<"" | "PRIVATE" | "SHARED">("");
   const [clarify,setClarify]=useState(false);
+  const [stepClarification,setStepClarification]=useState<{text:string;steps:readonly ClarificationStep[]}>();
   const instruction=useRef<HTMLTextAreaElement>(null);
   const [answers,setAnswers]=useState<readonly ReadAnswer[]>([]);
   const [views,setViews]=useState<readonly NluView[]>([]); const [questions,setQuestions]=useState<readonly string[]>([]);
@@ -223,6 +277,7 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
     setTranscriptRevision(undefined);
     setVoicePhase(undefined);
     setClarify(false);
+    setStepClarification(undefined);
     setViews([]);
     setAnswers([]);
     setQuestions([]);
@@ -301,6 +356,7 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
       setTranscriptRevision(undefined);
       setText("");
       setClarify(false);
+      setStepClarification(undefined);
       setQuestions([]);
       setNotice("");
     }
@@ -327,11 +383,17 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
       } else if(result.status==="unavailable") setNotice(t.unavailable);
       else {
         setQuestions(result.questions);
-        setClarify(result.status==="clarification_required");
         const next="transcriptRevision" in result ? result.transcriptRevision : undefined;
+        const sentText=revision!==undefined ? text.trim() : text;
+        const hasSteps=result.status==="clarification_required" && Object.prototype.hasOwnProperty.call(result,"steps");
+        const canRestore=revision===undefined || (typeof next==="number" && Number.isSafeInteger(next) && next>revision);
+        if (hasSteps && canRestore && result.status==="clarification_required" && validSteps(result.steps,sentText))
+          setStepClarification({text:sentText,steps:result.steps});
+        else setStepClarification(undefined);
+        setClarify(result.status==="clarification_required" && !hasSteps);
         if (revision!==undefined && typeof next==="number" && Number.isSafeInteger(next) && next>revision &&
             (result.status==="clarification_required" || result.status==="split_required")) {
-          setText(text);
+          setText(sentText);
           setTranscriptRevision(next);
         }
       }
@@ -392,14 +454,20 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
         ref={instruction} value={text} maxLength={1024} disabled={!!voicePhase}
         onChange={event=>{
           if (transcriptRevision===undefined) reset();
-          else {speaker.stop(); setClarify(false); setQuestions([]);}
+          else {speaker.stop(); setClarify(false); setQuestions([]); setStepClarification(undefined);}
           setText(event.target.value);
         }} /></label>
-      <label>{t.zone}<input value={zone} onChange={event=>{if (transcriptRevision===undefined && !voicePhase) reset(); setZone(event.target.value);}} placeholder="America/Guatemala" /></label>
-      <label>{t.visibility}<select value={visibility} onChange={event=>{if (transcriptRevision===undefined && !voicePhase) reset(); setVisibility(event.target.value as typeof visibility);}}><option value="">{t.select}</option><option value="PRIVATE">{t.private}</option><option value="SHARED">{t.shared}</option></select></label>
+      <label>{t.zone}<input value={zone} onChange={event=>{if (transcriptRevision===undefined && !voicePhase) reset(); else {setStepClarification(undefined); setClarify(false); setQuestions([]);} setZone(event.target.value);}} placeholder="America/Guatemala" /></label>
+      <label>{t.visibility}<select value={visibility} onChange={event=>{if (transcriptRevision===undefined && !voicePhase) reset(); else {setStepClarification(undefined); setClarify(false); setQuestions([]);} setVisibility(event.target.value as typeof visibility);}}><option value="">{t.select}</option><option value="PRIVATE">{t.private}</option><option value="SHARED">{t.shared}</option></select></label>
       <button type="submit" disabled={busy}>{busy ? t.loading : transcriptRevision===undefined ? t.prepare : voiceText.send}</button>
     </form>
-    {notice && <p role="status">{notice}</p>}{questions.map((question,index)=><p key={index}>{question}</p>)}
+    {notice && <p role="status">{notice}</p>}{!stepClarification && questions.map((question,index)=><p key={index}>{question}</p>)}
+    {stepClarification && !busy && <MultiFollowUp text={stepClarification.text} steps={stepClarification.steps} locale={locale} onApply={command=>{
+      if (transcriptRevision===undefined) reset();
+      else {speaker.stop(); setQuestions([]); setClarify(false); setStepClarification(undefined);}
+      setText(command);
+      instruction.current?.focus();
+    }}/>}
     {clarify && !!text && !busy && <FollowUp text={text.trim()} locale={locale} onApply={command=>{
       if (transcriptRevision===undefined) reset();
       else {setQuestions([]); setClarify(false);}

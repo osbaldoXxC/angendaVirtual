@@ -278,6 +278,61 @@ describe("NLU text job to server turn",()=>{
     expect(result).toEqual({status:"unsupported",questions:[outsideAgenda]});
     expect(state.writes).toBe(0);
   });
+  it("binds clarification to complete Unicode spans and refuses a separator inside a quoted title",async()=>{
+    const {prepare,state}=fixture();
+    const first="Consulta mis citas de mañana con el título «📅 Visita»";
+    const text=first+"; Cancela la cita";
+    const start=Array.from(first).length+2;
+    const incomplete={status:"clarification_required",questions:[]};
+    const steps=[{start:0,end:start-2,result:{status:"candidate",candidate:{
+      intent:"QUERY_EVENTS",dateText:"mañana",titleText:"📅 Visita"}}},
+      {start,end:Array.from(text).length,result:incomplete}];
+    const questions=["¿Puedes precisar tu solicitud?"];
+    expect(await prepare(text,async()=>({status:"multiple",steps}))).toEqual({
+      status:"clarification_required",questions,steps:[{step:1,start,end:Array.from(text).length,questions}],
+    });
+    const corrupt="Consulta mis citas de mañana con el título «📅; Cancela la cita»";
+    const end=Array.from(corrupt.split(";")[0]).length;
+    expect(await prepare(corrupt,async()=>({status:"multiple",steps:[
+      {start:0,end,result:incomplete},{start:end+2,end:Array.from(corrupt).length,result:incomplete},
+    ]}))).toEqual({status:"clarification_required",questions:["¿Puedes separar claramente las instrucciones?"]});
+    expect(state.writes).toBe(0);
+  });
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("repairs two missing instructions in one reviewed voice revision through INT8",async()=>{
+    const {db,ticket,clock,token,state,active}=fixture("2028-04-01T04:30:00Z");
+    const voice=new VoiceReviewSession(db,ticket,clock);
+    const privacy=await configureVoice(voice,token);
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-refusals-int8");
+    const pieces=["Consulta mis citas de mañana con el título «📅 Revisión»","Consulta mis citas",
+      "Agenda visita mañana a las tres de la tarde en oficina para revisar las cuentas"];
+    const text=pieces.join("; ");
+    try {
+      active.kind="STT";
+      const transcript=await voice.transcribe(ticket,token,privacy,()=>Readable.from([]),
+        async()=>({status:"review_required",text}));
+      if (transcript.status!=="review_required") throw Error("Missing voice revision");
+      active.kind="NLU";
+      const request={revision:transcript.revision,text,controls:Array(3).fill(options)};
+      const result=await voice.prepareReviewed(ticket,token,request,infer);
+      if (result.status!=="clarification_required" || !result.steps || !("transcriptRevision" in result)) {
+        throw Error("Missing guided multi-step repair");
+      }
+      expect(result.steps.map(s=>[s.step,Array.from(text).slice(s.start,s.end).join("")]))
+        .toEqual([[1,pieces[1]],[2,pieces[2]]]);
+      expect(result.questions).toEqual(["¿Qué día quieres consultar?","¿La cita es presencial, virtual o telefónica?"]);
+      expect(result).not.toHaveProperty("views");
+      expect(result).not.toHaveProperty("answers");
+      expect(await voice.prepareReviewed(ticket,token,request,infer)).toEqual({status:"unavailable"});
+      const corrected=[pieces[0],pieces[1]+" de hoy",pieces[2]+" modalidad virtual"].join("; ");
+      expect(await voice.prepareReviewed(ticket,token,
+        {...request,revision:result.transcriptRevision,text:corrected},infer)).toMatchObject({
+          status:"review",answers:[{step:0,titleText:"📅 Revisión"},{step:1,date:"2028-03-31"}],
+          views:[{step:2,action:"CREATE_EVENT",fields:{title:"visita",modality:"VIRTUAL"}}],
+        });
+      expect(state.writes).toBe(0);
+    } finally {voice.close();}
+  },20000);
   it("binds one invocation to the current coordinator generation, scope and deadline",async()=>{
     const {bind,ticket,active}=fixture();
     const infer=vi.fn(async()=>candidate);
