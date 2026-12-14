@@ -27,6 +27,7 @@ class FeatureDataset:
     tokenizer: FrozenTokenizer
     examples: Mapping[str, CandidateFeatures]
     holdout_status: str
+    rejection_intent_id: int | None = None
 
 
 def _catalog(catalog: Mapping[str, int], *, require_o: bool = False) -> None:
@@ -82,4 +83,5 @@ def prepare_candidate_features(dataset: CandidateDataset, tokenizer_config: Voca
                                                    tuple(token.token_id for token in tokens),
                                                    intent_ids[annotation.intent], labels,
                                                    annotation.consensus_fingerprint)
-    return FeatureDataset(tokenizer, MappingProxyType(features), dataset.split.holdout_status)
+    return FeatureDataset(tokenizer, MappingProxyType(features), dataset.split.holdout_status,
+                          intent_ids.get("OUT_OF_SCOPE"))

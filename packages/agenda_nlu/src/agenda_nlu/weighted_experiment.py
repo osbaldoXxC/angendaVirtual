@@ -14,6 +14,7 @@ from torch.nn import functional as F
 from . import weak_training as w
 from .baselines import CrfBaselineConfig, _features, _validate_bio
 from .bio_alignment import bio_ids_to_spans
+from .training_loss import joint_intent_bio_loss
 from .validation_hybrid import score
 from .weak_augmentation_experiment import check_isolation, read_train_validation
 
@@ -29,7 +30,7 @@ def weighted_order(training, seed, *, cap=5.0):
 
 
 def intent_weights(training, names):
-    """Preserve all BIO examples and rebalance only the intent loss."""
+    """Compute class weights for the intent loss."""
     if not training or any(r[0].split != 'train' for r in training):
         raise ValueError('Expected only training rows')
     counts=Counter(r[0].intent for r in training)
@@ -53,7 +54,7 @@ def fit_weighted(seed, architecture, dropout, training, validation, names, tags,
             words,chars,mask,intents,labels = w.batch_for([training[i] for i in order[start:start+32]],names)
             optimizer.zero_grad(set_to_none=True)
             il,tl = model(words,chars,mask,dropout)
-            loss = F.cross_entropy(il,intents,weight=weights) + F.cross_entropy(tl.reshape(-1,len(tags)),labels.reshape(-1),ignore_index=-100)
+            loss = joint_intent_bio_loss(il, tl, intents, labels, names, intent_weights=weights)
             if not torch.isfinite(loss).item(): raise ValueError('Nonfinite loss')
             loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(),1.0,error_if_nonfinite=True); optimizer.step()
         model.eval(); total = 0.0
@@ -61,7 +62,7 @@ def fit_weighted(seed, architecture, dropout, training, validation, names, tags,
             for start in range(0,len(validation),32):
                 part=validation[start:start+32]; words,chars,mask,intents,labels=w.batch_for(part,names)
                 il,tl=model(words,chars,mask)
-                loss=F.cross_entropy(il,intents)+F.cross_entropy(tl.reshape(-1,len(tags)),labels.reshape(-1),ignore_index=-100)
+                loss = joint_intent_bio_loss(il, tl, intents, labels, names)
                 total+=float(loss)*len(part)
         value=total/len(validation)
         if value < best:
@@ -116,7 +117,8 @@ def run(directory, *, cycle=None, loss_weighting=False):
     if fingerprint != data['sha256']:
         raise ValueError('Selected development changed')
     model_name=cycle['model']
-    if not isinstance(model_name,str) or not __import__('re').fullmatch(r'curated-[0-9a-f]{16}',model_name):
+    from .fit_policy import valid_recurrent
+    if not valid_recurrent(model_name):
         raise ValueError('Invalid selected model')
     baseline=root/model_name; prior=json.loads((baseline/'report.json').read_text('utf-8'))
     if prior['input_sha256'] != fingerprint: raise ValueError('Model and development mismatch')
@@ -135,6 +137,7 @@ def run(directory, *, cycle=None, loss_weighting=False):
     identity={'loss_weighting':loss_weighting,'development_sha256':fingerprint,'baseline':model_name,'baseline_hashes':baseline_hashes,
               'configuration':selected,'seed':seed,'method_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
               'trainer_sha256':hashlib.sha256(Path(w.__file__).read_bytes()).hexdigest(),
+              'loss_sha256':hashlib.sha256(Path(__file__).with_name("training_loss.py").read_bytes()).hexdigest(),
               'torch_version':str(torch.__version__)}
     version=hashlib.sha256(json.dumps(identity,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     target=root/('weighted-'+version[:20])

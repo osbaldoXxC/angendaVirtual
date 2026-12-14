@@ -7,6 +7,7 @@ import torch
 
 from .auto_pipeline import check, read, save
 from .curation import encode, save_version
+from .fit_policy import POLICY, entity_name
 from .owner_approval import local_directory
 from .pilot import digest, read_lines
 from .refined_crf import train_crf
@@ -17,24 +18,27 @@ from .weak_training import load_records
 
 
 def store_entities(root, rows, sha):
-    directory = root / ("entities-"+sha[:16])
+    directory = root / entity_name(sha)
     if directory.resolve().parent != root.resolve():
         raise ValueError("Invalid entity directory")
     tags = {"O":0}
     for label in sorted(load_catalog()["entities"]):
         for prefix in ("B-", "I-"):
             tags[prefix+label]=len(tags)
+    training = [r for r in rows if r.split=="train" and r.intent!="OUT_OF_SCOPE"]
     if not directory.exists():
-        training = [r for r in rows if r.split=="train"]
         raw = train_crf(training)
         with TemporaryDirectory(dir=root) as temp:
             stage = Path(temp)/"entities"
             stage.mkdir()
             (stage/"entities.crfsuite").write_bytes(raw)
             save(stage/"metadata.json",dict(tags=tags))
-            save(stage/"hybrid.json",dict(input_sha256=sha, crf_sha256=digest(raw), train=len(training)))
+            save(stage/"hybrid.json",dict(input_sha256=sha, crf_sha256=digest(raw), train=len(training),
+                                          training_policy=POLICY))
             stage.rename(directory)
     evidence = read(directory/"hybrid.json")
+    check(evidence["training_policy"],POLICY)
+    check(evidence["train"],len(training))
     check(read(directory/"metadata.json")["tags"], tags)
     check(evidence["input_sha256"], sha)
     check(evidence["crf_sha256"], digest((directory/"entities.crfsuite").read_bytes()))

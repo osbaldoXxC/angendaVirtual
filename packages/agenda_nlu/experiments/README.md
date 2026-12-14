@@ -108,3 +108,9 @@ La [comparación](../../../docs/ml/EVIDENCIA-CONTEXTO-ENTIDADES.json) separa la 
 ### Ampliación por entidades ausentes
 
 Ejecutar `& $python -m agenda_nlu.slot_experiment`. Se generan familias según los tipos de entidad que faltaron en el diagnóstico anterior. Una coincidencia de patrón con el paquete, el desarrollo o los diagnósticos excluye la familia completa. En la [comparación](../../../docs/ml/EVIDENCIA-AMPLIACION-ENTIDADES.json) se añadieron 296 ejemplos de 37 familias de entrenamiento. Sobre las 24 paráfrasis se pasó de 16 a 22 intenciones correctas y de 0 a 3 interpretaciones completas. Son diagnósticos adaptativos y no miden generalización independiente. En la validación automática de 139 frases, las interpretaciones completas pasaron de 35 a 41 y las intenciones correctas bajaron de 131 a 129.
+
+### Rechazo separado del aprendizaje de entidades
+
+Las nuevas variantes recurrentes y CRF llevan el sufijo `-r1` y no sustituyen las anteriores. `OUT_OF_SCOPE` participa en la clasificación de intención y se excluye de la pérdida BIO y del ajuste CRF. Un lote compuesto solo de rechazos deja desconectada la salida de entidades para evitar actualizaciones por el historial del optimizador.
+
+Ejecutar `& $python -m agenda_nlu.rejection_training` para repetir la [comparación pareada](../../../docs/ml/EVIDENCIA-RECHAZO-AISLADO.json) con la arquitectura y la semilla de la referencia recurrente congelada. De 1,071 ejemplos de entrenamiento, 98 solo entrenan el rechazo y 973 aportan etiquetas BIO. El híbrido pasó de 106 a 105 aciertos de intención y mantuvo 41 interpretaciones completas entre 139 ejemplos de validación automática. La comprobación ONNX se limita a tres ejemplos con lote de tamaño uno. Una nueva ejecución de `recurrent_refinement` guarda los resultados con sufijo `-R1` para preservar la comparación histórica. Ninguno de estos comandos activa el candidato.

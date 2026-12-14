@@ -81,6 +81,7 @@ def collate_train(examples: Sequence[LabeledExample], config: BatchConfig) -> Tr
 class LossConfig:
     intention_weight: float
     tag_weight: float
+    rejection_intent_id: int | None = None
 
 
 class LossOutput(NamedTuple):
@@ -104,6 +105,19 @@ def multitask_cross_entropy(output: ModelOutput, batch: TrainingBatch, config: L
             batch.intention_ids.dtype != torch.long or batch.tag_ids.dtype != torch.long or
             not torch.any(batch.token_mask)):
         raise ValueError("Output and batch dimensions or masks do not match")
+    if (config.rejection_intent_id is not None and
+            (type(config.rejection_intent_id) is not int or
+             not 0 <= config.rejection_intent_id < output.intention_logits.shape[1])):
+        raise ValueError("Invalid rejection intention ID")
+    if torch.any((batch.tag_ids[batch.token_mask] < 0) |
+                 (batch.tag_ids[batch.token_mask] >= output.tag_logits.shape[2])):
+        raise ValueError("Invalid token label")
     intent_loss = F.cross_entropy(output.intention_logits, batch.intention_ids)
-    tag_loss = F.cross_entropy(output.tag_logits[batch.token_mask], batch.tag_ids[batch.token_mask])
+    mask = batch.token_mask
+    if config.rejection_intent_id is not None:
+        mask = mask & (batch.intention_ids != config.rejection_intent_id).unsqueeze(1)
+    # A zero-valued gradient still lets AdamW decay or move the entity head.
+    # Keep the whole branch disconnected for rejection-only batches.
+    tag_loss = (F.cross_entropy(output.tag_logits[mask], batch.tag_ids[mask]) if torch.any(mask)
+                else output.tag_logits.new_zeros(()))
     return LossOutput(config.intention_weight * intent_loss + config.tag_weight * tag_loss, intent_loss, tag_loss)

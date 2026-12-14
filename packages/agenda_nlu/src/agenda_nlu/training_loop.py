@@ -115,11 +115,15 @@ def train_from_scratch(architecture: Literal["bigru", "bilstm", "transformer"],
                         batch = collate_train(rows, batch_config)
                         losses = multitask_cross_entropy(model(batch.token_ids, batch.token_mask), batch, config.step.loss)
                         intent_total += losses.intention.item() * len(rows)
-                        tokens = int(batch.token_mask.sum().item())
+                        supervised = batch.token_mask
+                        rejection_id = config.step.loss.rejection_intent_id
+                        if rejection_id is not None:
+                            supervised = supervised & (batch.intention_ids != rejection_id).unsqueeze(1)
+                        tokens = int(supervised.sum().item())
                         tag_total += losses.tags.item() * tokens
                         token_count += tokens
                 val_loss = (config.step.loss.intention_weight * intent_total / len(validation_rows) +
-                            config.step.loss.tag_weight * tag_total / token_count)
+                            config.step.loss.tag_weight * (tag_total / token_count if token_count else 0.0))
                 if not isfinite(val_loss):
                     raise ValueError("Non-finite validation loss")
                 history.append(EpochResult(epoch, train_total / len(train_rows), val_loss))

@@ -24,6 +24,15 @@ def score(pairs):
                 entity_micro_f1=2*hits/(total+predicted) if total+predicted else None)
 
 
+def _entity_training(records, labels):
+    """Filter refusal examples from CRF fitting without changing intent records."""
+    examples = [BioTrainingExample("train",r.text,tokens,tuple(labels[i] for i in ids))
+                for r,tokens,_,_,ids in records if r.split=="train" and r.intent!="OUT_OF_SCOPE"]
+    if not examples:
+        raise ValueError("No usable entity training records")
+    return examples
+
+
 def run(directory, *, source=None):
     source = source or directory/"training.jsonl"
     fingerprint = sha256(source.read_bytes()).hexdigest()
@@ -34,8 +43,8 @@ def run(directory, *, source=None):
     model, tokenizer, chars, names, tags, _ = w.load_artifact(directory)
     records = encode(rows, tokenizer, chars, names, tags)
     labels = {i:label for label,i in tags.items()}
-    train = [BioTrainingExample("train",r.text,tokens,tuple(labels[i] for i in ids))
-             for r,tokens,_,_,ids in records if r.split=="train"]
+    train = _entity_training(records, labels)
+    train_count = sum(r.split=="train" for r, *_ in records)
     validation = [example for example in records if example[0].split=="validation"]
     crf = BioCrfBaseline(CrfBaselineConfig(1,2,3,.1,.1,40,True),frozenset(tags))
     crf.fit_train(train)
@@ -67,7 +76,7 @@ def run(directory, *, source=None):
     (directory/"entities.crfsuite").write_bytes(crf_bytes)
     return dict(crf_sha256=sha256(crf_bytes).hexdigest(),scope="Weak validation only. No evaluation of test or blind examples.",
                 input_sha256=fingerprint, baseline_sha256=sha256((directory/"tensors.npz").read_bytes()).hexdigest(),
-                train=len(train),validation=len(validation),neural=score(neural),
+                train=train_count,entity_train=len(train),validation=len(validation),neural=score(neural),
                 neural_intent_crf_entities=score(hybrid), invalid_crf_neural_fallbacks=invalid)
 
 

@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 import json
 
 from .active_learning import read_state
+from .fit_policy import POLICY, recurrent_name, valid_recurrent
 from .blind_evaluation import evaluate
 from .owner_approval import local_directory, owner_key
 from .pilot import digest
@@ -45,9 +46,8 @@ def prepare(directory):
 
 def current_model(directory):
     """Resolve only a verified local experimental model, never the legacy baseline."""
-    import re
     version = read(directory/"cycle.json")["model"]
-    if not re.fullmatch("curated-[0-9a-f]{16}",version):
+    if not valid_recurrent(version):
         raise ValueError("Invalid local model version")
     model = directory/version
     if model.resolve().parent != directory.resolve():
@@ -63,7 +63,9 @@ def models(directory, data, *, baseline=None):
     dataset = directory/data["file"]
     sha = digest(dataset.read_bytes())
     check(sha,data["sha256"])
-    output = directory/("curated-"+sha[:16])
+    output = directory/recurrent_name(sha,baseline)
+    if output.is_symlink() or output.resolve().parent!=directory.resolve():
+        raise ValueError("Invalid model location")
     if not output.exists():
         with TemporaryDirectory(dir=directory) as tmp:
             stage = Path(tmp)/"fit"
@@ -72,8 +74,12 @@ def models(directory, data, *, baseline=None):
             else:
                 from .short_experiment import train
                 train(dataset,stage,baseline)
+            summary = read(stage/"report.json")
+            summary["training_policy"] = POLICY
+            save(stage/"report.json",summary)
             stage.rename(output)
     report = read(output/"report.json")
+    check(report["training_policy"],POLICY)
     check(report["input_sha256"],sha)
     check(report["test_weak_agreement"],None)
     if baseline is not None:

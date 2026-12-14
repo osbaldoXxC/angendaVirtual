@@ -6,6 +6,7 @@ import torch
 
 from .auto_pipeline import check, read, save
 from .curation import checked, encode, prepare, save_version
+from .fit_policy import valid_entities
 from .owner_approval import local_directory, owner_key
 from .pilot import digest, read_lines
 from .refined_experiment import store_entities
@@ -59,8 +60,9 @@ def compare_heads(root, base, trial):
         predictions = [predict(directory,r.text)["intent"] for r in valid]
         cross[name] = {}
         for entity_name, entity_model in models.items():
-            crf = root/("entities-"+entity_model["input_sha256"][:16])
-            check(crf.name,entity_model["crf_directory"])
+            check(valid_entities(entity_model["crf_directory"],entity_model["input_sha256"]),True)
+            crf = root/entity_model["crf_directory"]
+            check(crf.resolve().parent,root.resolve())
             check(digest((crf/"entities.crfsuite").read_bytes()),entity_model["crf_sha256"])
             cross[name][entity_name] = evaluate_frames(crf,valid,predictions)
         check(cross[name][name],model["validation_frames"])

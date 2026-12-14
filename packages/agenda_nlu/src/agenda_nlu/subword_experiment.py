@@ -14,6 +14,7 @@ from .intent_probe import PROBES
 from .owner_approval import local_directory
 from .pilot import digest, read_lines
 from .curation import encode
+from .fit_policy import entity_name, valid_recurrent
 from .rejection_probe import CASES
 from .scope_policy import rejects_request
 from .subword_intents import SubwordIntentModel, fit, matrix
@@ -121,7 +122,15 @@ def choose_crf(root, evidence, validation, predictions, *, refined=None):
         fingerprint = evidence[key]["input_sha256"] if key!="refined" else refined
         if len(fingerprint) != 64 or any(c not in "0123456789abcdef" for c in fingerprint):
             raise ValueError("Invalid CRF input fingerprint")
-        directory = root / (("entities-" if key=="refined" else "curated-") + fingerprint[:16])
+        if key=="refined":
+            directory = root/entity_name(fingerprint)
+        else:
+            name = evidence[key].get("version","curated-"+fingerprint[:16])
+            if not valid_recurrent(name,fingerprint):
+                raise ValueError("Inconsistent historical CRF identity")
+            directory = root/name
+        if directory.resolve().parent!=root.resolve():
+            raise ValueError("Invalid entity location")
         source = root / ("development-" + fingerprint[:16] + ".jsonl")
         check(digest(source.read_bytes()), fingerprint)
         check(read(directory / "hybrid.json")["input_sha256"], fingerprint)

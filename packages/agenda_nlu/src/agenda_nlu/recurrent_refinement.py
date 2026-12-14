@@ -33,7 +33,9 @@ def compare(root, accepted, conflicts):
                    hybrid=hybrid["neural_intent_crf_entities"], invalid_crf=hybrid["invalid_crf_neural_fallbacks"],
                    onnx_examples=parity["examples"], onnx_parity=parity["intent_and_bio_decisions_match"],
                    test_evaluated=False, holdout_evaluated=False, activated=False)
-    save(docs/"EVIDENCIA-RECURRENTE-REFINADA.json",details)
+    # The original report is the frozen control for the paired loss experiment.
+    details["training_policy"] = report["training_policy"]
+    save(docs/"EVIDENCIA-RECURRENTE-REFINADA-R1.json",details)
     return details
 
 

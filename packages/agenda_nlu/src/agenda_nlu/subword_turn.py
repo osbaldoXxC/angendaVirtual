@@ -5,6 +5,7 @@ import re
 
 from .auto_pipeline import read, check
 from .experimental_cli import preview_text
+from .fit_policy import valid_entities, valid_recurrent
 from .pilot import digest
 from .semantic_catalog import load_catalog
 from .text_turn import _interpret, main
@@ -29,9 +30,9 @@ def load_predictor(root, evidence, *, int8=False):
             raise ValueError("Invalid contextual entity version")
     elif evidence["crf_directory"].startswith("entities-"):
         check(evidence["crf_input_sha256"], evidence["input_sha256"])
-        check(evidence["crf_directory"], "entities-" + evidence["input_sha256"][:16])
+        check(valid_entities(evidence["crf_directory"],evidence["input_sha256"]),True)
     else:
-        check(evidence["crf_directory"], "curated-" + evidence["crf_input_sha256"][:16])
+        check(valid_recurrent(evidence["crf_directory"],evidence["crf_input_sha256"]),True)
     directory = root / evidence["directory"]
     entities = root / evidence["crf_directory"]
     if any(path.resolve().parent != root.resolve() for path in (directory, entities)):

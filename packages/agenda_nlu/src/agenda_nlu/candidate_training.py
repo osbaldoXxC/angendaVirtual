@@ -4,6 +4,7 @@ Split assignments and provenance must come from a trusted source. Structural
 checks cannot establish corpus approval or detect forged assignment records.
 """
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Literal
 
 from .candidate_features import CandidateFeatures, FeatureDataset
@@ -42,6 +43,10 @@ def train_candidate(architecture: Literal["bigru", "bilstm", "transformer"],
     if (len(features.tokenizer.vocabulary) != batch_config.vocab_size or
             features.tokenizer.pad_id != batch_config.pad_id):
         raise ValueError("Tokenizer and batch vocabulary must agree")
+    rejection_id = features.rejection_intent_id
+    if rejection_id is not None and (type(rejection_id) is not int or
+                                      not 0 <= rejection_id < batch_config.intention_count):
+        raise ValueError("Invalid rejection intention ID")
     selections = []
     for ids, expected in ((train_ids, "train"), (validation_ids, "validation")):
         if isinstance(ids, (str, bytes)) or not isinstance(ids, Sequence) or not ids:
@@ -53,4 +58,6 @@ def train_candidate(architecture: Literal["bigru", "bilstm", "transformer"],
         selections.append([features.examples[key] for key in sorted(ids)])
     train_rows = [LabeledExample("train", x.token_ids, x.intent_id, x.tag_ids) for x in selections[0]]
     validation_rows = [ValidationExample("validation", x.token_ids, x.intent_id, x.tag_ids) for x in selections[1]]
-    return train_from_scratch(architecture, model_config, batch_config, config, train_rows, validation_rows)
+    loss = replace(config.step.loss, rejection_intent_id=rejection_id)
+    configured = replace(config, step=replace(config.step, loss=loss))
+    return train_from_scratch(architecture, model_config, batch_config, configured, train_rows, validation_rows)

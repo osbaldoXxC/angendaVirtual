@@ -68,7 +68,8 @@ def validate_baselines(
     entities = BioCrfBaseline(crf, frozenset(tag_ids))
     intents.fit_train([IntentTrainingExample("train", selected[k].text, selected[k].intent) for k in train])
     entities.fit_train([BioTrainingExample("train", selected[k].text, tokens[k],
-                                           tuple(labels[i] for i in features.examples[k].tag_ids)) for k in train])
+                                         tuple(labels[i] for i in features.examples[k].tag_ids))
+                        for k in train if selected[k].intent!="OUT_OF_SCOPE"])
     predictions = intents.predict([selected[k].text for k in validation])
     intent_rows, entity_rows = [], []
     for key, prediction in zip(validation, predictions, strict=True):

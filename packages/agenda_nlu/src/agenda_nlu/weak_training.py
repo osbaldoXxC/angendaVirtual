@@ -19,6 +19,7 @@ from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
 from .bio_alignment import EntitySpan, bio_ids_to_spans, spans_to_bio_ids
 from .tokenizers import FrozenTokenizer, VocabularyConfig, build_from_train
 from .semantic_catalog import load_catalog
+from .training_loss import joint_intent_bio_loss
 
 SEEDS = (101, 202, 303, 404, 505)
 TEMPERATURES = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0)
@@ -190,14 +191,14 @@ def fit(seed, architecture, dropout, train_data, val_data, names, tag_count):
         for start in range(0,len(order),32):
             w,c,m,y,t = batch_for([train_data[i] for i in order[start:start+32]], names)
             optimizer.zero_grad(set_to_none=True); il,tl=model(w,c,m,dropout)
-            loss=F.cross_entropy(il,y)+F.cross_entropy(tl.reshape(-1,tag_count),t.reshape(-1),ignore_index=-100)
+            loss=joint_intent_bio_loss(il,tl,y,t,names)
             if not torch.isfinite(loss).item(): raise ValueError('Non-finite training loss')
             loss.backward(); nn.utils.clip_grad_norm_(model.parameters(),1.0,error_if_nonfinite=True); optimizer.step()
         model.eval(); total=0.0
         with torch.inference_mode():
             for start in range(0,len(val_data),32):
                 part=val_data[start:start+32]; w,c,m,y,t=batch_for(part,names); il,tl=model(w,c,m)
-                loss=F.cross_entropy(il,y)+F.cross_entropy(tl.reshape(-1,tag_count),t.reshape(-1),ignore_index=-100)
+                loss=joint_intent_bio_loss(il,tl,y,t,names)
                 total += float(loss)*len(part)
         loss=total/len(val_data)
         if loss < best:
@@ -267,8 +268,9 @@ def _infer_loaded(artifact,text):
     w,c,m,_,_=batch_for(data,names)
     with torch.inference_mode():
         il,tl=model(w,c,m); probs=torch.softmax(il[0]/temp,-1)
-        spans=bio_ids_to_spans(text,tokens,decode(tl[0],tags),tags)
-    return {'status':'experimental_candidate','intent':names[int(il[0].argmax())], 'confidence':float(probs.max()),
+        intent=names[int(il[0].argmax())]
+        spans=() if intent=="OUT_OF_SCOPE" else bio_ids_to_spans(text,tokens,decode(tl[0],tags),tags)
+    return {'status':'experimental_candidate','intent':intent, 'confidence':float(probs.max()),
             'entities':[{'label':s.entity_type,'start':s.start,'end':s.end,'text':text[s.start:s.end]} for s in spans]}
 
 

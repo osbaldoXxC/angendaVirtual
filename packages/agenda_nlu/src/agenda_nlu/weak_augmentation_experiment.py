@@ -16,6 +16,7 @@ from torch.nn import functional as F
 
 from . import weak_training as w
 from .bio_alignment import EntitySpan, spans_to_bio_ids
+from .training_loss import joint_intent_bio_loss
 
 
 def read_train_validation(path, *, augmentation=False):
@@ -76,7 +77,7 @@ def validation_loss(model, data, names, tags):
         for start in range(0,len(data),32):
             part=data[start:start+32]; words,chars,mask,intents,labels=w.batch_for(part,names)
             il,tl=model(words,chars,mask)
-            loss=F.cross_entropy(il,intents)+F.cross_entropy(tl.reshape(-1,len(tags)),labels.reshape(-1),ignore_index=-100)
+            loss = joint_intent_bio_loss(il, tl, intents, labels, names)
             total+=float(loss)*len(part)
     return total/len(data)
 
@@ -144,7 +145,7 @@ def run(base_dir, augmentation_path):
             losses=[float(F.cross_entropy(logits/t,targets)) for t in w.TEMPERATURES]
             temperature=w.TEMPERATURES[min(range(len(losses)),key=lambda i:(losses[i],i))]
             int8=compare_int8(model,val_encoded,names)
-            output=base/'augmentation-experiment'; output.mkdir(parents=True,exist_ok=True)
+            output=base/'augmentation-experiment-r1'; output.mkdir(parents=True,exist_ok=True)
             w.write_artifact(output,model,tokenizer,chars,names,tags,architecture,temperature)
     finally:
         torch.use_deterministic_algorithms(old_det,warn_only=old_warn); torch.set_num_threads(old_threads)

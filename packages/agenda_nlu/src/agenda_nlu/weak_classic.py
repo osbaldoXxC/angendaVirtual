@@ -37,13 +37,16 @@ def run(directory):
                 scores.append(sum(x["intent"]==p for x,p in zip(valid,predicted,strict=True))/len(valid))
             configs.append(dict(ngram_max=n,C=c,accuracy=scores,mean=statistics.fmean(scores),
                                 std=statistics.pstdev(scores)))
-    tokenizer = build_from_train((x["text"] for x in train), VocabularyConfig("word","<pad>","<unk>",(),1,12000))
+    tokenizer = build_from_train((x["text"] for x in train if x["intent"]!="OUT_OF_SCOPE"),
+                                 VocabularyConfig("word","<pad>","<unk>",(),1,12000))
     labels = ["O"]+[p+name for name in sorted(load_catalog()["entities"]) for p in ("B-","I-")]
     catalog = {v:i for i,v in enumerate(labels)}
     def spans(row):
         return tuple(EntitySpan(v["start"],v["end"],v["label"]) for v in row["entities"])
     instances=[]
     for row in train:
+        if row["intent"]=="OUT_OF_SCOPE":
+            continue
         text = row["text"]
         tokens = tokenizer.encode(text)
         ids = spans_to_bio_ids(text,tokens,spans(row),catalog)
