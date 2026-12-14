@@ -280,6 +280,7 @@ test('individual proposals, voice transcript review and session cleanup',async()
     await page.evaluate(()=>{window.forceClarification=true;});
     for (const [base,answer] of [
       ['Agenda visita mañana a las 14:30 en oficina modalidad virtual','El motivo es revisar las cuentas.'],
+      ['Agenda visita mañana a las 14:30 durante una hora y media en oficina modalidad virtual','El motivo es revisar las cuentas.'],
       ['Agenda visita mañana a las 14:30 en oficina modalidad virtual','El motivo que faltaba es revisar las cuentas.'],
       ['Agenda visita mañana a las 14:30 para revisar las cuentas modalidad presencial','El lugar es la oficina, dirección calle de los Pinos 44.'],
       ['Agenda visita mañana a las 14:30 para revisar las cuentas modalidad virtual','El lugar que faltaba es la oficina.'],

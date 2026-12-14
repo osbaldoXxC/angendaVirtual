@@ -1,9 +1,10 @@
 import { answeredCreation, answeredSlots, clearDictatedTitle, dictatedCreation, hourFields, literalClock, placeFirstCreation } from "./nlu-dictated-creation.js";
 import { z } from "zod";
 import { creationPriority, prioritySetting } from "./nlu-creation-priority.js";
+import { durationAfterStart, elapsedEnd } from "./nlu-duration.js";
 import { explicitDate, explicitDatePattern, futureDayPattern, relativeDate } from "./nlu-explicit-date.js";
 
-const labels = ["EVENT_TITLE", "DATE", "TIME", "END_TIME", "REASON", "LOCATION", "MODALITY", "ADDRESS"] as const;
+const labels = ["EVENT_TITLE", "DATE", "TIME", "END_TIME", "REASON", "LOCATION", "MODALITY", "ADDRESS", "DURATION"] as const;
 const mention = z.strictObject({
   label: z.enum(labels), value: z.string().min(1).max(512),
   start: z.number().int().nonnegative(), end: z.number().int().positive(),
@@ -75,6 +76,10 @@ export function checkedCreationFields(text: string, prediction: unknown, control
   const titleIndex = !quoted || match[1] ? 1 : match[2] ? 2 : 3;
   if (!quoted && !clearDictatedTitle(match[titleIndex])) return null;
   const [date, connector, start, end] = match.slice(dayIndex);
+  const startEnd=match.indices[dayIndex+2]![1];
+  const duration=durationAfterStart(text,startEnd);
+  if (/^\s+durante\b/iu.test(text.slice(startEnd)) && !duration) return null;
+  if (duration && (end || selectedEndOffset)) return null;
   const fields = ordered ? [dayIndex+(standard?4:5),dayIndex+(standard?5:4),dayIndex+6,dayIndex+7]
                          : answeredSlots(match);
   if (!fields) return null;
@@ -87,8 +92,8 @@ export function checkedCreationFields(text: string, prediction: unknown, control
   if (slots.size !== parsed.data.entities.length) return null;
   for (const [i,label] of labels.entries()) {
     const entity = slots.get(label);
-    const range = match.indices[indices[i]];
-    if (!range && !entity && ["ADDRESS","MODALITY","END_TIME"].includes(label)) continue;
+    const range = label==="DURATION" ? duration?.range : match.indices[indices[i]];
+    if (!range && !entity && ["ADDRESS","MODALITY","END_TIME","DURATION"].includes(label)) continue;
     if (!range || !entity || entity.value.trim() !== entity.value ||
         text.slice(...range) !== entity.value ||
         Array.from(text.slice(0,range[0])).length !== entity.start ||
@@ -108,8 +113,9 @@ export function checkedCreationFields(text: string, prediction: unknown, control
   if (!startTime || (end && (!endTime || endTime <= startTime))) return null;
   const startsAt = localInstant(day+"T"+startTime+":00",timeZone,selectedOffset);
   if (!startsAt) return null;
-  const endsAt = endTime ? localInstant(day+"T"+endTime+":00",timeZone,selectedEndOffset) : null;
-  if (end && (!endsAt || Date.parse(endsAt) <= Date.parse(startsAt))) return null;
+  const endsAt = duration ? elapsedEnd(startsAt,duration.minutes,timeZone) :
+    endTime ? localInstant(day+"T"+endTime+":00",timeZone,selectedEndOffset) : null;
+  if ((end || duration) && (!endsAt || Date.parse(endsAt) <= Date.parse(startsAt))) return null;
   return { title: match[titleIndex], reason, place, modality: kind,
     ...(address ? { address } : {}), startsAt, ...(endsAt ? { endsAt } : {}),
     timeZone, visibility, priority };

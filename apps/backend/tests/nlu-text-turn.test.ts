@@ -299,6 +299,22 @@ describe("NLU text job to server turn",()=>{
     ]}))).toEqual({status:"clarification_required",questions:["¿Puedes separar claramente las instrucciones?"]});
     expect(state.writes).toBe(0);
   });
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("resolves duration independently of priority and dialogue through INT8",async()=>{
+    const {db,clock,ticket,token,state}=fixture("2028-02-01T04:30:00Z");
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-civil-int8");
+    const host=new NluReviewSession();
+    const texts=["Agenda visita mañana a las 14:30 durante una hora y media en oficina modalidad virtual. El motivo es revisar las cuentas. con prioridad alta",
+      "Agenda «📅 Visita» mañana a las 23:45 durante 45 minutos, motivo: informe, lugar: oficina, modalidad: virtual"];
+    try {
+      const result=await host.prepare(bindRunningText(db,ticket,token,texts.join("; "),[options,options],infer,clock));
+      expect(result).toMatchObject({status:"review",views:[
+        {step:0,fields:{title:"visita",priority:"HIGH",reason:"revisar las cuentas",endsAt:"2028-02-01T16:00:00-06:00"}},
+        {step:1,fields:{title:"📅 Visita",priority:"NORMAL",endsAt:"2028-02-02T00:30:00-06:00"}},
+      ]});
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },20000);
   it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("keeps explicit priority local to each timed or civil creation through INT8",async()=>{
     const {db,clock,ticket,token,state}=fixture("2028-02-01T04:30:00Z");
     const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),

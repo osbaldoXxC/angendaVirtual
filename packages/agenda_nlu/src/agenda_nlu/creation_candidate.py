@@ -13,6 +13,7 @@ from .scope_policy import REFUSAL, rejects_request
 from .semantic_catalog import load_catalog
 from .explicit_date import EXPLICIT_DATE_PATTERN, explicit_date
 from .relative_dates import FUTURE_RELATIVE_PATTERN
+from .spanish_times import normalize_duration
 
 
 @dataclass(frozen=True)
@@ -106,11 +107,14 @@ def creation_candidate(text: str, model: Path, *, infer: Callable = _infer, dial
             title, day = 1, 2
         else:
             title, day = next(i for i in (1,2,3) if full[i]), 4
-        if full[day+1].lower().startswith("de") and full[day+3] is None:
+        duration=bool(full[day+3] is not None and re.fullmatch(
+            r'\s+durante\s+',text[full.end(day+2):full.start(day+3)],re.I))
+        if full[day+1].lower().startswith("de") and (full[day+3] is None or duration):
             return CreationResult("missing_information",questions=("¿A qué hora termina la cita?",))
         reason, place = (day+5,day+4) if alternate else (day+4,day+5)
         reason, place, mode_index, address = slots or (reason,place,day+6,day+7)
-        for label, group in (("EVENT_TITLE",title),("DATE",day),("TIME",day+2),("END_TIME",day+3),
+        for label, group in (("EVENT_TITLE",title),("DATE",day),("TIME",day+2),
+                             ("DURATION" if duration else "END_TIME",day+3),
                              ("REASON",reason),("LOCATION",place),("MODALITY",mode_index),("ADDRESS",address)):
             if full[group] is not None:
                 if full[group].strip()!=full[group] or not full[group].strip():
@@ -151,6 +155,8 @@ def creation_candidate(text: str, model: Path, *, infer: Callable = _infer, dial
             end = literal_clock(values["END_TIME"])
             if end is None or end <= start:
                 return CreationResult("clarification_required",questions=("¿Cuál es la hora final posterior al inicio? Indícala en 24 horas.",))
+    if 'DURATION' in values and normalize_duration(values['DURATION']).status!='resolved':
+        return CreationResult('clarification_required',questions=('¿Cuál es la duración de la cita?',))
     mode=_MODALITIES.get(values.get("MODALITY","presencial").casefold())
     if mode!="IN_PERSON" and "ADDRESS" in values:
         return CreationResult("clarification_required",questions=("¿La cita es presencial o a distancia?",))

@@ -21,6 +21,29 @@ function example(day="2028-05-20", time="14:30", article=true) {
 }
 
 describe("NLU literal timed fields",()=>{
+  it("uses elapsed minutes at midnight and across DST and validates the original duration span",()=>{
+    function parse(day:string,start:string,length:string,timeZone="America/Guatemala",offset?:string,shift=0) {
+      const text=`Agenda «📅 Taller» el ${day} a las ${start} durante ${length}, motivo: informe, lugar: oficina, modalidad: virtual`;
+      const entities=Object.entries({EVENT_TITLE:"📅 Taller",DATE:day,TIME:start,DURATION:length,
+        REASON:"informe",LOCATION:"oficina",MODALITY:"virtual"}).map(([label,value])=>{
+        const first=Array.from(text.slice(0,text.indexOf(value))).length+(label==="DURATION"?shift:0);
+        return {label,value,start:first,end:first+Array.from(value).length};
+      });
+      return checkedCreationFields(text,{intent:"CREATE_EVENT",entities},{...controls,timeZone,selectedOffset:offset});
+    }
+    expect(parse("2028-02-29","23:45","una hora y media")?.endsAt).toBe("2028-03-01T01:15:00-06:00");
+    expect(parse("2028-05-20","14:30","cuarenta y cinco minutos")?.endsAt).toBe("2028-05-20T15:15:00-06:00");
+    expect(parse("2028-05-20","14:30","dos horas y cuarto")?.endsAt).toBe("2028-05-20T16:45:00-06:00");
+    expect(parse("2028-05-20","14:30","una hora y 60 minutos")?.endsAt).toBe("2028-05-20T16:30:00-06:00");
+    expect(parse("2028-03-12","01:30","una hora","America/New_York")?.endsAt).toBe("2028-03-12T03:30:00-04:00");
+    expect(parse("2028-11-05","01:30","una hora","America/New_York")).toBeNull();
+    expect(parse("2028-11-05","01:30","una hora","America/New_York","-04:00")?.endsAt).toBe("2028-11-05T01:30:00-05:00");
+    expect(parse("2028-05-20","14:30","un minuto","Asia/Kathmandu")?.endsAt).toBe("2028-05-20T14:31:00+05:45");
+    expect(parse("2028-05-20","14:30","un minuto","UTC",undefined,1)).toBeNull();
+    for (const length of ["0 minutos","1 minutos","dos horas durante media hora","45 minutos a las 15:30"]) {
+      expect(parse("2028-05-20","14:30",length)).toBeNull();
+    }
+  });
   it("binds the literal answer to the missing field only and refuses shifted offsets",()=>{
     const clock=()=>new Date("2028-01-01T12:00:00Z");
     const parse=(reply:string,reason:string,swap=false,shift=0)=>{

@@ -2,17 +2,21 @@
 import re
 from datetime import time
 
-from .spanish_times import normalize_time
+from .spanish_times import normalize_duration, normalize_time
 from .explicit_date import EXPLICIT_DATE_PATTERN, explicit_date
 from .relative_dates import FUTURE_RELATIVE_PATTERN
 
 
 CLOCK = (r'(?:[0-9]{2}:[0-9]{2}|(?:una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|[1-9]|1[0-2])'
          r'(?:\s+y\s+(?:cuarto|media))?(?:\s+de\s+la\s+(?:ma[ñn]ana|tarde|noche))?)')
+DURATION = (r'(?:media\s+hora|(?:un\s+)?cuarto\s+de\s+hora|(?:una\s+hora|1\s+hora|'
+            r'(?:[2-9]|[1-9][0-9]{1,2}|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\s+horas)'
+            r'(?:\s+y\s+(?:media|cuarto|(?:[2-9]|[1-9][0-9]|quince|veinte|treinta|cuarenta|cuarenta\s+y\s+cinco)\s+minutos))?'
+            r'|(?:un|1)\s+minuto|(?:[2-9]|[1-9][0-9]{1,2}|quince|veinte|treinta|cuarenta|cuarenta\s+y\s+cinco)\s+minutos)')
 HOURS = (r'\s+(a\s+las?|de(?:\s+las?)?)\s+('+CLOCK+r')'
-         r'(?:\s+(?:hasta\s+las?|a(?:\s+las?)?)\s+('+CLOCK+r'))?')
+         r'(?:\s+(?:hasta\s+las?|a(?:\s+las?)?|durante)\s+('+CLOCK+'|'+DURATION+r'))?')
 # Bare STT text needs explicit separators. Do not absorb a second date, slot or command.
-_WORD = (r'(?!(?:hoy|ayer|anteayer|pasado|ma[ñn]ana|dentro|hace|d[ií]as?|semanas?|para|en|modalidad|direcci[oó]n|motivo|lugar|'
+_WORD = (r'(?!(?:hoy|ayer|anteayer|pasado|ma[ñn]ana|dentro|hace|d[ií]as?|semanas?|durante|para|en|modalidad|direcci[oó]n|motivo|lugar|'
          r'crea|agenda|ag[eé]ndame|programa|reserva|cancela|elimina|cambia|mueve|consulta|env[ií]a|compra|'
          r'titulada|asigna|reasigna|comparte|completa|marca|aprueba|rechaza|confirma|restaura|'
          r'recu[eé]rdame|av[ií]same|repite|cada|prioridad|responsables?|privad[ao]|compartid[ao]|'
@@ -118,9 +122,12 @@ def dictated_questions(text):
         return ("¿Cuál es la fecha válida con año completo?",)
     if start and literal_clock(start) is None:
         return ("¿A qué hora empieza? Indica la mañana o la tarde, o usa HH:MM en 24 horas.",)
-    if connector and connector.lower().startswith("de") and not end:
+    duration=bool(end and re.fullmatch(r'\s+durante\s+',text[match.end(4):match.start(5)],re.I))
+    if connector and connector.lower().startswith("de") and (not end or duration):
         return ("¿A qué hora termina la cita?",)
-    if end and (literal_clock(end) is None or literal_clock(end)<=literal_clock(start)):
+    if duration and normalize_duration(end).status!='resolved':
+        return ("¿Cuál es la duración de la cita?",)
+    if end and not duration and (literal_clock(end) is None or literal_clock(end)<=literal_clock(start)):
         return ("¿Cuál es la hora final posterior al inicio? Indícala en 24 horas.",)
     if address and mode and mode.casefold()!="presencial":
         return ("¿La cita es presencial o a distancia?",)
