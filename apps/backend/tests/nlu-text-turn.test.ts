@@ -99,6 +99,20 @@ function fixture(now="2028-01-01T00:00:00Z") {
 }
 
 describe("NLU text job to server turn",()=>{
+  it("asks which terminal action was intended before presenting contradictory proposals",async()=>{
+    const {prepare,state}=fixture();
+    const complete="Completa la cita «📅 Revisión»";
+    const commands=[{text:cancel,result:candidate},
+      {text:complete,result:{status:"candidate",candidate:{intent:"COMPLETE_EVENT",title:"📅 Revisión"}}}];
+    for (const [first,second] of [commands,[...commands].reverse()]) {
+      const text=first.text+"; "+second.text;
+      const n=Array.from(first.text).length;
+      const result=await prepare(text,async()=>({status:"multiple",steps:[
+        {start:0,end:n,result:first.result},{start:n+2,end:Array.from(text).length,result:second.result}]}));
+      expect(result).toEqual({status:"clarification_required",questions:[expect.stringContaining("cancelar la cita o marcarla")]});
+    }
+    expect(state.writes).toBe(0);
+  });
   it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("keeps rejections separate in the expanded INT8 profile and invalidates the prior proposal",async()=>{
     const {bind,token,state}=fixture();
     const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),

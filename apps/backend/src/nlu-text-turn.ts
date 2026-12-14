@@ -102,6 +102,20 @@ export async function prepareAdmittedText(
     const missing=steps.flatMap(({result})=>result.status==="clarification_required"
       ? result.questions.length ? result.questions : ["¿Puedes precisar tu solicitud?"] : []);
     if (missing.length) return question(missing);
+    // Two terminal state changes on one literal reference are not independent.
+    // Ask before resolving appointments, so a conflict cannot expose a partial turn.
+    const terminal=new Map<string,"CANCEL_EVENT"|"COMPLETE_EVENT">();
+    for (const {result} of steps) {
+      if (result.status!=="candidate") continue;
+      const value=result.candidate;
+      if (value.intent!=="CANCEL_EVENT" && value.intent!=="COMPLETE_EVENT") continue;
+      const title=value.title.normalize("NFC");
+      const prior=terminal.get(title);
+      if (prior && prior!==value.intent) {
+        return question(["¿Quieres cancelar la cita o marcarla como realizada? Indica una sola de las dos acciones para esa cita."]);
+      }
+      terminal.set(title,value.intent);
+    }
     const views=[];
     const answers=[];
     for (const [index,step] of steps.entries()) {
