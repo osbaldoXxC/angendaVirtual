@@ -40,7 +40,10 @@ def matrix(vectorizers, texts):
 
 
 def fit(training, validation, *, seed=505, epochs=20, profile="original", balance=False, fixed=False,
-        out_of_fold=False):
+        out_of_fold=False, feature_dropout=0., refusal_weight=1.):
+    if (type(feature_dropout) not in (int,float) or not 0 <= feature_dropout < 1 or
+            type(refusal_weight) not in (int,float) or not 0 < refusal_weight <= 10):
+        raise ValueError("Invalid regularization or refusal weight")
     if out_of_fold and not fixed:
         raise ValueError("Out-of-fold predictions require a fixed epoch count")
     if type(epochs) is not int or epochs <= 0:
@@ -60,6 +63,7 @@ def fit(training, validation, *, seed=505, epochs=20, profile="original", balanc
     target = torch.tensor([names.index(row.intent) for row in training])
     counts = torch.bincount(target).float()
     weights = (counts.max() / counts).sqrt().clamp(max=5)
+    weights[names.index("OUT_OF_SCOPE")] *= refusal_weight
     if balance:
         from collections import Counter
         sizes = Counter(row.group for row in training)
@@ -73,7 +77,7 @@ def fit(training, validation, *, seed=505, epochs=20, profile="original", balanc
         for epoch in range(1, epochs + 1):
             for indices in torch.randperm(len(training)).split(64):
                 optimizer.zero_grad(set_to_none=True)
-                logits = head(train[indices])
+                logits = head(F.dropout(train[indices], p=feature_dropout, training=True))
                 if balance:
                     losses = F.cross_entropy(logits, target[indices], reduction="none")
                     loss = (losses * factors[indices]).sum() / factors[indices].sum()

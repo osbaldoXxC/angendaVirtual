@@ -1,0 +1,960 @@
+{
+  "scope": "Grouped development only. Package labels are automatic. No runtime scope guard in folds.",
+  "folds_sha256": "9733b309976c4e087cb2024ef0218efefb46e6ecdc487689a56b812e47af8860",
+  "fold_sizes": [
+    571,
+    483,
+    477
+  ],
+  "comparisons": [
+    {
+      "configuration": {
+        "profile": "prefix",
+        "balance": true,
+        "epochs": 20,
+        "fixed": true,
+        "seed": 505,
+        "feature_dropout": 0.0,
+        "refusal_weight": 1.0
+      },
+      "all": {
+        "samples": 1531,
+        "correct": 1107,
+        "macro_f1": 0.669321895908414,
+        "missed_refusals": 57,
+        "false_refusals": 16,
+        "by_intent": {
+          "ACKNOWLEDGE_EVENT": {
+            "support": 43,
+            "predicted": 28,
+            "correct": 28
+          },
+          "ADD_COMMENT": {
+            "support": 46,
+            "predicted": 31,
+            "correct": 30
+          },
+          "APPROVE_CHANGE_REQUEST": {
+            "support": 20,
+            "predicted": 23,
+            "correct": 20
+          },
+          "ASSIGN_EVENT": {
+            "support": 21,
+            "predicted": 29,
+            "correct": 5
+          },
+          "CANCEL_EVENT": {
+            "support": 26,
+            "predicted": 21,
+            "correct": 20
+          },
+          "CHECK_AVAILABILITY": {
+            "support": 48,
+            "predicted": 48,
+            "correct": 47
+          },
+          "COMPLETE_EVENT": {
+            "support": 27,
+            "predicted": 15,
+            "correct": 15
+          },
+          "CONFIRM_ACTION": {
+            "support": 38,
+            "predicted": 34,
+            "correct": 30
+          },
+          "CREATE_EVENT": {
+            "support": 532,
+            "predicted": 719,
+            "correct": 529
+          },
+          "DELETE_EVENT": {
+            "support": 43,
+            "predicted": 41,
+            "correct": 21
+          },
+          "DELETE_OWN_COMMENT": {
+            "support": 12,
+            "predicted": 9,
+            "correct": 9
+          },
+          "EDIT_OWN_COMMENT": {
+            "support": 15,
+            "predicted": 19,
+            "correct": 15
+          },
+          "OUT_OF_SCOPE": {
+            "support": 117,
+            "predicted": 76,
+            "correct": 60
+          },
+          "PROVIDE_INFORMATION": {
+            "support": 12,
+            "predicted": 10,
+            "correct": 8
+          },
+          "QUERY_CHANGE_REQUESTS": {
+            "support": 60,
+            "predicted": 48,
+            "correct": 32
+          },
+          "QUERY_EVENTS": {
+            "support": 101,
+            "predicted": 66,
+            "correct": 53
+          },
+          "REASSIGN_EVENT": {
+            "support": 27,
+            "predicted": 26,
+            "correct": 20
+          },
+          "REJECT_ACTION": {
+            "support": 12,
+            "predicted": 16,
+            "correct": 8
+          },
+          "REJECT_CHANGE_REQUEST": {
+            "support": 18,
+            "predicted": 19,
+            "correct": 17
+          },
+          "REMOVE_ASSIGNEE": {
+            "support": 38,
+            "predicted": 38,
+            "correct": 13
+          },
+          "RESCHEDULE_EVENT": {
+            "support": 22,
+            "predicted": 19,
+            "correct": 13
+          },
+          "RESTORE_EVENT": {
+            "support": 43,
+            "predicted": 28,
+            "correct": 21
+          },
+          "SET_REMINDER": {
+            "support": 49,
+            "predicted": 33,
+            "correct": 22
+          },
+          "SET_VISIBILITY": {
+            "support": 12,
+            "predicted": 17,
+            "correct": 8
+          },
+          "SHARE_EVENT": {
+            "support": 28,
+            "predicted": 15,
+            "correct": 11
+          },
+          "UPDATE_CHANGE_REQUEST": {
+            "support": 51,
+            "predicted": 39,
+            "correct": 23
+          },
+          "UPDATE_EVENT": {
+            "support": 58,
+            "predicted": 46,
+            "correct": 18
+          },
+          "WITHDRAW_CHANGE_REQUEST": {
+            "support": 12,
+            "predicted": 18,
+            "correct": 11
+          }
+        }
+      },
+      "package": {
+        "samples": 939,
+        "correct": 674,
+        "missed_refusals": 48,
+        "false_refusals": 15
+      }
+    },
+    {
+      "configuration": {
+        "profile": "prefix",
+        "balance": true,
+        "epochs": 20,
+        "fixed": true,
+        "seed": 505,
+        "feature_dropout": 0.25,
+        "refusal_weight": 1.0
+      },
+      "all": {
+        "samples": 1531,
+        "correct": 1123,
+        "macro_f1": 0.6791818816263341,
+        "missed_refusals": 57,
+        "false_refusals": 15,
+        "by_intent": {
+          "ACKNOWLEDGE_EVENT": {
+            "support": 43,
+            "predicted": 28,
+            "correct": 28
+          },
+          "ADD_COMMENT": {
+            "support": 46,
+            "predicted": 30,
+            "correct": 29
+          },
+          "APPROVE_CHANGE_REQUEST": {
+            "support": 20,
+            "predicted": 22,
+            "correct": 20
+          },
+          "ASSIGN_EVENT": {
+            "support": 21,
+            "predicted": 28,
+            "correct": 4
+          },
+          "CANCEL_EVENT": {
+            "support": 26,
+            "predicted": 21,
+            "correct": 20
+          },
+          "CHECK_AVAILABILITY": {
+            "support": 48,
+            "predicted": 48,
+            "correct": 47
+          },
+          "COMPLETE_EVENT": {
+            "support": 27,
+            "predicted": 15,
+            "correct": 15
+          },
+          "CONFIRM_ACTION": {
+            "support": 38,
+            "predicted": 34,
+            "correct": 30
+          },
+          "CREATE_EVENT": {
+            "support": 532,
+            "predicted": 720,
+            "correct": 529
+          },
+          "DELETE_EVENT": {
+            "support": 43,
+            "predicted": 42,
+            "correct": 23
+          },
+          "DELETE_OWN_COMMENT": {
+            "support": 12,
+            "predicted": 10,
+            "correct": 10
+          },
+          "EDIT_OWN_COMMENT": {
+            "support": 15,
+            "predicted": 19,
+            "correct": 15
+          },
+          "OUT_OF_SCOPE": {
+            "support": 117,
+            "predicted": 75,
+            "correct": 60
+          },
+          "PROVIDE_INFORMATION": {
+            "support": 12,
+            "predicted": 12,
+            "correct": 9
+          },
+          "QUERY_CHANGE_REQUESTS": {
+            "support": 60,
+            "predicted": 52,
+            "correct": 38
+          },
+          "QUERY_EVENTS": {
+            "support": 101,
+            "predicted": 71,
+            "correct": 62
+          },
+          "REASSIGN_EVENT": {
+            "support": 27,
+            "predicted": 27,
+            "correct": 19
+          },
+          "REJECT_ACTION": {
+            "support": 12,
+            "predicted": 15,
+            "correct": 8
+          },
+          "REJECT_CHANGE_REQUEST": {
+            "support": 18,
+            "predicted": 19,
+            "correct": 17
+          },
+          "REMOVE_ASSIGNEE": {
+            "support": 38,
+            "predicted": 31,
+            "correct": 13
+          },
+          "RESCHEDULE_EVENT": {
+            "support": 22,
+            "predicted": 19,
+            "correct": 13
+          },
+          "RESTORE_EVENT": {
+            "support": 43,
+            "predicted": 28,
+            "correct": 22
+          },
+          "SET_REMINDER": {
+            "support": 49,
+            "predicted": 31,
+            "correct": 23
+          },
+          "SET_VISIBILITY": {
+            "support": 12,
+            "predicted": 17,
+            "correct": 8
+          },
+          "SHARE_EVENT": {
+            "support": 28,
+            "predicted": 15,
+            "correct": 11
+          },
+          "UPDATE_CHANGE_REQUEST": {
+            "support": 51,
+            "predicted": 36,
+            "correct": 21
+          },
+          "UPDATE_EVENT": {
+            "support": 58,
+            "predicted": 47,
+            "correct": 18
+          },
+          "WITHDRAW_CHANGE_REQUEST": {
+            "support": 12,
+            "predicted": 19,
+            "correct": 11
+          }
+        }
+      },
+      "package": {
+        "samples": 939,
+        "correct": 689,
+        "missed_refusals": 48,
+        "false_refusals": 14
+      }
+    },
+    {
+      "configuration": {
+        "profile": "prefix",
+        "balance": true,
+        "epochs": 20,
+        "fixed": true,
+        "seed": 505,
+        "feature_dropout": 0.5,
+        "refusal_weight": 1.0
+      },
+      "all": {
+        "samples": 1531,
+        "correct": 1127,
+        "macro_f1": 0.6834088611667466,
+        "missed_refusals": 62,
+        "false_refusals": 12,
+        "by_intent": {
+          "ACKNOWLEDGE_EVENT": {
+            "support": 43,
+            "predicted": 28,
+            "correct": 28
+          },
+          "ADD_COMMENT": {
+            "support": 46,
+            "predicted": 31,
+            "correct": 30
+          },
+          "APPROVE_CHANGE_REQUEST": {
+            "support": 20,
+            "predicted": 24,
+            "correct": 20
+          },
+          "ASSIGN_EVENT": {
+            "support": 21,
+            "predicted": 28,
+            "correct": 5
+          },
+          "CANCEL_EVENT": {
+            "support": 26,
+            "predicted": 22,
+            "correct": 22
+          },
+          "CHECK_AVAILABILITY": {
+            "support": 48,
+            "predicted": 48,
+            "correct": 47
+          },
+          "COMPLETE_EVENT": {
+            "support": 27,
+            "predicted": 15,
+            "correct": 15
+          },
+          "CONFIRM_ACTION": {
+            "support": 38,
+            "predicted": 35,
+            "correct": 31
+          },
+          "CREATE_EVENT": {
+            "support": 532,
+            "predicted": 729,
+            "correct": 529
+          },
+          "DELETE_EVENT": {
+            "support": 43,
+            "predicted": 41,
+            "correct": 23
+          },
+          "DELETE_OWN_COMMENT": {
+            "support": 12,
+            "predicted": 10,
+            "correct": 10
+          },
+          "EDIT_OWN_COMMENT": {
+            "support": 15,
+            "predicted": 19,
+            "correct": 15
+          },
+          "OUT_OF_SCOPE": {
+            "support": 117,
+            "predicted": 67,
+            "correct": 55
+          },
+          "PROVIDE_INFORMATION": {
+            "support": 12,
+            "predicted": 11,
+            "correct": 8
+          },
+          "QUERY_CHANGE_REQUESTS": {
+            "support": 60,
+            "predicted": 52,
+            "correct": 38
+          },
+          "QUERY_EVENTS": {
+            "support": 101,
+            "predicted": 75,
+            "correct": 67
+          },
+          "REASSIGN_EVENT": {
+            "support": 27,
+            "predicted": 28,
+            "correct": 19
+          },
+          "REJECT_ACTION": {
+            "support": 12,
+            "predicted": 15,
+            "correct": 8
+          },
+          "REJECT_CHANGE_REQUEST": {
+            "support": 18,
+            "predicted": 18,
+            "correct": 17
+          },
+          "REMOVE_ASSIGNEE": {
+            "support": 38,
+            "predicted": 28,
+            "correct": 12
+          },
+          "RESCHEDULE_EVENT": {
+            "support": 22,
+            "predicted": 22,
+            "correct": 13
+          },
+          "RESTORE_EVENT": {
+            "support": 43,
+            "predicted": 27,
+            "correct": 23
+          },
+          "SET_REMINDER": {
+            "support": 49,
+            "predicted": 29,
+            "correct": 23
+          },
+          "SET_VISIBILITY": {
+            "support": 12,
+            "predicted": 15,
+            "correct": 8
+          },
+          "SHARE_EVENT": {
+            "support": 28,
+            "predicted": 14,
+            "correct": 10
+          },
+          "UPDATE_CHANGE_REQUEST": {
+            "support": 51,
+            "predicted": 36,
+            "correct": 22
+          },
+          "UPDATE_EVENT": {
+            "support": 58,
+            "predicted": 46,
+            "correct": 18
+          },
+          "WITHDRAW_CHANGE_REQUEST": {
+            "support": 12,
+            "predicted": 18,
+            "correct": 11
+          }
+        }
+      },
+      "package": {
+        "samples": 939,
+        "correct": 692,
+        "missed_refusals": 53,
+        "false_refusals": 11
+      }
+    },
+    {
+      "configuration": {
+        "profile": "prefix",
+        "balance": true,
+        "epochs": 20,
+        "fixed": true,
+        "seed": 505,
+        "feature_dropout": 0.25,
+        "refusal_weight": 2.0
+      },
+      "all": {
+        "samples": 1531,
+        "correct": 1131,
+        "macro_f1": 0.6828849129733661,
+        "missed_refusals": 51,
+        "false_refusals": 18,
+        "by_intent": {
+          "ACKNOWLEDGE_EVENT": {
+            "support": 43,
+            "predicted": 28,
+            "correct": 28
+          },
+          "ADD_COMMENT": {
+            "support": 46,
+            "predicted": 30,
+            "correct": 29
+          },
+          "APPROVE_CHANGE_REQUEST": {
+            "support": 20,
+            "predicted": 21,
+            "correct": 20
+          },
+          "ASSIGN_EVENT": {
+            "support": 21,
+            "predicted": 29,
+            "correct": 4
+          },
+          "CANCEL_EVENT": {
+            "support": 26,
+            "predicted": 21,
+            "correct": 20
+          },
+          "CHECK_AVAILABILITY": {
+            "support": 48,
+            "predicted": 48,
+            "correct": 47
+          },
+          "COMPLETE_EVENT": {
+            "support": 27,
+            "predicted": 15,
+            "correct": 15
+          },
+          "CONFIRM_ACTION": {
+            "support": 38,
+            "predicted": 34,
+            "correct": 30
+          },
+          "CREATE_EVENT": {
+            "support": 532,
+            "predicted": 714,
+            "correct": 529
+          },
+          "DELETE_EVENT": {
+            "support": 43,
+            "predicted": 41,
+            "correct": 23
+          },
+          "DELETE_OWN_COMMENT": {
+            "support": 12,
+            "predicted": 10,
+            "correct": 10
+          },
+          "EDIT_OWN_COMMENT": {
+            "support": 15,
+            "predicted": 19,
+            "correct": 15
+          },
+          "OUT_OF_SCOPE": {
+            "support": 117,
+            "predicted": 84,
+            "correct": 66
+          },
+          "PROVIDE_INFORMATION": {
+            "support": 12,
+            "predicted": 12,
+            "correct": 9
+          },
+          "QUERY_CHANGE_REQUESTS": {
+            "support": 60,
+            "predicted": 52,
+            "correct": 38
+          },
+          "QUERY_EVENTS": {
+            "support": 101,
+            "predicted": 69,
+            "correct": 63
+          },
+          "REASSIGN_EVENT": {
+            "support": 27,
+            "predicted": 27,
+            "correct": 19
+          },
+          "REJECT_ACTION": {
+            "support": 12,
+            "predicted": 15,
+            "correct": 8
+          },
+          "REJECT_CHANGE_REQUEST": {
+            "support": 18,
+            "predicted": 19,
+            "correct": 17
+          },
+          "REMOVE_ASSIGNEE": {
+            "support": 38,
+            "predicted": 31,
+            "correct": 13
+          },
+          "RESCHEDULE_EVENT": {
+            "support": 22,
+            "predicted": 19,
+            "correct": 13
+          },
+          "RESTORE_EVENT": {
+            "support": 43,
+            "predicted": 28,
+            "correct": 22
+          },
+          "SET_REMINDER": {
+            "support": 49,
+            "predicted": 31,
+            "correct": 23
+          },
+          "SET_VISIBILITY": {
+            "support": 12,
+            "predicted": 17,
+            "correct": 8
+          },
+          "SHARE_EVENT": {
+            "support": 28,
+            "predicted": 15,
+            "correct": 11
+          },
+          "UPDATE_CHANGE_REQUEST": {
+            "support": 51,
+            "predicted": 35,
+            "correct": 21
+          },
+          "UPDATE_EVENT": {
+            "support": 58,
+            "predicted": 48,
+            "correct": 19
+          },
+          "WITHDRAW_CHANGE_REQUEST": {
+            "support": 12,
+            "predicted": 19,
+            "correct": 11
+          }
+        }
+      },
+      "package": {
+        "samples": 939,
+        "correct": 696,
+        "missed_refusals": 42,
+        "false_refusals": 17
+      }
+    },
+    {
+      "configuration": {
+        "profile": "prefix",
+        "balance": true,
+        "epochs": 20,
+        "fixed": true,
+        "seed": 505,
+        "feature_dropout": 0.5,
+        "refusal_weight": 2.0
+      },
+      "all": {
+        "samples": 1531,
+        "correct": 1131,
+        "macro_f1": 0.684689136153512,
+        "missed_refusals": 58,
+        "false_refusals": 15,
+        "by_intent": {
+          "ACKNOWLEDGE_EVENT": {
+            "support": 43,
+            "predicted": 28,
+            "correct": 28
+          },
+          "ADD_COMMENT": {
+            "support": 46,
+            "predicted": 31,
+            "correct": 30
+          },
+          "APPROVE_CHANGE_REQUEST": {
+            "support": 20,
+            "predicted": 24,
+            "correct": 20
+          },
+          "ASSIGN_EVENT": {
+            "support": 21,
+            "predicted": 28,
+            "correct": 5
+          },
+          "CANCEL_EVENT": {
+            "support": 26,
+            "predicted": 22,
+            "correct": 22
+          },
+          "CHECK_AVAILABILITY": {
+            "support": 48,
+            "predicted": 48,
+            "correct": 47
+          },
+          "COMPLETE_EVENT": {
+            "support": 27,
+            "predicted": 15,
+            "correct": 15
+          },
+          "CONFIRM_ACTION": {
+            "support": 38,
+            "predicted": 35,
+            "correct": 31
+          },
+          "CREATE_EVENT": {
+            "support": 532,
+            "predicted": 725,
+            "correct": 529
+          },
+          "DELETE_EVENT": {
+            "support": 43,
+            "predicted": 41,
+            "correct": 23
+          },
+          "DELETE_OWN_COMMENT": {
+            "support": 12,
+            "predicted": 10,
+            "correct": 10
+          },
+          "EDIT_OWN_COMMENT": {
+            "support": 15,
+            "predicted": 19,
+            "correct": 15
+          },
+          "OUT_OF_SCOPE": {
+            "support": 117,
+            "predicted": 74,
+            "correct": 59
+          },
+          "PROVIDE_INFORMATION": {
+            "support": 12,
+            "predicted": 11,
+            "correct": 8
+          },
+          "QUERY_CHANGE_REQUESTS": {
+            "support": 60,
+            "predicted": 52,
+            "correct": 38
+          },
+          "QUERY_EVENTS": {
+            "support": 101,
+            "predicted": 72,
+            "correct": 67
+          },
+          "REASSIGN_EVENT": {
+            "support": 27,
+            "predicted": 28,
+            "correct": 19
+          },
+          "REJECT_ACTION": {
+            "support": 12,
+            "predicted": 15,
+            "correct": 8
+          },
+          "REJECT_CHANGE_REQUEST": {
+            "support": 18,
+            "predicted": 18,
+            "correct": 17
+          },
+          "REMOVE_ASSIGNEE": {
+            "support": 38,
+            "predicted": 28,
+            "correct": 12
+          },
+          "RESCHEDULE_EVENT": {
+            "support": 22,
+            "predicted": 22,
+            "correct": 13
+          },
+          "RESTORE_EVENT": {
+            "support": 43,
+            "predicted": 27,
+            "correct": 23
+          },
+          "SET_REMINDER": {
+            "support": 49,
+            "predicted": 29,
+            "correct": 23
+          },
+          "SET_VISIBILITY": {
+            "support": 12,
+            "predicted": 15,
+            "correct": 8
+          },
+          "SHARE_EVENT": {
+            "support": 28,
+            "predicted": 14,
+            "correct": 10
+          },
+          "UPDATE_CHANGE_REQUEST": {
+            "support": 51,
+            "predicted": 36,
+            "correct": 22
+          },
+          "UPDATE_EVENT": {
+            "support": 58,
+            "predicted": 46,
+            "correct": 18
+          },
+          "WITHDRAW_CHANGE_REQUEST": {
+            "support": 12,
+            "predicted": 18,
+            "correct": 11
+          }
+        }
+      },
+      "package": {
+        "samples": 939,
+        "correct": 696,
+        "missed_refusals": 49,
+        "false_refusals": 14
+      }
+    }
+  ],
+  "selected": {
+    "profile": "prefix",
+    "balance": true,
+    "epochs": 20,
+    "fixed": true,
+    "seed": 505,
+    "feature_dropout": 0.25,
+    "refusal_weight": 1.0
+  },
+  "development": {
+    "scope": "Weak validation and synthetic diagnostics only. No activation.",
+    "input_sha256": "bf203c94484909aaf03ba1232837ad7206ddcb08b5752cb48eb5e3c455693acd",
+    "crf_directory": "entities-bf203c94484909aa",
+    "crf_sha256": "d2c744c23e4f638d6d56b7c57139a2f846d797867baa18b3d3754b2e3f3007ea",
+    "crf_input_sha256": "bf203c94484909aaf03ba1232837ad7206ddcb08b5752cb48eb5e3c455693acd",
+    "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+    "crf_comparison": {
+      "entities-bf203c94484909aa": {
+        "intent_correct": 128,
+        "exact_entities": 38,
+        "exact_frames": 38,
+        "frame_accuracy": 0.2733812949640288,
+        "entity_micro_f1": 0.7993630573248408,
+        "invalid_bio_predictions": 1
+      }
+    },
+    "torch": "2.15.0+cpu",
+    "training": {
+      "seed": 505,
+      "epochs": 20,
+      "selected_epoch": 20,
+      "features": 16997,
+      "temperature": 0.5,
+      "validation_nll": 0.18298649787902832,
+      "calibrated_validation_nll": 0.15211115777492523,
+      "configuration": {
+        "profile": "prefix",
+        "balance": true,
+        "epochs": 20,
+        "fixed": true,
+        "seed": 505,
+        "feature_dropout": 0.25,
+        "refusal_weight": 1.0
+      }
+    },
+    "train_count": 1531,
+    "validation_count": 139,
+    "validation_frames": {
+      "intent_correct": 128,
+      "exact_entities": 38,
+      "exact_frames": 38,
+      "frame_accuracy": 0.2733812949640288,
+      "entity_micro_f1": 0.7993630573248408,
+      "invalid_bio_predictions": 1
+    },
+    "false_refusals": 8,
+    "diagnostics": {
+      "correct": 30,
+      "samples": 56,
+      "correct_by_intent": {
+        "ACKNOWLEDGE_EVENT": 2,
+        "ADD_COMMENT": 2,
+        "APPROVE_CHANGE_REQUEST": 0,
+        "ASSIGN_EVENT": 1,
+        "CANCEL_EVENT": 2,
+        "CHECK_AVAILABILITY": 2,
+        "COMPLETE_EVENT": 1,
+        "CONFIRM_ACTION": 1,
+        "CREATE_EVENT": 2,
+        "DELETE_EVENT": 1,
+        "DELETE_OWN_COMMENT": 1,
+        "EDIT_OWN_COMMENT": 0,
+        "OUT_OF_SCOPE": 1,
+        "PROVIDE_INFORMATION": 0,
+        "QUERY_CHANGE_REQUESTS": 0,
+        "QUERY_EVENTS": 2,
+        "REASSIGN_EVENT": 1,
+        "REJECT_ACTION": 1,
+        "REJECT_CHANGE_REQUEST": 1,
+        "REMOVE_ASSIGNEE": 2,
+        "RESCHEDULE_EVENT": 0,
+        "RESTORE_EVENT": 2,
+        "SET_REMINDER": 1,
+        "SET_VISIBILITY": 1,
+        "SHARE_EVENT": 1,
+        "UPDATE_CHANGE_REQUEST": 0,
+        "UPDATE_EVENT": 1,
+        "WITHDRAW_CHANGE_REQUEST": 1
+      },
+      "rejection_cases": 12,
+      "neural_refusals": 10,
+      "guarded_refusals": 12
+    },
+    "probe_sha256": "3c0656075d3a664826efbc6d1fed1cb9d6009cb7f05f741daffee53367753537",
+    "exports": {
+      "intent.onnx": {
+        "bytes": 1903838,
+        "validation_examples": 139,
+        "changed_intents": 0,
+        "max_logit_error": 0.0
+      },
+      "intent.int8.onnx": {
+        "bytes": 476861,
+        "validation_examples": 139,
+        "changed_intents": 0,
+        "max_logit_error": 0.084686279296875
+      }
+    },
+    "artifacts": {
+      "intent.int8.onnx": "5f478ed3a6484e57086c8881d9cbab4798b398be6bf03af48eac724592514e03",
+      "intent.onnx": "4a75149789264b3fa72257c8084ddb1448195f55bb7af86d31e73f2b38ac59a3",
+      "subwords.json": "23069ee9369319860a99ccebac1bb04ca210761aa1da9f648e6382cb89ecaca8",
+      "subwords.npz": "457a53349e77d546ab9fc16ef30b7028f95e9e7b4457c8638480efe976ec6ef8"
+    },
+    "test_evaluated": false,
+    "holdout_evaluated": false,
+    "activated": false,
+    "directory": "subword-2819ae4179256be1"
+  }
+}
