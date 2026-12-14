@@ -299,6 +299,31 @@ describe("NLU text job to server turn",()=>{
     ]}))).toEqual({status:"clarification_required",questions:["¿Puedes separar claramente las instrucciones?"]});
     expect(state.writes).toBe(0);
   });
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("keeps explicit priority local to each timed or civil creation through INT8",async()=>{
+    const {db,clock,ticket,token,state}=fixture("2028-02-01T04:30:00Z");
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-civil-int8");
+    const host=new NluReviewSession();
+    const texts=[
+      "Agenda «📅 Visita» mañana sin hora para revisar las cuentas en oficina modalidad virtual con prioridad alta",
+      "Agenda taller mañana a las 10:30 para revisar facturas en oficina modalidad virtual con prioridad urgente.",
+      "Reserva una cita titulada “Visita de producción” del 10 de agosto de 2033 al 11 de agosto de 2033 inclusive todo el día ocupado para revisar las cuentas en oficina modalidad virtual con prioridad baja",
+    ];
+    const text=texts.join("; ");
+    try {
+      const result=await host.prepare(bindRunningText(db,ticket,token,text,Array(3).fill(options),infer,clock));
+      expect(result).toMatchObject({status:"review",views:[
+        {step:0,fields:{type:"DATE_ONLY",title:"📅 Visita",priority:"HIGH"}},
+        {step:1,fields:{title:"taller",priority:"URGENT",startsAt:"2028-02-01T10:30:00-06:00"}},
+        {step:2,fields:{type:"ALL_DAY",startDate:"2033-08-10",endDate:"2033-08-12",busy:true,priority:"LOW"}},
+      ]});
+      const clash=await host.prepare(bindRunningText(db,ticket,token,text,[options,{...options,priority:"LOW"},options],infer,clock));
+      expect(clash).toMatchObject({status:"clarification_required",questions:[expect.stringContaining("prioridad")],
+        steps:[{step:1,start:Array.from(texts[0]).length+2,end:Array.from(texts.slice(0,2).join("; ")).length}]});
+      expect(clash).not.toHaveProperty("views");
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },20000);
   it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("prepares three own civil drafts through INT8 without midnight or partial writes",async()=>{
     const {db,clock,ticket,token,state}=fixture("2028-02-01T04:30:00Z");
     const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),

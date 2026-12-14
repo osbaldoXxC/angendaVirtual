@@ -1,5 +1,6 @@
 import { answeredCreation, answeredSlots, clearDictatedTitle, dictatedCreation, hourFields, literalClock, placeFirstCreation } from "./nlu-dictated-creation.js";
 import { z } from "zod";
+import { creationPriority, prioritySetting } from "./nlu-creation-priority.js";
 import { explicitDate, explicitDatePattern, futureDayPattern, relativeDate } from "./nlu-explicit-date.js";
 
 const labels = ["EVENT_TITLE", "DATE", "TIME", "END_TIME", "REASON", "LOCATION", "MODALITY", "ADDRESS"] as const;
@@ -11,12 +12,11 @@ const candidate = z.strictObject({
   intent: z.literal("CREATE_EVENT"), entities: z.array(mention).min(6).max(labels.length),
 });
 
-// Only independent backend controls may supply these choices. There is no
-// inference of sharing, owner, identifiers or a DST fold from natural language.
+// Only the host supplies visibility, time zone and DST choices.
 const choices = z.strictObject({
   timeZone: z.string().min(1).max(255),
   visibility: z.enum(["PRIVATE", "SHARED"]),
-  priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).default("NORMAL"),
+  priority: prioritySetting,
   selectedEndOffset: z.string().regex(/^[+-]\d{2}:[0-5]\d$/).optional(),
   selectedOffset: z.string().regex(/^[+-]\d{2}:[0-5]\d$/).optional(),
 });
@@ -58,14 +58,19 @@ function localInstant(local: string, zone: string, selected?: string): string | 
  * Unknown forms go back for clarification. The returned fields confer no authority. */
 export function checkedCreationFields(text: string, prediction: unknown, controls: unknown, clock?:()=>Date) {
   if (typeof text !== "string" || text.length > 1024 || Array.from(text).length > 512 || /[\r\n]/.test(text)) return null;
+  const selected = choices.safeParse(controls);
+  if (!selected.success) return null;
+  const input=creationPriority(text,prediction,selected.data.priority);
+  if (!input) return null;
+  text=input.text;
   const quoted = grammar.exec(text);
   const standard = quoted ?? dictatedCreation.exec(text);
   const ordered = standard ?? placeFirstCreation.exec(text);
   const match = ordered ?? answeredCreation.exec(text);
-  const parsed = candidate.safeParse(prediction);
-  const selected = choices.safeParse(controls);
-  if (!match?.indices || !parsed.success || !selected.success) return null;
-  const { timeZone, priority, visibility, selectedOffset, selectedEndOffset } = selected.data;
+  const parsed = candidate.safeParse(input.prediction);
+  if (!match?.indices || !parsed.success) return null;
+  const { timeZone, visibility, selectedOffset, selectedEndOffset } = selected.data;
+  const {priority}=input;
   const dayIndex = quoted ? 4 : 2;
   const titleIndex = !quoted || match[1] ? 1 : match[2] ? 2 : 3;
   if (!quoted && !clearDictatedTitle(match[titleIndex])) return null;

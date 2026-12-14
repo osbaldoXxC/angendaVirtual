@@ -5,6 +5,7 @@ import { currentExecution, type NluExecution, type TextInference } from "./nlu-p
 import { readAvailability } from "./nlu-availability.js";
 import { ownQueryCandidate, readOwnedDay } from "./nlu-owned-day.js";
 import { NluProposalTurn } from "./nlu-proposal-turn.js";
+import { priorityConflict } from "./nlu-creation-priority.js";
 
 export const outsideAgenda = "No tengo autorización para realizar esa acción y no fui desarrollado para esa función";
 const message = z.strictObject({
@@ -104,8 +105,16 @@ export async function prepareAdmittedText(
     if (steps.some(s=>s.result.status==="split_required")) {
       return {status:"split_required",questions:["Divide el mensaje en grupos de hasta cinco instrucciones."]} as const;
     }
-    const missing=steps.flatMap(({result,start,end},step)=>result.status==="clarification_required"
-      ? [{step,start,end,questions:result.questions.length ? result.questions : ["¿Puedes precisar tu solicitud?"]}] : []);
+    const missing=steps.flatMap(({result,start,end,text:part},step)=>{
+      if (result.status==="clarification_required") {
+        return [{step,start,end,questions:result.questions.length ? result.questions : ["¿Puedes precisar tu solicitud?"]}];
+      }
+      if (result.status==="candidate" && result.candidate.intent==="CREATE_EVENT" &&
+          priorityConflict(part,options[step])) {
+        return [{step,start,end,questions:["La prioridad elegida y la indicada en la instrucción difieren. ¿Cuál quieres usar?"]}];
+      }
+      return [];
+    });
     if (missing.length) {
       // Only return spans of the original incomplete instructions. Never
       // expose partial reads, draft IDs or proposed operations during repair.

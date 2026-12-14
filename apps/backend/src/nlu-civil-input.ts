@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { creationPriority, prioritySetting } from "./nlu-creation-priority.js";
 import { clearDictatedTitle, dictatedField as field } from "./nlu-dictated-creation.js";
 import { explicitDate, explicitDatePattern as date, futureDayPattern as future,
   relativeDate, shiftCivilDay } from "./nlu-explicit-date.js";
@@ -8,7 +9,7 @@ const mention=z.strictObject({label:z.enum(labels),value:z.string().min(1).max(5
   start:z.int().nonnegative(),end:z.int().positive()});
 const candidate=z.strictObject({intent:z.literal("CREATE_EVENT"),entities:z.array(mention).min(6).max(labels.length)});
 const settings=z.strictObject({timeZone:z.string().min(1).max(255).optional(),
-  visibility:z.enum(["PRIVATE","SHARED"]),priority:z.enum(["LOW","NORMAL","HIGH","URGENT"]).default("NORMAL")});
+  visibility:z.enum(["PRIVATE","SHARED"]),priority:prioritySetting});
 const modes={presencial:"IN_PERSON",virtual:"VIRTUAL",telefónica:"PHONE",telefonica:"PHONE"} as const;
 const quoted=/«(?<angle>[^«»"“”;\r\n]+)»|"(?<straight>[^«»"“”;\r\n]+)"|“(?<curly>[^«»"“”;\r\n]+)”/u.source;
 const header=String.raw`^(?:por\s+favor,?\s+)?(?:crea|agenda|ag[eé]ndame|programa|reserva)\s+(?:una\s+cita\s+titulada\s+)?(?:${quoted}|(?<bare>${field}))\s+`;
@@ -22,10 +23,15 @@ const unclear=/(?:^|\s)(?:sin|con|entre|tambi[eé]n|despu[eé]s|pero|salvo|excep
  * used only to resolve a relative day and never persisted as an instant. */
 export function checkedCivilFields(text:string,prediction:unknown,controls:unknown,reference:Date) {
   if (typeof text!=="string" || text.length>1024 || Array.from(text).length>512 || /[\r\n\0]/u.test(text)) return null;
+  const selected=settings.safeParse(controls);
+  if (!selected.success) return null;
+  const input=creationPriority(text,prediction,selected.data.priority);
+  if (!input) return null;
+  text=input.text;
   const match=grammar.exec(text);
   if (!match?.indices?.groups || !match.groups) return null;
-  const parsed=candidate.safeParse(prediction), selected=settings.safeParse(controls);
-  if (!parsed.success || !selected.success) return null;
+  const parsed=candidate.safeParse(input.prediction);
+  if (!parsed.success) return null;
   const slots=new Map(parsed.data.entities.map(e=>[e.label,e]));
   if (slots.size!==parsed.data.entities.length) return null;
   const values=match.groups;
@@ -44,7 +50,8 @@ export function checkedCivilFields(text:string,prediction:unknown,controls:unkno
   const modality=modes[mode.toLowerCase() as keyof typeof modes];
   if (!modality || (modality==="IN_PERSON")!==!!address ||
       [reason,place,address].some(v=>v && unclear.test(v))) return null;
-  const {visibility,priority,timeZone}=selected.data;
+  const {visibility,timeZone}=selected.data;
+  const {priority}=input;
   const startDate=values.relative ? (timeZone ? relativeDate(values.relative,timeZone,reference) : null) : explicitDate(values[dateIndex]);
   if (!startDate) return null;
   const common={title:values[titleIndex],reason,place,modality,...(address?{address}:{}),visibility,priority,startDate};

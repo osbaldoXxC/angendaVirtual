@@ -4,8 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-from .creation_candidate import creation_candidate
-from .civil_candidate import civil_candidate
+from .creation_priority import prioritized_creation as creation_candidate
 from .dictated_creation import CREATE_VERB, dialogue_kind
 from .experimental_cli import _preview_rules, _segments, _REFERENCE, preview_text
 from .quoted_reference import CANCEL, COMPLETE, cancellation_candidate, completion_title, missing_title
@@ -126,9 +125,7 @@ def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None, ver
                     candidate['priorityText'] = filtered['priority']
             return {"status": "candidate", "candidate": candidate}
         if _CREATE.match(text):
-            result = civil_candidate(text,model,infer=infer,verify_dates=verify_dates)
-            if result is None:
-                result = creation_candidate(text,model,infer=infer,dialogue=dialogue)
+            result = creation_candidate(text,model,infer=infer,dialogue=dialogue,verify_dates=verify_dates)
             if result.status == 'candidate':
                 return {'status':'candidate','candidate':result.candidate}
             if result.status == 'unsupported':

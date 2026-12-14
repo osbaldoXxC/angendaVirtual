@@ -30,6 +30,22 @@ function allDay(first="2028-02-28",last="2028-02-29",availability="libre") {
 }
 
 describe("civil NLU literal input",()=>{
+  it("requires the exact priority after a Unicode title and cross-checks the separate controls",()=>{
+    const item=dateOnly();
+    const text=item.text+" con prioridad ALTA.";
+    const start=Array.from(text.slice(0,text.indexOf("ALTA"))).length;
+    const mention={label:"PRIORITY",value:"ALTA",start,end:start+4};
+    const candidate={...item.prediction,entities:[...item.prediction.entities,mention]};
+    expect(checkedCivilFields(text,candidate,controls,clock())?.priority).toBe("HIGH");
+    expect(checkedCivilFields(text,candidate,{...controls,priority:"HIGH"},clock())?.priority).toBe("HIGH");
+    expect(checkedCivilFields(text,candidate,{...controls,priority:"LOW"},clock())).toBeNull();
+    expect(checkedCivilFields(text,item.prediction,controls,clock())).toBeNull();
+    expect(checkedCivilFields(item.text,candidate,controls,clock())).toBeNull();
+    for (const bad of [{...mention,value:"baja"},{...mention,start:start+1},{...mention,ownerId:randomUUID()}]) {
+      expect(checkedCivilFields(text,{...candidate,entities:[...item.prediction.entities,bad]},controls,clock())).toBeNull();
+    }
+    expect(checkedCivilFields(text,{...candidate,entities:[...candidate.entities,mention]},controls,clock())).toBeNull();
+  });
   it("preserves code-point offsets and civil dates without inventing time or zone",()=>{
     const item=dateOnly();
     const actual=checkedCivilFields(item.text,item.prediction,controls,clock());
