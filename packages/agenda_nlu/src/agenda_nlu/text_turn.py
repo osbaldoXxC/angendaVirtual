@@ -9,37 +9,12 @@ from .dictated_creation import CREATE_VERB
 from .experimental_cli import _preview_rules, _segments, _REFERENCE, preview_text
 from .quoted_reference import CANCEL, COMPLETE, cancellation_candidate, completion_title, missing_title
 from .scope_policy import REFUSAL, rejects_request
-from .explicit_date import EXPLICIT_DATE_PATTERN, explicit_date
-from .relative_dates import FUTURE_RELATIVE_PATTERN, QUERY_RELATIVE_PATTERN
+from .explicit_date import explicit_date
+from .query_patterns import AVAILABILITY, DAY_QUERY, MISSING_DAY, RANGE_QUERY
 
 
 _QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»')
 _CREATE = re.compile(r'^\s*'+CREATE_VERB+r'\b', re.I)
-
-
-_OWN_DAY = (
-    r'(?:qu[eé]\s+(?:tengo(?:\s+(?:en\s+mi\s+agenda|agendado|programado))?|citas\s+tengo|hay\s+en\s+mi\s+agenda)'
-    r'|tengo\s+citas|dime\s+qu[eé]\s+citas\s+tengo|cu[aá]les\s+son\s+mis\s+citas'
-    r'|c[oó]mo\s+(?:est[aá]\s+mi\s+agenda|tengo\s+la\s+agenda)'
-    r'|(?:mu[eé]strame|consulta|ens[eé][ñn]ame|ver|quiero\s+ver)\s+(?:mi\s+agenda|mis\s+citas))'
-)
-_DAY = r'(' + QUERY_RELATIVE_PATTERN + r'|' + EXPLICIT_DATE_PATTERN + r')'
-_RANGE_QUERY = tuple(re.compile(r'¿?\s*'+_OWN_DAY+r'\s+'+start+_DAY+connector+_DAY+r'\s*[?.!]?',re.I)
-                     for start,connector in (
-                         (r'entre\s+(?:el\s+)?',r'\s+y\s+(?:el\s+)?'),
-                         (r'desde\s+(?:el\s+)?',r'\s+hasta\s+(?:el\s+)?'),
-                         (r'del\s+',r'\s+al\s+'),(r'de\s+',r'\s+a\s+')))
-_DAY_QUERY = re.compile(
-    r'¿?\s*'+_OWN_DAY+r'(?:\s+(?:de|del|el|para(?:\s+el)?))?'
-    r'\s+'+_DAY+r'\s*[?.!]?', re.I,
-)
-_MISSING_DAY = re.compile(r'¿?\s*(?:'+_OWN_DAY+r'|consulta\s+(?:la\s+)?disponibilidad)\s*[?.!]?',re.I)
-
-
-_AVAILABILITY = re.compile(
-    r'¿?\s*consulta\s+(?:la\s+)?disponibilidad\s+(?:(?:de|del|para)\s+)?'
-    r'('+FUTURE_RELATIVE_PATTERN+r'|'+EXPLICIT_DATE_PATTERN+r')\s*[.?!]?', re.I,
-)
 
 
 def _valid_day(value):
@@ -87,7 +62,7 @@ def _interpret(text, model, infer, previewer=preview_text):
                         'questions':['¿A qué cita o propuesta se refiere cada instrucción?']}
             return {'status':'multiple','steps':[{'start':start,'end':end,
                     'result':_interpret(text[start:end],model,infer,previewer)} for start,end in spans]}
-        if _MISSING_DAY.fullmatch(text.strip()):
+        if MISSING_DAY.fullmatch(text.strip()):
             return {'status':'clarification_required','questions':['¿Qué día quieres consultar?']}
         question = missing_title(text)
         if question:
@@ -102,9 +77,9 @@ def _interpret(text, model, infer, previewer=preview_text):
             if prediction.get('intent') != 'COMPLETE_EVENT':
                 return {'status':'clarification_required','questions':['¿Quieres marcar esa cita como realizada?']}
             return {'status':'candidate','candidate':{'intent':'COMPLETE_EVENT','title':title}}
-        availability = _AVAILABILITY.fullmatch(text.strip())
-        interval = next((m for pattern in _RANGE_QUERY if (m := pattern.fullmatch(text.strip()))),None)
-        query = availability or interval or _DAY_QUERY.fullmatch(text.strip())
+        availability = AVAILABILITY.fullmatch(text.strip())
+        interval = next((m for pattern in RANGE_QUERY if (m := pattern.fullmatch(text.strip()))),None)
+        query = availability or interval or DAY_QUERY.fullmatch(text.strip())
         if query:
             if interval:
                 first, last = (explicit_date(v) for v in interval.groups())

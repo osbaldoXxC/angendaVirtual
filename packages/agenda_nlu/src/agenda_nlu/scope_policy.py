@@ -4,16 +4,19 @@ This text filter is defense in depth, not authentication or authorization.
 Quoted titles are ignored; no classifier, model, identity or network is used.
 """
 import re
+from .query_patterns import AVAILABILITY, DAY_QUERY, MISSING_DAY, RANGE_QUERY
 
 REFUSAL = 'No tengo autorización para realizar esa acción y no fui desarrollado para esa función'
 
 # Commands may begin a message or follow an explicit instruction connector.
-_SENTENCE_START = r'(?:^|[;.!?¿¡])\s*'
+_GREETING = r'(?:(?:hola|buenos\s+d[ií]as|buenas\s+(?:tardes|noches))(?:\s*,\s*|\s+))?'
+_SENTENCE_START = rf'(?:^|[;.!?¿¡])\s*{_GREETING}'
 _CONNECTOR = r'\b(?:y|luego|después|también)\s+'
 _REQUEST_PREFIX = (
     r'(?:(?:(?:me|nos|les?)\s+)?(?:puedes?|podr[ií]as?)\s+|'
-    r'(?:quiero|quisiera|necesito|me\s+gustar[ií]a|te\s+(?:pido|encargo))'
-    r'(?:\s+que(?:\s+(?:me|nos|les?))?)?\s+|(?:haz|haga)\s+el\s+favor\s+de\s+)'
+    r'(?:quiero|quisiera|necesito|solicito|me\s+gustar[ií]a|te\s+(?:pido|encargo))'
+    r'(?:\s+que(?:\s+(?:me|nos|les?))?)?\s+|(?:haz|haga)\s+el\s+favor\s+de\s+|'
+    r'ser[ií]as?(?:\s+tan)?\s+amable\s+de\s+|(?:me|nos)\s+ayudas?\s+a\s+)'
 )
 _PLEASE = r'(?:por\s+favor|porfa)\b\s*,?\s*'
 _COURTESY = rf'(?:{_PLEASE}|ahora\b\s*,?\s*)?'
@@ -30,8 +33,9 @@ _SEND_INFINITIVE = r'(?:(?:re)?enviar|mandar)(?:me|nos|les?)?'
 _EMAIL_OBJECT = r'\b[^;.!?]{0,120}\b(?:correos?(?:\s+electr[oó]nicos?)?|(?:e-?)?mails?)\b'
 _MESSAGE_OBJECT = r'\s+(?:un\s+)?(?:whatsapp|sms|mensaje\s+personal|mensaje\b[^;.!?]{0,100}\b(?:whatsapp|sms))\b'
 _PURCHASE_OR_TRANSFER = (
-    r'\s+(?:(?:una?|las?|mis|tus|sus)\s+)?(?:compras?|transferencias?\s+bancarias?)\b'
-    r'|\s+(?:(?:un|el|mi)\s+)?pedido\s+(?:(?:en|por|de)\s+amazon|a\s+domicilio)\b'
+    r'\s+(?:(?:una?|las?|mis?|tus?|sus?)\s+)?(?:compras?|transferencias?\s+bancarias?)\b'
+    r'|\s+(?:(?:un|el|mi)\s+)?pedido\s+(?:(?:en|por|de)\s+amazon|'
+    r'(?:de\s+(?:(?:la|el)\s+)?(?:comida|cena|desayuno|almuerzo)\s+)?a\s+domicilio)\b'
 )
 _HOTEL = r'\s+(?:(?:un|unos|el|los|algunos)\s+)?hotel(?:es)?\b(?!\s+(?:en|de)\s+(?:(?:mi|la)\s+agenda|mis\s+citas)\b)'
 _TABLE = r'\s+(?:(?:una|la)\s+)?mesa\b'
@@ -46,10 +50,11 @@ _REQUESTS = (
     r'(?:lee|revisa|abre|muestra|busca|consulta|elimina|borra)\s+(?:(?:mis?|los|el|la|tu|tus)\s+)?(?:correos?|email|e-mail|bandeja\s+de\s+entrada)\b',
     r'(?:compra|compres|compraras|c[oó]mpra(?:me|nos|les?)|paga|adquiere|(?:me|nos|les?)\s+compras)\b[^;.!?]{0,120}'
     r'|ordena\s+(?:un|una|el|la)\s+(?:producto|pedido|art[ií]culo)\b',
-    r'(?:(?:real[ií]za|haz)(?:me|nos|les?)?|realices|hagas|(?:me|nos|les?)\s+haces)(?:' + _PURCHASE_OR_TRANSFER + ')',
+    r'p[ií]de(?:me|nos|les?)?\s+(?:(?:una|la)\s+)?pizzas?\b',
+    r'(?:(?:real[ií]za|haz)(?:me|nos|les?)?|realices|realizaras|hagas|(?:me|nos|les?)\s+haces)(?:' + _PURCHASE_OR_TRANSFER + ')',
     r'(?:b[uú]sca(?:me|nos|les?)?|encu[eé]ntra(?:me|nos|les?)?)' + _HOTEL,
     r'(?:qui[eé]n\s+gan[oó]\s+el|cu[aá]l\s+fue\s+el\s+resultado\s+del)\s+(?:partido|juego)\b',
-    r'(?:(?:res[eé]rva|ap[aá]rta)(?:me|nos|les?)?|reserves|apartes)' + _TABLE,
+    r'(?:(?:res[eé]rva|ap[aá]rta)(?:me|nos|les?)?|reserves|apartes)' + rf'(?:{_TABLE}|{_HOTEL})',
     r'(?:redacta|escribe|genera|comp[oó]n)\b[^;.!?]{0,60}\b(?:poema|canci[oó]n|cuento)\b',
     r'(?:redacta|redactes|escribe|escribas)' + _LETTER,
     r'(?:ejecuta|ejecutes|ejecutaras|escribe|genera|corre|corras|lanza)' + _SQL_OBJECT + _SQL_NAME,
@@ -64,7 +69,7 @@ _INFINITIVE_REQUESTS = (
     r'(?:comprar(?:me|nos|les?)?|pagar)\b[^;.!?]{0,120}',
     r'(?:realizar|hacer)(?:me|nos|les?)?(?:' + _PURCHASE_OR_TRANSFER + ')',
     r'(?:buscar|encontrar)(?:me|nos|les?)?' + _HOTEL,
-    r'(?:reservar|apartar)(?:me|nos|les?)?' + _TABLE,
+    r'(?:reservar|apartar)(?:me|nos|les?)?' + rf'(?:{_TABLE}|{_HOTEL})',
     r'(?:redactar|escribir)' + _LETTER,
     r'(?:ejecutar|correr)' + _SQL_OBJECT + _SQL_NAME,
 )
@@ -82,6 +87,19 @@ _RULES = tuple(
 )
 _SQL = re.compile(r'(?:^|[;\n]|\by\s+)\s*(?:select\s+.+?\s+from|drop\s+table|delete\s+from|insert\s+into|update\s+\w+\s+set)\b', re.I | re.S)
 _QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»|\'[^\'\n]*\'')
+_FOLLOWING = re.compile(r'\s+(?:y(?:\s+luego)?|luego|despu[eé]s|tambi[eé]n)\s+'
+                        r'(?:'+'|'.join(_INFINITIVE_REQUESTS)+r')',re.I)
+
+
+def _external_after_query(text):
+    # In "consulta mis citas y comprar..." the infinitive is a second action.
+    # In a reminder it can instead be part of the appointment description.
+    for segment in text.split(";"):
+        for match in _FOLLOWING.finditer(segment):
+            before = segment[:match.start()].strip()
+            if any(pattern.fullmatch(before) for pattern in (DAY_QUERY, MISSING_DAY, AVAILABILITY, *RANGE_QUERY)):
+                return True
+    return False
 
 
 def rejects_request(text: str) -> bool:
@@ -90,4 +108,5 @@ def rejects_request(text: str) -> bool:
         raise TypeError('text must be a string')
     # Keep string length and delimiters while ensuring a quoted title is not an instruction.
     unquoted = _QUOTED.sub(lambda m: ' ' * len(m.group()), text)
-    return bool(_SQL.search(unquoted) or any(pattern.search(unquoted) for pattern in _RULES))
+    return bool(_SQL.search(unquoted) or any(pattern.search(unquoted) for pattern in _RULES)
+                or _external_after_query(unquoted))

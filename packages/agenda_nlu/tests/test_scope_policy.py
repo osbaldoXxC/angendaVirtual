@@ -108,6 +108,46 @@ class ScopePolicyTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertFalse(rejects_request(text))
 
+    def test_greetings_and_explicit_request_variants_stop_before_inference(self):
+        from agenda_nlu.text_turn import _interpret
+
+        for text in (
+            'Solicito enviar un correo personal',
+            '¿Serías tan amable de mandarle un correo a mi mamá?',
+            'Haz mi compra en internet',
+            'Haz el pedido de la cena a domicilio',
+            'Pídeme una pizza',
+            'Me gustaría que realizaras una compra',
+            'Reserva un hotel en Monterrey',
+            'Hola, compra un pan',
+            'Hola, mándale un correo personal a Luis',
+            'Buenos días, ejecuta esta consulta SQL',
+            '¿Me ayudas a comprar un regalo?',
+            'Solicito que ejecutes SQL',
+            'Consulta mis citas y solicito que ejecutes SQL',
+        ):
+            with self.subTest(text=text):
+                result = _interpret(text, Path('.'), lambda *_: self.fail('Unexpected inference'))
+                self.assertEqual(result, {'status': 'unsupported', 'questions': [REFUSAL]})
+
+    def test_new_request_variants_preserve_reminders_and_appointments(self):
+        for text in (
+            'Hola, programa una cita para reservar un hotel en Monterrey',
+            'Buenos días, no ejecutes SQL',
+            'No solicito enviar un correo personal',
+            'No pidas una pizza',
+            '¿Me ayudas a agendar una cita para comprar un regalo?',
+            '¿Serías tan amable de recordarme revisar el correo de autenticación?',
+            'Solicito un recordatorio para hacer el pedido de la cena a domicilio',
+            'Recuérdame revisar el carrito y hacer mi compra en internet',
+            'Recuérdame confirmar los vuelos y reservar un hotel en Monterrey',
+            'Recuérdame revisar el informe y ejecutar una consulta SQL',
+            'Agenda una cita titulada «Hola, compra un pan»',
+            'Cancela la cita «Pídeme una pizza»',
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(rejects_request(text))
+
     def test_explicit_requests_for_unavailable_actions(self):
         for text in (
             'hazme una compra',
@@ -179,6 +219,24 @@ class ScopePolicyTest(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertFalse(rejects_request(text))
+
+    def test_external_infinitives_after_a_query_are_not_reminder_details(self):
+        from agenda_nlu.text_turn import _interpret
+        def unexpected(*args):
+            self.fail("Scope rejection must precede every inference")
+        for text in ("Consulta mis citas y realizar una compra",
+                     "Consulta mis citas de mañana y ejecutar SQL",
+                     "Consulta disponibilidad dentro de una semana y enviar un correo personal",
+                     "¿Qué tengo entre hoy y mañana? y luego comprar entradas",
+                     "Agenda una cita; consulta mi agenda hoy y reservar un hotel"):
+            with self.subTest(text=text):
+                self.assertEqual(_interpret(text,Path("."),unexpected,unexpected),
+                                 {"status":"unsupported","questions":[REFUSAL]})
+        for text in ("Recuérdame revisar mis citas y realizar una compra",
+                     "Agenda «Consulta mis citas y ejecutar SQL» mañana",
+                     "Consulta mis citas de hoy y mañana",
+                     "Consulta disponibilidad hoy y no enviar un correo"):
+            self.assertFalse(rejects_request(text),text)
 
     def test_refusal_has_priority_over_inference(self):
         def prohibited(*args): raise AssertionError('Must not infer')
