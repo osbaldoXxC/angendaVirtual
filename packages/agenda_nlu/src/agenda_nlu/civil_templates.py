@@ -1,5 +1,6 @@
 """Train-only, deterministic civil entity expansion from explicit templates."""
 from hashlib import sha256
+import re
 from unicodedata import normalize
 
 from .civil_candidate import civil_candidate
@@ -9,9 +10,12 @@ from .weak_training import Record
 SOURCE='synthetic_civil_v1'
 METHOD='civil-template-es-v1'
 MULTI='civil-template-es-v2'
+SHORT='civil-short-title-es-v1'
 _TITLES=('muestra artesanal de vitrales','carpintería creativa','archivo fotográfico','cerámica decorativa',
          'dibujo botánico','inventario textil','cartografía urbana','ensayo instrumental de marimba',
          'encuadernación manual','mosaicos venecianos','tintes vegetales','modelado escultórico')
+_SHORT_TITLES=('Aerografía','Filigrana','Herbario','Litografía','Tapicería','Grabado',
+               'Orfebrería','Sastrería','Topografía','Caligrafía','Cestería','Xilografía')
 _REASONS=('revisar material','preparar documentos','ordenar muestras','evaluar bocetos',
           'organizar piezas','revisar láminas','preparar herramientas','clasificar objetos')
 _PLACES=('oficina','estudio','biblioteca','taller','salón','archivo','recepción','auditorio')
@@ -48,12 +52,17 @@ def _validated(training):
                      entities=entities,source=row.source,reviewed_by_human=False))
 
 
-def _render(verb,index,kind,*,multi=False):
+def _render(verb,index,kind,*,multi=False,short=False):
     # Pieces are the source of offsets and labels; the model is only a cross-check.
+    if multi and short:
+        raise ValueError('Short and multiword variants are separate')
     pieces=[]
     def literal(value): pieces.append((None,value))
     def entity(label,value): pieces.append((label,value))
-    literal(verb+' «'); entity('EVENT_TITLE',_TITLES[index if kind=='range' else index+8]); literal('» ')
+    titles=_SHORT_TITLES if short else _TITLES
+    literal(verb+(' ' if short else ' «'))
+    entity('EVENT_TITLE',titles[index if kind=='range' else index+8])
+    literal(' ' if short else '» ')
     if kind=='range':
         literal('del '); entity('DATE',f'2029-04-{index+1:02d}'); literal(' al ')
         entity('END_DATE',f'2029-04-{index+2:02d}'); literal(' inclusive ')
@@ -72,7 +81,7 @@ def _render(verb,index,kind,*,multi=False):
     for label,value in pieces:
         start=len(text); text+=value
         if label: entities.append(dict(label=label,start=start,end=len(text),value=value))
-    pattern=verb.casefold()+'/'+kind+('/multi' if multi else '')
+    pattern=verb.casefold()+'/'+kind+('/short' if short else '/multi' if multi else '')
     # Equivalent commands with different verbs must stay in one family.
     group='civil-'+_digest(SOURCE+'/'+kind)[:24]
     fingerprint=_digest(text)
@@ -81,7 +90,8 @@ def _render(verb,index,kind,*,multi=False):
                     scenario_group='synthetic_civil',text_sha256=fingerprint)
     row=checked(dict(id=identity,group=group,split='train',text=text,text_sha256=fingerprint,
                      intent='CREATE_EVENT',entities=entities,source=SOURCE,provenance=provenance,
-                     pattern_sha256=_digest(pattern),annotation_method=MULTI if multi else METHOD,reviewed_by_human=False))
+                     pattern_sha256=_digest(pattern),annotation_method=SHORT if short else MULTI if multi else METHOD,
+                     reviewed_by_human=False))
     result=civil_candidate(text,None,infer=lambda *_:dict(status='experimental_candidate',intent='CREATE_EVENT'))
     if result is None or result.status!='candidate' or result.candidate!={'intent':'CREATE_EVENT','entities':entities}:
         raise ValueError('Civil template disagrees with candidate grammar')
@@ -110,4 +120,50 @@ def generate(training, *, expand_locations=False):
         occupied.update(texts)
         ids.update(row['id'] for row in family)
         groups.add(family[0]['group'])
+    return result
+
+
+_SHORT_QUOTED=re.compile(r'"[^"\r\n]*"|«[^»\r\n]*»|“[^”\r\n]*”|\'[^\'\r\n]*\'')
+
+
+def _short_support(training):
+    counts={'date_only':0,'all_day':0}
+    for row in training:
+        if row.intent!='CREATE_EVENT':
+            continue
+        titles=[span for span in row.spans if span.entity_type=='EVENT_TITLE']
+        types=[span for span in row.spans if span.entity_type=='EVENT_TYPE']
+        if len(titles)!=1 or len(types)!=1 or not any(s.entity_type=='DATE' for s in row.spans):
+            continue
+        title=titles[0]
+        value=row.text[title.start:title.end]
+        if (not re.fullmatch(r'[^\W\d_]+',value,re.UNICODE) or
+                any(m.start()<=title.start and title.end<=m.end() for m in _SHORT_QUOTED.finditer(row.text))):
+            continue
+        kind=' '.join(row.text[types[0].start:types[0].end].casefold().split())
+        if kind=='sin hora':
+            counts['date_only']+=1
+        elif kind=='todo el día':
+            counts['all_day']+=1
+    return counts
+
+
+def generate_short(training):
+    """Add bare one-word civil titles only for types with fewer than 12 train examples."""
+    _validated(training)
+    counts=_short_support(training)
+    occupied={_key(row.text) for row in training}
+    ids={row.id for row in training}
+    result=[]
+    for kind,indices in (('range',range(8)),('date_only',range(2)),('single',range(2,4))):
+        category='date_only' if kind=='date_only' else 'all_day'
+        if counts[category]>=12:
+            continue
+        family=[_render(verb,index,kind,short=True) for verb in _VERBS for index in indices]
+        texts={_key(row['text']) for row in family}
+        if len(texts)!=len(family) or occupied.intersection(texts) or ids.intersection(row['id'] for row in family):
+            continue
+        result.extend(family)
+        occupied.update(texts)
+        ids.update(row['id'] for row in family)
     return result

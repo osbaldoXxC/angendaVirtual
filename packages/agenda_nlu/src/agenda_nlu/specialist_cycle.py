@@ -1,4 +1,4 @@
-"""Resume both local development branches. No publication or access to blind labels."""
+"""Resume local development branches. No publication or access to blind labels."""
 import json
 from pathlib import Path
 
@@ -52,6 +52,16 @@ def contextual(root,prior,model,probes_sha):
 def branch(root,name):
     from . import civil_augmentation, civil_probe, dialogue_experiment, dialogue_probe
     base=refusal_evidence(DOCS)
+    if name=="short_titles":
+        from .short_civil_cycle import run
+        status,_=run(root)
+        if status=="sufficient_coverage":
+            return {"status":status}
+        selected=civil_evidence(DOCS,base,short_titles=True)
+        load_predictor(root,selected,int8=True)
+        return dict(status="verified",fit=status,input_sha256=selected["input_sha256"],
+                    train=selected["train_count"],validation=selected["validation_count"],
+                    int8_sha256=selected["artifacts"]["intent.int8.onnx"],crf_sha256=selected["crf_sha256"])
     if name=="dialogue":
         source="DIALOGO-LITERAL"
         diagnostic="TRANSFERENCIA-DIALOGO"
@@ -95,9 +105,12 @@ def cycle(root:Path):
         state=dict(status="running",branches={},test_evaluated=False,holdout_evaluated=False,activated=False)
         path=root/"specialist-cycle.json"
         save(path,state)
-        for name in ("dialogue","civil"):
+        for name in ("dialogue","civil","short_titles"):
             try:
-                result=branch(root,name)
+                if name=="short_titles" and state["branches"]["civil"]["status"]!="verified":
+                    result=dict(status="blocked",reason="civil_dependency")
+                else:
+                    result=branch(root,name)
             except (ValueError,KeyError,OSError,TypeError,RuntimeError,ImportError) as error:
                 # No text, path, signed decision or exception payload in the checkpoint.
                 reason=("owner_sync" if str(error).startswith("Rebuild development after new owner decisions")

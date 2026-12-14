@@ -3,6 +3,7 @@ import { VoiceReviewSession } from "../src/voice-review-session.js";
 import { bindRunningStt, VoicePrivacy } from "../src/stt-running-job.js";
 import { Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -179,6 +180,7 @@ describe("NLU text job to server turn",()=>{
       expect(result.views[0]).toMatchObject({action:"COMPLETE_EVENT",scope:"OWN"});
       for (const text of ["Consulta mi agenda de hoy y por favor envíe un correo personal",
         "Realice una compra","Haz el favor de ejecutar SQL",
+        "Haz una consulta SQL","Realiza una consulta de SQL","Podrías redactar y mandar un correo personal",
         "Consulta mis citas mañana; ¿Me envías un correo personal?",
         "Me podrías ayudar a realizar una compra en internet","Quiero que se ejecute SQL"]) {
         expect(await host.prepare(bind(text,infer))).toEqual({status:"unsupported",questions:[outsideAgenda]});
@@ -403,6 +405,49 @@ describe("NLU text job to server turn",()=>{
       expect(clash).toMatchObject({status:"clarification_required",questions:[expect.stringContaining("prioridad")],
         steps:[{step:1,start:Array.from(texts[0]).length+2,end:Array.from(texts.slice(0,2).join("; ")).length}]});
       expect(clash).not.toHaveProperty("views");
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },20000);
+  it.runIf(process.env.AGENDA_SYNTHETIC_BROWSER_MODEL==="1")("connects the offline form to the local INT8 worker without writes",async()=>{
+    const drive=createRequire(import.meta.url)("../../web/tests/fixtures/nlu-local-turn.cjs");
+    const {db,clock,ticket,token,state}=fixture("2028-02-01T04:30:00Z");
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-short-civil-int8");
+    const host=new NluReviewSession();
+    const responses:string[]=[];
+    try {
+      await drive({now:clock().getTime(),refusal:outsideAgenda,close:()=>host.close(),
+        prepare:async({text,controls}:{text:string;controls:readonly unknown[]})=>{
+          const result=await host.prepare(bindRunningText(db,ticket,token,text,controls,infer,clock));
+          responses.push(result.status);
+          return result;
+        },
+        click:async(event:unknown)=>{
+          expect(event).toMatchObject({action:"discard"});
+          const result=await host.click(token,event);
+          responses.push(result.status);
+          return result;
+        }});
+      expect(responses).toEqual(["clarification_required","review","discarded","unsupported"]);
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },40000);
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("checks literal short civil titles with the extra INT8 decoder",async()=>{
+    const {db,clock,ticket,token,state}=fixture("2028-02-01T04:30:00Z");
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-short-civil-int8");
+    const host=new NluReviewSession();
+    const text=["Agenda Taller el 2028-05-22 sin hora para revisar facturas en oficina modalidad virtual",
+      "Agenda revisión mañana sin hora para revisar facturas en oficina modalidad virtual",
+      "Reserva Taller el 3 de octubre de 2030 todo el día libre para revisar actas en centro cultural modalidad virtual",
+      "Agenda «📅 Visita» el 2028-05-23 sin hora para revisar facturas en oficina modalidad virtual"].join("; ");
+    try {
+      const review=await host.prepare(bindRunningText(db,ticket,token,text,Array(4).fill(options),infer,clock));
+      expect(review).toMatchObject({status:"review",views:[
+        {step:0,fields:{title:"Taller",type:"DATE_ONLY",startDate:"2028-05-22"}},
+        {step:1,fields:{title:"revisión",type:"DATE_ONLY",startDate:"2028-02-01"}},
+        {step:2,fields:{title:"Taller",type:"ALL_DAY",startDate:"2030-10-03",endDate:"2030-10-04",busy:false}},
+        {step:3,fields:{title:"📅 Visita",type:"DATE_ONLY",startDate:"2028-05-23"}}]});
       expect(state.writes).toBe(0);
     } finally {host.close();}
   },20000);

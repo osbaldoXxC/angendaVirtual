@@ -20,9 +20,16 @@ def compare(root, *, profile_name=INTERVALS, locations=False):
     for evidence in (base,probe):
         if any(evidence[k] is not False for k in ("test_evaluated","holdout_evaluated","activated")):
             raise ValueError("Expected a development experiment")
+    return score_profile(root,base,profile_name,probe["probes_sha256"])
+
+
+def score_profile(root,base,profile_name,probes_sha):
+    """Fit on train, then compare both decoders on the same development rows."""
+    from .specialist_cache import require_development
+    require_development(base)
     rows = development(root,base)
     synthetic = list(probes())
-    check(digest(encode(synthetic)),probe["probes_sha256"])
+    check(digest(encode(synthetic)),probes_sha)
     validation = [r for r in read_lines(root/("development-"+base["input_sha256"][:16]+".jsonl"))
                   if r["split"]=="validation"]
     check(digest(encode(validation)),base["validation_sha256"])
@@ -37,7 +44,7 @@ def compare(root, *, profile_name=INTERVALS, locations=False):
     check(reference["metrics"],base["validation_frames"])
     return dict(scope="Fixed INT8 classifier. Development-only BIO diagnostics.",
                 input_sha256=base["input_sha256"],validation_sha256=base["validation_sha256"],
-                probes_sha256=probe["probes_sha256"],profile=profile,validation=summary,
+                probes_sha256=probes_sha,profile=profile,validation=summary,
                 synthetic=measure(synthetic,directory,updated),test_evaluated=False,
                 holdout_evaluated=False,activated=False)
 

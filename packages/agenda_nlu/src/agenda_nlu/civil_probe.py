@@ -13,12 +13,14 @@ from .text_turn import _interpret
 from .validation_hybrid import score
 
 
-def probes():
+def probes(*,short=False):
     """A deterministic diagnostic, never used to train or select a threshold."""
-    for i,title in enumerate(("Fotografía lunar","Concurso de oratoria","Sesión de ajedrez",
-                              "Mesa redonda","Congreso de turismo","Encuentro vecinal")):
+    titles=(("Taller","Cerámica","Audiencia","Recital","Jornada","Capacitación") if short else
+            ("Fotografía lunar","Concurso de oratoria","Sesión de ajedrez",
+             "Mesa redonda","Congreso de turismo","Encuentro vecinal"))
+    for i,title in enumerate(titles):
         for kind in ("date_only","single","range","free_range"):
-            text = ("Reserva " if i%2 else "Agéndame ")+"una cita titulada “"
+            text = ("Reserva " if i%2 else "Agéndame ")+("" if short else "una cita titulada “")
             spans = []
             def add(label,value):
                 nonlocal text
@@ -26,7 +28,7 @@ def probes():
                 text+=value
             add("EVENT_TITLE",title)
             interval = kind.endswith("range")
-            text+='” del ' if interval else '” el '
+            text+=('' if short else '”')+(' del ' if interval else ' el ')
             add("DATE",f"{i+3} de octubre de 2030")
             if interval:
                 text+=" al "

@@ -184,6 +184,35 @@ class ScopePolicyTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertFalse(rejects_request(text))
 
+    def test_performing_sql_and_drafting_and_sending_personal_email(self):
+        from agenda_nlu.text_turn import _interpret
+
+        for text in (
+            'Haz una consulta SQL',
+            'Realiza una consulta de SQL',
+            'Podrías redactar y mandar un correo personal',
+            '¿Puedes hacer una consulta SQL?',
+            'Consulta mis citas y podrías redactar y enviar un correo personal',
+        ):
+            with self.subTest(text=text):
+                result = _interpret(text, Path('.'), lambda *_: self.fail('Unexpected inference'))
+                self.assertEqual(result, {'status': 'unsupported', 'questions': [REFUSAL]})
+
+        for text in (
+            'No hagas una consulta SQL',
+            'No podrías redactar y mandar un correo personal',
+            'Haz una consulta sobre mis citas',
+            'Recuérdame hacer una consulta SQL',
+            'Podrías recordarme redactar y mandar un correo personal',
+            'Recuérdame revisar el borrador y redactar y enviar un correo personal',
+            'Agenda una cita titulada «Haz una consulta SQL»',
+            'Cancela la cita «Podrías redactar y mandar un correo personal»',
+            'Recuérdame revisar el correo de autenticación',
+            'Podrías redactar y mandar el correo de autenticación',
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(rejects_request(text))
+
     def test_explicit_requests_for_unavailable_actions(self):
         for text in (
             'hazme una compra',

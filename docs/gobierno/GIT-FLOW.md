@@ -12,7 +12,7 @@ Seleccionar un módulo funcional del Plan Maestro, identificar sus dependencias 
 
 Una entrega parcial solo puede separarse cuando exista una dependencia técnica real; documentar y justificar la excepción, preservar el módulo como incompleto y no presentarlo como terminado. Esta regla aplica a módulos nuevos y al trabajo vigente. Conservar ramas, commits e historial existentes y PR que sigan siendo válidos: no reescribir historial ni invalidar o consolidar PR existentes de forma retrospectiva.
 
-Flujo de trabajo: seleccionar módulo y dependencias → crear rama → delegar subtareas con aislamiento de archivos/contratos → agrupar commits lógicos → ejecutar pruebas de tarea, seguridad y regresión → registrar evidencia → abrir el PR único cuando esté listo → superar CI, revisión y criterios → integrar a `develop` mediante merge expresamente autorizado. PR y merge conservan sus autorizaciones explícitas independientes; el flujo no autoriza push ni publicación por sí mismo. Mantener máximo dos subagentes simultáneos.
+Flujo de trabajo: seleccionar módulo y dependencias → crear rama → delegar subtareas con aislamiento de archivos/contratos → agrupar commits lógicos → ejecutar pruebas de tarea, seguridad y regresión → registrar evidencia → abrir el PR único cuando esté listo → superar CI, revisión y criterios → integrar a `develop` mediante merge expresamente autorizado. PR y merge conservan sus autorizaciones explícitas independientes; el flujo no autoriza push ni publicación por sí mismo. Mantener máximo ocho subagentes simultáneos.
 
 ## Commits
 Un cambio lógico, coherente, verificable y revisable por commit: contrato, prueba, implementación o documentación agrupados según límites funcionales naturales.

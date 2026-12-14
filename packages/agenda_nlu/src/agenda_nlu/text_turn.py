@@ -171,7 +171,7 @@ def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None, ver
 
 
 def main(*, experimental_subwords=False, family_model=False, int8=False, quoted=False, refusals=False,
-         dialogue=False, civil=False):
+         dialogue=False, civil=False, short_titles=False):
     """Read one JSON object from stdin and write only one JSON object to stdout."""
     try:
         from .auto_pipeline import current_model
@@ -184,7 +184,8 @@ def main(*, experimental_subwords=False, family_model=False, int8=False, quoted=
         elif experimental_subwords or family_model or int8 or quoted or refusals or dialogue or civil:
             from .subword_turn import interpret_subwords
             result=interpret_subwords(payload['text'], local_directory()/'weak', family_model=family_model,
-                                      int8=int8,quoted=quoted,refusals=refusals,dialogue=dialogue,civil=civil)
+                                      int8=int8,quoted=quoted,refusals=refusals,dialogue=dialogue,civil=civil,
+                                      short_titles=short_titles)
         else:
             result=interpret(payload['text'],current_model(local_directory()/'weak'))
     except (ValueError, TypeError, KeyError, RuntimeError, OSError, ImportError):

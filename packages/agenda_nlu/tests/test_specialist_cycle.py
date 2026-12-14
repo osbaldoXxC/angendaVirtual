@@ -26,9 +26,11 @@ class SpecialistCycleTests(TestCase):
         with patch("agenda_nlu.specialist_cycle.branch",side_effect=[
             ValueError("Rebuild development after new owner decisions private-text"),
             {"status":"verified","fit":"reused"},
+            {"status":"verified","fit":"built"},
         ]) as run:
             result=cycle(self.root)
-        self.assertEqual([args.args[1] for args in run.call_args_list],["dialogue","civil"])
+        self.assertEqual([args.args[1] for args in run.call_args_list],["dialogue","civil","short_titles"])
+        self.assertEqual(result["branches"]["short_titles"]["fit"],"built")
         self.assertEqual(result["status"],"partial")
         self.assertEqual(result["branches"]["dialogue"],dict(status="blocked",reason="owner_sync"))
         self.assertEqual(result["branches"]["civil"]["status"],"verified")
@@ -37,6 +39,15 @@ class SpecialistCycleTests(TestCase):
         self.assertFalse((self.root/"cycle.lock").exists())
         for flag in ("test_evaluated","holdout_evaluated","activated"):
             self.assertIs(result[flag],False)
+
+    def test_missing_civil_branch_prevents_reusing_a_stale_short_title_model(self):
+        with patch("agenda_nlu.specialist_cycle.branch",side_effect=[
+            {"status":"verified"},ValueError("private-text")
+        ]) as run:
+            result=cycle(self.root)
+        self.assertEqual(run.call_count,2)
+        self.assertEqual(result["branches"]["short_titles"],dict(status="blocked",reason="civil_dependency"))
+        self.assertEqual(result["status"],"partial")
 
     def test_lock_contention_never_starts_or_releases_another_cycle(self):
         lock=self.root/"cycle.lock"

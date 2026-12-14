@@ -13,6 +13,13 @@ test('individual proposals, voice transcript review and session cleanup',async()
       action:'CREATE_EVENT',scope:'OWN',fields:{title:'Cita ficticia',reason:'prueba',place:'oficina',modality:'VIRTUAL',startsAt:'2028-05-20T14:30:00-06:00',timeZone:'America/Guatemala',visibility:'PRIVATE',priority:'NORMAL'}};
     const transport={prepare:async (input,signal)=>{
       window.calls.push(['prepare',input,signal.aborted]);
+      if(window.civilBatch && input.text.startsWith('📅 Consulta mis citas; ')) {
+        const fragment='Agenda Taller mañana sin hora para revisar cuentas en oficina modalidad virtual';
+        const start=Array.from(input.text.slice(0,input.text.indexOf(fragment))).length;
+        return {status:'clarification_required',questions:['Aclara el título.'],steps:[{step:1,start,
+          end:start+Array.from(fragment).length,questions:['¿Puedes escribir el título exacto de la cita entre comillas?']}]};
+      }
+      if(window.civilQuestion) return {status:'clarification_required',questions:[window.civilQuestion]};
       if(input.text.startsWith('Vista civil ')) {
         const kind=input.text.slice('Vista civil '.length);
         const common={title:'Visita sin hora',reason:'revisar material',place:'oficina',modality:'VIRTUAL',visibility:'PRIVATE',priority:'NORMAL'};
@@ -74,9 +81,11 @@ test('individual proposals, voice transcript review and session cleanup',async()
           window.calls.push(['wav',wav.type,wav.size,bytes.getUint32(24,true),bytes.getUint16(22,true),
             bytes.getUint32(40,true),signal.aborted,[tag(0),tag(8),tag(12),tag(36)],
             bytes.getUint16(20,true),bytes.getUint16(34,true)]);
-          return {status:'review_required',text:window.multiVoice?'  📅 Consulta mis citas; Cancela la cita; Completa la cita  ':'Cancela la cita equivocada',revision:7};
+          return {status:'review_required',text:window.civilTitleVoice?'  Agenda Taller mañana sin hora para revisar cuentas en oficina modalidad virtual  ':window.multiVoice?'  📅 Consulta mis citas; Cancela la cita; Completa la cita  ':'Cancela la cita equivocada',revision:7};
         },
         prepare:async(input)=>{window.calls.push(['voice.prepare',input]);
+          if(window.civilTitleVoice && input.revision===7) return {status:'clarification_required',
+            questions:['¿Puedes escribir el título exacto de la cita entre comillas?'],transcriptRevision:8};
           if(window.multiVoice && input.revision===7) {
             const at=value=>Array.from(input.text.slice(0,input.text.indexOf(value))).length;
             const first=at('Cancela la cita'), second=at('Completa la cita');
@@ -106,6 +115,59 @@ test('individual proposals, voice transcript review and session cleanup',async()
     const draftReason=page.getByRole('textbox',{name:'Motivo',exact:true});
     const draftPlace=page.getByRole('textbox',{name:'Lugar',exact:true});
     const draftAddress=page.getByRole('textbox',{name:'Dirección',exact:true});
+    const titleQuestion='¿Puedes escribir el título exacto de la cita entre comillas?';
+    const bareCivil='  Agenda Taller mañana sin hora para revisar cuentas en oficina modalidad virtual  ';
+    await page.evaluate(value=>{window.civilQuestion=value;},'Otra pregunta.');
+    await command.fill(bareCivil);
+    await prepare.click();
+    await page.getByText('Otra pregunta.').waitFor();
+    assert.equal(await page.getByRole('group',{name:'Revisa el título exacto'}).count(),0);
+    await page.evaluate(value=>{window.civilQuestion=value;},titleQuestion);
+    for (const invalid of [
+      'Agenda Taller mañana a las 10:00 para revisar cuentas en oficina modalidad virtual',
+      'Agenda «Taller» mañana sin hora para revisar cuentas en oficina modalidad virtual',
+      'Agenda Taller mañana sin hora para revisar cuentas en oficina modalidad virtual; cancela otra',
+      'Agenda Taller el 2028-02-30 sin hora para revisar cuentas en oficina modalidad virtual']) {
+      await command.fill(invalid);
+      await prepare.click();
+      await page.getByText(titleQuestion).waitFor();
+      assert.equal(await page.getByRole('group',{name:'Revisa el título exacto'}).count(),0,invalid);
+    }
+    await command.fill(bareCivil);
+    await prepare.click();
+    const titleForm=page.getByRole('group',{name:'Revisa el título exacto'});
+    await titleForm.waitFor();
+    const editableTitle=titleForm.getByLabel('Título exacto');
+    assert.equal(await editableTitle.inputValue(),'Taller');
+    for(const invalid of ['',' título','título ','título; otro','título “otro”','x'.repeat(500)]) {
+      await editableTitle.fill(invalid);
+      assert.equal(await titleForm.getByRole('button',{name:'Usar instrucción completa'}).isDisabled(),true,invalid);
+    }
+    await editableTitle.fill('📅 Taller práctico');
+    const revised='  Agenda «📅 Taller práctico» mañana sin hora para revisar cuentas en oficina modalidad virtual  ';
+    await titleForm.getByText(revised,{exact:true}).waitFor();
+    const beforeTitleCorrection=await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length);
+    await titleForm.getByRole('button',{name:'Usar instrucción completa'}).click();
+    assert.equal(await command.inputValue(),revised);
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length),beforeTitleCorrection);
+    await command.fill('Agenda Taller del 2028-02-28 al 2028-02-29 inclusive todo el día libre para revisar cuentas en oficina modalidad virtual');
+    await prepare.click();
+    await page.getByRole('group',{name:'Revisa el título exacto'}).waitFor();
+    await page.getByRole('group',{name:'Revisa el título exacto'}).getByRole('button',{name:'Usar instrucción completa'}).click();
+    assert.equal(await command.inputValue(),'Agenda «Taller» del 2028-02-28 al 2028-02-29 inclusive todo el día libre para revisar cuentas en oficina modalidad virtual');
+    await page.evaluate(()=>{window.civilQuestion=undefined;window.civilBatch=true;});
+    const civilFragment='Agenda Taller mañana sin hora para revisar cuentas en oficina modalidad virtual';
+    const civilBatch='📅 Consulta mis citas; '+civilFragment+'; Completa la cita';
+    await command.fill(civilBatch);
+    await prepare.click();
+    const titleStep=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Instrucción 2',exact:true})});
+    await titleStep.getByRole('group',{name:'Revisa el título exacto'}).waitFor();
+    const beforeBatchTitle=await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length);
+    await titleStep.getByRole('button',{name:'Usar instrucción completa'}).click();
+    await page.getByRole('button',{name:'Aplicar cambios al mensaje'}).click();
+    assert.equal(await command.inputValue(),civilBatch.replace('Agenda Taller','Agenda «Taller»'));
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length),beforeBatchTitle);
+    await page.evaluate(()=>{window.civilBatch=false;window.calls=[];});
     await command.fill('Vista civil date');
     await page.getByLabel('Visibilidad de citas nuevas').selectOption('PRIVATE');
     await prepare.click();
@@ -661,12 +723,28 @@ test('individual proposals, voice transcript review and session cleanup',async()
     await page.getByText('Revisa y corrige la transcripción antes de enviarla.').waitFor();
     await page.getByRole('button',{name:'Cancelar audio'}).click();
     await page.evaluate(()=>{window.multiVoice=false;});
+    await page.evaluate(()=>{window.civilTitleVoice=true;window.testAudioReceivedSamples=false;});
+    await record.click();
+    await page.getByText('Micrófono activo').waitFor();
+    await page.waitForFunction(()=>window.testAudioReceivedSamples===true,undefined,{timeout:5000});
+    await page.getByRole('button',{name:'Terminar grabación'}).click();
+    await transcript.waitFor();
+    await page.getByRole('button',{name:'Interpretar transcripción'}).click();
+    const voiceTitle=page.getByRole('group',{name:'Revisa el título exacto'});
+    await voiceTitle.waitFor();
+    const voiceRequests=await page.evaluate(()=>window.calls.filter(c=>c[0]==='voice.prepare').length);
+    await voiceTitle.getByRole('button',{name:'Usar instrucción completa'}).click();
+    assert.equal(await transcript.inputValue(),'Agenda «Taller» mañana sin hora para revisar cuentas en oficina modalidad virtual');
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='voice.prepare').length),voiceRequests);
+    await page.getByText('Revisa y corrige la transcripción antes de enviarla.').waitFor();
+    await page.getByRole('button',{name:'Cancelar audio'}).click();
+    await page.evaluate(()=>{window.civilTitleVoice=false;});
 
     await page.getByRole('button',{name:'Grabar instrucción'}).click();
     await page.getByText('Micrófono activo').waitFor();
     await page.getByRole('button',{name:'Cancelar audio'}).click();
     await page.waitForFunction(()=>window.testAudioTracks.every(t=>t.readyState==='ended'));
-    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='wav').length),2);
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='wav').length),3);
     await page.getByLabel('Instrucción en español').fill('Texto privado ficticio');
     await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true}); document.dispatchEvent(new Event('visibilitychange'));});
     await page.waitForFunction(()=>document.querySelector('textarea').value==='');

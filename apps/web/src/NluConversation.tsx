@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { NluCreationDraft } from "./NluCreationDraft";
+import { CIVIL_TITLE_QUESTION, civilTitleText, NluCivilTitleClarification } from "./NluCivilTitleClarification";
 import { ambiguousClock, NluClockClarification } from "./NluClockClarification";
 import { ambiguousWeekday, NluWeekdayClarification } from "./NluWeekdayClarification";
 import type { Locale } from "./messages";
@@ -206,7 +207,8 @@ function pendingSearch(text:string) {
   return (day:string)=>prefix+(/consulta/iu.test(prefix) ? " del " : " el ")+day+text.slice(prefix.length);
 }
 
-function FollowUp({text,locale,onApply}:{text:string;locale:Locale;onApply:(command:string)=>void}) {
+function FollowUp({text:originalText,locale,questions,onApply}:{text:string;locale:Locale;questions:readonly string[];onApply:(command:string)=>void}) {
+  const text=originalText.trim();
   const prefix="(?:por favor,?\\s+)?(?:cancel(?:a|ar)|marca\\s+como\\s+(?:realizada|completada)|da\\s+por\\s+realizada|completa)\\s+(?:la|mi)\\s+(?:cita|reunión)";
   const missing=new RegExp("^(?:"+prefix+")[.!]?$","iu").test(text);
   const dictated=new RegExp("^("+prefix+") titulada ([\\p{L}\\p{M}]+(?: [\\p{L}\\p{M}]+)*)$","iu").exec(text);
@@ -219,6 +221,8 @@ function FollowUp({text,locale,onApply}:{text:string;locale:Locale;onApply:(comm
   const day=/^¿?\s*(?:qu[eé]\s+(?:tengo(?:\s+(?:en\s+mi\s+agenda|agendado|programado))?|citas\s+tengo|hay\s+en\s+mi\s+agenda)|tengo\s+citas|dime\s+qu[eé]\s+citas\s+tengo|cu[aá]les\s+son\s+mis\s+citas|c[oó]mo\s+(?:est[aá]\s+mi\s+agenda|tengo\s+la\s+agenda)|(?:mu[eé]strame|consulta|ens[eé][ñn]ame|ver|quiero\s+ver)\s+(?:mi\s+agenda|mis\s+citas)|consulta\s+(?:la\s+)?disponibilidad)\s*[?.!]?$/iu.test(text);
   const search=pendingSearch(text);
   const needsDate=day || !!search;
+  if (questions.includes(CIVIL_TITLE_QUESTION) && civilTitleText(originalText))
+    return <NluCivilTitleClarification key={originalText} text={originalText} locale={locale} onApply={onApply}/>;
   if (ambiguousWeekday(text)) return <NluWeekdayClarification key={text} text={text} locale={locale} onApply={onApply}/>;
   if (ambiguousClock(text)) return <NluClockClarification key={text} text={text} locale={locale} onApply={onApply}/>;
   if (!needsDate && !missing && !extracted) return <NluCreationDraft text={text} locale={locale} onApply={onApply}/>;
@@ -277,7 +281,7 @@ function MultiFollowUp({text,steps,locale,onApply}:{text:string;steps:readonly C
       <label>{spanish?`Editar instrucción ${item.step+1}`:`Edit instruction ${item.step+1}`}
         <textarea maxLength={1024} value={values[index]} onChange={event=>update(index,event.target.value)}/>
       </label>
-      <FollowUp key={item.step+":"+values[index]} text={values[index].trim()} locale={locale} onApply={command=>{
+      <FollowUp key={item.step+":"+values[index]} text={values[index].trim()} locale={locale} questions={item.questions} onApply={command=>{
         const before=values[index].match(/^\s*/u)?.[0] ?? "";
         const after=values[index].match(/\s*$/u)?.[0] ?? "";
         update(index,before+command+after);
@@ -518,7 +522,7 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
       setText(command);
       instruction.current?.focus();
     }}/>}
-    {clarify && !!text && !busy && <FollowUp text={text.trim()} locale={locale} onApply={command=>{
+    {clarify && !!text && !busy && <FollowUp text={text} locale={locale} questions={questions} onApply={command=>{
       if (transcriptRevision===undefined) reset();
       else {setQuestions([]); setClarify(false);}
       setText(command);

@@ -147,12 +147,17 @@ def dialogue_evidence(docs, parent):
     return model
 
 
-def civil_evidence(docs,parent):
-    report = read(docs/"EVIDENCIA-LUGARES-CIVILES.json")
+def civil_evidence(docs,parent,*,short_titles=False):
+    report = read(docs/("EVIDENCIA-CIVIL-BREVE.json" if short_titles else "EVIDENCIA-LUGARES-CIVILES.json"))
     model = report["development"]
-    context = read(docs/"EVIDENCIA-LIMITES-LUGARES.json")
+    context = read(docs/("EVIDENCIA-LIMITES-BREVES.json" if short_titles else "EVIDENCIA-LIMITES-LUGARES.json"))
     check(report["baseline_sha256"],parent["input_sha256"])
-    check(report["methods"],["civil-template-es-v1","civil-template-es-v2"])
+    methods=["civil-template-es-v1","civil-template-es-v2"]
+    if short_titles:
+        methods.insert(0,"civil-short-title-es-v1")
+        check(report["added"],report["roles"]["EVENT_TITLE"])
+        check(context["probes_sha256"],read(docs/"EVIDENCIA-LIMITES-LUGARES.json")["probes_sha256"])
+    check(report["methods"],methods)
     check(report["added"],report["roles"]["EVENT_TYPE"])
     check(model["input_sha256"],model["crf_input_sha256"])
     check(model["input_sha256"],context["input_sha256"])
@@ -168,12 +173,14 @@ def civil_evidence(docs,parent):
             raise ValueError("Expected development-only civil models")
     profile = context["profile"]
     check(set(profile),{"crf_directory","crf_profile","crf_sha256"})
-    check(profile["crf_profile"],"spanish-bounds-v1")
+    check(profile["crf_profile"],"spanish-short-titles-v1" if short_titles else "spanish-bounds-v1")
     return dict(model,**profile)
 
 
 def interpret_subwords(text, root, *, family_model=False, int8=False, quoted=False, refusals=False,
-                       dialogue=False, civil=False):
+                       dialogue=False, civil=False, short_titles=False):
+    if short_titles and not civil:
+        raise ValueError("Short titles require the experimental civil checks")
     docs = Path(__file__).resolve().parents[4] / "docs/ml"
     if quoted or refusals or dialogue or civil:
         if not int8 or family_model or sum((quoted,refusals,dialogue,civil))!=1:
@@ -195,9 +202,14 @@ def interpret_subwords(text, root, *, family_model=False, int8=False, quoted=Fal
             location,predict = specialist
             return predict(location,part)
         return resolve
+    verify=lazy_specialist(civil_evidence) if civil else None
+    if short_titles:
+        from .civil_candidate import verify_short_civil
+        verify=partial(verify_short_civil,dates=verify,
+                       short=lazy_specialist(partial(civil_evidence,short_titles=True)))
     return _interpret(text, directory, infer, previewer=partial(preview_text, infer=infer),
                       dialogue=lazy_specialist(dialogue_evidence) if dialogue or civil else None,
-                      verify_dates=lazy_specialist(civil_evidence) if civil else None)
+                      verify_dates=verify)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ import torch
 
 from .active_learning import read_state
 from .auto_pipeline import check, read, save
-from .civil_templates import METHOD, MULTI, SOURCE, generate
+from .civil_templates import METHOD, MULTI, SHORT, SOURCE, generate, generate_short
 from .context_training import DOCS, development
 from .curation import checked, encode, save_version
 from .dialogue_experiment import check_owner_sync
@@ -31,7 +31,7 @@ def isolated(extra, occupied, protected, reserved):
     ids = set()
     for item in extra:
         if (item["split"]!="train" or item["reviewed_by_human"] is not False or
-                item["intent"]!="CREATE_EVENT" or item["source"]!=SOURCE or item["annotation_method"] not in (METHOD,MULTI) or
+                item["intent"]!="CREATE_EVENT" or item["source"]!=SOURCE or item["annotation_method"] not in (METHOD,MULTI,SHORT) or
                 not item["group"] or item["id"] in ids or
                 item["text_sha256"]!=digest(item["text"].encode())):
             raise ValueError("Invalid civil augmentation source")
@@ -49,7 +49,7 @@ def isolated(extra, occupied, protected, reserved):
     return [r for r in extra if r["group"] not in blocked]
 
 
-def experiment(root, *, expand_locations=False, resume=None):
+def experiment(root, *, expand_locations=False, short_titles=False, resume=None):
     base = refusal_evidence(DOCS)
     prior = development(root,base)
     source = list(read_lines(root/("development-"+base["input_sha256"][:16]+".jsonl")))
@@ -59,6 +59,13 @@ def experiment(root, *, expand_locations=False, resume=None):
     training = [r for r in prior if r.split=="train"]
     counts = Counter(s.entity_type for r in training if r.intent=="CREATE_EVENT" for s in r.spans)
     proposed = generate(training,expand_locations=expand_locations)
+    if short_titles:
+        if not expand_locations:
+            raise ValueError("Short titles require the location controls")
+        additions = generate_short(training)
+        if not additions:
+            return None
+        proposed.extend(additions)
     if not proposed:
         return None
     protected = [rows[k]["text"] for k,v in index.items() if v["split"]!="train"]
@@ -67,6 +74,13 @@ def experiment(root, *, expand_locations=False, resume=None):
                      protected,{v["group"] for v in index.values()}|{r.group for r in prior})
     if not extra or any(r["id"] in index for r in extra):
         raise ValueError("Civil families collide with reserved examples")
+    if short_titles:
+        retained = [r for r in extra if r["annotation_method"]!=SHORT]
+        original = read(DOCS/"EVIDENCIA-LUGARES-CIVILES.json")
+        check(digest(encode(retained)),original["added_sha256"])
+        check(digest(encode(source+retained)),original["development"]["input_sha256"])
+        if len(extra)==len(retained):
+            raise ValueError("No isolated short title families")
     dataset = save_version(root,"development",encode(source+extra))
     updated,sha = load_records(root/dataset["file"],development_only=True)
     check(sha,dataset["sha256"])

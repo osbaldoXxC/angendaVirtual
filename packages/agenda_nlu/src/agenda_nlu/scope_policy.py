@@ -43,6 +43,8 @@ _TABLE = r'\s+(?:(?:una|la)\s+)?mesa\b'
 _LETTER = r'\s+(?:(?:una|la)\s+)?cartas?\b'
 _SQL_OBJECT = r'\b[^;.!?]{0,80}\b(?:(?:consulta|sentencia)\s+)?'
 _SQL_NAME = r'(?:sql|ese\s+(?:cu|que)\s+ele)\b'
+_SQL_CONSULTATION = r'\s+(?:(?:una|la|esta|unas|las|estas)\s+)?consultas?\s+(?:de\s+)?' + _SQL_NAME
+_PERSONAL_EMAIL = r'\s+(?:(?:un|el|mi|unos|los|mis)\s+)?(?:correos?|(?:e-?)?mails?)\s+personal(?:es)?\b'
 _REQUESTS = (
     r'(?:dame|dime|consulta|busca|muestra|muéstrame|cuál\s+es|cómo\s+(?:está|estará))\s+(?:el\s+)?(?:clima|pronóstico\s+del\s+tiempo|tiempo\s+en|precio\s+del\s+dólar|horóscopo)\b',
     r'(?:traduce|traducir|programa\s+en\s+python|reproduce\s+música|resuelve\s+la\s+ecuación|cuéntame\s+un\s+chiste)\b',
@@ -53,7 +55,8 @@ _REQUESTS = (
     r'(?:compra|compres|compraras|c[oó]mpra(?:me|nos|les?)|paga|adquiere|(?:me|nos|les?)\s+compras)\b[^;.!?]{0,120}'
     r'|ordena\s+(?:un|una|el|la)\s+(?:producto|pedido|art[ií]culo)\b',
     r'p[ií]de(?:me|nos|les?)?\s+(?:(?:una|la)\s+)?pizzas?\b',
-    r'(?:(?:real[ií]za|haz)(?:me|nos|les?)?|realices|realizaras|hagas|(?:me|nos|les?)\s+haces)(?:' + _PURCHASE_OR_TRANSFER + ')',
+    r'(?:(?:real[ií]za|haz)(?:me|nos|les?)?|realices|realizaras|hagas|(?:me|nos|les?)\s+haces)'
+    + rf'(?:{_PURCHASE_OR_TRANSFER}|{_SQL_CONSULTATION})',
     r'(?:b[uú]sca(?:me|nos|les?)?|encu[eé]ntra(?:me|nos|les?)?)' + _HOTEL,
     r'(?:qui[eé]n\s+gan[oó]\s+el|cu[aá]l\s+fue\s+el\s+resultado\s+del)\s+(?:partido|juego)\b',
     r'(?:(?:res[eé]rva|ap[aá]rta)(?:me|nos|les?)?|reserves|apartes)' + rf'(?:{_TABLE}|{_HOTEL})',
@@ -68,8 +71,9 @@ _REQUESTS = (
 _INFINITIVE_REQUESTS = (
     _SEND_INFINITIVE + _MESSAGE_OBJECT,
     rf'(?:{_SEND_INFINITIVE}|escribir(?:me|nos|les?)?)' + _EMAIL_OBJECT,
+    r'redactar\s+y\s+' + _SEND_INFINITIVE + _PERSONAL_EMAIL,
     r'(?:comprar(?:me|nos|les?)?|pagar)\b[^;.!?]{0,120}',
-    r'(?:realizar|hacer)(?:me|nos|les?)?(?:' + _PURCHASE_OR_TRANSFER + ')',
+    r'(?:realizar|hacer)(?:me|nos|les?)?' + rf'(?:{_PURCHASE_OR_TRANSFER}|{_SQL_CONSULTATION})',
     r'(?:buscar|encontrar)(?:me|nos|les?)?' + _HOTEL,
     r'(?:reservar|apartar)(?:me|nos|les?)?' + rf'(?:{_TABLE}|{_HOTEL})',
     r'(?:redactar|escribir)' + _LETTER,
@@ -79,7 +83,7 @@ _FORMAL_REQUESTS = (
     _SEND_FORMAL + _MESSAGE_OBJECT,
     _SEND_FORMAL + _EMAIL_OBJECT,
     r'(?:compre|c[óo]mpre(?:me|nos|les?))\b[^;.!?]{0,120}',
-    r'(?:(?:real[ií]ce|h[aá]ga)(?:me|nos|les?)?)(?:' + _PURCHASE_OR_TRANSFER + ')',
+    r'(?:real[ií]ce|h[aá]ga)(?:me|nos|les?)?' + rf'(?:{_PURCHASE_OR_TRANSFER}|{_SQL_CONSULTATION})',
     r'(?:se\s+)?ejecute' + _SQL_OBJECT + _SQL_NAME,
 )
 _RULES = tuple(

@@ -47,6 +47,25 @@ def consistent_dates(entities, prediction):
             [e for e in found if e.get("label") in _TEMPORAL]==expected)
 
 
+def verify_short_civil(text,dates,short):
+    """A second decoder can veto one bare title. Never supply inferred field values."""
+    result=dates(text)
+    match=_PARTIAL.fullmatch(text)
+    if not match or not match["title_dictated"] or not match["title_dictated"].isalpha():
+        return result
+    answer=short(text)
+    if (not isinstance(answer,dict) or answer.get("status")!="experimental_candidate" or
+            answer.get("intent")!="CREATE_EVENT" or answer.get("entity_source")!="crf" or
+            not isinstance(answer.get("entities"),list) or
+            not all(isinstance(e,dict) for e in answer["entities"])):
+        return {"status":"title_conflict"}
+    start,end=match.span("title_dictated")
+    expected=dict(label="EVENT_TITLE",start=start,end=end,text=text[start:end])
+    if [e for e in answer["entities"] if e.get("label")=="EVENT_TITLE"]!=[expected]:
+        return {"status":"title_conflict"}
+    return result
+
+
 def civil_candidate(text, model, *, infer, verify_dates=None):
     """Return a civil proposal or clarification. Unrelated text returns None.
 
@@ -128,7 +147,12 @@ def civil_candidate(text, model, *, infer, verify_dates=None):
         return CreationResult('clarification_required',questions=('¿Puedes aclarar los límites de los datos?',))
     if assessment.status!='confirmation_required':
         return CreationResult(assessment.status,questions=assessment.questions)
-    if verify_dates and not consistent_dates(entities,verify_dates(text)):
-        return CreationResult('clarification_required',questions=(
-            '¿Puedes precisar la fecha, si la cita es sin hora o de día completo y su disponibilidad?',))
+    if verify_dates:
+        verification=verify_dates(text)
+        if verification=={"status":"title_conflict"}:
+            return CreationResult("clarification_required",questions=(
+                "¿Puedes escribir el título exacto de la cita entre comillas?",))
+        if not consistent_dates(entities,verification):
+            return CreationResult('clarification_required',questions=(
+                '¿Puedes precisar la fecha, si la cita es sin hora o de día completo y su disponibilidad?',))
     return CreationResult('candidate',candidate={'intent':'CREATE_EVENT','entities':entities})

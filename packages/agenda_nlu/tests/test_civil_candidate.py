@@ -16,6 +16,29 @@ def infer(intent='CREATE_EVENT'):
 
 
 class CivilCandidateTest(TestCase):
+    def test_short_title_needs_literal_agreement_and_never_replaces_date_check(self):
+        text=TEXT.replace("«📅 Visita»","Taller")
+        actual=civil_candidate(text,MODEL,infer=infer())
+        expected,dates=[],[]
+        for e in actual.candidate["entities"]:
+            item=dict(label=e["label"],start=e["start"],end=e["end"],text=e["value"])
+            if item["label"]=="EVENT_TITLE":
+                expected.append(item)
+            if item["label"] in ("DATE","EVENT_TYPE"):
+                dates.append(item)
+        def prediction(entities):
+            return dict(intent="CREATE_EVENT",status="experimental_candidate",entity_source="crf",entities=entities)
+        def result(spans,temporal=dates):
+            return civil_candidate(text,MODEL,infer=infer(),verify_dates=lambda part:
+                civil_module.verify_short_civil(part,lambda _:prediction(temporal),lambda _:prediction(spans)))
+        self.assertEqual(result(expected),actual)
+        for spans in ([],None,[None],expected*2,[dict(expected[0],start=0)],
+                      [dict(expected[0],text="Otro")],[dict(expected[0],label="MODALITY")]):
+            self.assertEqual(result(spans).questions,("¿Puedes escribir el título exacto de la cita entre comillas?",))
+        self.assertIsNone(result(expected,[]).candidate)
+        for other in (TEXT,text.replace("Taller","Taller escolar")):
+            self.assertEqual(civil_module.verify_short_civil(other,lambda _:"dates",lambda _:self.fail()),"dates")
+
     def test_specialist_can_veto_but_cannot_invent_civil_data(self):
         literal=civil_candidate(TEXT,MODEL,infer=infer())
         dates=[dict(label=e["label"],start=e["start"],end=e["end"],text=e["value"])
