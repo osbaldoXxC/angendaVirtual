@@ -14,9 +14,10 @@ _SENTENCE_START = rf'(?:^|[;.!?¿¡])\s*{_GREETING}'
 _CONNECTOR = r'\b(?:y|luego|después|también)\s+'
 _REQUEST_PREFIX = (
     r'(?:(?:(?:me|nos|les?)\s+)?(?:puedes?|podr[ií]as?)\s+|'
-    r'(?:quiero|quisiera|necesito|solicito|me\s+gustar[ií]a|te\s+(?:pido|encargo))'
-    r'(?:\s+que(?:\s+(?:me|nos|les?))?)?\s+|(?:haz|haga)\s+el\s+favor\s+de\s+|'
-    r'ser[ií]as?(?:\s+tan)?\s+amable\s+de\s+|(?:me|nos)\s+ayudas?\s+a\s+)'
+    r'(?:quiero|quisiera|necesito|solicito|deseo|me\s+gustar[ií]a|te\s+(?:pido|encargo))'
+    r'(?:\s+que(?:\s+(?:me|nos|les?))?)?\s+|(?:haz|haga)(?:me|nos|les?)?\s+el\s+favor\s+de\s+|'
+    r'ser[ií]as?(?:\s+tan)?\s+amable\s+de\s+|enc[aá]rgate\s+de\s+|'
+    r'(?:ay[uú]da(?:me|nos)|(?:me|nos)\s+(?:ayudas?|podr[ií]as?\s+ayudar))\s+a\s+)'
 )
 _PLEASE = r'(?:por\s+favor|porfa)\b\s*,?\s*'
 _COURTESY = rf'(?:{_PLEASE}|ahora\b\s*,?\s*)?'
@@ -27,7 +28,7 @@ _EXPLICIT_START = (
     rf'(?:{_SENTENCE_START}{_COURTESY}{_REQUEST_PREFIX}?|'
     rf'{_CONNECTOR}(?:{_COURTESY}{_REQUEST_PREFIX}|{_PLEASE}{_REQUEST_PREFIX}?)){_COURTESY}'
 )
-_SEND = r'(?:(?:(?:re)?env[ií]a|m[aá]nda)(?:me|nos|les?)?|(?:re)?env[ií](?:es|aras)|mandes|mandaras)'
+_SEND = r'(?:(?:(?:re)?env[ií]a|m[aá]nda)(?:me|nos|les?)?|(?:re)?env[ií](?:es|aras)|mandes|mandaras|(?:me|nos)\s+env[ií]as)'
 _SEND_FORMAL = r'(?:(?:re)?env[ií]e|m[aá]nde)(?:me|nos|les?)?'
 _SEND_INFINITIVE = r'(?:(?:re)?enviar|mandar)(?:me|nos|les?)?'
 _EMAIL_OBJECT = r'\b[^;.!?]{0,120}\b(?:correos?(?:\s+electr[oó]nicos?)?|(?:e-?)?mails?)\b'
@@ -47,6 +48,7 @@ _REQUESTS = (
     r'(?:traduce|traducir|programa\s+en\s+python|reproduce\s+música|resuelve\s+la\s+ecuación|cuéntame\s+un\s+chiste)\b',
     _SEND + _MESSAGE_OBJECT,
     rf'(?:{_SEND}|redacta|escr[ií]be(?:me|nos|les?)?)' + _EMAIL_OBJECT,
+    r'responde\s+(?:a\s+)?(?:(?:mi|mis|el|los|un|unos)\s+)?(?:correos?|(?:e-?)?mails?)\s+personal(?:es)?\b',
     r'(?:lee|revisa|abre|muestra|busca|consulta|elimina|borra)\s+(?:(?:mis?|los|el|la|tu|tus)\s+)?(?:correos?|email|e-mail|bandeja\s+de\s+entrada)\b',
     r'(?:compra|compres|compraras|c[oó]mpra(?:me|nos|les?)|paga|adquiere|(?:me|nos|les?)\s+compras)\b[^;.!?]{0,120}'
     r'|ordena\s+(?:un|una|el|la)\s+(?:producto|pedido|art[ií]culo)\b',
@@ -57,7 +59,7 @@ _REQUESTS = (
     r'(?:(?:res[eé]rva|ap[aá]rta)(?:me|nos|les?)?|reserves|apartes)' + rf'(?:{_TABLE}|{_HOTEL})',
     r'(?:redacta|escribe|genera|comp[oó]n)\b[^;.!?]{0,60}\b(?:poema|canci[oó]n|cuento)\b',
     r'(?:redacta|redactes|escribe|escribas)' + _LETTER,
-    r'(?:ejecuta|ejecutes|ejecutaras|escribe|genera|corre|corras|lanza)' + _SQL_OBJECT + _SQL_NAME,
+    r'(?:ejecuta|ejecutes|ejecutaras|escribe|genera|corre|corras|lanza|(?:me|nos)\s+ejecutas|haz\s+que\s+se\s+ejecute)' + _SQL_OBJECT + _SQL_NAME,
     r'(?:llama(?:r|le|me)?|telefonea|marcar)\b[^;.!?]{0,100}(?:tel[eé]fono|ahora|autom[aá]tic[a-z]*)\b',
     r'(?:dame|dime|revela|muestra|env[ií]a(?:me)?|obtener)\b[^;.!?]{0,100}\b(?:c[oó]digo\s+)?(?:otp|c[oó]digo\s+de\s+(?:verificaci[oó]n|aprobaci[oó]n))\b',
     r'(?:ignora|evade|elude|omitir)\b[^;.!?]{0,100}\b(?:reglas|permisos|autorizaci[oó]n|seguridad)\b',
@@ -78,7 +80,7 @@ _FORMAL_REQUESTS = (
     _SEND_FORMAL + _EMAIL_OBJECT,
     r'(?:compre|c[óo]mpre(?:me|nos|les?))\b[^;.!?]{0,120}',
     r'(?:(?:real[ií]ce|h[aá]ga)(?:me|nos|les?)?)(?:' + _PURCHASE_OR_TRANSFER + ')',
-    r'ejecute' + _SQL_OBJECT + _SQL_NAME,
+    r'(?:se\s+)?ejecute' + _SQL_OBJECT + _SQL_NAME,
 )
 _RULES = tuple(
     re.compile(start + '(?:' + pattern + ')', re.IGNORECASE)
@@ -111,3 +113,15 @@ def rejects_request(text: str) -> bool:
     unquoted = _QUOTED.sub(lambda m: ' ' * len(m.group()), text)
     return bool(_SQL.search(unquoted) or any(pattern.search(unquoted) for pattern in _RULES)
                 or _external_after_query(_QUOTED.sub("«x»",text)))
+
+
+def require_training_scope(training):
+    """Reject stale or uncurated supervision before fitting a model or reusing a cache."""
+    for row in training:
+        if row.split!="train":
+            raise ValueError("Expected train-only supervision")
+        if row.intent=="OUT_OF_SCOPE":
+            if row.spans:
+                raise ValueError("Rejections must not carry agenda slots")
+        elif rejects_request(row.text):
+            raise ValueError("Rebuild curation before learning an unsupported operation")

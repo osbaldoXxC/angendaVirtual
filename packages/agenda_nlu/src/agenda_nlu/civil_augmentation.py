@@ -77,7 +77,7 @@ def experiment(root, *, expand_locations=False, resume=None):
         from .specialist_cache import cached_model
         check(resume["methods"],sorted({r["annotation_method"] for r in extra}))
         check(resume["groups"],len({r["group"] for r in extra}))
-        if cached_model(root,resume,base,sha,extra):
+        if cached_model(root,resume,base,sha,extra,updated):
             return resume
     print("Civil training additions",len(extra),"prior end dates",counts["END_DATE"],flush=True)
     store_entities(root,updated,sha)

@@ -70,7 +70,9 @@ def load_records(path, *, development_only=False):
 
 
 def prepare(rows):
+    from .scope_policy import require_training_scope
     train = [x for x in rows if x.split == 'train']
+    require_training_scope(train)
     catalog = load_catalog()
     intent_names = tuple(sorted(catalog['intents']))
     entity_names = tuple(sorted(catalog['entities']))

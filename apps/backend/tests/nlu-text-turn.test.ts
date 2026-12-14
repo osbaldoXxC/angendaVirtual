@@ -178,7 +178,9 @@ describe("NLU text job to server turn",()=>{
       if (result.status!=="review") throw Error("Expected a literal completion");
       expect(result.views[0]).toMatchObject({action:"COMPLETE_EVENT",scope:"OWN"});
       for (const text of ["Consulta mi agenda de hoy y por favor envíe un correo personal",
-        "Realice una compra","Haz el favor de ejecutar SQL"]) {
+        "Realice una compra","Haz el favor de ejecutar SQL",
+        "Consulta mis citas mañana; ¿Me envías un correo personal?",
+        "Me podrías ayudar a realizar una compra en internet","Quiero que se ejecute SQL"]) {
         expect(await host.prepare(bind(text,infer))).toEqual({status:"unsupported",questions:[outsideAgenda]});
       }
       expect(await host.click(token,{action:"confirm",proposalId:result.views[0].proposalId})).toEqual({status:"unavailable"});

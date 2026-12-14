@@ -51,7 +51,9 @@ def fit(training, validation, *, seed=505, epochs=20, profile="original", balanc
     if not validation or any(row.split != "validation" for row in validation):
         raise ValueError("Expected validation rows only")
     from .weak_augmentation_experiment import check_isolation
+    from .scope_policy import require_training_scope
     check_isolation([*training, *validation])
+    require_training_scope(training)
     names = tuple(sorted(load_catalog()["intents"]))
     if set(row.intent for row in training) != set(names):
         raise ValueError("Every intent needs training support")

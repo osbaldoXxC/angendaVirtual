@@ -14,6 +14,22 @@ from agenda_nlu.weak_training import Record
 
 
 class SubwordTests(unittest.TestCase):
+    def test_refusals_never_teach_slots_or_an_operation(self):
+        from dataclasses import replace
+        from agenda_nlu.bio_alignment import EntitySpan
+        from agenda_nlu.scope_policy import require_training_scope
+        from agenda_nlu.weak_training import prepare
+        rejection=Record("external","¿Me envías un correo personal?","train","family","OUT_OF_SCOPE",(),"test")
+        require_training_scope([rejection])
+        invalid=(replace(rejection,spans=(EntitySpan(1,3,"LOCATION"),)),replace(rejection,intent="CREATE_EVENT"))
+        for row in invalid:
+            with self.assertRaisesRegex(ValueError,"Rejections|Rebuild curation"):
+                prepare([row])
+            with self.assertRaisesRegex(ValueError,"Rejections|Rebuild curation"):
+                fit([row],[Record("held","día","validation","another","QUERY_EVENTS",(),"test")])
+        with self.assertRaises(ValueError):
+            require_training_scope([replace(rejection,split="test")])
+
     def test_probes_exclude_collisions_and_cover_each_intent(self):
         selected = probes([])
         self.assertEqual(len(selected), 56)

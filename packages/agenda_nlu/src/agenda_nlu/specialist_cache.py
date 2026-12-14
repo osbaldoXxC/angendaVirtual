@@ -4,6 +4,7 @@ from .auto_pipeline import check, read
 from .curation import encode
 from .fit_policy import entity_name
 from .pilot import digest
+from .scope_policy import require_training_scope
 from .subword_turn import load_predictor
 
 
@@ -12,10 +13,11 @@ def require_development(model):
         raise ValueError("Expected a development-only checkpoint")
 
 
-def cached_model(root,report,base,sha,extra):
+def cached_model(root,report,base,sha,extra,updated):
     if not report:
         return None
     model=report["development"]
+    require_training_scope(row for row in updated if row.split=="train")
     require_development(model)
     check(report["baseline_sha256"],base["input_sha256"])
     check(report["added"],len(extra))

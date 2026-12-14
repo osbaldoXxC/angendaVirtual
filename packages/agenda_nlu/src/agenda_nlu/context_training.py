@@ -20,6 +20,10 @@ DOCS = Path(__file__).resolve().parents[4]/"docs/ml"
 def train(training, *, predictions=None, profile=PROFILE):
     if not isinstance(training,list) or not training:
         raise ValueError("Expected training records")
+    from .scope_policy import require_training_scope
+    if any(not isinstance(row,Record) for row in training):
+        raise ValueError("Invalid training record")
+    require_training_scope(training)
     catalog = load_catalog()
     tags = {"O":0}
     for role in sorted(catalog["entities"]):

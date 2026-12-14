@@ -148,6 +148,42 @@ class ScopePolicyTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertFalse(rejects_request(text))
 
+    def test_delegated_and_indirect_requests_stop_before_inference(self):
+        from agenda_nlu.text_turn import _interpret
+
+        for text in (
+            'Por favor ayúdame a enviar un correo personal',
+            'Encárgate de hacer la compra',
+            'Hazme el favor de enviar un email a mis amigos',
+            'Deseo ejecutar SQL',
+            'Quiero que se ejecute SQL',
+            'Responde a mi correo personal',
+            'Haz que se ejecute una consulta SQL',
+            'Me podrías ayudar a realizar una compra en internet',
+            '¿Me envías un correo personal?',
+            '¿Me ejecutas SQL?',
+        ):
+            with self.subTest(text=text):
+                result = _interpret(text, Path('.'), lambda *_: self.fail('Unexpected inference'))
+                self.assertEqual(result, {'status': 'unsupported', 'questions': [REFUSAL]})
+
+    def test_delegated_phrases_preserve_reminders_titles_negation_and_authentication(self):
+        for text in (
+            'Por favor ayúdame a recordar que envíe un correo personal',
+            'Hazme el favor de recordarme hacer la compra',
+            'Encárgate de recordarme revisar el informe y ejecutar SQL',
+            'Recuérdame que se revise el informe y se ejecute una consulta SQL',
+            'Agenda una cita titulada «Quiero que se ejecute SQL»',
+            'Cancela la cita «¿Me envías un correo personal?»',
+            'No deseo ejecutar SQL',
+            'No quiero que se ejecute SQL',
+            'No respondas a mi correo personal',
+            '¿Me podrías ayudar a recordar que revise el correo de autenticación?',
+            'Deseo agendar una cita para revisar el correo de verificación',
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(rejects_request(text))
+
     def test_explicit_requests_for_unavailable_actions(self):
         for text in (
             'hazme una compra',

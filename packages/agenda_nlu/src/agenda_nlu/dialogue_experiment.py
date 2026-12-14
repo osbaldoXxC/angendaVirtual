@@ -64,7 +64,7 @@ def experiment(root, *, resume=None):
         from .specialist_cache import cached_model
         check(resume["annotation_method"],METHOD)
         check(resume["families"],distribution)
-        if cached_model(root,resume,base,sha,extra):
+        if cached_model(root,resume,base,sha,extra,updated):
             return resume
     print("Recovered",distribution,"skipped",skipped,flush=True)
     store_entities(root,updated,sha)
