@@ -53,13 +53,18 @@ def evaluate(rows, predict):
     return intents,dict(rows=len(rows),metrics=metrics,counts=counts,additional=additions,missing=missing)
 
 
-def compare(root):
-    base = read(DOCS/"EVIDENCIA-AMPLIACION-CIVIL.json")["development"]
+def compare(root, *, quoted=False):
+    source = "EVIDENCIA-TITULOS-LITERALES.json" if quoted else "EVIDENCIA-AMPLIACION-CIVIL.json"
+    experiment = read(DOCS/source)
+    base = experiment["development"]
     rows = development(root,base)
     all_rows = list(read_lines(root/("development-"+base["input_sha256"][:16]+".jsonl")))
     candidates,_ = load_package()
     samples = dict(validation=[r for r in all_rows if r["split"]=="validation"],
                    synthetic=probes([*all_rows,*candidates.values()]))
+    if quoted:
+        check(digest(encode(samples["synthetic"])), experiment["synthetic_sha256"])
+        check(base["validation_sha256"],read(DOCS/"EVIDENCIA-AMPLIACION-CIVIL.json")["development"]["validation_sha256"])
     predictions = out_of_fold(rows,base)
     reference, results = {}, {}
     for variant, contexts in (("baseline",None),("automatic",None),("held_out_families",predictions)):
@@ -87,14 +92,19 @@ def compare(root):
 
 
 def main():
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--quoted",action="store_true",help="Use the expanded training set with paired literal titles")
+    args = parser.parse_args()
     torch.set_num_threads(1)
     torch.use_deterministic_algorithms(True)
     root = local_directory()/"weak"
     lock = root/"cycle.lock"
     lock.touch(exist_ok=False)
     try:
-        result = compare(root)
-        save(DOCS/"EVIDENCIA-CONTEXTO-ENTIDADES.json",result)
+        result = compare(root,quoted=args.quoted)
+        output = "EVIDENCIA-CONTEXTO-TITULOS.json" if args.quoted else "EVIDENCIA-CONTEXTO-ENTIDADES.json"
+        save(DOCS/output,result)
         for name,item in result["comparisons"].items():
             print(name,item["validation"]["metrics"],item["synthetic"]["metrics"])
     finally:
