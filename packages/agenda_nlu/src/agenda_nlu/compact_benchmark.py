@@ -13,8 +13,8 @@ from .pilot import digest, read_lines
 from .subword_turn import load_predictor
 
 
-def startup():
-    elapsed = {"family_turn": [], "int8_turn": []}
+def startup(*, refusals=False):
+    elapsed = {"quoted_turn": [], "refusal_turn": []} if refusals else {"family_turn": [], "int8_turn": []}
     payload = json.dumps({"text": "Consulta mis citas de mañana"}).encode()
     for order in (tuple(elapsed), tuple(reversed(elapsed)), tuple(elapsed)):
         for variant in order:
@@ -69,14 +69,20 @@ def compare(root, evidence):
 
 
 def main():
+    import argparse
     from pathlib import Path
+    from .subword_turn import refusal_evidence
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--refusals",action="store_true")
+    args = parser.parse_args()
     docs = Path(__file__).resolve().parents[4] / "docs/ml"
-    times = startup()
-    evidence = read(docs / "EVIDENCIA-VALIDACION-FAMILIAS.json")["development"]
+    times = startup(refusals=args.refusals)
+    evidence = refusal_evidence(docs) if args.refusals else read(docs / "EVIDENCIA-VALIDACION-FAMILIAS.json")["development"]
     result = compare(local_directory() / "weak", evidence)
     result.update(scope="Local CPU development. Fresh Python subprocess per query, including imports and IPC.",
                   startup=times)
-    save(docs / "EVIDENCIA-INFERENCIA-INT8.json", result)
+    name = "EVIDENCIA-INFERENCIA-RECHAZO.json" if args.refusals else "EVIDENCIA-INFERENCIA-INT8.json"
+    save(docs / name, result)
     print(result)
 
 

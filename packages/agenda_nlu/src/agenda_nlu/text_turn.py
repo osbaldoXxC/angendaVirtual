@@ -150,7 +150,7 @@ def _interpret(text, model, infer, previewer=preview_text):
         return {'status':'unavailable','questions':['La interpretación local no está disponible.']}
 
 
-def main(*, experimental_subwords=False, family_model=False, int8=False, quoted=False):
+def main(*, experimental_subwords=False, family_model=False, int8=False, quoted=False, refusals=False):
     """Read one JSON object from stdin and write only one JSON object to stdout."""
     try:
         from .auto_pipeline import current_model
@@ -160,10 +160,10 @@ def main(*, experimental_subwords=False, family_model=False, int8=False, quoted=
             result={'status':'clarification_required','questions':['Se requiere un texto de agenda.']}
         elif rejects_request(payload['text']):
             result={'status':'unsupported','questions':[REFUSAL]}
-        elif experimental_subwords or family_model or int8 or quoted:
+        elif experimental_subwords or family_model or int8 or quoted or refusals:
             from .subword_turn import interpret_subwords
             result=interpret_subwords(payload['text'], local_directory()/'weak', family_model=family_model,
-                                      int8=int8,quoted=quoted)
+                                      int8=int8,quoted=quoted,refusals=refusals)
         else:
             result=interpret(payload['text'],current_model(local_directory()/'weak'))
     except (ValueError, TypeError, KeyError, RuntimeError, OSError, ImportError):

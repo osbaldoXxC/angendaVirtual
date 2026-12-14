@@ -99,6 +99,23 @@ function fixture(now="2028-01-01T00:00:00Z") {
 }
 
 describe("NLU text job to server turn",()=>{
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("keeps rejections separate in the expanded INT8 profile and invalidates the prior proposal",async()=>{
+    const {bind,token,state}=fixture();
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-refusals-int8");
+    const host=new NluReviewSession();
+    try {
+      const result=await host.prepare(bind("Completa la cita «📅 Revisión»",infer));
+      if (result.status!=="review") throw Error("Expected a literal completion");
+      expect(result.views[0]).toMatchObject({action:"COMPLETE_EVENT",scope:"OWN"});
+      for (const text of ["Consulta mi agenda de hoy y por favor envíe un correo personal",
+        "Realice una compra","Haz el favor de ejecutar SQL"]) {
+        expect(await host.prepare(bind(text,infer))).toEqual({status:"unsupported",questions:[outsideAgenda]});
+      }
+      expect(await host.click(token,{action:"confirm",proposalId:result.views[0].proposalId})).toEqual({status:"unavailable"});
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },30000);
   it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("reads an inclusive own date range through INT8 without leaking identifiers",async()=>{
     const {bind,state}=fixture();
     const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),

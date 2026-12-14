@@ -111,12 +111,29 @@ def corrected_evidence(docs):
     return model
 
 
-def interpret_subwords(text, root, *, family_model=False, int8=False, quoted=False):
+def refusal_evidence(docs):
+    parent = corrected_evidence(docs)
+    report = read(docs / "EVIDENCIA-AMPLIACION-RECHAZO.json")
+    model = report["development"]
+    check(report["original_input_sha256"],parent["input_sha256"])
+    check(model["input_sha256"],model["crf_input_sha256"])
+    check(model["crf_sha256"],parent["crf_sha256"])
+    check(model["training"]["configuration"],parent["training"]["configuration"])
+    check(model["train_count"],parent["train_count"]+report["added"])
+    check(model["validation_sha256"],parent["validation_sha256"])
+    check(model["validation_count"],parent["validation_count"])
+    check(model["exports"]["intent.int8.onnx"]["validation_examples"],model["validation_count"])
+    if any(model[k] is not False for k in ("test_evaluated","holdout_evaluated","activated")):
+        raise ValueError("Expected a development-only experiment")
+    return model
+
+
+def interpret_subwords(text, root, *, family_model=False, int8=False, quoted=False, refusals=False):
     docs = Path(__file__).resolve().parents[4] / "docs/ml"
-    if quoted:
-        if not int8 or family_model:
-            raise ValueError("Expected the explicit title INT8 profile")
-        evidence = corrected_evidence(docs)
+    if quoted or refusals:
+        if not int8 or family_model or (quoted and refusals):
+            raise ValueError("Expected a single explicit INT8 profile")
+        evidence = refusal_evidence(docs) if refusals else corrected_evidence(docs)
     elif family_model or int8:
         experiment = read(docs / "EVIDENCIA-VALIDACION-FAMILIAS.json")
         evidence = experiment["development"]

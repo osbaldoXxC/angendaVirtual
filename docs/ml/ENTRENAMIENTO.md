@@ -1,5 +1,34 @@
 # ML03–ML06 — plan experimental reproducible
 
+## Punto de control local del 14 de diciembre de 2026
+
+La versión `curated-es-v7` separa los títulos de nuevas citas, las referencias a citas existentes y las modalidades citadas. Recupera los extremos de intervalos explícitos y mantiene en cuarentena las anotaciones incompatibles. Las etiquetas automáticas conservan su procedencia. Las 500 frases iniciales tienen aprobación como material de partida. Esa aprobación no se extiende a las anotaciones.
+
+Con los insumos locales versionados de desarrollo y `agenda-torch`, ejecutar desde la raíz solo los pasos que falten. Cada experimento de entrenamiento toma el bloqueo local y conserva la validación débil de 139 filas. La reconstrucción comprueba el hash del conjunto previo. Un cambio en las decisiones firmadas requiere actualizar la preparación antes de comparar de nuevo.
+
+```powershell
+$env:PYTHONPATH = "packages/agenda_nlu/src"
+$env:PYTHONUTF8 = "1"
+$python = "$HOME/.codex/venvs/agenda-torch/Scripts/python.exe"
+& $python -m agenda_nlu.reference_roles_experiment
+& $python -m agenda_nlu.role_baselines
+& $python -m agenda_nlu.context_experiment --quoted
+& $python -m agenda_nlu.refusal_families
+& $python -m agenda_nlu.refusal_expansion
+& $python -m agenda_nlu.compact_benchmark --refusals
+```
+
+El servidor puede seleccionar explícitamente `experimental-titles-int8` o `experimental-refusals-int8` en `pythonTextInference`. Ambos perfiles son de desarrollo. La entrada del usuario no elige el modelo. El segundo añade 88 ejemplos de rechazo a los 2,025 de entrenamiento y reutiliza el extractor solo tras verificar que todos sus ejemplos siguen idénticos.
+
+| Comparación | Resultado observado |
+| --- | --- |
+| [Intenciones con roles corregidos](EVIDENCIA-CLASICOS-ROLES.json) | 133/139 con PyTorch INT8, 109/139 y 102/139 con los dos modelos clásicos |
+| [Ampliación de rechazos](EVIDENCIA-AMPLIACION-RECHAZO.json) | 134/139 intenciones y 38/139 interpretaciones completas. Cuatro falsos rechazos frente a tres antes de ampliar |
+| [Familias de entrenamiento separadas](EVIDENCIA-RECHAZO-FAMILIAS.json) | Con la ampliación, los fallos del clasificador al detectar solicitudes ajenas pasan de 68 a 17 entre 117. Los rechazos de solicitudes legítimas pasan de 11 a 8 entre 1,908 |
+| [Inferencia local](EVIDENCIA-INFERENCIA-RECHAZO.json) | El grafo INT8 conserva las 139 intenciones y sus entidades respecto de la misma variante PyTorch |
+
+La validación fija carece de ejemplos fuera de alcance. Las reglas de rechazo también intervienen en la supervisión débil. Los recuentos por familias y las pruebas sintéticas sirven para detectar regresiones durante el desarrollo. La evaluación independiente selectiva, la prueba reservada, la promoción y la habilitación de escrituras siguen pendientes. El backend conserva autenticación, alcance, revisión individual de propuestas, control de versión y autoridad de escritura RPO. El dictado requiere revisar la transcripción antes de resolver la cita.
+
 > Decisión vigente ML01–ML10: se autoriza supervisión débil trazable para entrenamiento automático; registrar origen, versión y método de cada etiqueta y nunca presentarla como revisión humana. El propietario revisa casos ambiguos, críticos o de baja confianza y una evaluación independiente selectiva. Mantener control de calidad y seguridad, separación por grupos entre train/validación/test y holdout, calibración solo con validación y ninguna publicación ni despliegue automático. Esta decisión sustituye los requisitos anteriores de revisión humana de cada frase y consenso.
 
 
