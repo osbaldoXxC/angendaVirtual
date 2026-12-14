@@ -22,16 +22,22 @@ from .weak_augmentation_experiment import check_isolation
 from .weak_training import load_records
 
 
-def experiment(root):
+def experiment(root, *, ranges=False):
     base = quoted_evidence(DOCS)
     development(root,base)
     original = list(read_lines(root/("development-"+base["input_sha256"][:16]+".jsonl")))
     accepted, conflicts, _ = decisions(root,Path.home()/"Downloads",owner_key())
-    cycle = prepare(root,accepted,conflicts,version="curated-es-v5")
+    cycle = prepare(root,accepted,conflicts,version="curated-es-v6" if ranges else "curated-es-v5")
     current = list(read_lines(root/cycle["development"]["file"]))
     check(digest(encode(current)),cycle["development"]["sha256"])
     additions = extend(original,current,method="literal-es-v1")
     counts = dict(sorted(Counter(r["provenance"]["template_family"] for r in additions).items()))
+    if ranges:
+        previous = read(DOCS/"EVIDENCIA-CORRECCION-LITERAL.json")
+        check(previous["baseline_sha256"],base["input_sha256"])
+        check({k:v for k,v in counts.items() if k!="consulta_busqueda:02"},previous["additions"])
+        if not counts.get("consulta_busqueda:02"):
+            raise ValueError("No literal date intervals to compare")
     check(len(additions),cycle["selected"]["train"]["literal_grammar"])
     combined = original+additions
     package,_ = load_package()
@@ -56,14 +62,19 @@ def experiment(root):
 
 
 if __name__=="__main__":
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--ranges", action="store_true")
+    args = parser.parse_args()
     torch.set_num_threads(1)
     torch.use_deterministic_algorithms(True)
     root = local_directory()/"weak"
     lock = root/"cycle.lock"
     lock.touch(exist_ok=False)
     try:
-        result = experiment(root)
-        save(DOCS/"EVIDENCIA-CORRECCION-LITERAL.json",result)
+        result = experiment(root,ranges=args.ranges)
+        name = "EVIDENCIA-INTERVALOS-LITERALES.json" if args.ranges else "EVIDENCIA-CORRECCION-LITERAL.json"
+        save(DOCS/name,result)
         print(result["development"]["validation_frames"],result["synthetic"]["metrics"])
     finally:
         lock.unlink()

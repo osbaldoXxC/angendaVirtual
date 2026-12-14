@@ -13,7 +13,7 @@ from .scope_policy import rejects_request
 from .weak_labels import CATALOG
 from .tokenizers import _tokens
 
-VERSION = "curated-es-v5"
+VERSION = "curated-es-v6"
 VALIDATION_VERSION = "curated-es-v2"
 SPECIAL = {"negative", "multiple", "ambiguous", "correction", "out_of_scope"}
 
@@ -82,8 +82,9 @@ def prepare(directory, accepted, conflicts, *, version=VERSION):
     """Called only after verification of selective decisions, never from unsigned drafts."""
     from .semantic_refinement import refine
     from .source_corrections import add_source_corrections
+    from .range_correction import eligible_range
 
-    if version not in ("curated-es-v3", "curated-es-v4", VERSION):
+    if version not in ("curated-es-v3", "curated-es-v4", "curated-es-v5", VERSION):
         raise ValueError("Unsupported curation version")
     directory = Path(directory)
     rows, index, weak = read_state(directory)
@@ -135,10 +136,14 @@ def prepare(directory, accepted, conflicts, *, version=VERSION):
     eligible = {item["id"] for item in excluded
                 if item["reason"] in ("ambiguous_or_complex","unsupported_vote")
                 and index[item["id"]]["split"]=="train"}
+    if version==VERSION:
+        eligible.update(item["id"] for item in excluded if item["reason"]=="repeated_slot"
+                        and index[item["id"]]["split"]=="train"
+                        and eligible_range(rows[item["id"]]["text"],weak[item["id"]]))
     eligible.difference_update(accepted)
     eligible.difference_update(conflicts)
     recovered = add_source_corrections(kept, rows, index, weak, set(index)-eligible,
-                                       civil=version!="curated-es-v3",literal=version==VERSION)
+                                       civil=version!="curated-es-v3",literal=version in ("curated-es-v5",VERSION))
     restored = set()
     for original in recovered:
         identity = original["id"]

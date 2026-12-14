@@ -139,7 +139,7 @@ def load_scores(path, index):
 
 def training_drafts(directory, curation, rows, index, weak):
     """Overlay the verified model inputs, never mutate the frozen vote release."""
-    if not curation or curation.get("version") not in ("curated-es-v3","curated-es-v4","curated-es-v5"):
+    if not curation or curation.get("version") not in ("curated-es-v3","curated-es-v4","curated-es-v5","curated-es-v6"):
         return weak
     result = dict(weak)
     seen = set()
