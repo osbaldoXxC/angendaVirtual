@@ -6,7 +6,7 @@ import pycrfsuite
 
 from .auto_pipeline import check, read, save
 from .bio_alignment import spans_to_bio_ids
-from .context_entities import PROFILE, CONFIG, features, tokens_of
+from .context_entities import PROFILE, PROFILES, CONFIG, profile_features, tokens_of
 from .curation import encode
 from .owner_approval import local_directory
 from .pilot import digest, read_lines
@@ -17,7 +17,7 @@ from .weak_training import Record, load_records
 DOCS = Path(__file__).resolve().parents[4]/"docs/ml"
 
 
-def train(training, *, predictions=None):
+def train(training, *, predictions=None, profile=PROFILE):
     if not isinstance(training,list) or not training:
         raise ValueError("Expected training records")
     catalog = load_catalog()
@@ -45,7 +45,7 @@ def train(training, *, predictions=None):
         intent = row.intent if predictions is None else predictions.get(row.id)
         if intent not in catalog["intents"]:
             raise ValueError("Missing or unknown out-of-fold intent")
-        trainer.append(features(row.text,tokens,intent),[labels[i] for i in bio])
+        trainer.append(profile_features(row.text,tokens,intent,profile),[labels[i] for i in bio])
         count += 1
     if predictions is not None and set(predictions)!=seen:
         raise ValueError("Unexpected predictions outside training")
@@ -70,31 +70,33 @@ def development(root, model):
     return rows
 
 
-def build(root, model, rows, *, predictions=None):
+def build(root, model, rows, *, predictions=None, profile=PROFILE):
+    if profile not in PROFILES:
+        raise ValueError("Unknown feature profile")
     sha = model["input_sha256"]
     suffix = ""
     if predictions is not None:
         import json
         suffix = "-oof-"+digest(json.dumps(predictions,sort_keys=True).encode())[:16]
-    directory = root/("context-"+sha[:16]+"-"+PROFILE+suffix)
+    directory = root/("context-"+sha[:16]+"-"+profile+suffix)
     if directory.is_symlink() or directory.resolve().parent!=root.resolve():
         raise ValueError("Invalid experiment directory")
     training = [r for r in rows if r.split=="train"]
     check(len(training),model["train_count"])
     if not directory.exists():
-        raw, tags = train(training,predictions=predictions)
+        raw, tags = train(training,predictions=predictions,profile=profile)
         with TemporaryDirectory(dir=root) as temp:
             stage = Path(temp)/"model"
             stage.mkdir()
             (stage/"entities.crfsuite").write_bytes(raw)
             save(stage/"metadata.json",dict(tags=tags))
             save(stage/"hybrid.json",dict(input_sha256=sha,crf_sha256=digest(raw),
-                                          profile=PROFILE,train=len(training)))
+                                          profile=profile,train=len(training)))
             stage.rename(directory)
     metadata = read(directory/"hybrid.json")
     check(metadata["input_sha256"],sha)
     check(metadata["train"],len(training))
-    check(metadata["profile"],PROFILE)
+    check(metadata["profile"],profile)
     check(metadata["crf_sha256"],digest((directory/"entities.crfsuite").read_bytes()))
     return directory
 

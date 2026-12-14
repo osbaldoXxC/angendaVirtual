@@ -9,8 +9,8 @@ def with_crf_entities(text, candidate, raw, tags, *, profile=None):
     from .baselines import _features, _validate_bio
     from .tokenizers import TokenSpan, _tokens
     if profile is not None:
-        from .context_entities import PROFILE, extract
-        if profile!=PROFILE:
+        from .context_entities import PROFILES, extract
+        if profile not in PROFILES:
             raise ValueError("Unknown entity extractor")
     if candidate.get("intent")=="OUT_OF_SCOPE":
         return dict(candidate,entities=[])
@@ -18,7 +18,7 @@ def with_crf_entities(text, candidate, raw, tags, *, profile=None):
     model.open_inmemory(raw)
     try:
         if profile:
-            entities = extract(model,text,candidate["intent"],tags)
+            entities = extract(model,text,candidate["intent"],tags,profile=profile)
         else:
             tokens = tuple(TokenSpan(word,start,end,1) for word,start,end in _tokens(text,"word"))
             config = CrfBaselineConfig(1,2,3,.1,.1,40,True)

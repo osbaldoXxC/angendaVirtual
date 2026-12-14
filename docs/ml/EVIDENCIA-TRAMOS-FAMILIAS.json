@@ -1,0 +1,137 @@
+{
+  "scope": "Training folds only. Refusals excluded from entity training and scoring.",
+  "input_sha256": "c7910bb377e084b3243b565ae60527c78fe3dd48ac0a26930fe78836c3104382",
+  "classifier": "subword-ac57d70e698076f5",
+  "selected": "spanish-temporal-v2",
+  "comparisons": {
+    "baseline": {
+      "folds": [
+        {
+          "rows": 695,
+          "expected": 1738,
+          "predicted": 1518,
+          "hits": 1171,
+          "exact": 220,
+          "invalid": 25,
+          "false_refusals": 1
+        },
+        {
+          "rows": 603,
+          "expected": 1548,
+          "predicted": 1174,
+          "hits": 1060,
+          "exact": 242,
+          "invalid": 21,
+          "false_refusals": 2
+        },
+        {
+          "rows": 610,
+          "expected": 1501,
+          "predicted": 1316,
+          "hits": 1053,
+          "exact": 206,
+          "invalid": 6,
+          "false_refusals": 5
+        }
+      ],
+      "summary": {
+        "rows": 1908,
+        "expected": 4787,
+        "predicted": 4008,
+        "hits": 3284,
+        "exact": 668,
+        "invalid": 52,
+        "false_refusals": 8,
+        "frame_accuracy": 0.350104821802935,
+        "entity_micro_f1": 0.7467879476975554
+      }
+    },
+    "spanish-temporal-v2": {
+      "folds": [
+        {
+          "rows": 695,
+          "expected": 1738,
+          "predicted": 1485,
+          "hits": 1202,
+          "exact": 244,
+          "invalid": 13,
+          "false_refusals": 1
+        },
+        {
+          "rows": 603,
+          "expected": 1548,
+          "predicted": 1247,
+          "hits": 1141,
+          "exact": 251,
+          "invalid": 0,
+          "false_refusals": 2
+        },
+        {
+          "rows": 610,
+          "expected": 1501,
+          "predicted": 1247,
+          "hits": 1062,
+          "exact": 257,
+          "invalid": 4,
+          "false_refusals": 5
+        }
+      ],
+      "summary": {
+        "rows": 1908,
+        "expected": 4787,
+        "predicted": 3979,
+        "hits": 3405,
+        "exact": 752,
+        "invalid": 17,
+        "false_refusals": 8,
+        "frame_accuracy": 0.3941299790356394,
+        "entity_micro_f1": 0.7768651608487337
+      }
+    },
+    "spanish-phrases-v2": {
+      "folds": [
+        {
+          "rows": 695,
+          "expected": 1738,
+          "predicted": 1587,
+          "hits": 1239,
+          "exact": 216,
+          "invalid": 12,
+          "false_refusals": 1
+        },
+        {
+          "rows": 603,
+          "expected": 1548,
+          "predicted": 1100,
+          "hits": 994,
+          "exact": 212,
+          "invalid": 37,
+          "false_refusals": 2
+        },
+        {
+          "rows": 610,
+          "expected": 1501,
+          "predicted": 1290,
+          "hits": 1077,
+          "exact": 239,
+          "invalid": 2,
+          "false_refusals": 5
+        }
+      ],
+      "summary": {
+        "rows": 1908,
+        "expected": 4787,
+        "predicted": 3977,
+        "hits": 3310,
+        "exact": 667,
+        "invalid": 51,
+        "false_refusals": 8,
+        "frame_accuracy": 0.34958071278826,
+        "entity_micro_f1": 0.7553628480146052
+      }
+    }
+  },
+  "activated": false,
+  "test_evaluated": false,
+  "holdout_evaluated": false
+}

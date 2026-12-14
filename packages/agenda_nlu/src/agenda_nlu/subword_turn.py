@@ -22,10 +22,11 @@ def load_predictor(root, evidence, *, int8=False):
         raise ValueError("Invalid entity training version")
     profile = evidence.get("crf_profile")
     if profile is not None:
-        from .context_entities import PROFILE
-        check(profile,PROFILE)
+        from .context_entities import PROFILES
+        if profile not in PROFILES:
+            raise ValueError("Invalid feature profile")
         check(evidence["crf_input_sha256"],evidence["input_sha256"])
-        expected = "context-"+evidence["input_sha256"][:16]+"-"+PROFILE
+        expected = "context-"+evidence["input_sha256"][:16]+"-"+profile
         if not re.fullmatch(re.escape(expected)+r"(?:-oof-[0-9a-f]{16})?",evidence["crf_directory"]):
             raise ValueError("Invalid contextual entity version")
     elif evidence["crf_directory"].startswith("entities-"):

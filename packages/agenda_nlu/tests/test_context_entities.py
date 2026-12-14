@@ -86,7 +86,7 @@ class ContextEntitiesTest(unittest.TestCase):
             captured.append(result)
             return result
 
-        with patch('agenda_nlu.context_training.features', side_effect=capture):
+        with patch('agenda_nlu.context_entities.features', side_effect=capture):
             raw, tags = train([row], predictions={'a': 'QUERY_EVENTS'})
         self.assertIsInstance(raw, bytes)
         self.assertTrue(raw)

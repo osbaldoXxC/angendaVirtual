@@ -7,6 +7,9 @@ from .tokenizers import TokenSpan, _tokens
 
 
 PROFILE = "spanish-context-v1"
+TEMPORAL = "spanish-temporal-v2"
+PHRASES = "spanish-phrases-v2"
+PROFILES = (PROFILE,TEMPORAL,PHRASES)
 CONFIG = CrfBaselineConfig(2, 2, 3, .1, .1, 40, True)
 _MONTHS = frozenset("enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split())
 _DAYS = frozenset("lunes martes miércoles jueves viernes sábado domingo hoy mañana ayer".split())
@@ -65,11 +68,27 @@ def features(text, tokens, intent):
     return result
 
 
-def extract(tagger, text, intent, tags):
+def profile_features(text,tokens,intent,profile):
+    if profile not in PROFILES:
+        raise ValueError("Unknown feature profile")
+    if profile==PROFILE:
+        return features(text,tokens,intent)
+    from .temporal_features import features as time_features
+    times = time_features(text,tokens)
+    if profile==PHRASES:
+        from .phrase_features import phrase_features
+        return phrase_features(text,tokens,intent,times)
+    result = features(text,tokens,intent)
+    for item,time in zip(result,times,strict=True):
+        item.update({"temporal/"+key:value for key,value in time.items()})
+    return result
+
+
+def extract(tagger, text, intent, tags, *, profile=PROFILE):
     if intent=="OUT_OF_SCOPE":
         return ()
     tokens = tokens_of(text)
-    labels = tagger.tag(features(text,tokens,intent))
+    labels = tagger.tag(profile_features(text,tokens,intent,profile))
     if len(labels)!=len(tokens):
         raise ValueError("Incomplete token prediction")
     _validate_bio(labels,frozenset(tags))
