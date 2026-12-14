@@ -84,4 +84,16 @@ Los 1,228 IDs AP originales se preservan. Nueve expectativas anteriores se preci
 |---|---|---|---|---|---|---|
 | AP… | … | … | G… | pendiente | pendiente | NO EJECUTADO |
 
-No se han ejecutado suites funcionales, ni asignado a archivos de código inexistentes. El catálogo es `docs/backend/AUTORIZACIONES-PRUEBAS.md`.
+El catálogo es `docs/backend/AUTORIZACIONES-PRUEBAS.md`. Las evidencias siguientes se limitan al alcance indicado.
+
+## AgendaNLU · PR 60 · Experimentos locales
+
+[Comandos, versiones, fallos y resultados](../ml/CICLOS-MARCOS-PR60.md) para ML04–ML07 y el intérprete experimental. Base `4787492`, código `ee0e29e` y `753ed64`, Windows AMD64, Python 3.12.4. PASS se refiere a la comprobación local descrita. Los gates de integración y publicación permanecen abiertos.
+
+| AP | Comprobación | Resultado local |
+|---|---|---|
+| AP893–AP896, AP917, AP922–AP925 | `frame_cycle`, `frame_evaluation`, `test_frame_cycle` y `test_frame_data` · grupos, cinco semillas, variación y baseline | PASS en desarrollo débil |
+| AP898, AP928–AP930, AP933 | `frame_evaluation`, `frame_specialist` y `test_frame_quantization` · huellas y paridad | FAIL del INT8 original del primer promedio, PASS con rango reducido. ARM64 NO EJECUTADO |
+| AP909–AP913, AP975 | `test_scope_policy`, `test_text_turn`, `test_experimental_cli` y diagnósticos por rol y riesgo | PASS en rechazos y lotes evaluados. Dos errores de intención en paráfrasis, sin ejecución. Calidad global pendiente |
+| AP970, AP976, AP977, AP979 | `test_frame_reply` y `test_frame_dialogue` · aclaración, expiración y sesión | PASS con contexto ficticio. Autorización real NO EJECUTADA |
+| AP897, AP927, AP937, AP938 | ARM64, FP16, revisión independiente y entrega | NO EJECUTADO. Modelo sin activar |
