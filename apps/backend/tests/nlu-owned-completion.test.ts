@@ -65,6 +65,22 @@ async function setup() {
 }
 
 describe("owned quoted completion", () => {
+  it("accepts typographic quotes only for the exact Unicode literal", async () => {
+    const f=synthetic();
+    f.candidate.title='📅 Revisión ficticia';
+    for (const [left,right] of [["«","»"],['"','"'],["“","”"]]) {
+      const handle=await f.prepare(`Completa la cita ${left}${f.candidate.title}${right}`);
+      expect(handle?.view.title).toBe(f.candidate.title);
+      handle?.discard();
+    }
+    for (const text of [`Completa “${f.candidate.title}»`,`Completa «${f.candidate.title}”`,
+      `Completa “${f.candidate.title}"`,`Completa “${f.candidate.title} “otra””`,
+      `Completa «${f.candidate.title} “otra”»`,`Completa “ ${f.candidate.title}”`,
+      `Completa “${f.candidate.title}; otra”`,`Completa “${f.candidate.title}” y cancela otra`])
+      expect(await f.prepare(text)).toBeNull();
+    expect(await f.prepare(`Completa “${f.candidate.title}”`,{...f.candidate,title:'otra'})).toBeNull();
+    expect(f.writes).toHaveLength(0);
+  });
   it("prepares only an exact authorized unique timed target, without writes", async () => {
     const f = synthetic();
     expect((await f.prepare())?.view.title).toBe(f.candidate.title);

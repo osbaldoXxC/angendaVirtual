@@ -145,7 +145,7 @@ async function uniqueTarget(tx: Prisma.TransactionClient, owner: string, title: 
 }
 
 const completion = z.strictObject({ intent: z.literal("COMPLETE_EVENT"), title: z.string().min(1).max(512) });
-const instruction = /^(?:por favor,?\s+)?(?:marca\s+como\s+(?:realizada|completada)|da\s+por\s+realizada|completa)\s+(?:(?:la|mi)\s+(?:cita|reunión)\s+)?(?:«([^«»"\r\n;]+)»|"([^«»"\r\n;]+)")\s*[.!]?$/iu;
+const instruction = /^(?:por favor,?\s+)?(?:marca\s+como\s+(?:realizada|completada)|da\s+por\s+realizada|completa)\s+(?:(?:la|mi)\s+(?:cita|reunión)\s+)?(?:«([^«»"“”\r\n;]+)»|"([^«»"“”\r\n;]+)"|“([^«»"“”\r\n;]+)”)\s*[.!]?$/iu;
 
 export async function prepareQuotedCompletion(
   db: PrismaClient, token: unknown, text: string, candidate: unknown, clock: () => Date,
@@ -154,7 +154,7 @@ export async function prepareQuotedCompletion(
   if (!parsed.success || typeof text !== "string" || text.length > 1024 || Array.from(text).length > 512 || /[\r\n]/.test(text)) return null;
   const literal = instruction.exec(text.trim());
   const { title } = parsed.data;
-  if (!literal || (literal[1] ?? literal[2]) !== title || !title.trim() || title.trim() !== title) return null;
+  if (!literal || (literal[1] ?? literal[2] ?? literal[3]) !== title || !title.trim() || title.trim() !== title) return null;
   const prepared = await db.$transaction(async tx => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return null;

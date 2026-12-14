@@ -3,11 +3,23 @@ from unittest import TestCase
 from unittest.mock import Mock
 
 from agenda_nlu.experimental_cli import Preview
-from agenda_nlu.quoted_reference import cancellation_candidate
+from agenda_nlu.quoted_reference import cancellation_candidate, completion_title
 from agenda_nlu.reference_experiment import generate
 
 
 class QuotedTest(TestCase):
+    def test_typographic_quotes_preserve_unicode_and_reject_mismatched_or_nested(self):
+        preview=Mock(return_value=Preview('missing_information',('CANCEL_EVENT',)))
+        for opening,closing in (('«','»'),('"','"'),('“','”')):
+            text=f'{opening}📅 Revisión{closing}'
+            self.assertEqual(cancellation_candidate('Cancela la cita '+text,Path('.'),preview=preview),
+                             {'intent':'CANCEL_EVENT','title':'📅 Revisión'})
+            self.assertEqual(completion_title('Completa la cita '+text),'📅 Revisión')
+        for title in ('“Visita»','«Visita”','“Visita"','“Visita “extra””',
+                      '«Visita “extra”»','"Visita “extra”"','“ Visita”','“Visita ”','“Visita; otra”'):
+            self.assertIsNone(cancellation_candidate('Cancela '+title,Path('.'),preview=preview),title)
+            self.assertIsNone(completion_title('Completa '+title),title)
+
     def test_no_command_or_identity_in_literal(self):
         def preview(text, model, *, rules):
             self.assertEqual(rules(text)["intents"], ["CANCEL_EVENT"])

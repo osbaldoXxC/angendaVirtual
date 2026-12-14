@@ -270,7 +270,7 @@ export async function prepareOwnedCancellation(
 }
 
 const cancellationCandidate = z.strictObject({ intent: z.literal("CANCEL_EVENT"), title: z.string().min(1).max(4096) });
-const explicitCancellation = /^(?:por favor,?\s+)?cancel(?:a|ar)\s+(?:(?:la|mi)\s+(?:cita|reunión)\s+)?(?:«([^«»"\r\n;]+)»|"([^«»"\r\n;]+)")\s*[.!]?$/iu;
+const explicitCancellation = /^(?:por favor,?\s+)?cancel(?:a|ar)\s+(?:(?:la|mi)\s+(?:cita|reunión)\s+)?(?:«([^«»"“”\r\n;]+)»|"([^«»"“”\r\n;]+)"|“([^«»"“”\r\n;]+)”)\s*[.!]?$/iu;
 
 /** Original text must be supplied independently by the authenticated host.
  * Do not bind a different, negative or compound utterance to an NLU candidate. */
@@ -280,7 +280,7 @@ export async function prepareQuotedCancellation(
   if (typeof original !== "string" || Array.from(original).length > 512) return null;
   const match = explicitCancellation.exec(original.trim());
   const parsed = cancellationCandidate.safeParse(candidate);
-  if (!match || !parsed.success || (match[1] ?? match[2]) !== parsed.data.title ||
+  if (!match || !parsed.success || (match[1] ?? match[2] ?? match[3]) !== parsed.data.title ||
       parsed.data.title.trim() !== parsed.data.title) return null;
   return prepareCancellationTarget(database, token, { title: parsed.data.title }, clock);
 }

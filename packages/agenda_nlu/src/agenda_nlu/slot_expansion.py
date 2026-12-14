@@ -63,7 +63,7 @@ def render(intent, pattern, *, legacy_titles=False):
         if intent in QUOTED:
             from .quoted_reference import CANCEL, COMPLETE
             match = (CANCEL if intent=="CANCEL_EVENT" else COMPLETE).fullmatch(text)
-            if not match or (match[1] or match[2]) != entities[0]["value"]:
+            if not match or (match[1] or match[2] or match[3]) != entities[0]["value"]:
                 raise ValueError("Expected an exact quoted appointment title")
             if reference:
                 entities[0]["label"] = "EVENT_REFERENCE"

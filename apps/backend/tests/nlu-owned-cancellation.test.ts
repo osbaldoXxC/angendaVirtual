@@ -7,7 +7,7 @@ import { holdRpoWriteAuthority } from "../src/rpo-write-authority.js";
 
 vi.mock("../src/rpo-write-authority.js", () => ({ holdRpoWriteAuthority: vi.fn() }));
 
-function synthetic() {
+function synthetic(title="Consulta ficticia") {
   const owner = randomUUID(), id = randomUUID(), token = generateOpaqueToken();
   const state = { now: 1800000000000, version: 3, session: randomUUID(), actor: owner,
     expiredWhileLocked: false, revoked: false, duplicate: false, civil: false };
@@ -20,12 +20,12 @@ function synthetic() {
       if (sql.includes("FROM civil_appointments")) return state.civil ? [{id:randomUUID()}] : [];
       if (sql.includes("FROM timed_appointments")) {
         expect(sql).toContain("owner_id = ?");
-        if (values[1] !== owner || (values[0] !== id && values[0] !== "Consulta ficticia")) return [];
+        if (values[1] !== owner || (values[0] !== id && values[0] !== title)) return [];
         if (sql.includes("WHERE title")) {
           expect(sql).toContain("LIMIT 2");
           if (state.duplicate) return [{id},{id:randomUUID()}];
         }
-        return [{ id, title: "Consulta ficticia", time_zone: "America/Guatemala", version: state.version,
+        return [{ id, title, time_zone: "America/Guatemala", version: state.version,
           starts_at: new Date(1800090000000) }];
       }
       if (sql.includes("FROM appointment_assignments") && state.expiredWhileLocked) state.now += 300000;
@@ -110,6 +110,23 @@ it("resolves a unique exact quote only from a single owner command", async () =>
   state.civil = false;
   state.duplicate = true;
   expect(await resolve(text,candidate)).toBeNull();
+  expect(writes).toHaveLength(0);
+});
+
+it("accepts typographic quotes only for the exact Unicode literal", async () => {
+  const title="📅 Revisión ficticia";
+  const {db,token,state,writes}=synthetic(title);
+  const candidate={intent:"CANCEL_EVENT",title};
+  const resolve=(text:string,data:unknown=candidate)=>prepareQuotedCancellation(db,token,text,data,()=>new Date(state.now));
+  for (const [left,right] of [["«","»"],['"','"'],["“","”"]]) {
+    const handle=await resolve(`Por favor cancela la cita ${left}${title}${right}`);
+    expect(handle?.view.title).toBe(title);
+    handle?.discard();
+  }
+  for (const text of [`Cancela “${title}»`,`Cancela «${title}”`,`Cancela “${title}"`,
+    `Cancela “${title} “otra””`,`Cancela «${title} “otra”»`,`Cancela “ ${title}”`,
+    `Cancela “${title}; otra”`,`Cancela “${title}” y cancela otra`]) expect(await resolve(text)).toBeNull();
+  expect(await resolve(`Cancela “${title}”`,{...candidate,title:'otra'})).toBeNull();
   expect(writes).toHaveLength(0);
 });
 

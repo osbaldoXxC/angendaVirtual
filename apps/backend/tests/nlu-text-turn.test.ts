@@ -210,6 +210,26 @@ describe("NLU text job to server turn",()=>{
     expect((await prepare(text,async()=>({status:"candidate",candidate:{...value,id:randomUUID()}}))).status).toBe("unavailable");
     expect(state.writes).toBe(0);
   });
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("checks smart quotes and conflicting references through INT8",async()=>{
+    const {bind,token,state}=fixture();
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-civil-int8");
+    const host=new NluReviewSession();
+    const cancelText="Cancela la cita “📅 Revisión”";
+    const completeText="Marca como realizada la cita “📅 Revisión”";
+    try {
+      for(const [text,action] of [[cancelText,"CANCEL_EVENT"],[completeText,"COMPLETE_EVENT"]]) {
+        const result=await host.prepare(bind(text,infer));
+        expect(result).toMatchObject({status:"review",views:[{action,scope:"OWN",title:"📅 Revisión"}]});
+        if(result.status!=="review") throw Error("Missing action for literal title");
+        expect(await host.click(token,{action:"discard",proposalId:result.views[0].proposalId})).toEqual({status:"discarded"});
+      }
+      const conflict=await host.prepare(bind(cancelText+"; "+completeText,infer));
+      expect(conflict).toMatchObject({status:"clarification_required",questions:[expect.stringContaining("una sola")]});
+      expect(conflict).not.toHaveProperty("views");
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },25000);
   it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("routes an INT8 completion to the individual button and respects RPO",async()=>{
     const {bind,token,state}=fixture();
     const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),

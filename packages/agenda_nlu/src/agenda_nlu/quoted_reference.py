@@ -8,7 +8,8 @@ _PLEASE = r'(?:por favor,?\s+)?'
 _CANCEL = r'cancel(?:a|ar)'
 _COMPLETE = r'(?:marca\s+como\s+(?:realizada|completada)|da\s+por\s+realizada|completa)'
 _OBJECT = r'(?:la|mi)\s+(?:cita|reunión)'
-_LITERAL = rf'\s+(?:{_OBJECT}\s+)?(?:«([^«»"\r\n;]+)»|"([^«»"\r\n;]+)")\s*[.!]?'
+_CONTENT = r'[^«»"“”\r\n;]+'
+_LITERAL = rf'\s+(?:{_OBJECT}\s+)?(?:«({_CONTENT})»|"({_CONTENT})"|“({_CONTENT})”)\s*[.!]?'
 CANCEL = re.compile(_PLEASE+_CANCEL+_LITERAL, re.I)
 COMPLETE = re.compile(_PLEASE+_COMPLETE+_LITERAL, re.I)
 _INCOMPLETE = re.compile(
@@ -32,7 +33,7 @@ def completion_title(text):
     match = COMPLETE.fullmatch(text.strip())
     if match is None:
         return None
-    title = match[1] or match[2]
+    title = match[1] or match[2] or match[3]
     return title if title.strip() and title == title.strip() else None
 
 
@@ -43,12 +44,12 @@ def cancellation_candidate(text: str, model: Path, *, preview=preview_text):
     match = CANCEL.fullmatch(text.strip())
     if match is None:
         return None
-    title = match[1] or match[2]
+    title = match[1] or match[2] or match[3]
     if not title.strip() or title!=title.strip():
         return None
     def outside_title(value):
         # The title is a literal, including when it begins with an agenda verb.
-        return _preview_rules(value[:match.start(1 if match[1] else 2)])
+        return _preview_rules(value[:match.start(next(i for i in (1,2,3) if match[i] is not None))])
     result = preview(text.strip(),model,rules=outside_title)
     if result.steps or result.intents!=("CANCEL_EVENT",) or result.status not in ("missing_information","preview_only"):
         return None
