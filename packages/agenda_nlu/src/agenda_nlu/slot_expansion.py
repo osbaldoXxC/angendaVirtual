@@ -28,7 +28,7 @@ QUOTED = {"COMPLETE_EVENT", "CANCEL_EVENT"}
 INTENTS = {"CREATE_EVENT","UPDATE_EVENT","RESCHEDULE_EVENT","QUERY_EVENTS","CHECK_AVAILABILITY"} | QUOTED
 
 
-def render(intent, pattern):
+def render(intent, pattern, *, legacy_titles=False):
     parts = list(Formatter().parse(pattern))
     roles = [role for _,role,_,_ in parts if role is not None]
     if (intent not in INTENTS or not roles or len(roles)!=len(set(roles)) or
@@ -44,6 +44,9 @@ def render(intent, pattern):
         raise ValueError("Empty slot template")
     family = "slot-"+digest(skeleton.encode())[:20]
     detector = re.compile(" ".join(r".+?" if t=="*" else re.escape(t) for t in skeleton.split()))
+    reference = intent in QUOTED and not legacy_titles
+    source = "synthetic-reference-es-v2" if reference else "synthetic-slots-es-v1"
+    annotation_method = "typed-reference-template" if reference else "typed-template"
     rows = []
     for i in range(len(VALUES["DATE"])):
         text, entities = "", []
@@ -62,23 +65,25 @@ def render(intent, pattern):
             match = (CANCEL if intent=="CANCEL_EVENT" else COMPLETE).fullmatch(text)
             if not match or (match[1] or match[2]) != entities[0]["value"]:
                 raise ValueError("Expected an exact quoted appointment title")
+            if reference:
+                entities[0]["label"] = "EVENT_REFERENCE"
         if "END_TIME" in roles and not literal_clock(VALUES["TIME"][i])<literal_clock(VALUES["END_TIME"][i]):
             raise ValueError("Contradictory time interval")
         rows.append(checked(dict(id=family+"-"+str(i),group=family,split="train",text=text,
                                  text_sha256=digest(text.encode()),intent=intent,entities=entities,
-                                 source="synthetic-slots-es-v1",pattern_sha256=digest(pattern.encode()),
-                                 annotation_method="typed-template",reviewed_by_human=False)))
+                                 source=source,pattern_sha256=digest(pattern.encode()),
+                                 annotation_method=annotation_method,reviewed_by_human=False)))
     return detector, rows
 
 
-def generate(patterns, guards, missing):
+def generate(patterns, guards, missing, *, legacy_titles=False):
     occupied = {key(r["text"]) for r in guards}
     groups = {r.get("group") for r in guards}
     ids = {r.get("id") for r in guards}
     targets = {k for k,n in missing.items() if k in VALUES and type(n) is int and n>0}
     added, detectors, skipped = [], [], Counter()
     for intent, pattern in patterns:
-        detector, rows = render(intent,pattern)
+        detector, rows = render(intent, pattern, legacy_titles=legacy_titles)
         if not targets.intersection(e["label"] for e in rows[0]["entities"]):
             continue
         texts = {key(r["text"]) for r in rows}

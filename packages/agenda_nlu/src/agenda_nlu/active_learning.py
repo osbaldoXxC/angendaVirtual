@@ -15,7 +15,7 @@ from .semantic_catalog import load_catalog
 PURPOSE = "agenda-nlu-selective-v1"
 DIALOGUE = {"standalone", "clarification", "correction", "confirmation", "rejection", "unresolved"}
 QUARANTINED = {"self_correction", "duplicate_assignment", "reminder_question", "multiple_recipients",
-               "ambiguous_visibility", "unlabeled_creation", "conflicting_roles"}
+               "ambiguous_visibility", "unlabeled_creation", "conflicting_roles", "unclear_quoted_role"}
 REASONS = QUARANTINED | {"split_required", "critical", "review_polarity", "conflicting_votes", "invalid_offsets",
            "unlinked", "unresolved_sequence", "unclassified", "template_only", "rule_only", "unaligned_word"}
 
@@ -139,7 +139,7 @@ def load_scores(path, index):
 
 def training_drafts(directory, curation, rows, index, weak):
     """Overlay the verified model inputs, never mutate the frozen vote release."""
-    if not curation or curation.get("version") not in ("curated-es-v3","curated-es-v4","curated-es-v5","curated-es-v6"):
+    if not curation or curation.get("version") not in ("curated-es-v3","curated-es-v4","curated-es-v5","curated-es-v6","curated-es-v7"):
         return weak
     result = dict(weak)
     seen = set()

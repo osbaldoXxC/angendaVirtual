@@ -54,7 +54,7 @@ def evaluate(rows, predict):
 
 
 def compare(root, *, quoted=False):
-    source = "EVIDENCIA-TITULOS-LITERALES.json" if quoted else "EVIDENCIA-AMPLIACION-CIVIL.json"
+    source = "EVIDENCIA-ROLES-CITADOS.json" if quoted else "EVIDENCIA-AMPLIACION-CIVIL.json"
     experiment = read(DOCS/source)
     base = experiment["development"]
     rows = development(root,base)
@@ -63,7 +63,7 @@ def compare(root, *, quoted=False):
     samples = dict(validation=[r for r in all_rows if r["split"]=="validation"],
                    synthetic=probes([*all_rows,*candidates.values()]))
     if quoted:
-        check(digest(encode(samples["synthetic"])), experiment["synthetic_sha256"])
+        check(digest(encode(samples["synthetic"])), read(DOCS/"EVIDENCIA-TITULOS-LITERALES.json")["synthetic_sha256"])
         check(base["validation_sha256"],read(DOCS/"EVIDENCIA-AMPLIACION-CIVIL.json")["development"]["validation_sha256"])
     predictions = out_of_fold(rows,base)
     reference, results = {}, {}
@@ -103,7 +103,7 @@ def main():
     lock.touch(exist_ok=False)
     try:
         result = compare(root,quoted=args.quoted)
-        output = "EVIDENCIA-CONTEXTO-TITULOS.json" if args.quoted else "EVIDENCIA-CONTEXTO-ENTIDADES.json"
+        output = "EVIDENCIA-CONTEXTO-ROLES.json" if args.quoted else "EVIDENCIA-CONTEXTO-ENTIDADES.json"
         save(DOCS/output,result)
         for name,item in result["comparisons"].items():
             print(name,item["validation"]["metrics"],item["synthetic"]["metrics"])

@@ -13,7 +13,7 @@ from .scope_policy import rejects_request
 from .weak_labels import CATALOG
 from .tokenizers import _tokens
 
-VERSION = "curated-es-v6"
+VERSION = "curated-es-v7"
 VALIDATION_VERSION = "curated-es-v2"
 SPECIAL = {"negative", "multiple", "ambiguous", "correction", "out_of_scope"}
 
@@ -83,8 +83,9 @@ def prepare(directory, accepted, conflicts, *, version=VERSION):
     from .semantic_refinement import refine
     from .source_corrections import add_source_corrections
     from .range_correction import eligible_range
+    from .quoted_roles import repair
 
-    if version not in ("curated-es-v3", "curated-es-v4", "curated-es-v5", VERSION):
+    if version not in ("curated-es-v3", "curated-es-v4", "curated-es-v5", "curated-es-v6", VERSION):
         raise ValueError("Unsupported curation version")
     directory = Path(directory)
     rows, index, weak = read_state(directory)
@@ -131,19 +132,26 @@ def prepare(directory, accepted, conflicts, *, version=VERSION):
                 continue
             if outcome=="refined":
                 reason=outcome
+            if version==VERSION:
+                example, correction = repair(example,weak[key])
+                if example is None:
+                    excluded.append(dict(id=key,reason=correction))
+                    continue
+                if correction=="repaired":
+                    reason="quoted_roles"
         kept.append(example)
         counters[split][reason] += 1
     eligible = {item["id"] for item in excluded
                 if item["reason"] in ("ambiguous_or_complex","unsupported_vote")
                 and index[item["id"]]["split"]=="train"}
-    if version==VERSION:
+    if version in ("curated-es-v6",VERSION):
         eligible.update(item["id"] for item in excluded if item["reason"]=="repeated_slot"
                         and index[item["id"]]["split"]=="train"
                         and eligible_range(rows[item["id"]]["text"],weak[item["id"]]))
     eligible.difference_update(accepted)
     eligible.difference_update(conflicts)
     recovered = add_source_corrections(kept, rows, index, weak, set(index)-eligible,
-                                       civil=version!="curated-es-v3",literal=version in ("curated-es-v5",VERSION))
+                                       civil=version!="curated-es-v3",literal=version not in ("curated-es-v3","curated-es-v4"))
     restored = set()
     for original in recovered:
         identity = original["id"]

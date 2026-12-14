@@ -21,7 +21,7 @@ from .subword_turn import load_predictor
 from .weak_training import load_records
 
 
-def experiment(root, *, patterns=None):
+def prepare_families(root, *, patterns=None, legacy_titles=False):
     base = read(DOCS/"EVIDENCIA-AMPLIACION-CIVIL.json")["development"]
     diagnostic = read(DOCS/"EVIDENCIA-CONTEXTO-ENTIDADES.json")
     check(base["input_sha256"],diagnostic["input_sha256"])
@@ -34,13 +34,21 @@ def experiment(root, *, patterns=None):
     sample = probes(guards)
     check(digest(encode(sample)),diagnostic["synthetic_sha256"])
     baseline = diagnostic["comparisons"]["baseline"]["synthetic"]
-    additions, skipped = generate(templates() if patterns is None else patterns,[*guards,*sample],baseline["missing"])
+    additions, skipped = generate(templates() if patterns is None else patterns,[*guards,*sample],baseline["missing"],
+                                  legacy_titles=legacy_titles)
     if not additions:
         raise ValueError("No independent slot families")
     groups = {r["group"] for r in additions}
     if groups.intersection(origin.get(k) for origin in origins.values() for k in ("template_family","split_group")):
         raise ValueError("Unexpected original family collision")
     check(probes([*guards,*additions]),sample)
+    return original,additions,skipped,sample,base,diagnostic
+
+
+def experiment(root, *, patterns=None):
+    original,additions,skipped,sample,base,diagnostic = prepare_families(root,patterns=patterns)
+    groups = {r["group"] for r in additions}
+    baseline = diagnostic["comparisons"]["baseline"]["synthetic"]
     info = save_version(root,"development",encode(original+additions))
     rows, sha = load_records(root/info["file"],development_only=True)
     check(sha,info["sha256"])
