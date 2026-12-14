@@ -5,7 +5,7 @@ from functools import partial
 import torch
 
 from .auto_pipeline import check, save
-from .colloquial_evaluation import measure
+from .colloquial_evaluation import component, measure
 from .context_entities import PROFILE
 from .frame_cycle import DOCS, ROOT, checked_cycle
 from .frame_probes import probes
@@ -77,6 +77,11 @@ def evaluate_cycle(data, combine=combined):
             ("lexical", cycle, load_predictor),
             ("specialist", parent, partial(combine, base=base, lexical=lexical))):
         item = measure(base, primary, validation, synthetic, panel, predictor=predictor)
+        item["components"] = dict(primary=component(dict(primary["models"]["mean"],
+                                                         **primary["profiles"][PROFILE])))
+        if name == "specialist":
+            item["components"].update(creation=component(base), secondary=component(lexical))
+            item["combination"] = combine.__module__ + "." + combine.__name__
         result["results"][name] = item
         print(name, [item[k]["metrics"] for k in ("validation", "synthetic", "colloquial")],
               item["civil_short"]["raw"], item["int8_frame_changes"], item["extra_turns"], flush=True)

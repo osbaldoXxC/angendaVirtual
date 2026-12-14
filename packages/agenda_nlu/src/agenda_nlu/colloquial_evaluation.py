@@ -24,6 +24,12 @@ TURNS = tuple("Consulta mis citas hoy y " + c + " consulta mis citas mañana"
 EXTERNAL = ("Enciende las luces de la casa.", "Apaga el ventilador", "Prende el televisor")
 
 
+def component(model):
+    """Bind each member of a composite predictor to its own weights and data."""
+    return {key: model[key] for key in ("directory", "input_sha256", "artifacts",
+            "crf_directory", "crf_sha256", "crf_input_sha256", "validation_sha256")}
+
+
 def turns(directory, predict):
     def interpret(text):
         return _interpret(text, directory, predict, previewer=partial(preview_text, infer=predict),
@@ -67,11 +73,14 @@ def report():
     results = {}
     for name, cycle in (("parent", parent), ("expanded", current)):
         result = measure(base, cycle, validation, synthetic, cases)
+        result["components"] = dict(primary=component(dict(cycle["models"]["mean"],
+                                              **cycle["profiles"][PROFILE])), creation=component(base))
         results[name] = result
         print(name, [result[k]["metrics"] for k in ("validation", "synthetic", "colloquial")],
               result["extra_turns"], result["int8_frame_changes"], flush=True)
     return dict(scope="Weak validation, synthetic development only. Same turn policy in both arms.",
                 changes=delta, validation_sha256=base["validation_sha256"],
+                training=current["models"]["mean"]["training"],
                 creation=base["directory"], extra_sha256=digest(encode(REPLIES+TURNS+EXTERNAL)),
                 results=results, test_evaluated=False, holdout_evaluated=False, activated=False)
 
