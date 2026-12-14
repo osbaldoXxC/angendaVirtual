@@ -13,7 +13,7 @@ from .scope_policy import rejects_request
 from .weak_labels import CATALOG
 from .tokenizers import _tokens
 
-VERSION = "curated-es-v4"
+VERSION = "curated-es-v5"
 VALIDATION_VERSION = "curated-es-v2"
 SPECIAL = {"negative", "multiple", "ambiguous", "correction", "out_of_scope"}
 
@@ -83,7 +83,7 @@ def prepare(directory, accepted, conflicts, *, version=VERSION):
     from .semantic_refinement import refine
     from .source_corrections import add_source_corrections
 
-    if version not in ("curated-es-v3", VERSION):
+    if version not in ("curated-es-v3", "curated-es-v4", VERSION):
         raise ValueError("Unsupported curation version")
     directory = Path(directory)
     rows, index, weak = read_state(directory)
@@ -137,7 +137,8 @@ def prepare(directory, accepted, conflicts, *, version=VERSION):
                 and index[item["id"]]["split"]=="train"}
     eligible.difference_update(accepted)
     eligible.difference_update(conflicts)
-    recovered = add_source_corrections(kept, rows, index, weak, set(index)-eligible, civil=version==VERSION)
+    recovered = add_source_corrections(kept, rows, index, weak, set(index)-eligible,
+                                       civil=version!="curated-es-v3",literal=version==VERSION)
     restored = set()
     for original in recovered:
         identity = original["id"]
@@ -147,7 +148,8 @@ def prepare(directory, accepted, conflicts, *, version=VERSION):
         if refined is not None:
             kept.append(refined)
             restored.add(identity)
-            method = "civil_grammar" if original["annotation_method"]=="civil-es-v1" else "source_grammar"
+            method = {"civil-es-v1":"civil_grammar","literal-es-v1":"literal_grammar"}.get(
+                original["annotation_method"],"source_grammar")
             counters["train"][method]+=1
     excluded = [item for item in excluded if item["id"] not in restored]
     train = [r for r in kept if r["split"]=="train"]

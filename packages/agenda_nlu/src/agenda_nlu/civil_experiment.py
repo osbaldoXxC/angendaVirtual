@@ -16,8 +16,10 @@ from .subword_turn import load_predictor
 from .weak_training import load_records
 
 
-def extend(original, current):
+def extend(original, current, *, method="civil-es-v1"):
     """Historical ablation is meaningful only on a fixed, still eligible base."""
+    if method not in ("civil-es-v1","literal-es-v1"):
+        raise ValueError("Unknown training correction")
     fresh = {r["id"]:r for r in current}
     prior = {r["id"]:r for r in original}
     check(len(prior),len(original))
@@ -32,22 +34,23 @@ def extend(original, current):
             raise ValueError("The base annotations changed. Rebuild the comparison first.")
     additions = []
     for row in current:
-        if row.get("annotation_method")!="civil-es-v1":
+        if row.get("annotation_method")!=method:
             continue
         if (row["split"]!="train" or row["id"] in prior or row["reviewed_by_human"] is not False
-                or row["intent"] not in ("CREATE_EVENT","CHECK_AVAILABILITY")
+                or row["intent"] not in (("CREATE_EVENT","CHECK_AVAILABILITY") if method=="civil-es-v1"
+                                         else ("CREATE_EVENT","QUERY_EVENTS"))
                 or row["provenance"]["text_sha256"]!=digest(row["text"].encode())):
-            raise ValueError("Invalid civil training addition")
+            raise ValueError("Invalid training addition")
         additions.append(checked(row))
     if not additions:
-        raise ValueError("No civil training examples")
+        raise ValueError("No new training examples")
     return additions
 
 
-def compare_heads(root, base, trial):
+def compare_heads(root, base, trial, *, label="civil"):
     """Hold each head constant to distinguish extraction errors from intent changes."""
     check(base["validation_sha256"],trial["validation_sha256"])
-    models = {"base":base,"civil":trial}
+    models = {"base":base,label:trial}
     cross = {}
     for name, model in models.items():
         directory, predict = load_predictor(root,model,int8=True)
@@ -79,7 +82,7 @@ def experiment(root):
     check(digest(path.read_bytes()),fingerprint)
     original = list(read_lines(path))
     accepted, conflicts, _ = decisions(root,Path.home()/"Downloads",owner_key())
-    cycle = prepare(root,accepted,conflicts)
+    cycle = prepare(root,accepted,conflicts,version="curated-es-v4")
     check(cycle["version"],"curated-es-v4")
     current = list(read_lines(root/cycle["development"]["file"]))
     check(digest(encode(current)),cycle["development"]["sha256"])

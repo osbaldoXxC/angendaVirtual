@@ -36,6 +36,59 @@ def fixture(cases=CASES):
 
 
 class CorrectionsTest(unittest.TestCase):
+    def test_literal_families_are_opt_in_and_exact(self):
+        cases = (
+            ('consulta_busqueda:02','QUERY_EVENTS','Busca citas relacionadas con Sofía entre el 3 de mayo de 2028 y el 9 de mayo de 2028.'),
+            ('modalidades_presencial_virtual:01','CREATE_EVENT','Haz presencial revisión técnica el 2 de junio de 2028 a las 08:20, lugar la sala, dirección calle Pino 206, para presentar el prototipo.'),
+            ('modalidades_presencial_virtual:04','CREATE_EVENT','Por videollamada, junta de presupuesto con Lucía el 28 de junio de 2028 a las 07:45 en la sala virtual, motivo cuadrar los gastos.'),
+            ('modalidades_presencial_virtual:08','CREATE_EVENT','Agéndame asesoría financiera el 11 de septiembre de 2028 a las 07:00 en el despacho, calle Cedro 217; aquí está la ubicación de ejemplo https://example.com/mapa-997.'),
+            ('civil_sin_hora:01','CREATE_EVENT','El 24 de agosto de 2027 tengo consulta dental en el consultorio; no le pongas hora, es para revisar una molestia.'),
+        )
+        c,a,w=fixture(cases)
+        for key in a:
+            a[key]['text_sha256']=w[key]['provenance']['text_sha256']
+        self.assertEqual(add_source_corrections([],c,a,w,set()),[])
+        records=add_source_corrections([],c,a,w,set(),literal=True)
+        self.assertEqual(len(records),5)
+        for row, labels in zip(records, (
+            ['RELATED_PERSON','DATE','END_DATE'],
+            ['MODALITY','EVENT_TITLE','DATE','TIME','LOCATION','ADDRESS','REASON'],
+            ['MODALITY','EVENT_TITLE','RELATED_PERSON','DATE','TIME','LOCATION','REASON'],
+            ['EVENT_TITLE','DATE','TIME','LOCATION','ADDRESS','MAP_LINK'],
+            ['DATE','EVENT_TITLE','LOCATION','EVENT_TYPE','REASON']),strict=True):
+            self.assertEqual(row['annotation_method'],'literal-es-v1')
+            self.assertFalse(row['reviewed_by_human'])
+            self.assertEqual([e['label'] for e in row['entities']],labels)
+            for entity in row['entities']:
+                self.assertEqual(row['text'][entity['start']:entity['end']],entity['value'])
+        self.assertEqual(records[-1]['entities'][3]['value'],'no le pongas hora')
+        self.assertEqual(records[-2]['entities'][-1]['value'],'https://example.com/mapa-997')
+
+        mutations = (
+            (0,'9 de mayo de 2028','2 de mayo de 2028'),
+            (0,'3 de mayo de 2028','31 de febrero de 2028'),
+            (1,'08:20','24:00'),
+            (2,'Lucía','Lucía o Raúl'),
+            (3,'https://example.com/mapa-997','https://example.com/mapa-997?x=1'),
+            (4,'consulta dental','consulta dental y cancela otra cita'),
+            (4,'no le pongas hora','sin hora'),
+        )
+        for idx,old,new in mutations:
+            family,intent,text=cases[idx]
+            bad_c,bad_a,bad_w=fixture(((family,intent,text.replace(old,new)),))
+            bad_a['id-0']['text_sha256']=bad_w['id-0']['provenance']['text_sha256']
+            self.assertEqual(add_source_corrections([],bad_c,bad_a,bad_w,set(),literal=True),[])
+        for field in ('hash','family','group','source','split','vote'):
+            c,a,w=fixture(cases[:1])
+            a['id-0']['text_sha256']=w['id-0']['provenance']['text_sha256']
+            if field=='hash': a['id-0']['text_sha256']='bad'
+            if field=='family': w['id-0']['provenance']['split_group']='other'
+            if field=='group': w['id-0']['group']='other'
+            if field=='source': w['id-0']['provenance']['source']='other'
+            if field=='split': a['id-0']['split']='validation'
+            if field=='vote': w['id-0']['votes']['template']='CREATE_EVENT'
+            self.assertEqual(add_source_corrections([],c,a,w,set(),literal=True),[],field)
+
     def test_civil_and_availability_are_versioned_train_only_and_literal(self):
         cases = (
             ('civil_sin_hora:06','CREATE_EVENT','Cita civil sin horario: reunión, 29 de febrero de 2028, el jardín, para revisar el diseño.'),
