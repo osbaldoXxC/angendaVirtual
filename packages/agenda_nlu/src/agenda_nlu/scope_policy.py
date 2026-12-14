@@ -11,15 +11,21 @@ REFUSAL = 'No tengo autorización para realizar esa acción y no fui desarrollad
 _SENTENCE_START = r'(?:^|[;.!?¿¡])\s*'
 _CONNECTOR = r'\b(?:y|luego|después|también)\s+'
 _REQUEST_PREFIX = (
-    r'(?:(?:(?:me|nos|les?)\s+)?(?:puedes|podr[ií]as)\s+|'
-    r'(?:quiero|quisiera|necesito|me\s+gustar[ií]a|te\s+pido)(?:\s+que(?:\s+(?:me|nos|les?))?)?\s+)'
+    r'(?:(?:(?:me|nos|les?)\s+)?(?:puedes?|podr[ií]as?)\s+|'
+    r'(?:quiero|quisiera|necesito|me\s+gustar[ií]a|te\s+(?:pido|encargo))'
+    r'(?:\s+que(?:\s+(?:me|nos|les?))?)?\s+|(?:haz|haga)\s+el\s+favor\s+de\s+)'
 )
-_COURTESY = r'(?:(?:por\s+favor|ahora)\s*,?\s*)?'
+_PLEASE = r'(?:por\s+favor|porfa)\b\s*,?\s*'
+_COURTESY = rf'(?:{_PLEASE}|ahora\b\s*,?\s*)?'
 _COMMAND_START = rf'(?:{_SENTENCE_START}|{_CONNECTOR}){_COURTESY}{_REQUEST_PREFIX}?{_COURTESY}'
-# Coordinated infinitives can continue the subject of a reminder. A request
-# prefix distinguishes "y podrías enviar" from "y enviar" in that position.
-_INFINITIVE_START = rf'(?:{_SENTENCE_START}{_COURTESY}{_REQUEST_PREFIX}?|{_CONNECTOR}{_COURTESY}{_REQUEST_PREFIX}){_COURTESY}'
+# Coordinated infinitives and subjunctives can continue a reminder.
+# After a connector, require an explicit request or courtesy formula.
+_EXPLICIT_START = (
+    rf'(?:{_SENTENCE_START}{_COURTESY}{_REQUEST_PREFIX}?|'
+    rf'{_CONNECTOR}(?:{_COURTESY}{_REQUEST_PREFIX}|{_PLEASE}{_REQUEST_PREFIX}?)){_COURTESY}'
+)
 _SEND = r'(?:(?:(?:re)?env[ií]a|m[aá]nda)(?:me|nos|les?)?|(?:re)?env[ií](?:es|aras)|mandes|mandaras)'
+_SEND_FORMAL = r'(?:(?:re)?env[ií]e|m[aá]nde)(?:me|nos|les?)?'
 _SEND_INFINITIVE = r'(?:(?:re)?enviar|mandar)(?:me|nos|les?)?'
 _EMAIL_OBJECT = r'\b[^;.!?]{0,120}\b(?:correos?(?:\s+electr[oó]nicos?)?|(?:e-?)?mails?)\b'
 _MESSAGE_OBJECT = r'\s+(?:un\s+)?(?:whatsapp|sms|mensaje\s+personal|mensaje\b[^;.!?]{0,100}\b(?:whatsapp|sms))\b'
@@ -40,7 +46,7 @@ _REQUESTS = (
     r'(?:lee|revisa|abre|muestra|busca|consulta|elimina|borra)\s+(?:(?:mis?|los|el|la|tu|tus)\s+)?(?:correos?|email|e-mail|bandeja\s+de\s+entrada)\b',
     r'(?:compra|compres|compraras|c[oó]mpra(?:me|nos|les?)|paga|adquiere|(?:me|nos|les?)\s+compras)\b[^;.!?]{0,120}'
     r'|ordena\s+(?:un|una|el|la)\s+(?:producto|pedido|art[ií]culo)\b',
-    r'(?:(?:real[ií]za|haz)(?:me|nos|les?)?|realices|hagas)(?:' + _PURCHASE_OR_TRANSFER + ')',
+    r'(?:(?:real[ií]za|haz)(?:me|nos|les?)?|realices|hagas|(?:me|nos|les?)\s+haces)(?:' + _PURCHASE_OR_TRANSFER + ')',
     r'(?:b[uú]sca(?:me|nos|les?)?|encu[eé]ntra(?:me|nos|les?)?)' + _HOTEL,
     r'(?:qui[eé]n\s+gan[oó]\s+el|cu[aá]l\s+fue\s+el\s+resultado\s+del)\s+(?:partido|juego)\b',
     r'(?:(?:res[eé]rva|ap[aá]rta)(?:me|nos|les?)?|reserves|apartes)' + _TABLE,
@@ -62,9 +68,16 @@ _INFINITIVE_REQUESTS = (
     r'(?:redactar|escribir)' + _LETTER,
     r'(?:ejecutar|correr)' + _SQL_OBJECT + _SQL_NAME,
 )
+_FORMAL_REQUESTS = (
+    _SEND_FORMAL + _MESSAGE_OBJECT,
+    _SEND_FORMAL + _EMAIL_OBJECT,
+    r'(?:compre|c[óo]mpre(?:me|nos|les?))\b[^;.!?]{0,120}',
+    r'(?:(?:real[ií]ce|h[aá]ga)(?:me|nos|les?)?)(?:' + _PURCHASE_OR_TRANSFER + ')',
+    r'ejecute' + _SQL_OBJECT + _SQL_NAME,
+)
 _RULES = tuple(
     re.compile(start + '(?:' + pattern + ')', re.IGNORECASE)
-    for start, requests in ((_COMMAND_START, _REQUESTS), (_INFINITIVE_START, _INFINITIVE_REQUESTS))
+    for start, requests in ((_COMMAND_START, _REQUESTS), (_EXPLICIT_START, _INFINITIVE_REQUESTS + _FORMAL_REQUESTS))
     for pattern in requests
 )
 _SQL = re.compile(r'(?:^|[;\n]|\by\s+)\s*(?:select\s+.+?\s+from|drop\s+table|delete\s+from|insert\s+into|update\s+\w+\s+set)\b', re.I | re.S)

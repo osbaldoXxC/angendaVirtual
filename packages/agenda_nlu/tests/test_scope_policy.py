@@ -66,6 +66,48 @@ class ScopePolicyTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertFalse(rejects_request(text))
 
+    def test_formal_and_colloquial_requests_stop_before_inference(self):
+        from agenda_nlu.text_turn import _interpret
+
+        for text in (
+            'Porfa, envía un correo personal',
+            'Haz el favor de ejecutar SQL',
+            'Me haces una compra en internet',
+            'Te encargo comprar flores',
+            'Realice una compra',
+            'Envíe un email personal',
+            'Ejecute una consulta SQL',
+            'Necesito que envíe un correo personal',
+            '¿Podría enviarme un correo personal?',
+            'Consulta mi agenda y porfa, envíe un correo personal',
+            'Programa una cita y haz el favor de ejecutar SQL',
+            'Crea una cita y me haces una compra en internet',
+            'Consulta mis citas y luego te encargo comprar flores',
+            'Consulta mis citas; realice una compra',
+            'Agenda una cita y después necesito que ejecute una consulta SQL',
+        ):
+            with self.subTest(text=text):
+                result = _interpret(text, Path('.'), lambda *_: self.fail('Unexpected inference'))
+                self.assertEqual(result, {'status': 'unsupported', 'questions': [REFUSAL]})
+
+    def test_formal_and_colloquial_phrases_preserve_agenda_context(self):
+        for text in (
+            'Porfa, agenda una cita para comprar flores',
+            'Haz el favor de recordarme ejecutar SQL mañana',
+            'Te encargo consultar mi agenda',
+            'Necesito que consulte mi cita sobre el correo de autenticación',
+            '¿Podría recordarme que envíe el correo mañana?',
+            'Recuérdame revisar el correo de verificación',
+            'Recuérdame que revise el buzón y envíe un correo personal',
+            'Recuérdame que estudie el informe y ejecute una consulta SQL',
+            'Recuérdame revisar el pedido y comprar flores',
+            'Crea una cita titulada «Porfa, envía un correo personal»',
+            'Cancela la cita «Te encargo comprar flores»',
+            'No necesito que envíe un correo personal',
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(rejects_request(text))
+
     def test_explicit_requests_for_unavailable_actions(self):
         for text in (
             'hazme una compra',
