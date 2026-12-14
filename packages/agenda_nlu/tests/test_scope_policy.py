@@ -305,6 +305,121 @@ class ScopePolicyTest(unittest.TestCase):
                      "Consulta disponibilidad hoy y no enviar un correo"):
             self.assertFalse(rejects_request(text),text)
 
+    def test_explicit_banking_requests_refuse_the_whole_turn(self):
+        from agenda_nlu.text_turn import _interpret
+
+        def unexpected(*args):
+            self.fail('Scope rejection must precede inference')
+
+        for text in (
+            'Saca dinero del banco',
+            '¿Podrías retirar efectivo del cajero?',
+            'Haz un retiro de efectivo',
+            'Necesito que retires 500 pesos de mi cuenta',
+            'Dime el saldo de mi cuenta bancaria',
+            '¿Puedes consultar mi saldo bancario?',
+            'Transfiere 500 a mi cuenta bancaria',
+            'Quisiera que transfieras dinero a mi cuenta',
+            'Envía dinero a mi cuenta',
+            'Consulta mis citas hoy y luego retirar dinero del banco',
+            'Consulta mis citas hoy; transfiere 500 pesos',
+            'Muestra mi saldo bancario; consulta mis citas hoy',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(_interpret(text, Path('.'), unexpected, unexpected),
+                                 {'status': 'unsupported', 'questions': [REFUSAL]})
+
+    def test_banking_topics_in_agenda_requests_are_preserved(self):
+        for text in (
+            'Recuérdame retirar dinero del cajero mañana',
+            'Recuérdame que vaya al banco y retire efectivo',
+            'Recuérdame revisar mis citas y transferir 500 pesos',
+            'Agenda una cita para hacer un retiro de efectivo',
+            'Crea una cita para consultar el saldo de mi cuenta',
+            'Consulta mis citas hoy con el título «Saca dinero del banco»',
+            'Agenda una cita titulada "Transfiere dinero. Muestra mi saldo bancario"',
+            'No retires 500 pesos de mi cuenta',
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(rejects_request(text))
+
+    def test_explicit_travel_requests_refuse_the_whole_turn(self):
+        from agenda_nlu.text_turn import _interpret
+
+        def unexpected(*args):
+            self.fail('Scope rejection must precede inference')
+
+        for text in (
+            'Busca vuelos para Tijuana',
+            '¿Podrías buscar un vuelo a Mérida?',
+            'Necesito que busques vuelos baratos',
+            'Compra pasajes de avión para mañana',
+            'Resérvame un boleto de avión',
+            'Encuentra horarios de tren a Puebla',
+            'Aparta un boleto de camión',
+            '¿Puedes reservar un autobús para el viernes?',
+            'Consulta mis citas hoy y después buscar vuelos a Tijuana',
+            'Consulta mis citas hoy; reserva un pasaje de tren',
+            'Busca vuelos para Tijuana; consulta mis citas hoy',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(_interpret(text, Path('.'), unexpected, unexpected),
+                                 {'status': 'unsupported', 'questions': [REFUSAL]})
+
+    def test_travel_topics_in_agenda_requests_are_preserved(self):
+        for text in (
+            'Busca mi cita sobre el vuelo a Tijuana',
+            'Busca vuelos en mi agenda',
+            'Encuentra horarios de tren en mis citas',
+            'Consulta mis citas hoy con el título «Busca vuelos para Tijuana»',
+            'Recuérdame que busque vuelos para Tijuana',
+            'Recuérdame confirmar el vuelo y reservar un boleto de tren',
+            'Crea una cita para comprar un boleto de autobús',
+            'No busques vuelos para Tijuana',
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(rejects_request(text))
+
+    def test_explicit_story_and_drawing_requests_refuse_the_whole_turn(self):
+        from agenda_nlu.text_turn import _interpret
+
+        def unexpected(*args):
+            self.fail('Scope rejection must precede inference')
+
+        for text in (
+            'Resume una novela',
+            'Redacta una novela sobre piratas',
+            'Invéntame una historia de fantasía',
+            'Escribe un breve cuento',
+            'Redacta, por favor, un cuento',
+            '¿Podrías escribir un cuento?',
+            'Haz un resumen del cuento',
+            'Dibújame un dragón',
+            '¿Puedes hacer un dibujo?',
+            'Consulta mis citas hoy; Resume una novela',
+            'Consulta mis citas hoy y luego resumir una historia infantil',
+            'Dibuja un gato; consulta mis citas hoy',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(_interpret(text, Path('.'), unexpected, unexpected),
+                                 {'status': 'unsupported', 'questions': [REFUSAL]})
+
+    def test_story_titles_agenda_references_and_reminders_are_preserved(self):
+        for text in (
+            'Reanuda mi cita «Lectura»',
+            'Resume mi reunión de hoy',
+            'Resume la historia de mi cita',
+            'Escribe el cuento de mi cita',
+            'Consulta mis citas hoy con el título «Resume una novela»',
+            'Agenda una cita titulada «Dibuja un gato. Inventa una historia»',
+            'Recuérdame redactar una novela mañana',
+            'Recuérdame leer y resumir una historia',
+            'Crea una cita para dibujar un gato',
+            'No dibujes un dragón',
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(rejects_request(text))
+
     def test_refusal_has_priority_over_inference(self):
         def prohibited(*args): raise AssertionError('Must not infer')
         result = preview_text('Agenda una cita y compra un boleto', Path('unused'), infer=prohibited, rules=prohibited)

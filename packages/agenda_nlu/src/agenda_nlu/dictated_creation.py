@@ -49,6 +49,7 @@ ANSWER = re.compile(_ANSWER_HEADER+r'(El\s+(?:motivo'+_REPLY_FIELD+'|lugar'+_REP
                     r'(?:,\s+direcci[oó]n\s+'+_FIELD+r')?)\.?)',re.I)
 _DISCARD = re.compile(r'(?:no,\s*)?(?:cancela|descarta|anula|rechazo|no\s+acepto|no\s+confirmes)'
                       r'\s+(?:la|esa|esta)\s+propuesta\b[^;\r\n]*',re.I)
+_CONFIRM = re.compile(r"(?:s[ií],?\s+)?(?:confirmo|acepto)(?:\s+(?:la|esa|esta)\s+propuesta)?[.!]?", re.I)
 _ANSWER_AMBIGUITY = re.compile(r'\b(?:con|sin|entre|y|tambi[eé]n|despu[eé]s|pero|salvo|excepto|'
                                r'presencial|virtual|telef[oó]nica|si|pendiente|por\s+definir)\b',re.I)
 
@@ -56,6 +57,8 @@ _ANSWER_AMBIGUITY = re.compile(r'\b(?:con|sin|entre|y|tambi[eé]n|despu[eé]s|pe
 def dialogue_kind(text):
     if _DISCARD.fullmatch(text.strip()):
         return "REJECT_ACTION"
+    if _CONFIRM.fullmatch(text.strip()):
+        return "CONFIRM_ACTION"
     if re.fullmatch(_REPLY+r'[^;\r\n]+',text.strip(),re.I):
         return "PROVIDE_INFORMATION"
     return None

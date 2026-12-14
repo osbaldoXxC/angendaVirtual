@@ -75,11 +75,14 @@ def _preview_one(text: str, model_path: Path, *, infer: Callable = _infer, rules
         if (not isinstance(intents, list) or len(intents) > 5 or not isinstance(flags, list)
                 or not isinstance(entities, list) or any(i not in catalog['intents'] for i in intents)):
             return Preview('invalid')
-        if not intents:
-            return Preview('clarification_required', questions=('¿Qué deseas hacer con tu agenda?',))
         if 'OUT_OF_SCOPE' in intents or 'out_of_scope' in flags:
             return Preview('unsupported', tuple(intents), (REFUSAL,))
         model = infer(model_path, text)
+        if not intents:
+            if (isinstance(model, dict) and model.get('status') == 'experimental_candidate'
+                    and model.get('intent') == 'OUT_OF_SCOPE'):
+                return Preview('unsupported', questions=(REFUSAL,))
+            return Preview('clarification_required', questions=('¿Qué deseas hacer con tu agenda?',))
         if (not isinstance(model, dict) or model.get('status') != 'experimental_candidate'
                 or model.get('intent') not in catalog['intents']):
             return Preview('unavailable', warnings=('No se pudo validar la salida del modelo.',))
@@ -179,6 +182,8 @@ def preview_text(text: str, model_path: Path, *, infer: Callable = _infer, rules
             outcome = Preview('clarification_required', questions=('¿A qué cita o propuesta te refieres?',))
         else:
             outcome = _preview_one(part, model_path, infer=infer, rules=rules)
+        if outcome.status == 'unsupported':
+            return Preview('unsupported', questions=(REFUSAL,))
         steps.append(PreviewStep(start, end, outcome.status, outcome.intents, outcome.questions))
     return Preview('clarification_required' if any(s.status not in ('ready', 'preview_only') for s in steps) else 'preview_only',
                    tuple(intent for step in steps for intent in step.intents),

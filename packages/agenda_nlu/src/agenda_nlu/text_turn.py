@@ -15,6 +15,7 @@ from .query_patterns import (AVAILABILITY, DAY_QUERY, MISSING_DAY, RANGE_QUERY, 
 
 
 _QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»')
+_BATCH_REFERENCE = re.compile(r'\b(?:la anterior|el anterior|esa propuesta|ese horario|la siguiente)\b', re.I)
 _CREATE = re.compile(r'^\s*'+CREATE_VERB+r'\b', re.I)
 _CREATION_WEEKDAY = re.compile(
     r'\b(?:el\s+(?:pr[oó]ximo\s+)?|este\s+|pr[oó]ximo\s+)('+WEEKDAY_NAME+r')'
@@ -75,12 +76,19 @@ def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None, ver
         if spans is None:
             return {'status':'clarification_required','questions':['¿Puedes separar claramente las instrucciones?']}
         if len(spans)>1:
-            if any(_REFERENCE.search(text[start:end]) or re.search(r'\b(?:la anterior|el anterior|esa propuesta|ese horario|la siguiente)\b', text[start:end], re.I) for start,end in spans[1:]):
-                return {'status':'clarification_required',
-                        'questions':['¿A qué cita o propuesta se refiere cada instrucción?']}
-            return {'status':'multiple','steps':[{'start':start,'end':end,
-                    'result':_interpret(text[start:end],model,infer,previewer,dialogue=dialogue,
-                                        verify_dates=verify_dates)} for start,end in spans]}
+            for start, end in spans[1:]:
+                unquoted_segment = masked[start:end]
+                if _REFERENCE.search(unquoted_segment) or _BATCH_REFERENCE.search(unquoted_segment):
+                    return {'status':'clarification_required',
+                            'questions':['¿A qué cita o propuesta se refiere cada instrucción?']}
+            steps = []
+            for start, end in spans:
+                result = _interpret(text[start:end], model, infer, previewer, dialogue=dialogue,
+                                    verify_dates=verify_dates)
+                if result['status'] == 'unsupported':
+                    return result
+                steps.append({'start': start, 'end': end, 'result': result})
+            return {'status': 'multiple', 'steps': steps}
         kind = dialogue_kind(text)
         if kind:
             prompt = "¿Puedes aclarar a qué cita o propuesta te refieres?"

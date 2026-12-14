@@ -3,10 +3,12 @@ import os
 import subprocess
 import sys
 import unittest
+from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 from types import SimpleNamespace
 from agenda_nlu.creation_candidate import CreationResult
+from agenda_nlu.experimental_cli import preview_text
 from agenda_nlu.scope_policy import REFUSAL
 from agenda_nlu.text_turn import interpret, _interpret
 
@@ -208,6 +210,24 @@ class TextTurnTest(unittest.TestCase):
             self.assertEqual(result['status'],'clarification_required')
             self.assertNotIn('steps',result)
         self.assertEqual(interpret('consulta A; consulta B; consulta C; consulta D; consulta E; consulta F',MODEL)['status'],'split_required')
+
+    def test_model_scope_rejection_discards_candidates_from_other_segments(self):
+        external = 'sintetiza una novela'
+        query = 'Consulta mis citas hoy con el título «Informe»'
+
+        def infer(_, text):
+            intent = 'OUT_OF_SCOPE' if text == external else 'QUERY_EVENTS'
+            return {'status': 'experimental_candidate', 'intent': intent, 'confidence': .99, 'entities': []}
+
+        previewer = partial(preview_text, infer=infer)
+        self.assertEqual(_interpret(query, MODEL, infer, previewer), {
+            'status': 'candidate',
+            'candidate': {'intent': 'QUERY_EVENTS', 'dateText': 'hoy', 'titleText': 'Informe'},
+        })
+        for text in (external, f'{query}; {external}', f'{external}; {query}'):
+            with self.subTest(text=text):
+                self.assertEqual(_interpret(text, MODEL, infer, previewer),
+                                 {'status': 'unsupported', 'questions': [REFUSAL]})
 
     @unittest.skipUnless(os.environ.get('AGENDA_SYNTHETIC_TEXT_MODEL')=='1','local model disabled')
     def test_real_model(self):
