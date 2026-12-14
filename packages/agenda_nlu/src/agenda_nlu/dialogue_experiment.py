@@ -43,7 +43,7 @@ def check_owner_sync(source, rows, index, accepted, conflicts):
         raise ValueError(stale)
 
 
-def experiment(root):
+def experiment(root, *, resume=None):
     base = refusal_evidence(DOCS)
     prior = development(root,base)
     accepted,conflicts,_ = decisions(root,Path.home()/"Downloads",owner_key())
@@ -60,6 +60,12 @@ def experiment(root):
     check_isolation(updated)
     check(digest(encode([r for r in source+extra if r["split"]=="validation"])),base["validation_sha256"])
     distribution = dict(Counter(r["provenance"]["template_family"] for r in extra))
+    if resume is not None:
+        from .specialist_cache import cached_model
+        check(resume["annotation_method"],METHOD)
+        check(resume["families"],distribution)
+        if cached_model(root,resume,base,sha,extra):
+            return resume
     print("Recovered",distribution,"skipped",skipped,flush=True)
     store_entities(root,updated,sha)
     print("Trained BIO",flush=True)

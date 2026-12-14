@@ -49,7 +49,7 @@ def isolated(extra, occupied, protected, reserved):
     return [r for r in extra if r["group"] not in blocked]
 
 
-def experiment(root, *, expand_locations=False):
+def experiment(root, *, expand_locations=False, resume=None):
     base = refusal_evidence(DOCS)
     prior = development(root,base)
     source = list(read_lines(root/("development-"+base["input_sha256"][:16]+".jsonl")))
@@ -73,6 +73,12 @@ def experiment(root, *, expand_locations=False):
     check(updated[:len(prior)],prior)
     check_isolation(updated)
     check(digest(encode([r for r in source+extra if r["split"]=="validation"])),base["validation_sha256"])
+    if resume is not None:
+        from .specialist_cache import cached_model
+        check(resume["methods"],sorted({r["annotation_method"] for r in extra}))
+        check(resume["groups"],len({r["group"] for r in extra}))
+        if cached_model(root,resume,base,sha,extra):
+            return resume
     print("Civil training additions",len(extra),"prior end dates",counts["END_DATE"],flush=True)
     store_entities(root,updated,sha)
     print("Trained civil BIO",flush=True)

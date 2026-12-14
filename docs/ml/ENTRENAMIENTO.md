@@ -2,6 +2,16 @@
 
 ## Punto de control local del 14 de diciembre de 2026
 
+Para reanudar los perfiles locales de diálogo y fechas una vez disponible el modelo de rechazo, ejecutar desde la raíz del repositorio con el entorno de entrenamiento ya instalado.
+
+```powershell
+$env:PYTHONPATH = "packages/agenda_nlu/src"
+$env:PYTHONUTF8 = "1"
+& "$HOME/.codex/venvs/agenda-torch/Scripts/python.exe" -m agenda_nlu.specialist_cycle
+```
+
+El comando vuelve a formar los conjuntos de desarrollo a partir de la base verificada y coteja las decisiones firmadas. Reutiliza los resultados si coinciden las huellas de los datos, las configuraciones y los artefactos. Puede construir modelos ausentes. Una discrepancia de integridad detiene la rama afectada y permite continuar la otra. El archivo local `%LOCALAPPDATA%\AgendaVirtual\ML\weak\specialist-cycle.json` conserva el último estado sin frases ni identificadores de usuario. `ready` solo indica que terminó el ciclo experimental. `owner_sync` requiere regenerar la base con las decisiones nuevas. Nunca sustituir la firma ni alterar los grupos para reanudarlo.
+
 La versión `curated-es-v7` separa los títulos de nuevas citas, las referencias a citas existentes y las modalidades citadas. Recupera los extremos de intervalos explícitos y mantiene en cuarentena las anotaciones incompatibles. Las etiquetas automáticas conservan su procedencia. Las 500 frases iniciales tienen aprobación como material de partida. Esa aprobación no se extiende a las anotaciones.
 
 Con los insumos locales versionados de desarrollo y `agenda-torch`, ejecutar desde la raíz solo los pasos que falten. Cada experimento de entrenamiento toma el bloqueo local y conserva la validación débil de 139 filas. La reconstrucción comprueba el hash del conjunto previo. Un cambio en las decisiones firmadas requiere actualizar la preparación antes de comparar de nuevo.
