@@ -9,7 +9,9 @@ from .tokenizers import TokenSpan, _tokens
 PROFILE = "spanish-context-v1"
 TEMPORAL = "spanish-temporal-v2"
 PHRASES = "spanish-phrases-v2"
-PROFILES = (PROFILE,TEMPORAL,PHRASES)
+INTERVALS = "spanish-intervals-v1"
+BOUNDS = "spanish-bounds-v1"
+PROFILES = (PROFILE,TEMPORAL,PHRASES,INTERVALS,BOUNDS)
 CONFIG = CrfBaselineConfig(2, 2, 3, .1, .1, 40, True)
 _MONTHS = frozenset("enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split())
 _DAYS = frozenset("lunes martes miércoles jueves viernes sábado domingo hoy mañana ayer".split())
@@ -75,6 +77,12 @@ def profile_features(text,tokens,intent,profile):
         return features(text,tokens,intent)
     from .temporal_features import features as time_features
     times = time_features(text,tokens)
+    if profile==BOUNDS:
+        from .interval_features import bounded_features
+        return bounded_features(text,tokens,intent,times)
+    if profile==INTERVALS:
+        from .interval_features import interval_features
+        return interval_features(text,tokens,intent,times)
     if profile==PHRASES:
         from .phrase_features import phrase_features
         return phrase_features(text,tokens,intent,times)
