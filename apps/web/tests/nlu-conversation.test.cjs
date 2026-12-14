@@ -36,7 +36,12 @@ test('individual proposals, voice transcript review and session cleanup',async()
     },
       click:async (event)=>{window.calls.push(['click',event]);if(window.completing)return {status:window.replaying?'replayed':'completed'};return event.action==='confirm' ? {status:'overlap',confirmationToken:'a'.repeat(64)} : {status:'created'}},
       voice:{
-        transcribe:async (wav,signal)=>{
+        configure:async (settings,signal)=>{
+          window.calls.push(['privacy',settings,signal.aborted]);
+          return window.denyVoice ? {status:'unavailable'} : {status:'configured',revision:13};
+        },
+        transcribe:async (wav,signal,privacyRevision)=>{
+          if(privacyRevision!==13) throw Error("Missing privacy revision");
           const buffer=await wav.arrayBuffer();
           const bytes=new DataView(buffer);
           const tag=offset=>String.fromCharCode(...new Uint8Array(buffer,offset,4));
@@ -65,6 +70,9 @@ test('individual proposals, voice transcript review and session cleanup',async()
     const prepare=page.getByRole('button',{name:'Revisar instrucción'});
     const apply=page.getByRole('button',{name:'Usar instrucción completa'});
     const modality=page.getByRole('combobox',{name:'Modalidad',exact:true});
+    const draftReason=page.getByRole('textbox',{name:'Motivo',exact:true});
+    const draftPlace=page.getByRole('textbox',{name:'Lugar',exact:true});
+    const draftAddress=page.getByRole('textbox',{name:'Dirección',exact:true});
     await command.fill('Agenda una cita; cancela la cita');
     await prepare.click();
     await page.getByText('Faltan datos.').waitFor();
@@ -74,11 +82,11 @@ test('individual proposals, voice transcript review and session cleanup',async()
     await page.getByLabel('Título',{exact:true}).fill('Revisión');
     await page.getByLabel('Fecha (AAAA-MM-DD)').fill('2028-02-29');
     await page.getByLabel('Hora',{exact:true}).fill('14:30');
-    await page.getByLabel('Motivo').fill('informe');
-    await page.getByLabel('Lugar').fill('oficina');
+    await draftReason.fill('informe');
+    await draftPlace.fill('oficina');
     await modality.selectOption('presencial');
     assert.equal(await apply.isDisabled(),true);
-    await page.getByLabel('Dirección').fill('calle Pino 12');
+    await draftAddress.fill('calle Pino 12');
     const beforeApply=await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length);
     await apply.click();
     assert.equal(await command.inputValue(),'Agenda una cita titulada «Revisión» el 2028-02-29 a las 14:30, motivo: informe, lugar: oficina, modalidad: presencial, dirección: calle Pino 12');
@@ -86,11 +94,11 @@ test('individual proposals, voice transcript review and session cleanup',async()
     assert.equal(await page.locator('article').count(),0);
     await command.fill('Agenda «Revisión» mañana a las 14:30');
     await prepare.click();
-    await page.getByLabel('Motivo').fill('informe');
+    await draftReason.fill('informe');
     assert.equal(await page.getByLabel('Título',{exact:true}).count(),0);
     assert.equal(await page.getByLabel('Fecha (AAAA-MM-DD)').count(),0);
     assert.equal(await page.getByLabel('Hora',{exact:true}).count(),0);
-    await page.getByLabel('Lugar').fill('oficina');
+    await draftPlace.fill('oficina');
     await modality.selectOption('virtual');
     await apply.click();
     assert.equal(await command.inputValue(),'Agenda «Revisión» mañana a las 14:30, motivo: informe, lugar: oficina, modalidad: virtual');
@@ -100,11 +108,11 @@ test('individual proposals, voice transcript review and session cleanup',async()
     assert.equal(await page.getByLabel('Título',{exact:true}).count(),0);
     assert.equal(await page.getByLabel('Fecha (AAAA-MM-DD)').count(),0);
     assert.equal(await page.getByLabel('Hora',{exact:true}).count(),0);
-    await page.getByLabel('Motivo').fill('revisar facturas');
-    await page.getByLabel('Lugar').fill('oficina');
+    await draftReason.fill('revisar facturas');
+    await draftPlace.fill('oficina');
     await modality.selectOption('presencial');
     assert.equal(await apply.isDisabled(),true);
-    await page.getByLabel('Dirección').fill('calle pino 12');
+    await draftAddress.fill('calle pino 12');
     const beforeDictation=await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length);
     await apply.click();
     assert.equal(await command.inputValue(),base+' para revisar facturas en oficina modalidad presencial dirección calle pino 12');
@@ -113,10 +121,10 @@ test('individual proposals, voice transcript review and session cleanup',async()
     for (const suffix of [' para revisar facturas',' para revisar facturas en oficina',' en oficina']) {
       await command.fill(base+suffix);
       await prepare.click();
-      if (suffix===' en oficina') await page.getByLabel('Motivo').fill('revisar facturas');
-      else assert.equal(await page.getByLabel('Motivo').count(),0);
-      if (!suffix.includes(' en oficina')) await page.getByLabel('Lugar').fill('oficina');
-      else assert.equal(await page.getByLabel('Lugar').count(),0);
+      if (suffix===' en oficina') await draftReason.fill('revisar facturas');
+      else assert.equal(await draftReason.count(),0);
+      if (!suffix.includes(' en oficina')) await draftPlace.fill('oficina');
+      else assert.equal(await draftPlace.count(),0);
       await modality.selectOption('virtual');
       await page.getByText(base+' para revisar facturas en oficina modalidad virtual',{exact:true}).waitFor();
       await apply.click();
@@ -201,8 +209,8 @@ test('individual proposals, voice transcript review and session cleanup',async()
     await command.fill(placeFirst);
     await prepare.click();
     await page.getByText('Faltan datos.').waitFor();
-    assert.equal(await page.getByLabel('Motivo',{exact:true}).count(),0);
-    assert.equal(await page.getByLabel('Lugar',{exact:true}).count(),0);
+    assert.equal(await draftReason.count(),0);
+    assert.equal(await draftPlace.count(),0);
     await modality.selectOption('virtual');
     const reconstructed=placeFirst+' modalidad virtual';
     await page.getByText(reconstructed,{exact:true}).waitFor();
@@ -221,10 +229,10 @@ test('individual proposals, voice transcript review and session cleanup',async()
       assert.equal(await page.getByLabel('Título',{exact:true}).count(),0);
       assert.equal(await page.getByLabel('Fecha (AAAA-MM-DD)').count(),0);
       assert.equal(await page.getByLabel('Hora',{exact:true}).count(),0);
-      if(reason) await page.getByLabel('Motivo').fill('revisar gastos');
-      else assert.equal(await page.getByLabel('Motivo').count(),0);
-      if(place) await page.getByLabel('Lugar').fill('oficina');
-      else assert.equal(await page.getByLabel('Lugar').count(),0);
+      if(reason) await draftReason.fill('revisar gastos');
+      else assert.equal(await draftReason.count(),0);
+      if(place) await draftPlace.fill('oficina');
+      else assert.equal(await draftPlace.count(),0);
       await modality.selectOption('virtual');
       const expected=instruction+(reason?' para revisar gastos':'')+(place?' en oficina':'')+' modalidad virtual';
       await page.getByText(expected,{exact:true}).waitFor();
@@ -251,7 +259,7 @@ test('individual proposals, voice transcript review and session cleanup',async()
     await prepare.click();
     await page.getByText('Faltan datos.').waitFor();
     assert.equal(await modality.count(),0);
-    assert.equal(await page.getByLabel('Dirección',{exact:true}).count(),0);
+    assert.equal(await draftAddress.count(),0);
     assert.equal(await apply.isDisabled(),false);
     await apply.click();
     assert.equal(await command.inputValue(),full);
@@ -400,6 +408,18 @@ test('individual proposals, voice transcript review and session cleanup',async()
     await page.getByText('My calendar',{exact:true}).waitFor();
     await page.evaluate(()=>window.mount('session-b'));
     await page.evaluate(()=>{
+      window.denyVoice=true;
+      window.spoken=[];
+      Object.defineProperty(window,'SpeechSynthesisUtterance',{configurable:true,value:class {
+        constructor(text){this.text=text;}
+      }});
+      Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{
+        getVoices:()=>[{lang:"es-MX",localService:true}],
+        speak:u=>{window.spoken.push([u.text,u.rate]);u.onstart();},
+        cancel:()=>window.spoken.push(["stop"]),
+        pause:()=>window.spoken.push(["pause"]),
+        resume:()=>window.spoken.push(["resume"]),
+      }});
       const tracks=window.testAudioTracks=[];
       const createProcessor=AudioContext.prototype.createScriptProcessor;
       AudioContext.prototype.createScriptProcessor=function(...args) {
@@ -423,13 +443,36 @@ test('individual proposals, voice transcript review and session cleanup',async()
         return output.stream;
       }},configurable:true});
     });
-    await page.getByRole('button',{name:'Grabar instrucción'}).click();
+    const enable=page.getByRole('button',{name:'Habilitar micrófono para esta sesión'});
+    const record=page.getByRole('button',{name:'Grabar instrucción'});
+    await enable.waitFor();
+    assert.equal(await record.count(),0);
+    const notices=page.getByLabel('Escuchar avisos generales en este dispositivo');
+    assert.equal(await notices.isChecked(),false);
+    await enable.click();
+    await record.click();
+    await page.getByText('No se pudo grabar o transcribir. Puedes escribir la instrucción.').waitFor();
+    assert.equal(await page.evaluate(()=>window.testAudioTracks.length),0);
+    assert.deepEqual(await page.evaluate(()=>window.calls.find(c=>c[0]==='privacy')[1]),
+      {microphone:true,notices:false,name:false,case:false,address:false,time:false,reason:false,rate:1});
+    assert.equal(await page.evaluate(()=>window.spoken.length),0);
+    await page.getByRole('button',{name:'Desactivar voz y revisar privacidad'}).click();
+    await notices.check();
+    await page.getByRole('combobox',{name:'Velocidad de lectura'}).selectOption('1.25');
+    await enable.click();
+    await page.evaluate(()=>{window.denyVoice=false;});
+    await record.click();
     await page.getByText('Micrófono activo').waitFor();
     await page.waitForFunction(()=>window.testAudioReceivedSamples===true,undefined,{timeout:5000});
     await page.getByRole('button',{name:'Terminar grabación'}).click();
     const transcript=page.getByRole('textbox',{name:'Transcripción',exact:true});
     await transcript.waitFor();
     assert.equal(await transcript.inputValue(),'Cancela la cita equivocada');
+    assert.deepEqual(await page.evaluate(()=>window.spoken[0]),['Revisa la transcripción antes de continuar.',1.25]);
+    await page.getByRole('button',{name:'Pausar aviso'}).click();
+    await page.getByRole('button',{name:'Reanudar aviso'}).click();
+    await page.getByRole('button',{name:'Detener aviso'}).click();
+    assert.deepEqual(await page.evaluate(()=>window.spoken.slice(1)),[['pause'],['resume'],['stop']]);
     const wav=await page.evaluate(()=>window.calls.find(c=>c[0]==='wav'));
     assert.equal(wav[1],'audio/wav');
     assert.equal(wav[2],44+wav[5]);
@@ -449,6 +492,10 @@ test('individual proposals, voice transcript review and session cleanup',async()
     await page.getByRole('button',{name:'Confirmar esta propuesta'}).click();
     await page.getByText('Operación aplicada.').waitFor();
     assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c[0]==='voice.click').map(c=>c[1].action)),['confirm']);
+    assert.deepEqual(await page.evaluate(()=>window.spoken.filter(part=>part.length===2).map(part=>part[0])),[
+      'Revisa la transcripción antes de continuar.','Se necesita una aclaración.',
+      'Hay una propuesta para revisar.','La operación se aplicó.',
+    ]);
 
     await page.getByRole('button',{name:'Grabar instrucción'}).click();
     await page.getByText('Micrófono activo').waitFor();
@@ -458,5 +505,8 @@ test('individual proposals, voice transcript review and session cleanup',async()
     await page.getByLabel('Instrucción en español').fill('Texto privado ficticio');
     await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true}); document.dispatchEvent(new Event('visibilitychange'));});
     await page.waitForFunction(()=>document.querySelector('textarea').value==='');
+    await enable.waitFor();
+    assert.equal(await notices.isChecked(),false);
+    assert.equal(await record.count(),0);
   } finally {await browser.close();}
 });

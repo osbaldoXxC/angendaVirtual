@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { NluCreationDraft } from "./NluCreationDraft";
 import type { Locale } from "./messages";
 import { startWavCapture } from "./wavMicrophone";
+import { VoicePrivacyPanel, type VoicePreferences } from "./VoicePrivacyPanel";
+import { createLocalVoiceFeedback, type Playback, type VoiceNotice } from "./localVoiceFeedback";
 
 /** The host owns the authenticated server turn. Never expose the turn object. */
 export type NluView = Readonly<{
@@ -40,7 +42,10 @@ export type NluClick = {action:"confirm" | "discard"; proposalId:string} |
 export type NluClickResult = {status:string; confirmationToken?:string};
 type Controls=readonly {timeZone:string; visibility?:"PRIVATE" | "SHARED"}[];
 export interface VoiceTransport {
-  transcribe(audio:Blob,signal:AbortSignal):Promise<
+  configure(preferences:VoicePreferences,signal:AbortSignal):Promise<
+    {status:"configured";revision:number} | {status:"unavailable"}
+  >;
+  transcribe(audio:Blob,signal:AbortSignal,privacyRevision:number):Promise<
     {status:"review_required";text:string;revision:number} | {status:"invalid"|"stale"|"unavailable"}
   >;
   prepare(input:{revision:number;text:string;controls:Controls},signal:AbortSignal):Promise<
@@ -176,9 +181,18 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
   const [voicePhase,setVoicePhase]=useState<"permission"|"recording"|"transcribing">();
   const stopCapture=useRef<(()=>void) | undefined>(undefined);
   const proposalSource=useRef<"text"|"voice">("text");
+  const [privacy,setPrivacy]=useState<VoicePreferences>();
+  const [privacyKey,setPrivacyKey]=useState(0);
+  const [playback,setPlayback]=useState<Playback>("idle");
+  const [speaker]=useState(()=>createLocalVoiceFeedback(setPlayback));
+  function announce(notice:VoiceNotice) {
+    if (privacy?.notices && document.visibilityState==="visible") speaker.play(notice,privacy.rate);
+  }
 
   const reset=()=>{
     generation.current++;
+    speaker.stop();
+    setPlayback("idle");
     controller.current?.abort();
     controller.current=null;
     stopCapture.current=undefined;
@@ -194,15 +208,19 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
     setNotice("");
   };
   useEffect(()=>{
-    reset(); setText(""); setZone(""); setVisibility("");
-    const hidden=()=>{if(document.visibilityState!=="visible") { reset(); setText(""); setZone(""); setVisibility(""); }};
+    const clearScope=()=>{
+      reset(); setText(""); setZone(""); setVisibility("");
+      setPrivacy(undefined); setPrivacyKey(value=>value+1);
+    };
+    clearScope();
+    const hidden=()=>{if(document.visibilityState!=="visible") clearScope();};
     document.addEventListener("visibilitychange",hidden);
     const timer=window.setInterval(()=>setNow(Date.now()),1000);
-    return ()=>{generation.current++; controller.current?.abort(); transport.close(); window.clearInterval(timer); document.removeEventListener("visibilitychange",hidden);};
+    return ()=>{generation.current++; speaker.stop(); controller.current?.abort(); transport.close(); window.clearInterval(timer); document.removeEventListener("visibilitychange",hidden);};
   },[transport,sessionKey]);
   async function record() {
     const voice=transport.voice;
-    if (!voice || busy) return;
+    if (!voice || busy || !privacy || document.visibilityState!=="visible") return;
     reset();
     setText("");
     const token=++generation.current;
@@ -212,6 +230,13 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
     setBusy(true);
     setVoicePhase("permission");
     try {
+      const access=await voice.configure({...privacy},abort.signal);
+      if (!isCurrent()) return;
+      if (access.status!=="configured" || !Number.isSafeInteger(access.revision) ||
+          access.revision<=0 || document.visibilityState!=="visible") {
+        setNotice(voiceText.error);
+        return;
+      }
       const capture=await startWavCapture(abort.signal);
       // Await result even after disposal so the recorder's abort is observed.
       if (isCurrent()) {
@@ -222,11 +247,12 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
       if (!isCurrent()) return;
       stopCapture.current=undefined;
       setVoicePhase("transcribing");
-      const result=await voice.transcribe(audio,abort.signal);
+      const result=await voice.transcribe(audio,abort.signal,access.revision);
       if (!isCurrent()) return;
       if (result.status==="review_required") {
         setText(result.text);
         setTranscriptRevision(result.revision);
+        announce("review");
       } else setNotice(voiceText.error);
     } catch {
       if (isCurrent()) setNotice(voiceText.error);
@@ -247,7 +273,8 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
     const voice=transport.voice;
     if (revision===undefined) reset();
     else {
-      if (!voice) return;
+      if (!voice || !privacy) return;
+      speaker.stop();
       setTranscriptRevision(undefined);
       setText("");
       setClarify(false);
@@ -265,6 +292,10 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
         ? await voice.prepare({revision,text:text.trim(),controls},abort.signal)
         : await transport.prepare({text,controls},abort.signal);
       if(token!==generation.current || abort.signal.aborted) return;
+      if (revision!==undefined) {
+        announce(result.status==="review" ? result.views.length ? "proposal" : "answer" :
+          result.status==="unavailable" || result.status==="unsupported" ? result.status : "clarify");
+      }
       if(result.status==="review") {
         proposalSource.current=revision===undefined ? "text" : "voice";
         setAnswers(result.answers ?? []);
@@ -286,6 +317,7 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
   }
   async function click(view:NluView, action:"confirm" | "discard" | "confirm-overlap") {
     if(busy || !supportedView(view) || view.expiresAt<=Date.now()) return;
+    speaker.stop();
     const token=++generation.current; const abort=new AbortController(); controller.current=abort; setBusy(true);
     try {
       const event:NluClick=action==="confirm-overlap" ? {action,proposalId:view.proposalId,confirmationToken:overlap[view.proposalId]} : {action,proposalId:view.proposalId};
@@ -295,22 +327,35 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
       const result=await source.click(event,abort.signal);
       if(token!==generation.current || abort.signal.aborted) return;
       if(result.status==="overlap" && typeof result.confirmationToken==="string" && /^[0-9a-f]{64}$/.test(result.confirmationToken)) {
+        if (proposalSource.current==="voice") announce("overlap");
         const confirmationToken=result.confirmationToken;
         setOverlap(previous=>({...previous,[view.proposalId]:confirmationToken}));
-      } else if(result.status==="unauthorized") { reset(); onUnauthorized();
+      } else if(result.status==="unauthorized") { reset(); setPrivacy(undefined); setPrivacyKey(v=>v+1); onUnauthorized();
       } else if(result.status==="applied" || result.status==="discarded" || result.status==="created" || result.status==="completed" || result.status==="replayed") {
         if (result.status!=="discarded") setAnswers([]);
         setViews(previous=>previous.filter(item=>item.proposalId!==view.proposalId));
         setOverlap(previous=>{const next={...previous}; delete next[view.proposalId]; return next;});
         setNotice(result.status==="discarded" ? t.discarded : t.applied);
+        if (proposalSource.current==="voice") announce(result.status==="discarded" ? "discarded" : "applied");
       } else setNotice(t.unavailable);
     } catch { if(token===generation.current && !abort.signal.aborted) setNotice(t.unavailable); }
     finally {if(token===generation.current) setBusy(false);}
   }
   return <section className="auth-panel" aria-labelledby="nlu-title">
-    <div className="row"><h2 id="nlu-title">{t.title}</h2><button type="button" onClick={()=>{reset(); onClose();}}>{t.close}</button></div>
+    <div className="row"><h2 id="nlu-title">{t.title}</h2><button type="button" onClick={()=>{
+      reset(); setPrivacy(undefined); setPrivacyKey(v=>v+1); setText(""); setZone(""); setVisibility(""); onClose();
+    }}>{t.close}</button></div>
     <p className="muted">{t.localized} {t.clear}</p>
-    {transport.voice && <div className="row">
+    {transport.voice && <VoicePrivacyPanel key={privacyKey} locale={locale} enabled={!!privacy}
+      busy={busy} state={playback} control={action=>speaker[action]()} onChange={choice=>{
+        if (!choice) {
+          if (transcriptRevision!==undefined || voicePhase) setText("");
+          reset();
+          setPrivacyKey(v=>v+1);
+        }
+        setPrivacy(choice);
+      }}/>}
+    {transport.voice && privacy && <div className="row">
       <button type="button" disabled={busy} onClick={()=>void record()}>{voiceText.start}</button>
       {voicePhase==="recording" && <button type="button" onClick={()=>stopCapture.current?.()}>{voiceText.stop}</button>}
       {(voicePhase || transcriptRevision!==undefined) &&
@@ -324,7 +369,7 @@ export function NluConversation({transport, sessionKey, locale, onClose, onUnaut
         ref={instruction} value={text} maxLength={1024} disabled={!!voicePhase}
         onChange={event=>{
           if (transcriptRevision===undefined) reset();
-          else {setClarify(false); setQuestions([]);}
+          else {speaker.stop(); setClarify(false); setQuestions([]);}
           setText(event.target.value);
         }} /></label>
       <label>{t.zone}<input value={zone} onChange={event=>{if (transcriptRevision===undefined && !voicePhase) reset(); setZone(event.target.value);}} placeholder="America/Guatemala" /></label>
