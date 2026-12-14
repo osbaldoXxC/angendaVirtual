@@ -19,7 +19,15 @@ def load_predictor(root, evidence, *, int8=False):
         raise ValueError("Invalid development version")
     if not re.fullmatch(r"[0-9a-f]{64}", evidence["crf_input_sha256"]):
         raise ValueError("Invalid entity training version")
-    if evidence["crf_directory"].startswith("entities-"):
+    profile = evidence.get("crf_profile")
+    if profile is not None:
+        from .context_entities import PROFILE
+        check(profile,PROFILE)
+        check(evidence["crf_input_sha256"],evidence["input_sha256"])
+        expected = "context-"+evidence["input_sha256"][:16]+"-"+PROFILE
+        if not re.fullmatch(re.escape(expected)+r"(?:-oof-[0-9a-f]{16})?",evidence["crf_directory"]):
+            raise ValueError("Invalid contextual entity version")
+    elif evidence["crf_directory"].startswith("entities-"):
         check(evidence["crf_input_sha256"], evidence["input_sha256"])
         check(evidence["crf_directory"], "entities-" + evidence["input_sha256"][:16])
     else:
@@ -37,7 +45,10 @@ def load_predictor(root, evidence, *, int8=False):
         return content
 
     metadata, arrays = verified("subwords.json"), verified("subwords.npz")
-    raw = (entities / "entities.crfsuite").read_bytes()
+    entity_path = entities / "entities.crfsuite"
+    if entity_path.resolve().parent!=entities.resolve():
+        raise ValueError("Invalid CRF location")
+    raw = entity_path.read_bytes()
     check(digest(raw), evidence["crf_sha256"])
     tags = {"O": 0}
     for label in sorted(load_catalog()["entities"]):
@@ -64,7 +75,7 @@ def load_predictor(root, evidence, *, int8=False):
                   "confidence": confidence, "entities": []}
         if intent == "OUT_OF_SCOPE":
             return result
-        return with_crf_entities(text, result, raw, tags)
+        return with_crf_entities(text, result, raw, tags, profile=profile)
 
     return directory, predict
 

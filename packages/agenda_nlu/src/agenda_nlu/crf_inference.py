@@ -3,19 +3,28 @@ from .baselines import CrfBaselineConfig
 from .bio_alignment import bio_ids_to_spans
 
 
-def with_crf_entities(text, candidate, raw, tags):
+def with_crf_entities(text, candidate, raw, tags, *, profile=None):
     """Apply a verified CRF artifact to the supplied literal utterance."""
     import pycrfsuite
     from .baselines import _features, _validate_bio
     from .tokenizers import TokenSpan, _tokens
-    tokens = tuple(TokenSpan(word,start,end,1) for word,start,end in _tokens(text,"word"))
-    config = CrfBaselineConfig(1,2,3,.1,.1,40,True)
+    if profile is not None:
+        from .context_entities import PROFILE, extract
+        if profile!=PROFILE:
+            raise ValueError("Unknown entity extractor")
+    if candidate.get("intent")=="OUT_OF_SCOPE":
+        return dict(candidate,entities=[])
     model = pycrfsuite.Tagger()
     model.open_inmemory(raw)
     try:
-        labels = model.tag([_features(tokens,i,config) for i in range(len(tokens))])
-        _validate_bio(labels,frozenset(tags))
-        entities = bio_ids_to_spans(text,tokens,[tags[t] for t in labels],tags)
+        if profile:
+            entities = extract(model,text,candidate["intent"],tags)
+        else:
+            tokens = tuple(TokenSpan(word,start,end,1) for word,start,end in _tokens(text,"word"))
+            config = CrfBaselineConfig(1,2,3,.1,.1,40,True)
+            labels = model.tag([_features(tokens,i,config) for i in range(len(tokens))])
+            _validate_bio(labels,frozenset(tags))
+            entities = bio_ids_to_spans(text,tokens,[tags[t] for t in labels],tags)
     except ValueError:
         return candidate
     finally:
