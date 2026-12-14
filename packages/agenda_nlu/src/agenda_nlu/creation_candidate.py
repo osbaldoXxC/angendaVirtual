@@ -1,7 +1,7 @@
 """Strict single timed-creation candidates; no authorization or operation execution."""
 import re
 from dataclasses import dataclass
-from .dictated_creation import DICTATED, HOURS, dictated_questions, literal_clock
+from .dictated_creation import DICTATED, HOURS, PLACE_FIRST, dictated_questions, literal_clock, title_question
 from pathlib import Path
 from typing import Callable
 
@@ -88,16 +88,22 @@ def creation_candidate(text: str, model: Path, *, infer: Callable = _infer) -> C
             matches.append(dict(label=label,start=start,end=end,value=stripped))
     full = _FULL.fullmatch(text)
     dictated = DICTATED.fullmatch(text) if not full else None
+    alternate = PLACE_FIRST.fullmatch(text) if not full and not dictated else None
+    dictated = dictated or alternate
     if full or dictated:
         if dictated:
+            question = title_question(dictated[1])
+            if question:
+                return CreationResult("clarification_required",questions=(question,))
             full = dictated
             title, day = 1, 2
         else:
             title, day = next(i for i in (1,2,3) if full[i]), 4
         if full[day+1].lower().startswith("de") and full[day+3] is None:
             return CreationResult("missing_information",questions=("¿A qué hora termina la cita?",))
+        reason, place = (day+5,day+4) if alternate else (day+4,day+5)
         for label, group in (("EVENT_TITLE",title),("DATE",day),("TIME",day+2),("END_TIME",day+3),
-                             ("REASON",day+4),("LOCATION",day+5),("MODALITY",day+6),("ADDRESS",day+7)):
+                             ("REASON",reason),("LOCATION",place),("MODALITY",day+6),("ADDRESS",day+7)):
             if full[group] is not None:
                 if full[group].strip()!=full[group] or not full[group].strip():
                     return CreationResult("clarification_required",questions=("¿Puedes precisar los datos de la cita?",))

@@ -1,3 +1,5 @@
+import { explicitDatePattern } from "./nlu-explicit-date.js";
+
 // Reparse the user's original wording, never trust the model to resolve a clock.
 const words = ["una","dos","tres","cuatro","cinco","seis","siete","ocho","nueve","diez","once","doce"];
 const hour = "(?:" + words.join("|") + "|[1-9]|1[0-2])";
@@ -7,15 +9,30 @@ const clock = "(?:[0-9]{2}:[0-9]{2}|" + hour + fraction + period + ")";
 export const hourFields = "\\s+(a\\s+las?|de(?:\\s+las?)?)\\s+(" + clock + ")" +
   "(?:\\s+(?:hasta\\s+las?|a(?:\\s+las?)?)\\s+(" + clock + "))?";
 const word = "(?!(?:hoy|ayer|pasado|ma[ñn]ana|para|en|modalidad|direcci[oó]n|motivo|lugar|" +
-  "crea|agenda|programa|cancela|elimina|cambia|mueve|consulta|env[ií]a|compra|" +
-  "no|nunca|jam[aá]s|quiz[aá]s?|o|hasta|desde|las|corrige|corrijo|correcci[oó]n|sino|mejor|" +
+  "crea|agenda|ag[eé]ndame|programa|reserva|cancela|elimina|cambia|mueve|consulta|env[ií]a|compra|" +
+  "titulada|asigna|reasigna|comparte|completa|marca|aprueba|rechaza|confirma|restaura|" +
+  "recu[eé]rdame|av[ií]same|repite|cada|prioridad|responsables?|privad[ao]|compartid[ao]|" +
+  "asistente|delegad[oa]|propietario|titular|contacto|visibilidad|recurrente|repetir|" +
+  "diariamente|semanalmente|mensualmente|anualmente|recordatorio|notifica|" +
+  "no|nunca|jam[aá]s|quiz[aá]s?|o|hasta|desde|la\\s+una|las\\s+(?:cero|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci(?:s[eé]is|siete|ocho|nueve)|veinte|veinti(?:un[ao]|[uú]n|d[oó]s|tr[eé]s|cuatro)|[0-9]+)|corrige|corrijo|correcci[oó]n|sino|mejor|" +
   "borra|reprograma|modifica|anula|luego|adem[aá]s|tal|vez|duda)(?![\\p{L}\\p{N}_]))[a-záéíóúñü0-9]+";
 const field = "(" + word + "(?:\\s+" + word + "){0,11})";
-export const dictatedCreation = new RegExp(
-  "^(?:crea|agenda|programa)\\s+una\\s+cita\\s+titulada\\s+" + field +
-  "\\s+(hoy|ma[ñn]ana|pasado\\s+ma[ñn]ana)" + hourFields +
-  "\\s+para\\s+" + field + "\\s+en\\s+" + field +
-  "\\s+modalidad\\s+(presencial|virtual|telef[oó]nica)(?:\\s+direcci[oó]n\\s+" + field + ")?$", "diu");
+const relative = String.raw`(?:hoy|ma[ñn]ana|pasado\s+ma[ñn]ana)`;
+const header =
+  String.raw`^(?:por\s+favor,?\s+)?(?:crea|agenda|ag[eé]ndame|programa|reserva)\s+(?:una\s+cita\s+titulada\s+)?` + field +
+  String.raw`\s+(?:para\s+)?(?:el\s+(?=[0-9])|(?=${relative}))(${explicitDatePattern}|${relative})` + hourFields;
+const purpose = "\\s+para\\s+" + field;
+const place = "\\s+en\\s+" + field;
+const details = "\\s+modalidad\\s+(presencial|virtual|telef[oó]nica)(?:\\s+direcci[oó]n\\s+" + field + ")?$";
+export const dictatedCreation = new RegExp(header + purpose + place + details, "diu");
+export const placeFirstCreation = new RegExp(header + place + purpose + details, "diu");
+
+const genericTitle = /^(?:(?:una?|la|el|mi)\s+)?(?:cita|reuni[oó]n|evento|actividad|turno|espacio)$/iu;
+const unclearTitle = /(?:^|\s)(?:con|sin|entre|tambi[eé]n|despu[eé]s|calendario|recordatorio|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|horas?|minutos?|semanas?|d[ií]as?|presencial|virtual|telef[oó]nica|diaria|semanal|mensualmente|privado|compartido)(?=\s|$)|(?:^|\s)(?:el|la|a|de|y|por)$/iu;
+
+export function clearDictatedTitle(title:string) {
+  return /\p{L}/u.test(title) && !genericTitle.test(title) && !unclearTitle.test(title);
+}
 
 export function literalClock(literal: string): string | null {
   if (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(literal)) return literal;

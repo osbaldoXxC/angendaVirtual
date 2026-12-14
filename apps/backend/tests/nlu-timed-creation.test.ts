@@ -21,6 +21,32 @@ function example(day="2028-05-20", time="14:30", article=true) {
 }
 
 describe("NLU literal timed fields",()=>{
+  it("binds both spoken field orders to the original roles and rejects invented controls",()=>{
+    const clock=()=>new Date("2028-01-01T12:00:00Z");
+    function parse(title:string, reversed=false, change=false, reason="revisar las cuentas") {
+      const tail=reversed?`en oficina para ${reason}`:`para ${reason} en oficina`;
+      const text=`Por favor programa ${title} mañana a las tres de la tarde ${tail} modalidad virtual`;
+      const entities=Object.entries({EVENT_TITLE:title,DATE:"mañana",TIME:"tres de la tarde",
+        REASON:change?"oficina":reason,LOCATION:change?reason:"oficina",MODALITY:"virtual"}).map(([label,value])=>{
+          const start=text.indexOf(value);
+          return {label,value,start,end:start+value.length};
+        });
+      const prediction={intent:"CREATE_EVENT",entities};
+      expect(checkedCreationFields(text,{...prediction,confirmed:true},controls,clock)).toBeNull();
+      return checkedCreationFields(text,prediction,controls,clock);
+    }
+    for (const reversed of [false,true]) {
+      expect(parse("reunión de ventas",reversed)).toMatchObject({title:"reunión de ventas",place:"oficina",
+        reason:"revisar las cuentas",startsAt:"2028-01-02T15:00:00-06:00"});
+      expect(parse("reunión de ventas",reversed,true)).toBeNull();
+      for (const title of ["una cita","un evento","visita con Ana","visita asigna a Luis","visita cada lunes"]) {
+        expect(parse(title,reversed),title).toBeNull();
+      }
+      for (const fragment of ["revisar a las tres","revisar la una","revisar las 15","revisar luego compra flores"]) {
+        expect(parse("visita",reversed,false,fragment),fragment).toBeNull();
+      }
+    }
+  });
   it("recomputes spoken hours and rejects ambiguous or contradictory times",()=>{
     for (const [literal,expected] of [["una y cuarto de la tarde","13:15"],["12 de la tarde","12:00"],
       ["doce de la noche","00:00"],["nueve y media de la mañana","09:30"]]) {

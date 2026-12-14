@@ -10,6 +10,42 @@ def infer(intent='CREATE_EVENT'):
 
 
 class CreationCandidateTest(unittest.TestCase):
+    def test_unquoted_creation_preserves_roles_in_either_order(self):
+        for prefix,title in (
+            ("Agenda reunión de ventas mañana","reunión de ventas"),
+            ("Programa control mensual para el 20 de mayo de 2028","control mensual"),
+            ("Agéndame una cita de seguimiento mañana","una cita de seguimiento"),
+            ("Por favor programa reunión de equipo mañana","reunión de equipo"),
+            ("Reserva charla de equipo hoy","charla de equipo"),
+        ):
+            for tail in ("para revisar las cuentas en oficina","en oficina para revisar las cuentas"):
+                text = f"{prefix} a las tres de la tarde {tail}"
+                with self.subTest(text=text):
+                    partial = creation_candidate(text,MODEL,infer=infer())
+                    self.assertIsNone(partial.candidate)
+                    self.assertEqual(partial.questions,("¿La cita es presencial, virtual o telefónica?",))
+                    text += " modalidad virtual"
+                    result = creation_candidate(text,MODEL,infer=infer())
+                    self.assertEqual(result.status,"candidate")
+                    self.assertEqual(set(result.candidate),{"intent","entities"})
+                    spans = result.candidate["entities"]
+                    self.assertTrue(all(text[e["start"]:e["end"]]==e["value"] for e in spans))
+                    values = {e["label"]:e["value"] for e in spans}
+                    self.assertEqual((values["EVENT_TITLE"],values["LOCATION"],values["REASON"]),
+                                     (title,"oficina","revisar las cuentas"))
+
+    def test_ambiguous_unquoted_title_or_second_instruction_cannot_form_a_draft(self):
+        text = "Agenda visita mañana a las 14:30 en oficina para revisar las cuentas modalidad virtual"
+        for fragment in ("una cita","un evento","visita con Ana","visita sin permiso","visita cada lunes",
+                         "visita privada","visita asigna a Luis","visita a las cuatro","visita o llamada"):
+            with self.subTest(fragment=fragment):
+                self.assertIsNone(creation_candidate(text.replace("visita",fragment),MODEL,infer=infer()).candidate)
+        for fragment in ("las tres","la una","las 15","las cuentas borra otra cita","las cuentas desde la una"):
+            with self.subTest(fragment=fragment):
+                self.assertIsNone(creation_candidate(text.replace("las cuentas",fragment),MODEL,infer=infer()).candidate)
+        invalid = text.replace("mañana","el 31 de abril de 2028").split(" modalidad")[0]
+        self.assertIn("fecha",creation_candidate(invalid,MODEL,infer=infer()).questions[0])
+
     def test_explicit_spanish_date_keeps_unicode_literal_offsets(self):
         text=TEXT.replace('Revisión','📅 Revisión').replace('2028-05-20','29 de febrero de 2028')
         result=creation_candidate(text,MODEL,infer=infer())

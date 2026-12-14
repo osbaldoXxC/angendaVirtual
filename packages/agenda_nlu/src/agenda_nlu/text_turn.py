@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from .creation_candidate import creation_candidate
+from .dictated_creation import CREATE_VERB
 from .experimental_cli import _preview_rules, _segments, _REFERENCE, preview_text
 from .quoted_reference import CANCEL, COMPLETE, cancellation_candidate, completion_title, missing_title
 from .scope_policy import REFUSAL, rejects_request
@@ -12,7 +13,7 @@ from .explicit_date import EXPLICIT_DATE_PATTERN, explicit_date
 
 
 _QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»')
-_CREATE = re.compile(r'^\s*(?:crea|agenda|programa)\b', re.I)
+_CREATE = re.compile(r'^\s*'+CREATE_VERB+r'\b', re.I)
 
 
 _OWN_DAY = (

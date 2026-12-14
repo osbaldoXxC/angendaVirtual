@@ -3,6 +3,7 @@ import re
 from datetime import time
 
 from .spanish_times import normalize_time
+from .explicit_date import EXPLICIT_DATE_PATTERN, explicit_date
 
 
 CLOCK = (r'(?:[0-9]{2}:[0-9]{2}|(?:una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|[1-9]|1[0-2])'
@@ -11,19 +12,41 @@ HOURS = (r'\s+(a\s+las?|de(?:\s+las?)?)\s+('+CLOCK+r')'
          r'(?:\s+(?:hasta\s+las?|a(?:\s+las?)?)\s+('+CLOCK+r'))?')
 # Bare STT text needs explicit separators. Do not absorb a second date, slot or command.
 _WORD = (r'(?!(?:hoy|ayer|pasado|ma[ñn]ana|para|en|modalidad|direcci[oó]n|motivo|lugar|'
-         r'crea|agenda|programa|cancela|elimina|cambia|mueve|consulta|env[ií]a|compra|'
-         r'no|nunca|jam[aá]s|quiz[aá]s?|o|hasta|desde|las|corrige|corrijo|correcci[oó]n|sino|mejor|'
+         r'crea|agenda|ag[eé]ndame|programa|reserva|cancela|elimina|cambia|mueve|consulta|env[ií]a|compra|'
+         r'titulada|asigna|reasigna|comparte|completa|marca|aprueba|rechaza|confirma|restaura|'
+         r'recu[eé]rdame|av[ií]same|repite|cada|prioridad|responsables?|privad[ao]|compartid[ao]|'
+         r'asistente|delegad[oa]|propietario|titular|contacto|visibilidad|recurrente|repetir|'
+         r'diariamente|semanalmente|mensualmente|anualmente|recordatorio|notifica|'
+         r'no|nunca|jam[aá]s|quiz[aá]s?|o|hasta|desde|la\s+una|las\s+(?:cero|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci(?:s[eé]is|siete|ocho|nueve)|veinte|veinti(?:un[ao]|[uú]n|d[oó]s|tr[eé]s|cuatro)|[0-9]+)|corrige|corrijo|correcci[oó]n|sino|mejor|'
          r'borra|reprograma|modifica|anula|luego|adem[aá]s|tal|vez|duda)(?!\w))[a-záéíóúñü0-9]+')
 _FIELD = '('+_WORD+r'(?:\s+'+_WORD+r'){0,11})'
-_HEADER = (r'(?:crea|agenda|programa)\s+una\s+cita\s+titulada\s+'+_FIELD+
-           r'\s+(hoy|ma[ñn]ana|pasado\s+ma[ñn]ana)')
+CREATE_VERB = r'(?:por\s+favor,?\s+)?(?:crea|agenda|ag[eé]ndame|programa|reserva)'
+_RELATIVE = r'(?:hoy|ma[ñn]ana|pasado\s+ma[ñn]ana)'
+_HEADER = (CREATE_VERB+r'\s+(?:una\s+cita\s+titulada\s+)?'+_FIELD+
+           r'\s+(?:para\s+)?(?:el\s+(?=[0-9])|(?='+_RELATIVE+r'))('+EXPLICIT_DATE_PATTERN+'|'+_RELATIVE+r')')
+_GENERIC = re.compile(r'(?:(?:una?|la|el|mi)\s+)?(?:cita|reuni[oó]n|evento|actividad|turno|espacio)',re.I)
+_UNCLEAR = re.compile(r'\b(?:con|sin|entre|tambi[eé]n|despu[eé]s|calendario|recordatorio|'
+                      r'lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|'
+                      r'enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|'
+                      r'horas?|minutos?|semanas?|d[ií]as?|presencial|virtual|telef[oó]nica|'
+                      r'diaria|semanal|mensualmente|privado|compartido)\b|(?:^|\s)(?:el|la|a|de|y|por)$',re.I)
 _REASON = r'\s+para\s+'+_FIELD
 _PLACE = r'\s+en\s+'+_FIELD
 _MODE = r'\s+modalidad\s+(presencial|virtual|telef[oó]nica)'
 _ADDRESS = r'\s+direcci[oó]n\s+'+_FIELD
 DICTATED = re.compile(_HEADER+HOURS+_REASON+_PLACE+_MODE+'(?:'+_ADDRESS+')?', re.I)
+PLACE_FIRST = re.compile(_HEADER+HOURS+_PLACE+_REASON+_MODE+'(?:'+_ADDRESS+')?', re.I)
 _PARTIAL = re.compile(_HEADER+''.join('(?:'+part+')?' for part in
                                      (HOURS,_REASON,_PLACE,_MODE,_ADDRESS)),re.I)
+_PARTIAL_PLACE_FIRST = re.compile(_HEADER+HOURS+_PLACE+_REASON,re.I)
+
+
+def title_question(title):
+    if _GENERIC.fullmatch(title) or not any(c.isalpha() for c in title):
+        return "¿Cuál es el título de la cita?"
+    if _UNCLEAR.search(title):
+        return "¿Puedes separar el título entre comillas de los demás datos de la cita?"
+    return None
 
 
 def literal_clock(value):
@@ -40,10 +63,19 @@ def literal_clock(value):
 
 def dictated_questions(text):
     """Partial matches can only produce questions. Keep the full grammar mandatory for a draft."""
-    match = _PARTIAL.fullmatch(text)
+    match = _PARTIAL.fullmatch(text) or _PARTIAL_PLACE_FIRST.fullmatch(text)
     if not match:
         return ()
-    _, _, connector, start, end, reason, place, mode, address = match.groups()
+    if match.re is _PARTIAL_PLACE_FIRST:
+        title, day, connector, start, end, place, reason = match.groups()
+        mode = address = None
+    else:
+        title, day, connector, start, end, reason, place, mode, address = match.groups()
+    question = title_question(title)
+    if question:
+        return (question,)
+    if day[0].isdigit() and explicit_date(day) is None:
+        return ("¿Cuál es la fecha válida con año completo?",)
     if start and literal_clock(start) is None:
         return ("¿A qué hora empieza? Indica la mañana o la tarde, o usa HH:MM en 24 horas.",)
     if connector and connector.lower().startswith("de") and not end:

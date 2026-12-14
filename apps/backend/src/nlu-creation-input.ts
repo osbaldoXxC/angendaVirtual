@@ -1,4 +1,4 @@
-import { dictatedCreation, hourFields, literalClock } from "./nlu-dictated-creation.js";
+import { clearDictatedTitle, dictatedCreation, hourFields, literalClock, placeFirstCreation } from "./nlu-dictated-creation.js";
 import { z } from "zod";
 import { explicitDate, explicitDatePattern, relativeDate } from "./nlu-explicit-date.js";
 
@@ -59,16 +59,20 @@ function localInstant(local: string, zone: string, selected?: string): string | 
 export function checkedCreationFields(text: string, prediction: unknown, controls: unknown, clock?:()=>Date) {
   if (typeof text !== "string" || text.length > 1024 || Array.from(text).length > 512 || /[\r\n]/.test(text)) return null;
   const quoted = grammar.exec(text);
-  const match = quoted ?? dictatedCreation.exec(text);
+  const standard = quoted ?? dictatedCreation.exec(text);
+  const match = standard ?? placeFirstCreation.exec(text);
   const parsed = candidate.safeParse(prediction);
   const selected = choices.safeParse(controls);
   if (!match?.indices || !parsed.success || !selected.success) return null;
   const { timeZone, priority, visibility, selectedOffset, selectedEndOffset } = selected.data;
   const dayIndex = quoted ? 4 : 2;
   const titleIndex = !quoted || match[1] ? 1 : match[2] ? 2 : 3;
-  const [date, connector, start, end, reason, place, mode, address] = match.slice(dayIndex);
+  if (!quoted && !clearDictatedTitle(match[titleIndex])) return null;
+  const [date, connector, start, end, , , mode, address] = match.slice(dayIndex);
+  const reasonIndex = dayIndex+(standard ? 4 : 5), placeIndex = dayIndex+(standard ? 5 : 4);
+  const reason = match[reasonIndex], place = match[placeIndex];
   if (!end && (connector.toLowerCase().startsWith("de") || selectedEndOffset)) return null;
-  const indices = [titleIndex, dayIndex, dayIndex+2, dayIndex+3, dayIndex+4, dayIndex+5, dayIndex+6, dayIndex+7];
+  const indices = [titleIndex, dayIndex, dayIndex+2, dayIndex+3, reasonIndex, placeIndex, dayIndex+6, dayIndex+7];
   const slots = new Map(parsed.data.entities.map(e => [e.label,e]));
   if (slots.size !== parsed.data.entities.length) return null;
   for (const [i,label] of labels.entries()) {
