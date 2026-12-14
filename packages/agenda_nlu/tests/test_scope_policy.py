@@ -227,6 +227,8 @@ class ScopePolicyTest(unittest.TestCase):
         for text in ("Consulta mis citas y realizar una compra",
                      "Consulta mis citas de mañana y ejecutar SQL",
                      "Consulta disponibilidad dentro de una semana y enviar un correo personal",
+                     "Busca mis citas tituladas «Visita» mañana y realizar una compra",
+                     "Consulta mis citas hoy con prioridad alta y ejecutar SQL",
                      "¿Qué tengo entre hoy y mañana? y luego comprar entradas",
                      "Agenda una cita; consulta mi agenda hoy y reservar un hotel"):
             with self.subTest(text=text):

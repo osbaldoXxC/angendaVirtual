@@ -15,6 +15,8 @@ export type DayAnswer = Readonly<{
   step:number;
   date:string;
   throughDate?:string;
+  titleText?:string;
+  priority?:"LOW"|"NORMAL"|"HIGH"|"URGENT";
   timeZone:string;
   partial:boolean;
   items:readonly {
@@ -106,6 +108,8 @@ function BusyIntervals({answer,locale}:{answer:BusyAnswer;locale:Locale}) {
 
 function DayAppointments({answer,locale}:{answer:DayAnswer;locale:Locale}) {
   const spanish=locale==="es-MX";
+  const priorities=spanish ? {LOW:"baja",NORMAL:"normal",HIGH:"alta",URGENT:"urgente"}
+    : {LOW:"low",NORMAL:"normal",HIGH:"high",URGENT:"urgent"};
   const dateFormatter=new Intl.DateTimeFormat(locale,{dateStyle:"full",timeZone:"UTC"});
   const formatDay=(value:string)=>dateFormatter.format(new Date(value+"T12:00:00Z"));
   const date=formatDay(answer.date);
@@ -126,6 +130,8 @@ function DayAppointments({answer,locale}:{answer:DayAnswer;locale:Locale}) {
   }
   return <article>
     <h3>{spanish ? "Mi agenda" : "My calendar"} · {date}{range && answer.throughDate ? " – "+formatDay(answer.throughDate) : ""}</h3>
+    {answer.titleText && <p>{spanish ? "Título exacto" : "Exact title"} · {answer.titleText}</p>}
+    {answer.priority && <p>{spanish ? "Prioridad" : "Priority"} · {priorities[answer.priority]}</p>}
     <p>{answer.timeZone}</p>
     {answer.items.length ? <ul>{answer.items.map((item,index)=>
       <li key={index}><strong>{item.title}</strong> · {when(item)}</li>)}</ul>
@@ -134,6 +140,21 @@ function DayAppointments({answer,locale}:{answer:DayAnswer;locale:Locale}) {
       ? "Vista parcial. Revisa el calendario para ver más citas y repeticiones."
       : "Partial results. Check the calendar for additional and repeating appointments."}</p>}
   </article>;
+}
+
+function pendingSearch(text:string) {
+  const title=String.raw`(?:tituladas|con\s+el\s+t[ií]tulo)\s+(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»“”;\r\n]+)”)`;
+  const priority=String.raw`con\s+prioridad\s+(?:baja|normal|alta|urgente)`;
+  const search=new RegExp(String.raw`^(¿?\s*(?:busca\s+mis|consulta\s+mis|tengo)\s+citas)\s+(?:${title}(?:\s+${priority})?|${priority})([?.!]?)$`,"iu").exec(text);
+  if (!search) return null;
+  const literal=search[2]??search[3]??search[4];
+  if (literal && (literal.trim()!==literal || literal.length>256)) return null;
+  const prefix=search[1];
+  if (/busca/iu.test(prefix)) {
+    if (!literal || /\s+con\s+prioridad\s+\w+[?.!]?$/iu.test(text)) return null;
+    return (day:string)=>text.replace(/[?.!]?$/u,"")+" el "+day+search[5];
+  }
+  return (day:string)=>prefix+(/consulta/iu.test(prefix) ? " del " : " el ")+day+text.slice(prefix.length);
 }
 
 function FollowUp({text,locale,onApply}:{text:string;locale:Locale;onApply:(command:string)=>void}) {
@@ -147,16 +168,18 @@ function FollowUp({text,locale,onApply}:{text:string;locale:Locale;onApply:(comm
   const [answer,setAnswer]=useState(extracted?.[2] ?? "");
   const spanish=locale==="es-MX";
   const day=/^¿?\s*(?:qu[eé]\s+(?:tengo(?:\s+(?:en\s+mi\s+agenda|agendado|programado))?|citas\s+tengo|hay\s+en\s+mi\s+agenda)|tengo\s+citas|dime\s+qu[eé]\s+citas\s+tengo|cu[aá]les\s+son\s+mis\s+citas|c[oó]mo\s+(?:est[aá]\s+mi\s+agenda|tengo\s+la\s+agenda)|(?:mu[eé]strame|consulta|ens[eé][ñn]ame|ver|quiero\s+ver)\s+(?:mi\s+agenda|mis\s+citas)|consulta\s+(?:la\s+)?disponibilidad)\s*[?.!]?$/iu.test(text);
-  if (!day && !missing && !extracted) return <NluCreationDraft text={text} locale={locale} onApply={onApply}/>;
+  const search=pendingSearch(text);
+  const needsDate=day || !!search;
+  if (!needsDate && !missing && !extracted) return <NluCreationDraft text={text} locale={locale} onApply={onApply}/>;
   const title=answer.trim();
   const base=(extracted?.[1] ?? text).replace(/[.!?]$/u,"").trimEnd();
-  const command=day ? base+(/^¿?\s*(?:consulta|mu[eé]strame|ens[eé][ñn]ame|ver|quiero\s+ver|cu[aá]les\s+son)/iu.test(base) ? " del " : " el ")+answer+
+  const command=search ? search(answer) : day ? base+(/^¿?\s*(?:consulta|mu[eé]strame|ens[eé][ñn]ame|ver|quiero\s+ver|cu[aá]les\s+son)/iu.test(base) ? " del " : " el ")+answer+
     (text.endsWith("?")?"?":"") : base+" «"+title+"»";
-  const ready=(day ? /^\d{4}-\d{2}-\d{2}$/.test(answer) : !!title && !/["«»“”;\r\n]/.test(answer)) && Array.from(command).length<=512;
+  const ready=(needsDate ? /^\d{4}-\d{2}-\d{2}$/.test(answer) : !!title && !/["«»“”;\r\n]/.test(answer)) && Array.from(command).length<=512;
   return <fieldset>
     <legend>{spanish ? "Completar instrucción" : "Complete instruction"}</legend>
-    <label>{day ? (spanish?"Fecha de consulta":"Date to check") : (spanish?"Título exacto":"Exact title")}
-      <input type={day?"date":"text"} maxLength={450} value={answer} onChange={event=>setAnswer(event.target.value)}/>
+    <label>{needsDate ? (spanish?"Fecha de consulta":"Date to check") : (spanish?"Título exacto":"Exact title")}
+      <input type={needsDate?"date":"text"} maxLength={450} value={answer} onChange={event=>setAnswer(event.target.value)}/>
     </label>
     {ready && <p>{command}</p>}
     <button type="button" disabled={!ready} onClick={()=>onApply(command)}>

@@ -10,7 +10,7 @@ from .experimental_cli import _preview_rules, _segments, _REFERENCE, preview_tex
 from .quoted_reference import CANCEL, COMPLETE, cancellation_candidate, completion_title, missing_title
 from .scope_policy import REFUSAL, rejects_request
 from .explicit_date import explicit_date
-from .query_patterns import AVAILABILITY, DAY_QUERY, MISSING_DAY, RANGE_QUERY
+from .query_patterns import AVAILABILITY, DAY_QUERY, MISSING_DAY, RANGE_QUERY, filtered_query
 
 
 _QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»')
@@ -78,29 +78,40 @@ def _interpret(text, model, infer, previewer=preview_text):
                 return {'status':'clarification_required','questions':['¿Quieres marcar esa cita como realizada?']}
             return {'status':'candidate','candidate':{'intent':'COMPLETE_EVENT','title':title}}
         availability = AVAILABILITY.fullmatch(text.strip())
+        filtered = filtered_query(text.strip()) if not availability else None
+        if filtered and (filtered['invalid_title'] or not filtered.get('date')):
+            return {'status':'clarification_required','questions':[
+                '¿Cuál es el título exacto de la cita?' if filtered['invalid_title'] else '¿Qué día quieres consultar?']}
         interval = next((m for pattern in RANGE_QUERY if (m := pattern.fullmatch(text.strip()))),None)
         query = availability or interval or DAY_QUERY.fullmatch(text.strip())
-        if query:
-            if interval:
-                first, last = (explicit_date(v) for v in interval.groups())
-                if (not _valid_day(interval[2]) or not _valid_day(interval[1]) or
+        if query or filtered:
+            date_value = filtered['date'] if filtered else query[1]
+            through = filtered.get('through') if filtered else interval[2] if interval else None
+            if through:
+                first, last = (explicit_date(v) for v in (date_value,through))
+                if (not _valid_day(through) or not _valid_day(date_value) or
                         (first and last and first>last)):
                     return {'status':'clarification_required','questions':['Indica las fechas de inicio y fin en orden.']}
-            if not _valid_day(query[1]):
+            if not _valid_day(date_value):
                 return {'status':'clarification_required','questions':['Indica una fecha válida de tu agenda.']}
             prediction = infer(model, text)
             if not isinstance(prediction, dict) or prediction.get("status") != "experimental_candidate":
                 return {"status": "unavailable", "questions": []}
             expected = "CHECK_AVAILABILITY" if availability else "QUERY_EVENTS"
             if prediction.get("intent") != expected:
-                if interval:
+                if through:
                     return {"status":"clarification_required","questions":["¿Quieres consultar tus citas en ese intervalo?"]}
                 prompt = ("¿Quieres consultar la disponibilidad de la agenda delegada para ese día?"
                           if availability else "¿Quieres consultar las citas de tu agenda para ese día?")
                 return {"status": "clarification_required", "questions": [prompt]}
-            candidate = {"intent": expected, "dateText": query[1]}
-            if interval:
-                candidate["throughText"] = interval[2]
+            candidate = {"intent": expected, "dateText": date_value}
+            if through:
+                candidate["throughText"] = through
+            if filtered:
+                if filtered.get('title') is not None:
+                    candidate['titleText'] = filtered['title']
+                if filtered.get('priority') is not None:
+                    candidate['priorityText'] = filtered['priority']
             return {"status": "candidate", "candidate": candidate}
         if _CREATE.match(text):
             result = creation_candidate(text,model,infer=infer)

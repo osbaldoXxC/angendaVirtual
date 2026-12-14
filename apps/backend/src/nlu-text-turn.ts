@@ -3,7 +3,7 @@ import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { currentExecution, type NluExecution, type TextInference } from "./nlu-python-worker.js";
 import { readAvailability } from "./nlu-availability.js";
-import { readOwnedDay } from "./nlu-owned-day.js";
+import { ownQueryCandidate, readOwnedDay } from "./nlu-owned-day.js";
 import { NluProposalTurn } from "./nlu-proposal-turn.js";
 
 export const outsideAgenda = "No tengo autorización para realizar esa acción y no fui desarrollado para esa función";
@@ -16,8 +16,7 @@ const candidate = z.strictObject({
   candidate:z.union([
     z.strictObject({intent:z.literal("CREATE_EVENT"),entities:z.array(z.unknown()).max(38)}),
     z.strictObject({intent:z.literal("CHECK_AVAILABILITY"),dateText:z.string().min(1).max(40)}),
-    z.strictObject({intent:z.literal("QUERY_EVENTS"),dateText:z.string().min(1).max(40),
-      throughText:z.string().min(1).max(40).optional()}),
+    ownQueryCandidate,
     z.strictObject({intent:z.literal("CANCEL_EVENT"),title:z.string().min(1).max(512)}),
     z.strictObject({intent:z.literal("COMPLETE_EVENT"),title:z.string().min(1).max(512)}),
   ]),
@@ -148,6 +147,7 @@ export async function prepareAdmittedText(
             : "Indica una fecha válida y la zona horaria para consultar tus citas."]);
         }
         answers.push({step:index,date:answer.date,...(answer.throughDate ? {throughDate:answer.throughDate} : {}),
+          ...(answer.titleText ? {titleText:answer.titleText} : {}),...(answer.priority ? {priority:answer.priority} : {}),
           timeZone:answer.timeZone,items:answer.items,partial:answer.partial});
         continue;
       }

@@ -5,7 +5,12 @@ import { civilDate } from "./civil-temporal.js";
 import { explicitDate, explicitDatePattern, queryDayPattern, shiftCivilDay } from "./nlu-explicit-date.js";
 import { relativeDayOffset } from "../../../packages/shared/src/relative-day.js";
 
-const candidate=z.strictObject({intent:z.literal("QUERY_EVENTS"),dateText:z.string().min(1).max(40),throughText:z.string().min(1).max(40).optional()});
+export const ownQueryCandidate=z.strictObject({
+  intent:z.literal("QUERY_EVENTS"),dateText:z.string().min(1).max(40),
+  throughText:z.string().min(1).max(40).optional(),
+  titleText:z.string().min(1).max(256).refine(value=>value.length<=256 && !/\p{Cs}/u.test(value)).optional(),
+  priorityText:z.string().regex(/^(?:baja|normal|alta|urgente)$/iu).optional(),
+});
 const control=z.strictObject({
   timeZone:z.string().min(1).max(100),
   visibility:z.enum(["PRIVATE","SHARED"]).optional(),
@@ -13,12 +18,26 @@ const control=z.strictObject({
 // Only whole-day questions about the authenticated user's own agenda.
 const query=/^¿?\s*(?:qu[eé]\s+(?:tengo(?:\s+(?:en\s+mi\s+agenda|agendado|programado))?|citas\s+tengo|hay\s+en\s+mi\s+agenda)|tengo\s+citas|dime\s+qu[eé]\s+citas\s+tengo|cu[aá]les\s+son\s+mis\s+citas|c[oó]mo\s+(?:est[aá]\s+mi\s+agenda|tengo\s+la\s+agenda)|(?:mu[eé]strame|consulta|ens[eé][ñn]ame|ver|quiero\s+ver)\s+(?:mi\s+agenda|mis\s+citas))/u.source;
 const day=String.raw`(${queryDayPattern}|${explicitDatePattern})`;
-const grammar=new RegExp(query+String.raw`(?:\s+(?:de|del|el|para(?:\s+el)?))?\s+${day}\s*[?.!]?$`,"iu");
+const literal=String.raw`(?:con\s+el\s+t[ií]tulo|tituladas)\s+(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»“”;\r\n]+)”)`;
+const filters=String.raw`(?:\s+${literal})?(?:\s+con\s+prioridad\s+(baja|normal|alta|urgente))?\s*[?.!]?$`;
+const grammar=new RegExp(query+String.raw`(?:\s+(?:de|del|el|para(?:\s+el)?))?\s+${day}`+filters,"iu");
+const titleFirst=new RegExp(String.raw`^¿?\s*(?:(?:busca|consulta)\s+mis|tengo)\s+citas\s+${literal}\s+(?:el\s+(?=[0-9]))?${day}\s*[?.!]?$`,"iu");
+const priorities={baja:"LOW",normal:"NORMAL",alta:"HIGH",urgente:"URGENT"} as const;
 const ranges=[
   [/entre\s+(?:el\s+)?/u,/\s+y\s+(?:el\s+)?/u],
   [/desde\s+(?:el\s+)?/u,/\s+hasta\s+(?:el\s+)?/u],
   [/del\s+/u,/\s+al\s+/u],[/de\s+/u,/\s+a\s+/u],
-].map(([start,connector])=>new RegExp(query+String.raw`\s+${start.source}${day}${connector.source}${day}\s*[?.!]?$`,"iu"));
+].map(([start,connector])=>new RegExp(query+String.raw`\s+${start.source}${day}${connector.source}${day}`+filters,"iu"));
+
+function parseQuery(text:string) {
+  const first=titleFirst.exec(text);
+  if (first) return {dateText:first[4],throughText:undefined,titleText:first[1]??first[2]??first[3],priorityText:undefined};
+  const one=grammar.exec(text);
+  const match=one ?? ranges.map(pattern=>pattern.exec(text)).find(Boolean);
+  if (!match) return null;
+  const [straight,angle,curly,priorityText]=match.slice(one ? 2 : 3);
+  return {dateText:match[1],throughText:one ? undefined : match[2],titleText:straight??angle??curly,priorityText};
+}
 
 function resolveDay(literal:string,today:string) {
   if (/^\d/.test(literal)) return explicitDate(literal);
@@ -34,14 +53,17 @@ type Civil={title:string;temporal_type:"ALL_DAY"|"DATE_ONLY";start_date:string;e
 export async function readOwnedDay(db:PrismaClient,token:unknown,
   scope:{actorId:string;sessionId:string;ownerId:string},text:string,prediction:unknown,
   controls:unknown,clock:()=>Date,referenceMs?:number) {
-  const parsed=candidate.safeParse(prediction), settings=control.safeParse(controls);
+  const parsed=ownQueryCandidate.safeParse(prediction), settings=control.safeParse(controls);
   if (typeof text!=="string" || text.length>1024 || !parsed.success || !settings.success ||
       !scope || typeof scope.actorId!=="string" || typeof scope.sessionId!=="string" ||
       scope.actorId!==scope.ownerId) return invalid;
-  if (/[\r\n]/.test(text)) return invalid;
-  const match=parsed.data.throughText===undefined ? grammar.exec(text.trim())
-    : ranges.map(pattern=>pattern.exec(text.trim())).find(Boolean);
-  if (!match || match[1]!==parsed.data.dateText || match[2]!==parsed.data.throughText) return invalid;
+  if (/[\r\n\u0000]/.test(text) || Array.from(text).length>512) return invalid;
+  const match=parseQuery(text.trim());
+  if (!match || match.dateText!==parsed.data.dateText || match.throughText!==parsed.data.throughText ||
+      match.titleText!==parsed.data.titleText || match.priorityText!==parsed.data.priorityText ||
+      (match.titleText!==undefined && match.titleText.trim()!==match.titleText)) return invalid;
+  const title=match.titleText??null;
+  const priority=match.priorityText ? priorities[match.priorityText.toLowerCase() as keyof typeof priorities] : null;
   const zone=settings.data.timeZone;
   let today:string;
   try {
@@ -52,8 +74,8 @@ export async function readOwnedDay(db:PrismaClient,token:unknown,
     today=`${get("year")}-${get("month")}-${get("day")}`;
     if (!civilDate.safeParse(today).success) return invalid;
   } catch { return invalid; }
-  const date=resolveDay(match[1],today);
-  const through=match[2] ? resolveDay(match[2],today) : date;
+  const date=resolveDay(match.dateText,today);
+  const through=match.throughText ? resolveDay(match.throughText,today) : date;
   if (!date || !through || through<date) return invalid;
   try {
     return await db.$transaction(async tx=>{
@@ -66,6 +88,8 @@ export async function readOwnedDay(db:PrismaClient,token:unknown,
         SELECT title, starts_at, ends_at FROM timed_appointments
         WHERE owner_id=${actor.userId}::uuid AND calendar_id=${calendar.id}::uuid
           AND deleted_at IS NULL AND cancelled_at IS NULL
+          AND (${title}::text IS NULL OR title=${title}::text)
+          AND (${priority}::text IS NULL OR priority::text=${priority}::text)
           AND starts_at < ((${through}::date + 1)::timestamp AT TIME ZONE ${zone})
           AND (ends_at > (${date}::date::timestamp AT TIME ZONE ${zone}) OR starts_at >= (${date}::date::timestamp AT TIME ZONE ${zone}))
         ORDER BY starts_at, id LIMIT 51`;
@@ -74,6 +98,8 @@ export async function readOwnedDay(db:PrismaClient,token:unknown,
           to_char(end_date,'YYYY-MM-DD') AS end_date FROM civil_appointments
         WHERE owner_id=${actor.userId}::uuid AND calendar_id=${calendar.id}::uuid
           AND deleted_at IS NULL AND cancelled_at IS NULL AND start_date <= ${through}::date
+          AND (${title}::text IS NULL OR title=${title}::text)
+          AND (${priority}::text IS NULL OR priority::text=${priority}::text)
           AND ((temporal_type='DATE_ONLY' AND start_date>=${date}::date)
             OR (temporal_type='ALL_DAY' AND end_date>${date}::date))
         ORDER BY start_date, id LIMIT 51`;
@@ -83,7 +109,10 @@ export async function readOwnedDay(db:PrismaClient,token:unknown,
         ...(row.ends_at ? {endsAt:row.ends_at.toISOString()} : {})})),
       ...civil.map(row=>({kind:row.temporal_type,title:row.title,startDate:row.start_date,
         ...(row.end_date ? {endDate:row.end_date} : {})}))].slice(0,50);
-      return {status:"ok" as const,date,...(match[2] ? {throughDate:through} : {}),timeZone:zone,items,partial:true};
+      if (title!==null && items.some(row=>row.title!==title)) return unavailable;
+      return {status:"ok" as const,date,...(match.throughText ? {throughDate:through} : {}),
+        ...(title!==null ? {titleText:title} : {}),...(priority ? {priority} : {}),
+        timeZone:zone,items,partial:true};
     });
   } catch { return unavailable; }
 }

@@ -15,6 +15,44 @@ MODEL=Path('fixture')
 
 
 class TextTurnTest(unittest.TestCase):
+    def test_own_query_filters_are_literal_and_require_a_day(self):
+        infer=lambda *_: {'status':'experimental_candidate','intent':'QUERY_EVENTS'}
+        preview=lambda *_args,**_kwargs: SimpleNamespace(status='clarification_required',questions=[])
+        for text,expected in (
+            ('Consulta mis citas mañana con el título «📅 Revisión»',
+             {'intent':'QUERY_EVENTS','dateText':'mañana','titleText':'📅 Revisión'}),
+            ('Consulta mis citas entre hoy y mañana tituladas “Informe” con prioridad ALTA',
+             {'intent':'QUERY_EVENTS','dateText':'hoy','throughText':'mañana','titleText':'Informe','priorityText':'ALTA'}),
+            ('Consulta mi agenda hoy con prioridad urgente',
+             {'intent':'QUERY_EVENTS','dateText':'hoy','priorityText':'urgente'}),
+            ('Busca mis citas tituladas "Archivo" mañana',
+             {'intent':'QUERY_EVENTS','dateText':'mañana','titleText':'Archivo'}),
+            ('¿Tengo citas con el título «Archivo» el 2028-05-20?',
+             {'intent':'QUERY_EVENTS','dateText':'2028-05-20','titleText':'Archivo'}),
+            ('Consulta mis citas tituladas «Archivo» 20 de mayo de 2028',
+             {'intent':'QUERY_EVENTS','dateText':'20 de mayo de 2028','titleText':'Archivo'}),
+        ):
+            self.assertEqual(_interpret(text,MODEL,infer,preview),{'status':'candidate','candidate':expected},text)
+        for text in ('Busca mis citas tituladas «Archivo»',
+                     'Consulta mis citas con el título «Archivo»',
+                     'Consulta mis citas con prioridad alta'):
+            self.assertEqual(_interpret(text,MODEL,infer,preview),
+                             {'status':'clarification_required','questions':['¿Qué día quieres consultar?']})
+        for text in ('Consulta mis citas hoy tituladas « Informe»',
+                     'Consulta mis citas hoy tituladas «Informe »',
+                     'Consulta mis citas hoy tituladas «'+('😀'*129)+'»',
+                     'Consulta mis citas hoy tituladas «A; B»',
+                     'Consulta mis citas hoy con prioridad alta con prioridad baja',
+                     'Busca mis citas tituladas «Archivo» hoy con prioridad alta',
+                     'Consulta disponibilidad hoy con prioridad alta'):
+            self.assertNotEqual(_interpret(text,MODEL,infer,preview)['status'],'candidate',text)
+        boundary='😀'*128
+        self.assertEqual(_interpret('Busca mis citas tituladas «'+boundary+'» hoy',MODEL,infer,preview)
+                         ['candidate']['titleText'],boundary)
+        mismatch=lambda *_: {'status':'experimental_candidate','intent':'CREATE_EVENT'}
+        self.assertEqual(_interpret('Consulta mis citas hoy con prioridad alta',MODEL,mismatch,preview)['status'],
+                         'clarification_required')
+
     def test_queries_keep_both_endpoints_without_inventing_a_date(self):
         infer=lambda *_: {"status":"experimental_candidate","intent":"QUERY_EVENTS"}
         for text,start,end in (

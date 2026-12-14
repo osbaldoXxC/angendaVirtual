@@ -26,6 +26,38 @@ function fixture() {
 }
 
 describe("owned day read",()=>{
+  it("revalidates exact filters and binds them as parameters to both calendar queries",async()=>{
+    const f=fixture();
+    const title="📅 Estudio 100%_";
+    const tokens={intent:"QUERY_EVENTS",dateText:"hoy",throughText:"mañana",titleText:title,priorityText:"ALTA"};
+    const controls={timeZone:"UTC"};
+    const text=`Consulta mis citas entre hoy y mañana con el título «${title}» con prioridad ALTA`;
+    const run=(command:string,prediction:unknown)=>readOwnedDay(f.db,f.token,f.scope,command,prediction,controls,f.clock);
+    for (const forged of [{...tokens,titleText:undefined},{...tokens,titleText:"Estudio"},
+      {...tokens,priorityText:"alta"},{...tokens,priorityText:undefined},{...tokens,ownerId:randomUUID()}]) {
+      expect(await run(text,forged)).toEqual({status:"invalid"});
+    }
+    expect(await run(text+" y compra flores",tokens)).toEqual({status:"invalid"});
+    expect(f.queries).toHaveLength(0);
+    // The fixture deliberately returns unrelated appointments. Never display them.
+    expect(await run(text,tokens)).toEqual({status:"unavailable"});
+    const data=f.queries.filter(q=>q.sql.includes("appointments"));
+    expect(data).toHaveLength(2);
+    for (const q of data) {
+      expect(q.sql).toContain("title=?::text");
+      expect(q.sql).toContain("priority::text=?::text");
+      expect(q.sql).not.toContain(title);
+      expect(q.values).toContain(title);
+      expect(q.values).toContain("HIGH");
+    }
+    const filtered={intent:"QUERY_EVENTS",dateText:"hoy",priorityText:"urgente"};
+    expect(await run("¿Qué tengo hoy con prioridad urgente?",filtered))
+      .toMatchObject({status:"ok",priority:"URGENT",partial:true});
+    for(const literal of ["  Título","Título ","😀".repeat(129),"A; B"]) {
+      expect(await run(`Busca mis citas tituladas «${literal}» hoy`,
+        {intent:"QUERY_EVENTS",dateText:"hoy",titleText:literal})).toEqual({status:"invalid"});
+    }
+  });
   it("counts calendar days from one local clock and checks both relative literals",async()=>{
     const f=fixture();
     for(const [date,expected] of [["anteayer","2028-03-09"],["hace 2 semanas","2028-02-26"],
@@ -55,10 +87,10 @@ describe("owned day read",()=>{
       {timeZone:"America/Los_Angeles"},f.clock);
     expect(result).toMatchObject({status:"ok",date:"2028-03-11",throughDate:"2028-03-12",partial:true});
     const [timed,civil]=f.queries.filter(q=>q.sql.includes("appointments"));
-    expect(timed.values.slice(2)).toEqual(["2028-03-12","America/Los_Angeles","2028-03-11",
+    expect(timed.values.slice(2)).toEqual([null,null,null,null,"2028-03-12","America/Los_Angeles","2028-03-11",
       "America/Los_Angeles","2028-03-11","America/Los_Angeles"]);
     expect(timed.sql).toContain("starts_at < ((?::date + 1)::timestamp AT TIME ZONE ?");
-    expect(civil.values.slice(2)).toEqual(["2028-03-12","2028-03-11","2028-03-11"]);
+    expect(civil.values.slice(2)).toEqual(["2028-03-12",null,null,null,null,"2028-03-11","2028-03-11"]);
     expect(civil.sql).toContain("start_date>=?::date");
     expect(civil.sql).toContain("end_date>?::date");
   });

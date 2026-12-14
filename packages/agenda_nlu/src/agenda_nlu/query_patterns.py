@@ -28,3 +28,49 @@ AVAILABILITY = re.compile(
     r'¿?\s*consulta\s+(?:la\s+)?disponibilidad\s+(?:(?:de|del|para)\s+)?'
     r'('+FUTURE_RELATIVE_PATTERN+r'|'+EXPLICIT_DATE_PATTERN+r')\s*[.?!]?', re.I,
 )
+
+_QUOTED_TITLE = r'(?:«[^«»"“”;\r\n]+»|"[^«»"“”;\r\n]+"|“[^«»"“”;\r\n]+”)'
+_FILTER_SUFFIX = re.compile(
+    r'\s+(?:(?:con\s+el\s+t[ií]tulo|tituladas)\s+(?P<title>'+_QUOTED_TITLE+r')'
+    r'(?:\s+con\s+prioridad\s+(?P<title_priority>baja|normal|alta|urgente))?'
+    r'|con\s+prioridad\s+(?P<priority>baja|normal|alta|urgente))\s*[?.!]?\s*$',re.I)
+_FILTER_FIRST = re.compile(
+    r'¿?\s*(?:busca\s+mis\s+citas|consulta\s+mis\s+citas|tengo\s+citas)\s+'
+    r'(?:tituladas|con\s+el\s+t[ií]tulo)\s+(?P<title>'+_QUOTED_TITLE+r')'
+    r'(?:\s+(?:(?:el\s+)?(?P<absolute>'+EXPLICIT_DATE_PATTERN+r')|(?P<relative>'+QUERY_RELATIVE_PATTERN+r')))?'
+    r'\s*[?.!]?\s*$',re.I)
+_OWN_MISSING = re.compile(r'¿?\s*'+_OWN_DAY+r'\s*[?.!]?\s*$',re.I)
+
+
+def filtered_query(text):
+    """Recognize a literal title/priority filter, preserving input values.
+
+    None means not a filtered grammar; missing date and invalid title are
+    returned explicitly so callers can request clarification.
+    """
+    first = _FILTER_FIRST.fullmatch(text)
+    if first:
+        title = first['title'][1:-1]
+        return dict(date=first['absolute'] or first['relative'], title=title,
+                    invalid_title=not _valid_title(title))
+    suffix = _FILTER_SUFFIX.search(text)
+    if not suffix:
+        return None
+    base = text[:suffix.start()].strip()
+    if base.endswith((".","?","!")):
+        return None
+    interval = next((m for pattern in RANGE_QUERY if (m := pattern.fullmatch(base))),None)
+    day = DAY_QUERY.fullmatch(base)
+    if not interval and not day and not _OWN_MISSING.fullmatch(base):
+        return None
+    title = suffix['title'][1:-1] if suffix['title'] else None
+    return dict(date=interval[1] if interval else day[1] if day else None,
+                through=interval[2] if interval else None,
+                title=title, priority=suffix['title_priority'] or suffix['priority'],
+                invalid_title=title is not None and not _valid_title(title))
+
+
+def _valid_title(value):
+    return (bool(value.strip()) and value==value.strip() and "\x00" not in value and
+            all(not 0xD800 <= ord(char) <= 0xDFFF for char in value) and
+            sum(2 if ord(char)>0xFFFF else 1 for char in value)<=256)

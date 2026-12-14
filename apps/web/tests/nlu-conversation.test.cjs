@@ -13,6 +13,11 @@ test('individual proposals, voice transcript review and session cleanup',async()
       action:'CREATE_EVENT',scope:'OWN',fields:{title:'Cita ficticia',reason:'prueba',place:'oficina',modality:'VIRTUAL',startsAt:'2028-05-20T14:30:00-06:00',timeZone:'America/Guatemala',visibility:'PRIVATE',priority:'NORMAL'}};
     const transport={prepare:async (input,signal)=>{
       window.calls.push(['prepare',input,signal.aborted]);
+      if(['Consulta mis citas con prioridad alta','Busca mis citas tituladas «Archivo»','¿Tengo citas con el título «Visita»?'].includes(input.text))
+        return {status:'clarification_required',questions:['¿Qué día quieres consultar?']};
+      if(input.text==='Consulta mis citas de hoy tituladas «Archivo» con prioridad alta')
+        return {status:'review',views:[],answers:[{step:0,date:'2028-05-20',timeZone:'America/Guatemala',
+          titleText:'Archivo',priority:'HIGH',partial:true,items:[]}]};
       if(window.forceClarification || ['Agenda una cita','Agenda «Revisión» mañana a las 14:30','Consulta mis citas','¿Qué tengo agendado?','¿Cuáles son mis citas?','Cancela la cita','Agenda una cita; cancela la cita','Marca como realizada la cita','Completa la cita'].includes(input.text) || input.text.startsWith('crea una cita titulada'))
         return {status:'clarification_required',questions:['Faltan datos.']};
       if(input.text.startsWith('Consulta disponibilidad')) return {status:'review',views:[],answers:[{
@@ -144,6 +149,9 @@ test('individual proposals, voice transcript review and session cleanup',async()
     }
     for (const [source,completed] of [
       ['¿Qué tengo agendado?','¿Qué tengo agendado el 2028-02-29?'],
+      ['Consulta mis citas con prioridad alta','Consulta mis citas del 2028-02-29 con prioridad alta'],
+      ['Busca mis citas tituladas «Archivo»','Busca mis citas tituladas «Archivo» el 2028-02-29'],
+      ['¿Tengo citas con el título «Visita»?','¿Tengo citas el 2028-02-29 con el título «Visita»?'],
       ['¿Cuáles son mis citas?','¿Cuáles son mis citas del 2028-02-29?']]) {
       await command.fill(source);
       await prepare.click();
@@ -322,6 +330,12 @@ test('individual proposals, voice transcript review and session cleanup',async()
       await page.getByText('Operación aplicada.').waitFor();
     }
     await page.evaluate(()=>{window.completing=false;window.calls=[];});
+    await command.fill('Consulta mis citas de hoy tituladas «Archivo» con prioridad alta');
+    await prepare.click();
+    await page.getByText('Título exacto · Archivo',{exact:true}).waitFor();
+    await page.getByText('Prioridad · alta',{exact:true}).waitFor();
+    await page.getByText('La consulta no devolvió citas.').waitFor();
+    assert.equal(await page.getByRole('button',{name:'Confirmar esta propuesta'}).count(),0);
     await command.fill('Consulta mi rango');
     await prepare.click();
     const rangeArticle=page.locator('article');

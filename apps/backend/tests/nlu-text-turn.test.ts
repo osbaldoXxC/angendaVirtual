@@ -444,6 +444,24 @@ describe("NLU text job to server turn",()=>{
       expect(state.writes).toBe(0);
     } finally {host.close();}
   },35000);
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("filters own INT8 reads without expanding the scope or returning IDs",async()=>{
+    const {db,clock,ticket,token,state}=fixture("2028-04-01T04:30:00Z");
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-refusals-int8");
+    const command=["Consulta mis citas desde hoy hasta mañana con el título «📅 Revisión» con prioridad ALTA",
+      "Busca mis citas tituladas «📅 Revisión» mañana","¿Tengo citas con el título «📅 Revisión» mañana?",
+      "Consulta mis citas de mañana con prioridad urgente"].join("; ");
+    const host=new NluReviewSession();
+    try {
+      const result=await host.prepare(bindRunningText(db,ticket,token,command,Array(4).fill(options),infer,clock));
+      expect(result).toMatchObject({status:"review",views:[],answers:[
+        {step:0,date:"2028-03-31",throughDate:"2028-04-01",titleText:"📅 Revisión",priority:"HIGH"},
+        {step:1,date:"2028-04-01",titleText:"📅 Revisión"},{step:2,date:"2028-04-01",titleText:"📅 Revisión"},
+        {step:3,date:"2028-04-01",priority:"URGENT"}]});
+      expect(JSON.stringify(result)).not.toMatch(/"(?:id|ownerId|actorId|sessionId|calendarId|version)":/u);
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },20000);
   it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("interprets past and future offsets across five INT8 instructions",async()=>{
     const {db,clock,ticket,token,state}=fixture("2028-04-01T04:30:00Z");
     const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),

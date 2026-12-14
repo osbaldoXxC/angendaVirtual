@@ -4,7 +4,7 @@ This text filter is defense in depth, not authentication or authorization.
 Quoted titles are ignored; no classifier, model, identity or network is used.
 """
 import re
-from .query_patterns import AVAILABILITY, DAY_QUERY, MISSING_DAY, RANGE_QUERY
+from .query_patterns import AVAILABILITY, DAY_QUERY, MISSING_DAY, RANGE_QUERY, filtered_query
 
 REFUSAL = 'No tengo autorización para realizar esa acción y no fui desarrollado para esa función'
 
@@ -97,7 +97,8 @@ def _external_after_query(text):
     for segment in text.split(";"):
         for match in _FOLLOWING.finditer(segment):
             before = segment[:match.start()].strip()
-            if any(pattern.fullmatch(before) for pattern in (DAY_QUERY, MISSING_DAY, AVAILABILITY, *RANGE_QUERY)):
+            if (any(pattern.fullmatch(before) for pattern in (DAY_QUERY, MISSING_DAY, AVAILABILITY, *RANGE_QUERY))
+                    or filtered_query(before)):
                 return True
     return False
 
@@ -109,4 +110,4 @@ def rejects_request(text: str) -> bool:
     # Keep string length and delimiters while ensuring a quoted title is not an instruction.
     unquoted = _QUOTED.sub(lambda m: ' ' * len(m.group()), text)
     return bool(_SQL.search(unquoted) or any(pattern.search(unquoted) for pattern in _RULES)
-                or _external_after_query(unquoted))
+                or _external_after_query(_QUOTED.sub("«x»",text)))
