@@ -21,6 +21,8 @@ $python = "$HOME/.codex/venvs/agenda-torch/Scripts/python.exe"
 & $python -m agenda_nlu.family_calibration --review
 & $python -m agenda_nlu.scope_comparison
 & $python -m agenda_nlu.scope_export
+& $python -m agenda_nlu.dialogue_experiment
+& $python -m agenda_nlu.dialogue_probe
 ```
 
 El servidor puede seleccionar explícitamente `experimental-titles-int8` o `experimental-refusals-int8` en `pythonTextInference`. Ambos perfiles son de desarrollo. La entrada del usuario no elige el modelo. El segundo añade 88 ejemplos de rechazo a los 2,025 de entrenamiento y reutiliza el extractor solo tras verificar que todos sus ejemplos siguen idénticos.
@@ -36,6 +38,10 @@ El servidor puede seleccionar explícitamente `experimental-titles-int8` o `expe
 | [Puntuación para la revisión selectiva](EVIDENCIA-CALIBRACION-FAMILIAS.json) | Tres ajustes de PyTorch con familias omitidas. La temperatura 1.25 reduce la pérdida logarítmica interna de 0.792 a 0.749. En validación débil resulta peor que 0.5, con pérdidas respectivas de 0.150 y 0.077. La calibración del servidor permanece intacta |
 | [Detección de solicitudes ajenas](EVIDENCIA-DETECCION-AJENAS.json) | En las mismas 2,025 frases omitidas, la precisión media del detector binario es 0.953 frente a 0.921 con la clase de rechazo, 0.666 con distancia a centroides y 0.074 con incertidumbre. En los primeros 101 puestos, la clase de rechazo recupera 97 casos ajenos y el detector binario recupera 90 |
 | [Exportación del detector](EVIDENCIA-INT8-AJENAS.json) | El grafo pasa de 78,274 a 20,534 bytes. Comparado con PyTorch, INT8 mantiene el signo en 139 frases de validación débil y 71 controles sintéticos. En esos controles el signo separa 12 de 14 solicitudes ajenas y clasifica mal dos de agenda. El signo se usa solo para diagnosticar la cuantización |
+| [Respuestas literales](EVIDENCIA-DIALOGO-LITERAL.json) | Se recuperan 43 ejemplos de entrenamiento, con dos en cuarentena. Con 2,156 filas se obtienen 126/139 intenciones y 36/139 interpretaciones completas. El perfil general conserva la versión anterior |
+| [Transferencia de diálogo](EVIDENCIA-TRANSFERENCIA-DIALOGO.json) | Se pasa de 14 a 23 aciertos en 30 controles sintéticos nuevos. Una de doce negativas sobre propuestas aún se clasifica como cancelación |
+
+El perfil local opcional `experimental-dialogue-int8` usa el modelo de rechazo general para las instrucciones y el modelo nuevo solo para las respuestas literales y los descartes de propuestas. Una negativa sobre una propuesta nunca prepara una cancelación. En el dictado incompleto se conserva el texto y se añade el motivo o el lugar. El clasificador y la extracción BIO deben coincidir con la respuesta. El servidor vuelve a validar los campos y sus posiciones en el texto. Cada corrección de una instrucción múltiple conserva los demás pasos y obliga a revisar el turno completo. Las consultas propias admiten título exacto y prioridad. La preparación de este experimento verifica las correcciones firmadas antes de entrenar.
 
 La opción `--review` guarda en el directorio privado local las predicciones de las familias omitidas y un formulario versionado. Puntúa únicamente filas de entrenamiento. El formulario permite revisar hasta 32 casos prioritarios y mantiene la muestra independiente de 48 sin sugerencias. Generarlo no equivale a aprobar las respuestas. Las puntuaciones ordenan la revisión y carecen de autoridad para proponer o confirmar operaciones.
 

@@ -129,12 +129,30 @@ def refusal_evidence(docs):
     return model
 
 
-def interpret_subwords(text, root, *, family_model=False, int8=False, quoted=False, refusals=False):
+def dialogue_evidence(docs, parent):
+    report = read(docs / "EVIDENCIA-DIALOGO-LITERAL.json")
+    model = report["development"]
+    check(report["annotation_method"],"dialogue-answer-es-v1")
+    check(report["baseline_sha256"],parent["input_sha256"])
+    check(report["added"],sum(report["families"].values()))
+    check(model["train_count"],parent["train_count"]+report["added"])
+    check(model["training"]["configuration"],parent["training"]["configuration"])
+    check(model["validation_sha256"],parent["validation_sha256"])
+    check(model["validation_count"],parent["validation_count"])
+    check(model["input_sha256"],model["crf_input_sha256"])
+    check(model["exports"]["intent.int8.onnx"]["validation_examples"],model["validation_count"])
+    check(model["exports"]["intent.int8.onnx"]["changed_intents"],0)
+    if any(model[k] is not False for k in ("test_evaluated","holdout_evaluated","activated")):
+        raise ValueError("Expected a development-only dialogue experiment")
+    return model
+
+
+def interpret_subwords(text, root, *, family_model=False, int8=False, quoted=False, refusals=False, dialogue=False):
     docs = Path(__file__).resolve().parents[4] / "docs/ml"
-    if quoted or refusals:
-        if not int8 or family_model or (quoted and refusals):
+    if quoted or refusals or dialogue:
+        if not int8 or family_model or sum((quoted,refusals,dialogue))!=1:
             raise ValueError("Expected a single explicit INT8 profile")
-        evidence = refusal_evidence(docs) if refusals else corrected_evidence(docs)
+        evidence = corrected_evidence(docs) if quoted else refusal_evidence(docs)
     elif family_model or int8:
         experiment = read(docs / "EVIDENCIA-VALIDACION-FAMILIAS.json")
         evidence = experiment["development"]
@@ -142,7 +160,15 @@ def interpret_subwords(text, root, *, family_model=False, int8=False, quoted=Fal
     else:
         evidence = read(docs / "EVIDENCIA-SUBPALABRAS.json")
     directory, infer = load_predictor(root, evidence, int8=int8)
-    return _interpret(text, directory, infer, previewer=partial(preview_text, infer=infer))
+    specialist = None
+    def resolve_reply(reply):
+        nonlocal specialist
+        if specialist is None:
+            specialist = load_predictor(root,dialogue_evidence(docs,evidence),int8=True)
+        location,predict = specialist
+        return predict(location,reply)
+    return _interpret(text, directory, infer, previewer=partial(preview_text, infer=infer),
+                      dialogue=resolve_reply if dialogue else None)
 
 
 if __name__ == "__main__":

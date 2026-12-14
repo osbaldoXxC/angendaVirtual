@@ -298,6 +298,34 @@ describe("NLU text job to server turn",()=>{
     ]}))).toEqual({status:"clarification_required",questions:["¿Puedes separar claramente las instrucciones?"]});
     expect(state.writes).toBe(0);
   });
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("routes literal dialogue through INT8 without acting on a proposal rejection",async()=>{
+    const {db,clock,ticket,token,state}=fixture("2028-04-01T04:30:00Z");
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-dialogue-int8");
+    const host=new NluReviewSession();
+    const prepare=(texts:string[])=>host.prepare(bindRunningText(db,ticket,token,texts.join("; "),
+      Array(texts.length).fill(options),infer,clock));
+    const commands=["Agenda visita mañana a las 14:30 en oficina modalidad virtual",
+      "Agenda visita mañana a las 16:30 para revisar las cuentas modalidad presencial"];
+    try {
+      expect(await prepare(commands)).toMatchObject({status:"clarification_required",
+        questions:["¿Cuál es el motivo?","¿Cuál es el lugar?","¿Cuál es la dirección de la cita presencial?"]});
+      const review=await prepare([commands[0]+". El motivo es revisar las cuentas.",
+        commands[1]+". El lugar que faltaba es la oficina, dirección calle de los Pinos 44."]);
+      expect(review).toMatchObject({status:"review",views:[
+        {step:0,action:"CREATE_EVENT",fields:{reason:"revisar las cuentas",place:"oficina",modality:"VIRTUAL"}},
+        {step:1,action:"CREATE_EVENT",fields:{place:"la oficina",address:"calle de los Pinos 44",modality:"IN_PERSON"}},
+      ]});
+      if (review.status!=="review") throw Error("No drafts");
+      const orphan=await prepare(["No, cancela la propuesta que acabas de preparar para el taller.",
+        "El motivo es revisar las cuentas."]);
+      expect(orphan).toMatchObject({status:"clarification_required",
+        questions:[expect.stringContaining("descarte"),expect.stringContaining("instrucción original")]});
+      expect(orphan).not.toHaveProperty("views");
+      expect(await host.click(token,{action:"confirm",proposalId:review.views[0].proposalId})).toEqual({status:"unavailable"});
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },20000);
   it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("repairs two missing instructions in one reviewed voice revision through INT8",async()=>{
     const {db,ticket,clock,token,state,active}=fixture("2028-04-01T04:30:00Z");
     const voice=new VoiceReviewSession(db,ticket,clock);

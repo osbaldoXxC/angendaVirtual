@@ -37,6 +37,45 @@ _MODE = r'\s+modalidad\s+(presencial|virtual|telef[oó]nica)'
 _ADDRESS = r'\s+direcci[oó]n\s+'+_FIELD
 DICTATED = re.compile(_HEADER+HOURS+_REASON+_PLACE+_MODE+'(?:'+_ADDRESS+')?', re.I)
 PLACE_FIRST = re.compile(_HEADER+HOURS+_PLACE+_REASON+_MODE+'(?:'+_ADDRESS+')?', re.I)
+_ANSWER_HEADER = _HEADER+HOURS+'(?:'+_REASON+'|'+_PLACE+')'+_MODE+'(?:'+_ADDRESS+r')?\.\s+'
+_REPLY = r'El\s+(?:(?:motivo|lugar)(?:\s+que\s+faltaba)?\s+es\s+)'
+_REPLY_FIELD = r'(?:(?:\s+que\s+faltaba)?\s+es\s+)'+_FIELD
+ANSWER = re.compile(_ANSWER_HEADER+r'(El\s+(?:motivo'+_REPLY_FIELD+'|lugar'+_REPLY_FIELD+
+                    r'(?:,\s+direcci[oó]n\s+'+_FIELD+r')?)\.?)',re.I)
+_DISCARD = re.compile(r'(?:no,\s*)?(?:cancela|descarta|anula|rechazo|no\s+acepto|no\s+confirmes)'
+                      r'\s+(?:la|esa|esta)\s+propuesta\b[^;\r\n]*',re.I)
+_ANSWER_AMBIGUITY = re.compile(r'\b(?:con|sin|entre|y|tambi[eé]n|despu[eé]s|pero|salvo|excepto|'
+                               r'presencial|virtual|telef[oó]nica|si|pendiente|por\s+definir)\b',re.I)
+
+
+def dialogue_kind(text):
+    if _DISCARD.fullmatch(text.strip()):
+        return "REJECT_ACTION"
+    if re.fullmatch(_REPLY+r'[^;\r\n]+',text.strip(),re.I):
+        return "PROVIDE_INFORMATION"
+    return None
+
+
+def answer_slots(match):
+    """Map the literal reply only to the field omitted in the first sentence."""
+    reason, place, mode, address, _, new_reason, new_place, new_address = match.groups()[5:]
+    if (bool(reason)==bool(new_reason) or bool(place)==bool(new_place) or
+            (address and new_address) or (mode.casefold()=="presencial")!=bool(address or new_address)):
+        return None
+    if any(value and _ANSWER_AMBIGUITY.search(value) for value in (new_reason,new_place,new_address)):
+        return None
+    return (6 if reason else 11,7 if place else 12,8,9 if address else 13)
+
+
+def reply_matches(match, prediction):
+    start = match.start(10)
+    expected = [dict(label=label,text=match[i],start=match.start(i)-start,end=match.end(i)-start)
+                for i,label in enumerate(("REASON","LOCATION","ADDRESS"),11) if match[i]]
+    return (isinstance(prediction,dict) and prediction.get("status")=="experimental_candidate"
+            and prediction.get("intent")=="PROVIDE_INFORMATION" and prediction.get("entity_source")=="crf"
+            and prediction.get("entities")==expected)
+
+
 _PARTIAL = re.compile(_HEADER+''.join('(?:'+part+')?' for part in
                                      (HOURS,_REASON,_PLACE,_MODE,_ADDRESS)),re.I)
 _PARTIAL_PLACE_FIRST = re.compile(_HEADER+HOURS+_PLACE+_REASON,re.I)

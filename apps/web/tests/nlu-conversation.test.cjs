@@ -231,6 +231,39 @@ test('individual proposals, voice transcript review and session cleanup',async()
       assert.equal(await command.inputValue(),instruction+' «Visita de prueba»');
     }
     await page.evaluate(()=>{window.forceClarification=true;});
+    for (const [base,answer] of [
+      ['Agenda visita mañana a las 14:30 en oficina modalidad virtual','El motivo es revisar las cuentas.'],
+      ['Agenda visita mañana a las 14:30 en oficina modalidad virtual','El motivo que faltaba es revisar las cuentas.'],
+      ['Agenda visita mañana a las 14:30 para revisar las cuentas modalidad presencial','El lugar es la oficina, dirección calle de los Pinos 44.'],
+      ['Agenda visita mañana a las 14:30 para revisar las cuentas modalidad virtual','El lugar que faltaba es la oficina.'],
+    ]) {
+      await command.fill(base);
+      assert.equal(await page.getByLabel('Respuesta de aclaración').count(),0);
+      await prepare.click();
+      const response=page.getByLabel('Respuesta de aclaración');
+      await response.waitFor();
+      assert.equal(await apply.isDisabled(),true);
+      for (const invalid of ['El motivo es revisar cuentas. El lugar es oficina.',
+                             'El lugar es oficina, dirección calle pino. El motivo es revisar cuentas.']) {
+        await response.fill(invalid);
+        assert.equal(await apply.isDisabled(),true);
+      }
+      if (base.includes('modalidad presencial')) {
+        await response.fill('El lugar es la oficina.');
+        assert.equal(await apply.isDisabled(),true);
+      }
+      await response.fill(answer);
+      const expected=base+'. '+answer;
+      await page.getByText(expected,{exact:true}).waitFor();
+      const before=await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length);
+      await apply.click();
+      assert.equal(await command.inputValue(),expected);
+      assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='prepare').length),before);
+    }
+    await command.fill('Agenda visita mañana a las 14:30 para revisar las cuentas en oficina modalidad virtual');
+    await prepare.click();
+    await page.getByText('Faltan datos.').waitFor();
+    assert.equal(await page.getByLabel('Respuesta de aclaración').count(),0);
     const generic='Agenda una cita mañana a las 14:30 para revisar las cuentas en oficina modalidad virtual';
     await command.fill(generic);
     assert.equal(await page.getByLabel('Título',{exact:true}).count(),0);

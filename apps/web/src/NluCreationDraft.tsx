@@ -39,7 +39,8 @@ const dictatedValue=new RegExp("^"+dictatedField+"$", "iu");
 const dictatedPlace=new RegExp("\\s+en\\s+("+dictatedField+")(?=\\s+modalidad\\s+|$)", "iu");
 
 type Prefix={title:boolean; date:string; time:string; reason:boolean; place:boolean; dictated:boolean; placeStart?:number;
-  mode?:"presencial"|"virtual"|"telefónica"; address?:boolean; titleSpan?:{start:number;end:number}};
+  mode?:"presencial"|"virtual"|"telefónica"; address?:boolean; titleSpan?:{start:number;end:number};
+  missingAnswer?:"reason"|"place"};
 function safeDictatedTitle(title:string) {
   return dictatedValue.test(title) && /\p{L}/u.test(title) &&
     !/^(?:(?:un|una|la|el|mi)\s+)?(?:cita|reuni[oó]n|evento|actividad|turno|espacio)$/iu.test(title) &&
@@ -77,13 +78,16 @@ function parsePrefix(text:string):Prefix|null {
     const reason=alternate ? dictated[5] : dictated[4];
     const place=alternate ? dictated[4] : dictated[5];
     if (dictated[7] && mode!=="presencial") return null;
-    if (mode && (!reason || !place)) return null;
+    const missingAnswer=mode && Boolean(reason)!==Boolean(place) ? (reason ? "place" : "reason") : undefined;
+    if (mode && !reason && !place) return null;
+    if (missingAnswer==="reason" && mode==="presencial" && !dictated[7]) return null;
     if (generic && (!reason || !place || !mode || (mode==="presencial" && !dictated[7]))) return null;
     const titleRange=generic ? dictated.indices?.[1] : undefined;
     if (generic && !titleRange) return null;
     const titleSpan=titleRange ? {start:titleRange[0],end:titleRange[1]} : undefined;
     return {title:!generic,date:dictated[2],time:dictated[3],reason:Boolean(reason),place:Boolean(place),
-      dictated:true,mode,address:Boolean(dictated[7]),titleSpan,placeStart:place && !alternate?dictatedPlace.exec(text)?.index:undefined};
+      dictated:true,mode,address:Boolean(dictated[7]),titleSpan,missingAnswer,
+      placeStart:place && !alternate?dictatedPlace.exec(text)?.index:undefined};
   }
   const match=prefixPattern.exec(text);
   if (!match) return null;
@@ -95,6 +99,32 @@ function parsePrefix(text:string):Prefix|null {
   if (match[7] && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(match[7])) return null;
   if (match[7] && /\s$/u.test(text)) return null;
   return {title:hasTitle,date:match[5] ?? match[6] ?? "",time:match[7] ?? "",reason:false,place:false,dictated:false};
+}
+
+function AnswerDraft({text,locale,onApply,prefix}:{text:string;locale:Locale;onApply:(text:string)=>void;prefix:Prefix}) {
+  const [answer,setAnswer]=useState("");
+  const spanish=locale==="es-MX";
+  const isPlace=prefix.missingAnswer==="place";
+  const grammar=new RegExp("^El\\s+"+(isPlace?"lugar":"motivo")+"(?:\\s+que\\s+faltaba)?\\s+es\\s+("+
+    dictatedField+")"+(isPlace?"(?:,\\s+direcci[oó]n\\s+("+dictatedField+"))?":"")+"\\.?$","iu");
+  const match=grammar.exec(answer);
+  const address=match && isPlace ? match[2] : undefined;
+  const addressValid=!isPlace || (prefix.mode==="presencial" ? Boolean(prefix.address)!==Boolean(address) : !address);
+  const preview=text+". "+answer;
+  const unclear=/(?:^|\s)(?:con|sin|entre|y|tambi[eé]n|despu[eé]s|pero|salvo|excepto|presencial|virtual|telef[oó]nica|si|pendiente|por\s+definir)(?=\s|$)/iu;
+  const ready=!!match && !match.slice(1).some(v=>v && unclear.test(v)) && addressValid && Array.from(preview).length<=512;
+  const example=isPlace ? (prefix.mode==="presencial" && !prefix.address
+    ? "El lugar es la oficina, dirección calle de los Pinos 44." : "El lugar es la oficina.")
+    : "El motivo es revisar las cuentas.";
+  return <section aria-label={spanish?"Completar aclaración":"Complete clarification"}>
+    <label>{spanish?"Respuesta de aclaración":"Clarification response"}
+      <input value={answer} placeholder={example} maxLength={512} onChange={event=>setAnswer(event.target.value)}/>
+    </label>
+    {ready && <p>{preview}</p>}
+    <button type="button" disabled={!ready} onClick={()=>{if(ready) onApply(preview);}}>
+      {spanish?"Usar instrucción completa":"Use complete instruction"}
+    </button>
+  </section>;
 }
 
 function Draft({text,locale,onApply,prefix}:{text:string;locale:Locale;onApply:(text:string)=>void;prefix:Prefix}) {
@@ -150,5 +180,7 @@ function Draft({text,locale,onApply,prefix}:{text:string;locale:Locale;onApply:(
 /** Completes a narrowly recognized prefix; it never submits or confirms it. */
 export function NluCreationDraft({text,locale,onApply}:{text:string;locale:Locale;onApply:(text:string)=>void}) {
   const prefix=parsePrefix(text);
-  return prefix ? <Draft key={text} text={text} locale={locale} onApply={onApply} prefix={prefix} /> : null;
+  return prefix ? prefix.missingAnswer
+    ? <AnswerDraft key={text} text={text} locale={locale} onApply={onApply} prefix={prefix}/>
+    : <Draft key={text} text={text} locale={locale} onApply={onApply} prefix={prefix} /> : null;
 }

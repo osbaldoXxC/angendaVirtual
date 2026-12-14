@@ -1,7 +1,8 @@
 """Strict single timed-creation candidates; no authorization or operation execution."""
 import re
 from dataclasses import dataclass
-from .dictated_creation import DICTATED, HOURS, PLACE_FIRST, dictated_questions, literal_clock, title_question
+from .dictated_creation import (ANSWER, DICTATED, HOURS, PLACE_FIRST, answer_slots, dictated_questions,
+                                literal_clock, reply_matches, title_question)
 from pathlib import Path
 from typing import Callable
 
@@ -45,7 +46,7 @@ _LABELS = {'motivo':'REASON','lugar':'LOCATION','modalidad':'MODALITY','direcci�
 _MODALITIES = {'presencial':'IN_PERSON', 'virtual':'VIRTUAL', 'telefónica':'PHONE', 'telefonica':'PHONE'}
 
 
-def creation_candidate(text: str, model: Path, *, infer: Callable = _infer) -> CreationResult:
+def creation_candidate(text: str, model: Path, *, infer: Callable = _infer, dialogue=None) -> CreationResult:
     """Extract strict literal fields; a complete result is only a backend draft.
 
     Accept bounded dictation or quoted title, explicit or relative day, unambiguous
@@ -68,11 +69,16 @@ def creation_candidate(text: str, model: Path, *, infer: Callable = _infer) -> C
     unquoted = re.sub(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»', '', text)
     if re.search(r'\b(?:no|nunca|jamás|quizá|quizás|tal vez|no sé|duda)\b', unquoted, re.I):
         return CreationResult('clarification_required', questions=('¿Puedes aclarar la solicitud y confirmar los datos que deseas indicar?',))
+    answer = ANSWER.fullmatch(text) if "." in text else None
+    slots = answer_slots(answer) if answer else None
+    primary = text.partition(".")[0] if answer else text
     try:
-        rule = _preview_rules(masked)
+        if answer and (not slots or not dialogue or not reply_matches(answer,dialogue(answer[10]))):
+            return CreationResult("clarification_required",questions=("¿Puedes precisar el dato faltante sin cambiar los demás?",))
+        rule = _preview_rules(primary if answer else masked)
         if rule.get('status') != 'suggested' or rule.get('intents') != ['CREATE_EVENT'] or 'ambiguous' in rule.get('flags', []):
             return CreationResult('clarification_required', questions=('¿Puedes indicar claramente que deseas crear una sola cita?',))
-        prediction = infer(model,text)
+        prediction = infer(model,primary)
         if not isinstance(prediction,dict) or prediction.get('status') != 'experimental_candidate':
             return CreationResult('unavailable')
         if prediction.get('intent') != 'CREATE_EVENT':
@@ -90,7 +96,7 @@ def creation_candidate(text: str, model: Path, *, infer: Callable = _infer) -> C
     full = _FULL.fullmatch(text)
     dictated = DICTATED.fullmatch(text) if not full else None
     alternate = PLACE_FIRST.fullmatch(text) if not full and not dictated else None
-    dictated = dictated or alternate
+    dictated = dictated or alternate or answer
     if full or dictated:
         if dictated:
             question = title_question(dictated[1])
@@ -103,8 +109,9 @@ def creation_candidate(text: str, model: Path, *, infer: Callable = _infer) -> C
         if full[day+1].lower().startswith("de") and full[day+3] is None:
             return CreationResult("missing_information",questions=("¿A qué hora termina la cita?",))
         reason, place = (day+5,day+4) if alternate else (day+4,day+5)
+        reason, place, mode_index, address = slots or (reason,place,day+6,day+7)
         for label, group in (("EVENT_TITLE",title),("DATE",day),("TIME",day+2),("END_TIME",day+3),
-                             ("REASON",reason),("LOCATION",place),("MODALITY",day+6),("ADDRESS",day+7)):
+                             ("REASON",reason),("LOCATION",place),("MODALITY",mode_index),("ADDRESS",address)):
             if full[group] is not None:
                 if full[group].strip()!=full[group] or not full[group].strip():
                     return CreationResult("clarification_required",questions=("¿Puedes precisar los datos de la cita?",))

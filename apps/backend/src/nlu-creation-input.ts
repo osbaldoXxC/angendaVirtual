@@ -1,4 +1,4 @@
-import { clearDictatedTitle, dictatedCreation, hourFields, literalClock, placeFirstCreation } from "./nlu-dictated-creation.js";
+import { answeredCreation, answeredSlots, clearDictatedTitle, dictatedCreation, hourFields, literalClock, placeFirstCreation } from "./nlu-dictated-creation.js";
 import { z } from "zod";
 import { explicitDate, explicitDatePattern, futureDayPattern, relativeDate } from "./nlu-explicit-date.js";
 
@@ -60,7 +60,8 @@ export function checkedCreationFields(text: string, prediction: unknown, control
   if (typeof text !== "string" || text.length > 1024 || Array.from(text).length > 512 || /[\r\n]/.test(text)) return null;
   const quoted = grammar.exec(text);
   const standard = quoted ?? dictatedCreation.exec(text);
-  const match = standard ?? placeFirstCreation.exec(text);
+  const ordered = standard ?? placeFirstCreation.exec(text);
+  const match = ordered ?? answeredCreation.exec(text);
   const parsed = candidate.safeParse(prediction);
   const selected = choices.safeParse(controls);
   if (!match?.indices || !parsed.success || !selected.success) return null;
@@ -68,11 +69,15 @@ export function checkedCreationFields(text: string, prediction: unknown, control
   const dayIndex = quoted ? 4 : 2;
   const titleIndex = !quoted || match[1] ? 1 : match[2] ? 2 : 3;
   if (!quoted && !clearDictatedTitle(match[titleIndex])) return null;
-  const [date, connector, start, end, , , mode, address] = match.slice(dayIndex);
-  const reasonIndex = dayIndex+(standard ? 4 : 5), placeIndex = dayIndex+(standard ? 5 : 4);
+  const [date, connector, start, end] = match.slice(dayIndex);
+  const fields = ordered ? [dayIndex+(standard?4:5),dayIndex+(standard?5:4),dayIndex+6,dayIndex+7]
+                         : answeredSlots(match);
+  if (!fields) return null;
+  const [reasonIndex,placeIndex,modeIndex,addressIndex] = fields;
+  const mode=match[modeIndex], address=match[addressIndex];
   const reason = match[reasonIndex], place = match[placeIndex];
   if (!end && (connector.toLowerCase().startsWith("de") || selectedEndOffset)) return null;
-  const indices = [titleIndex, dayIndex, dayIndex+2, dayIndex+3, reasonIndex, placeIndex, dayIndex+6, dayIndex+7];
+  const indices = [titleIndex, dayIndex, dayIndex+2, dayIndex+3, ...fields];
   const slots = new Map(parsed.data.entities.map(e => [e.label,e]));
   if (slots.size !== parsed.data.entities.length) return null;
   for (const [i,label] of labels.entries()) {

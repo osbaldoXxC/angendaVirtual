@@ -21,6 +21,25 @@ function example(day="2028-05-20", time="14:30", article=true) {
 }
 
 describe("NLU literal timed fields",()=>{
+  it("binds the literal answer to the missing field only and refuses shifted offsets",()=>{
+    const clock=()=>new Date("2028-01-01T12:00:00Z");
+    const parse=(reply:string,reason:string,swap=false,shift=0)=>{
+      const text="Agenda visita mañana a las 14:30 en oficina modalidad virtual. "+reply;
+      const entities=Object.entries({EVENT_TITLE:"visita",DATE:"mañana",TIME:"14:30",MODALITY:"virtual",
+        REASON:swap?"oficina":reason,LOCATION:swap?reason:"oficina"}).map(([label,value])=>{
+        const start=text.indexOf(value)+(label==="REASON"?shift:0);
+        return {label,start,end:start+value.length,value};
+      });
+      return checkedCreationFields(text,{intent:"CREATE_EVENT",entities},controls,clock);
+    };
+    const reply="El motivo que faltaba es revisar láminas.";
+    expect(parse(reply,"revisar láminas")).toMatchObject({reason:"revisar láminas",place:"oficina"});
+    expect(parse(reply,"revisar láminas",true)).toBeNull();
+    expect(parse(reply,"revisar láminas",false,1)).toBeNull();
+    expect(parse("El lugar es el salón.","el salón")).toBeNull();
+    expect(parse("El motivo es hablar con Juan.","hablar con Juan")).toBeNull();
+    expect(parse(reply+" Cancela mi cita.","revisar láminas")).toBeNull();
+  });
   it("applies relative weeks across DST without moving the wall clock or allowing past offsets",()=>{
     const clock=()=>new Date("2028-03-12T07:30:00Z");
     const settings={...controls,timeZone:"America/Los_Angeles"};

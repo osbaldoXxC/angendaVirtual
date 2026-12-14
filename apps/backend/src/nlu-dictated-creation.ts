@@ -26,6 +26,19 @@ const details = "\\s+modalidad\\s+(presencial|virtual|telef[oó]nica)(?:\\s+dire
 export const dictatedCreation = new RegExp(header + purpose + place + details, "diu");
 export const placeFirstCreation = new RegExp(header + place + purpose + details, "diu");
 
+const replyField = "(?:\\s+que\\s+faltaba)?\\s+es\\s+" + field;
+export const answeredCreation = new RegExp(header + "(?:" + purpose + "|" + place + ")" +
+  details.slice(0,-1) + "\\.\\s+El\\s+(?:motivo" + replyField + "|lugar" + replyField +
+  "(?:,\\s+direcci[oó]n\\s+" + field + ")?)\\.?$", "diu");
+const ambiguousReply = /(?:^|\s)(?:con|sin|entre|y|tambi[eé]n|despu[eé]s|pero|salvo|excepto|presencial|virtual|telef[oó]nica|si|pendiente|por\s+definir)(?=\s|$)/iu;
+
+export function answeredSlots(match:RegExpExecArray) {
+  const [reason,place,,address,newReason,newPlace,newAddress]=match.slice(6);
+  if (Boolean(reason)===Boolean(newReason) || Boolean(place)===Boolean(newPlace) ||
+      (address && newAddress) || [newReason,newPlace,newAddress].some(v=>v && ambiguousReply.test(v))) return null;
+  return [reason?6:10, place?7:11, 8, address?9:12];
+}
+
 const genericTitle = /^(?:(?:una?|la|el|mi)\s+)?(?:cita|reuni[oó]n|evento|actividad|turno|espacio)$/iu;
 const unclearTitle = /(?:^|\s)(?:con|sin|entre|tambi[eé]n|despu[eé]s|calendario|recordatorio|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|horas?|minutos?|semanas?|d[ií]as?|presencial|virtual|telef[oó]nica|diaria|semanal|mensualmente|privado|compartido)(?=\s|$)|(?:^|\s)(?:el|la|a|de|y|por)$/iu;
 
