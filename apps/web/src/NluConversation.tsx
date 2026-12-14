@@ -118,13 +118,13 @@ function DayAppointments({answer,locale}:{answer:DayAnswer;locale:Locale}) {
 function FollowUp({text,locale,onApply}:{text:string;locale:Locale;onApply:(command:string)=>void}) {
   const [answer,setAnswer]=useState("");
   const spanish=locale==="es-MX";
-  const day=/^¿?(?:qu[eé] (?:tengo|citas tengo)|consulta (?:la )?disponibilidad|consulta mis citas|mu[eé]strame mi agenda)[?.!]?$/iu.test(text);
+  const day=/^¿?\s*(?:qu[eé]\s+(?:tengo(?:\s+(?:en\s+mi\s+agenda|agendado|programado))?|citas\s+tengo|hay\s+en\s+mi\s+agenda)|tengo\s+citas|dime\s+qu[eé]\s+citas\s+tengo|cu[aá]les\s+son\s+mis\s+citas|c[oó]mo\s+(?:est[aá]\s+mi\s+agenda|tengo\s+la\s+agenda)|(?:mu[eé]strame|consulta|ens[eé][ñn]ame|ver|quiero\s+ver)\s+(?:mi\s+agenda|mis\s+citas)|consulta\s+(?:la\s+)?disponibilidad)\s*[?.!]?$/iu.test(text);
   const cancellation=/^cancela (?:la|mi) (?:cita|reunión)[.!]?$/iu.test(text);
   if (!day && !cancellation) return <NluCreationDraft text={text} locale={locale} onApply={onApply}/>;
   const title=answer.trim();
   const ready=day ? /^\d{4}-\d{2}-\d{2}$/.test(answer) : !!title && !/["«»“”;\r\n]/.test(answer);
-  const base=text.replace(/[.!?]$/u,"");
-  const command=day ? base+(/^(?:consulta|mu[eé]strame)/iu.test(base) ? " del " : " el ")+answer+
+  const base=text.replace(/[.!?]$/u,"").trimEnd();
+  const command=day ? base+(/^¿?\s*(?:consulta|mu[eé]strame|ens[eé][ñn]ame|ver|quiero\s+ver|cu[aá]les\s+son)/iu.test(base) ? " del " : " el ")+answer+
     (text.endsWith("?")?"?":"") : base+" «"+title+"»";
   return <fieldset>
     <legend>{spanish ? "Completar instrucción" : "Complete instruction"}</legend>

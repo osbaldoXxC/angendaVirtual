@@ -15,6 +15,21 @@ MODEL=Path('fixture')
 
 
 class TextTurnTest(unittest.TestCase):
+    def test_daily_paraphrases_and_missing_day(self):
+        infer=lambda *_: {"status":"experimental_candidate","intent":"QUERY_EVENTS"}
+        preview=lambda *_args: SimpleNamespace(status="clarification_required",questions=[])
+        for text in ("¿Tengo citas mañana?", "¿Qué hay en mi agenda mañana?",
+                     "¿Qué tengo programado para mañana?", "Dime qué citas tengo mañana",
+                     "Quiero ver mis citas de mañana", "Consulta mi agenda para mañana"):
+            self.assertEqual(_interpret(text,MODEL,infer),
+                             {"status":"candidate","candidate":{"intent":"QUERY_EVENTS","dateText":"mañana"}})
+        for missing in ("¿Tengo citas?", "¿Qué hay en mi agenda?", "Quiero ver mis citas"):
+            self.assertEqual(_interpret(missing,MODEL,None),
+                             {"status":"clarification_required","questions":["¿Qué día quieres consultar?"]})
+        for bad in ("¿Tengo citas mañana o el viernes?", "¿Qué hay en mi agenda mañana por la tarde?",
+                    "Quiero ver mis citas de mañana en la agenda de Juan", "Consulta mi agenda del 31 de abril de 2029"):
+            self.assertEqual(_interpret(bad,MODEL,infer,preview)["status"],"clarification_required")
+
     def test_availability_emits_only_a_literal_day_after_agreement(self):
         def infer(_, text):
             return {"status":"experimental_candidate","intent":"CHECK_AVAILABILITY"}

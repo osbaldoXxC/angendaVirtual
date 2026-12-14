@@ -15,15 +15,21 @@ _QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»')
 _CREATE = re.compile(r'^\s*(?:crea|agenda|programa)\b', re.I)
 
 
+_OWN_DAY = (
+    r'(?:qu[eé]\s+(?:tengo(?:\s+(?:en\s+mi\s+agenda|agendado|programado))?|citas\s+tengo|hay\s+en\s+mi\s+agenda)'
+    r'|tengo\s+citas|dime\s+qu[eé]\s+citas\s+tengo|cu[aá]les\s+son\s+mis\s+citas'
+    r'|c[oó]mo\s+(?:est[aá]\s+mi\s+agenda|tengo\s+la\s+agenda)'
+    r'|(?:mu[eé]strame|consulta|ens[eé][ñn]ame|ver|quiero\s+ver)\s+(?:mi\s+agenda|mis\s+citas))'
+)
 _DAY_QUERY = re.compile(
-    r'¿?\s*(?:qu[eé]\s+(?:tengo(?:\s+en\s+mi\s+agenda)?|citas\s+tengo)(?:\s+el)?'
-    r'|(?:mu[eé]strame\s+mi\s+agenda|consulta\s+mis\s+citas)(?:\s+(?:de|del|para))?)'
+    r'¿?\s*'+_OWN_DAY+r'(?:\s+(?:de|del|el|para(?:\s+el)?))?'
     r'\s+(hoy|ma[ñn]ana|pasado\s+ma[ñn]ana|ayer|' + EXPLICIT_DATE_PATTERN + r')\s*[?.!]?', re.I,
 )
+_MISSING_DAY = re.compile(r'¿?\s*(?:'+_OWN_DAY+r'|consulta\s+(?:la\s+)?disponibilidad)\s*[?.!]?',re.I)
 
 
 _AVAILABILITY = re.compile(
-    r'consulta\s+(?:la\s+)?disponibilidad\s+(?:(?:de|del|para)\s+)?'
+    r'¿?\s*consulta\s+(?:la\s+)?disponibilidad\s+(?:(?:de|del|para)\s+)?'
     r'(hoy|ma[ñn]ana|pasado\s+ma[ñn]ana|'+EXPLICIT_DATE_PATTERN+r')\s*[.?!]?', re.I,
 )
 
@@ -73,8 +79,7 @@ def _interpret(text, model, infer, previewer=preview_text):
                         'questions':['¿A qué cita o propuesta se refiere cada instrucción?']}
             return {'status':'multiple','steps':[{'start':start,'end':end,
                     'result':_interpret(text[start:end],model,infer,previewer)} for start,end in spans]}
-        if re.fullmatch(r'¿?(?:qu[eé] (?:tengo|citas tengo)|consulta (?:la )?disponibilidad|consulta mis citas|mu[eé]strame mi agenda)[?.!]?',
-                        text.strip(), re.I):
+        if _MISSING_DAY.fullmatch(text.strip()):
             return {'status':'clarification_required','questions':['¿Qué día quieres consultar?']}
         if re.fullmatch(r'cancela (?:la|mi) (?:cita|reunión)[.!]?', text.strip(), re.I):
             return {'status':'clarification_required','questions':['¿Cuál es el título exacto de la cita que quieres cancelar?']}

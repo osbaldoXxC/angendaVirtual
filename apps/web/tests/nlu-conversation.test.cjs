@@ -13,7 +13,7 @@ test('individual proposals, voice transcript review and session cleanup',async()
       action:'CREATE_EVENT',scope:'OWN',fields:{title:'Cita ficticia',reason:'prueba',place:'oficina',modality:'VIRTUAL',startsAt:'2028-05-20T14:30:00-06:00',timeZone:'America/Guatemala',visibility:'PRIVATE',priority:'NORMAL'}};
     const transport={prepare:async (input,signal)=>{
       window.calls.push(['prepare',input,signal.aborted]);
-      if(['Agenda una cita','Agenda «Revisión» mañana a las 14:30','Consulta mis citas','Cancela la cita','Agenda una cita; cancela la cita'].includes(input.text) || input.text.startsWith('crea una cita titulada'))
+      if(['Agenda una cita','Agenda «Revisión» mañana a las 14:30','Consulta mis citas','¿Qué tengo agendado?','¿Cuáles son mis citas?','Cancela la cita','Agenda una cita; cancela la cita'].includes(input.text) || input.text.startsWith('crea una cita titulada'))
         return {status:'clarification_required',questions:['Faltan datos.']};
       if(input.text.startsWith('Consulta disponibilidad')) return {status:'review',views:[],answers:[{
         step:0,date:'2028-05-20',timeZone:'America/Guatemala',partial:true,allDayBusy:false,
@@ -124,6 +124,15 @@ test('individual proposals, voice transcript review and session cleanup',async()
       await prepare.click();
       await page.getByText('Faltan datos.').waitFor();
       assert.equal(await apply.count(),0,invalid);
+    }
+    for (const [source,completed] of [
+      ['¿Qué tengo agendado?','¿Qué tengo agendado el 2028-02-29?'],
+      ['¿Cuáles son mis citas?','¿Cuáles son mis citas del 2028-02-29?']]) {
+      await command.fill(source);
+      await prepare.click();
+      await page.getByLabel('Fecha de consulta').fill('2028-02-29');
+      await apply.click();
+      assert.equal(await command.inputValue(),completed);
     }
     await command.fill('Consulta mis citas');
     await prepare.click();

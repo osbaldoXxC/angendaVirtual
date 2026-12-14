@@ -26,6 +26,22 @@ function fixture() {
 }
 
 describe("owned day read",()=>{
+  it("keeps rephrased queries bound to exactly one own day",async()=>{
+    const f=fixture();
+    for(const text of ["¿Qué tengo agendado para mañana?", "¿Tengo citas mañana?",
+      "¿Qué hay en mi agenda mañana?", "Quiero ver mis citas de mañana"]) {
+      expect(await f.read(text,"mañana")).toMatchObject({status:"ok",date:"2028-03-12"});
+    }
+    const g=fixture();
+    for(const text of ["¿Tengo citas mañana o pasado mañana?", "Ver mis citas de mañana por la tarde",
+      "Dime qué citas tiene Juan mañana", "¿Qué tengo mañana? y compra flores"]) {
+      expect(await g.read(text,"mañana")).toEqual({status:"invalid"});
+    }
+    expect(await g.read("¿Tengo citas mañana?","hoy")).toEqual({status:"invalid"});
+    expect(await g.read("¿Tengo citas mañana?","mañana","UTC",{...g.scope,ownerId:randomUUID()}))
+      .toEqual({status:"invalid"});
+    expect(g.queries).toHaveLength(0);
+  });
   it("uses the caller's day and authenticated owner for timed and civil reads",async()=>{
     const f=fixture();
     const result=await f.read("¿Qué tengo en mi agenda hoy?","hoy");

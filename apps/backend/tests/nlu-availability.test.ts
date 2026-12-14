@@ -55,6 +55,7 @@ describe("NLU delegated availability",()=>{
     const f=fixture();
     expect(await f.read("Consulta disponibilidad del 29 de febrero de 2028","29 de febrero de 2028","UTC"))
       .toMatchObject({status:"ok",date:"2028-02-29"});
+    expect(await f.read("¿Consulta la disponibilidad del 2028-02-29?","2028-02-29","UTC")).toMatchObject({status:"ok",date:"2028-02-29"});
     const g=fixture();
     expect(await g.read("Consulta disponibilidad PASADO  MANANA","PASADO  MANANA"))
       .toMatchObject({status:"ok",date:"2028-03-13"});

@@ -316,6 +316,21 @@ describe("NLU text job to server turn",()=>{
       expect(state.writes).toBe(0);
     } finally {host.close();}
   },35000);
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("handles five natural own-day questions in one INT8 turn",async()=>{
+    const {db,clock,ticket,token,state}=fixture("2028-04-01T04:30:00Z");
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-int8");
+    const text=["¿Tengo citas mañana?", "¿Qué hay en mi agenda mañana?", "Muéstrame mis citas de hoy",
+      "Quiero ver mis citas del 8 de marzo de 2029", "¿Qué tengo programado para mañana?"].join("; ");
+    const host=new NluReviewSession();
+    try {
+      const result=await host.prepare(bindRunningText(db,ticket,token,text,Array(5).fill(options),infer,clock));
+      expect(result).toMatchObject({status:"review",views:[],answers:[
+        {step:0,date:"2028-04-01"},{step:1,date:"2028-04-01"},{step:2,date:"2028-03-31"},
+        {step:3,date:"2029-03-08"},{step:4,date:"2028-04-01"}]});
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },20000);
   it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("resolves a relative day for both a read and a pending creation",async()=>{
     const {db,token,ticket,state}=fixture();
     let now="2028-04-01T05:59:59Z";

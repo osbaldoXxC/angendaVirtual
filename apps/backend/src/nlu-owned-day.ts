@@ -2,14 +2,16 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { civilDate } from "./civil-temporal.js";
-import { explicitDate } from "./nlu-explicit-date.js";
+import { explicitDate, explicitDatePattern } from "./nlu-explicit-date.js";
 
 const candidate=z.strictObject({intent:z.literal("QUERY_EVENTS"),dateText:z.string()});
 const control=z.strictObject({
   timeZone:z.string().min(1).max(100),
   visibility:z.enum(["PRIVATE","SHARED"]).optional(),
 });
-const grammar=/^¿?\s*(?:qu[eé]\s+(?:tengo(?:\s+en\s+mi\s+agenda)?|citas\s+tengo)(?:\s+el)?|(?:mu[eé]strame\s+mi\s+agenda|consulta\s+mis\s+citas)(?:\s+(?:de|del|para))?)\s+(hoy|ma[ñn]ana|pasado\s+ma[ñn]ana|ayer|[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+de\s+[0-9]{4})\s*[?.!]?$/iu;
+// Only whole-day questions about the authenticated user's own agenda.
+const query=/^¿?\s*(?:qu[eé]\s+(?:tengo(?:\s+(?:en\s+mi\s+agenda|agendado|programado))?|citas\s+tengo|hay\s+en\s+mi\s+agenda)|tengo\s+citas|dime\s+qu[eé]\s+citas\s+tengo|cu[aá]les\s+son\s+mis\s+citas|c[oó]mo\s+(?:est[aá]\s+mi\s+agenda|tengo\s+la\s+agenda)|(?:mu[eé]strame|consulta|ens[eé][ñn]ame|ver|quiero\s+ver)\s+(?:mi\s+agenda|mis\s+citas))(?:\s+(?:de|del|el|para(?:\s+el)?))?\s+/u.source;
+const grammar=new RegExp(query+"(hoy|ma[ñn]ana|pasado\\s+ma[ñn]ana|ayer|"+explicitDatePattern+")\\s*[?.!]?$","iu");
 const unavailable={status:"unavailable"} as const;
 const invalid={status:"invalid"} as const;
 type Timed={title:string;starts_at:Date;ends_at:Date|null};
