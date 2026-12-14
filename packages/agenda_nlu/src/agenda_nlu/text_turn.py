@@ -76,9 +76,11 @@ def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None, ver
         if spans is None:
             return {'status':'clarification_required','questions':['¿Puedes separar claramente las instrucciones?']}
         if len(spans)>1:
-            for start, end in spans[1:]:
+            for index, (start, end) in enumerate(spans):
                 unquoted_segment = masked[start:end]
-                if _REFERENCE.search(unquoted_segment) or _BATCH_REFERENCE.search(unquoted_segment):
+                rejection = dialogue_kind(unquoted_segment) == 'REJECT_ACTION'
+                dependent = index > 0 and (_REFERENCE.search(unquoted_segment) or _BATCH_REFERENCE.search(unquoted_segment))
+                if rejection or dependent:
                     return {'status':'clarification_required',
                             'questions':['¿A qué cita o propuesta se refiere cada instrucción?']}
             steps = []

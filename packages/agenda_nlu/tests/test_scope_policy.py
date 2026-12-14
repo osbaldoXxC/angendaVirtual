@@ -5,6 +5,54 @@ from agenda_nlu.experimental_cli import preview_text
 
 
 class ScopePolicyTest(unittest.TestCase):
+    def test_explicit_knowledge_requests_refuse_the_whole_turn(self):
+        from agenda_nlu.text_turn import _interpret
+
+        def unexpected(*args):
+            self.fail("Scope rejection must precede inference")
+
+        for text in (
+            "¿Cuánto mide la luna?",
+            "Explícame la fotosíntesis",
+            "¿Qué color tiene el cielo?",
+            "¿Cuánto pesa un elefante?",
+            "¿Cuál es la capital de Noruega?",
+            "¿Quién inventó el telescopio?",
+            "¿Puedes explicarme la formación de los volcanes?",
+            "Consulta mis citas hoy; ¿Qué significa la tectónica de placas?",
+            "Consulta mis citas hoy y luego explícame la expansión térmica",
+            "Consulta mis citas tituladas «Visita» mañana y explícame la expansión térmica",
+            "Explícame la expansión térmica y consulta mis citas hoy",
+            "¿De qué color es el azufre? Consulta mis citas hoy",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(
+                    _interpret(text, Path("."), unexpected, unexpected),
+                    {"status": "unsupported", "questions": [REFUSAL]},
+                )
+
+    def test_knowledge_topics_preserve_agenda_requests_and_ambiguity(self):
+        for text in (
+            "Agenda una cita titulada «¿Cuánto mide la luna?»",
+            "Agenda una cita titulada ¿Cuánto mide la luna?",
+            "Recuérdame: ¿Qué color tiene el cielo?",
+            "Recuérdame explicar la fotosíntesis y qué color tiene el cielo",
+            "Recuérdame consultar mis citas y explicar la expansión térmica",
+            "Consulta mis citas con el título «Explícame la fotosíntesis»",
+            "¿Qué color tiene mi cita del viernes?",
+            "¿Qué significa la modalidad de mi cita?",
+            "¿Qué es lo que tengo mañana?",
+            "¿Cuál es el título?",
+            "Explícame el motivo",
+            "Explícame cómo consultar mi disponibilidad",
+            "Explícame cómo agendar una consulta",
+            "Explícame esto",
+            "¿Qué significa eso?",
+            "¿Cuánto mide?",
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(rejects_request(text))
+
     def test_polite_spoken_and_plural_outside_requests_stop_before_inference(self):
         from agenda_nlu.text_turn import _interpret
         for text in (

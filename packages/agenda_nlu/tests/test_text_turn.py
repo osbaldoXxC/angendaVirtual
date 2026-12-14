@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 from types import SimpleNamespace
 from agenda_nlu.creation_candidate import CreationResult
+from agenda_nlu.dictated_creation import dialogue_kind
 from agenda_nlu.experimental_cli import preview_text
 from agenda_nlu.scope_policy import REFUSAL
 from agenda_nlu.text_turn import interpret, _interpret
@@ -17,6 +18,42 @@ MODEL=Path('fixture')
 
 
 class TextTurnTest(unittest.TestCase):
+    def test_negated_confirmation_is_a_rejection_without_action(self):
+        def unexpected(*args):
+            self.fail('A proposal reply must not reach general inference')
+
+        contextless = {'status': 'clarification_required',
+                       'questions': ['¿Puedes aclarar a qué cita o propuesta te refieres?']}
+        misleading = lambda _: {'status': 'experimental_candidate', 'intent': 'CONFIRM_ACTION'}
+        for text in ('No, no confirmo esa propuesta.', 'No confirmo la propuesta.', 'No confirmo'):
+            with self.subTest(text=text):
+                self.assertEqual(dialogue_kind(text), 'REJECT_ACTION')
+                self.assertEqual(_interpret(text, MODEL, unexpected, unexpected, dialogue=misleading), contextless)
+
+        self.assertEqual(dialogue_kind('Sí, confirmo esa propuesta.'), 'CONFIRM_ACTION')
+        self.assertEqual(_interpret('Sí, confirmo esa propuesta.', MODEL, unexpected, unexpected), contextless)
+
+    def test_negated_confirmation_clarifies_the_batch_but_preserves_quoted_titles(self):
+        def unexpected(*args):
+            self.fail('A batch containing a proposal rejection must clarify before inference')
+
+        for text in ('Consulta mis citas hoy; no confirmo esa propuesta.',
+                     'No, no confirmo esa propuesta; consulta mis citas hoy',
+                     'Consulta mis citas hoy; no confirmo'):
+            with self.subTest(text=text):
+                self.assertEqual(_interpret(text, MODEL, unexpected, unexpected), {
+                    'status': 'clarification_required',
+                    'questions': ['¿A qué cita o propuesta se refiere cada instrucción?'],
+                })
+
+        title = 'No, no confirmo esa propuesta.'
+        self.assertIsNone(dialogue_kind(f'«{title}»'))
+        query = lambda *_: {'status': 'experimental_candidate', 'intent': 'QUERY_EVENTS'}
+        text = f'Consulta mis citas tituladas «{title}» hoy; consulta mis citas mañana'
+        result = _interpret(text, MODEL, query, unexpected)
+        self.assertEqual(result['status'], 'multiple')
+        self.assertEqual(result['steps'][0]['result']['candidate']['titleText'], title)
+
     def test_weekday_needs_an_exact_date(self):
         def unexpected(*_):
             self.fail("A weekday alone must not reach the model")

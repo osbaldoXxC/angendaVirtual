@@ -9,24 +9,7 @@ from .frame_evaluation import compare
 from .frame_probes import probes
 from .specialist_cache import require_development
 from .subword_turn import load_predictor
-
-
-def combine(primary, creation):
-    """Require agreement before accepting a whole creation frame. Never splice fields."""
-    directory, general = primary
-    folder, specialist = creation
-
-    def predict(selected, text):
-        value = general(selected, text)
-        if value["intent"] != "CREATE_EVENT":
-            return value
-        other = specialist(folder, text)
-        if other["intent"] == "OUT_OF_SCOPE":
-            return other
-        if other["intent"] != "CREATE_EVENT" or other.get("entity_source") != "crf":
-            return dict(status="unavailable", intent="CREATE_EVENT", entities=[])
-        return other
-    return directory, predict
+from .integral_turn import combine
 
 
 def paired(root, model, *, int8, creation):

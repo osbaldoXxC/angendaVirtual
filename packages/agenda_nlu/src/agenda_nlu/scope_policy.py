@@ -152,6 +152,65 @@ _SQL = re.compile(r'(?:^|[;\n]|\by\s+)\s*(?:select\s+.+?\s+from|drop\s+table|del
 _QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»|\'[^\'\n]*\'')
 _FOLLOWING = re.compile(r'\s+(?:y(?:\s+(?:luego|despu[eé]s|tambi[eé]n))?|luego|despu[eé]s|tambi[eé]n)\s+'
                         r'(?:'+'|'.join(_INFINITIVE_REQUESTS)+r')',re.I)
+_KNOWLEDGE_FORM = (
+    r'(?:(?:dime|d[ií]ganos)\s+)?(?:'
+    r'cu[aá]nt[oa]\s+(?:mide|pesa|vale)\s+'
+    r'|(?:de\s+)?qu[eé]\s+color\s+(?:es|son|tiene|tienen)\s+'
+    r'|cu[aá]l\s+es\s+(?:el|la)\s+(?:capital|poblaci[oó]n|di[aá]metro|densidad)\s+de\s+'
+    r'|qui[eé]n\s+(?:invent[oó]|descubri[oó]|escribi[oó])\s+'
+    r'|qu[eé]\s+(?:es|significa)\s+'
+    r')'
+    r'|(?:expl[ií]ca(?:me|nos)|explicar(?:me|nos)|(?:me|nos)\s+expliques)\s+'
+)
+_KNOWLEDGE_REQUEST = re.compile(
+    rf'\s*[¿¡]?\s*{_GREETING}{_COURTESY}{_REQUEST_PREFIX}?{_COURTESY}'
+    rf'(?:{_KNOWLEDGE_FORM})(?P<topic>\w.*)',
+    re.I,
+)
+_AGENDA_TOPIC = re.compile(
+    r'\b(?:agendas?|agendar|reagendar|citas?|reuni[oó]n(?:es)?|eventos?|'
+    r'calendarios?|recordatorios?|disponibilidad|horarios?|t[ií]tulos?|'
+    r'prioridad(?:es)?|modalidad(?:es)?|categor[ií]as?)\b',
+    re.I,
+)
+_UNRESOLVED_TOPIC = re.compile(
+    r'^(?:esto|eso|aquello|algo|todo|por\s+favor|(?:el|la|lo)\s+de|lo\s+que\s+tengo)\b'
+    r'|^(?:el\s+motivo|el\s+lugar|la\s+direcci[oó]n|el\s+enlace|'
+    r'qu[eé]\s+hago|c[oó]mo\s+hacerlo)$',
+    re.I,
+)
+_KNOWLEDGE_CONNECTOR = re.compile(
+    r'\s+(?:y(?:\s+(?:luego|despu[eé]s|tambi[eé]n))?|luego|despu[eé]s|tambi[eé]n)\s+',
+    re.I,
+)
+
+
+def _agenda_query(text):
+    return (any(pattern.fullmatch(text) for pattern in (
+        DAY_QUERY, MISSING_DAY, WEEKDAY_QUERY, AVAILABILITY, *RANGE_QUERY,
+    )) or filtered_query(text))
+
+
+def _knowledge_request(text):
+    match = _KNOWLEDGE_REQUEST.fullmatch(text.rstrip())
+    if not match:
+        return False
+    topic = match["topic"]
+    return not (_AGENDA_TOPIC.search(topic) or _UNRESOLVED_TOPIC.match(topic))
+
+
+def _external_knowledge(text):
+    # An opening question mark within a clause can introduce a title or reminder.
+    for clause in re.split(r'[;.!?\n]', text):
+        if _knowledge_request(clause):
+            return True
+        for connector in _KNOWLEDGE_CONNECTOR.finditer(clause):
+            before = clause[:connector.start()].strip()
+            after = clause[connector.end():].strip()
+            if ((_knowledge_request(after) and _agenda_query(before))
+                    or (_knowledge_request(before) and _agenda_query(after))):
+                return True
+    return False
 
 
 def _external_after_query(text):
@@ -160,8 +219,7 @@ def _external_after_query(text):
     for segment in text.split(";"):
         for match in _FOLLOWING.finditer(segment):
             before = segment[:match.start()].strip()
-            if (any(pattern.fullmatch(before) for pattern in (DAY_QUERY, MISSING_DAY, WEEKDAY_QUERY, AVAILABILITY, *RANGE_QUERY))
-                    or filtered_query(before)):
+            if _agenda_query(before):
                 return True
     return False
 
@@ -172,8 +230,9 @@ def rejects_request(text: str) -> bool:
         raise TypeError('text must be a string')
     # Keep string length and delimiters while ensuring a quoted title is not an instruction.
     unquoted = _QUOTED.sub(lambda m: ' ' * len(m.group()), text)
+    masked_titles = _QUOTED.sub("«x»", text)
     return bool(_SQL.search(unquoted) or any(pattern.search(unquoted) for pattern in _RULES)
-                or _external_after_query(_QUOTED.sub("«x»",text)))
+                or _external_knowledge(masked_titles) or _external_after_query(masked_titles))
 
 
 def require_training_scope(training):
