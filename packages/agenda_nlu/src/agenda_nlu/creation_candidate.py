@@ -2,7 +2,7 @@
 import re
 from dataclasses import dataclass
 from .dictated_creation import (ANSWER, DICTATED, HOURS, PLACE_FIRST, answer_slots, dictated_questions,
-                                literal_clock, reply_matches, title_question)
+                                clock_question, literal_clock, reply_matches, title_question)
 from pathlib import Path
 from typing import Callable
 
@@ -150,11 +150,11 @@ def creation_candidate(text: str, model: Path, *, infer: Callable = _infer, dial
     if "TIME" in values:
         start = literal_clock(values["TIME"])
         if start is None:
-            return CreationResult("clarification_required",questions=("¿A qué hora empieza? Indica la mañana o la tarde, o usa HH:MM en 24 horas.",))
+            return CreationResult("clarification_required",questions=(clock_question(values["TIME"]),))
         if "END_TIME" in values:
             end = literal_clock(values["END_TIME"])
             if end is None or end <= start:
-                return CreationResult("clarification_required",questions=("¿Cuál es la hora final posterior al inicio? Indícala en 24 horas.",))
+                return CreationResult("clarification_required",questions=(clock_question(values["END_TIME"],final=True),))
     if 'DURATION' in values and normalize_duration(values['DURATION']).status!='resolved':
         return CreationResult('clarification_required',questions=('¿Cuál es la duración de la cita?',))
     mode=_MODALITIES.get(values.get("MODALITY","presencial").casefold())

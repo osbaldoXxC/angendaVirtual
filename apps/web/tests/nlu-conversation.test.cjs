@@ -675,3 +675,59 @@ test('individual proposals, voice transcript review and session cleanup',async()
     assert.equal(await record.count(),0);
   } finally {await browser.close();}
 });
+
+test('local ambiguous clock clarification preserves the entire instruction',async()=>{
+  const root=path.resolve(__dirname,'..');
+  const source=`import React from 'react'; import {createRoot} from 'react-dom/client';
+    import {NluClockClarification,ambiguousClock} from './src/NluClockClarification';
+    const root=createRoot(document.getElementById('root')); window.applied=[];
+    window.canClarify=ambiguousClock;
+    window.mountClock=(text,locale='es-MX')=>root.render(<NluClockClarification key={text} text={text} locale={locale} onApply={value=>window.applied.push(value)}/>);`;
+  const bundle=await esbuild.build({stdin:{contents:source,resolveDir:root,sourcefile:'clock-fixture.tsx',loader:'tsx'},
+    bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic'});
+  const browser=await chromium.launch({headless:true});
+  try {
+    const page=await browser.newPage();
+    await page.setContent('<div id="root"></div>');
+    await page.addScriptTag({content:bundle.outputFiles[0].text});
+    const input='Agenda visita mañana a las tres y media para revisar las cuentas en oficina modalidad virtual';
+    assert.equal(await page.evaluate(value=>window.canClarify(value),input),true);
+    await page.evaluate(value=>window.mountClock(value),input);
+    const apply=page.getByRole('button',{name:'Usar instrucción completa'});
+    await apply.waitFor();
+    assert.equal(await apply.isDisabled(),true);
+    assert.equal(await page.getByRole('radio',{name:'03:30'}).isChecked(),false);
+    assert.equal(await page.getByRole('radio',{name:'15:30'}).isChecked(),false);
+    await page.getByRole('radio',{name:'15:30'}).check();
+    const preview=input.replace('tres y media','15:30');
+    await page.getByText(preview,{exact:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.applied),[]);
+    await apply.click();
+    assert.deepEqual(await page.evaluate(()=>window.applied),[preview]);
+    const quoted='Agenda «📅 Visita» mañana a las 3 durante 45 minutos, motivo: informe, lugar: oficina, modalidad: virtual con prioridad ALTA.';
+    await page.evaluate(value=>window.mountClock(value),quoted);
+    await page.getByRole('radio',{name:'03:00'}).check();
+    const expected=quoted.replace('a las 3','a las 03:00');
+    await page.getByText(expected,{exact:true}).waitFor();
+    await apply.click();
+    assert.equal(await page.evaluate(()=>window.applied.at(-1)),expected);
+    const midnight='Agenda visita el 2028-05-20 a las doce para revisar cuentas en oficina modalidad virtual';
+    await page.evaluate(value=>window.mountClock(value),midnight);
+    await page.getByRole('radio',{name:'00:00'}).waitFor();
+    assert.equal(await page.getByRole('radio',{name:'00:00'}).count(),1);
+    assert.equal(await page.getByRole('radio',{name:'12:00'}).count(),1);
+    for (const invalid of [
+      'Agenda visita mañana a las tres de la tarde para revisar cuentas en oficina modalidad virtual',
+      'Agenda visita mañana a las uno para revisar cuentas en oficina modalidad virtual',
+      'Agenda visita mañana de tres a cuatro para revisar cuentas en oficina modalidad virtual',
+      'No agenda visita mañana a las tres para revisar cuentas en oficina modalidad virtual',
+      'Agenda «Visita a las tres» mañana a las tres para revisar cuentas en oficina modalidad virtual',
+      'Agenda visita mañana pasado mañana a las tres para revisar cuentas en oficina modalidad virtual',
+      'Agenda visita el 2028-02-30 a las tres para revisar cuentas en oficina modalidad virtual',
+      'Agenda visita mañana a las tres para revisar cuentas en oficina modalidad virtual y cancela la cita',
+      'Completa la cita mañana a las tres para revisar cuentas en oficina modalidad virtual',
+      'Agenda visita mañana a las tres para revisar cuentas en oficina modalidad presencial']) {
+      assert.equal(await page.evaluate(value=>window.canClarify(value),invalid),false,invalid);
+    }
+  } finally {await browser.close();}
+});

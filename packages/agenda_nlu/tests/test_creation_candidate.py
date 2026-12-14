@@ -103,6 +103,16 @@ class CreationCandidateTest(unittest.TestCase):
         self.assertEqual(creation_candidate(implicit.split(", dirección")[0],MODEL,infer=infer()).status,"missing_information")
         self.assertIsNone(creation_candidate(TEXT+", otra cosa",MODEL,infer=infer()).candidate)
 
+    def test_ambiguous_clocks_ask_for_both_interpretations_without_selecting(self):
+        from agenda_nlu.dictated_creation import dictated_questions
+        for literal,choices in (("doce y cuarto","00:15 o 12:15"),("tres y media","03:30 o 15:30"),("9","09:00 o 21:00")):
+            prefix="Agenda visita mañana a las "+literal
+            self.assertIn(choices,dictated_questions(prefix)[0])
+            result=creation_candidate(prefix+" para revisar facturas en oficina modalidad virtual",MODEL,infer=infer())
+            self.assertIsNone(result.candidate)
+            self.assertIn(choices,result.questions[0])
+        self.assertIn("hora de fin, 03:00 o 15:00",dictated_questions("Agenda visita mañana de 01:00 a las tres")[0])
+
     def test_dictated_creation_requires_unambiguous_times_and_explicit_slots(self):
         text = "crea una cita titulada revisión mañana a las tres y media de la tarde para revisar facturas en oficina modalidad virtual"
         result = creation_candidate(text,MODEL,infer=infer())

@@ -301,6 +301,29 @@ describe("NLU text job to server turn",()=>{
     ]}))).toEqual({status:"clarification_required",questions:["¿Puedes separar claramente las instrucciones?"]});
     expect(state.writes).toBe(0);
   });
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("asks which half of the day for each ambiguous clock and rechecks the edited batch",async()=>{
+    const {db,clock,ticket,token,state}=fixture("2028-02-01T04:30:00Z");
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-civil-int8");
+    const host=new NluReviewSession();
+    const pieces=["Agenda «📅 Visita» mañana a las 3, motivo: informe, lugar: oficina, modalidad: virtual",
+      "Agenda taller mañana a las doce y cuarto durante media hora para revisar las cuentas en oficina modalidad virtual con prioridad alta"];
+    const prepare=(text:string)=>host.prepare(bindRunningText(db,ticket,token,text,[options,options],infer,clock));
+    const text=pieces.join("; ");
+    try {
+      const result=await prepare(text);
+      expect(result).toMatchObject({status:"clarification_required",questions:[
+        expect.stringContaining("03:00 o 15:00"),expect.stringContaining("00:15 o 12:15")],
+        steps:[{step:0},{step:1,start:Array.from(pieces[0]).length+2}]});
+      expect(result).not.toHaveProperty("views");
+      const resolved=await prepare(text.replace("las 3,","las 15:00,").replace("doce y cuarto","00:15"));
+      expect(resolved).toMatchObject({status:"review",views:[
+        {step:0,fields:{title:"📅 Visita",startsAt:"2028-02-01T15:00:00-06:00"}},
+        {step:1,fields:{title:"taller",priority:"HIGH",startsAt:"2028-02-01T00:15:00-06:00",endsAt:"2028-02-01T00:45:00-06:00"}},
+      ]});
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },20000);
   it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("resolves duration independently of priority and dialogue through INT8",async()=>{
     const {db,clock,ticket,token,state}=fixture("2028-02-01T04:30:00Z");
     const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),

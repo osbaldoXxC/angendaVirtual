@@ -105,6 +105,16 @@ def literal_clock(value):
     return mention.value if mention.status == 'resolved' else None
 
 
+def clock_question(value, *, final=False):
+    mention=normalize_time(value)
+    if mention.status=="ambiguous" and len(mention.candidates)==2:
+        first,second=(item.strftime("%H:%M") for item in mention.candidates)
+        field="fin" if final else "inicio"
+        return f"¿Cuál es la hora de {field}, {first} o {second}?"
+    return ("¿Cuál es la hora final posterior al inicio? Indícala en 24 horas." if final else
+            "¿A qué hora empieza? Indica la mañana o la tarde, o usa HH:MM en 24 horas.")
+
+
 def dictated_questions(text):
     """Partial matches can only produce questions. Keep the full grammar mandatory for a draft."""
     match = _PARTIAL.fullmatch(text) or _PARTIAL_PLACE_FIRST.fullmatch(text)
@@ -121,14 +131,14 @@ def dictated_questions(text):
     if day[0].isdigit() and explicit_date(day) is None:
         return ("¿Cuál es la fecha válida con año completo?",)
     if start and literal_clock(start) is None:
-        return ("¿A qué hora empieza? Indica la mañana o la tarde, o usa HH:MM en 24 horas.",)
+        return (clock_question(start),)
     duration=bool(end and re.fullmatch(r'\s+durante\s+',text[match.end(4):match.start(5)],re.I))
     if connector and connector.lower().startswith("de") and (not end or duration):
         return ("¿A qué hora termina la cita?",)
     if duration and normalize_duration(end).status!='resolved':
         return ("¿Cuál es la duración de la cita?",)
     if end and not duration and (literal_clock(end) is None or literal_clock(end)<=literal_clock(start)):
-        return ("¿Cuál es la hora final posterior al inicio? Indícala en 24 horas.",)
+        return (clock_question(end,final=True),)
     if address and mode and mode.casefold()!="presencial":
         return ("¿La cita es presencial o a distancia?",)
     missing = []
