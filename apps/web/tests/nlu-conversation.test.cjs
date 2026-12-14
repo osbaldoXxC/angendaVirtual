@@ -18,6 +18,11 @@ test('individual proposals, voice transcript review and session cleanup',async()
       if(input.text.startsWith('Consulta disponibilidad')) return {status:'review',views:[],answers:[{
         step:0,date:'2028-05-20',timeZone:'America/Guatemala',partial:true,allDayBusy:false,
         intervals:[{startsAt:'2028-05-20T20:30:00Z',endsAt:'2028-05-20T21:30:00Z'}]}]};
+      if(input.text==='Consulta mi rango') return {status:'review',views:[],answers:[{
+        step:0,date:'2028-05-20',throughDate:'2028-05-22',timeZone:'America/Guatemala',partial:true,
+        items:[{kind:'TIMED',title:'Visita de rango',startsAt:'2028-05-21T02:30:00Z'},
+          {kind:'DATE_ONLY',title:'Fecha de rango',startDate:'2028-05-21',endDate:'2028-05-22'},
+          {kind:'ALL_DAY',title:'Todo el rango',startDate:'2028-05-20',endDate:'2028-05-23'}]}]};
       if(input.text.startsWith('Consulta mis citas')) return {status:'review',views:[],answers:[{
         step:0,date:'2028-05-20',timeZone:'America/Guatemala',partial:true,
         items:[{kind:'TIMED',title:'Consulta ficticia',startsAt:'2028-05-20T20:30:00Z'},
@@ -216,6 +221,38 @@ test('individual proposals, voice transcript review and session cleanup',async()
       await page.getByText('Operación aplicada.').waitFor();
     }
     await page.evaluate(()=>{window.completing=false;window.calls=[];});
+    await command.fill('Consulta mi rango');
+    await prepare.click();
+    const rangeArticle=page.locator('article');
+    await page.getByText('Visita de rango',{exact:true}).waitFor();
+    const expectedRange=await page.evaluate(()=>{
+      const f=new Intl.DateTimeFormat('es-MX',{dateStyle:'full',timeZone:'UTC'});
+      return ['2028-05-20','2028-05-22'].map(d=>f.format(new Date(d+'T12:00:00Z')));
+    });
+    assert.ok((await rangeArticle.locator('h3').innerText()).includes(expectedRange.join(' – ')));
+    const expectedInstant=await page.evaluate(()=>new Intl.DateTimeFormat('es-MX',{
+      day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Guatemala'
+    }).format(new Date('2028-05-21T02:30:00Z')));
+    assert.ok((await rangeArticle.innerText()).includes(expectedInstant));
+    assert.match(await rangeArticle.innerText(),/Sin hora.*exclusivo/s);
+    assert.match(await rangeArticle.innerText(),/Todo el día.*exclusivo/s);
+    const expectedBounds=await page.evaluate(()=>{
+      const f=new Intl.DateTimeFormat('es-MX',{dateStyle:'full',timeZone:'UTC'});
+      return ['2028-05-20','2028-05-21','2028-05-22','2028-05-23']
+        .map(d=>f.format(new Date(d+'T12:00:00Z')));
+    });
+    const dateOnly=await rangeArticle.getByText('Fecha de rango',{exact:true}).locator('..').innerText();
+    const allDay=await rangeArticle.getByText('Todo el rango',{exact:true}).locator('..').innerText();
+    assert.ok(dateOnly.includes(expectedBounds[1]) && dateOnly.includes(expectedBounds[2]));
+    assert.ok(allDay.includes(expectedBounds[0]) && allDay.includes(expectedBounds[3]));
+    await page.getByText(/Vista parcial/).waitFor();
+    await page.evaluate(()=>window.mount('session-a','en-US'));
+    await page.getByRole('heading',{name:/My calendar/}).waitFor();
+    assert.match(await page.locator('article').innerText(),/No time set.*exclusive/s);
+    assert.match(await page.locator('article').innerText(),/All day.*exclusive/s);
+    await page.getByText(/Partial results/).waitFor();
+    await page.evaluate(()=>window.mount('session-a'));
+    await page.getByRole('heading',{name:/Mi agenda/}).waitFor();
     await command.fill('Consulta disponibilidad mañana');
     await prepare.click();
     await page.getByText(/Ocupación de agenda delegada/).waitFor();

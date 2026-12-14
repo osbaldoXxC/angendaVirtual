@@ -21,9 +21,15 @@ _OWN_DAY = (
     r'|c[oó]mo\s+(?:est[aá]\s+mi\s+agenda|tengo\s+la\s+agenda)'
     r'|(?:mu[eé]strame|consulta|ens[eé][ñn]ame|ver|quiero\s+ver)\s+(?:mi\s+agenda|mis\s+citas))'
 )
+_DAY = r'(hoy|ma[ñn]ana|pasado\s+ma[ñn]ana|ayer|' + EXPLICIT_DATE_PATTERN + r')'
+_RANGE_QUERY = tuple(re.compile(r'¿?\s*'+_OWN_DAY+r'\s+'+start+_DAY+connector+_DAY+r'\s*[?.!]?',re.I)
+                     for start,connector in (
+                         (r'entre\s+(?:el\s+)?',r'\s+y\s+(?:el\s+)?'),
+                         (r'desde\s+(?:el\s+)?',r'\s+hasta\s+(?:el\s+)?'),
+                         (r'del\s+',r'\s+al\s+'),(r'de\s+',r'\s+a\s+')))
 _DAY_QUERY = re.compile(
     r'¿?\s*'+_OWN_DAY+r'(?:\s+(?:de|del|el|para(?:\s+el)?))?'
-    r'\s+(hoy|ma[ñn]ana|pasado\s+ma[ñn]ana|ayer|' + EXPLICIT_DATE_PATTERN + r')\s*[?.!]?', re.I,
+    r'\s+'+_DAY+r'\s*[?.!]?', re.I,
 )
 _MISSING_DAY = re.compile(r'¿?\s*(?:'+_OWN_DAY+r'|consulta\s+(?:la\s+)?disponibilidad)\s*[?.!]?',re.I)
 
@@ -95,8 +101,14 @@ def _interpret(text, model, infer, previewer=preview_text):
                 return {'status':'clarification_required','questions':['¿Quieres marcar esa cita como realizada?']}
             return {'status':'candidate','candidate':{'intent':'COMPLETE_EVENT','title':title}}
         availability = _AVAILABILITY.fullmatch(text.strip())
-        query = availability or _DAY_QUERY.fullmatch(text.strip())
+        interval = next((m for pattern in _RANGE_QUERY if (m := pattern.fullmatch(text.strip()))),None)
+        query = availability or interval or _DAY_QUERY.fullmatch(text.strip())
         if query:
+            if interval:
+                first, last = (explicit_date(v) for v in interval.groups())
+                if (not _valid_day(interval[2]) or not _valid_day(interval[1]) or
+                        (first and last and first>last)):
+                    return {'status':'clarification_required','questions':['Indica las fechas de inicio y fin en orden.']}
             if not _valid_day(query[1]):
                 return {'status':'clarification_required','questions':['Indica una fecha válida de tu agenda.']}
             prediction = infer(model, text)
@@ -104,10 +116,15 @@ def _interpret(text, model, infer, previewer=preview_text):
                 return {"status": "unavailable", "questions": []}
             expected = "CHECK_AVAILABILITY" if availability else "QUERY_EVENTS"
             if prediction.get("intent") != expected:
+                if interval:
+                    return {"status":"clarification_required","questions":["¿Quieres consultar tus citas en ese intervalo?"]}
                 prompt = ("¿Quieres consultar la disponibilidad de la agenda delegada para ese día?"
                           if availability else "¿Quieres consultar las citas de tu agenda para ese día?")
                 return {"status": "clarification_required", "questions": [prompt]}
-            return {"status": "candidate", "candidate": {"intent": expected, "dateText": query[1]}}
+            candidate = {"intent": expected, "dateText": query[1]}
+            if interval:
+                candidate["throughText"] = interval[2]
+            return {"status": "candidate", "candidate": candidate}
         if _CREATE.match(text):
             result = creation_candidate(text,model,infer=infer)
             if result.status == 'candidate':

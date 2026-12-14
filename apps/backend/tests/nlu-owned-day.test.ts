@@ -26,6 +26,33 @@ function fixture() {
 }
 
 describe("owned day read",()=>{
+  it("binds both endpoints to one reference and includes the last day across DST",async()=>{
+    const f=fixture();
+    const query={intent:"QUERY_EVENTS",dateText:"hoy",throughText:"mañana"};
+    const result=await readOwnedDay(f.db,f.token,f.scope,"¿Qué tengo entre hoy y mañana?",query,
+      {timeZone:"America/Los_Angeles"},f.clock);
+    expect(result).toMatchObject({status:"ok",date:"2028-03-11",throughDate:"2028-03-12",partial:true});
+    const [timed,civil]=f.queries.filter(q=>q.sql.includes("appointments"));
+    expect(timed.values.slice(2)).toEqual(["2028-03-12","America/Los_Angeles","2028-03-11",
+      "America/Los_Angeles","2028-03-11","America/Los_Angeles"]);
+    expect(timed.sql).toContain("starts_at < ((?::date + 1)::timestamp AT TIME ZONE ?");
+    expect(civil.values.slice(2)).toEqual(["2028-03-12","2028-03-11","2028-03-11"]);
+    expect(civil.sql).toContain("start_date>=?::date");
+    expect(civil.sql).toContain("end_date>?::date");
+  });
+  it("rejects altered or inverted endpoints and forged owner scope before reading",async()=>{
+    const f=fixture();
+    const call=(text:string,dateText:string,throughText:string,scope=f.scope)=>readOwnedDay(
+      f.db,f.token,scope,text,{intent:"QUERY_EVENTS",dateText,throughText},{timeZone:"UTC"},f.clock);
+    const query="Consulta mis citas del 2028-01-01 al 2028-01-02";
+    expect(await call(query,"2028-01-01","2028-01-03")).toEqual({status:"invalid"});
+    expect(await call(query,"2028-01-01","2028-01-02",{...f.scope,ownerId:randomUUID()})).toEqual({status:"invalid"});
+    expect(await call("Consulta mis citas de mañana a ayer","mañana","ayer")).toEqual({status:"invalid"});
+    expect(await call("Consulta mis citas de hoy","hoy","mañana")).toEqual({status:"invalid"});
+    expect(await f.read(query,"2028-01-01")).toEqual({status:"invalid"});
+    expect(await call(query+" de Ana","2028-01-01","2028-01-02")).toEqual({status:"invalid"});
+    expect(f.queries).toHaveLength(0);
+  });
   it("keeps rephrased queries bound to exactly one own day",async()=>{
     const f=fixture();
     for(const text of ["¿Qué tengo agendado para mañana?", "¿Tengo citas mañana?",

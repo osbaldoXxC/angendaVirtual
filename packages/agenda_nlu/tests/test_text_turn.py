@@ -15,6 +15,23 @@ MODEL=Path('fixture')
 
 
 class TextTurnTest(unittest.TestCase):
+    def test_queries_keep_both_endpoints_without_inventing_a_date(self):
+        infer=lambda *_: {"status":"experimental_candidate","intent":"QUERY_EVENTS"}
+        for text,start,end in (
+            ("¿Qué tengo entre hoy y mañana?", "hoy","mañana"),
+            ("Consulta mis citas del 12 de marzo de 2028 al 16 de marzo de 2028",
+             "12 de marzo de 2028","16 de marzo de 2028"),
+            ("Consulta mi agenda desde hoy hasta pasado mañana","hoy","pasado mañana"),
+            ("Consulta mis citas de ayer a hoy","ayer","hoy")):
+            self.assertEqual(_interpret(text,MODEL,infer),{"status":"candidate","candidate":{
+                "intent":"QUERY_EVENTS","dateText":start,"throughText":end}})
+        for text in ("Consulta mis citas del 2028-04-02 al 2028-04-01",
+                     "Consulta mis citas del 2028-02-01 al 2028-02-30"):
+            self.assertEqual(_interpret(text,MODEL,infer)["status"],"clarification_required")
+        mismatch=lambda *_: {"status":"experimental_candidate","intent":"CREATE_EVENT"}
+        self.assertEqual(_interpret("Consulta mis citas de hoy a mañana",MODEL,mismatch)["status"],
+                         "clarification_required")
+
     def test_dictated_title_requires_explicit_follow_up(self):
         def unexpected(*args, **kwargs):
             self.fail("No prediction may complete the title")

@@ -12,6 +12,7 @@ export type NluView = Readonly<{
 export type DayAnswer = Readonly<{
   step:number;
   date:string;
+  throughDate?:string;
   timeZone:string;
   partial:boolean;
   items:readonly {
@@ -100,19 +101,26 @@ function BusyIntervals({answer,locale}:{answer:BusyAnswer;locale:Locale}) {
 
 function DayAppointments({answer,locale}:{answer:DayAnswer;locale:Locale}) {
   const spanish=locale==="es-MX";
-  const date=new Intl.DateTimeFormat(locale,{dateStyle:"full",timeZone:"UTC"})
-    .format(new Date(answer.date+"T12:00:00Z"));
+  const dateFormatter=new Intl.DateTimeFormat(locale,{dateStyle:"full",timeZone:"UTC"});
+  const formatDay=(value:string)=>dateFormatter.format(new Date(value+"T12:00:00Z"));
+  const date=formatDay(answer.date);
+  const range=!!answer.throughDate && answer.throughDate!==answer.date;
   const instant=new Intl.DateTimeFormat(locale,{
-    day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZone:answer.timeZone,
+    day:"numeric",month:"short",...(range ? {year:"numeric" as const} : {}),
+    hour:"numeric",minute:"2-digit",timeZone:answer.timeZone,
   });
   function when(item:DayAnswer["items"][number]) {
-    if (item.kind==="ALL_DAY") return spanish ? "Todo el día" : "All day";
-    if (item.kind==="DATE_ONLY" || !item.startsAt) return spanish ? "Sin hora" : "No time set";
+    if (item.kind==="ALL_DAY" || item.kind==="DATE_ONLY" || !item.startsAt) {
+      const label=item.kind==="ALL_DAY" ? (spanish ? "Todo el día" : "All day") : (spanish ? "Sin hora" : "No time set");
+      if (!range || !item.startDate) return label;
+      return label+" · "+formatDay(item.startDate)+(item.endDate
+        ? (spanish ? " hasta " : " until ")+formatDay(item.endDate)+(spanish ? " (exclusivo)" : " (exclusive)") : "");
+    }
     const start=instant.format(new Date(item.startsAt));
     return item.endsAt ? start+" – "+instant.format(new Date(item.endsAt)) : start;
   }
   return <article>
-    <h3>{spanish ? "Mi agenda" : "My calendar"} · {date}</h3>
+    <h3>{spanish ? "Mi agenda" : "My calendar"} · {date}{range && answer.throughDate ? " – "+formatDay(answer.throughDate) : ""}</h3>
     <p>{answer.timeZone}</p>
     {answer.items.length ? <ul>{answer.items.map((item,index)=>
       <li key={index}><strong>{item.title}</strong> · {when(item)}</li>)}</ul>

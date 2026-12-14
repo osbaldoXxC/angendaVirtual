@@ -16,7 +16,8 @@ const candidate = z.strictObject({
   candidate:z.union([
     z.strictObject({intent:z.literal("CREATE_EVENT"),entities:z.array(z.unknown()).max(38)}),
     z.strictObject({intent:z.literal("CHECK_AVAILABILITY"),dateText:z.string().min(1).max(40)}),
-    z.strictObject({intent:z.literal("QUERY_EVENTS"),dateText:z.string().min(1).max(40)}),
+    z.strictObject({intent:z.literal("QUERY_EVENTS"),dateText:z.string().min(1).max(40),
+      throughText:z.string().min(1).max(40).optional()}),
     z.strictObject({intent:z.literal("CANCEL_EVENT"),title:z.string().min(1).max(512)}),
     z.strictObject({intent:z.literal("COMPLETE_EVENT"),title:z.string().min(1).max(512)}),
   ]),
@@ -121,14 +122,16 @@ export async function prepareAdmittedText(
       }
       if (value.intent==="QUERY_EVENTS") {
         if (job.actorId!==job.ownerId) {
-          return question(["Selecciona tu propia agenda para consultar tus citas del día."]);
+          return question(["Selecciona tu propia agenda para consultar tus citas."]);
         }
         const answer=await readOwnedDay(db,token,job,step.text,value,options[index],clock,referenceMs);
         if (answer.status==="unavailable") return unavailable;
         if (answer.status!=="ok") {
-          return question(["Indica una fecha válida y la zona horaria para consultar tus citas."]);
+          return question([value.throughText ? "Indica el inicio y el fin en orden y la zona horaria de la consulta."
+            : "Indica una fecha válida y la zona horaria para consultar tus citas."]);
         }
-        answers.push({step:index,date:answer.date,timeZone:answer.timeZone,items:answer.items,partial:answer.partial});
+        answers.push({step:index,date:answer.date,...(answer.throughDate ? {throughDate:answer.throughDate} : {}),
+          timeZone:answer.timeZone,items:answer.items,partial:answer.partial});
         continue;
       }
       if (value.intent==="CANCEL_EVENT" && job.actorId!==job.ownerId) {

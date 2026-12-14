@@ -99,6 +99,19 @@ function fixture(now="2028-01-01T00:00:00Z") {
 }
 
 describe("NLU text job to server turn",()=>{
+  it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL==="1")("reads an inclusive own date range through INT8 without leaking identifiers",async()=>{
+    const {bind,state}=fixture();
+    const infer=pythonTextInference(process.env.AGENDA_PYTHON!,resolve("packages/agenda_nlu/src"),
+      process.env.LOCALAPPDATA!,"experimental-int8");
+    const host=new NluReviewSession();
+    try {
+      const result=await host.prepare(bind("Consulta mis citas del 12 de marzo de 2028 al 16 de marzo de 2028",infer));
+      expect(result).toMatchObject({status:"review",views:[],answers:[{
+        date:"2028-03-12",throughDate:"2028-03-16",timeZone:"America/Guatemala",partial:true}]});
+      expect(JSON.stringify(result)).not.toContain('"id"');
+      expect(state.writes).toBe(0);
+    } finally {host.close();}
+  },20000);
   it("refuses a delegated completion or a model-supplied target",async()=>{
     const {prepare,job,state}=fixture();
     const text="Marca como realizada la cita «📅 Revisión»";
