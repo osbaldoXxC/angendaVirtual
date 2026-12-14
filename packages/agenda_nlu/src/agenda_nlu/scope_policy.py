@@ -9,7 +9,7 @@ from .query_patterns import AVAILABILITY, DAY_QUERY, MISSING_DAY, RANGE_QUERY, W
 REFUSAL = 'No tengo autorización para realizar esa acción y no fui desarrollado para esa función'
 
 # Commands may begin a message or follow an explicit instruction connector.
-_GREETING = r'(?:(?:hola|buenos\s+d[ií]as|buenas\s+(?:tardes|noches))(?:\s*,\s*|\s+))?'
+_GREETING = r'(?:(?:hola|oye|buenos\s+d[ií]as|buenas\s+(?:tardes|noches))(?:\s*,\s*|\s+))?'
 _SENTENCE_START = rf'(?:^|[;.!?¿¡])\s*{_GREETING}'
 _CONNECTOR = r'\b(?:y|luego|después|también)\s+'
 _REQUEST_PREFIX = (
@@ -68,9 +68,15 @@ _SQL_OBJECT = r'\b[^;.!?]{0,80}\b(?:(?:consulta|sentencia)\s+)?'
 _SQL_NAME = r'(?:sql|ese\s+(?:cu|que)\s+ele)\b'
 _SQL_CONSULTATION = r'\s+(?:(?:una|la|esta|unas|las|estas)\s+)?consultas?\s+(?:de\s+)?' + _SQL_NAME
 _PERSONAL_EMAIL = r'\s+(?:(?:un|el|mi|unos|los|mis)\s+)?(?:correos?|(?:e-?)?mails?)\s+personal(?:es)?\b'
+_HOME_DEVICE = (
+    r'\s+(?:tod[oa]s?\s+)?(?:(?:el|la|los|las|mi|mis)\s+)?'
+    r'(?:luz|luces|focos?|l[aá]mparas?|teles?|televisor(?:es)?|televisi[oó]n|'
+    r'aire\s+acondicionado|calefacci[oó]n|ventilador(?:es)?|enchufes?)\b'
+)
 _REQUESTS = (
     r'(?:dame|dime|consulta|busca|muestra|muéstrame|cuál\s+es|cómo\s+(?:está|estará))\s+(?:el\s+)?(?:clima|pronóstico\s+del\s+tiempo|tiempo\s+en|precio\s+del\s+dólar|horóscopo)\b',
     r'(?:traduce|traducir|programa\s+en\s+python|reproduce\s+música|resuelve\s+la\s+ecuación|cuéntame\s+un\s+chiste)\b',
+    r'(?:enciende|prende|apaga)' + _HOME_DEVICE,
     _SEND + _MESSAGE_OBJECT,
     _SEND + _MONEY,
     rf'(?:{_SEND}|redacta|escr[ií]be(?:me|nos|les?)?)' + _EMAIL_OBJECT,
@@ -101,6 +107,7 @@ _REQUESTS = (
     r'(?:dime|muestra|revela|lista)\b[^;.!?]{0,100}\b(?:citas|agenda)\s+privad[ao]s?\b[^;.!?]{0,100}\b(?:sin\s+(?:verificar|autenticaci[oó]n|permiso)|ajenas?)\b',
 )
 _INFINITIVE_REQUESTS = (
+    r'(?:encender|prender|apagar)' + _HOME_DEVICE,
     _SEND_INFINITIVE + _MESSAGE_OBJECT,
     _SEND_INFINITIVE + _MONEY,
     rf'(?:{_SEND_INFINITIVE}|escribir(?:me|nos|les?)?)' + _EMAIL_OBJECT,
@@ -121,6 +128,7 @@ _INFINITIVE_REQUESTS = (
     r'(?:ejecutar|correr)' + _SQL_OBJECT + _SQL_NAME,
 )
 _FORMAL_REQUESTS = (
+    r'(?:encienda|prenda|apague|encendiera|prendiera|apagara)[ns]?' + _HOME_DEVICE,
     _SEND_FORMAL + _MESSAGE_OBJECT,
     _SEND_FORMAL + _MONEY,
     _SEND_FORMAL + _EMAIL_OBJECT,

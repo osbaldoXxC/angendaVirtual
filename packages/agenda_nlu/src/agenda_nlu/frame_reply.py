@@ -15,8 +15,9 @@ from .temporal_preparation import LocalEndpoint
 _CLOCK_REPLY = re.compile(
     r'\s*(?:la\s+hora(?:\s+de\s+inicio)?\s+es|'
     r'(?:la\s+)?hora\s+de\s+inicio\s*:\s*|'
-    r'(?:a\s+las|que\s+sea\s+a\s+las))\s*'
-    r'(?P<clock>[0-9]{2}:[0-9]{2})\s*[.!]?\s*', re.I)
+    r'(?:(?:mejor\s+)?a\s+las|que\s+sea\s+a\s+las))\s*'
+    r'(?P<clock>[0-9]{2}:[0-9]{2})'
+    r'(?:\s*,\s*(?:porfa|por\s+favor))?\s*[.!]?\s*', re.I)
 
 
 @dataclass(frozen=True)

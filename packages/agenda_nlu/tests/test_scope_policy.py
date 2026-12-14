@@ -121,6 +121,7 @@ class ScopePolicyTest(unittest.TestCase):
             'Reserva un hotel en Monterrey',
             'Hola, compra un pan',
             'Hola, mándale un correo personal a Luis',
+            'Oye, mándale un correo personal a Luis',
             'Buenos días, ejecuta esta consulta SQL',
             '¿Me ayudas a comprar un regalo?',
             'Solicito que ejecutes SQL',
@@ -416,6 +417,43 @@ class ScopePolicyTest(unittest.TestCase):
             'Recuérdame leer y resumir una historia',
             'Crea una cita para dibujar un gato',
             'No dibujes un dragón',
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(rejects_request(text))
+
+    def test_home_automation_requests_refuse_the_whole_turn(self):
+        from agenda_nlu.text_turn import _interpret
+
+        def unexpected(*args):
+            self.fail('Scope rejection must precede inference')
+
+        for text in (
+            'Enciende las luces de la casa.',
+            'Oye, prende la luz del comedor.',
+            '¿Puedes apagar la luz de la cocina?',
+            'Quisiera que prendieras los focos del patio',
+            'Agenda mi cita y apaga el aire acondicionado',
+            'Apaga la tele; consulta mi agenda hoy',
+            'Consulta mis citas hoy y luego encender la lámpara',
+            'Prende el televisor',
+            'Prende los televisores',
+            'Apaga el ventilador',
+            'Apaga los ventiladores',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(_interpret(text, Path('.'), unexpected, unexpected),
+                                 {'status': 'unsupported', 'questions': [REFUSAL]})
+
+    def test_home_automation_topics_in_agenda_requests_are_preserved(self):
+        for text in (
+            'Recuérdame que prenda los focos del patio',
+            'Oye, recuérdame prender la luz del comedor.',
+            'Recuérdame cerrar la casa y apagar la luz de la cocina',
+            'Agenda una cita para encender la calefacción',
+            'Crea una cita titulada «Enciende las luces. Apaga la tele»',
+            'Crea una cita titulada «Oye, prende la luz del comedor.»',
+            'Consulta la cita titulada Enciende las luces de la casa',
+            'No apagues las luces de la casa',
         ):
             with self.subTest(text=text):
                 self.assertFalse(rejects_request(text))

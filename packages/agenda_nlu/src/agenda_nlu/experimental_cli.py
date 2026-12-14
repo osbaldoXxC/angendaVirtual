@@ -129,14 +129,16 @@ def _preview_one(text: str, model_path: Path, *, infer: Callable = _infer, rules
 # Split only at explicit instruction boundaries. A time or person joined by
 # "y" is not a boundary unless a recognized verb follows it.
 _VERB = r'(?:agenda(?:r|me)?|agéndame|crea|crear|anota|registra|programa|reserva|cancela|cancelar|elimina|borra|restaura|mueve|reprograma|cambia|modifica|asigna|reasigna|retira|comparte|consulta|busca|muestra|muéstrame|recuérdame|avísame|aprueba|rechaza|confirma|agrega|añade|completa|marca\s+como\s+(?:realizada|completada)|da\s+por\s+realizada|no\s+(?:cancela|canceles|agendes|crees|asignes))\b'
-_BOUNDARY = re.compile(r';\s*(?:(?:y|luego|después)\s+)?|(?:\by\s+|\b(?:luego|después)(?:\s+de\s+eso)?\s*,?\s+)(?=' + _VERB + ')', re.I)
+_BOUNDARY = re.compile(r';\s*(?:(?:y(?:\s+(?:luego|después|también))?|luego|después)\s+)?|(?:\by(?:\s+(?:luego|después|también))?\s+|\b(?:luego|después)(?:\s+de\s+eso)?\s*,?\s+)(?=' + _VERB + ')', re.I)
+_QUOTED_SEGMENT = re.compile(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»')
 _REFERENCE = re.compile(r'\b(?:esa cita|esa reunión|ese evento|la misma|el mismo|cámbiala|cámbialo|cancélala|asígnala|asígnale|recuérdame(?:lo|la))\b', re.I)
 
 
 def _segments(text: str):
     spans = []
     start = 0
-    for match in _BOUNDARY.finditer(text):
+    masked = _QUOTED_SEGMENT.sub(lambda match: '■' * len(match.group()), text)
+    for match in _BOUNDARY.finditer(masked):
         left, right = start, match.start()
         while left < right and text[left].isspace():
             left += 1
