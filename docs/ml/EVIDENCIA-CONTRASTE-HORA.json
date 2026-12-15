@@ -1,0 +1,24 @@
+{
+  "status": "BLOCKED",
+  "reason": "creation_control_crf_not_byte_reproducible",
+  "expected_crf_sha256": "cb434400d7323ace341eee0a239a6ccea91609ecea7d772832a20ab4037b0ee6",
+  "reproduced_crf_sha256": "c11854f8fe08433fdb7834c55d3fa731b4347e93404b4e8c9d35d0956d0f4baa",
+  "comparable": false,
+  "candidate_trained": false,
+  "evaluated": false,
+  "promoted": false,
+  "corpus_sha256": "ccbecda22ccde263aa0267ed94446973fdb9c175f26788c4f0748e84eb0fdce4",
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "crf_profile": "spanish-short-titles-v1",
+  "train_count": 2221,
+  "recipe": {
+    "c1": 0.1,
+    "c2": 0.1,
+    "max_iterations": 40,
+    "all_possible_transitions": true
+  },
+  "pycrfsuite_version": "0.9.12",
+  "limitation": "The recorded control metadata lacks its full training recipe; byte mismatch does not identify the cause.",
+  "test_evaluated": false,
+  "holdout_evaluated": false
+}
