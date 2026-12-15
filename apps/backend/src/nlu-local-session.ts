@@ -4,6 +4,7 @@ import type { MlLocalDispatch } from "./ml-local-dispatch.js";
 import type { Dispatch } from "./nlu-running-job.js";
 import { bindRunningText } from "./nlu-running-job.js";
 import type { TextInference } from "./nlu-python-worker.js";
+import { QueryContext } from "./nlu-query-context.js";
 import { NluReviewSession } from "./nlu-review-session.js";
 import { authorizedScope } from "./nlu-text-turn.js";
 import type { WavTranscription } from "./stt-python-worker.js";
@@ -30,7 +31,8 @@ export function createLocalNluSession(deps: {
   transcribe: WavTranscription;
 }) {
   const { db, dispatcher, clock, token, expiresAt, infer, transcribe } = deps;
-  const scope = { ...deps.scope };
+  const { actorId, sessionId, ownerId, linkRevision } = deps.scope;
+  const scope = { actorId, sessionId, ownerId, linkRevision };
   const lifetime = expiresAt - clock().getTime();
   if (
     !Number.isSafeInteger(expiresAt) ||
@@ -40,6 +42,7 @@ export function createLocalNluSession(deps: {
   )
     throw new Error("Invalid local session expiry");
   const text = new NluReviewSession();
+  const context = new QueryContext();
   const voice = createLocalVoiceAdapter(
     new VoiceReviewSession(db, scope, clock),
     token,
@@ -56,6 +59,7 @@ export function createLocalNluSession(deps: {
     closed = true;
     clearTimeout(timer);
     controller.abort();
+    context.invalidate();
     text.close();
     voice.close();
   }
@@ -108,57 +112,132 @@ export function createLocalNluSession(deps: {
       signal.removeEventListener("abort", abort);
     }
   }
+  function dispatchText(
+    value: string,
+    controls: readonly unknown[],
+    signal: AbortSignal,
+    predictor: TextInference,
+  ) {
+    return run(signal, controls, (local, snapshot) =>
+      dispatcher.submit(
+        scope,
+        token,
+        "NLU",
+        local,
+        async (dispatch) => ({
+          status: "ok",
+          value: await text.prepare(
+            bindRunningText(
+              db,
+              dispatch,
+              token,
+              value,
+              snapshot,
+              predictor,
+              clock,
+            ),
+          ),
+        }),
+        () => false,
+        () => text.close(),
+      ),
+    );
+  }
   return {
     close,
-    prepareText: (
+    prepareText: async (
       value: string,
       controls: readonly unknown[],
       signal: AbortSignal,
-    ) =>
-      run(signal, controls, (local, snapshot) =>
-        dispatcher.submit(
-          scope,
-          token,
-          "NLU",
-          local,
-          async (dispatch) => ({
-            status: "ok",
-            value: await text.prepare(
-              bindRunningText(
-                db,
-                dispatch,
-                token,
-                value,
-                snapshot,
-                infer,
-                clock,
-              ),
-            ),
-          }),
-          () => false,
-          () => text.close(),
-        ),
-      ),
-    clickText: (event: unknown, signal: AbortSignal) =>
-      run(signal, event, (_, snapshot) => text.click(token, snapshot)),
-    configureVoice: (preferences: unknown, signal: AbortSignal) =>
-      run(signal, preferences, (local, snapshot) =>
+    ) => {
+      const generation = context.invalidate();
+      text.close();
+      const result = await dispatchText(value, controls, signal, infer);
+      if (!context.isCurrent(generation)) return unavailable;
+      const revision =
+        scope.actorId === scope.ownerId
+          ? context.remember(
+              generation,
+              value,
+              clock().getTime(),
+              expiresAt,
+              result,
+            )
+          : undefined;
+      return revision ? { ...result, contextRevision: revision } : result;
+    },
+    answerQueryDay: async (
+      revision: unknown,
+      answer: unknown,
+      controls: readonly unknown[],
+      signal: AbortSignal,
+    ) => {
+      const consumed = context.consume(revision, answer, clock().getTime());
+      if (!consumed) return unavailable;
+      text.close();
+      const onlyQuery: TextInference = async (value, job) => {
+        const result = await infer(value, job);
+        if (
+          !result ||
+          typeof result !== "object" ||
+          !("status" in result) ||
+          result.status !== "candidate" ||
+          !("candidate" in result) ||
+          !result.candidate ||
+          typeof result.candidate !== "object" ||
+          !("intent" in result.candidate) ||
+          result.candidate.intent !== "QUERY_EVENTS"
+        )
+          return {
+            status: "clarification_required",
+            questions: [
+              "¿Quieres consultar las citas de tu agenda para ese día?",
+            ],
+          };
+        return result;
+      };
+      const result = await dispatchText(
+        consumed.text,
+        controls,
+        signal,
+        onlyQuery,
+      );
+      return context.isCurrent(consumed.generation) ? result : unavailable;
+    },
+    clickText: (event: unknown, signal: AbortSignal) => {
+      context.invalidate();
+      return run(signal, event, (_, snapshot) => text.click(token, snapshot));
+    },
+    configureVoice: (preferences: unknown, signal: AbortSignal) => {
+      context.invalidate();
+      return run(signal, preferences, (local, snapshot) =>
         voice.configure(snapshot, local),
-      ),
+      );
+    },
     transcribeVoice: (
       open: () => Readable,
       revision: number,
       signal: AbortSignal,
-    ) =>
-      run(signal, revision, (local, snapshot) =>
+    ) => {
+      context.invalidate();
+      return run(signal, revision, (local, snapshot) =>
         voice.transcribe(open, local, snapshot),
-      ),
+      );
+    },
     prepareVoice: (
       input: { revision: number; text: unknown; controls: readonly unknown[] },
       signal: AbortSignal,
-    ) =>
-      run(signal, input, (local, snapshot) => voice.prepare(snapshot, local)),
-    clickVoice: (event: unknown, signal: AbortSignal) =>
-      run(signal, event, (local, snapshot) => voice.click(snapshot, local)),
+    ) => {
+      context.invalidate();
+      return run(signal, input, (local, snapshot) =>
+        voice.prepare(snapshot, local),
+      );
+    },
+    clickVoice: (event: unknown, signal: AbortSignal) => {
+      context.invalidate();
+      return run(signal, event, (local, snapshot) =>
+        voice.click(snapshot, local),
+      );
+    },
   };
 }
