@@ -14,7 +14,7 @@ class ClockChallengerTests(unittest.TestCase):
             return dict(status='experimental_candidate', intent=text, entities=[])
         models = {'creation': ('folder', original), 'primary': ('other', original), 'secondary': ('secondary', original)}
         with patch('agenda_nlu.clock_challenger.strategy', side_effect=lambda m, literal: m):
-            with patch('agenda_nlu.clock_challenger.with_crf_entities', return_value={'intent':'CREATE_EVENT'}) as crf:
+            with patch('agenda_nlu.clock_turn.with_crf_entities', return_value={'intent':'CREATE_EVENT'}) as crf:
                 modified = challenger(models, b'crf')
                 self.assertIs(modified['primary'], models['primary'])
                 self.assertEqual(modified['creation'][1]('folder', 'QUERY_EVENTS')['intent'], 'QUERY_EVENTS')
