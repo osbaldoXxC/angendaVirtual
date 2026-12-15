@@ -2,11 +2,22 @@
 
 El plan maestro y las fichas correspondientes gobiernan alcance y dependencias. Asignar cada ticket a un solo agente, worktree y rama.
 
+Las 27 fichas enumeran 142 subtareas propuestas y definen una salida por módulo. Cada ticket del plan conserva ese criterio de salida y su lista de subtareas. Una división posterior requiere delimitar cada unidad, sus rutas editables y su aceptación.
+
+T-001, T-002, T-003 y T-004 cubren aportes a A05-T, W01, S01 y A04, respectivamente. Los cierres de módulo siguen sujetos a sus criterios y dependencias.
+
+Antes de reclamar un ticket, verificar el cierre integrado de sus dependencias, la autorización y las rutas permitidas. Los tickets con ficha incompleta permanecen en BLOCKED hasta completar esa lista, incluso si se cerraron sus dependencias. Trazar AP y resultados con SHA, comando y entorno. G05 se aplica por etapas cuando corresponde. I02 verifica la agregación global. Las pruebas y los gates que requieren AWS quedan sujetos a autorización. Consultar [pendientes por gate](docs/gobierno/PENDIENTES-POR-GATE.md).
+
 ## Contratos compartidos congelados
 
 | Archivo o ruta | Ticket responsable | Estado |
 |---|---|---|
-| Ninguno | — | Sin congelaciones registradas |
+| `apps/backend/prisma/schema.prisma` | — | Libre. T-007 debe confirmar el alcance del modelo físico. |
+| `apps/backend/prisma/migrations/**` | — | Libre. T-007 debe confirmar las migraciones pendientes. |
+| Tipos exportados en `packages/**` | — | Libre. Validar las rutas al delimitar los contratos de cada ticket. |
+| `apps/backend/src/application-http.ts` | — | Libre. Validar necesidad al delimitar los tickets con composición HTTP. |
+
+Al reclamar un ticket con cambios autorizados en un contrato compartido, registrar el ID responsable y congelar la ruta para los demás tickets. Actualizar el registro al cerrar o devolver el ticket.
 
 ## TODO
 
@@ -25,7 +36,7 @@ El plan maestro y las fichas correspondientes gobiernan alcance y dependencias. 
 - **Archivos permitidos:** `apps/web/src/AppointmentEditor.tsx`, `apps/web/src/http.ts`.
 - **Criterios de aceptación:** campo visible, enviado en `/api/v1/appointments/`; `pnpm verify` verde.
 - **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.1 Sol.
+- **Modelo sugerido:** GPT-6.2 Sol.
 - **Estado:** TODO. Desbloqueado tras F-000.
 
 ### T-003 — [arquitectura] Diseñar cifrado offline móvil
@@ -37,9 +48,623 @@ El plan maestro y las fichas correspondientes gobiernan alcance y dependencias. 
 - **Modelo sugerido:** GPT-6 Astra.
 - **Estado:** TODO. Desbloqueado tras F-000.
 
+### T-005 — A01 — Auditoría inicial
+
+- **ID:** T-005
+- **Assignee/Machine:** —
+- **Ficha de origen:** [A01](docs/gobierno/tareas/A01.md) · F00 · P0
+- **Objetivo:** Auditar en modo de solo lectura la base del repositorio, los permisos, los contratos y la trazabilidad AP.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación. Implementación, instalación y modificaciones del repositorio.
+- **Archivos permitidos:** Ninguno. Auditoría de solo lectura.
+- **Dependencias:** Ninguna.
+- **Condiciones de la ficha:** Identidad/ruta del repositorio privado existente y acceso autorizado. No inventar develop ni remotos.
+- **Criterios de aceptación:** (G01, G02, G06, G07) Ruta y base SHA verificadas, inventario sin modificaciones, discrepancias y preguntas clasificadas, aprobación de alcance posterior.
+- **Comando de verificación:** `pnpm verify`. Referencia del tablero. Para A01 corresponde solo la comprobación documental de los gates de la ficha.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** TODO. Sin dependencias del plan. Requiere autorización para ejecutar la auditoría.
+- **Subtareas de la ficha**
+  - A01.01. Identificar repo y permisos
+  - A01.02. inventariar base y cambios
+  - A01.03. contrastar decisiones y contratos
+  - A01.04. clasificar AP y pendientes
+  - A01.05. proponer alcance A02
+
 ## IN_PROGRESS
 
+Al reclamar un ticket, registra una sola máquina (A o B) en `Assignee/Machine`. La otra máquina debe respetar la asignación y los contratos congelados.
+
+Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+
 ## BLOCKED
+
+### T-006 — A02 — Fundamentos monorepo
+
+- **ID:** T-006
+- **Assignee/Machine:** —
+- **Ficha de origen:** [A02](docs/gobierno/tareas/A02.md) · F01 · P0
+- **Objetivo:** Completar la verificación del monorepo reproducible, con workspaces pnpm, herramientas fijadas, Docker local y CI de pruebas.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Contratos compartidos por confirmar:** Comprobar si los cambios de workspaces requieren tocar tipos exportados en `packages/**`.
+- **Dependencias:** T-005 (A01)
+- **Condiciones de la ficha:** Auditar estructura real, Node 24 LTS, versiones, ARM64 y permisos de instalación.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Entorno limpio reproducible y scripts documentados, typecheck/lint/tests aprobados, CI sin deploy ni secretos.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-005 (A01). Ficha incompleta: rutas editables por autorizar. La ficha mantiene A02 en PARTIAL pese a los fundamentos integrados.
+- **Subtareas de la ficha**
+  - A02.01. Auditar versiones exactas y skills
+  - A02.02. diseñar workspaces pnpm
+  - A02.03. configurar TS lint y formato
+  - A02.04. preparar Docker local y CI solo pruebas
+  - A02.05. verificar lockfiles y arranque
+
+### T-007 — A03 — Modelo físico y persistencia
+
+- **ID:** T-007
+- **Assignee/Machine:** —
+- **Ficha de origen:** [A03](docs/gobierno/tareas/A03.md) · F02 · P0
+- **Objetivo:** Completar el modelo físico y la persistencia, con restricciones relacionales, migraciones aisladas y pruebas transaccionales.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Contratos compartidos por confirmar:** `apps/backend/prisma/schema.prisma` y `apps/backend/prisma/migrations/**` para el modelo físico pendiente, sujetos a la lista de rutas autorizada.
+- **Dependencias:** T-005 (A01), T-006 (A02)
+- **Condiciones de la ficha:** Modelo físico, retención residual y contratos de wire por aprobar antes de tareas afectadas.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G11) Agenda única por propietario, referencias y aislamiento comprobados, migración y restauración ensayadas sin datos reales.
+- **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-005 (A01), T-006 (A02). Ficha incompleta: rutas editables por autorizar. La ficha mantiene A03 en PARTIAL pese a la persistencia inicial integrada.
+- **Subtareas de la ficha**
+  - A03.01. Revisar modelo lógico
+  - A03.02. aprobar ADR constraints y relaciones
+  - A03.03. preparar migraciones aisladas
+  - A03.04. fixtures ficticios
+  - A03.05. probar transacciones, rollback e índices
+
+### T-008 — A04 — Identidad y autorización
+
+- **ID:** T-008
+- **Assignee/Machine:** —
+- **Ficha de origen:** [A04](docs/gobierno/tareas/A04.md) · F02 · P0
+- **Objetivo:** Completar registro, inicio de sesión, sesiones, revocación y recuperación, reutilizando la evidencia integrada.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Contratos compartidos por confirmar:** Comprobar si la persistencia o la composición HTTP pendientes requieren Prisma o `apps/backend/src/application-http.ts`.
+- **Dependencias:** T-007 (A03)
+- **Condiciones de la ficha:** Procedimiento excepcional, criptografía, topología de sesión y verificación jurídica para datos reales. No bloquear flujo local ficticio no afectado.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Pruebas de aislamiento multiowner, revocación, single-flight, recuperación segura y límites OTP. Ningún acceso sin autorización.
+- **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
+- **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-007 (A03). Ficha incompleta: rutas editables por autorizar. La ficha mantiene A04 en PARTIAL. T-004 aporta evidencia de integración de fixtures.
+- **Subtareas de la ficha**
+  - A04.01. Registro/verificación e invitaciones
+  - A04.02. contraseña y LOGIN OTP
+  - A04.03. sesiones/refresh/CSRF
+  - A04.04. revocación y permisos
+  - A04.05. recuperación y operaciones sensibles
+
+### T-009 — A05 — Agenda manual
+
+- **ID:** T-009
+- **Assignee/Machine:** —
+- **Ficha de origen:** [A05](docs/gobierno/tareas/A05.md) · F03 · P0
+- **Objetivo:** Completar la agenda manual personal y laboral, con operaciones sobre citas, búsqueda, historial y restauración.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Contratos compartidos por confirmar:** Comprobar si el wire o los índices requieren Prisma o `apps/backend/src/application-http.ts`.
+- **Dependencias:** T-008 (A04)
+- **Condiciones de la ficha:** Wire, índices, validación temporal mínima. Sin introducir suposiciones sobre campos pendientes.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) CRUD autorizado, restauración sin reactivar asignaciones/avisos, búsqueda aislada, correcciones históricas auditadas.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-008 (A04). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - A05.01. Agenda personal/laboral
+  - A05.02. CRUD y privacidad
+  - A05.03. categorías/modalidades
+  - A05.04. filtros y búsqueda
+  - A05.05. histórico, restauración y eliminación lógica
+
+### T-010 — A05-T — Temporal y recurrencias
+
+- **ID:** T-010
+- **Assignee/Machine:** —
+- **Ficha de origen:** [A05-T](docs/gobierno/tareas/A05-T.md) · F03 · P1
+- **Objetivo:** Completar las reglas de fecha, hora y zona efectiva, las recurrencias, su edición por ámbito y los cruces temporales.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Contratos compartidos por confirmar:** Comprobar si las recurrencias requieren cambios en Prisma o en la composición HTTP.
+- **Dependencias:** T-009 (A05)
+- **Condiciones de la ficha:** Resolver límites de expansión, extremos exactos y diálogo DST antes de cada caso afectado.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Extremos inclusivo/exclusivo, DST explícito, día completo ocupado por defecto, conteo y preservación de ocurrencias pasadas.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-009 (A05). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - A05-T.01. Zona efectiva y DST
+  - A05-T.02. eventos sin hora/all-day
+  - A05-T.03. recurrencias y excepciones
+  - A05-T.04. edición por ámbito
+  - A05-T.05. cruces y recordatorios temporales
+
+### T-011 — A06 — Colaboración y avisos
+
+- **ID:** T-011
+- **Assignee/Machine:** —
+- **Ficha de origen:** [A06](docs/gobierno/tareas/A06.md) · F03 · P0
+- **Objetivo:** Completar la delegación, los acuses y las solicitudes sobre citas, con aprobación transaccional y avisos sujetos a consentimiento y revocación.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Contratos compartidos por confirmar:** Comprobar si las asignaciones, el outbox o los endpoints requieren Prisma o `apps/backend/src/application-http.ts`.
+- **Dependencias:** T-009 (A05), T-010 (A05-T)
+- **Condiciones de la ficha:** Contratos de estados, reintentos de entrega y reglas residuales OP06.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Asistente no muta cita existente sin dueño original, carreras no duplican, acuses por versión, avisos revocados no se envían.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-009 (A05), T-010 (A05-T). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - A06.01. Delegar y acuses
+  - A06.02. solicitudes y expiración 7 días
+  - A06.03. aprobación OTP transaccional
+  - A06.04. finalización y comentarios
+  - A06.05. outbox/avisos/consentimiento
+  - A06.06. revocación/privatización
+
+### T-012 — A07 — Caché y revalidación
+
+- **ID:** T-012
+- **Assignee/Machine:** —
+- **Ficha de origen:** [A07](docs/gobierno/tareas/A07.md) · F03 · P1
+- **Objetivo:** Completar claves, ETag, invalidación y revalidación en clientes, con degradación segura ante fallos de Redis.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Contratos compartidos por confirmar:** Comprobar si la revalidación afecta tipos exportados en `packages/**` o la composición HTTP.
+- **Dependencias:** T-011 (A06)
+- **Condiciones de la ficha:** TTL/claves, matriz de degradación y pruebas de atomicidad.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G10) 200/304 autorizados, permisos revocados nunca leídos de caché, fallo Redis no omite seguridad.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-011 (A06). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - A07.01. Claves por alcance
+  - A07.02. ETag tras auth
+  - A07.03. invalidación por versión
+  - A07.04. revalidación clientes
+  - A07.05. degradación Redis
+
+### T-013 — W01 — Web base
+
+- **ID:** T-013
+- **Assignee/Machine:** —
+- **Ficha de origen:** [W01](docs/gobierno/tareas/W01.md) · F04 · P1
+- **Objetivo:** Completar la base web con sesión segura, calendario, editor, internacionalización y diseño adaptable.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Dependencias:** T-008 (A04), T-009 (A05)
+- **Condiciones de la ficha:** Auditoría librerías, prototipos y matriz navegadores.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) React/Vite, es-MX/en-US, navegación accesible, RAM sin localStorage, formularios validados.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-008 (A04), T-009 (A05). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - W01.01. Auditar Tailwind/shadcn/router
+  - W01.02. tokens índigo e i18n
+  - W01.03. sesión segura
+  - W01.04. calendario y editor
+  - W01.05. layout adaptativo
+
+### T-014 — W02 — Web colaboración
+
+- **ID:** T-014
+- **Assignee/Machine:** —
+- **Ficha de origen:** [W02](docs/gobierno/tareas/W02.md) · F04 · P1
+- **Objetivo:** Completar bandejas, acuses, avisos, búsqueda y preferencias web, con revalidación y pruebas de accesibilidad.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Dependencias:** T-013 (W01), T-011 (A06), T-012 (A07)
+- **Condiciones de la ficha:** Versiones estables vigentes, Safari real, auditoría de componentes.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Playwright/axe-core, WCAG 2.2 AA manual, permisos y estados accesibles. Navegadores reales según alcance.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-013 (W01), T-011 (A06), T-012 (A07). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - W02.01. Bandejas y acuses
+  - W02.02. avisos y búsqueda
+  - W02.03. preferencias
+  - W02.04. revalidación y errores
+  - W02.05. E2E y axe-core
+
+### T-015 — M01 — Móvil base seguro
+
+- **ID:** T-015
+- **Assignee/Machine:** —
+- **Ficha de origen:** [M01](docs/gobierno/tareas/M01.md) · F04 · P1
+- **Objetivo:** Completar la base móvil con navegación, sesión segura, bloqueo en segundo plano y biometría.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Dependencias:** T-008 (A04)
+- **Condiciones de la ficha:** Android mínimo por auditoría, iOS mínimo pendiente, capacidad dispositivos.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sesiones y cambios de estado seguros en dispositivos físicos, sin credenciales inseguras.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-008 (A04). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - M01.01. Auditar Expo y NativeWind
+  - M01.02. React Navigation
+  - M01.03. login y SecureStore
+  - M01.04. bloqueo segundo plano
+  - M01.05. biometría y preferencias
+
+### T-016 — M02 — Móvil agenda
+
+- **ID:** T-016
+- **Assignee/Machine:** —
+- **Ficha de origen:** [M02](docs/gobierno/tareas/M02.md) · F04 · P1
+- **Objetivo:** Completar la agenda móvil con calendario, editor, colaboración y avisos, con pruebas nativas y de conectividad.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Dependencias:** T-015 (M01), T-011 (A06), T-012 (A07)
+- **Condiciones de la ficha:** Matriz plataformas y dispositivos, auditoría dependencias.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Maestro y pruebas físicas, TalkBack/VoiceOver, consentimiento y permisos.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-015 (M01), T-011 (A06), T-012 (A07). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - M02.01. Calendario y editor
+  - M02.02. delegación y avisos
+  - M02.03. accesibilidad nativa
+  - M02.04. red 4G/WiFi y errores
+  - M02.05. E2E
+
+### T-017 — S01 — Offline cifrado
+
+- **ID:** T-017
+- **Assignee/Machine:** —
+- **Ficha de origen:** [S01](docs/gobierno/tareas/S01.md) · F04 · P1
+- **Objetivo:** Completar el almacenamiento cifrado del snapshot móvil, el desbloqueo, el vencimiento y la purga de datos y claves.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Dependencias:** T-016 (M02), T-012 (A07)
+- **Condiciones de la ficha:** Cifrado/gestión claves/reloj y escenarios físicos, alcance de snapshot.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin acceso vencido, sin persistencia web, datos/claves purgados y aislamiento probado.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-016 (M02), T-012 (A07). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - S01.01. Auditar almacenamiento/llaves
+  - S01.02. ventana 30/90 días por solapamiento
+  - S01.03. desbloqueo y reloj
+  - S01.04. vencimiento 7 días/avisos
+  - S01.05. purga logout/revocación
+
+### T-018 — S02 — Sincronización offline
+
+- **ID:** T-018
+- **Assignee/Machine:** —
+- **Ficha de origen:** [S02](docs/gobierno/tareas/S02.md) · F04 · P1
+- **Objetivo:** Completar la sincronización offline con cola cifrada, revalidación, idempotencia y resolución manual de conflictos.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Dependencias:** T-017 (S01), T-011 (A06)
+- **Condiciones de la ficha:** Contrato sync y manejo de rechazos/transacciones antes de ejecutar.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin overwrites ni bypass, borradores autorizados hasta resolución/vencimiento, recuperación y revocación probadas.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-017 (S01), T-011 (A06). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - S02.01. Cola cifrada
+  - S02.02. revalidación y reautenticación
+  - S02.03. versiones/idempotencia
+  - S02.04. conflicto manual y borradores
+  - S02.05. purga y reintentos
+
+### T-019 — ML01 — Contrato semántico
+
+- **ID:** T-019
+- **Assignee/Machine:** —
+- **Ficha de origen:** [ML01](docs/gobierno/tareas/ML01.md) · F05 · P0
+- **Objetivo:** Versionar el contrato semántico de intenciones, entidades y salidas y obtener la aprobación aplicable a producto.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Contratos compartidos por confirmar:** Comprobar si la especificación se materializa en tipos exportados en `packages/**`.
+- **Dependencias:** T-005 (A01)
+- **Condiciones de la ficha:** El propietario aprobó el [inventario 0.2.0-candidate](docs/ml/CATALOGO-CANDIDATO-REVISION.md) de 28 intenciones y 38 entidades para anotación y entrenamiento. La decisión se limita a la versión verificada y deja pendientes los controles de producto y la revisión de ambigüedades.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Catálogo intenciones/entidades aprobado y contrato sin ejecución directa, especificación versionada.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-005 (A01). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - ML01.01. Derivar opciones de catálogo sin aprobar por inferencia
+  - ML01.02. entidades y etiquetas
+  - ML01.03. schema y riesgos
+  - ML01.04. casos ambiguos/desconocidos
+  - ML01.05. solicitar aprobación
+
+### T-020 — ML02 — Piloto y corpus
+
+- **ID:** T-020
+- **Assignee/Machine:** —
+- **Ficha de origen:** [ML02](docs/gobierno/tareas/ML02.md) · F05 · P0
+- **Objetivo:** Preparar el piloto y el corpus sintético con procedencia de etiquetas, control de calidad y split por grupos.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Dependencias:** T-019 (ML01)
+- **Condiciones de la ficha:** Revisión selectiva del propietario y verificación automática de cada ejemplo. Proporciones, herramientas y métricas seleccionadas con evidencia. Rige la decisión vigente sobre supervisión débil trazable y revisión selectiva del propietario.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Validación automática del corpus, procedencia de etiquetas y revisión selectiva del propietario, datos ficticios, conjunto de evaluación separado y versionado.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-019 (ML01). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - ML02.01. Preparar la revisión selectiva del propietario
+  - ML02.02. comparar estrategias y Label Studio/JSONL
+  - ML02.03. piloto 500 y evaluación de calidad de anotación
+  - ML02.04. Corpus de 5000 y revisión selectiva del propietario
+  - ML02.05. split por grupos y hash
+
+### T-021 — ML03 — Baseline clásico
+
+- **ID:** T-021
+- **Assignee/Machine:** —
+- **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · F05 · P1
+- **Objetivo:** Establecer un baseline clásico reproducible para intenciones y entidades con TF-IDF, regresión logística y CRF.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Dependencias:** T-020 (ML02)
+- **Condiciones de la ficha:** Entorno aprobado, datos validados y parámetros experimentales.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Mismo split y evidencia comparable. Cinco semillas fijadas antes de campaña, media y variabilidad registradas.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-020 (ML02). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - ML03.01. TF-IDF sin leakage
+  - ML03.02. regresión logística
+  - ML03.03. CRF
+  - ML03.04. semillas reproducibles
+  - ML03.05. reporte por intención/entidad
+
+### T-022 — ML04 — Modelos desde cero
+
+- **ID:** T-022
+- **Assignee/Machine:** —
+- **Ficha de origen:** [ML04](docs/gobierno/tareas/ML04.md) · F05 · P1
+- **Objetivo:** Entrenar y comparar tokenizadores y modelos desde cero con los datos y semillas de referencia.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Dependencias:** T-021 (ML03)
+- **Condiciones de la ficha:** Entorno local/servicio gratuito por evaluar sin datos privados, hiperparámetros no inventados.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Pesos/tokenizadores desde cero, cinco semillas, reproducibilidad y benchmarking con mismos datos.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-021 (ML03). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - ML04.01. Comparar tokenizadores
+  - ML04.02. BiGRU/BiLSTM
+  - ML04.03. Transformer compacto
+  - ML04.04. entrenamiento PyTorch
+  - ML04.05. comparar resultados y recursos
+
+### T-023 — ML05 — Motor temporal y diálogo
+
+- **ID:** T-023
+- **Assignee/Machine:** —
+- **Ficha de origen:** [ML05](docs/gobierno/tareas/ML05.md) · F05 · P1
+- **Objetivo:** Resolver el tiempo de forma determinista y gestionar aclaraciones, contexto y propuestas por cuenta, sesión y ámbito.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Dependencias:** T-019 (ML01), T-010 (A05-T)
+- **Condiciones de la ficha:** Conversaciones simultáneas pendiente, límites y almacenamiento por benchmarking.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09) No inventar fechas/citas, autorización de alternativas y separación por cuenta/sesión/ámbito.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-019 (ML01), T-010 (A05-T). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - ML05.01. Resolución temporal determinista
+  - ML05.02. ambigüedad
+  - ML05.03. contexto 30 min
+  - ML05.04. comparar Redis/RAM y límite turnos
+  - ML05.05. propuestas 5 min
+
+### T-024 — ML06 — Calibración y calidad
+
+- **ID:** T-024
+- **Assignee/Machine:** —
+- **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · F05 · P1
+- **Objetivo:** Calibrar en validación, evaluar el rechazo seguro y medir el candidato por tipo de operación y riesgo.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Dependencias:** T-022 (ML04), T-023 (ML05)
+- **Condiciones de la ficha:** Umbrales, métricas y método de detección por evaluar.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Rechazo seguro, no contaminación, informe por intención/entidad/operación/riesgo sin umbrales inventados.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-022 (ML04), T-023 (ML05). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - ML06.01. Comparar detección desconocidos
+  - ML06.02. calibrar en validación
+  - ML06.03. medir por riesgo
+  - ML06.04. fijar umbrales con aprobación
+  - ML06.05. prueba congelada
+
+### T-025 — ML07 — Optimización y registro
+
+- **ID:** T-025
+- **Assignee/Machine:** —
+- **Ficha de origen:** [ML07](docs/gobierno/tareas/ML07.md) · F05 · P2
+- **Objetivo:** Comparar candidatos optimizados en ARM64 y preparar su registro, activación y reversión con evidencia.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Dependencias:** T-024 (ML06)
+- **Condiciones de la ficha:** Compatibilidad real, método de activación y alternativa autorizada.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10, G12) Candidato seleccionado con evidencia, S3 privado sujeto a presupuesto, últimas tres versiones y activo/rollback protegidos, reserva RAM 20%.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-024 (ML06). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - ML07.01. Evaluar ONNX ARM64
+  - ML07.02. comparar FP32 FP16 INT8
+  - ML07.03. medir paridad/CPU/RAM
+  - ML07.04. manifest/hash
+  - ML07.05. plan de activación y rollback
+
+### T-026 — ML08 — NLU textual
+
+- **ID:** T-026
+- **Assignee/Machine:** —
+- **Ficha de origen:** [ML08](docs/gobierno/tareas/ML08.md) · F05 · P1
+- **Objetivo:** Completar la integración del NLU textual, con coordinador global, cuotas, reintentos, confirmaciones e historial privado.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Contratos compartidos por confirmar:** Comprobar si la integración textual requiere `apps/backend/src/application-http.ts` o tipos exportados en `packages/**`.
+- **Dependencias:** T-025 (ML07), T-011 (A06), T-012 (A07)
+- **Condiciones de la ficha:** Lua y equidad por evaluar, acceso feedback pendiente, límites de texto y contexto.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10) Espera y ejecución 60 s independientes, reintento dentro plazo, estados 15 min, historial privado 30 días por mensaje, no bypass.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-025 (ML07), T-011 (A06), T-012 (A07). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - ML08.01. Coordinador Redis
+  - ML08.02. cuotas 20/5 y una activa
+  - ML08.03. equidad/atomicidad/reintento
+  - ML08.04. polling 1–5 s
+  - ML08.05. confirmaciones
+  - ML08.06. historial/feedback/títulos
+
+### T-027 — ML09 — STT autoalojado
+
+- **ID:** T-027
+- **Assignee/Machine:** —
+- **Ficha de origen:** [ML09](docs/gobierno/tareas/ML09.md) · F05 · P1
+- **Objetivo:** Evaluar e integrar el STT autoalojado con buffers en memoria y revisión de transcripciones.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Dependencias:** T-019 (ML01), T-015 (M01)
+- **Condiciones de la ficha:** Motor, formatos, buffers, normalización y compatibilidad medidos.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10) Máximo 60 s/10 MB, audio no persistido, eliminación inmediata, incertidumbre requiere aclaración y cancelación segura.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-019 (ML01), T-015 (M01). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - ML09.01. Evaluar Vosk español/ARM64
+  - ML09.02. formatos compatibles
+  - ML09.03. normalización
+  - ML09.04. streaming y buffers
+  - ML09.05. revisión de transcripción
+
+### T-028 — ML10 — Voz y TTS
+
+- **ID:** T-028
+- **Assignee/Machine:** —
+- **Ficha de origen:** [ML10](docs/gobierno/tareas/ML10.md) · F05 · P1
+- **Objetivo:** Completar la interacción de texto y voz, con TTS local candidato, controles de reproducción y alternativa textual.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Dependencias:** T-026 (ML08), T-027 (ML09)
+- **Condiciones de la ficha:** Piper licencias/compatibilidad y rendimiento por evaluar, configuración privacidad.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10) Flujo E2E sin acceso indebido, voz automática solo entrada voz, permisos por tipo, alternativa textual.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-026 (ML08), T-027 (ML09). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - ML10.01. Integrar texto/voz
+  - ML10.02. Piper local candidato
+  - ML10.03. privacidad vocal opt-in
+  - ML10.04. pausar/reanudar/detener
+  - ML10.05. velocidades 0.5–2 por 0.25
+  - ML10.06. fallback texto
+
+### T-029 — I01 — Infraestructura local y diseño AWS
+
+- **ID:** T-029
+- **Assignee/Machine:** —
+- **Ficha de origen:** [I01](docs/gobierno/tareas/I01.md) · F06 · P0
+- **Objetivo:** Verificar la infraestructura local y diseñar red, estado Terraform, respaldos, capacidad y operación para AWS.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Dependencias:** T-006 (A02), T-008 (A04)
+- **Condiciones de la ficha:** Dominios, SKU, precios, DNS, backup/lock/secretos y autorizaciones facturables.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G10, G11, G12) Diseño reproducible, staging aislado, presupuesto <=18 USD incl impuestos/pruebas, RPO/RTO ensayables. Cualquier apply requiere autorización.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-006 (A02), T-008 (A04). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - I01.01. Auditar Docker/ARM
+  - I01.02. Terraform plan y estado
+  - I01.03. red y TLS
+  - I01.04. backup WAL/PITR
+  - I01.05. costos y capacidad
+  - I01.06. runbooks de operación
+
+### T-030 — I02 — Integración y gates
+
+- **ID:** T-030
+- **Assignee/Machine:** —
+- **Ficha de origen:** [I02](docs/gobierno/tareas/I02.md) · F06 · P0
+- **Objetivo:** Consolidar la regresión integral, la cobertura, la accesibilidad, la seguridad y la evidencia operativa de los gates.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Dependencias:** T-029 (I01), T-014 (W02), T-016 (M02), T-018 (S02), T-028 (ML10)
+- **Condiciones de la ficha:** Umbrales de rendimiento, revisión legal y riesgo, herramientas auditadas, evidencia de recuperación.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12) Todos críticos PASS, cada cobertura >=80%, sin altos/críticos, RPO<=1h RTO<=8h demostrados, evidencia completa.
+- **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
+- **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-029 (I01), T-014 (W02), T-016 (M02), T-018 (S02), T-028 (ML10). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - I02.01. Regresión integral
+  - I02.02. agregación V8/Istanbul
+  - I02.03. ZAP/Semgrep/Gitleaks/Trivy
+  - I02.04. axe y pruebas físicas
+  - I02.05. k6 y ARM
+  - I02.06. ensayo RPO/RTO y presupuesto
+  - I02.07. revisión legal/riesgo
+
+### T-031 — I03 — Entrega manual autorizada
+
+- **ID:** T-031
+- **Assignee/Machine:** —
+- **Ficha de origen:** [I03](docs/gobierno/tareas/I03.md) · F07 · P0
+- **Objetivo:** Preparar la entrega manual mediante autorizaciones independientes y comprobaciones de versión, respaldo, rollback y operación.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Dependencias:** T-030 (I02)
+- **Condiciones de la ficha:** Dominios y roles operativos, gates productivos y autorización expresa. No ejecutar esta planificación.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13) Autorizaciones independientes, SHA/digest y rollback comprobados, admin/suplente designados, gates productivos antes de publicación.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por T-030 (I02). Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - I03.01. Aprobar entregable develop a main
+  - I03.02. verificar backup y rollback
+  - I03.03. solicitar permisos específicos
+  - I03.04. ventana/aviso
+  - I03.05. publicación manual
+  - I03.06. verificación y reporte
 
 ## DONE
 
@@ -74,9 +699,22 @@ El plan maestro y las fichas correspondientes gobiernan alcance y dependencias. 
 - **Modelo sugerido:** GPT-6.1 Sol; escalar a GPT-6 Astra solo si Sol no resuelve un fallo de configuración de Playwright.
 - **Estado:** DONE. `pnpm verify` terminó con código 0. Vitest registró 219 pruebas aprobadas y 41 omitidas. Las 9 pruebas web pasaron con `node:test`, incluidas las 3 de Edge con `playwright-core`.
 
+### F-001 — [fundacional] Poblar y refinar el tablero desde el plan maestro
+
+- **ID:** F-001
+- **Assignee/Machine:** —
+- **Objetivo:** Registrar las 27 tareas y sus 142 subtareas en el tablero y revisar las rutas autorizadas en sus fichas.
+- **No objetivos:** Implementación de los módulos, cambios de contratos y asignación de rutas por inferencia.
+- **Archivos permitidos:** `TASKS.md`.
+- **Criterios de aceptación:** Cada tarea tiene una entrada trazable con dependencias y gates. Las fichas que carecen de rutas editables explícitas quedan identificadas como incompletas y sus tickets bloqueados.
+- **Comando de verificación:** `git diff --check` y `pnpm verify`. Comparar en el tablero los IDs, las dependencias y las subtareas con las fichas y el plan.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Estado:** DONE. 27 tareas y 142 subtareas registradas. A01 admite solo lectura. T-006 a T-031 requieren completar la lista de archivos permitidos de sus fichas.
+
 ## Plantilla de ticket
 
 - **ID:**
+- **Assignee/Machine:** (A / B / —)
 - **Objetivo:**
 - **No objetivos:**
 - **Archivos permitidos:**
