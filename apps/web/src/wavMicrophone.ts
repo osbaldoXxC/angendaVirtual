@@ -98,29 +98,32 @@ export async function startWavCapture(
         track.stop();
       });
       void (async () => {
-        try {
-          await audioContext.close();
-        } catch {
-          /* Device was already closed. */
-        }
         const erase = () => {
           for (const chunk of chunks) chunk.fill(0);
           chunks.length = 0;
         };
-        if (error) {
+        // Dispose captured samples before awaiting the device shutdown. A late
+        // cancellation must never return the already-finished recording.
+        const fail = async (reason: Error) => {
           erase();
-          rejectResult(error);
+          try {
+            await audioContext.close();
+          } catch {
+            /* Device was already closed. */
+          }
+          rejectResult(signal.aborted ? aborted() : reason);
+        };
+        if (error) {
+          await fail(error);
           return;
         }
         if (!samples || !nonzero) {
-          erase();
-          rejectResult(new Error("Empty or silent audio"));
+          await fail(new Error("Empty or silent audio"));
           return;
         }
         const bytes = WAV_HEADER + samples * 2;
         if (bytes > MAX_BYTES) {
-          erase();
-          rejectResult(new Error("Audio exceeds limit"));
+          await fail(new Error("Audio exceeds limit"));
           return;
         }
         const buffer = new ArrayBuffer(bytes),
@@ -149,11 +152,23 @@ export async function startWavCapture(
             offset += 2;
           }
         erase();
-        resolveResult(new Blob([buffer], { type: "audio/wav" }));
+        const blob = new Blob([buffer], { type: "audio/wav" });
+        new Uint8Array(buffer).fill(0);
+        try {
+          await audioContext.close();
+        } catch {
+          /* Device was already closed. */
+        }
+        if (signal.aborted) {
+          rejectResult(aborted());
+          return;
+        }
+        resolveResult(blob);
       })();
     };
     const cancel = () => finish(aborted());
     const ended = () => finish(new Error("Microphone ended"));
+    const timer = setTimeout(() => finish(), 60_000);
     audioStream
       .getAudioTracks()
       .forEach((track) =>
@@ -163,11 +178,16 @@ export async function startWavCapture(
     processor.onaudioprocess = (event) => {
       if (finished) return;
       const input = event.inputBuffer.getChannelData(0);
-      const count = Math.min(input.length, MAX_SAMPLES - samples);
+      if (input.length > MAX_SAMPLES - samples) {
+        finish(new Error("Audio exceeds limit"));
+        return;
+      }
+      const count = input.length;
       const pcm = new Int16Array(count);
       for (let i = 0; i < count; i++) {
         const value = input[i];
         if (!Number.isFinite(value)) {
+          pcm.fill(0);
           finish(new Error("Invalid audio"));
           return;
         }
@@ -187,7 +207,6 @@ export async function startWavCapture(
     source.connect(processor);
     processor.connect(mute);
     mute.connect(audioContext.destination);
-    const timer = setTimeout(() => finish(), 60_000);
     if (signal.aborted) cancel();
     return { result, stop: () => finish() };
   } catch (error) {

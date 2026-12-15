@@ -61,8 +61,9 @@ const prediction = z.union([
       .max(5),
   }),
 ]);
+// Match the connector text consumed by Python's _BOUNDARY, without the next command.
 const separator =
-  /^(?:;\s*(?:(?:y|luego|después)\s+)?|y\s+|(?:luego|después)(?:\s+de\s+eso)?\s*,?\s+)$/iu;
+  /^(?:;\s*(?:(?:y(?:\s+(?:luego|después|también))?|luego|después)\s+)?|y(?:\s+(?:luego|después|también))?\s+|(?:luego|después)(?:\s+de\s+eso)?\s*,?\s+)$/iu;
 const unavailable = { status: "unavailable" } as const;
 type IncompleteStep = {
   step: number;

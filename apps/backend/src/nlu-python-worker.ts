@@ -44,7 +44,8 @@ export function pythonJsonWorker(
     | "refusal_turn"
     | "dialogue_turn"
     | "civil_turn"
-    | "short_civil_turn",
+    | "short_civil_turn"
+    | "integral_turn",
   config: { LOCALAPPDATA: string } | { AGENDA_STT_MODEL: string },
 ) {
   if (![executable, source, ...Object.values(config)].every(isAbsolute)) {
@@ -148,26 +149,29 @@ export function pythonTextInference(
     | "experimental-refusals-int8"
     | "experimental-dialogue-int8"
     | "experimental-civil-int8"
-    | "experimental-short-civil-int8" = "baseline",
+    | "experimental-short-civil-int8"
+    | "experimental-integral-int8" = "baseline",
 ): TextInference {
   const module =
-    variant === "experimental-short-civil-int8"
-      ? "short_civil_turn"
-      : variant === "experimental-civil-int8"
-        ? "civil_turn"
-        : variant === "experimental-dialogue-int8"
-          ? "dialogue_turn"
-          : variant === "experimental-refusals-int8"
-            ? "refusal_turn"
-            : variant === "experimental-titles-int8"
-              ? "quoted_turn"
-              : variant === "experimental-int8"
-                ? "int8_turn"
-                : variant === "experimental-families"
-                  ? "family_turn"
-                  : variant === "experimental-subwords"
-                    ? "subword_turn"
-                    : "text_turn";
+    variant === "experimental-integral-int8"
+      ? "integral_turn"
+      : variant === "experimental-short-civil-int8"
+        ? "short_civil_turn"
+        : variant === "experimental-civil-int8"
+          ? "civil_turn"
+          : variant === "experimental-dialogue-int8"
+            ? "dialogue_turn"
+            : variant === "experimental-refusals-int8"
+              ? "refusal_turn"
+              : variant === "experimental-titles-int8"
+                ? "quoted_turn"
+                : variant === "experimental-int8"
+                  ? "int8_turn"
+                  : variant === "experimental-families"
+                    ? "family_turn"
+                    : variant === "experimental-subwords"
+                      ? "subword_turn"
+                      : "text_turn";
   const run = pythonJsonWorker(executable, source, module, {
     LOCALAPPDATA: localAppData,
   });

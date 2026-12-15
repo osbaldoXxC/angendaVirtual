@@ -763,6 +763,109 @@ describe("NLU text job to server turn", () => {
     });
     expect(state.writes).toBe(0);
   });
+  it.each([" y luego ", " y también ", " y después ", "; y luego "])(
+    "accepts the Python batch connector %j",
+    async (gap) => {
+      const { prepare, state } = fixture();
+      const first = "Consulta mis citas tituladas «📅 Revisión» el 2028-04-01";
+      const second = "consulta mis citas el 2028-04-02";
+      const text = first + gap + second;
+      const end = Array.from(first).length;
+      const start = end + Array.from(gap).length;
+      const steps = [
+        {
+          start: 0,
+          end,
+          result: {
+            status: "candidate",
+            candidate: {
+              intent: "QUERY_EVENTS",
+              dateText: "2028-04-01",
+              titleText: "📅 Revisión",
+            },
+          },
+        },
+        {
+          start,
+          end: Array.from(text).length,
+          result: {
+            status: "candidate",
+            candidate: { intent: "QUERY_EVENTS", dateText: "2028-04-02" },
+          },
+        },
+      ];
+      const result = await prepare(text, async () => ({
+        status: "multiple",
+        steps,
+      }));
+      if (result.status !== "review")
+        throw Error(`Expected a query review, got ${result.status}`);
+      try {
+        expect(result.views).toEqual([]);
+        expect(result.answers).toMatchObject([
+          { step: 0, date: "2028-04-01", titleText: "📅 Revisión" },
+          { step: 1, date: "2028-04-02" },
+        ]);
+        expect(state.writes).toBe(0);
+      } finally {
+        result.turn.close();
+      }
+    },
+  );
+  it("rejects commands omitted from a multiword connector gap", async () => {
+    const { prepare, state } = fixture();
+    const gap = "; y luego compra boletos; ";
+    const text = cancel + gap + cancel;
+    const end = Array.from(cancel).length;
+    const steps = [
+      { start: 0, end, result: candidate },
+      {
+        start: end + gap.length,
+        end: Array.from(text).length,
+        result: candidate,
+      },
+    ];
+    expect(
+      await prepare(text, async () => ({ status: "multiple", steps })),
+    ).toEqual({
+      status: "clarification_required",
+      questions: ["¿Puedes separar claramente las instrucciones?"],
+    });
+    expect(state.writes).toBe(0);
+  });
+  it("keeps the five-step limit with multiword connectors", async () => {
+    const { prepare, state } = fixture();
+    const gap = "; y luego ";
+    const length = Array.from(cancel).length;
+    const questions = ["¿Cuál cita quieres cancelar?"];
+    const steps = Array.from({ length: 6 }, (_, step) => {
+      const start = step * (length + gap.length);
+      return {
+        start,
+        end: start + length,
+        result: { status: "clarification_required", questions },
+      };
+    });
+    const batch = (count: number) =>
+      Array.from({ length: count }, () => cancel).join(gap);
+    const five = await prepare(batch(5), async () => ({
+      status: "multiple",
+      steps: steps.slice(0, 5),
+    }));
+    expect(five).toMatchObject({
+      status: "clarification_required",
+      steps: steps.slice(0, 5).map(({ start, end }, step) => ({
+        step,
+        start,
+        end,
+        questions,
+      })),
+    });
+    expect(
+      await prepare(batch(6), async () => ({ status: "multiple", steps })),
+    ).toEqual({ status: "unavailable" });
+    expect(state.writes).toBe(0);
+  });
   it.runIf(process.env.AGENDA_SYNTHETIC_TEXT_MODEL === "1")(
     "requests matching dates without guessing weekdays through INT8",
     async () => {
@@ -1555,7 +1658,9 @@ describe("NLU text job to server turn", () => {
     if (transcript.status !== "review_required")
       throw Error("Expected a transcript");
     expect(media.destroyed).toBe(true);
-    const infer = vi.fn(async (_text: string) => candidate);
+    const infer = vi.fn<(text: string) => Promise<typeof candidate>>(
+      async () => candidate,
+    );
     expect(
       await voice.prepare(ticket, token, transcript.revision, [options], infer),
     ).toEqual({ status: "unavailable" });
@@ -1612,7 +1717,9 @@ describe("NLU text job to server turn", () => {
     if (transcript.status !== "review_required")
       throw Error("Expected a transcript");
     active.kind = "NLU";
-    const infer = vi.fn(async (_text: string): Promise<unknown> => candidate);
+    const infer = vi.fn<(text: string) => Promise<unknown>>(
+      async () => candidate,
+    );
     infer.mockResolvedValueOnce({
       status: "clarification_required",
       questions: ["¿Cuál cita?"],
