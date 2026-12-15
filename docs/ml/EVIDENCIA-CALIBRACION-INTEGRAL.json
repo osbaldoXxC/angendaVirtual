@@ -1,7 +1,7 @@
 {
   "scope": "Adaptive weak-label development diagnostics; no activation or threshold. The same validation was used historically to select models and temperatures; estimates are optimistic and are not independent quality evidence.",
   "command": "python -m agenda_nlu.integral_calibration",
-  "git_head": "2d8fdb85031b890da5bdd6118dbc9cd580077051",
+  "git_head": "1eb6b434308d4b69e5f30ab01576db8d83a85553",
   "calibration_source_sha256": "515ac3f9d063e85788b0359f950e0a02e1c5077bfecd3b36c6e7ceb94feb8a6e",
   "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
   "validation_rows": 139,

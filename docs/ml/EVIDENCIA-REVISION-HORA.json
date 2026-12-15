@@ -1,0 +1,184 @@
+{
+  "version": "training-clock-revision-es-v1",
+  "method": "literal-en-punto-extension-v1",
+  "source": "curated-es-v2/agreement",
+  "input_sha256": "6e15eaf4eff1a33d998b542044570f92b85c8820ff42e26c1e524205720d3df5",
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "partition_index_sha256": "a57c144fdebfbef5505befda2901fa28f8556961e3ce87fa8c214f2bdbcc652d",
+  "dataset": {
+    "file": "development-7ebb1f99a7512e2f.jsonl",
+    "sha256": "7ebb1f99a7512e2f4694a72a3af23606a0cfae3d5cc4c36aa2d0d288fae7822f",
+    "rows": 3068
+  },
+  "corrections": [
+    {
+      "id": "ML02-CAND-0017",
+      "original_sha256": "50241d46f0ac6ad3b1dd6ccfa9bb175d0a8023c2c1383b3c5e51293abe613541",
+      "start": 43,
+      "prior_end": 51,
+      "end": 73
+    },
+    {
+      "id": "ML02-CAND-0667",
+      "original_sha256": "6e19c09ec2a21842cc9fcc35c457e11c14fac232d97f50718ecdfac7a9c232f1",
+      "start": 7,
+      "prior_end": 14,
+      "end": 35
+    },
+    {
+      "id": "ML02-CAND-0731",
+      "original_sha256": "faa94ed82b567f1b33378930649bcb3adebbf4697558be5200464f4149df4788",
+      "start": 7,
+      "prior_end": 14,
+      "end": 36
+    },
+    {
+      "id": "ML02-CAND-0747",
+      "original_sha256": "1fdeea5643d3b3aaeb95ee2bd3718ca393fe0eaa5f364ad1ff7998a7f7a45705",
+      "start": 7,
+      "prior_end": 14,
+      "end": 35
+    },
+    {
+      "id": "ML02-CAND-1312",
+      "original_sha256": "41224d1e34dfc2be2d17e5bbfb8576336a92014b9b2af4de7e10ceaf8164ce6e",
+      "start": 12,
+      "prior_end": 20,
+      "end": 42
+    },
+    {
+      "id": "ML02-CAND-1332",
+      "original_sha256": "9c28217bffd72ef38746e7ac99c7355b59a91aebca7806e2cc13ed854f6a6917",
+      "start": 34,
+      "prior_end": 41,
+      "end": 63
+    },
+    {
+      "id": "ML02-CAND-1382",
+      "original_sha256": "b28fe086422e85260cfd134981a467479f92ccaf584cd563375671846dd52ec6",
+      "start": 34,
+      "prior_end": 41,
+      "end": 63
+    },
+    {
+      "id": "ML02-CAND-1560",
+      "original_sha256": "dcf8c69bd4ee3e4d445f5eda5adc3d5795897e568366c3fd227319f2c4f2f9af",
+      "start": 57,
+      "prior_end": 64,
+      "end": 85
+    },
+    {
+      "id": "ML02-CAND-1576",
+      "original_sha256": "fe02962a9feaf70a4deac538fe3a55d2bcdcf0e7abe0a021355c430ad98f101f",
+      "start": 55,
+      "prior_end": 62,
+      "end": 83
+    },
+    {
+      "id": "ML02-CAND-1648",
+      "original_sha256": "32ffaeaaea6d4d10a00de083683bf8aece9ed01781880aad545b40c83a179764",
+      "start": 70,
+      "prior_end": 77,
+      "end": 99
+    },
+    {
+      "id": "ML02-CAND-1696",
+      "original_sha256": "bfa04175a990157dede94dd8010a63bae47762e0ec37c10d51f0cf6cc7de88b4",
+      "start": 65,
+      "prior_end": 73,
+      "end": 95
+    }
+  ],
+  "components": {
+    "primary": {
+      "input_sha256": "c4f0bd1ea8ec7141f224e903b8455b7859b5159204ce9d69e65fe7176307b1fb",
+      "present_ids": [
+        "ML02-CAND-0017",
+        "ML02-CAND-0667",
+        "ML02-CAND-0731",
+        "ML02-CAND-0747",
+        "ML02-CAND-1312",
+        "ML02-CAND-1332",
+        "ML02-CAND-1382",
+        "ML02-CAND-1560",
+        "ML02-CAND-1576",
+        "ML02-CAND-1648",
+        "ML02-CAND-1696"
+      ],
+      "unchanged_source_ids": [
+        "ML02-CAND-0017",
+        "ML02-CAND-0667",
+        "ML02-CAND-0731",
+        "ML02-CAND-0747",
+        "ML02-CAND-1312",
+        "ML02-CAND-1332",
+        "ML02-CAND-1382",
+        "ML02-CAND-1576",
+        "ML02-CAND-1648",
+        "ML02-CAND-1696"
+      ]
+    },
+    "creation": {
+      "input_sha256": "ccbecda22ccde263aa0267ed94446973fdb9c175f26788c4f0748e84eb0fdce4",
+      "present_ids": [
+        "ML02-CAND-0017",
+        "ML02-CAND-0667",
+        "ML02-CAND-0731",
+        "ML02-CAND-0747",
+        "ML02-CAND-1312",
+        "ML02-CAND-1332",
+        "ML02-CAND-1382",
+        "ML02-CAND-1560",
+        "ML02-CAND-1576",
+        "ML02-CAND-1648",
+        "ML02-CAND-1696"
+      ],
+      "unchanged_source_ids": [
+        "ML02-CAND-0017",
+        "ML02-CAND-0667",
+        "ML02-CAND-0731",
+        "ML02-CAND-0747",
+        "ML02-CAND-1312",
+        "ML02-CAND-1332",
+        "ML02-CAND-1382",
+        "ML02-CAND-1576",
+        "ML02-CAND-1648",
+        "ML02-CAND-1696"
+      ]
+    },
+    "secondary": {
+      "input_sha256": "6e15eaf4eff1a33d998b542044570f92b85c8820ff42e26c1e524205720d3df5",
+      "present_ids": [
+        "ML02-CAND-0017",
+        "ML02-CAND-0667",
+        "ML02-CAND-0731",
+        "ML02-CAND-0747",
+        "ML02-CAND-1312",
+        "ML02-CAND-1332",
+        "ML02-CAND-1382",
+        "ML02-CAND-1560",
+        "ML02-CAND-1576",
+        "ML02-CAND-1648",
+        "ML02-CAND-1696"
+      ],
+      "unchanged_source_ids": [
+        "ML02-CAND-0017",
+        "ML02-CAND-0667",
+        "ML02-CAND-0731",
+        "ML02-CAND-0747",
+        "ML02-CAND-1312",
+        "ML02-CAND-1332",
+        "ML02-CAND-1382",
+        "ML02-CAND-1560",
+        "ML02-CAND-1576",
+        "ML02-CAND-1648",
+        "ML02-CAND-1696"
+      ]
+    }
+  },
+  "reviewed_by_human": false,
+  "trained": false,
+  "limitations": [
+    "Weak literal boundary correction; other annotation errors are not assessed."
+  ]
+}
