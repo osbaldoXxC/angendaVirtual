@@ -80,6 +80,12 @@ def benchmark(wav: bytes, model: Path, reference: str, critical=(), *, cap=MAX_W
     process=None
     try:
         environment={key:os.environ[key] for key in ('SYSTEMROOT','TEMP','TMP','PYTHONPATH') if key in os.environ}
+        if os.name == 'nt':
+            # Vosk resolves Path.home() and prepends its DLL directory to PATH.
+            for key in ('USERPROFILE', 'HOMEDRIVE', 'HOMEPATH'):
+                if key in os.environ:
+                    environment[key] = os.environ[key]
+            environment['PATH'] = ''
         environment.update(AGENDA_STT_MODEL=str(model),PYTHONIOENCODING='utf-8')
         process=subprocess.Popen([sys.executable,'-P','-s','-B','-m','agenda_nlu.stt_turn'],stdin=subprocess.PIPE,
                                  stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=environment)

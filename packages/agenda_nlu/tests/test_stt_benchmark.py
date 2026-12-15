@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import struct
@@ -39,13 +40,18 @@ class SttBenchmarkTest(unittest.TestCase):
             def poll(self): return self.returncode
         fake=Fake()
         with tempfile.TemporaryDirectory() as directory, patch('agenda_nlu.stt_benchmark.subprocess.Popen',return_value=fake) as launch:
-            result=benchmark(wav(b'\x01\x00'*RATE),Path(directory),'cita ficticia',['cita'])
+            with patch.dict(os.environ, {'USERPROFILE': directory, 'PATH': directory}):
+                result=benchmark(wav(b'\x01\x00'*RATE),Path(directory),'cita ficticia',['cita'])
             self.assertEqual(result['status'],'ok')
             self.assertEqual(result['duration_seconds'],1.0)
             self.assertEqual(result['wer'],0)
             self.assertNotIn('cita',json.dumps(result))
             self.assertEqual(fake.input,wav(b'\x01\x00'*RATE))
-            self.assertEqual(launch.call_args.kwargs['env']['AGENDA_STT_MODEL'],directory)
+            environment=launch.call_args.kwargs['env']
+            self.assertEqual(environment['AGENDA_STT_MODEL'],directory)
+            if os.name == 'nt':
+                self.assertEqual(environment['USERPROFILE'], directory)
+                self.assertEqual(environment['PATH'], '')
             self.assertEqual(benchmark(wav(b'\0\0'),Path(directory),'cita',cap=45)['status'],'invalid')
             self.assertEqual(launch.call_count,1)
 

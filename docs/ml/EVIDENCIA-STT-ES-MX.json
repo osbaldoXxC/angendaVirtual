@@ -1,0 +1,622 @@
+{
+  "scope": "Experimento local con voz sintética es-MX; sin datos reales ni audio persistido",
+  "status": "MEASURED",
+  "git_head": "eb9cc92ca58722e9450661fc16768deccf22a7c6",
+  "sources_sha256": {
+    "packages/agenda_nlu/experiments/Measure-SyntheticStt.ps1": "e8a486cb718de27af54581ed430d4ec751eb2426a0269ba156d5a30f60ab6af2",
+    "packages/agenda_nlu/src/agenda_nlu/stt_benchmark.py": "83454ac82fe193517984f96a960d98ab3fab29739906a6408615eafb50dc5504",
+    "packages/agenda_nlu/src/agenda_nlu/stt_turn.py": "ecf9be7d6e937fc42fb35cd8303debbf6773ee630a2d88b4fef34a2c95f82d80"
+  },
+  "runtime": "Python 3.12.4 (Windows x64)",
+  "model": "vosk-model-small-es-0.42",
+  "model_archive_sha256": "09b239888f633ef2f0b4e09736e3d9936acfd810bc65d53fad45261762c6511f",
+  "packages": {
+    "vosk": {
+      "version": "0.3.45",
+      "sha256": "6994ddc68556c7e5730c3b6f6bad13320e3519b13ce3ed2aa25a86724e7c10ac"
+    },
+    "cffi": {
+      "version": "2.1.1",
+      "sha256": "f53e442b08449d42821fa4a4fba000095af9f62742a500f978a9f557ec44339a"
+    },
+    "pycparser": {
+      "version": "3.12",
+      "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e"
+    },
+    "requests": {
+      "version": "2.34.2",
+      "sha256": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0"
+    },
+    "charset-normalizer": {
+      "version": "3.5.3",
+      "sha256": "40b2ba91f0851aa864994b3c7022e4d96d09026717e6a72e44410d6fb3a74a13"
+    },
+    "idna": {
+      "version": "3.22",
+      "sha256": "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4"
+    },
+    "urllib3": {
+      "version": "2.8.0",
+      "sha256": "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3"
+    },
+    "certifi": {
+      "version": "2026.11.20",
+      "sha256": "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f"
+    },
+    "srt": {
+      "version": "3.5.3",
+      "sha256": "4884315043a4f0740fd1f878ed6caa376ac06d70e135f306a6dc44632eed0cc0"
+    },
+    "tqdm": {
+      "version": "4.70.1",
+      "sha256": "c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73"
+    },
+    "colorama": {
+      "version": "0.4.6",
+      "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"
+    },
+    "websockets": {
+      "version": "17.4",
+      "sha256": "dde9cd67f18803949ebf96de8aba12b8ec5ee3115e34c75a2db85a3b0a6c20d5"
+    }
+  },
+  "command": "pwsh -NoProfile -File packages/agenda_nlu/experiments/Measure-SyntheticStt.ps1 -Python <lab>/venv/Scripts/python.exe -Model <lab>/vosk-model-small-es-0.42 -Voice <voz>",
+  "results": [
+    {
+      "kind": "synthetic development samples",
+      "voice": "Microsoft Sabina Desktop",
+      "locale": "es-MX",
+      "platform": "Microsoft Windows 10.0.26300",
+      "architecture": "X64",
+      "cases": [
+        {
+          "case": "appointment",
+          "condition": "clean",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.115,
+            "latency_seconds": 0.8589999999967404,
+            "real_time_factor": 0.2757624398063372
+          }
+        },
+        {
+          "case": "appointment",
+          "condition": "synthetic-noise",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.115,
+            "latency_seconds": 0.8280000000377186,
+            "real_time_factor": 0.2658105939125902
+          }
+        },
+        {
+          "case": "date",
+          "condition": "clean",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.715,
+            "latency_seconds": 0.9380000000237487,
+            "real_time_factor": 0.25248990579374125
+          }
+        },
+        {
+          "case": "date",
+          "condition": "synthetic-noise",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.715,
+            "latency_seconds": 1.047000000020489,
+            "real_time_factor": 0.28183041723297153
+          }
+        },
+        {
+          "case": "time",
+          "condition": "clean",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.48,
+            "latency_seconds": 0.8599999999860302,
+            "real_time_factor": 0.24712643677759488
+          }
+        },
+        {
+          "case": "time",
+          "condition": "synthetic-noise",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.48,
+            "latency_seconds": 0.9529999999795109,
+            "real_time_factor": 0.273850574706756
+          }
+        },
+        {
+          "case": "negation",
+          "condition": "clean",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 2.58,
+            "latency_seconds": 0.8589999999967404,
+            "real_time_factor": 0.3329457364328451
+          }
+        },
+        {
+          "case": "negation",
+          "condition": "synthetic-noise",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 2.58,
+            "latency_seconds": 0.8440000000409782,
+            "real_time_factor": 0.32713178296161943
+          }
+        },
+        {
+          "case": "reference",
+          "condition": "clean",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 1,
+            "critical_preserved": 1,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.185,
+            "latency_seconds": 0.875,
+            "real_time_factor": 0.2747252747252747
+          }
+        },
+        {
+          "case": "reference",
+          "condition": "synthetic-noise",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 1,
+            "critical_preserved": 1,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.185,
+            "latency_seconds": 0.9529999999795109,
+            "real_time_factor": 0.2992150706372091
+          }
+        },
+        {
+          "case": "multi",
+          "condition": "clean",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.625,
+            "latency_seconds": 0.875,
+            "real_time_factor": 0.2413793103448276
+          }
+        },
+        {
+          "case": "multi",
+          "condition": "synthetic-noise",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.625,
+            "latency_seconds": 0.8429999999934807,
+            "real_time_factor": 0.23255172413613262
+          }
+        },
+        {
+          "case": "reminder",
+          "condition": "clean",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 1,
+            "critical_preserved": 1,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.37,
+            "latency_seconds": 0.8599999999860302,
+            "real_time_factor": 0.25519287833413357
+          }
+        },
+        {
+          "case": "reminder",
+          "condition": "synthetic-noise",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 1,
+            "critical_preserved": 1,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.37,
+            "latency_seconds": 0.9369999999762513,
+            "real_time_factor": 0.2780415430196591
+          }
+        },
+        {
+          "case": "outside",
+          "condition": "clean",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 1,
+            "critical_preserved": 1,
+            "critical_recall": 1.0,
+            "duration_seconds": 2.81,
+            "latency_seconds": 0.9849999999860302,
+            "real_time_factor": 0.35053380782421
+          }
+        },
+        {
+          "case": "outside",
+          "condition": "synthetic-noise",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 1,
+            "critical_preserved": 1,
+            "critical_recall": 1.0,
+            "duration_seconds": 2.81,
+            "latency_seconds": 0.8589999999967404,
+            "real_time_factor": 0.3056939501767759
+          }
+        }
+      ]
+    },
+    {
+      "kind": "synthetic development samples",
+      "voice": "Microsoft Raul",
+      "locale": "es-MX",
+      "platform": "Microsoft Windows 10.0.26300",
+      "architecture": "X64",
+      "cases": [
+        {
+          "case": "appointment",
+          "condition": "clean",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.14285714285714285,
+            "cer": 0.02631578947368421,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.085,
+            "latency_seconds": 0.875,
+            "real_time_factor": 0.28363047001620745
+          }
+        },
+        {
+          "case": "appointment",
+          "condition": "synthetic-noise",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.14285714285714285,
+            "cer": 0.02631578947368421,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.085,
+            "latency_seconds": 0.9060000000172295,
+            "real_time_factor": 0.2936790923880809
+          }
+        },
+        {
+          "case": "date",
+          "condition": "clean",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.805,
+            "latency_seconds": 0.9219999999622814,
+            "real_time_factor": 0.24231274637642086
+          }
+        },
+        {
+          "case": "date",
+          "condition": "synthetic-noise",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.805,
+            "latency_seconds": 1.0160000000032596,
+            "real_time_factor": 0.2670170827866648
+          }
+        },
+        {
+          "case": "time",
+          "condition": "clean",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.1,
+            "cer": 0.14583333333333334,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.6,
+            "latency_seconds": 0.875,
+            "real_time_factor": 0.24305555555555555
+          }
+        },
+        {
+          "case": "time",
+          "condition": "synthetic-noise",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.6,
+            "latency_seconds": 0.9839999999967404,
+            "real_time_factor": 0.2733333333324279
+          }
+        },
+        {
+          "case": "negation",
+          "condition": "clean",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 2.59,
+            "latency_seconds": 0.8910000000032596,
+            "real_time_factor": 0.3440154440167026
+          }
+        },
+        {
+          "case": "negation",
+          "condition": "synthetic-noise",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.16666666666666666,
+            "cer": 0.10344827586206896,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 2.59,
+            "latency_seconds": 0.9070000000065193,
+            "real_time_factor": 0.3501930501955673
+          }
+        },
+        {
+          "case": "reference",
+          "condition": "clean",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.125,
+            "cer": 0.023809523809523808,
+            "critical_total": 1,
+            "critical_preserved": 1,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.25,
+            "latency_seconds": 0.8910000000032596,
+            "real_time_factor": 0.2741538461548491
+          }
+        },
+        {
+          "case": "reference",
+          "condition": "synthetic-noise",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.125,
+            "cer": 0.023809523809523808,
+            "critical_total": 1,
+            "critical_preserved": 1,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.25,
+            "latency_seconds": 0.9060000000172295,
+            "real_time_factor": 0.27876923077453214
+          }
+        },
+        {
+          "case": "multi",
+          "condition": "clean",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.1111111111111111,
+            "cer": 0.02040816326530612,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.63,
+            "latency_seconds": 0.8589999999967404,
+            "real_time_factor": 0.23663911845640231
+          }
+        },
+        {
+          "case": "multi",
+          "condition": "synthetic-noise",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.1111111111111111,
+            "cer": 0.02040816326530612,
+            "critical_total": 2,
+            "critical_preserved": 2,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.63,
+            "latency_seconds": 0.8429999999934807,
+            "real_time_factor": 0.23223140495688174
+          }
+        },
+        {
+          "case": "reminder",
+          "condition": "clean",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.3333333333333333,
+            "cer": 0.075,
+            "critical_total": 1,
+            "critical_preserved": 1,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.26,
+            "latency_seconds": 0.9220000000204891,
+            "real_time_factor": 0.28282208589585556
+          }
+        },
+        {
+          "case": "reminder",
+          "condition": "synthetic-noise",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.3333333333333333,
+            "cer": 0.075,
+            "critical_total": 1,
+            "critical_preserved": 1,
+            "critical_recall": 1.0,
+            "duration_seconds": 3.26,
+            "latency_seconds": 1.0150000000139698,
+            "real_time_factor": 0.311349693255819
+          }
+        },
+        {
+          "case": "outside",
+          "condition": "clean",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 1,
+            "critical_preserved": 1,
+            "critical_recall": 1.0,
+            "duration_seconds": 2.825,
+            "latency_seconds": 0.9689999999827705,
+            "real_time_factor": 0.3430088495514232
+          }
+        },
+        {
+          "case": "outside",
+          "condition": "synthetic-noise",
+          "metrics": {
+            "status": "ok",
+            "wer": 0.0,
+            "cer": 0.0,
+            "critical_total": 1,
+            "critical_preserved": 1,
+            "critical_recall": 1.0,
+            "duration_seconds": 2.825,
+            "latency_seconds": 0.9220000000204891,
+            "real_time_factor": 0.32637168142318196
+          }
+        }
+      ]
+    }
+  ],
+  "limitation": "Muestras sintéticas de desarrollo; no demuestran calidad con hablantes reales, ARM64 ni producción. Sin audio persistido ni datos reales.",
+  "source_hash_method": "SHA-256 de bytes con finales de línea CRLF normalizados a LF; archivos de trabajo, no necesariamente commit.",
+  "initial_error": "Las 32 mediciones iniciales devolvieron unavailable por entorno Windows insuficiente del subproceso Vosk: faltaban variables de perfil y PATH. Corregido en stt_benchmark.py; repetición registrada aquí.",
+  "metrics": "Media no ponderada por frase de WER y CER; términos críticos exactos normalizados NFKC, casefold y puntuación; latencia incluye carga del modelo. Ruido sintético semilla 821.",
+  "summary": [
+    {
+      "voice": "Microsoft Sabina Desktop",
+      "locale": "es-MX",
+      "condition": "clean",
+      "samples": 8,
+      "successful": 8,
+      "mean_wer": 0.0,
+      "mean_cer": 0.0,
+      "critical_preserved": 13,
+      "critical_total": 13,
+      "mean_latency_seconds": 0.888874999996915,
+      "mean_real_time_factor": 0.27876947375487054
+    },
+    {
+      "voice": "Microsoft Sabina Desktop",
+      "locale": "es-MX",
+      "condition": "synthetic-noise",
+      "samples": 8,
+      "successful": 8,
+      "mean_wer": 0.0,
+      "mean_cer": 0.0,
+      "critical_preserved": 13,
+      "critical_total": 13,
+      "mean_latency_seconds": 0.908000000003085,
+      "mean_real_time_factor": 0.28301570709796425
+    },
+    {
+      "voice": "Microsoft Raul",
+      "locale": "es-MX",
+      "condition": "clean",
+      "samples": 8,
+      "successful": 8,
+      "mean_wer": 0.10153769841269841,
+      "mean_cer": 0.036420851235230936,
+      "critical_preserved": 13,
+      "critical_total": 13,
+      "mean_latency_seconds": 0.9004999999961001,
+      "mean_real_time_factor": 0.2812047645029271
+    },
+    {
+      "voice": "Microsoft Raul",
+      "locale": "es-MX",
+      "condition": "synthetic-noise",
+      "samples": 8,
+      "successful": 8,
+      "mean_wer": 0.10987103174603174,
+      "mean_cer": 0.031122719051322887,
+      "critical_preserved": 13,
+      "critical_total": 13,
+      "mean_latency_seconds": 0.9373750000086147,
+      "mean_real_time_factor": 0.29161807113914445
+    }
+  ]
+}
