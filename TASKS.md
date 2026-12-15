@@ -39,6 +39,10 @@ El plan maestro y las fichas correspondientes gobiernan alcance y dependencias. 
 
 ## IN_PROGRESS
 
+## BLOCKED
+
+## DONE
+
 ### T-004 — [pruebas/integración] Actualizar fixtures y contratos de integración de autenticación (29 fallos Linux) — [PR #61](https://github.com/osbaldoXxC/angendaVirtual/pull/61) · [5a67435](https://github.com/osbaldoXxC/angendaVirtual/commit/5a67435) (fix Windows)
 
 - **Assignee/Machine:** A
@@ -58,12 +62,8 @@ El plan maestro y las fichas correspondientes gobiernan alcance y dependencias. 
 - **Comando de verificación:** `pnpm verify && pnpm test:integration && pnpm test:coverage:all`
 - **Modelo sugerido:** GPT-6.2 Sol, esfuerzo high. Escalar a GPT-6 Astra solo si aparece una contradicción crítica de seguridad entre servicio y prueba.
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol, esfuerzo high.
-- **Estado:** IN_PROGRESS. Máquina A. PR encadenado a PR #61. La rama `fix/T-004-auth-integration-fixtures` parte de `develop` (74a36b9) y se rebasa sobre `codex/f000-verificacion` para usar la verificación de F-000. Integrar primero T-004 en esa rama y confirmar ambos jobs de CI antes de fusionar el PR #61 en `develop`.
+- **Estado:** DONE. Los 29 fallos quedaron resueltos en el [PR #62](https://github.com/osbaldoXxC/angendaVirtual/pull/62), integrado en `develop` mediante el PR #61 (`26bd6ee`). [CI de Linux y Windows aprobada](https://github.com/osbaldoXxC/angendaVirtual/actions/runs/49633114663).
 - **Nota de riesgo:** si al corregir los fixtures aparecen fallos que apuntan a la lógica productiva de autenticación, detener T-004 y abrir T-005 con el diagnóstico. No corregir lógica de autenticación dentro de T-004.
-
-## BLOCKED
-
-## DONE
 
 ### F-000 — [fundacional] Dejar `pnpm verify` en verde
 - **Objetivo:** resolver los cuatro fallos de tests web que impiden que `pnpm verify` termine en verde, sin borrar ni desactivar tests sin justificación.
