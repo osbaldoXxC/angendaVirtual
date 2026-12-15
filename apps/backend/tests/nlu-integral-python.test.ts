@@ -1,24 +1,24 @@
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import type { PrismaClient } from "@prisma/client";
 import { MlLocalDispatch } from "../src/ml-local-dispatch.js";
 import { createLocalNluSession } from "../src/nlu-local-session.js";
 import { outsideAgenda } from "../src/nlu-text-turn.js";
 import { pythonTextInference } from "../src/nlu-python-worker.js";
-import { digestOpaqueToken, generateOpaqueToken } from "../src/opaque-token.js";
-import {
-  createLocalVoiceAdapter,
-  type VoiceLease,
-} from "../src/voice-local-adapter.js";
+import { createLocalVoiceAdapter } from "../src/voice-local-adapter.js";
 import { VoiceReviewSession } from "../src/voice-review-session.js";
+import { NluReviewSession } from "../src/nlu-review-session.js";
 import { pythonWavTranscription } from "../src/stt-python-worker.js";
+import {
+  voiceFixture as fixture,
+  voiceOptions as options,
+  voicePrivacy as privacy,
+} from "./nlu-voice-fixture.js";
 
 // Development artifacts are deliberately optional and never needed by CI.
 const enabled = process.env.AGENDA_INTEGRAL_PYTHON_TEST === "1";
@@ -71,103 +71,6 @@ afterAll(async () => {
   if (local) await rm(local, { recursive: true, force: true });
 });
 
-function fixture() {
-  const token = generateOpaqueToken(),
-    actorId = randomUUID(),
-    sessionId = randomUUID(),
-    calendar = randomUUID();
-  const controller = new AbortController(),
-    clock = () => new Date("2028-04-01T04:30:00Z");
-  const ticket = {
-    actorId,
-    sessionId,
-    ownerId: actorId,
-    linkRevision: null,
-    deadline: Date.now() + 60000,
-    signal: controller.signal,
-    isCurrent: async () => true,
-    jobId: randomUUID(),
-    generation: 3n,
-    executionToken: generateOpaqueToken(),
-  };
-  const state = { kind: "STT", writes: 0 };
-  const tx = {
-    calendar: { findUnique: async () => ({ id: calendar }) },
-    async $queryRaw(strings: TemplateStringsArray) {
-      const sql = strings.join("?");
-      if (sql.includes("FROM auth_sessions")) return [{ id: sessionId }];
-      if (sql.includes("UPDATE auth_sessions"))
-        return [{ id: sessionId, user_id: actorId }];
-      if (sql.includes("FROM calendars")) return [{ id: calendar }];
-      if (sql.includes("FROM civil_appointments")) return [];
-      if (
-        sql.includes("FROM appointment_assignments") &&
-        sql.includes("UNION ALL")
-      )
-        return [];
-      if (sql.includes("FROM timed_appointments"))
-        return [
-          {
-            id: randomUUID(),
-            title: "📅 Revisión",
-            version: 3,
-            completion_revision: 0,
-            starts_at: new Date("2028-04-01T16:00:00Z"),
-            time_zone: "America/Guatemala",
-          },
-        ];
-      throw Error("Unexpected fixture query");
-    },
-    async $executeRaw() {
-      state.writes++;
-      return 1;
-    },
-  };
-  const db = {
-    $transaction: (fn: (arg: typeof tx) => unknown) => fn(tx),
-    $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
-      const sql = strings.join("?");
-      for (const guard of [
-        "j.id=c.active_job_id",
-        "j.generation=c.generation",
-        "j.status='RUNNING'",
-        "j.kind=?",
-        "s.revoked_at IS NULL",
-        "j.execution_until>clock_timestamp()",
-      ])
-        expect(sql).toContain(guard);
-      const expected = [
-        ticket.jobId,
-        3n,
-        state.kind,
-        digestOpaqueToken(ticket.executionToken),
-        actorId,
-        sessionId,
-        actorId,
-      ];
-      return expected.every((v, i) => values[i] === v)
-        ? [{ execution_until: new Date(ticket.deadline) }]
-        : [];
-    },
-  } as unknown as PrismaClient;
-  const lease: VoiceLease = async (kind, signal, execute) => {
-    state.kind = kind;
-    return signal.aborted ? { status: "unavailable" } : execute(ticket);
-  };
-  return { token, ticket, state, controller, lease, db, clock };
-}
-const options = { timeZone: "America/Guatemala", visibility: "PRIVATE" };
-const privacy = {
-  microphone: true,
-  notices: false,
-  name: false,
-  case: false,
-  address: false,
-  time: false,
-  reason: false,
-  rate: 1,
-};
-
 it.runIf(enabled)(
   "uses the real integral worker for text and enforces input and cancellation bounds",
   async () => {
@@ -200,6 +103,127 @@ it.runIf(enabled)(
     });
     setTimeout(() => active.abort(), 25);
     expect(await pending).toBeNull();
+  },
+  65000,
+);
+
+it.runIf(enabled)(
+  "uses a single scoped day reply with real INT8 and cannot replay it",
+  async () => {
+    const f = fixture();
+    const session = createLocalNluSession({
+      db: f.db,
+      dispatcher: f.dispatcher,
+      clock: f.clock,
+      scope: f.ticket,
+      token: f.token,
+      expiresAt: f.clock().getTime() + 30_000,
+      infer,
+      transcribe: async () => ({ status: "unavailable" }),
+    });
+    const signal = new AbortController().signal;
+    try {
+      const prompt = await session.prepareText(
+        "Consulta mis citas",
+        [options],
+        signal,
+      );
+      expect(prompt).toMatchObject({
+        status: "clarification_required",
+        contextRevision: expect.any(String),
+      });
+      if (!("contextRevision" in prompt)) throw Error("Missing context");
+      const reply = () =>
+        session.answerQueryDay(
+          prompt.contextRevision,
+          "mañana",
+          [options],
+          signal,
+        );
+      expect(await reply()).toMatchObject({
+        status: "review",
+        views: [],
+        answers: [
+          {
+            date: "2028-04-01",
+            items: [{ title: "📅 Revisión" }],
+          },
+        ],
+      });
+      expect(await reply()).toEqual({ status: "unavailable" });
+      expect(f.state.writes).toBe(0);
+    } finally {
+      session.close();
+    }
+  },
+  65000,
+);
+
+it.runIf(enabled)(
+  "drops a real voice completion proposal when the NLU coordinator cannot finish its lease",
+  async () => {
+    const f = fixture();
+    f.state.failFinish.add("NLU");
+    let proposalId: string | undefined;
+    let prematureClick: unknown;
+    const original = NluReviewSession.prototype.prepare;
+    const spy = vi
+      .spyOn(NluReviewSession.prototype, "prepare")
+      .mockImplementation(async function (this: NluReviewSession, run) {
+        const result = await original.call(this, run);
+        if (result.status === "review") {
+          proposalId = result.views[0]?.proposalId;
+          prematureClick = await session.clickVoice(
+            { action: "discard", proposalId },
+            signal,
+          );
+        }
+        return result;
+      });
+    const session = createLocalNluSession({
+      db: f.db,
+      dispatcher: f.dispatcher,
+      clock: f.clock,
+      scope: f.ticket,
+      token: f.token,
+      expiresAt: f.clock().getTime() + 30_000,
+      infer,
+      transcribe: async () => ({
+        status: "review_required",
+        text: "transcripción ficticia",
+      }),
+    });
+    const signal = new AbortController().signal;
+    try {
+      const consent = await session.configureVoice(privacy, signal);
+      if (consent.status !== "configured") throw Error("Privacy unavailable");
+      const transcript = await session.transcribeVoice(
+        () => Readable.from([Buffer.from([1, 2])]),
+        consent.revision,
+        signal,
+      );
+      if (transcript.status !== "review_required")
+        throw Error("STT unavailable");
+      const text = "Completa la cita «📅 Revisión»";
+      const delivered = await session.prepareVoice(
+        {
+          revision: transcript.revision,
+          text,
+          controls: [options],
+        },
+        signal,
+      );
+      expect(delivered).toEqual({ status: "unavailable" });
+      expect(proposalId).toBeDefined();
+      expect(prematureClick).toEqual({ status: "unavailable" });
+      expect(
+        await session.clickVoice({ action: "discard", proposalId }, signal),
+      ).toEqual({ status: "unavailable" });
+      expect(f.state.writes).toBe(0);
+    } finally {
+      spy.mockRestore();
+      session.close();
+    }
   },
   65000,
 );

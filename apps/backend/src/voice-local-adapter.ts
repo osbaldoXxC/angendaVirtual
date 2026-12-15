@@ -95,16 +95,41 @@ export function createLocalVoiceAdapter(
       input: { revision: number; text: unknown; controls: readonly unknown[] },
       signal: AbortSignal,
     ) =>
-      run(signal, (local) =>
-        lease("NLU", local, (dispatch) =>
-          session.prepareReviewed(
-            { ...dispatch, signal: AbortSignal.any([dispatch.signal, local]) },
-            token,
-            input,
-            infer,
-          ),
-        ),
-      ),
+      run(signal, async (local) => {
+        let revision: number | undefined;
+        const discard = () => {
+          if (revision !== undefined)
+            session.finishReviewDelivery(revision, false);
+        };
+        try {
+          const result = await lease(
+            "NLU",
+            local,
+            (dispatch) =>
+              session.prepareReviewed(
+                {
+                  ...dispatch,
+                  signal: AbortSignal.any([dispatch.signal, local]),
+                },
+                token,
+                input,
+                infer,
+                (pending) => {
+                  revision = pending;
+                },
+              ),
+            discard,
+          );
+          if (revision === undefined) return result;
+          return result.status !== "unavailable" &&
+            !local.aborted &&
+            session.finishReviewDelivery(revision, true)
+            ? result
+            : unavailable;
+        } finally {
+          discard();
+        }
+      }),
     click: (event: unknown, signal: AbortSignal) =>
       run(signal, () => session.click(token, event)),
   };
