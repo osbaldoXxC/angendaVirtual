@@ -58,7 +58,7 @@ El plan maestro y las fichas correspondientes gobiernan alcance y dependencias. 
 - **Comando de verificación:** `pnpm verify && pnpm test:integration && pnpm test:coverage:all`
 - **Modelo sugerido:** GPT-6.2 Sol, esfuerzo high. Escalar a GPT-6 Astra solo si aparece una contradicción crítica de seguridad entre servicio y prueba.
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol, esfuerzo high.
-- **Estado:** IN_PROGRESS. Desbloqueo explícito del orquestador para resolver los fallos de Linux antes de fusionar el PR #61. Rama `fix/T-004-auth-integration-fixtures` desde `develop` (74a36b9).
+- **Estado:** IN_PROGRESS. Máquina A. PR encadenado a PR #61. La rama `fix/T-004-auth-integration-fixtures` parte de `develop` (74a36b9) y se rebasa sobre `codex/f000-verificacion` para usar la verificación de F-000. Integrar primero T-004 en esa rama y confirmar ambos jobs de CI antes de fusionar el PR #61 en `develop`.
 - **Nota de riesgo:** si al corregir los fixtures aparecen fallos que apuntan a la lógica productiva de autenticación, detener T-004 y abrir T-005 con el diagnóstico. No corregir lógica de autenticación dentro de T-004.
 
 ## BLOCKED
