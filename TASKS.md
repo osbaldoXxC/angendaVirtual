@@ -58,16 +58,6 @@ Al reclamar un ticket, registra una sola máquina (A o B) en `Assignee/Machine`.
 
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
 
-### T-002 — [implementación] Añadir campo `timezone` al editor de citas
-- **Assignee/Machine:** B
-- **Objetivo:** permitir seleccionar zona horaria en `AppointmentEditor.tsx`.
-- **No objetivos:** no tocar el backend ni el schema Prisma todavía.
-- **Archivos permitidos:** `apps/web/src/AppointmentEditor.tsx`, `apps/web/src/http.ts`.
-- **Criterios de aceptación:** campo visible, enviado en `/api/v1/appointments/`; `pnpm verify` verde.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol.
-- **Estado:** IN_PROGRESS. Reclamado por la máquina B.
-
 ## BLOCKED
 
 ### T-006 — A02 — Fundamentos monorepo
@@ -712,6 +702,16 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm --filter @agenda-virtual/backend test` y `pnpm verify`.
 - **Modelo sugerido:** GPT-6 Luna.
 - **Estado:** DONE. Pruebas unitarias de confirmación de solapamientos en el [PR #66](https://github.com/osbaldoXxC/angendaVirtual/pull/66), integrado en `develop` (`ba5187f`). `pnpm verify` y pruebas del backend PASS en Windows. CI de Linux y Windows PASS sobre `211c25a`.
+
+### T-002 — [implementación] Añadir campo `timezone` al editor de citas
+- **Assignee/Machine:** B
+- **Objetivo:** permitir seleccionar zona horaria en `AppointmentEditor.tsx`.
+- **No objetivos:** no tocar el backend ni el schema Prisma todavía.
+- **Archivos permitidos:** `apps/web/src/AppointmentEditor.tsx`, `apps/web/src/http.ts`.
+- **Criterios de aceptación:** campo visible, enviado en `/api/v1/appointments/`; `pnpm verify` verde.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol.
+- **Estado:** DONE. Integrado en develop mediante [PR #67](https://github.com/osbaldoXxC/angendaVirtual/pull/67). pnpm verify y CI de Linux/Windows en verde. La prueba en Edge verificó el envío de timeZone al crear la cita.
 
 ## Plantilla de ticket
 
