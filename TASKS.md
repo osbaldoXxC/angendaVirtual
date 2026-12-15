@@ -62,10 +62,16 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
   - A02.05. verificar lockfiles y arranque
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
+## IN_PROGRESS
+
+Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
+
+Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+
 ### T-020 — ML02 — Piloto y corpus
 
 - **ID:** T-020
-- **Assignee/Machine:** —
+- **Assignee/Machine:** A
 - **Ficha de origen:** [ML02](docs/gobierno/tareas/ML02.md) · F05 · P0
 - **Objetivo:** Preparar el piloto y el corpus sintético con procedencia de etiquetas, control de calidad y split por grupos.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
@@ -76,7 +82,7 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. Dependencias directas integradas.
+- **Estado:** IN_PROGRESS. Dependencias directas integradas.
 - **Subtareas de la ficha**
   - ML02.01. Preparar la revisión selectiva del propietario
   - ML02.02. comparar estrategias y Label Studio/JSONL
@@ -85,12 +91,7 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
   - ML02.05. split por grupos y hash
 - Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
-## IN_PROGRESS
-
-Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
-
-Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+- Lease confirmado en `origin` por A a las `2026-12-15T23:41:59+00:00` sobre `cf7d3451ba06d25f0c76765175f1e0013cc42c8e`.
 
 ## BLOCKED
 
