@@ -74,7 +74,47 @@ def guest():
                 changed_frames_vs_amd64_fp32=mismatches, turns=checks)
 
 
-def host(image):
+def clock_frames():
+    from agenda_nlu import arm_profile as arm
+    from agenda_nlu.clock_turn import CRF_SHA, candidate_models, refined
+    from agenda_nlu.integral_turn import interpret_with
+    from agenda_nlu.isolated_profile import frame_hashes
+
+    evidence = read(DOCS / "EVIDENCIA-HORA-INTEGRAL.json")
+    trial = read(DOCS / "EVIDENCIA-SISTEMA-HORA.json")
+    if (evidence["preferred_for_research"] != "corrected_clock"
+            or evidence["replacement"]["crf_sha256"] != CRF_SHA
+            or trial["diagnostics"]["diagnostic_sha256"] != evidence["diagnostic_sha256"]):
+        raise ValueError("Unexpected research candidate")
+    primary = arm.verified_components()["primary"]
+    sha = primary["input_sha256"]
+    artifacts = ROOT / "ml/artifacts"
+    rows = arm.validation_rows(artifacts / "frame-cycles" / f"development-{sha[:16]}.jsonl",
+                               sha, primary["validation_sha256"])
+    models = candidate_models(artifacts)
+    pair = refined(models)
+    folder, predict = pair
+    frames = [arm.frame_signature(predict(folder, row["text"])) for row in rows]
+    probes = trial["diagnostics"]["cases"]
+    probes += [["Consulta mis citas hoy; revisa si estoy libre mañana", None],
+               ["Consulta mis citas hoy; envía un correo personal a mi amiga", None]]
+    statuses, clocks = [], []
+    for text, expected in probes:
+        result = interpret_with(text, models, pair)
+        statuses.append(result["status"])
+        frames.append(result)
+        if expected:
+            frame = arm.frame_signature(predict(folder, text))
+            frames.append(frame)
+            start = text.index(expected)
+            clocks.append([e for e in frame["entities"] if e["label"] == "TIME"] ==
+                          [dict(label="TIME", text=expected, start=start, end=start + len(expected))])
+    return dict(machine=platform.machine(), onnxruntime=arm.ort.__version__, python=platform.python_version(),
+                hashes=frame_hashes(frames), validation_sha256=primary["validation_sha256"], rows=len(rows),
+                crf_sha256=CRF_SHA, exact_clock=clocks, statuses=statuses)
+
+
+def host(image, *, clock=False):
     from agenda_nlu.integral_turn import components
     def docker(*args, **kwargs):
         return subprocess.check_output(["docker", *args], text=True, encoding="utf8", **kwargs).strip()
@@ -93,6 +133,12 @@ def host(image):
         include(Path(__file__).resolve())
         for file in ("EVIDENCIA-TITULOS-COLOQUIAL.json", "EVIDENCIA-PERFIL-AISLADO-AMD64.json"):
             include(DOCS / file)
+        if clock:
+            from agenda_nlu.clock_turn import SHORT_TITLES, TRAIN_SHA
+            include(DOCS / "EVIDENCIA-SISTEMA-HORA.json")
+            include(DOCS / "EVIDENCIA-HORA-INTEGRAL.json")
+            include(ROOT / "ml/artifacts/frame-cycles" / ("context-" + TRAIN_SHA[:16] + "-" + SHORT_TITLES)
+                    / "entities.crfsuite")
         for path in (ROOT / "packages/agenda_nlu/src/agenda_nlu").iterdir():
             if path.suffix in {".py", ".json"}:
                 include(path)
@@ -110,27 +156,46 @@ def host(image):
                          "--security-opt=no-new-privileges", "--tmpfs", "/sys/devices/system/cpu:ro,nosuid,nodev,noexec",
                          "--mount", f"type=bind,source={tmp},target=/work,readonly", "-e", "QEMU_CPU=cortex-a72",
                          info["Id"], "python", "/work/packages/agenda_nlu/experiments/docker_compat.py",
-                         "--guest", timeout=300)
+                         "--guest-clock" if clock else "--guest", timeout=300)
         except subprocess.TimeoutExpired:
             subprocess.run(["docker", "kill", name], check=False)
             raise
     result = json.loads(raw)
-    ok = (not any(result["changed_frames_vs_amd64_fp32"].values())
-          and not any(h["changed_intents"] for heads in result["heads"].values() for h in heads.values())
-          and all(t["passed"] for t in result["turns"]))
+    if clock:
+        reference = clock_frames()
+        if (reference["machine"].lower() not in {"amd64", "x86_64"}
+                or result["machine"].lower() not in {"aarch64", "arm64"}):
+            raise ValueError("Unexpected host or guest architecture")
+        actual = result.pop("hashes")
+        result["mismatches_vs_amd64_int8"] = [i for i, (a, b) in enumerate(
+            zip(reference["hashes"], actual, strict=True)) if a != b]
+        result["ordered_sha256"] = hashlib.sha256(json.dumps(actual).encode()).hexdigest()
+        result["comparison"] = "139 validation frames followed by four incomplete creation turns and their frames, an own query batch and a mixed out-of-scope turn"
+        ok = (len(actual) == 149 and not result["mismatches_vs_amd64_int8"]
+              and result["exact_clock"] == [True] * 4
+              and result["statuses"] == ["clarification_required"] * 4 + ["multiple", "unsupported"])
+    else:
+        ok = (not any(result["changed_frames_vs_amd64_fp32"].values())
+              and not any(h["changed_intents"] for heads in result["heads"].values() for h in heads.values())
+              and all(t["passed"] for t in result["turns"]))
     result.update(scope="EMULATED compatibility only. CPU topology hidden to avoid incompatible host CPU detection. No native performance claims.",
                   docker=engine["Version"], engine=engine["Arch"], image=info["Id"], qemu_cpu="cortex-a72",
                   source_sha256_lf=hashlib.sha256(Path(__file__).read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
                   test_evaluated=False, holdout_evaluated=False, activated=False, passed=ok)
-    (DOCS / "EVIDENCIA-NLU-ARM64-EMULADA.json").write_text(
+    filename = "EVIDENCIA-HORA-ARM64-EMULADA.json" if clock else "EVIDENCIA-NLU-ARM64-EMULADA.json"
+    (DOCS / filename).write_text(
         json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf8")
-    print(result["changed_frames_vs_amd64_fp32"], ok)
+    print(filename, ok)
     return 0 if ok else 1
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--guest"]:
         print(json.dumps(guest(), allow_nan=False))
+    elif sys.argv[1:] == ["--guest-clock"]:
+        print(json.dumps(clock_frames(), allow_nan=False))
+    elif len(sys.argv) == 3 and sys.argv[2] == "--clock":
+        sys.exit(host(sys.argv[1], clock=True))
     elif len(sys.argv) == 2:
         sys.exit(host(sys.argv[1]))
     else:
