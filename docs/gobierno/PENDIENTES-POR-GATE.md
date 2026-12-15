@@ -11,7 +11,7 @@ Fuente íntegra: `PREGUNTAS.md` (P1–P164). Este índice agrupa, no elimina ni 
 | UI y compatibilidad | W01–M02 | Auditoría librerías, Android mínimo, iOS mínimo pendiente, Safari real, tokens y accesibilidad | Antes de instalar/afirmar soporte |
 | Offline | S01–S02 | Cifrado, keys, revocación, reloj y matriz de operaciones/conflictos | Antes de implementación afectada |
 | Catálogo NLU | ML01→ML02 | [Inventario 0.2.0-candidate aprobado para anotación y entrenamiento](../ml/CATALOGO-CANDIDATO-REVISION.md) con 28 intenciones y 38 entidades | Mantener revisión de casos ambiguos y aprobación independiente de producto |
-| Revisión del usuario (P163) | ML02 | Revisión documentada del 100% por el usuario; ejecución pendiente | Durante el piloto y antes de usar cada ejemplo |
+| Revisión del usuario (P163) | ML02 y evaluación independiente | [Supervisión débil trazable para entrenamiento](../vigente/04-ML-VOZ-Y-CONTEXTO.md) y revisión selectiva del propietario de casos ambiguos, críticos o de baja confianza | Antes de resolver esos casos y en la evaluación selectiva tras congelar el candidato |
 | Evaluaciones ML | ML02–ML07 | Métricas acuerdo, distribución, split, semillas generadas, arquitectura, calibración, entorno, optimización y registro | Antes de etapa dependiente |
 | Voz/cola/contexto | ML05/08/09/10 | Conversaciones simultáneas pendientes, turnos/contexto, Lua/equidad, audio/Vosk/Piper, feedback | Antes de integración afectada |
 | Dominios P155 | I01 productivo/I03 | Dominio existente, web, API, remitente Resend: todos pendientes | Antes de configurar DNS/TLS/correo |
