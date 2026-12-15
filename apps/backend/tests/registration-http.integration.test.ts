@@ -38,6 +38,7 @@ afterAll(async () => {
 });
 
 const password = "Synthetic titular password 47!";
+const origin = "https://agenda.example.invalid";
 function fixture(readVerifiedRange = vi.fn(async () => `${"A".repeat(35)}:1`)) {
   const localPart = `Http+${randomUUID()}`;
   locals.push(localPart, localPart.toLowerCase());
@@ -53,6 +54,8 @@ function fixture(readVerifiedRange = vi.fn(async () => `${"A".repeat(35)}:1`)) {
   let now = new Date();
   const app = createRegistrationHttpApp({
     prisma,
+    channel: { kind: "web", origin },
+    admit: async ({ ip }) => ip === "127.0.0.1",
     provider,
     readVerifiedRange,
     hmacKey: randomBytes(32),
@@ -95,7 +98,11 @@ async function withServer<T>(
 const post = (base: string, route: string, body: unknown) =>
   fetch(`${base}/${route}`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      origin,
+      "x-agenda-csrf": "1",
+    },
     body: JSON.stringify(body),
   });
 
@@ -137,6 +144,14 @@ describe("registration HTTP over synthetic PostgreSQL", () => {
           })
         ).status,
       ).toBe(400);
+      const readReservation = () =>
+        prisma.registrationReservation.findUniqueOrThrow({
+          where: { localPart_domainAscii: f.identity },
+        });
+      expect(await readReservation()).toMatchObject({
+        attemptCount: 1,
+        consumedAt: null,
+      });
       const response = await post(base, "email/verify", {
         email: f.email,
         code: challenge,
@@ -161,6 +176,8 @@ describe("registration HTTP over synthetic PostgreSQL", () => {
           where: { userId: credential.userId },
         }),
       ).toBe(0);
+      const consumed = await readReservation();
+      expect(consumed.consumedAt).toBeInstanceOf(Date);
       expect(
         (
           await post(base, "email/verify", {
@@ -170,6 +187,7 @@ describe("registration HTTP over synthetic PostgreSQL", () => {
           })
         ).status,
       ).toBe(400);
+      expect(await readReservation()).toEqual(consumed);
     });
   });
 

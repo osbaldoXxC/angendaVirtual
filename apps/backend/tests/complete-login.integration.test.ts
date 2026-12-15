@@ -61,21 +61,24 @@ async function createChallenge(now: Date) {
 }
 
 async function createActiveSessions(count: number, now: Date) {
-  const ids = Array.from({ length: count }, () => randomUUID());
+  const sessions = Array.from({ length: count }, (_, index) => ({
+    id: randomUUID(),
+    deviceLabel: null,
+    createdAt: new Date(now.getTime() - index),
+    lastActivityAt: now,
+    expiresAt: new Date(now.getTime() + 24 * 60 * 60_000),
+  }));
   await prisma.authSession.createMany({
-    data: ids.map((id) => ({
-      id,
+    data: sessions.map((session) => ({
+      ...session,
       userId,
       refreshFamilyId: randomUUID(),
       accessTokenDigest: "b".repeat(64),
       accessIssuedAt: now,
       accessExpiresAt: new Date(now.getTime() + 5 * 60_000),
-      createdAt: now,
-      lastActivityAt: now,
-      expiresAt: new Date(now.getTime() + 24 * 60 * 60_000),
     })),
   });
-  return ids;
+  return sessions;
 }
 
 describe("atomic LOGIN completion", () => {
@@ -288,7 +291,7 @@ describe("atomic LOGIN completion", () => {
 
   it("keeps a valid code reusable when session selection is required", async () => {
     const now = new Date();
-    const sessionIds = await createActiveSessions(5, now);
+    const sessions = await createActiveSessions(5, now);
     const challenge = await createChallenge(now);
     expect(
       await completeLoginAndIssueSession(
@@ -300,7 +303,7 @@ describe("atomic LOGIN completion", () => {
         null,
         now,
       ),
-    ).toEqual({ status: "selection-required" });
+    ).toEqual({ status: "selection-required", sessions });
     expect(
       (
         await prisma.loginChallenge.findUniqueOrThrow({
@@ -315,7 +318,7 @@ describe("atomic LOGIN completion", () => {
         challenge.attemptToken,
         challenge.code,
         hmacKey,
-        sessionIds[0]!,
+        sessions[0]!.id,
         now,
       ),
     ).toMatchObject({ status: "issued" });
