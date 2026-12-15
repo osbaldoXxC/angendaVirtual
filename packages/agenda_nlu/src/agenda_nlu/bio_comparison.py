@@ -14,6 +14,8 @@ from .pilot import digest
 
 
 def extractor():
+    from .catalog_training_approval import verify_current
+    verify_current()
     source = components()["secondary"]
     data = read(DOCS / "EVIDENCIA-REVISION-BIO.json")
     check(data["parent_sha256"], source["input_sha256"])

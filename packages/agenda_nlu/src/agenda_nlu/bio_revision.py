@@ -5,6 +5,7 @@ import re
 
 from .auto_pipeline import check, save
 from .bio_alignment import EntitySpan
+from .catalog_training_approval import verify_current
 from .curation import checked, encode, save_version
 from .explicit_date import MONTHS, explicit_date
 from .frame_probes import _key
@@ -60,6 +61,7 @@ def revised(rows):
 
 
 def run():
+    verify_current()
     rows, val = development()
     source = components()["secondary"]
     changed, report = revised(rows)

@@ -10,7 +10,7 @@ Fuente íntegra: `PREGUNTAS.md` (P1–P164). Este índice agrupa, no elimina ni 
 | Identidad/privacidad (P149–153) | A04, S01, producción | Protocolo excepcional, evidencias, criptografía, eliminación cuenta, reloj, revisión legal y riesgo del correo | Antes de función afectada; legal antes datos reales |
 | UI y compatibilidad | W01–M02 | Auditoría librerías, Android mínimo, iOS mínimo pendiente, Safari real, tokens y accesibilidad | Antes de instalar/afirmar soporte |
 | Offline | S01–S02 | Cifrado, keys, revocación, reloj y matriz de operaciones/conflictos | Antes de implementación afectada |
-| Catálogo NLU | ML01→ML02 | Catálogo intenciones pendiente y entidades aprobadas | Antes de construir piloto |
+| Catálogo NLU | ML01→ML02 | [Inventario 0.2.0-candidate aprobado para anotación y entrenamiento](../ml/CATALOGO-CANDIDATO-REVISION.md) con 28 intenciones y 38 entidades | Mantener revisión de casos ambiguos y aprobación independiente de producto |
 | Revisión del usuario (P163) | ML02 | Revisión documentada del 100% por el usuario; ejecución pendiente | Durante el piloto y antes de usar cada ejemplo |
 | Evaluaciones ML | ML02–ML07 | Métricas acuerdo, distribución, split, semillas generadas, arquitectura, calibración, entorno, optimización y registro | Antes de etapa dependiente |
 | Voz/cola/contexto | ML05/08/09/10 | Conversaciones simultáneas pendientes, turnos/contexto, Lua/equidad, audio/Vosk/Piper, feedback | Antes de integración afectada |

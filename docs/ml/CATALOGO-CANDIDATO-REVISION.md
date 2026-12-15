@@ -1,5 +1,11 @@
 # ML01 — Borrador para revisión: catálogo semántico
 
+## Decisión vigente del propietario
+
+El propietario aprobó explícitamente el inventario concreto `semantic_catalog.json` versión `0.2.0-candidate` (28 intenciones y 38 entidades) **exclusivamente para anotación y entrenamiento**. La [decisión registrada](DECISION-CATALOGO-ANOTACION-ENTRENAMIENTO.json) fija su SHA-256 canónico y la comprobación automatizada verifica versión, inventario y huella. El archivo de catálogo conserva su estado `candidate`.
+
+Esta decisión no resuelve `CHANGE` frente a `EVENT_TITLE`, ni aprueba umbrales, catálogo de producto, pesos o publicación. Los apartados siguientes son antecedentes y pendientes anteriores; sus afirmaciones de falta de aprobación se leen sujetas a esta decisión limitada.
+
 > Decisión vigente ML01–ML10: se autoriza supervisión débil trazable para entrenamiento automático; registrar origen, versión y método de cada etiqueta y nunca presentarla como revisión humana. El propietario revisa casos ambiguos, críticos o de baja confianza y una evaluación independiente selectiva. Mantener control de calidad y seguridad, separación por grupos entre train/validación/test y holdout, calibración solo con validación y ninguna publicación ni despliegue automático. Esta decisión sustituye los requisitos anteriores de revisión humana de cada frase y consenso.
 
 

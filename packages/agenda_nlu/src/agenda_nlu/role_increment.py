@@ -93,6 +93,8 @@ def augment(rows, protected, index):
 
 
 def prepare():
+    from .catalog_training_approval import verify_current
+    verify_current()
     primary = components()['primary']
     check(primary['input_sha256'][:16], BASE)
     root = ARTIFACTS / 'frame-cycles'
