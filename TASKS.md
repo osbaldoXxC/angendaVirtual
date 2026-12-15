@@ -2,6 +2,8 @@
 
 El plan maestro y las fichas correspondientes gobiernan alcance y dependencias. Asignar cada ticket a un solo agente, worktree y rama.
 
+> **Regla de propiedad.** Un ticket está tomado si existe en `origin` la ref `refs/heads/lease/<ID>`. `Assignee/Machine` es informativo. Para consultar los leases, usa `git ls-remote --heads origin "refs/heads/lease/*"`. El lease de cada contrato compartido prevalece sobre el registro de auditoría de abajo.
+
 Las 27 fichas enumeran 142 subtareas propuestas y definen una salida por módulo. Cada ticket del plan conserva ese criterio de salida y su lista de subtareas. Una división posterior requiere delimitar cada unidad, sus rutas editables y su aceptación.
 
 T-001, T-002, T-003 y T-004 cubren aportes a A05-T, W01, S01 y A04, respectivamente. Los cierres de módulo siguen sujetos a sus criterios y dependencias.
@@ -17,13 +19,13 @@ Antes de reclamar un ticket, verificar el cierre integrado de sus dependencias, 
 | Tipos exportados en `packages/**` | — | Libre. Validar las rutas al delimitar los contratos de cada ticket. |
 | `apps/backend/src/application-http.ts` | — | Libre. Validar necesidad al delimitar los tickets con composición HTTP. |
 
-Al reclamar un ticket con cambios autorizados en un contrato compartido, registrar el ID responsable y congelar la ruta para los demás tickets. Actualizar el registro al cerrar o devolver el ticket.
+Al adquirir el lease de un contrato compartido, registra el ID responsable para auditoría. Actualiza el registro al cerrar o devolver el ticket.
 
 ## TODO
 
 ## IN_PROGRESS
 
-Al reclamar un ticket, registra una sola máquina (A o B) en `Assignee/Machine`. La otra máquina debe respetar la asignación y los contratos congelados.
+Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
 
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
 
@@ -717,7 +719,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 ## Plantilla de ticket
 
 - **ID:**
-- **Assignee/Machine:** (A / B / —)
+- **Assignee/Machine:** (informativo. La propiedad se determina por el lease en `origin`.)
 - **Objetivo:**
 - **No objetivos:**
 - **Archivos permitidos:**
