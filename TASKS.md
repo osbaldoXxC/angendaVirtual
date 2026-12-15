@@ -58,16 +58,6 @@ Al reclamar un ticket, registra una sola máquina (A o B) en `Assignee/Machine`.
 
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
 
-### T-001 — [mecánico] Generar tests unitarios para validación de solapamiento
-- **Assignee/Machine:** A
-- **Objetivo:** cubrir casos de solapamiento en `timed-appointment-service.ts`.
-- **No objetivos:** no cambiar la lógica de negocio ni el esquema Prisma.
-- **Archivos permitidos:** `apps/backend/src/timed-appointment-service.test.ts` (nuevo).
-- **Criterios de aceptación:** tests pasan; `pnpm --filter @agenda-virtual/backend test` verde.
-- **Comando de verificación:** `pnpm --filter @agenda-virtual/backend test` y `pnpm verify`.
-- **Modelo sugerido:** GPT-6 Luna.
-- **Estado:** IN_PROGRESS.
-
 ### T-002 — [implementación] Añadir campo `timezone` al editor de citas
 - **Assignee/Machine:** B
 - **Objetivo:** permitir seleccionar zona horaria en `AppointmentEditor.tsx`.
@@ -712,6 +702,16 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `git diff --check` y `pnpm verify`. Comparar en el tablero los IDs, las dependencias y las subtareas con las fichas y el plan.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Estado:** DONE. 27 tareas y 142 subtareas registradas. A01 admite solo lectura. T-006 a T-031 requieren completar la lista de archivos permitidos de sus fichas.
+
+### T-001 — [mecánico] Generar tests unitarios para validación de solapamiento
+- **Assignee/Machine:** A
+- **Objetivo:** cubrir casos de solapamiento en `timed-appointment-service.ts`.
+- **No objetivos:** no cambiar la lógica de negocio ni el esquema Prisma.
+- **Archivos permitidos:** `apps/backend/src/timed-appointment-service.test.ts` (nuevo).
+- **Criterios de aceptación:** tests pasan; `pnpm --filter @agenda-virtual/backend test` verde.
+- **Comando de verificación:** `pnpm --filter @agenda-virtual/backend test` y `pnpm verify`.
+- **Modelo sugerido:** GPT-6 Luna.
+- **Estado:** DONE. Pruebas unitarias de confirmación de solapamientos en el [PR #66](https://github.com/osbaldoXxC/angendaVirtual/pull/66), integrado en `develop` (`ba5187f`). `pnpm verify` y pruebas del backend PASS en Windows. CI de Linux y Windows PASS sobre `211c25a`.
 
 ## Plantilla de ticket
 
