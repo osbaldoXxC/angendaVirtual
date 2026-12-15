@@ -7,11 +7,22 @@ const inputSchema = z.strictObject({
   offsetsMs: z.array(z.number().int().min(60000).max(31536000000)).max(1000),
 });
 type Result =
-  | { status: "invalid" | "unauthorized" | "unavailable" | "pending-reminders" | "too-many" }
+  | {
+      status:
+        | "invalid"
+        | "unauthorized"
+        | "unavailable"
+        | "pending-reminders"
+        | "too-many";
+    }
   | { status: "ok"; offsetsMs: number[] };
 
 /** Preferences belong to the authenticated recipient, including when another owner schedules a reminder. */
-export async function getGeneralReminderPreferences(prisma: PrismaClient, token: unknown, clock: () => Date): Promise<Result> {
+export async function getGeneralReminderPreferences(
+  prisma: PrismaClient,
+  token: unknown,
+  clock: () => Date,
+): Promise<Result> {
   return prisma.$transaction(async (tx): Promise<Result> => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" };
@@ -20,13 +31,22 @@ export async function getGeneralReminderPreferences(prisma: PrismaClient, token:
       SELECT offset_ms FROM general_reminder_preferences WHERE user_id = ${actor.userId}::uuid ORDER BY offset_ms
     `;
     const current = await authenticateAccessToken(tx, token, clock);
-    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
-    return { status: "ok", offsetsMs: rows.map((row) => Number(row.offset_ms)) };
+    if (!current || current.sessionId !== actor.sessionId)
+      return { status: "unauthorized" };
+    return {
+      status: "ok",
+      offsetsMs: rows.map((row) => Number(row.offset_ms)),
+    };
   });
 }
 
 /** Replacement is serialized with scheduling and never rewrites already confirmed reminders. */
-export async function replaceGeneralReminderPreferences(prisma: PrismaClient, token: unknown, body: unknown, clock: () => Date): Promise<Result> {
+export async function replaceGeneralReminderPreferences(
+  prisma: PrismaClient,
+  token: unknown,
+  body: unknown,
+  clock: () => Date,
+): Promise<Result> {
   const parsed = inputSchema.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
   const offsetsMs = [...new Set(parsed.data.offsetsMs)].sort((a, b) => a - b);
@@ -39,11 +59,15 @@ export async function replaceGeneralReminderPreferences(prisma: PrismaClient, to
     // including when the preference set is empty.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${actor.userId}::uuid FOR UPDATE`;
     const current = await authenticateAccessToken(tx, token, clock);
-    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
+    if (!current || current.sessionId !== actor.sessionId)
+      return { status: "unauthorized" };
     const existing = await tx.$queryRaw<Array<{ offset_ms: bigint }>>`
       SELECT offset_ms FROM general_reminder_preferences WHERE user_id = ${actor.userId}::uuid ORDER BY offset_ms
     `;
-    if (existing.length === offsetsMs.length && existing.every((row, i) => Number(row.offset_ms) === offsetsMs[i])) {
+    if (
+      existing.length === offsetsMs.length &&
+      existing.every((row, i) => Number(row.offset_ms) === offsetsMs[i])
+    ) {
       return { status: "ok", offsetsMs };
     }
     const [pending] = await tx.$queryRaw<Array<{ id: string }>>`
@@ -56,7 +80,8 @@ export async function replaceGeneralReminderPreferences(prisma: PrismaClient, to
     `;
     if (pending) return { status: "pending-reminders" };
     await tx.$executeRaw`DELETE FROM general_reminder_preferences WHERE user_id = ${actor.userId}::uuid`;
-    for (const offset of offsetsMs) await tx.$executeRaw`
+    for (const offset of offsetsMs)
+      await tx.$executeRaw`
       INSERT INTO general_reminder_preferences (user_id, offset_ms) VALUES (${actor.userId}::uuid, ${BigInt(offset)})
     `;
     return { status: "ok", offsetsMs };

@@ -5,20 +5,43 @@ import { authenticateAccessToken } from "./session-tokens.js";
 import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
-const bodySchema = z.strictObject({ revision: z.number().int().positive(), confirmed: z.literal(true) });
-type Result = { status: "completed" | "replayed"; revision: number; completedAt: Date; appointmentCompleted: boolean } |
-  { status: "invalid" | "unauthorized" | "not-found" | "unavailable" | "version-conflict" };
+const bodySchema = z.strictObject({
+  revision: z.number().int().positive(),
+  confirmed: z.literal(true),
+});
+type Result =
+  | {
+      status: "completed" | "replayed";
+      revision: number;
+      completedAt: Date;
+      appointmentCompleted: boolean;
+    }
+  | {
+      status:
+        | "invalid"
+        | "unauthorized"
+        | "not-found"
+        | "unavailable"
+        | "version-conflict";
+    };
 
 /** A responsible person completes only their own assignment. */
 export async function completeOwnAssignment(
-  prisma: PrismaClient, token: unknown, assignmentId: string, body: unknown, clock: () => Date,
+  prisma: PrismaClient,
+  token: unknown,
+  assignmentId: string,
+  body: unknown,
+  clock: () => Date,
 ): Promise<Result> {
-  const target = uuid.safeParse(assignmentId), parsed = bodySchema.safeParse(body);
+  const target = uuid.safeParse(assignmentId),
+    parsed = bodySchema.safeParse(body);
   if (!target.success || !parsed.success) return { status: "invalid" };
   return prisma.$transaction(async (tx): Promise<Result> => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" };
-    const [scope] = await tx.$queryRaw<Array<{ owner_id: string; appointment_id: string }>>`
+    const [scope] = await tx.$queryRaw<
+      Array<{ owner_id: string; appointment_id: string }>
+    >`
       SELECT owner_id, appointment_id FROM appointment_assignments
       WHERE id = ${target.data}::uuid AND assignee_id = ${actor.userId}::uuid
     `;
@@ -27,38 +50,80 @@ export async function completeOwnAssignment(
       SELECT id FROM calendars WHERE owner_id = ${scope.owner_id}::uuid FOR UPDATE
     `;
     if (!calendar) return { status: "not-found" };
-    const links = await tx.$queryRaw<Array<{ assistant_id: string; status: string; revision: number }>>`
+    const links = await tx.$queryRaw<
+      Array<{ assistant_id: string; status: string; revision: number }>
+    >`
       SELECT l.assistant_id, l.status::text AS status, l.revision FROM owner_assistant_links l
       WHERE l.owner_id = ${scope.owner_id}::uuid AND l.assistant_id IN (
         SELECT assignee_id FROM appointment_assignments WHERE owner_id = ${scope.owner_id}::uuid
           AND appointment_id = ${scope.appointment_id}::uuid AND removed_at IS NULL
       ) ORDER BY l.assistant_id FOR UPDATE OF l
     `;
-    const [appointment] = await tx.$queryRaw<Array<{ version: number; visibility: string; deleted_at: Date | null; cancelled_at: Date | null; completed_at: Date | null }>>`
+    const [appointment] = await tx.$queryRaw<
+      Array<{
+        version: number;
+        visibility: string;
+        deleted_at: Date | null;
+        cancelled_at: Date | null;
+        completed_at: Date | null;
+      }>
+    >`
       SELECT version, visibility, deleted_at, cancelled_at, completed_at FROM timed_appointments
       WHERE id = ${scope.appointment_id}::uuid AND owner_id = ${scope.owner_id}::uuid FOR UPDATE
     `;
     if (!appointment) return { status: "not-found" };
-    const assignments = await tx.$queryRaw<Array<{ id: string; assignee_id: string; link_revision: number | null; completed_at: Date | null; completed_revision: number | null; acknowledged_at: Date | null }>>`
+    const assignments = await tx.$queryRaw<
+      Array<{
+        id: string;
+        assignee_id: string;
+        link_revision: number | null;
+        completed_at: Date | null;
+        completed_revision: number | null;
+        acknowledged_at: Date | null;
+      }>
+    >`
       SELECT x.id, x.assignee_id, x.link_revision, x.completed_at, x.completed_revision, k.acknowledged_at
       FROM appointment_assignments x LEFT JOIN appointment_acknowledgments k
         ON k.assignment_id = x.id AND k.revision = ${parsed.data.revision}
       WHERE x.owner_id = ${scope.owner_id}::uuid AND x.appointment_id = ${scope.appointment_id}::uuid
         AND x.removed_at IS NULL ORDER BY x.id FOR UPDATE OF x
     `;
-    const own = assignments.find((a) => a.id === target.data && a.assignee_id === actor.userId);
-    if (!own || (scope.owner_id !== actor.userId && appointment.visibility !== "SHARED")) return { status: "not-found" };
+    const own = assignments.find(
+      (a) => a.id === target.data && a.assignee_id === actor.userId,
+    );
+    if (
+      !own ||
+      (scope.owner_id !== actor.userId && appointment.visibility !== "SHARED")
+    )
+      return { status: "not-found" };
     for (const assignment of assignments) {
       if (assignment.assignee_id !== scope.owner_id) {
-        const link = links.find((l) => l.assistant_id === assignment.assignee_id);
-        if (!link || link.status !== "ACTIVE" || assignment.link_revision !== link.revision)
-          return { status: assignment.assignee_id === actor.userId ? "not-found" : "unavailable" };
+        const link = links.find(
+          (l) => l.assistant_id === assignment.assignee_id,
+        );
+        if (
+          !link ||
+          link.status !== "ACTIVE" ||
+          assignment.link_revision !== link.revision
+        )
+          return {
+            status:
+              assignment.assignee_id === actor.userId
+                ? "not-found"
+                : "unavailable",
+          };
       }
-      if (assignment.completed_at && (assignment.completed_revision !== parsed.data.revision || !assignment.acknowledged_at))
+      if (
+        assignment.completed_at &&
+        (assignment.completed_revision !== parsed.data.revision ||
+          !assignment.acknowledged_at)
+      )
         return { status: "unavailable" };
     }
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
-    const finalCompletion = assignments.length > 0 && assignments.every((a) => a.id === target.data || a.completed_at !== null);
+    const finalCompletion =
+      assignments.length > 0 &&
+      assignments.every((a) => a.id === target.data || a.completed_at !== null);
     let pending: Array<{ id: string; expires_at: Date }> = [];
     if (finalCompletion && !own.completed_at) {
       pending = await tx.$queryRaw<Array<{ id: string; expires_at: Date }>>`
@@ -79,13 +144,27 @@ export async function completeOwnAssignment(
     `;
     const current = await authenticateAccessToken(tx, token, clock);
     const now = clock();
-    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
-    if (pending.some(request => request.expires_at > now)) return { status: "unavailable" };
-    if (appointment.version !== parsed.data.revision) return { status: "version-conflict" };
-    if (appointment.deleted_at || appointment.cancelled_at || !own.acknowledged_at) return { status: "unavailable" };
+    if (!current || current.sessionId !== actor.sessionId)
+      return { status: "unauthorized" };
+    if (pending.some((request) => request.expires_at > now))
+      return { status: "unavailable" };
+    if (appointment.version !== parsed.data.revision)
+      return { status: "version-conflict" };
+    if (
+      appointment.deleted_at ||
+      appointment.cancelled_at ||
+      !own.acknowledged_at
+    )
+      return { status: "unavailable" };
     if (own.completed_at) {
-      if (own.completed_revision !== appointment.version) return { status: "unavailable" };
-      return { status: "replayed", revision: appointment.version, completedAt: own.completed_at, appointmentCompleted: appointment.completed_at !== null };
+      if (own.completed_revision !== appointment.version)
+        return { status: "unavailable" };
+      return {
+        status: "replayed",
+        revision: appointment.version,
+        completedAt: own.completed_at,
+        appointmentCompleted: appointment.completed_at !== null,
+      };
     }
     if (appointment.completed_at) return { status: "unavailable" };
     // The affected recipient(s) may already have an unacknowledged delivery.
@@ -134,9 +213,21 @@ export async function completeOwnAssignment(
         VALUES (${randomUUID()}::uuid, ${scope.appointment_id}::uuid, ${scope.owner_id}::uuid, ${actor.userId}::uuid, 'COMPLETE_COLLECTIVE', ${now})
       `;
     }
-    const finalActor = await authenticateAccessToken(tx, token, clock), finalNow = clock();
-    if (!finalActor || finalActor.sessionId !== actor.sessionId || !(finalNow instanceof Date) || !Number.isFinite(finalNow.getTime()) || finalNow < now)
+    const finalActor = await authenticateAccessToken(tx, token, clock),
+      finalNow = clock();
+    if (
+      !finalActor ||
+      finalActor.sessionId !== actor.sessionId ||
+      !(finalNow instanceof Date) ||
+      !Number.isFinite(finalNow.getTime()) ||
+      finalNow < now
+    )
       throw new Error("Completion authority expired");
-    return { status: "completed", revision: appointment.version, completedAt: now, appointmentCompleted: finalCompletion };
+    return {
+      status: "completed",
+      revision: appointment.version,
+      completedAt: now,
+      appointmentCompleted: finalCompletion,
+    };
   });
 }

@@ -29,25 +29,43 @@ export function createOfflineGate(deps: OfflineGateDependencies) {
 
   async function purgeScope(): Promise<boolean> {
     if (purge) return purge;
-    epoch++; state = "purge-required";
-    const current = Promise.resolve().then(() => deps.purgeScope()).then(
-      () => { state = "locked"; return true; },
-      () => false,
-    ).finally(() => { if (purge === current) purge = null; });
+    epoch++;
+    state = "purge-required";
+    const current = Promise.resolve()
+      .then(() => deps.purgeScope())
+      .then(
+        () => {
+          state = "locked";
+          return true;
+        },
+        () => false,
+      )
+      .finally(() => {
+        if (purge === current) purge = null;
+      });
     purge = current;
     return current;
   }
 
   async function lease() {
-    try { return assessOfflineLease(await deps.trustedElapsedMs()); }
-    catch { return { state: "unverifiable" as const }; }
+    try {
+      return assessOfflineLease(await deps.trustedElapsedMs());
+    } catch {
+      return { state: "unverifiable" as const };
+    }
   }
 
   async function authorizeLease(expectedEpoch: number): Promise<boolean> {
     const result = await lease();
     if (epoch !== expectedEpoch || state === "purge-required") return false;
-    if (result.state === "expired") { await purgeScope(); return false; }
-    if (result.state !== "valid") { lock(); return false; }
+    if (result.state === "expired") {
+      await purgeScope();
+      return false;
+    }
+    if (result.state !== "valid") {
+      lock();
+      return false;
+    }
     return true;
   }
 
@@ -64,7 +82,9 @@ export function createOfflineGate(deps: OfflineGateDependencies) {
       if (!(await authorizeLease(turn))) return false;
       try {
         if (!(await deps.unlockDevice()) || epoch !== turn) return false;
-      } catch { return false; }
+      } catch {
+        return false;
+      }
       if (!(await authorizeLease(turn)) || epoch !== turn) return false;
       state = "open";
       return true;
@@ -74,14 +94,23 @@ export function createOfflineGate(deps: OfflineGateDependencies) {
      * returning bytes; decrypted copies already handed to UI must be cleared
      * separately on background/logout/context changes.
      */
-    async read(readAuthenticatedBytes: () => Promise<Uint8Array>): Promise<Uint8Array | null> {
+    async read(
+      readAuthenticatedBytes: () => Promise<Uint8Array>,
+    ): Promise<Uint8Array | null> {
       if (state !== "open") return null;
       const turn = epoch;
       if (!(await authorizeLease(turn)) || state !== "open") return null;
       let bytes: Uint8Array;
-      try { bytes = await readAuthenticatedBytes(); }
-      catch { lock(); return null; }
-      if (!(bytes instanceof Uint8Array)) { lock(); return null; }
+      try {
+        bytes = await readAuthenticatedBytes();
+      } catch {
+        lock();
+        return null;
+      }
+      if (!(bytes instanceof Uint8Array)) {
+        lock();
+        return null;
+      }
       if (!(await authorizeLease(turn)) || epoch !== turn || state !== "open") {
         bytes.fill(0);
         return null;
@@ -89,14 +118,19 @@ export function createOfflineGate(deps: OfflineGateDependencies) {
       return bytes;
     },
     /** A guarded write still requires authenticated storage and durable purge. */
-    async write(writeAuthenticatedBytes: () => Promise<void>): Promise<boolean> {
+    async write(
+      writeAuthenticatedBytes: () => Promise<void>,
+    ): Promise<boolean> {
       if (state !== "open") return false;
       const turn = epoch;
       if (!(await authorizeLease(turn)) || state !== "open") return false;
-      try { await writeAuthenticatedBytes(); }
-      catch { lock(); return false; }
+      try {
+        await writeAuthenticatedBytes();
+      } catch {
+        lock();
+        return false;
+      }
       return (await authorizeLease(turn)) && epoch === turn && state === "open";
     },
   };
 }
-

@@ -8,8 +8,16 @@ const retentionMs = 90 * 24 * 60 * 60_000;
 const pageSize = 50;
 
 /** Lists only the caller's currently eligible private TIMED appointments. */
-export async function listRecoverableAppointments(prisma: PrismaClient, accessToken: unknown, cursor: string | null, clock: () => Date) {
-  const parsed = cursor === null ? { success: true as const, data: first } : uuid.safeParse(cursor);
+export async function listRecoverableAppointments(
+  prisma: PrismaClient,
+  accessToken: unknown,
+  cursor: string | null,
+  clock: () => Date,
+) {
+  const parsed =
+    cursor === null
+      ? { success: true as const, data: first }
+      : uuid.safeParse(cursor);
   if (!parsed.success) return { status: "invalid" as const };
   return prisma.$transaction(async (tx) => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
@@ -18,9 +26,19 @@ export async function listRecoverableAppointments(prisma: PrismaClient, accessTo
     const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
-    if (!calendar) return { status: "ok" as const, items: [], nextCursor: null };
-    const now = clock(), cutoff = new Date(now.getTime() - retentionMs);
-    const rows = await tx.$queryRaw<Array<{ id: string; title: string; starts_at: Date; deleted_at: Date; version: number }>>`
+    if (!calendar)
+      return { status: "ok" as const, items: [], nextCursor: null };
+    const now = clock(),
+      cutoff = new Date(now.getTime() - retentionMs);
+    const rows = await tx.$queryRaw<
+      Array<{
+        id: string;
+        title: string;
+        starts_at: Date;
+        deleted_at: Date;
+        version: number;
+      }>
+    >`
       SELECT a.id, a.title, a.starts_at, a.deleted_at, a.version FROM timed_appointments a
       WHERE a.owner_id = ${actor.userId}::uuid AND a.id > ${parsed.data}::uuid
         AND a.deleted_at > ${cutoff} AND a.deleted_at <= ${now}
@@ -42,15 +60,30 @@ export async function listRecoverableAppointments(prisma: PrismaClient, accessTo
       ORDER BY a.id LIMIT ${pageSize + 1} FOR SHARE OF a
     `;
     const current = await authenticateAccessToken(tx, accessToken, clock);
-    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+    if (!current || current.sessionId !== actor.sessionId)
+      return { status: "unauthorized" as const };
     const checkedAt = clock();
     // A lock wait may cross the deadline; never return entries that have expired.
     const page = rows.slice(0, pageSize);
-    const items = page.filter((row) => row.starts_at > checkedAt && row.deleted_at <= checkedAt &&
-      checkedAt.getTime() - row.deleted_at.getTime() < retentionMs).map((row) => ({
-        id: row.id, title: row.title, startsAt: row.starts_at, deletedAt: row.deleted_at,
-        restorableUntil: new Date(row.deleted_at.getTime() + retentionMs), version: row.version,
+    const items = page
+      .filter(
+        (row) =>
+          row.starts_at > checkedAt &&
+          row.deleted_at <= checkedAt &&
+          checkedAt.getTime() - row.deleted_at.getTime() < retentionMs,
+      )
+      .map((row) => ({
+        id: row.id,
+        title: row.title,
+        startsAt: row.starts_at,
+        deletedAt: row.deleted_at,
+        restorableUntil: new Date(row.deleted_at.getTime() + retentionMs),
+        version: row.version,
       }));
-    return { status: "ok" as const, items, nextCursor: rows.length > pageSize ? page[page.length - 1].id : null };
+    return {
+      status: "ok" as const,
+      items,
+      nextCursor: rows.length > pageSize ? page[page.length - 1].id : null,
+    };
   });
 }

@@ -11,13 +11,7 @@
     "validation": 3,
     "test": 3
   },
-  "seeds": [
-    101,
-    202,
-    303,
-    404,
-    505
-  ],
+  "seeds": [101, 202, 303, 404, 505],
   "torch_version": "2.15.0+cpu",
   "python_version": "3.12.16",
   "platform": "Windows-10-10.0.19044-SP0",

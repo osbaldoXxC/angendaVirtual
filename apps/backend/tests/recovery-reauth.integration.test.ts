@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   issueAuthenticatedSession,
@@ -33,6 +33,12 @@ const password = "Synthetic recovery password 73!";
 const wrongPassword = "Synthetic incorrect password 74!";
 
 afterAll(async () => {
+  if (sessionIds.length > 0) {
+    await prisma.$executeRaw`
+      DELETE FROM recovery_reauth_start_receipts
+      WHERE session_id IN (${Prisma.join(sessionIds.map((id) => Prisma.sql`${id}::uuid`))})
+    `;
+  }
   await prisma.recoveryRegenerationResendEvent.deleteMany({
     where: { challenge: { session: { userId: { in: userIds } } } },
   });
@@ -144,8 +150,9 @@ async function start(f: Awaited<ReturnType<typeof fixture>>, index = 0) {
     accessToken: f.sessions[index]!.accessToken,
     password,
     ip: "127.0.0.1",
+    requestId: randomUUID(),
   });
-  if (!result)
+  if (!result || !("challengeId" in result))
     throw new Error("Synthetic recovery reauthentication did not start");
   return result.challengeId;
 }
@@ -160,6 +167,7 @@ describe("recovery regeneration reauthentication (synthetic PostgreSQL)", () => 
         accessToken: "invalid-token",
         password,
         ip: "127.0.0.1",
+        requestId: randomUUID(),
       }),
     ).resolves.toBeNull();
     await expect(
@@ -167,6 +175,7 @@ describe("recovery regeneration reauthentication (synthetic PostgreSQL)", () => 
         accessToken,
         password: wrongPassword,
         ip: "127.0.0.1",
+        requestId: randomUUID(),
       }),
     ).resolves.toBeNull();
     expect(f.provider).not.toHaveBeenCalled();
@@ -189,12 +198,22 @@ describe("recovery regeneration reauthentication (synthetic PostgreSQL)", () => 
     const { accessToken, sessionId } = f.sessions[0]!;
 
     await expect(
-      f.service.start({ accessToken, password, ip: "invalid-address" }),
+      f.service.start({
+        accessToken,
+        password,
+        ip: "invalid-address",
+        requestId: randomUUID(),
+      }),
     ).resolves.toBeNull();
     expect(f.admit).not.toHaveBeenCalled();
 
     await expect(
-      f.service.start({ accessToken, password, ip: "127.0.0.1" }),
+      f.service.start({
+        accessToken,
+        password,
+        ip: "127.0.0.1",
+        requestId: randomUUID(),
+      }),
     ).resolves.toBeNull();
     expect(f.admit).toHaveBeenCalledTimes(1);
     expect(f.provider).not.toHaveBeenCalled();
@@ -254,6 +273,10 @@ describe("recovery regeneration reauthentication (synthetic PostgreSQL)", () => 
     const challengeId = await start(f);
     const correctCode = f.mails[0]!.code;
     const wrongCode = correctCode === "ZZZZZZZZ" ? "YYYYYYYY" : "ZZZZZZZZ";
+    const readChallenge = () =>
+      prisma.recoveryRegenerationChallenge.findUniqueOrThrow({
+        where: { id: challengeId },
+      });
 
     await expect(
       f.service.verify({
@@ -262,11 +285,10 @@ describe("recovery regeneration reauthentication (synthetic PostgreSQL)", () => 
         code: wrongCode,
       }),
     ).resolves.toBeNull();
-    expect(
-      await prisma.recoveryRegenerationChallenge.findUniqueOrThrow({
-        where: { id: challengeId },
-      }),
-    ).toMatchObject({ attemptCount: 1, proofIssuedAt: null });
+    expect(await readChallenge()).toMatchObject({
+      attemptCount: 1,
+      proofIssuedAt: null,
+    });
 
     const verified = await f.service.verify({
       accessToken: f.sessions[0]!.accessToken,
@@ -274,6 +296,13 @@ describe("recovery regeneration reauthentication (synthetic PostgreSQL)", () => 
       code: correctCode,
     });
     expect(verified).not.toBeNull();
+    const issued = await readChallenge();
+    expect(issued).toMatchObject({
+      attemptCount: 1,
+      invalidatedAt: null,
+      proofIssuedAt: f.now,
+      proofConsumedAt: null,
+    });
     await expect(
       f.service.verify({
         accessToken: f.sessions[0]!.accessToken,
@@ -281,12 +310,17 @@ describe("recovery regeneration reauthentication (synthetic PostgreSQL)", () => 
         code: correctCode,
       }),
     ).resolves.toBeNull();
+    expect(await readChallenge()).toEqual(issued);
   });
 
   it("locks after five incorrect OTP attempts", async () => {
     const f = await fixture();
     const challengeId = await start(f);
     const wrongCode = f.mails[0]!.code === "ZZZZZZZZ" ? "YYYYYYYY" : "ZZZZZZZZ";
+    const readChallenge = () =>
+      prisma.recoveryRegenerationChallenge.findUniqueOrThrow({
+        where: { id: challengeId },
+      });
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
       await expect(
@@ -296,7 +330,14 @@ describe("recovery regeneration reauthentication (synthetic PostgreSQL)", () => 
           code: wrongCode,
         }),
       ).resolves.toBeNull();
+      expect(await readChallenge()).toMatchObject({
+        attemptCount: attempt + 1,
+        proofIssuedAt: null,
+      });
     }
+    const locked = await readChallenge();
+    expect(locked.invalidatedAt).toBeNull();
+    expect(locked.expiresAt.getTime()).toBeGreaterThan(f.now.getTime());
     await expect(
       f.service.verify({
         accessToken: f.sessions[0]!.accessToken,
@@ -304,11 +345,7 @@ describe("recovery regeneration reauthentication (synthetic PostgreSQL)", () => 
         code: f.mails[0]!.code,
       }),
     ).resolves.toBeNull();
-    expect(
-      await prisma.recoveryRegenerationChallenge.findUniqueOrThrow({
-        where: { id: challengeId },
-      }),
-    ).toMatchObject({ attemptCount: 5, proofIssuedAt: null });
+    expect(await readChallenge()).toEqual(locked);
   });
 
   it("counts malformed OTP only against its active challenge owner", async () => {
@@ -383,7 +420,7 @@ describe("recovery regeneration reauthentication (synthetic PostgreSQL)", () => 
     ).toBe(1);
   });
 
-  it("expires proof at exactly five minutes and rejects use after session revocation", async () => {
+  it("expires proof at exactly five minutes", async () => {
     const f = await fixture();
     const challengeId = await start(f);
     const verified = await f.service.verify({
@@ -398,14 +435,25 @@ describe("recovery regeneration reauthentication (synthetic PostgreSQL)", () => 
     expect(row.proofExpiresAt!.getTime() - row.proofIssuedAt!.getTime()).toBe(
       300_000,
     );
+    expect(row.proofConsumedAt).toBeNull();
+    const session = await prisma.authSession.findUniqueOrThrow({
+      where: { id: f.sessions[0]!.sessionId },
+    });
 
     f.now.setTime(row.proofExpiresAt!.getTime());
+    expect(session.revokedAt).toBeNull();
+    expect(session.accessExpiresAt.getTime()).toBeGreaterThan(f.now.getTime());
     await expect(
       f.service.regenerate({
         accessToken: f.sessions[0]!.accessToken,
         proof: verified!.proof,
       }),
     ).resolves.toBeNull();
+    expect(
+      await prisma.recoveryRegenerationChallenge.findUniqueOrThrow({
+        where: { id: challengeId },
+      }),
+    ).toEqual(row);
   });
 
   it("binds proof to its session and consumes it once while replacing the set", async () => {
@@ -431,6 +479,11 @@ describe("recovery regeneration reauthentication (synthetic PostgreSQL)", () => 
     });
     expect(regenerated).toHaveLength(10);
     expect(new Set(regenerated).size).toBe(10);
+    expect(
+      await prisma.recoveryRegenerationChallenge.findUniqueOrThrow({
+        where: { id: challengeId },
+      }),
+    ).toMatchObject({ proofConsumedAt: f.now });
     await expect(
       f.service.regenerate({
         accessToken: f.sessions[0]!.accessToken,
@@ -601,15 +654,28 @@ describe("recovery regeneration reauthentication (synthetic PostgreSQL)", () => 
     });
     expect(verified).not.toBeNull();
 
-    await prisma.$transaction((tx) =>
-      revokeOwnedSession(tx, f.userId, f.sessions[0]!.sessionId, f.now),
+    const readChallenge = () =>
+      prisma.recoveryRegenerationChallenge.findUniqueOrThrow({
+        where: { id: challengeId },
+      });
+    const beforeRevocation = await readChallenge();
+    expect(beforeRevocation.proofConsumedAt).toBeNull();
+    expect(beforeRevocation.invalidatedAt).toBeNull();
+    expect(beforeRevocation.proofExpiresAt!.getTime()).toBeGreaterThan(
+      f.now.getTime(),
     );
+    await expect(
+      prisma.$transaction((tx) =>
+        revokeOwnedSession(tx, f.userId, f.sessions[0]!.sessionId, f.now),
+      ),
+    ).resolves.toBe(true);
     await expect(
       f.service.regenerate({
         accessToken: f.sessions[0]!.accessToken,
         proof: verified!.proof,
       }),
     ).resolves.toBeNull();
+    expect(await readChallenge()).toEqual(beforeRevocation);
     expect(
       await prisma.recoveryCode.count({
         where: { userId: f.userId, revokedAt: null },

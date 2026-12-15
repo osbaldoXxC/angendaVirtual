@@ -86,31 +86,38 @@ async function withRecoveryCodeOwner<Result>(
   });
   if (candidate === undefined || duplicate !== undefined) return null;
 
-  try { return await prisma.$transaction(
-    async (transaction) => {
-      const { id: sessionId, userId } = candidate;
-      if (!(await lockRecoveryCodeOwner(transaction, userId))) return null;
+  try {
+    return await prisma.$transaction(
+      async (transaction) => {
+        const { id: sessionId, userId } = candidate;
+        if (!(await lockRecoveryCodeOwner(transaction, userId))) return null;
 
-      let checkedAt: Date | undefined;
-      const readClock = () => (checkedAt ??= clock());
-      const session = await authenticateAccessToken(
-        transaction,
-        accessToken,
-        readClock,
-      );
-      if (session?.userId !== userId || session.sessionId !== sessionId) {
-        return null;
-      }
+        let checkedAt: Date | undefined;
+        const readClock = () => (checkedAt ??= clock());
+        const session = await authenticateAccessToken(
+          transaction,
+          accessToken,
+          readClock,
+        );
+        if (session?.userId !== userId || session.sessionId !== sessionId) {
+          return null;
+        }
 
-      const result = await operation(transaction, userId, readClock());
-      // A session can expire while the code rows are being generated. Roll
-      // back the issuance rather than returning a secret to an expired session.
-      const current = await authenticateAccessToken(transaction, accessToken, clock);
-      if (current?.userId !== userId || current.sessionId !== sessionId) throw new RecoveryOwnerExpired();
-      return result;
-    },
-    { isolationLevel: "ReadCommitted" },
-  ); } catch (error) {
+        const result = await operation(transaction, userId, readClock());
+        // A session can expire while the code rows are being generated. Roll
+        // back the issuance rather than returning a secret to an expired session.
+        const current = await authenticateAccessToken(
+          transaction,
+          accessToken,
+          clock,
+        );
+        if (current?.userId !== userId || current.sessionId !== sessionId)
+          throw new RecoveryOwnerExpired();
+        return result;
+      },
+      { isolationLevel: "ReadCommitted" },
+    );
+  } catch (error) {
     if (error instanceof RecoveryOwnerExpired) return null;
     throw error;
   }

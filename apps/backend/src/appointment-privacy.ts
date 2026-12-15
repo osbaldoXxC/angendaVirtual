@@ -5,21 +5,62 @@ import { authenticateAccessToken } from "./session-tokens.js";
 import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
-const bodySchema = z.strictObject({ requestKey: uuid, baseVersion: z.number().int().positive().max(2147483646),
-  confirmed: z.literal(true), impactToken: z.string().regex(/^[a-f0-9]{64}$/) });
-type Assignment = { id: string; assignee_id: string; link_revision: number | null; completed_at: Date | null };
-type Appointment = { version: number; visibility: string; visibility_epoch: number; starts_at: Date; deleted_at: Date | null; cancelled_at: Date | null; completed_at: Date | null };
+const bodySchema = z.strictObject({
+  requestKey: uuid,
+  baseVersion: z.number().int().positive().max(2147483646),
+  confirmed: z.literal(true),
+  impactToken: z.string().regex(/^[a-f0-9]{64}$/),
+});
+type Assignment = {
+  id: string;
+  assignee_id: string;
+  link_revision: number | null;
+  completed_at: Date | null;
+};
+type Appointment = {
+  version: number;
+  visibility: string;
+  visibility_epoch: number;
+  starts_at: Date;
+  deleted_at: Date | null;
+  cancelled_at: Date | null;
+  completed_at: Date | null;
+};
 
-function impact(ownerId: string, appointmentId: string, row: Appointment, assignments: Assignment[]): string {
-  return createHash("sha256").update(JSON.stringify({ ownerId, appointmentId, version: row.version,
-    visibilityEpoch: row.visibility_epoch, assistants: assignments.filter((a) => a.assignee_id !== ownerId)
-      .map((a) => [a.id, a.assignee_id, a.link_revision]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))) })).digest("hex");
+function impact(
+  ownerId: string,
+  appointmentId: string,
+  row: Appointment,
+  assignments: Assignment[],
+): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify({
+        ownerId,
+        appointmentId,
+        version: row.version,
+        visibilityEpoch: row.visibility_epoch,
+        assistants: assignments
+          .filter((a) => a.assignee_id !== ownerId)
+          .map((a) => [a.id, a.assignee_id, a.link_revision])
+          .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+      }),
+    )
+    .digest("hex");
 }
 
-async function lockRows(tx: Prisma.TransactionClient, ownerId: string, appointmentId: string) {
-  const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${ownerId}::uuid FOR UPDATE`;
+async function lockRows(
+  tx: Prisma.TransactionClient,
+  ownerId: string,
+  appointmentId: string,
+) {
+  const [calendar] = await tx.$queryRaw<
+    Array<{ id: string }>
+  >`SELECT id FROM calendars WHERE owner_id = ${ownerId}::uuid FOR UPDATE`;
   if (!calendar) return null;
-  const links = await tx.$queryRaw<Array<{ assistant_id: string; status: string; revision: number }>>`
+  const links = await tx.$queryRaw<
+    Array<{ assistant_id: string; status: string; revision: number }>
+  >`
     SELECT l.assistant_id, l.status::text AS status, l.revision FROM owner_assistant_links l
     WHERE l.owner_id = ${ownerId}::uuid AND l.assistant_id IN (
       SELECT assignee_id FROM appointment_assignments WHERE owner_id = ${ownerId}::uuid
@@ -39,7 +80,12 @@ async function lockRows(tx: Prisma.TransactionClient, ownerId: string, appointme
 }
 
 /** Authorized preview does not change state and does not require the RPO write gate. */
-export async function previewPrivatization(prisma: PrismaClient, token: unknown, appointmentId: string, clock: () => Date) {
+export async function previewPrivatization(
+  prisma: PrismaClient,
+  token: unknown,
+  appointmentId: string,
+  clock: () => Date,
+) {
   const target = uuid.safeParse(appointmentId);
   if (!target.success) return { status: "invalid" as const };
   return prisma.$transaction(async (tx) => {
@@ -47,36 +93,72 @@ export async function previewPrivatization(prisma: PrismaClient, token: unknown,
     if (!actor) return { status: "unauthorized" as const };
     const data = await lockRows(tx, actor.userId, target.data);
     const current = await authenticateAccessToken(tx, token, clock);
-    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+    if (!current || current.sessionId !== actor.sessionId)
+      return { status: "unauthorized" as const };
     if (!data || data.row.deleted_at) return { status: "not-found" as const };
-    if (data.row.visibility !== "SHARED") return { status: "state-conflict" as const };
-    return { status: "ok" as const, version: data.row.version,
-      removedAssignments: data.assignments.filter((a) => a.assignee_id !== actor.userId).map((a) => ({ id: a.id, assigneeId: a.assignee_id })),
-      impactToken: impact(actor.userId, target.data, data.row, data.assignments) };
+    if (data.row.visibility !== "SHARED")
+      return { status: "state-conflict" as const };
+    return {
+      status: "ok" as const,
+      version: data.row.version,
+      removedAssignments: data.assignments
+        .filter((a) => a.assignee_id !== actor.userId)
+        .map((a) => ({ id: a.id, assigneeId: a.assignee_id })),
+      impactToken: impact(
+        actor.userId,
+        target.data,
+        data.row,
+        data.assignments,
+      ),
+    };
   });
 }
 
 /** Explicit owner confirmation privatizes without modifying links or deleting history. */
-export async function privatizeAppointment(prisma: PrismaClient, token: unknown, appointmentId: string, body: unknown, clock: () => Date) {
-  const target = uuid.safeParse(appointmentId), parsed = bodySchema.safeParse(body);
+export async function privatizeAppointment(
+  prisma: PrismaClient,
+  token: unknown,
+  appointmentId: string,
+  body: unknown,
+  clock: () => Date,
+) {
+  const target = uuid.safeParse(appointmentId),
+    parsed = bodySchema.safeParse(body);
   if (!target.success || !parsed.success) return { status: "invalid" as const };
   const { requestKey, baseVersion, impactToken } = parsed.data;
-  const digest = createHash("sha256").update(JSON.stringify({ appointmentId: target.data, operation: "PRIVATIZE", ...parsed.data })).digest("hex");
+  const digest = createHash("sha256")
+    .update(
+      JSON.stringify({
+        appointmentId: target.data,
+        operation: "PRIVATIZE",
+        ...parsed.data,
+      }),
+    )
+    .digest("hex");
   return prisma.$transaction(async (tx) => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" as const };
     const data = await lockRows(tx, actor.userId, target.data);
     if (!data) return { status: "not-found" as const };
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" as const };
-    const [prior] = await tx.$queryRaw<Array<{ operation: string; payload_digest: string; result_version: number }>>`
+    if (!(await holdRpoWriteAuthority(tx)))
+      return { status: "unavailable" as const };
+    const [prior] = await tx.$queryRaw<
+      Array<{
+        operation: string;
+        payload_digest: string;
+        result_version: number;
+      }>
+    >`
       SELECT operation, payload_digest, result_version FROM timed_appointment_mutation_receipts
       WHERE owner_id = ${actor.userId}::uuid AND request_key = ${requestKey}::uuid
     `;
     if (prior) {
       const current = await authenticateAccessToken(tx, token, clock);
-      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+      if (!current || current.sessionId !== actor.sessionId)
+        return { status: "unauthorized" as const };
       return prior.operation === "PRIVATIZE" && prior.payload_digest === digest
-        ? { status: "replayed" as const, version: prior.result_version } : { status: "idempotency-conflict" as const };
+        ? { status: "replayed" as const, version: prior.result_version }
+        : { status: "idempotency-conflict" as const };
     }
     const pending = await tx.$queryRaw<Array<{ id: string; expires_at: Date }>>`
       SELECT id, expires_at FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
@@ -94,16 +176,36 @@ export async function privatizeAppointment(prisma: PrismaClient, token: unknown,
     const current = await authenticateAccessToken(tx, token, clock);
     let now = clock();
     const row = data.row;
-    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
-    if (row.version !== baseVersion) return { status: "version-conflict" as const };
-    if (row.deleted_at || row.cancelled_at || row.completed_at || row.starts_at <= now || pending.some(request => request.expires_at > now) ||
-      data.assignments.some((a) => a.completed_at !== null)) return { status: "unavailable" as const };
-    if (row.visibility !== "SHARED") return { status: "state-conflict" as const };
-    if (impact(actor.userId, target.data, row, data.assignments) !== impactToken) return { status: "impact-changed" as const };
+    if (!current || current.sessionId !== actor.sessionId)
+      return { status: "unauthorized" as const };
+    if (row.version !== baseVersion)
+      return { status: "version-conflict" as const };
+    if (
+      row.deleted_at ||
+      row.cancelled_at ||
+      row.completed_at ||
+      row.starts_at <= now ||
+      pending.some((request) => request.expires_at > now) ||
+      data.assignments.some((a) => a.completed_at !== null)
+    )
+      return { status: "unavailable" as const };
+    if (row.visibility !== "SHARED")
+      return { status: "state-conflict" as const };
+    if (
+      impact(actor.userId, target.data, row, data.assignments) !== impactToken
+    )
+      return { status: "impact-changed" as const };
     for (const assignment of data.assignments) {
       if (assignment.assignee_id === actor.userId) continue;
-      const link = data.links.find((l) => l.assistant_id === assignment.assignee_id);
-      if (!link || link.status !== "ACTIVE" || link.revision !== assignment.link_revision) return { status: "unavailable" as const };
+      const link = data.links.find(
+        (l) => l.assistant_id === assignment.assignee_id,
+      );
+      if (
+        !link ||
+        link.status !== "ACTIVE" ||
+        link.revision !== assignment.link_revision
+      )
+        return { status: "unavailable" as const };
     }
     const [uncertain] = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT r.id FROM scheduled_reminders r LEFT JOIN reminder_outbox o ON o.reminder_id = r.id
@@ -115,7 +217,8 @@ export async function privatizeAppointment(prisma: PrismaClient, token: unknown,
     if (uncertain) return { status: "unavailable" as const };
     const finalActor = await authenticateAccessToken(tx, token, clock);
     now = clock();
-    if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+    if (!finalActor || finalActor.sessionId !== actor.sessionId)
+      return { status: "unauthorized" as const };
     if (row.starts_at <= now) return { status: "unavailable" as const };
     const version = baseVersion + 1;
     await tx.$executeRaw`
@@ -169,29 +272,57 @@ export async function privatizeAppointment(prisma: PrismaClient, token: unknown,
   });
 }
 
-const shareBody = z.strictObject({ requestKey: uuid, baseVersion: z.number().int().positive().max(2147483646), confirmed: z.literal(true) });
+const shareBody = z.strictObject({
+  requestKey: uuid,
+  baseVersion: z.number().int().positive().max(2147483646),
+  confirmed: z.literal(true),
+});
 
 /** Sharing is a separate owner action; no assignments, reminders, or historic audiences are restored. */
-export async function shareAppointment(prisma: PrismaClient, token: unknown, appointmentId: string, body: unknown, clock: () => Date) {
-  const target = uuid.safeParse(appointmentId), parsed = shareBody.safeParse(body);
+export async function shareAppointment(
+  prisma: PrismaClient,
+  token: unknown,
+  appointmentId: string,
+  body: unknown,
+  clock: () => Date,
+) {
+  const target = uuid.safeParse(appointmentId),
+    parsed = shareBody.safeParse(body);
   if (!target.success || !parsed.success) return { status: "invalid" as const };
   const { requestKey, baseVersion } = parsed.data;
-  const digest = createHash("sha256").update(JSON.stringify({ appointmentId: target.data, operation: "SHARE", ...parsed.data })).digest("hex");
+  const digest = createHash("sha256")
+    .update(
+      JSON.stringify({
+        appointmentId: target.data,
+        operation: "SHARE",
+        ...parsed.data,
+      }),
+    )
+    .digest("hex");
   return prisma.$transaction(async (tx) => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" as const };
     const data = await lockRows(tx, actor.userId, target.data);
     if (!data) return { status: "not-found" as const };
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" as const };
-    const [prior] = await tx.$queryRaw<Array<{ operation: string; payload_digest: string; result_version: number }>>`
+    if (!(await holdRpoWriteAuthority(tx)))
+      return { status: "unavailable" as const };
+    const [prior] = await tx.$queryRaw<
+      Array<{
+        operation: string;
+        payload_digest: string;
+        result_version: number;
+      }>
+    >`
       SELECT operation, payload_digest, result_version FROM timed_appointment_mutation_receipts
       WHERE owner_id = ${actor.userId}::uuid AND request_key = ${requestKey}::uuid
     `;
     if (prior) {
       const current = await authenticateAccessToken(tx, token, clock);
-      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+      if (!current || current.sessionId !== actor.sessionId)
+        return { status: "unauthorized" as const };
       return prior.operation === "SHARE" && prior.payload_digest === digest
-        ? { status: "replayed" as const, version: prior.result_version } : { status: "idempotency-conflict" as const };
+        ? { status: "replayed" as const, version: prior.result_version }
+        : { status: "idempotency-conflict" as const };
     }
     const pending = await tx.$queryRaw<Array<{ id: string; expires_at: Date }>>`
       SELECT id, expires_at FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
@@ -203,12 +334,25 @@ export async function shareAppointment(prisma: PrismaClient, token: unknown, app
     `;
     const current = await authenticateAccessToken(tx, token, clock);
     const now = clock();
-    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
+    if (!current || current.sessionId !== actor.sessionId)
+      return { status: "unauthorized" as const };
     const row = data.row;
-    if (row.version !== baseVersion) return { status: "version-conflict" as const };
-    if (row.visibility !== "PRIVATE") return { status: "state-conflict" as const };
-    if (row.deleted_at || row.cancelled_at || row.completed_at || row.starts_at <= now || pending.some(request => request.expires_at > now) || reminders.length ||
-        data.assignments.some((a) => a.completed_at !== null || a.assignee_id !== actor.userId)) return { status: "unavailable" as const };
+    if (row.version !== baseVersion)
+      return { status: "version-conflict" as const };
+    if (row.visibility !== "PRIVATE")
+      return { status: "state-conflict" as const };
+    if (
+      row.deleted_at ||
+      row.cancelled_at ||
+      row.completed_at ||
+      row.starts_at <= now ||
+      pending.some((request) => request.expires_at > now) ||
+      reminders.length ||
+      data.assignments.some(
+        (a) => a.completed_at !== null || a.assignee_id !== actor.userId,
+      )
+    )
+      return { status: "unavailable" as const };
     const version = baseVersion + 1;
     await tx.$executeRaw`UPDATE timed_appointments SET visibility = 'SHARED', version = ${version} WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
     await tx.$executeRaw`

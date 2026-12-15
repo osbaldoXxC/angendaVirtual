@@ -1,162 +1,586 @@
 <!doctype html>
-<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Agenda Virtual · Revisión de frases</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f4f5f1;color:#1c3135;font:16px/1.5 system-ui}
-main{width:min(1080px,94%);margin:24px auto 60px}header,nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-header,nav{justify-content:space-between}h1,h2,p{margin:0 0 10px}h1{font-size:26px;letter-spacing:-.7px}h2{font-size:17px}
-section{background:white;border:1px solid #d5ded9;border-radius:13px;padding:20px;margin:14px 0}
-label,small,.muted{font-size:14px;color:#465f63}button,input,select,.button{font:inherit;background:white;color:inherit;border:1px solid #a9bcb9;border-radius:7px;padding:9px;max-width:100%}
-button,.button{cursor:pointer;font-weight:600;font-size:14px}button:hover,.button:hover{background:#e8f3ec}button:disabled{opacity:.45;cursor:default}
-.primary{background:#075c54;color:white;border-color:#075c54}.primary:hover{background:#07463f}
-#phrase{white-space:pre-wrap;font:23px/1.65 Georgia,serif;padding:14px 0;overflow-wrap:anywhere}
-#phrase::selection{background:#ffdf92}mark{background:#c5ede2;border-radius:3px}
-#notice{color:#99421a;font-weight:600;min-height:24px}progress{accent-color:#087366;width:170px}input[type=checkbox]{accent-color:#075c54}
-#flags label{background:#f1f4f3;padding:8px;border-radius:6px}select{min-width:140px;flex:1}
-#entities button,#actions button{font-size:13px;margin:4px 5px 4px 0;background:#edf5f2;overflow-wrap:anywhere}
-#identity{flex:1}#guide{font-size:13px;letter-spacing:1px;color:#00655b;font-weight:bold}#index{width:85px}
-@media(max-width:600px){section{padding:14px}#phrase{font-size:20px}.row>*{max-width:100%}}
-</style>
-<main data-owner-key="">
-<header><div><div id="guide">AGENDA VIRTUAL · ML02</div><h1>Mi revisión del piloto</h1></div>
-<div><strong id="count"></strong><br><progress id="progress"></progress></div></header>
-<p class="muted">Catálogo candidato. Solo necesitas tu propia revisión. Anota cada frase una vez. Descarga el avance antes de cerrar. Esta página no transmite ni conserva datos al cerrarse.</p>
-<section><div class="row">
-<strong>Revisor único · Propietario del proyecto</strong>
-<label class="button">Abrir mi avance<input type="file" id="upload" accept=".jsonl" hidden></label>
-<button id="download">Descargar avance</button></div></section>
-<nav><div class="row"><button id="prev">← Anterior</button><label>Frase <input type="number" min="1" id="index"></label><button id="next">Siguiente →</button></div>
-<button id="skip">Ir a pendiente</button></nav>
-<section><div class="row"><strong id="ref"></strong><small id="group"></small></div>
-<div id="phrase" tabindex="0"></div>
-<h2>1. ¿Qué pide la persona?</h2>
-<p class="muted">Añade cada instrucción en orden. Puedes repetir una acción. Pulsa una etiqueta para quitarla.</p>
-<div class="row"><select id="intent" aria-label="Intención"></select><button id="add">Añadir acción</button></div>
-<div id="actions"></div>
-<h2>2. ¿Qué detalles aparecen en el texto?</h2>
-<p class="muted">Selecciona un fragmento exacto de la frase, elige su tipo y márcalo. Omite datos implícitos. Puedes añadir varias etiquetas del mismo tipo sin superponerlas.</p>
-<div class="row"><select id="entity" aria-label="Tipo de dato"></select><button id="mark">Marcar fragmento</button></div>
-<div id="entities"></div>
-<h2>3. Señala los casos especiales</h2><div id="flags" class="row"></div>
-</section>
-<div id="notice" role="status"></div>
-<nav><small id="state"></small><button id="save" class="primary">Registrar revisión y avanzar →</button></nav>
-<section id="release" hidden>
-<h2>Aprobación del propietario</h2>
-<p>Solo tú puedes aprobar este lote. Mantén privada esta copia del formulario. Descargar el avance no autoriza el entrenamiento.</p>
-<button id="approve" class="primary" disabled>Aprobar mis etiquetas y continuar</button>
-<small>Se habilita cuando hayas registrado todas las frases.</small>
-</section>
-</main>
-<script id="payload" type="application/json">__PILOT__</script>
-<script>
-"use strict";
-const el=id=>document.getElementById(id), {rows,catalog,version}=JSON.parse(el("payload").textContent);
-const names={negative:"Negación",ambiguous:"Ambigua",incomplete:"Faltan datos",multiple:"Varias instrucciones",correction:"Autocorrección",out_of_scope:"Fuera de alcance"};
-let pos=0, saved=new Map(), actions=[], entities=[], selection=null, dirty=false, exported=true;
-for(const [key,label] of Object.entries(names)){
- const l=document.createElement("label"), b=document.createElement("input");b.type="checkbox";b.id=key;
- b.onchange=()=>{dirty=true};l.append(b,label);el("flags").append(l);
-}
-for(const [id,entries] of [["intent",catalog.intents],["entity",catalog.entities]]){
- el(id).add(new Option("Selecciona una etiqueta…",""));
- for(const [k,v] of Object.entries(entries))el(id).add(new Option((v.description||k)+" · "+k,k));
-}
-el("index").max=el("progress").max=rows.length;
-function notice(s){el("notice").textContent=s}
-function chips(id,arr,describe){
- el(id).replaceChildren();arr.forEach((item,i)=>{const b=document.createElement("button");b.textContent=describe(item)+" ×";
- b.onclick=()=>{arr.splice(i,1);dirty=true;paint()};el(id).append(b)})
-}
-function paint(){
- const text=Array.from(rows[pos].text), p=el("phrase");p.replaceChildren();selection=null;let cursor=0;
- for(const s of entities){const m=document.createElement("mark");m.textContent=s.value;m.title=s.label;
- p.append(text.slice(cursor,s.start).join(""),m);cursor=s.end}
- p.append(text.slice(cursor).join(""));
- chips("entities",entities,e=>e.value+" · "+e.label+" ["+e.start+", "+e.end+")");
- chips("actions",actions,a=>a);
- el("multiple").checked=actions.length>1;el("multiple").disabled=true;
-}
-function show(i){
- if(!Number.isInteger(i)||i<0||i>=rows.length||dirty&&!confirm("¿Descartar los cambios sin registrar de esta frase?")){el("index").value=pos+1;return}
- pos=i;dirty=false;const r=rows[pos],v=saved.get(r.id);notice("");
- el("index").value=i+1;el("ref").textContent=r.id;el("group").textContent=r.scenario_group.replaceAll("_"," ");
- el("count").textContent=saved.size+" de "+rows.length+" registradas";el("progress").value=saved.size;
- el("prev").disabled=!i;el("next").disabled=i===rows.length-1;el("approve").disabled=saved.size!==rows.length;
- el("state").textContent=v?"Revisión registrada · puedes corregirla":"Pendiente de revisión";
- actions=[...v?.intents||[]];entities=[...v?.entities||[]];for(const f in names)el(f).checked=!!v?.flags.includes(f);
- el("intent").value=el("entity").value="";paint()
-}
-document.addEventListener("selectionchange",()=>{
- const s=getSelection(),p=el("phrase");if(!s.rangeCount||s.isCollapsed)return;
- const r=s.getRangeAt(0);if(!p.contains(r.commonAncestorContainer)){selection=null;return}
- const prefix=document.createRange();prefix.selectNodeContents(p);prefix.setEnd(r.startContainer,r.startOffset);
- const start=Array.from(prefix.toString()).length,value=r.toString();selection={start,end:start+Array.from(value).length,value};
-});
-el("add").onclick=()=>{const a=el("intent").value;if(!a)return notice("Elige una acción.");
- actions.push(a);dirty=true;notice("");paint()};
-el("mark").onclick=()=>{
- if(!selection||!el("entity").value)return notice("Selecciona el texto y el tipo de dato.");
- const {start,end,value}=selection;
- if(value.trim()!==value||!value||Array.from(rows[pos].text).slice(start,end).join("")!==value||entities.some(e=>start<e.end&&end>e.start))
- return notice("Selecciona un texto sin espacios exteriores ni cruces.");
- entities.push({...selection,label:el("entity").value});entities.sort((a,b)=>a.start-b.start);dirty=true;notice("");paint()
-};
-el("save").onclick=()=>{
- const reviewer_id="titular", r=rows[pos];
- if(!actions.length)return notice("Añade al menos una intención.");
- const recorded_at=new Date().toISOString(), flags=Object.keys(names).filter(k=>el(k).checked);
- saved.set(r.id,{id:r.id,text_sha256:r.sha,guide_version:version,reviewer_id,recorded_at,
- evidence_reference:[reviewer_id,r.id,recorded_at].join("/"),intents:[...actions],entities:[...entities],flags});
- exported=false;dirty=false;show(Math.min(pos+1,rows.length-1));notice("Registrada en memoria. Descarga tu avance para conservarlo.")
-};
-el("prev").onclick=()=>show(pos-1);el("next").onclick=()=>show(pos+1);el("index").onchange=()=>show(+el("index").value-1);
-el("skip").onclick=()=>{const i=rows.findIndex(r=>!saved.has(r.id));if(i<0)return notice("Lote completo. Descarga tu revisión.");show(i)};
-el("download").onclick=()=>{
- if(!saved.size||dirty)return notice("Registra la frase antes de descargar.");
- const url=URL.createObjectURL(new Blob([...saved.values()].map(v=>JSON.stringify(v)+"\n"),{type:"application/x-ndjson"}));
- const a=document.createElement("a");a.href=url;a.download="ML02-revision-"+saved.size+".jsonl";a.click();
- setTimeout(()=>URL.revokeObjectURL(url),1000);exported=true;notice("Comprueba el archivo descargado antes de cerrar.")
-};
-el("upload").onchange=async e=>{
- try{
- const file=e.target.files[0];if(!file)return;
- const next=new Map();let who="";
- for(const line of (await file.text()).trim().split(/\r?\n/)){
- const v=JSON.parse(line),row=rows.find(r=>r.id===v.id);
- if(!row||row.sha!==v.text_sha256||v.guide_version!==version||next.has(v.id)||typeof v.reviewer_id!=="string"||!v.reviewer_id.trim()||
- who&&who!==v.reviewer_id||!Array.isArray(v.intents)||!v.intents.length||v.intents.some(i=>!Object.hasOwn(catalog.intents,i))||
- !Array.isArray(v.flags)||v.flags.some(f=>!Object.hasOwn(names,f))||v.flags.includes("multiple")!==(v.intents.length>1)||
- !Array.isArray(v.entities)||!v.evidence_reference||!Number.isFinite(Date.parse(v.recorded_at)))throw Error();
- let end=0;for(const s of v.entities){
- if(!Object.hasOwn(catalog.entities,s.label)||!Number.isInteger(s.start)||!Number.isInteger(s.end)||s.start<end||s.end<=s.start||
- s.end>Array.from(row.text).length||Array.from(row.text).slice(s.start,s.end).join("")!==s.value||s.value!==s.value.trim())throw Error();end=s.end}
- who=v.reviewer_id;next.set(v.id,v)}
- if(who!=="titular"){
- notice("Este avance usa otro código de revisor. Abre tu revisión de titular.");return;
- }
- if((dirty||!exported)&&!confirm("¿Reemplazar el avance sin descargar?"))return;
- saved=next;dirty=false;exported=true;show(Math.max(0,rows.findIndex(r=>!saved.has(r.id))))
- }catch{notice("No se pudo abrir el avance. Comprueba el archivo, el catálogo y las frases.")}finally{e.target.value=""}
-};
-const ownerKey=document.querySelector("main").dataset.ownerKey;
-el("release").hidden=!ownerKey;
-el("approve").onclick=async()=>{
- if(!ownerKey||dirty||saved.size!==rows.length)return notice("Registra todos los cambios antes de aprobar.");
- if(!confirm("Como propietario, apruebo las etiquetas de estas "+rows.length+" frases para continuar el trabajo local de AgendaNLU. La aprobación solo cubre esta versión. ¿Descargar la aprobación?"))return;
- try{
- const review=rows.map(r=>JSON.stringify(saved.get(r.id))+"\n").join("");
- const payload=JSON.stringify({purpose:"agenda-nlu-owner-release-v1",approved_at:new Date().toISOString(),review});
- const bytes=Uint8Array.from(ownerKey.match(/../g),v=>parseInt(v,16));
- const key=await crypto.subtle.importKey("raw",bytes,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
- const sig=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(payload));
- const signature=Array.from(new Uint8Array(sig),n=>n.toString(16).padStart(2,"0")).join("");
- const url=URL.createObjectURL(new Blob([JSON.stringify({payload,signature})],{type:"application/json"}));
- const link=document.createElement("a");link.href=url;link.download="Agenda-ML-aprobacion-"+rows.length+".json";link.click();
- setTimeout(()=>URL.revokeObjectURL(url),1000);
- notice("Conserva el archivo de aprobación en Descargas para que se detecte. Cualquier cambio requiere aprobar la versión actualizada.");
- }catch{notice("No se pudo generar la aprobación. Descarga el avance y abre el formulario privado en un navegador con Web Crypto.")}
-};
-window.onbeforeunload=e=>{if(dirty||!exported){e.preventDefault();e.returnValue=true}};show(0);
-</script></html>
+<html lang="es">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+  />
+  <title>Agenda Virtual · Revisión de frases</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f5f1;
+      color: #1c3135;
+      font: 16px/1.5 system-ui;
+    }
+    main {
+      width: min(1080px, 94%);
+      margin: 24px auto 60px;
+    }
+    header,
+    nav,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header,
+    nav {
+      justify-content: space-between;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0 0 10px;
+    }
+    h1 {
+      font-size: 26px;
+      letter-spacing: -0.7px;
+    }
+    h2 {
+      font-size: 17px;
+    }
+    section {
+      background: white;
+      border: 1px solid #d5ded9;
+      border-radius: 13px;
+      padding: 20px;
+      margin: 14px 0;
+    }
+    label,
+    small,
+    .muted {
+      font-size: 14px;
+      color: #465f63;
+    }
+    button,
+    input,
+    select,
+    .button {
+      font: inherit;
+      background: white;
+      color: inherit;
+      border: 1px solid #a9bcb9;
+      border-radius: 7px;
+      padding: 9px;
+      max-width: 100%;
+    }
+    button,
+    .button {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    button:hover,
+    .button:hover {
+      background: #e8f3ec;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    .primary {
+      background: #075c54;
+      color: white;
+      border-color: #075c54;
+    }
+    .primary:hover {
+      background: #07463f;
+    }
+    #phrase {
+      white-space: pre-wrap;
+      font:
+        23px/1.65 Georgia,
+        serif;
+      padding: 14px 0;
+      overflow-wrap: anywhere;
+    }
+    #phrase::selection {
+      background: #ffdf92;
+    }
+    mark {
+      background: #c5ede2;
+      border-radius: 3px;
+    }
+    #notice {
+      color: #99421a;
+      font-weight: 600;
+      min-height: 24px;
+    }
+    progress {
+      accent-color: #087366;
+      width: 170px;
+    }
+    input[type="checkbox"] {
+      accent-color: #075c54;
+    }
+    #flags label {
+      background: #f1f4f3;
+      padding: 8px;
+      border-radius: 6px;
+    }
+    select {
+      min-width: 140px;
+      flex: 1;
+    }
+    #entities button,
+    #actions button {
+      font-size: 13px;
+      margin: 4px 5px 4px 0;
+      background: #edf5f2;
+      overflow-wrap: anywhere;
+    }
+    #identity {
+      flex: 1;
+    }
+    #guide {
+      font-size: 13px;
+      letter-spacing: 1px;
+      color: #00655b;
+      font-weight: bold;
+    }
+    #index {
+      width: 85px;
+    }
+    @media (max-width: 600px) {
+      section {
+        padding: 14px;
+      }
+      #phrase {
+        font-size: 20px;
+      }
+      .row > * {
+        max-width: 100%;
+      }
+    }
+  </style>
+  <main data-owner-key="">
+    <header>
+      <div>
+        <div id="guide">AGENDA VIRTUAL · ML02</div>
+        <h1>Mi revisión del piloto</h1>
+      </div>
+      <div>
+        <strong id="count"></strong><br /><progress id="progress"></progress>
+      </div>
+    </header>
+    <p class="muted">
+      Catálogo candidato. Solo necesitas tu propia revisión. Anota cada frase
+      una vez. Descarga el avance antes de cerrar. Esta página no transmite ni
+      conserva datos al cerrarse.
+    </p>
+    <section>
+      <div class="row">
+        <strong>Revisor único · Propietario del proyecto</strong>
+        <label class="button"
+          >Abrir mi avance<input type="file" id="upload" accept=".jsonl" hidden
+        /></label>
+        <button id="download">Descargar avance</button>
+      </div>
+    </section>
+    <nav>
+      <div class="row">
+        <button id="prev">← Anterior</button
+        ><label>Frase <input type="number" min="1" id="index" /></label
+        ><button id="next">Siguiente →</button>
+      </div>
+      <button id="skip">Ir a pendiente</button>
+    </nav>
+    <section>
+      <div class="row">
+        <strong id="ref"></strong><small id="group"></small>
+      </div>
+      <div id="phrase" tabindex="0"></div>
+      <h2>1. ¿Qué pide la persona?</h2>
+      <p class="muted">
+        Añade cada instrucción en orden. Puedes repetir una acción. Pulsa una
+        etiqueta para quitarla.
+      </p>
+      <div class="row">
+        <select id="intent" aria-label="Intención"></select
+        ><button id="add">Añadir acción</button>
+      </div>
+      <div id="actions"></div>
+      <h2>2. ¿Qué detalles aparecen en el texto?</h2>
+      <p class="muted">
+        Selecciona un fragmento exacto de la frase, elige su tipo y márcalo.
+        Omite datos implícitos. Puedes añadir varias etiquetas del mismo tipo
+        sin superponerlas.
+      </p>
+      <div class="row">
+        <select id="entity" aria-label="Tipo de dato"></select
+        ><button id="mark">Marcar fragmento</button>
+      </div>
+      <div id="entities"></div>
+      <h2>3. Señala los casos especiales</h2>
+      <div id="flags" class="row"></div>
+    </section>
+    <div id="notice" role="status"></div>
+    <nav>
+      <small id="state"></small
+      ><button id="save" class="primary">Registrar revisión y avanzar →</button>
+    </nav>
+    <section id="release" hidden>
+      <h2>Aprobación del propietario</h2>
+      <p>
+        Solo tú puedes aprobar este lote. Mantén privada esta copia del
+        formulario. Descargar el avance no autoriza el entrenamiento.
+      </p>
+      <button id="approve" class="primary" disabled>
+        Aprobar mis etiquetas y continuar
+      </button>
+      <small>Se habilita cuando hayas registrado todas las frases.</small>
+    </section>
+  </main>
+  <script id="payload" type="application/json">
+    __PILOT__
+  </script>
+  <script>
+    "use strict";
+    const el = (id) => document.getElementById(id),
+      { rows, catalog, version } = JSON.parse(el("payload").textContent);
+    const names = {
+      negative: "Negación",
+      ambiguous: "Ambigua",
+      incomplete: "Faltan datos",
+      multiple: "Varias instrucciones",
+      correction: "Autocorrección",
+      out_of_scope: "Fuera de alcance",
+    };
+    let pos = 0,
+      saved = new Map(),
+      actions = [],
+      entities = [],
+      selection = null,
+      dirty = false,
+      exported = true;
+    for (const [key, label] of Object.entries(names)) {
+      const l = document.createElement("label"),
+        b = document.createElement("input");
+      b.type = "checkbox";
+      b.id = key;
+      b.onchange = () => {
+        dirty = true;
+      };
+      l.append(b, label);
+      el("flags").append(l);
+    }
+    for (const [id, entries] of [
+      ["intent", catalog.intents],
+      ["entity", catalog.entities],
+    ]) {
+      el(id).add(new Option("Selecciona una etiqueta…", ""));
+      for (const [k, v] of Object.entries(entries))
+        el(id).add(new Option((v.description || k) + " · " + k, k));
+    }
+    el("index").max = el("progress").max = rows.length;
+    function notice(s) {
+      el("notice").textContent = s;
+    }
+    function chips(id, arr, describe) {
+      el(id).replaceChildren();
+      arr.forEach((item, i) => {
+        const b = document.createElement("button");
+        b.textContent = describe(item) + " ×";
+        b.onclick = () => {
+          arr.splice(i, 1);
+          dirty = true;
+          paint();
+        };
+        el(id).append(b);
+      });
+    }
+    function paint() {
+      const text = Array.from(rows[pos].text),
+        p = el("phrase");
+      p.replaceChildren();
+      selection = null;
+      let cursor = 0;
+      for (const s of entities) {
+        const m = document.createElement("mark");
+        m.textContent = s.value;
+        m.title = s.label;
+        p.append(text.slice(cursor, s.start).join(""), m);
+        cursor = s.end;
+      }
+      p.append(text.slice(cursor).join(""));
+      chips(
+        "entities",
+        entities,
+        (e) => e.value + " · " + e.label + " [" + e.start + ", " + e.end + ")",
+      );
+      chips("actions", actions, (a) => a);
+      el("multiple").checked = actions.length > 1;
+      el("multiple").disabled = true;
+    }
+    function show(i) {
+      if (
+        !Number.isInteger(i) ||
+        i < 0 ||
+        i >= rows.length ||
+        (dirty &&
+          !confirm("¿Descartar los cambios sin registrar de esta frase?"))
+      ) {
+        el("index").value = pos + 1;
+        return;
+      }
+      pos = i;
+      dirty = false;
+      const r = rows[pos],
+        v = saved.get(r.id);
+      notice("");
+      el("index").value = i + 1;
+      el("ref").textContent = r.id;
+      el("group").textContent = r.scenario_group.replaceAll("_", " ");
+      el("count").textContent =
+        saved.size + " de " + rows.length + " registradas";
+      el("progress").value = saved.size;
+      el("prev").disabled = !i;
+      el("next").disabled = i === rows.length - 1;
+      el("approve").disabled = saved.size !== rows.length;
+      el("state").textContent = v
+        ? "Revisión registrada · puedes corregirla"
+        : "Pendiente de revisión";
+      actions = [...(v?.intents || [])];
+      entities = [...(v?.entities || [])];
+      for (const f in names) el(f).checked = !!v?.flags.includes(f);
+      el("intent").value = el("entity").value = "";
+      paint();
+    }
+    document.addEventListener("selectionchange", () => {
+      const s = getSelection(),
+        p = el("phrase");
+      if (!s.rangeCount || s.isCollapsed) return;
+      const r = s.getRangeAt(0);
+      if (!p.contains(r.commonAncestorContainer)) {
+        selection = null;
+        return;
+      }
+      const prefix = document.createRange();
+      prefix.selectNodeContents(p);
+      prefix.setEnd(r.startContainer, r.startOffset);
+      const start = Array.from(prefix.toString()).length,
+        value = r.toString();
+      selection = { start, end: start + Array.from(value).length, value };
+    });
+    el("add").onclick = () => {
+      const a = el("intent").value;
+      if (!a) return notice("Elige una acción.");
+      actions.push(a);
+      dirty = true;
+      notice("");
+      paint();
+    };
+    el("mark").onclick = () => {
+      if (!selection || !el("entity").value)
+        return notice("Selecciona el texto y el tipo de dato.");
+      const { start, end, value } = selection;
+      if (
+        value.trim() !== value ||
+        !value ||
+        Array.from(rows[pos].text).slice(start, end).join("") !== value ||
+        entities.some((e) => start < e.end && end > e.start)
+      )
+        return notice("Selecciona un texto sin espacios exteriores ni cruces.");
+      entities.push({ ...selection, label: el("entity").value });
+      entities.sort((a, b) => a.start - b.start);
+      dirty = true;
+      notice("");
+      paint();
+    };
+    el("save").onclick = () => {
+      const reviewer_id = "titular",
+        r = rows[pos];
+      if (!actions.length) return notice("Añade al menos una intención.");
+      const recorded_at = new Date().toISOString(),
+        flags = Object.keys(names).filter((k) => el(k).checked);
+      saved.set(r.id, {
+        id: r.id,
+        text_sha256: r.sha,
+        guide_version: version,
+        reviewer_id,
+        recorded_at,
+        evidence_reference: [reviewer_id, r.id, recorded_at].join("/"),
+        intents: [...actions],
+        entities: [...entities],
+        flags,
+      });
+      exported = false;
+      dirty = false;
+      show(Math.min(pos + 1, rows.length - 1));
+      notice("Registrada en memoria. Descarga tu avance para conservarlo.");
+    };
+    el("prev").onclick = () => show(pos - 1);
+    el("next").onclick = () => show(pos + 1);
+    el("index").onchange = () => show(+el("index").value - 1);
+    el("skip").onclick = () => {
+      const i = rows.findIndex((r) => !saved.has(r.id));
+      if (i < 0) return notice("Lote completo. Descarga tu revisión.");
+      show(i);
+    };
+    el("download").onclick = () => {
+      if (!saved.size || dirty)
+        return notice("Registra la frase antes de descargar.");
+      const url = URL.createObjectURL(
+        new Blob(
+          [...saved.values()].map((v) => JSON.stringify(v) + "\n"),
+          { type: "application/x-ndjson" },
+        ),
+      );
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "ML02-revision-" + saved.size + ".jsonl";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      exported = true;
+      notice("Comprueba el archivo descargado antes de cerrar.");
+    };
+    el("upload").onchange = async (e) => {
+      try {
+        const file = e.target.files[0];
+        if (!file) return;
+        const next = new Map();
+        let who = "";
+        for (const line of (await file.text()).trim().split(/\r?\n/)) {
+          const v = JSON.parse(line),
+            row = rows.find((r) => r.id === v.id);
+          if (
+            !row ||
+            row.sha !== v.text_sha256 ||
+            v.guide_version !== version ||
+            next.has(v.id) ||
+            typeof v.reviewer_id !== "string" ||
+            !v.reviewer_id.trim() ||
+            (who && who !== v.reviewer_id) ||
+            !Array.isArray(v.intents) ||
+            !v.intents.length ||
+            v.intents.some((i) => !Object.hasOwn(catalog.intents, i)) ||
+            !Array.isArray(v.flags) ||
+            v.flags.some((f) => !Object.hasOwn(names, f)) ||
+            v.flags.includes("multiple") !== v.intents.length > 1 ||
+            !Array.isArray(v.entities) ||
+            !v.evidence_reference ||
+            !Number.isFinite(Date.parse(v.recorded_at))
+          )
+            throw Error();
+          let end = 0;
+          for (const s of v.entities) {
+            if (
+              !Object.hasOwn(catalog.entities, s.label) ||
+              !Number.isInteger(s.start) ||
+              !Number.isInteger(s.end) ||
+              s.start < end ||
+              s.end <= s.start ||
+              s.end > Array.from(row.text).length ||
+              Array.from(row.text).slice(s.start, s.end).join("") !== s.value ||
+              s.value !== s.value.trim()
+            )
+              throw Error();
+            end = s.end;
+          }
+          who = v.reviewer_id;
+          next.set(v.id, v);
+        }
+        if (who !== "titular") {
+          notice(
+            "Este avance usa otro código de revisor. Abre tu revisión de titular.",
+          );
+          return;
+        }
+        if (
+          (dirty || !exported) &&
+          !confirm("¿Reemplazar el avance sin descargar?")
+        )
+          return;
+        saved = next;
+        dirty = false;
+        exported = true;
+        show(
+          Math.max(
+            0,
+            rows.findIndex((r) => !saved.has(r.id)),
+          ),
+        );
+      } catch {
+        notice(
+          "No se pudo abrir el avance. Comprueba el archivo, el catálogo y las frases.",
+        );
+      } finally {
+        e.target.value = "";
+      }
+    };
+    const ownerKey = document.querySelector("main").dataset.ownerKey;
+    el("release").hidden = !ownerKey;
+    el("approve").onclick = async () => {
+      if (!ownerKey || dirty || saved.size !== rows.length)
+        return notice("Registra todos los cambios antes de aprobar.");
+      if (
+        !confirm(
+          "Como propietario, apruebo las etiquetas de estas " +
+            rows.length +
+            " frases para continuar el trabajo local de AgendaNLU. La aprobación solo cubre esta versión. ¿Descargar la aprobación?",
+        )
+      )
+        return;
+      try {
+        const review = rows
+          .map((r) => JSON.stringify(saved.get(r.id)) + "\n")
+          .join("");
+        const payload = JSON.stringify({
+          purpose: "agenda-nlu-owner-release-v1",
+          approved_at: new Date().toISOString(),
+          review,
+        });
+        const bytes = Uint8Array.from(ownerKey.match(/../g), (v) =>
+          parseInt(v, 16),
+        );
+        const key = await crypto.subtle.importKey(
+          "raw",
+          bytes,
+          { name: "HMAC", hash: "SHA-256" },
+          false,
+          ["sign"],
+        );
+        const sig = await crypto.subtle.sign(
+          "HMAC",
+          key,
+          new TextEncoder().encode(payload),
+        );
+        const signature = Array.from(new Uint8Array(sig), (n) =>
+          n.toString(16).padStart(2, "0"),
+        ).join("");
+        const url = URL.createObjectURL(
+          new Blob([JSON.stringify({ payload, signature })], {
+            type: "application/json",
+          }),
+        );
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "Agenda-ML-aprobacion-" + rows.length + ".json";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        notice(
+          "Conserva el archivo de aprobación en Descargas para que se detecte. Cualquier cambio requiere aprobar la versión actualizada.",
+        );
+      } catch {
+        notice(
+          "No se pudo generar la aprobación. Descarga el avance y abre el formulario privado en un navegador con Web Crypto.",
+        );
+      }
+    };
+    window.onbeforeunload = (e) => {
+      if (dirty || !exported) {
+        e.preventDefault();
+        e.returnValue = true;
+      }
+    };
+    show(0);
+  </script>
+</html>

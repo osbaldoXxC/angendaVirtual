@@ -5,18 +5,41 @@ import { authenticateAccessToken } from "./session-tokens.js";
 import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
 
 const nonempty = z.string().trim().min(1).max(4096);
-const instant = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/);
-const categoryIds = z.array(z.uuid().transform((value) => value.toLowerCase())).max(10)
+const instant = z
+  .string()
+  .regex(
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/,
+  );
+const categoryIds = z
+  .array(z.uuid().transform((value) => value.toLowerCase()))
+  .max(10)
   .refine((ids) => new Set(ids).size === ids.length)
   .transform((ids) => [...ids].sort());
 export const timedAppointmentInputSchema = z.strictObject({
-  calendarId: z.uuid(), requestKey: z.uuid(), title: nonempty, reason: nonempty,
-  place: nonempty, address: nonempty.optional(),
-  modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE", "CUSTOM"]).default("IN_PERSON"),
-  customModalityId: z.uuid().transform(value => value.toLowerCase()).optional(), meetingLink: nonempty.nullable().optional(), phoneNumber: nonempty.nullable().optional(),
+  calendarId: z.uuid(),
+  requestKey: z.uuid(),
+  title: nonempty,
+  reason: nonempty,
+  place: nonempty,
+  address: nonempty.optional(),
+  modality: z
+    .enum(["IN_PERSON", "VIRTUAL", "PHONE", "CUSTOM"])
+    .default("IN_PERSON"),
+  customModalityId: z
+    .uuid()
+    .transform((value) => value.toLowerCase())
+    .optional(),
+  meetingLink: nonempty.nullable().optional(),
+  phoneNumber: nonempty.nullable().optional(),
   priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).default("NORMAL"),
-  visibility: z.enum(["PRIVATE", "SHARED"]), timeZone: nonempty,
-  startsAt: instant, endsAt: instant.optional(), overlapConfirmation: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  visibility: z.enum(["PRIVATE", "SHARED"]),
+  timeZone: nonempty,
+  startsAt: instant,
+  endsAt: instant.optional(),
+  overlapConfirmation: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
   categoryIds: categoryIds.optional(),
 });
 
@@ -28,21 +51,47 @@ export function instantMatchesZone(value: string, zone: string): boolean {
   if (!Number.isFinite(date.getTime())) return false;
   try {
     const parts = new Intl.DateTimeFormat("en-CA", {
-      timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
-      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+      timeZone: zone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
     }).formatToParts(date);
-    const part = (name: string) => parts.find((item) => item.type === name)?.value;
-    return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}:${part("second")}` === value.slice(0, 19);
-  } catch { return false; }
+    const part = (name: string) =>
+      parts.find((item) => item.type === name)?.value;
+    return (
+      `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}:${part("second")}` ===
+      value.slice(0, 19)
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** Legacy parameter type retained for callers; it cannot authorize writes. */
-export type VerifyRecoverableRpo = (tx: Prisma.TransactionClient) => Promise<boolean>;
+export type VerifyRecoverableRpo = (
+  tx: Prisma.TransactionClient,
+) => Promise<boolean>;
 /** Optional server-side constraint. It can only reject an otherwise valid operation. */
-export type CreationBinding = (actor: { userId: string; sessionId: string }, calendarId: string,
-  linkRevision: number | null, now: Date) => boolean;
+export type CreationBinding = (
+  actor: { userId: string; sessionId: string },
+  calendarId: string,
+  linkRevision: number | null,
+  now: Date,
+) => boolean;
 export type CreateTimedResult =
-  | { status: "invalid" | "unauthorized" | "unavailable" | "calendar-not-found" | "category-not-found" | "idempotency-conflict" }
+  | {
+      status:
+        | "invalid"
+        | "unauthorized"
+        | "unavailable"
+        | "calendar-not-found"
+        | "category-not-found"
+        | "idempotency-conflict";
+    }
   | { status: "overlap"; confirmationToken: string }
   | { status: "created" | "replayed"; appointmentId: string };
 
@@ -61,15 +110,30 @@ export async function createOwnedTimedAppointment(
   const parsed = timedAppointmentInputSchema.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
   const input: Input = parsed.data;
-  if ((input.modality === "CUSTOM") !== !!input.customModalityId || (!!input.meetingLink && input.modality !== "VIRTUAL") || (!!input.phoneNumber && input.modality !== "PHONE") || (input.modality === "IN_PERSON" && !input.address) ||
-      !instantMatchesZone(input.startsAt, input.timeZone) ||
-      (input.endsAt !== undefined && (!instantMatchesZone(input.endsAt, input.timeZone) ||
-        Date.parse(input.endsAt) <= Date.parse(input.startsAt)))) return { status: "invalid" };
-  const { overlapConfirmation, categoryIds: selectedCategories, ...baseOperation } = input;
+  if (
+    (input.modality === "CUSTOM") !== !!input.customModalityId ||
+    (!!input.meetingLink && input.modality !== "VIRTUAL") ||
+    (!!input.phoneNumber && input.modality !== "PHONE") ||
+    (input.modality === "IN_PERSON" && !input.address) ||
+    !instantMatchesZone(input.startsAt, input.timeZone) ||
+    (input.endsAt !== undefined &&
+      (!instantMatchesZone(input.endsAt, input.timeZone) ||
+        Date.parse(input.endsAt) <= Date.parse(input.startsAt)))
+  )
+    return { status: "invalid" };
+  const {
+    overlapConfirmation,
+    categoryIds: selectedCategories,
+    ...baseOperation
+  } = input;
   // Preserve the existing digest for a request without categories; an explicit
   // empty set has identical semantics. Category order is not meaningful.
-  const operation = selectedCategories?.length ? { ...baseOperation, categoryIds: selectedCategories } : baseOperation;
-  const digest = createHash("sha256").update(JSON.stringify(operation)).digest("hex");
+  const operation = selectedCategories?.length
+    ? { ...baseOperation, categoryIds: selectedCategories }
+    : baseOperation;
+  const digest = createHash("sha256")
+    .update(JSON.stringify(operation))
+    .digest("hex");
   const start = new Date(input.startsAt);
   const end = input.endsAt ? new Date(input.endsAt) : null;
 
@@ -81,23 +145,31 @@ export async function createOwnedTimedAppointment(
         AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (calendars.length !== 1) return { status: "calendar-not-found" };
-    if (binding && !binding(actor, calendars[0].id, null, clock())) return { status: "unauthorized" };
+    if (binding && !binding(actor, calendars[0].id, null, clock()))
+      return { status: "unauthorized" };
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     const current = await authenticateAccessToken(tx, accessToken, clock);
-    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
+    if (!current || current.sessionId !== actor.sessionId)
+      return { status: "unauthorized" };
 
-    if (binding && !binding(current, calendars[0].id, null, clock())) return { status: "unauthorized" };
-    const prior = await tx.$queryRaw<Array<{ payload_digest: string; appointment_id: string }>>`
+    if (binding && !binding(current, calendars[0].id, null, clock()))
+      return { status: "unauthorized" };
+    const prior = await tx.$queryRaw<
+      Array<{ payload_digest: string; appointment_id: string }>
+    >`
       SELECT payload_digest, appointment_id FROM timed_appointment_requests
       WHERE owner_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid
     `;
-    if (prior.length) return prior[0].payload_digest === digest
-      ? { status: "replayed", appointmentId: prior[0].appointment_id }
-      : { status: "idempotency-conflict" };
+    if (prior.length)
+      return prior[0].payload_digest === digest
+        ? { status: "replayed", appointmentId: prior[0].appointment_id }
+        : { status: "idempotency-conflict" };
 
     let customName: string | null = null;
     if (input.customModalityId) {
-      const [custom] = await tx.$queryRaw<Array<{ name: string }>>`SELECT name FROM custom_modalities WHERE id = ${input.customModalityId}::uuid AND owner_id = ${actor.userId}::uuid AND retired_at IS NULL FOR UPDATE`;
+      const [custom] = await tx.$queryRaw<
+        Array<{ name: string }>
+      >`SELECT name FROM custom_modalities WHERE id = ${input.customModalityId}::uuid AND owner_id = ${actor.userId}::uuid AND retired_at IS NULL FOR UPDATE`;
       if (!custom) return { status: "category-not-found" };
       customName = custom.name;
     }
@@ -108,7 +180,12 @@ export async function createOwnedTimedAppointment(
       if (!category) return { status: "category-not-found" };
     }
     const finalActor = await authenticateAccessToken(tx, accessToken, clock);
-    if (!finalActor || finalActor.sessionId !== actor.sessionId || finalActor.userId !== actor.userId) return { status: "unauthorized" };
+    if (
+      !finalActor ||
+      finalActor.sessionId !== actor.sessionId ||
+      finalActor.userId !== actor.userId
+    )
+      return { status: "unauthorized" };
 
     const overlaps = await tx.$queryRaw<Array<{ id: string; version: number }>>`
         SELECT id, version FROM timed_appointments WHERE owner_id = ${actor.userId}::uuid
@@ -122,12 +199,16 @@ export async function createOwnedTimedAppointment(
     `;
     if (binding) {
       const fresh = await authenticateAccessToken(tx, accessToken, clock);
-      if (!fresh || !binding(fresh, calendars[0].id, null, clock())) return { status: "unauthorized" };
+      if (!fresh || !binding(fresh, calendars[0].id, null, clock()))
+        return { status: "unauthorized" };
       if (overlapConfirmation && !overlaps.length) return { status: "invalid" };
     }
     if (overlaps.length > 0) {
-      const confirmationToken = createHash("sha256").update(JSON.stringify({ digest, overlaps })).digest("hex");
-      if (overlapConfirmation !== confirmationToken) return { status: "overlap", confirmationToken };
+      const confirmationToken = createHash("sha256")
+        .update(JSON.stringify({ digest, overlaps }))
+        .digest("hex");
+      if (overlapConfirmation !== confirmationToken)
+        return { status: "overlap", confirmationToken };
     }
     const appointmentId = randomUUID();
     await tx.$executeRaw`
@@ -168,8 +249,3 @@ export async function createOwnedTimedAppointment(
     return { status: "created", appointmentId };
   });
 }
-
-
-
-
-

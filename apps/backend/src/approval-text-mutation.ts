@@ -7,23 +7,52 @@ import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
  * authenticates the token, consumes the challenge in this same transaction,
  * and rolls back if this returns denied or final revalidation fails. It is
  * not an HTTP handler and does not itself verify an OTP. */
-export const applyApprovedTextChange: ApprovalMutation = async (tx, scope, clock) => {
-  const [session] = await tx.$queryRaw<Array<{ revoked_at: Date | null; expires_at: Date; access_expires_at: Date }>>`
+export const applyApprovedTextChange: ApprovalMutation = async (
+  tx,
+  scope,
+  clock,
+) => {
+  const [session] = await tx.$queryRaw<
+    Array<{
+      revoked_at: Date | null;
+      expires_at: Date;
+      access_expires_at: Date;
+    }>
+  >`
     SELECT revoked_at, expires_at, access_expires_at FROM auth_sessions
     WHERE id = ${scope.sessionId}::uuid AND user_id = ${scope.ownerId}::uuid FOR UPDATE
   `;
   const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM calendars WHERE owner_id = ${scope.ownerId}::uuid FOR UPDATE
   `;
-  const [request] = await tx.$queryRaw<Array<{ appointment_id: string; requester_id: string; link_revision: number; base_version: number; status: string; expires_at: Date; patch: unknown }>>`
+  const [request] = await tx.$queryRaw<
+    Array<{
+      appointment_id: string;
+      requester_id: string;
+      link_revision: number;
+      base_version: number;
+      status: string;
+      expires_at: Date;
+      patch: unknown;
+    }>
+  >`
     SELECT appointment_id, requester_id, link_revision, base_version, status, expires_at, patch
     FROM appointment_change_requests WHERE id = ${scope.requestId}::uuid AND owner_id = ${scope.ownerId}::uuid FOR UPDATE
   `;
-  if (!session || !calendar || !request || request.base_version !== scope.baseVersion || scope.baseVersion >= 2147483647) return "denied";
+  if (
+    !session ||
+    !calendar ||
+    !request ||
+    request.base_version !== scope.baseVersion ||
+    scope.baseVersion >= 2147483647
+  )
+    return "denied";
   const patch = storedChangeRequestPatchSchema.safeParse(request.patch);
   if (!patch.success) return "denied";
   const reassignment = patch.data.reassignment;
-  const links = await tx.$queryRaw<Array<{ assistant_id: string; status: string; revision: number }>>`
+  const links = await tx.$queryRaw<
+    Array<{ assistant_id: string; status: string; revision: number }>
+  >`
     SELECT assistant_id, status::text AS status, revision FROM owner_assistant_links
     WHERE owner_id = ${scope.ownerId}::uuid AND (assistant_id = ${request.requester_id}::uuid
       OR assistant_id = ${reassignment?.targetAssigneeId ?? null}::uuid OR assistant_id IN (
@@ -31,11 +60,30 @@ export const applyApprovedTextChange: ApprovalMutation = async (tx, scope, clock
         AND appointment_id = ${request.appointment_id}::uuid AND removed_at IS NULL
     )) ORDER BY assistant_id FOR UPDATE
   `;
-  const [appointment] = await tx.$queryRaw<Array<{ version: number; title: string; reason: string; place: string; visibility: string; starts_at: Date; deleted_at: Date | null; cancelled_at: Date | null; completed_at: Date | null }>>`
+  const [appointment] = await tx.$queryRaw<
+    Array<{
+      version: number;
+      title: string;
+      reason: string;
+      place: string;
+      visibility: string;
+      starts_at: Date;
+      deleted_at: Date | null;
+      cancelled_at: Date | null;
+      completed_at: Date | null;
+    }>
+  >`
     SELECT version, title, reason, place, visibility, starts_at, deleted_at, cancelled_at, completed_at
     FROM timed_appointments WHERE id = ${request.appointment_id}::uuid AND owner_id = ${scope.ownerId}::uuid FOR UPDATE
   `;
-  const assignments = await tx.$queryRaw<Array<{ id: string; assignee_id: string; link_revision: number | null; completed_at: Date | null }>>`
+  const assignments = await tx.$queryRaw<
+    Array<{
+      id: string;
+      assignee_id: string;
+      link_revision: number | null;
+      completed_at: Date | null;
+    }>
+  >`
     SELECT id, assignee_id, link_revision, completed_at FROM appointment_assignments
     WHERE owner_id = ${scope.ownerId}::uuid AND appointment_id = ${request.appointment_id}::uuid
       AND removed_at IS NULL ORDER BY id FOR UPDATE
@@ -50,25 +98,71 @@ export const applyApprovedTextChange: ApprovalMutation = async (tx, scope, clock
       AND appointment_id = ${request.appointment_id}::uuid AND processed_at IS NULL AND cancelled_at IS NULL ORDER BY id FOR UPDATE
   `;
   if (!(await holdRpoWriteAuthority(tx))) return "denied";
-  const now = clock(), requesterLink = links.find(link => link.assistant_id === request.requester_id);
-  if (!(now instanceof Date) || !Number.isFinite(now.getTime()) || session.revoked_at || session.expires_at <= now || session.access_expires_at <= now ||
-      !appointment || appointment.version !== scope.baseVersion || appointment.visibility !== "SHARED" ||
-      appointment.deleted_at || appointment.cancelled_at || appointment.completed_at || appointment.starts_at <= now ||
-      request.status !== "PENDING" || request.expires_at <= now || !requesterLink || requesterLink.status !== "ACTIVE" || requesterLink.revision !== request.link_revision) return "denied";
+  const now = clock(),
+    requesterLink = links.find(
+      (link) => link.assistant_id === request.requester_id,
+    );
+  if (
+    !(now instanceof Date) ||
+    !Number.isFinite(now.getTime()) ||
+    session.revoked_at ||
+    session.expires_at <= now ||
+    session.access_expires_at <= now ||
+    !appointment ||
+    appointment.version !== scope.baseVersion ||
+    appointment.visibility !== "SHARED" ||
+    appointment.deleted_at ||
+    appointment.cancelled_at ||
+    appointment.completed_at ||
+    appointment.starts_at <= now ||
+    request.status !== "PENDING" ||
+    request.expires_at <= now ||
+    !requesterLink ||
+    requesterLink.status !== "ACTIVE" ||
+    requesterLink.revision !== request.link_revision
+  )
+    return "denied";
   for (const assignment of assignments) {
     if (assignment.completed_at) return "denied";
     if (assignment.assignee_id === scope.ownerId) continue;
-    const link = links.find(item => item.assistant_id === assignment.assignee_id);
-    if (!link || link.status !== "ACTIVE" || link.revision !== assignment.link_revision) return "denied";
+    const link = links.find(
+      (item) => item.assistant_id === assignment.assignee_id,
+    );
+    if (
+      !link ||
+      link.status !== "ACTIVE" ||
+      link.revision !== assignment.link_revision
+    )
+      return "denied";
   }
-  const proposed = { title: patch.data.title ?? appointment.title, reason: patch.data.reason ?? appointment.reason, place: patch.data.place ?? appointment.place };
-  const changed = proposed.title !== appointment.title || proposed.reason !== appointment.reason || proposed.place !== appointment.place;
-  const source = reassignment ? assignments.find(item => item.id === reassignment.assignmentId) : undefined;
-  const destination = reassignment ? links.find(item => item.assistant_id === reassignment.targetAssigneeId) : undefined;
+  const proposed = {
+    title: patch.data.title ?? appointment.title,
+    reason: patch.data.reason ?? appointment.reason,
+    place: patch.data.place ?? appointment.place,
+  };
+  const changed =
+    proposed.title !== appointment.title ||
+    proposed.reason !== appointment.reason ||
+    proposed.place !== appointment.place;
+  const source = reassignment
+    ? assignments.find((item) => item.id === reassignment.assignmentId)
+    : undefined;
+  const destination = reassignment
+    ? links.find((item) => item.assistant_id === reassignment.targetAssigneeId)
+    : undefined;
   if (!changed && !reassignment) return "denied";
   if (reassignment) {
-    if (!source || !destination || destination.status !== "ACTIVE" || destination.revision !== reassignment.targetLinkRevision || source.assignee_id === reassignment.targetAssigneeId ||
-        assignments.some(item => item.assignee_id === reassignment.targetAssigneeId)) return "denied";
+    if (
+      !source ||
+      !destination ||
+      destination.status !== "ACTIVE" ||
+      destination.revision !== reassignment.targetLinkRevision ||
+      source.assignee_id === reassignment.targetAssigneeId ||
+      assignments.some(
+        (item) => item.assignee_id === reassignment.targetAssigneeId,
+      )
+    )
+      return "denied";
     const [credential] = await tx.$queryRaw<Array<{ verified_at: Date }>>`
       SELECT verified_at FROM user_credentials WHERE user_id = ${reassignment.targetAssigneeId}::uuid FOR UPDATE
     `;
@@ -166,9 +260,21 @@ export const applyApprovedTextChange: ApprovalMutation = async (tx, scope, clock
     // These inbox events contain no appointment data. Consumers must recheck
     // current resource access before resolving an event to appointment detail.
     for (const event of [
-      { recipient: source.assignee_id, assignmentId: source.id, kind: "ASSIGNMENT_REASSIGNED_FROM" },
-      { recipient: reassignment.targetAssigneeId, assignmentId: newAssignmentId, kind: "ASSIGNMENT_REASSIGNED_TO" },
-      { recipient: scope.ownerId, assignmentId: newAssignmentId, kind: "ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED" },
+      {
+        recipient: source.assignee_id,
+        assignmentId: source.id,
+        kind: "ASSIGNMENT_REASSIGNED_FROM",
+      },
+      {
+        recipient: reassignment.targetAssigneeId,
+        assignmentId: newAssignmentId,
+        kind: "ASSIGNMENT_REASSIGNED_TO",
+      },
+      {
+        recipient: scope.ownerId,
+        assignmentId: newAssignmentId,
+        kind: "ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED",
+      },
     ]) {
       const id = randomUUID();
       await tx.$executeRaw`

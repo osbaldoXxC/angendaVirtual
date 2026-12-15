@@ -5,19 +5,49 @@ import { authenticateAccessToken } from "./session-tokens.js";
 import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
-const bodySchema = z.strictObject({ requestKey: uuid, baseVersion: z.number().int().positive().max(2147483646), confirmed: z.literal(true) });
-type Result = { status: "removed" | "replayed"; version: number } |
-  { status: "invalid" | "unauthorized" | "not-found" | "unavailable" | "version-conflict" | "state-conflict" | "idempotency-conflict" };
+const bodySchema = z.strictObject({
+  requestKey: uuid,
+  baseVersion: z.number().int().positive().max(2147483646),
+  confirmed: z.literal(true),
+});
+type Result =
+  | { status: "removed" | "replayed"; version: number }
+  | {
+      status:
+        | "invalid"
+        | "unauthorized"
+        | "not-found"
+        | "unavailable"
+        | "version-conflict"
+        | "state-conflict"
+        | "idempotency-conflict";
+    };
 
 /** Only the original owner may remove a current responsible person. */
 export async function removeAppointmentAssignment(
-  prisma: PrismaClient, token: unknown, appointmentId: string, assignmentId: string, body: unknown, clock: () => Date,
+  prisma: PrismaClient,
+  token: unknown,
+  appointmentId: string,
+  assignmentId: string,
+  body: unknown,
+  clock: () => Date,
 ): Promise<Result> {
-  const appointment = uuid.safeParse(appointmentId), target = uuid.safeParse(assignmentId), parsed = bodySchema.safeParse(body);
-  if (!appointment.success || !target.success || !parsed.success) return { status: "invalid" };
+  const appointment = uuid.safeParse(appointmentId),
+    target = uuid.safeParse(assignmentId),
+    parsed = bodySchema.safeParse(body);
+  if (!appointment.success || !target.success || !parsed.success)
+    return { status: "invalid" };
   const { requestKey, baseVersion } = parsed.data;
-  const digest = createHash("sha256").update(JSON.stringify({ appointmentId: appointment.data,
-    assignmentId: target.data, operation: "REMOVE_ASSIGNMENT", ...parsed.data })).digest("hex");
+  const digest = createHash("sha256")
+    .update(
+      JSON.stringify({
+        appointmentId: appointment.data,
+        assignmentId: target.data,
+        operation: "REMOVE_ASSIGNMENT",
+        ...parsed.data,
+      }),
+    )
+    .digest("hex");
   return prisma.$transaction(async (tx): Promise<Result> => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" };
@@ -25,35 +55,63 @@ export async function removeAppointmentAssignment(
       SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!calendar) return { status: "not-found" };
-    const links = await tx.$queryRaw<Array<{ assistant_id: string; status: string; revision: number }>>`
+    const links = await tx.$queryRaw<
+      Array<{ assistant_id: string; status: string; revision: number }>
+    >`
       SELECT l.assistant_id, l.status::text AS status, l.revision FROM owner_assistant_links l
       WHERE l.owner_id = ${actor.userId}::uuid AND l.assistant_id IN (
         SELECT assignee_id FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
           AND appointment_id = ${appointment.data}::uuid AND removed_at IS NULL
       ) ORDER BY l.assistant_id FOR UPDATE OF l
     `;
-    const [row] = await tx.$queryRaw<Array<{ version: number; starts_at: Date; deleted_at: Date | null; cancelled_at: Date | null; completed_at: Date | null }>>`
+    const [row] = await tx.$queryRaw<
+      Array<{
+        version: number;
+        starts_at: Date;
+        deleted_at: Date | null;
+        cancelled_at: Date | null;
+        completed_at: Date | null;
+      }>
+    >`
       SELECT version, starts_at, deleted_at, cancelled_at, completed_at FROM timed_appointments
       WHERE id = ${appointment.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!row) return { status: "not-found" };
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
-    const [prior] = await tx.$queryRaw<Array<{ operation: string; payload_digest: string; result_version: number }>>`
+    const [prior] = await tx.$queryRaw<
+      Array<{
+        operation: string;
+        payload_digest: string;
+        result_version: number;
+      }>
+    >`
       SELECT operation, payload_digest, result_version FROM timed_appointment_mutation_receipts
       WHERE owner_id = ${actor.userId}::uuid AND request_key = ${requestKey}::uuid
     `;
     if (prior) {
       const current = await authenticateAccessToken(tx, token, clock);
-      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
-      return prior.operation === "REMOVE_ASSIGNMENT" && prior.payload_digest === digest
-        ? { status: "replayed", version: prior.result_version } : { status: "idempotency-conflict" };
+      if (!current || current.sessionId !== actor.sessionId)
+        return { status: "unauthorized" };
+      return prior.operation === "REMOVE_ASSIGNMENT" &&
+        prior.payload_digest === digest
+        ? { status: "replayed", version: prior.result_version }
+        : { status: "idempotency-conflict" };
     }
-    const assignments = await tx.$queryRaw<Array<{ id: string; assignee_id: string; link_revision: number | null; completed_at: Date | null }>>`
+    const assignments = await tx.$queryRaw<
+      Array<{
+        id: string;
+        assignee_id: string;
+        link_revision: number | null;
+        completed_at: Date | null;
+      }>
+    >`
       SELECT id, assignee_id, link_revision, completed_at FROM appointment_assignments
       WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${appointment.data}::uuid AND removed_at IS NULL
       ORDER BY id FOR UPDATE
     `;
-    const selected = assignments.find((assignment) => assignment.id === target.data);
+    const selected = assignments.find(
+      (assignment) => assignment.id === target.data,
+    );
     if (!selected) return { status: "not-found" };
     await tx.$queryRaw`
       SELECT o.id FROM reminder_outbox o JOIN scheduled_reminders r ON r.id = o.reminder_id
@@ -66,14 +124,28 @@ export async function removeAppointmentAssignment(
     `;
     const current = await authenticateAccessToken(tx, token, clock);
     const now = clock();
-    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
+    if (!current || current.sessionId !== actor.sessionId)
+      return { status: "unauthorized" };
     if (row.version !== baseVersion) return { status: "version-conflict" };
-    if (row.deleted_at || row.cancelled_at || row.completed_at || row.starts_at <= now || assignments.some((a) => a.completed_at !== null))
+    if (
+      row.deleted_at ||
+      row.cancelled_at ||
+      row.completed_at ||
+      row.starts_at <= now ||
+      assignments.some((a) => a.completed_at !== null)
+    )
       return { status: "unavailable" };
     for (const assignment of assignments) {
       if (assignment.assignee_id === actor.userId) continue;
-      const link = links.find((item) => item.assistant_id === assignment.assignee_id);
-      if (!link || link.status !== "ACTIVE" || link.revision !== assignment.link_revision) return { status: "unavailable" };
+      const link = links.find(
+        (item) => item.assistant_id === assignment.assignee_id,
+      );
+      if (
+        !link ||
+        link.status !== "ACTIVE" ||
+        link.revision !== assignment.link_revision
+      )
+        return { status: "unavailable" };
     }
     // Do not reinterpret an uncertain or already dispatched delivery as unsent.
     const [uncertain] = await tx.$queryRaw<Array<{ id: string }>>`

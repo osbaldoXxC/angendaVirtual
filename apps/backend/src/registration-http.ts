@@ -7,7 +7,9 @@ import {
 } from "./registration-service.js";
 
 export function createRegistrationHttpApp(
-  deps: Omit<RegistrationServiceDependencies, "parseEmail"> & { channel: AuthHttpChannel },
+  deps: Omit<RegistrationServiceDependencies, "parseEmail"> & {
+    channel: AuthHttpChannel;
+  },
 ) {
   const { channel, ...serviceDeps } = deps;
   return createRegistrationApp(

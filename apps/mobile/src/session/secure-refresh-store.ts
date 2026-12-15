@@ -9,6 +9,7 @@ const options: SecureStore.SecureStoreOptions = {
 /** SecureStore is reserved for the refresh credential, never agenda payloads. */
 export const secureRefreshStore = {
   read: () => SecureStore.getItemAsync(REFRESH_KEY, options),
-  write: (value: string) => SecureStore.setItemAsync(REFRESH_KEY, value, options),
+  write: (value: string) =>
+    SecureStore.setItemAsync(REFRESH_KEY, value, options),
   remove: () => SecureStore.deleteItemAsync(REFRESH_KEY, options),
 };

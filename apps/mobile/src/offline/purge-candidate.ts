@@ -19,9 +19,13 @@ export type PurgeLedger = {
  */
 export type NativePurgeProvider = {
   removeAndConfirm(handle: string): Promise<{
-    handle: string; database: "absent" | "unconfirmed"; wal: "absent" | "unconfirmed";
-    shm: "absent" | "unconfirmed"; journal: "absent" | "unconfirmed";
-    backups: "absent" | "unconfirmed"; durable: boolean;
+    handle: string;
+    database: "absent" | "unconfirmed";
+    wal: "absent" | "unconfirmed";
+    shm: "absent" | "unconfirmed";
+    journal: "absent" | "unconfirmed";
+    backups: "absent" | "unconfirmed";
+    durable: boolean;
   }>;
 };
 export type PurgeResult = "complete" | "pending" | "no-pending-intent";
@@ -32,11 +36,25 @@ const handlePattern = /^[a-f0-9]{32}$/;
  * A single owner must serialize all open/close/purge operations for a handle;
  * pending markers must be checked and resumed before opening that scope.
  */
-export function createPurgeCandidate(input: { handle: string; ledger: PurgeLedger; native: NativePurgeProvider; closeStore(): Promise<void>; deleteClockAnchor(): Promise<boolean> }) {
+export function createPurgeCandidate(input: {
+  handle: string;
+  ledger: PurgeLedger;
+  native: NativePurgeProvider;
+  closeStore(): Promise<void>;
+  deleteClockAnchor(): Promise<boolean>;
+}) {
   const { handle, ledger, native, closeStore, deleteClockAnchor } = input;
-  if (!handlePattern.test(handle)) throw new TypeError("Invalid offline scope handle");
+  if (!handlePattern.test(handle))
+    throw new TypeError("Invalid offline scope handle");
   let serial = Promise.resolve();
-  function run<T>(work: () => Promise<T>): Promise<T> { const next = serial.then(work, work); serial = next.then(() => {}, () => {}); return next; }
+  function run<T>(work: () => Promise<T>): Promise<T> {
+    const next = serial.then(work, work);
+    serial = next.then(
+      () => {},
+      () => {},
+    );
+    return next;
+  }
   async function continueMarked(): Promise<PurgeResult> {
     try {
       if (!(await ledger.isMarked(handle))) return "no-pending-intent";
@@ -44,20 +62,51 @@ export function createPurgeCandidate(input: { handle: string; ledger: PurgeLedge
       await closeStore();
       if (!(await deleteClockAnchor())) return "pending";
       await deleteOfflineKey(handle);
-      if (await readOfflineKey(handle) !== null) return "pending";
+      if ((await readOfflineKey(handle)) !== null) return "pending";
       const report = await native.removeAndConfirm(handle);
-      if (report.handle !== handle || report.durable !== true || report.database !== "absent" || report.wal !== "absent" || report.shm !== "absent" || report.journal !== "absent" || report.backups !== "absent") return "pending";
+      if (
+        report.handle !== handle ||
+        report.durable !== true ||
+        report.database !== "absent" ||
+        report.wal !== "absent" ||
+        report.shm !== "absent" ||
+        report.journal !== "absent" ||
+        report.backups !== "absent"
+      )
+        return "pending";
       // Never clear the marker unless every native deletion was confirmed.
       await ledger.clear(handle);
-      return await ledger.isMarked(handle) ? "pending" : "complete";
-    } catch { return "pending"; }
+      return (await ledger.isMarked(handle)) ? "pending" : "complete";
+    } catch {
+      return "pending";
+    }
   }
   return {
     /** Starts a durable purge; no key or file is touched until marking succeeds. */
-    start(): Promise<PurgeResult> { return run(async () => { try { await ledger.mark(handle); if (!(await ledger.isMarked(handle))) return "pending"; return await continueMarked(); } catch { return "pending"; } }); },
+    start(): Promise<PurgeResult> {
+      return run(async () => {
+        try {
+          await ledger.mark(handle);
+          if (!(await ledger.isMarked(handle))) return "pending";
+          return await continueMarked();
+        } catch {
+          return "pending";
+        }
+      });
+    },
     /** Called on restart before opening the corresponding encrypted store. */
-    resume(): Promise<PurgeResult> { return run(continueMarked); },
+    resume(): Promise<PurgeResult> {
+      return run(continueMarked);
+    },
     /** This check is not a lease, device unlock or permission to use offline data. */
-    isPending(): Promise<boolean> { return run(async () => { try { return await ledger.isMarked(handle); } catch { return true; } }); },
+    isPending(): Promise<boolean> {
+      return run(async () => {
+        try {
+          return await ledger.isMarked(handle);
+        } catch {
+          return true;
+        }
+      });
+    },
   };
 }

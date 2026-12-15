@@ -6,19 +6,44 @@ const id = z.uuid().transform((value) => value.toLowerCase());
 const first = "00000000-0000-0000-0000-000000000000";
 const pageSize = 50;
 type Row = {
-  assignment_id: string; owner_id: string; appointment_id: string; title: string; reason: string;
-  place: string; address: string | null; modality: string; custom_modality_name: string | null; meeting_link: string | null; phone_number: string | null; priority: string; time_zone: string;
-  starts_at: Date; ends_at: Date | null; cancelled_at: Date | null; completed_at: Date | null;
-  version: number; assignment_completed_at: Date | null; ack_revision: number | null; acknowledged_at: Date | null;
+  assignment_id: string;
+  owner_id: string;
+  appointment_id: string;
+  title: string;
+  reason: string;
+  place: string;
+  address: string | null;
+  modality: string;
+  custom_modality_name: string | null;
+  meeting_link: string | null;
+  phone_number: string | null;
+  priority: string;
+  time_zone: string;
+  starts_at: Date;
+  ends_at: Date | null;
+  cancelled_at: Date | null;
+  completed_at: Date | null;
+  version: number;
+  assignment_completed_at: Date | null;
+  ack_revision: number | null;
+  acknowledged_at: Date | null;
 };
 
 /** A restricted assigned view; it does not replace access to all shared appointments. */
 export async function queryAssignedAgenda(
-  prisma: PrismaClient, accessToken: unknown, clock: () => Date, ownerId: string,
-  query: { kind: "list"; cursor: string | null } | { kind: "detail"; id: string },
+  prisma: PrismaClient,
+  accessToken: unknown,
+  clock: () => Date,
+  ownerId: string,
+  query:
+    { kind: "list"; cursor: string | null } | { kind: "detail"; id: string },
 ) {
-  const parsed = query.kind === "detail" ? id.safeParse(query.id)
-    : query.cursor === null ? { success: true as const, data: first } : id.safeParse(query.cursor);
+  const parsed =
+    query.kind === "detail"
+      ? id.safeParse(query.id)
+      : query.cursor === null
+        ? { success: true as const, data: first }
+        : id.safeParse(query.cursor);
   const owner = id.safeParse(ownerId);
   if (!parsed.success || !owner.success) return { status: "invalid" as const };
   return prisma.$transaction(async (tx) => {
@@ -30,7 +55,9 @@ export async function queryAssignedAgenda(
     `;
     if (!link || link.status !== "ACTIVE" || owner.data === actor.userId) {
       const current = await authenticateAccessToken(tx, accessToken, clock);
-      return current?.sessionId === actor.sessionId ? { status: "not-found" as const } : { status: "unauthorized" as const };
+      return current?.sessionId === actor.sessionId
+        ? { status: "not-found" as const }
+        : { status: "unauthorized" as const };
     }
     const target = query.kind === "detail" ? parsed.data : null;
     const cursor = query.kind === "list" ? parsed.data : first;
@@ -50,17 +77,48 @@ export async function queryAssignedAgenda(
       ORDER BY x.id LIMIT ${query.kind === "detail" ? 1 : pageSize + 1} FOR SHARE OF x, a, l
     `;
     const current = await authenticateAccessToken(tx, accessToken, clock);
-    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
-    if (query.kind === "detail" && !rows.length) return { status: "not-found" as const };
+    if (!current || current.sessionId !== actor.sessionId)
+      return { status: "unauthorized" as const };
+    if (query.kind === "detail" && !rows.length)
+      return { status: "not-found" as const };
     const page = rows.slice(0, pageSize);
     const items = page.map((row) => ({
-      id: row.appointment_id, assignmentId: row.assignment_id, ownerId: row.owner_id,
-      title: row.title, startsAt: row.starts_at, endsAt: row.ends_at, timeZone: row.time_zone,
-      priority: row.priority, version: row.version, cancelledAt: row.cancelled_at, completedAt: row.completed_at,
-      acknowledgment: row.ack_revision === null ? "unavailable" : row.acknowledged_at ? "acknowledged" : "pending",
-      acknowledgedAt: row.acknowledged_at, assignmentCompletedAt: row.assignment_completed_at,
-      ...(query.kind === "detail" ? { reason: row.reason, place: row.place, address: row.address, modality: row.modality, customModalityName: row.custom_modality_name, meetingLink: row.meeting_link, phoneNumber: row.phone_number } : {}),
+      id: row.appointment_id,
+      assignmentId: row.assignment_id,
+      ownerId: row.owner_id,
+      title: row.title,
+      startsAt: row.starts_at,
+      endsAt: row.ends_at,
+      timeZone: row.time_zone,
+      priority: row.priority,
+      version: row.version,
+      cancelledAt: row.cancelled_at,
+      completedAt: row.completed_at,
+      acknowledgment:
+        row.ack_revision === null
+          ? "unavailable"
+          : row.acknowledged_at
+            ? "acknowledged"
+            : "pending",
+      acknowledgedAt: row.acknowledged_at,
+      assignmentCompletedAt: row.assignment_completed_at,
+      ...(query.kind === "detail"
+        ? {
+            reason: row.reason,
+            place: row.place,
+            address: row.address,
+            modality: row.modality,
+            customModalityName: row.custom_modality_name,
+            meetingLink: row.meeting_link,
+            phoneNumber: row.phone_number,
+          }
+        : {}),
     }));
-    return { status: "ok" as const, items, nextCursor: rows.length > pageSize ? page[page.length - 1].assignment_id : null };
+    return {
+      status: "ok" as const,
+      items,
+      nextCursor:
+        rows.length > pageSize ? page[page.length - 1].assignment_id : null,
+    };
   });
 }

@@ -11,35 +11,56 @@ export function createVerifiedPasswordRangeReader(config: {
   approvedDigests: ReadonlyMap<string, string>;
   maxRangeBytes: number;
 }): VerifiedSha1RangeReader {
-  if (!isAbsolute(config.directory) || !Number.isSafeInteger(config.maxRangeBytes) || config.maxRangeBytes < 1)
+  if (
+    !isAbsolute(config.directory) ||
+    !Number.isSafeInteger(config.maxRangeBytes) ||
+    config.maxRangeBytes < 1
+  )
     throw new TypeError("Password range configuration unavailable");
   // Copy the trusted mapping so mutation of the caller's map cannot silently
   // change the integrity decision made by an already-created reader.
   const digests = new Map(config.approvedDigests);
   return async (prefix) => {
-    if (!/^[A-F0-9]{5}$/.test(prefix)) throw new TypeError("Invalid range prefix");
+    if (!/^[A-F0-9]{5}$/.test(prefix))
+      throw new TypeError("Invalid range prefix");
     const expectedHex = digests.get(prefix);
-    if (!expectedHex || !/^[a-f0-9]{64}$/.test(expectedHex)) throw new Error("Password range unavailable");
+    if (!expectedHex || !/^[a-f0-9]{64}$/.test(expectedHex))
+      throw new Error("Password range unavailable");
     const handle = await open(join(config.directory, `${prefix}.txt`), "r");
     let bytes: Buffer | null = null;
     try {
       const stat = await handle.stat();
-      if (!stat.isFile() || stat.size < 1 || stat.size > config.maxRangeBytes) throw new Error("Password range unavailable");
+      if (!stat.isFile() || stat.size < 1 || stat.size > config.maxRangeBytes)
+        throw new Error("Password range unavailable");
       bytes = Buffer.alloc(stat.size);
       let offset = 0;
       while (offset < bytes.length) {
-        const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+        const { bytesRead } = await handle.read(
+          bytes,
+          offset,
+          bytes.length - offset,
+          offset,
+        );
         if (!bytesRead) throw new Error("Password range unavailable");
         offset += bytesRead;
       }
       // An appended byte after stat is not part of the approved file.
       const extra = Buffer.alloc(1);
-      try { if ((await handle.read(extra, 0, 1, offset)).bytesRead) throw new Error("Password range unavailable"); }
-      finally { extra.fill(0); }
+      try {
+        if ((await handle.read(extra, 0, 1, offset)).bytesRead)
+          throw new Error("Password range unavailable");
+      } finally {
+        extra.fill(0);
+      }
       const actual = createHash("sha256").update(bytes).digest();
       const expected = Buffer.from(expectedHex, "hex");
-      try { if (!timingSafeEqual(actual, expected)) throw new Error("Password range unavailable"); }
-      finally { actual.fill(0); expected.fill(0); }
+      try {
+        if (!timingSafeEqual(actual, expected))
+          throw new Error("Password range unavailable");
+      } finally {
+        actual.fill(0);
+        expected.fill(0);
+      }
       return bytes.toString("utf8");
     } finally {
       bytes?.fill(0);

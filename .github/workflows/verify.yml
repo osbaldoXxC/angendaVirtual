@@ -51,5 +51,8 @@ jobs:
           node-version: 24.22.3
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm --filter @agenda-virtual/backend exec prisma generate
+        env:
+          DATABASE_URL: postgresql://127.0.0.1:5432/agenda_test
       - run: pnpm test
       - run: node experiments/a04-password-hash-prototype.mjs

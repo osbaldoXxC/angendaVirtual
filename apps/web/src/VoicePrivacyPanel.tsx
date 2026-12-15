@@ -2,58 +2,156 @@ import { useState } from "react";
 import type { Locale } from "./messages";
 import type { Playback } from "./localVoiceFeedback";
 
-export type VoicePreferences=Readonly<{
-  microphone:true; notices:boolean; rate:number;
-  name:boolean; case:boolean; address:boolean; time:boolean; reason:boolean;
+export type VoicePreferences = Readonly<{
+  microphone: true;
+  notices: boolean;
+  rate: number;
+  name: boolean;
+  case: boolean;
+  address: boolean;
+  time: boolean;
+  reason: boolean;
 }>;
 
-const fields=["name","case","address","time","reason"] as const;
-const copy={
-  "es-MX":{
-    heading:"Privacidad de voz",enable:"Habilitar micrófono para esta sesión",change:"Desactivar voz y revisar privacidad",
-    help:"El micrófono se abre al grabar. La lectura local solo anuncia estados generales en español. Los datos de las citas se mantienen en pantalla.",
-    notices:"Escuchar avisos generales en este dispositivo",rate:"Velocidad de lectura",
-    privacy:"Preferencias de lectura de datos privados",name:"Nombres",case:"Expedientes",address:"Direcciones",
-    time:"Horarios",reason:"Motivos",pause:"Pausar aviso",resume:"Reanudar aviso",stop:"Detener aviso",
-    unavailable:"La lectura local no está disponible. Consulta la respuesta en pantalla.",
+const fields = ["name", "case", "address", "time", "reason"] as const;
+const copy = {
+  "es-MX": {
+    heading: "Privacidad de voz",
+    enable: "Habilitar micrófono para esta sesión",
+    change: "Desactivar voz y revisar privacidad",
+    help: "El micrófono se abre al grabar. La lectura local solo anuncia estados generales en español. Los datos de las citas se mantienen en pantalla.",
+    notices: "Escuchar avisos generales en este dispositivo",
+    rate: "Velocidad de lectura",
+    privacy: "Preferencias de lectura de datos privados",
+    name: "Nombres",
+    case: "Expedientes",
+    address: "Direcciones",
+    time: "Horarios",
+    reason: "Motivos",
+    pause: "Pausar aviso",
+    resume: "Reanudar aviso",
+    stop: "Detener aviso",
+    unavailable:
+      "La lectura local no está disponible. Consulta la respuesta en pantalla.",
   },
-  "en-US":{
-    heading:"Voice privacy",enable:"Enable microphone for this session",change:"Disable voice and review privacy",
-    help:"The microphone opens when you record. Local speech only announces general updates in Spanish. Appointment details stay on screen.",
-    notices:"Play general announcements on this device",rate:"Speech rate",
-    privacy:"Private information speech preferences",name:"Names",case:"Case files",address:"Addresses",
-    time:"Times",reason:"Reasons",pause:"Pause announcement",resume:"Resume announcement",stop:"Stop announcement",
-    unavailable:"Local speech is unavailable. Read the response on screen.",
+  "en-US": {
+    heading: "Voice privacy",
+    enable: "Enable microphone for this session",
+    change: "Disable voice and review privacy",
+    help: "The microphone opens when you record. Local speech only announces general updates in Spanish. Appointment details stay on screen.",
+    notices: "Play general announcements on this device",
+    rate: "Speech rate",
+    privacy: "Private information speech preferences",
+    name: "Names",
+    case: "Case files",
+    address: "Addresses",
+    time: "Times",
+    reason: "Reasons",
+    pause: "Pause announcement",
+    resume: "Resume announcement",
+    stop: "Stop announcement",
+    unavailable: "Local speech is unavailable. Read the response on screen.",
   },
 } as const;
 
-export function VoicePrivacyPanel({locale,enabled,busy,onChange,state,control}:{
-  locale:Locale;enabled:boolean;busy:boolean;onChange:(choice?:VoicePreferences)=>void;
-  state:Playback;control:(action:"pause"|"resume"|"stop")=>void;
+export function VoicePrivacyPanel({
+  locale,
+  enabled,
+  busy,
+  onChange,
+  state,
+  control,
+}: {
+  locale: Locale;
+  enabled: boolean;
+  busy: boolean;
+  onChange: (choice?: VoicePreferences) => void;
+  state: Playback;
+  control: (action: "pause" | "resume" | "stop") => void;
 }) {
-  const t=copy[locale];
-  const [choice,setChoice]=useState<VoicePreferences>({
-    microphone:true,notices:false,rate:1,name:false,case:false,address:false,time:false,reason:false,
+  const t = copy[locale];
+  const [choice, setChoice] = useState<VoicePreferences>({
+    microphone: true,
+    notices: false,
+    rate: 1,
+    name: false,
+    case: false,
+    address: false,
+    time: false,
+    reason: false,
   });
-  if (!enabled) return <fieldset disabled={busy}>
-    <legend>{t.heading}</legend><p>{t.help}</p>
-    <label><input type="checkbox" checked={choice.notices}
-      onChange={e=>setChoice({...choice,notices:e.target.checked})}/>{t.notices}</label>
-    <label>{t.rate}<select disabled={!choice.notices} value={choice.rate}
-      onChange={e=>setChoice({...choice,rate:Number(e.target.value)})}>
-      {[.5,.75,1,1.25,1.5,1.75,2].map(rate=><option key={rate} value={rate}>{rate}×</option>)}
-    </select></label>
-    <details><summary>{t.privacy}</summary>
-      {fields.map(key=><label key={key}><input type="checkbox" checked={choice[key]}
-        onChange={e=>setChoice({...choice,[key]:e.target.checked})}/>{t[key]}</label>)}
-    </details>
-    <button type="button" onClick={()=>onChange(choice)}>{t.enable}</button>
-  </fieldset>;
-  return <div className="row">
-    <button type="button" onClick={()=>onChange()}>{t.change}</button>
-    {state==="playing" && <button type="button" onClick={()=>control("pause")}>{t.pause}</button>}
-    {state==="paused" && <button type="button" onClick={()=>control("resume")}>{t.resume}</button>}
-    {(state==="paused" || state==="playing") && <button type="button" onClick={()=>control("stop")}>{t.stop}</button>}
-    {state==="unavailable" && <p role="status">{t.unavailable}</p>}
-  </div>;
+  if (!enabled)
+    return (
+      <fieldset disabled={busy}>
+        <legend>{t.heading}</legend>
+        <p>{t.help}</p>
+        <label>
+          <input
+            type="checkbox"
+            checked={choice.notices}
+            onChange={(e) =>
+              setChoice({ ...choice, notices: e.target.checked })
+            }
+          />
+          {t.notices}
+        </label>
+        <label>
+          {t.rate}
+          <select
+            disabled={!choice.notices}
+            value={choice.rate}
+            onChange={(e) =>
+              setChoice({ ...choice, rate: Number(e.target.value) })
+            }
+          >
+            {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => (
+              <option key={rate} value={rate}>
+                {rate}×
+              </option>
+            ))}
+          </select>
+        </label>
+        <details>
+          <summary>{t.privacy}</summary>
+          {fields.map((key) => (
+            <label key={key}>
+              <input
+                type="checkbox"
+                checked={choice[key]}
+                onChange={(e) =>
+                  setChoice({ ...choice, [key]: e.target.checked })
+                }
+              />
+              {t[key]}
+            </label>
+          ))}
+        </details>
+        <button type="button" onClick={() => onChange(choice)}>
+          {t.enable}
+        </button>
+      </fieldset>
+    );
+  return (
+    <div className="row">
+      <button type="button" onClick={() => onChange()}>
+        {t.change}
+      </button>
+      {state === "playing" && (
+        <button type="button" onClick={() => control("pause")}>
+          {t.pause}
+        </button>
+      )}
+      {state === "paused" && (
+        <button type="button" onClick={() => control("resume")}>
+          {t.resume}
+        </button>
+      )}
+      {(state === "paused" || state === "playing") && (
+        <button type="button" onClick={() => control("stop")}>
+          {t.stop}
+        </button>
+      )}
+      {state === "unavailable" && <p role="status">{t.unavailable}</p>}
+    </div>
+  );
 }
