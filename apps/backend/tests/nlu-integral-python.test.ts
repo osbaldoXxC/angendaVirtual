@@ -25,6 +25,7 @@ import {
 
 // Development artifacts are deliberately optional and never needed by CI.
 const enabled = process.env.AGENDA_INTEGRAL_PYTHON_TEST === "1";
+const clockEnabled = enabled && process.env.AGENDA_CLOCK_PYTHON_TEST === "1";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const python = join(root, ".venv", "Scripts", "python.exe");
 const source = join(root, "packages", "agenda_nlu", "src");
@@ -63,11 +64,19 @@ beforeAll(async () => {
       { recursive: true },
     );
   }
+  if (clockEnabled) {
+    const directory = "context-b15bcdcdbe398715-spanish-short-titles-v1";
+    await cp(
+      join(root, "ml/artifacts/frame-cycles", directory),
+      join(modelRoot, "frame-cycles", directory),
+      { recursive: true },
+    );
+  }
   infer = pythonTextInference(
     python,
     source,
     local,
-    "experimental-integral-int8",
+    clockEnabled ? "experimental-clock-int8" : "experimental-integral-int8",
   );
 }, 60000);
 afterAll(async () => {
@@ -569,6 +578,37 @@ it.runIf(enabled)(
       ),
     ).toEqual({ status: "invalid" });
     expect(transaction).not.toHaveBeenCalled();
+  },
+  65000,
+);
+
+it.runIf(clockEnabled)(
+  "requires clarification for an imprecise morning clock without a proposal",
+  async () => {
+    const f = fixture();
+    const session = createLocalNluSession({
+      db: f.db,
+      dispatcher: f.dispatcher,
+      clock: f.clock,
+      scope: f.ticket,
+      token: f.token,
+      expiresAt: f.clock().getTime() + 30_000,
+      infer,
+      transcribe: async () => ({ status: "unavailable" }),
+    });
+    try {
+      const result = await session.prepareText(
+        "Agenda una visita al planetario mañana a las 7 en punto de la mañana.",
+        [options],
+        new AbortController().signal,
+      );
+      expect(result).toMatchObject({ status: "clarification_required" });
+      expect(result).not.toHaveProperty("views");
+      expect(result).not.toHaveProperty("answers");
+      expect(f.state.writes).toBe(0);
+    } finally {
+      session.close();
+    }
   },
   65000,
 );

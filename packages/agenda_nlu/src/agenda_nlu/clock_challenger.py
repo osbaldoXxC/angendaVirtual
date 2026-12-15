@@ -6,14 +6,14 @@ from .catalog_training_approval import verify_current
 from .colloquial_probes import texts as colloquial_texts
 from .context_entities import SHORT_TITLES
 from .context_training import build, development
-from .crf_inference import with_crf_entities
+from .clock_turn import replace_creation
 from .curation import encode, save_version
 from .frame_cycle import read_snapshot
 from .frame_dialogue import diagnostic_texts
 from .frame_probes import _key
 from .integral_evaluation import ARTIFACTS, DOCS, choose, outcomes, panels
 from .integral_turn import components, predictors, strategy
-from .literal_bio import VERSION, tags
+from .literal_bio import VERSION
 from .pilot import digest, read_lines
 from .training_clock_revision import INDEX_SHA, revise
 
@@ -26,14 +26,7 @@ DIAGNOSTICS = (
 
 
 def challenger(models, raw):
-    directory, creation = models['creation']
-    def predict(selected, text):
-        frame = creation(selected, text)
-        if frame.get('status') != 'experimental_candidate' or frame.get('intent') != 'CREATE_EVENT':
-            return frame
-        return with_crf_entities(text, dict(status=frame['status'], intent=frame['intent'], entities=[]),
-                                 raw, tags(), profile=SHORT_TITLES)
-    return strategy(dict(models, creation=(directory, predict)), literal=True)
+    return strategy(replace_creation(models, raw), literal=True)
 
 
 def diagnose(model):

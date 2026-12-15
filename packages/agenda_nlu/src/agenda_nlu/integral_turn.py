@@ -71,7 +71,12 @@ def strategy(models, *, literal):
 
 
 def interpret(text, models):
-    directory, predict = strategy(models, literal=True)
+    return interpret_with(text, models, strategy(models, literal=True))
+
+
+def interpret_with(text, models, predictor):
+    """Exercise the same turn preparation with an explicit development strategy."""
+    directory, predict = predictor
     def reader(name):
         folder, infer = models[name]
         return partial(infer, folder)
@@ -80,13 +85,20 @@ def interpret(text, models):
                       dialogue=partial(predict, directory), verify_dates=verify)
 
 
-def run(payload, root):
+def validate_payload(payload):
     if (type(payload) is not dict or set(payload) != {"text"} or type(payload["text"]) is not str
             or not payload["text"].strip() or len(payload["text"]) > 512
             or "\n" in payload["text"] or "\r" in payload["text"]):
         return {"status": "clarification_required", "questions": ["Indica una instrucción de agenda."]}
     if rejects_request(payload["text"]):
         return {"status": "unsupported", "questions": [REFUSAL]}
+    return None
+
+
+def run(payload, root):
+    rejection = validate_payload(payload)
+    if rejection is not None:
+        return rejection
     return interpret(payload["text"], predictors(root))
 
 
