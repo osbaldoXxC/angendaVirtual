@@ -21,6 +21,8 @@ DAY_QUERY = re.compile(
     r'¿?\s*(?:por\s+favor\s*,?\s*)?'+_OWN_DAY+r'(?:\s+(?:de|del|el|para(?:\s+el)?))?'
     r'\s+'+_DAY+r'\s*[?.!]?', re.I,
 )
+_OWN_AVAILABILITY = r'(?:revisa\s+si\s+)?estoy\s+libre'
+MISSING_OWN_AVAILABILITY_DAY = re.compile(r'¿?\s*'+_OWN_AVAILABILITY+r'\s*[?.!]?',re.I)
 MISSING_DAY = re.compile(r'¿?\s*(?:(?:por\s+favor\s*,?\s*)?'+_OWN_DAY+r'|consulta\s+(?:la\s+)?disponibilidad)\s*[?.!]?',re.I)
 
 # Weekday names without a civil date can only lead to a question. Keep

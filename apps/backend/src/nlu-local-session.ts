@@ -191,7 +191,9 @@ export function createLocalNluSession(deps: {
           return {
             status: "clarification_required",
             questions: [
-              "¿Quieres consultar las citas de tu agenda para ese día?",
+              consumed.intent === "QUERY_EVENTS"
+                ? "¿Quieres consultar las citas de tu agenda para ese día?"
+                : "¿Quieres consultar tu disponibilidad para ese día?",
             ],
           };
         return result;

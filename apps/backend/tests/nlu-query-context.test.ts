@@ -55,8 +55,8 @@ function fixture() {
     clock,
   );
   const infer = vi.fn(async (text: string) =>
-    text === "Consulta mis citas"
-      ? clarification
+    text === "Consulta mis citas" || text === "¿Estoy libre?"
+      ? text === "¿Estoy libre?" ? { status: "clarification_required", questions: ["¿De qué día quieres ver tus citas para revisar tu disponibilidad?"] } : clarification
       : {
           status: "candidate",
           candidate: { intent: "QUERY_EVENTS", dateText: "mañana" },
@@ -74,6 +74,28 @@ function fixture() {
   });
   return { session, state, infer, acquire };
 }
+
+it("offers own appointments when availability lacks a day and consumes the answer once", async () => {
+  const f = fixture();
+  try {
+    const first = await f.session.prepareText("¿Estoy libre?", options, signal());
+    if (!("contextRevision" in first)) throw Error("Missing context");
+    expect(first).toMatchObject({questions: ["¿De qué día quieres ver tus citas para revisar tu disponibilidad?"]});
+    expect(await f.session.answerQueryDay(first.contextRevision, "mañana", options, signal()))
+      .toMatchObject({status: "review", views: [], answers: [{items: []}]});
+    expect(f.infer).toHaveBeenLastCalledWith("Consulta mis citas mañana", expect.anything());
+    expect(f.state.reads).toBe(2);
+    expect(await f.session.answerQueryDay(first.contextRevision, "mañana", options, signal()))
+      .toEqual({status: "unavailable"});
+  } finally { f.session.close(); }
+});
+
+it("does not retain delegated or ambiguous availability requests", () => {
+  const c = new QueryContext(), g = c.invalidate();
+  const prompt = {status: "clarification_required", questions: ["¿De qué día quieres ver tus citas para revisar tu disponibilidad?"]};
+  for (const value of ["¿Está Ana libre?", "¿Estoy libre en la agenda de Ana?", "¿Estoy libre y cancela?"])
+    expect(c.remember(g, value, 1, 100, prompt)).toBeUndefined();
+});
 
 it("revalidates the completed turn and consumes its opaque revision once", async () => {
   const f = fixture();

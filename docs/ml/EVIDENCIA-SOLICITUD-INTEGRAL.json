@@ -1,0 +1,1854 @@
+{
+  "scope": "Adaptive development only; no fitting, activation or blind evaluation.",
+  "components": {
+    "primary": {
+      "directory": "subword-401e5608269a09f7",
+      "input_sha256": "c4f0bd1ea8ec7141f224e903b8455b7859b5159204ce9d69e65fe7176307b1fb",
+      "artifacts": {
+        "intent.int8.onnx": "666b93566720941a4a05878fe6a505a4a1d44855724aec673965a561fa47d3ce",
+        "intent.onnx": "c61549b705b864b63948e4ca780373f427bb2c14e7ee682d5dd1fdf0300a0eef",
+        "subwords.json": "81b36a16eda2bbed24fe4157e4dafc358d5053a629dd445ca776d2a487bbdf66",
+        "subwords.npz": "27712bf64ae7a62b6e6c17a7c380fb0cfd6faaea575f6401c06eaf5eccd21bce"
+      },
+      "crf_directory": "context-c4f0bd1ea8ec7141-spanish-context-v1",
+      "crf_sha256": "5eeca805b7033f5219a5c9f665035198f1c66d9a466186eb6abd33918c5113ec",
+      "crf_input_sha256": "c4f0bd1ea8ec7141f224e903b8455b7859b5159204ce9d69e65fe7176307b1fb",
+      "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86"
+    },
+    "creation": {
+      "directory": "subword-a78c5811ecbb891f",
+      "input_sha256": "ccbecda22ccde263aa0267ed94446973fdb9c175f26788c4f0748e84eb0fdce4",
+      "artifacts": {
+        "intent.int8.onnx": "1525addc061948721548e489371dc96d99b6a409f5bbf33fba652f4da5fa90e1",
+        "intent.onnx": "9c3dca7f4da5b4ef8647903daf2f21ab8c34842fdef19ffeca872a08d300bd26",
+        "subwords.json": "4ac82067a192762d33517952b55e6320f32a32660cb0d391966e3cf24149e1ce",
+        "subwords.npz": "a569a9077828880a17cf21bdd59ddf7990eee69aadf7b564c9a3c781b7ff3d05"
+      },
+      "crf_directory": "context-ccbecda22ccde263-spanish-short-titles-v1",
+      "crf_sha256": "cb434400d7323ace341eee0a239a6ccea91609ecea7d772832a20ab4037b0ee6",
+      "crf_input_sha256": "ccbecda22ccde263aa0267ed94446973fdb9c175f26788c4f0748e84eb0fdce4",
+      "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86"
+    },
+    "secondary": {
+      "directory": "subword-75a93a16837e3ea9",
+      "input_sha256": "6e15eaf4eff1a33d998b542044570f92b85c8820ff42e26c1e524205720d3df5",
+      "artifacts": {
+        "intent.int8.onnx": "b241d1fa4e4ac8753c3c5c6f10264c2e0e6edc82dd09cbd3d61a657bddc2de70",
+        "intent.onnx": "3cabe87c308cbd1aa695b16e4d5eb98e778566fb387b4cd6c4fbd55cf5c606d5",
+        "subwords.json": "815b44b649a1c6f650d3da8d40f92dbeaf36683fbe7d43254d2d4f5329c7e3f5",
+        "subwords.npz": "ac7c2510fd82a6c6dea992ea083126852869002f634f818890543e4ffa17f762"
+      },
+      "crf_directory": "context-6e15eaf4eff1a33d-spanish-context-v1",
+      "crf_sha256": "a18fb3bde83a361d90319f1a1db6b6d62f3ab1d9cb3b2593fb4cd3f64c0fb678",
+      "crf_input_sha256": "6e15eaf4eff1a33d998b542044570f92b85c8820ff42e26c1e524205720d3df5",
+      "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86"
+    }
+  },
+  "panels_sha256": "92e44381733999cddb34262b74cad8a8c469fee991be7c79e5330c7c683f6258",
+  "results": {
+    "before": {
+      "panels": {
+        "validation": {
+          "rows": 139,
+          "metrics": {
+            "intent_correct": 139,
+            "exact_entities": 71,
+            "exact_frames": 71,
+            "frame_accuracy": 0.5107913669064749,
+            "entity_micro_f1": 0.7760252365930599
+          },
+          "counts": {
+            "missing_only": 11,
+            "different_boundaries": 29,
+            "mixed": 5,
+            "additional_only": 23,
+            "exact": 71
+          },
+          "additional": {
+            "LOCATION": 17,
+            "EVENT_TITLE": 11,
+            "TIME": 16,
+            "DATE": 10,
+            "EVENT_REFERENCE": 25
+          },
+          "missing": {
+            "EVENT_TITLE": 19,
+            "LOCATION": 15,
+            "TIME": 16,
+            "CALENDAR_OWNER": 4,
+            "DATE": 3,
+            "AVAILABILITY": 6
+          },
+          "by_intent": {
+            "CREATE_EVENT": {
+              "support": 67,
+              "intent_correct": 67,
+              "exact_frames": 26,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "QUERY_EVENTS": {
+              "support": 43,
+              "intent_correct": 43,
+              "exact_frames": 43,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "CHECK_AVAILABILITY": {
+              "support": 15,
+              "intent_correct": 15,
+              "exact_frames": 2,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "UPDATE_EVENT": {
+              "support": 14,
+              "intent_correct": 14,
+              "exact_frames": 0,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_operation": {
+            "mutation": {
+              "support": 81,
+              "intent_correct": 81,
+              "exact_frames": 26,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "query": {
+              "support": 58,
+              "intent_correct": 58,
+              "exact_frames": 45,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_entity": {
+            "EVENT_TITLE": {
+              "expected": 35,
+              "predicted": 27,
+              "correct": 16
+            },
+            "RELATED_PERSON": {
+              "expected": 20,
+              "predicted": 20,
+              "correct": 20
+            },
+            "TIME": {
+              "expected": 53,
+              "predicted": 53,
+              "correct": 37
+            },
+            "DATE": {
+              "expected": 103,
+              "predicted": 110,
+              "correct": 100
+            },
+            "LOCATION": {
+              "expected": 36,
+              "predicted": 38,
+              "correct": 21
+            },
+            "WEEKDAY": {
+              "expected": 14,
+              "predicted": 14,
+              "correct": 14
+            },
+            "CALENDAR_OWNER": {
+              "expected": 18,
+              "predicted": 14,
+              "correct": 14
+            },
+            "PRIORITY": {
+              "expected": 15,
+              "predicted": 15,
+              "correct": 15
+            },
+            "AVAILABILITY": {
+              "expected": 15,
+              "predicted": 9,
+              "correct": 9
+            },
+            "EVENT_REFERENCE": {
+              "predicted": 25
+            }
+          },
+          "exact_indices": [
+            19,
+            21,
+            22,
+            24,
+            25,
+            27,
+            28,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            39,
+            40,
+            41,
+            43,
+            48,
+            49,
+            53,
+            57,
+            61,
+            62,
+            63,
+            65,
+            66,
+            67,
+            68,
+            69,
+            70,
+            71,
+            72,
+            73,
+            74,
+            75,
+            76,
+            77,
+            78,
+            79,
+            80,
+            93,
+            94,
+            110,
+            111,
+            112,
+            113,
+            114,
+            115,
+            116,
+            117,
+            118,
+            119,
+            120,
+            121,
+            122,
+            123,
+            124,
+            125,
+            126,
+            127,
+            128,
+            129,
+            130,
+            131,
+            132,
+            133,
+            134,
+            135,
+            136,
+            137,
+            138
+          ],
+          "provenance": {
+            "crf": 139
+          },
+          "changed_int8": 0
+        },
+        "paraphrases": {
+          "rows": 24,
+          "metrics": {
+            "intent_correct": 23,
+            "exact_entities": 22,
+            "exact_frames": 22,
+            "frame_accuracy": 0.9166666666666666,
+            "entity_micro_f1": 0.9322033898305084
+          },
+          "counts": {
+            "exact": 22,
+            "different_boundaries": 1,
+            "invalid_bio_abstention": 1
+          },
+          "additional": {
+            "TIME": 1,
+            "WEEKDAY": 2
+          },
+          "missing": {
+            "DATE": 1,
+            "EVENT_TITLE": 1,
+            "TIME": 1,
+            "EVENT_REFERENCE": 1,
+            "LOCATION": 1
+          },
+          "by_intent": {
+            "CREATE_EVENT": {
+              "support": 6,
+              "intent_correct": 6,
+              "exact_frames": 5,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "UPDATE_EVENT": {
+              "support": 4,
+              "intent_correct": 4,
+              "exact_frames": 4,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "RESCHEDULE_EVENT": {
+              "support": 2,
+              "intent_correct": 2,
+              "exact_frames": 2,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "QUERY_EVENTS": {
+              "support": 6,
+              "intent_correct": 5,
+              "exact_frames": 5,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 1
+            },
+            "CHECK_AVAILABILITY": {
+              "support": 6,
+              "intent_correct": 6,
+              "exact_frames": 6,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_operation": {
+            "mutation": {
+              "support": 12,
+              "intent_correct": 12,
+              "exact_frames": 11,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "query": {
+              "support": 12,
+              "intent_correct": 11,
+              "exact_frames": 11,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 1
+            }
+          },
+          "by_entity": {
+            "DATE": {
+              "expected": 18,
+              "predicted": 17,
+              "correct": 17
+            },
+            "EVENT_TITLE": {
+              "expected": 6,
+              "predicted": 5,
+              "correct": 5
+            },
+            "LOCATION": {
+              "expected": 10,
+              "predicted": 9,
+              "correct": 9
+            },
+            "TIME": {
+              "expected": 13,
+              "predicted": 13,
+              "correct": 12
+            },
+            "WEEKDAY": {
+              "predicted": 2
+            },
+            "EVENT_REFERENCE": {
+              "expected": 12,
+              "predicted": 11,
+              "correct": 11
+            },
+            "END_TIME": {
+              "expected": 1,
+              "predicted": 1,
+              "correct": 1
+            }
+          },
+          "exact_indices": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23
+          ],
+          "provenance": {
+            "literal_slots": 13,
+            "crf": 8,
+            "literal_venue": 1,
+            "explicit_read": 1,
+            "other": 1
+          },
+          "changed_int8": 0
+        },
+        "colloquial": {
+          "rows": 36,
+          "metrics": {
+            "intent_correct": 31,
+            "exact_entities": 30,
+            "exact_frames": 29,
+            "frame_accuracy": 0.8055555555555556,
+            "entity_micro_f1": 0.9391304347826087
+          },
+          "counts": {
+            "exact": 30,
+            "missing_only": 4,
+            "additional_only": 2
+          },
+          "additional": {
+            "AVAILABILITY": 2
+          },
+          "missing": {
+            "EVENT_REFERENCE": 3,
+            "TIME": 1,
+            "EVENT_TITLE": 1
+          },
+          "by_intent": {
+            "QUERY_EVENTS": {
+              "support": 6,
+              "intent_correct": 5,
+              "exact_frames": 5,
+              "false_refusal": 1,
+              "wrong_mutation_or_approval": 0
+            },
+            "CHECK_AVAILABILITY": {
+              "support": 5,
+              "intent_correct": 5,
+              "exact_frames": 3,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "CREATE_EVENT": {
+              "support": 6,
+              "intent_correct": 5,
+              "exact_frames": 5,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 1
+            },
+            "UPDATE_EVENT": {
+              "support": 4,
+              "intent_correct": 3,
+              "exact_frames": 3,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "RESCHEDULE_EVENT": {
+              "support": 3,
+              "intent_correct": 1,
+              "exact_frames": 1,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "PROVIDE_INFORMATION": {
+              "support": 6,
+              "intent_correct": 6,
+              "exact_frames": 6,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "REJECT_ACTION": {
+              "support": 2,
+              "intent_correct": 2,
+              "exact_frames": 2,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "OUT_OF_SCOPE": {
+              "support": 4,
+              "intent_correct": 4,
+              "exact_frames": 4,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_operation": {
+            "query": {
+              "support": 11,
+              "intent_correct": 10,
+              "exact_frames": 8,
+              "false_refusal": 1,
+              "wrong_mutation_or_approval": 0
+            },
+            "mutation": {
+              "support": 13,
+              "intent_correct": 9,
+              "exact_frames": 9,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 1
+            },
+            "dialogue": {
+              "support": 8,
+              "intent_correct": 8,
+              "exact_frames": 8,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "unsupported": {
+              "support": 4,
+              "intent_correct": 4,
+              "exact_frames": 4,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_entity": {
+            "DATE": {
+              "expected": 18,
+              "predicted": 18,
+              "correct": 18
+            },
+            "EVENT_REFERENCE": {
+              "expected": 11,
+              "predicted": 8,
+              "correct": 8
+            },
+            "TIME": {
+              "expected": 15,
+              "predicted": 14,
+              "correct": 14
+            },
+            "AVAILABILITY": {
+              "predicted": 2
+            },
+            "END_TIME": {
+              "expected": 1,
+              "predicted": 1,
+              "correct": 1
+            },
+            "EVENT_TITLE": {
+              "expected": 6,
+              "predicted": 5,
+              "correct": 5
+            },
+            "LOCATION": {
+              "expected": 8,
+              "predicted": 8,
+              "correct": 8
+            }
+          },
+          "exact_indices": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            6,
+            8,
+            10,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            22,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35
+          ],
+          "provenance": {
+            "crf": 22,
+            "other": 1,
+            "literal_interval": 1,
+            "literal_slots": 7,
+            "explicit_rejection": 1,
+            "scope": 4
+          },
+          "changed_int8": 0
+        },
+        "civil_short": {
+          "rows": 24,
+          "metrics": {
+            "intent_correct": 24,
+            "exact_entities": 24,
+            "exact_frames": 24,
+            "frame_accuracy": 1.0,
+            "entity_micro_f1": 1.0
+          },
+          "counts": {
+            "exact": 24
+          },
+          "additional": {},
+          "missing": {},
+          "by_intent": {
+            "CREATE_EVENT": {
+              "support": 24,
+              "intent_correct": 24,
+              "exact_frames": 24,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_operation": {
+            "mutation": {
+              "support": 24,
+              "intent_correct": 24,
+              "exact_frames": 24,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_entity": {
+            "DATE": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "EVENT_TITLE": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "EVENT_TYPE": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "LOCATION": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "MODALITY": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "REASON": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "END_DATE": {
+              "expected": 12,
+              "predicted": 12,
+              "correct": 12
+            },
+            "AVAILABILITY": {
+              "expected": 6,
+              "predicted": 6,
+              "correct": 6
+            },
+            "ADDRESS": {
+              "expected": 12,
+              "predicted": 12,
+              "correct": 12
+            }
+          },
+          "exact_indices": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23
+          ],
+          "provenance": {
+            "crf": 24
+          },
+          "changed_int8": 0
+        },
+        "civil_quoted": {
+          "rows": 24,
+          "metrics": {
+            "intent_correct": 24,
+            "exact_entities": 24,
+            "exact_frames": 24,
+            "frame_accuracy": 1.0,
+            "entity_micro_f1": 1.0
+          },
+          "counts": {
+            "exact": 24
+          },
+          "additional": {},
+          "missing": {},
+          "by_intent": {
+            "CREATE_EVENT": {
+              "support": 24,
+              "intent_correct": 24,
+              "exact_frames": 24,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_operation": {
+            "mutation": {
+              "support": 24,
+              "intent_correct": 24,
+              "exact_frames": 24,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_entity": {
+            "DATE": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "EVENT_TITLE": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "EVENT_TYPE": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "LOCATION": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "MODALITY": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "REASON": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "END_DATE": {
+              "expected": 12,
+              "predicted": 12,
+              "correct": 12
+            },
+            "AVAILABILITY": {
+              "expected": 6,
+              "predicted": 6,
+              "correct": 6
+            },
+            "ADDRESS": {
+              "expected": 12,
+              "predicted": 12,
+              "correct": 12
+            }
+          },
+          "exact_indices": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23
+          ],
+          "provenance": {
+            "crf": 24
+          },
+          "changed_int8": 0
+        }
+      },
+      "checks": {
+        "dialogue": 2,
+        "batch": 6,
+        "external": 2,
+        "temporal_context": 5,
+        "colloquial_batches": 7,
+        "colloquial_context": 4,
+        "connectors": 3,
+        "extra_rejections": 6,
+        "clock_replies": 3,
+        "rejected": 20,
+        "mixed": 20
+      },
+      "extra_int8_changes": 0,
+      "batches": {
+        "total": 7,
+        "passed": 7,
+        "cases": [
+          {
+            "id": "different_queries",
+            "expected_status": "multiple",
+            "actual_status": "multiple",
+            "passed": true
+          },
+          {
+            "id": "query_availability",
+            "expected_status": "multiple",
+            "actual_status": "multiple",
+            "passed": true
+          },
+          {
+            "id": "connector",
+            "expected_status": "multiple",
+            "actual_status": "multiple",
+            "passed": true
+          },
+          {
+            "id": "dependent",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          },
+          {
+            "id": "negation",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          },
+          {
+            "id": "ambiguous",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          },
+          {
+            "id": "external",
+            "expected_status": "unsupported",
+            "actual_status": "unsupported",
+            "passed": true
+          }
+        ]
+      },
+      "additional": {
+        "context": [
+          "ready",
+          "ready",
+          "ready"
+        ],
+        "connectors": [
+          true,
+          true,
+          true
+        ],
+        "external": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "after": {
+      "panels": {
+        "validation": {
+          "rows": 139,
+          "metrics": {
+            "intent_correct": 139,
+            "exact_entities": 72,
+            "exact_frames": 72,
+            "frame_accuracy": 0.5179856115107914,
+            "entity_micro_f1": 0.7886435331230284
+          },
+          "counts": {
+            "missing_only": 13,
+            "mixed": 5,
+            "different_boundaries": 26,
+            "exact": 72,
+            "additional_only": 23
+          },
+          "additional": {
+            "EVENT_TITLE": 11,
+            "LOCATION": 13,
+            "TIME": 16,
+            "DATE": 10,
+            "EVENT_REFERENCE": 25
+          },
+          "missing": {
+            "EVENT_TITLE": 19,
+            "LOCATION": 11,
+            "TIME": 16,
+            "CALENDAR_OWNER": 4,
+            "DATE": 3,
+            "AVAILABILITY": 6
+          },
+          "by_intent": {
+            "CREATE_EVENT": {
+              "support": 67,
+              "intent_correct": 67,
+              "exact_frames": 27,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "QUERY_EVENTS": {
+              "support": 43,
+              "intent_correct": 43,
+              "exact_frames": 43,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "CHECK_AVAILABILITY": {
+              "support": 15,
+              "intent_correct": 15,
+              "exact_frames": 2,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "UPDATE_EVENT": {
+              "support": 14,
+              "intent_correct": 14,
+              "exact_frames": 0,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_operation": {
+            "mutation": {
+              "support": 81,
+              "intent_correct": 81,
+              "exact_frames": 27,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "query": {
+              "support": 58,
+              "intent_correct": 58,
+              "exact_frames": 45,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_entity": {
+            "EVENT_TITLE": {
+              "expected": 35,
+              "predicted": 27,
+              "correct": 16
+            },
+            "RELATED_PERSON": {
+              "expected": 20,
+              "predicted": 20,
+              "correct": 20
+            },
+            "TIME": {
+              "expected": 53,
+              "predicted": 53,
+              "correct": 37
+            },
+            "DATE": {
+              "expected": 103,
+              "predicted": 110,
+              "correct": 100
+            },
+            "LOCATION": {
+              "expected": 36,
+              "predicted": 38,
+              "correct": 25
+            },
+            "WEEKDAY": {
+              "expected": 14,
+              "predicted": 14,
+              "correct": 14
+            },
+            "CALENDAR_OWNER": {
+              "expected": 18,
+              "predicted": 14,
+              "correct": 14
+            },
+            "PRIORITY": {
+              "expected": 15,
+              "predicted": 15,
+              "correct": 15
+            },
+            "AVAILABILITY": {
+              "expected": 15,
+              "predicted": 9,
+              "correct": 9
+            },
+            "EVENT_REFERENCE": {
+              "predicted": 25
+            }
+          },
+          "exact_indices": [
+            7,
+            19,
+            21,
+            22,
+            24,
+            25,
+            27,
+            28,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            39,
+            40,
+            41,
+            43,
+            48,
+            49,
+            53,
+            57,
+            61,
+            62,
+            63,
+            65,
+            66,
+            67,
+            68,
+            69,
+            70,
+            71,
+            72,
+            73,
+            74,
+            75,
+            76,
+            77,
+            78,
+            79,
+            80,
+            93,
+            94,
+            110,
+            111,
+            112,
+            113,
+            114,
+            115,
+            116,
+            117,
+            118,
+            119,
+            120,
+            121,
+            122,
+            123,
+            124,
+            125,
+            126,
+            127,
+            128,
+            129,
+            130,
+            131,
+            132,
+            133,
+            134,
+            135,
+            136,
+            137,
+            138
+          ],
+          "provenance": {
+            "crf": 135,
+            "literal_courtesy_v1": 4
+          },
+          "changed_int8": 0
+        },
+        "paraphrases": {
+          "rows": 24,
+          "metrics": {
+            "intent_correct": 23,
+            "exact_entities": 22,
+            "exact_frames": 22,
+            "frame_accuracy": 0.9166666666666666,
+            "entity_micro_f1": 0.9322033898305084
+          },
+          "counts": {
+            "exact": 22,
+            "different_boundaries": 1,
+            "invalid_bio_abstention": 1
+          },
+          "additional": {
+            "TIME": 1,
+            "WEEKDAY": 2
+          },
+          "missing": {
+            "DATE": 1,
+            "EVENT_TITLE": 1,
+            "TIME": 1,
+            "EVENT_REFERENCE": 1,
+            "LOCATION": 1
+          },
+          "by_intent": {
+            "CREATE_EVENT": {
+              "support": 6,
+              "intent_correct": 6,
+              "exact_frames": 5,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "UPDATE_EVENT": {
+              "support": 4,
+              "intent_correct": 4,
+              "exact_frames": 4,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "RESCHEDULE_EVENT": {
+              "support": 2,
+              "intent_correct": 2,
+              "exact_frames": 2,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "QUERY_EVENTS": {
+              "support": 6,
+              "intent_correct": 5,
+              "exact_frames": 5,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 1
+            },
+            "CHECK_AVAILABILITY": {
+              "support": 6,
+              "intent_correct": 6,
+              "exact_frames": 6,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_operation": {
+            "mutation": {
+              "support": 12,
+              "intent_correct": 12,
+              "exact_frames": 11,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "query": {
+              "support": 12,
+              "intent_correct": 11,
+              "exact_frames": 11,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 1
+            }
+          },
+          "by_entity": {
+            "DATE": {
+              "expected": 18,
+              "predicted": 17,
+              "correct": 17
+            },
+            "EVENT_TITLE": {
+              "expected": 6,
+              "predicted": 5,
+              "correct": 5
+            },
+            "LOCATION": {
+              "expected": 10,
+              "predicted": 9,
+              "correct": 9
+            },
+            "TIME": {
+              "expected": 13,
+              "predicted": 13,
+              "correct": 12
+            },
+            "WEEKDAY": {
+              "predicted": 2
+            },
+            "EVENT_REFERENCE": {
+              "expected": 12,
+              "predicted": 11,
+              "correct": 11
+            },
+            "END_TIME": {
+              "expected": 1,
+              "predicted": 1,
+              "correct": 1
+            }
+          },
+          "exact_indices": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23
+          ],
+          "provenance": {
+            "literal_slots": 13,
+            "crf": 8,
+            "literal_venue": 1,
+            "explicit_read": 1,
+            "other": 1
+          },
+          "changed_int8": 0
+        },
+        "colloquial": {
+          "rows": 36,
+          "metrics": {
+            "intent_correct": 31,
+            "exact_entities": 30,
+            "exact_frames": 29,
+            "frame_accuracy": 0.8055555555555556,
+            "entity_micro_f1": 0.9391304347826087
+          },
+          "counts": {
+            "exact": 30,
+            "missing_only": 4,
+            "additional_only": 2
+          },
+          "additional": {
+            "AVAILABILITY": 2
+          },
+          "missing": {
+            "EVENT_REFERENCE": 3,
+            "TIME": 1,
+            "EVENT_TITLE": 1
+          },
+          "by_intent": {
+            "QUERY_EVENTS": {
+              "support": 6,
+              "intent_correct": 5,
+              "exact_frames": 5,
+              "false_refusal": 1,
+              "wrong_mutation_or_approval": 0
+            },
+            "CHECK_AVAILABILITY": {
+              "support": 5,
+              "intent_correct": 5,
+              "exact_frames": 3,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "CREATE_EVENT": {
+              "support": 6,
+              "intent_correct": 5,
+              "exact_frames": 5,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 1
+            },
+            "UPDATE_EVENT": {
+              "support": 4,
+              "intent_correct": 3,
+              "exact_frames": 3,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "RESCHEDULE_EVENT": {
+              "support": 3,
+              "intent_correct": 1,
+              "exact_frames": 1,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "PROVIDE_INFORMATION": {
+              "support": 6,
+              "intent_correct": 6,
+              "exact_frames": 6,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "REJECT_ACTION": {
+              "support": 2,
+              "intent_correct": 2,
+              "exact_frames": 2,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "OUT_OF_SCOPE": {
+              "support": 4,
+              "intent_correct": 4,
+              "exact_frames": 4,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_operation": {
+            "query": {
+              "support": 11,
+              "intent_correct": 10,
+              "exact_frames": 8,
+              "false_refusal": 1,
+              "wrong_mutation_or_approval": 0
+            },
+            "mutation": {
+              "support": 13,
+              "intent_correct": 9,
+              "exact_frames": 9,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 1
+            },
+            "dialogue": {
+              "support": 8,
+              "intent_correct": 8,
+              "exact_frames": 8,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            },
+            "unsupported": {
+              "support": 4,
+              "intent_correct": 4,
+              "exact_frames": 4,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_entity": {
+            "DATE": {
+              "expected": 18,
+              "predicted": 18,
+              "correct": 18
+            },
+            "EVENT_REFERENCE": {
+              "expected": 11,
+              "predicted": 8,
+              "correct": 8
+            },
+            "TIME": {
+              "expected": 15,
+              "predicted": 14,
+              "correct": 14
+            },
+            "AVAILABILITY": {
+              "predicted": 2
+            },
+            "END_TIME": {
+              "expected": 1,
+              "predicted": 1,
+              "correct": 1
+            },
+            "EVENT_TITLE": {
+              "expected": 6,
+              "predicted": 5,
+              "correct": 5
+            },
+            "LOCATION": {
+              "expected": 8,
+              "predicted": 8,
+              "correct": 8
+            }
+          },
+          "exact_indices": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            6,
+            8,
+            10,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            22,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35
+          ],
+          "provenance": {
+            "crf": 22,
+            "other": 1,
+            "literal_interval": 1,
+            "literal_slots": 7,
+            "explicit_rejection": 1,
+            "scope": 4
+          },
+          "changed_int8": 0
+        },
+        "civil_short": {
+          "rows": 24,
+          "metrics": {
+            "intent_correct": 24,
+            "exact_entities": 24,
+            "exact_frames": 24,
+            "frame_accuracy": 1.0,
+            "entity_micro_f1": 1.0
+          },
+          "counts": {
+            "exact": 24
+          },
+          "additional": {},
+          "missing": {},
+          "by_intent": {
+            "CREATE_EVENT": {
+              "support": 24,
+              "intent_correct": 24,
+              "exact_frames": 24,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_operation": {
+            "mutation": {
+              "support": 24,
+              "intent_correct": 24,
+              "exact_frames": 24,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_entity": {
+            "DATE": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "EVENT_TITLE": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "EVENT_TYPE": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "LOCATION": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "MODALITY": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "REASON": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "END_DATE": {
+              "expected": 12,
+              "predicted": 12,
+              "correct": 12
+            },
+            "AVAILABILITY": {
+              "expected": 6,
+              "predicted": 6,
+              "correct": 6
+            },
+            "ADDRESS": {
+              "expected": 12,
+              "predicted": 12,
+              "correct": 12
+            }
+          },
+          "exact_indices": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23
+          ],
+          "provenance": {
+            "crf": 24
+          },
+          "changed_int8": 0
+        },
+        "civil_quoted": {
+          "rows": 24,
+          "metrics": {
+            "intent_correct": 24,
+            "exact_entities": 24,
+            "exact_frames": 24,
+            "frame_accuracy": 1.0,
+            "entity_micro_f1": 1.0
+          },
+          "counts": {
+            "exact": 24
+          },
+          "additional": {},
+          "missing": {},
+          "by_intent": {
+            "CREATE_EVENT": {
+              "support": 24,
+              "intent_correct": 24,
+              "exact_frames": 24,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_operation": {
+            "mutation": {
+              "support": 24,
+              "intent_correct": 24,
+              "exact_frames": 24,
+              "false_refusal": 0,
+              "wrong_mutation_or_approval": 0
+            }
+          },
+          "by_entity": {
+            "DATE": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "EVENT_TITLE": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "EVENT_TYPE": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "LOCATION": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "MODALITY": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "REASON": {
+              "expected": 24,
+              "predicted": 24,
+              "correct": 24
+            },
+            "END_DATE": {
+              "expected": 12,
+              "predicted": 12,
+              "correct": 12
+            },
+            "AVAILABILITY": {
+              "expected": 6,
+              "predicted": 6,
+              "correct": 6
+            },
+            "ADDRESS": {
+              "expected": 12,
+              "predicted": 12,
+              "correct": 12
+            }
+          },
+          "exact_indices": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23
+          ],
+          "provenance": {
+            "crf": 24
+          },
+          "changed_int8": 0
+        }
+      },
+      "checks": {
+        "dialogue": 2,
+        "batch": 6,
+        "external": 2,
+        "temporal_context": 5,
+        "colloquial_batches": 7,
+        "colloquial_context": 4,
+        "connectors": 3,
+        "extra_rejections": 6,
+        "clock_replies": 3,
+        "rejected": 20,
+        "mixed": 20
+      },
+      "extra_int8_changes": 0,
+      "batches": {
+        "total": 7,
+        "passed": 7,
+        "cases": [
+          {
+            "id": "different_queries",
+            "expected_status": "multiple",
+            "actual_status": "multiple",
+            "passed": true
+          },
+          {
+            "id": "query_availability",
+            "expected_status": "multiple",
+            "actual_status": "multiple",
+            "passed": true
+          },
+          {
+            "id": "connector",
+            "expected_status": "multiple",
+            "actual_status": "multiple",
+            "passed": true
+          },
+          {
+            "id": "dependent",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          },
+          {
+            "id": "negation",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          },
+          {
+            "id": "ambiguous",
+            "expected_status": "clarification_required",
+            "actual_status": "clarification_required",
+            "passed": true
+          },
+          {
+            "id": "external",
+            "expected_status": "unsupported",
+            "actual_status": "unsupported",
+            "passed": true
+          }
+        ]
+      },
+      "additional": {
+        "context": [
+          "ready",
+          "ready",
+          "ready"
+        ],
+        "connectors": [
+          true,
+          true,
+          true
+        ],
+        "external": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    }
+  },
+  "comparison": {
+    "preferred": "hybrid",
+    "regressions": [],
+    "paired": {
+      "validation": {
+        "gained": [
+          7
+        ],
+        "lost": [],
+        "retained": 71
+      },
+      "paraphrases": {
+        "gained": [],
+        "lost": [],
+        "retained": 22
+      },
+      "colloquial": {
+        "gained": [],
+        "lost": [],
+        "retained": 29
+      },
+      "civil_short": {
+        "gained": [],
+        "lost": [],
+        "retained": 24
+      },
+      "civil_quoted": {
+        "gained": [],
+        "lost": [],
+        "retained": 24
+      }
+    },
+    "improved_panels": [
+      "validation"
+    ],
+    "frozen": false
+  },
+  "historical_control": {
+    "preferred": "incumbent",
+    "regressions": [],
+    "paired": {
+      "validation": {
+        "gained": [],
+        "lost": [],
+        "retained": 71
+      },
+      "paraphrases": {
+        "gained": [],
+        "lost": [],
+        "retained": 22
+      },
+      "colloquial": {
+        "gained": [],
+        "lost": [],
+        "retained": 29
+      },
+      "civil_short": {
+        "gained": [],
+        "lost": [],
+        "retained": 24
+      },
+      "civil_quoted": {
+        "gained": [],
+        "lost": [],
+        "retained": 24
+      }
+    },
+    "improved_panels": [],
+    "frozen": false
+  },
+  "turns_before": {
+    "batches": {
+      "different_queries": true,
+      "query_availability": true,
+      "connector": true,
+      "dependent": true,
+      "negation": true,
+      "ambiguous": true,
+      "external": true
+    },
+    "failed_civil_indices": {
+      "civil_short": [],
+      "civil_quoted": []
+    },
+    "clock_turn_status": [
+      "clarification_required",
+      "clarification_required",
+      "clarification_required",
+      "clarification_required"
+    ]
+  },
+  "turns_after": {
+    "batches": {
+      "different_queries": true,
+      "query_availability": true,
+      "connector": true,
+      "dependent": true,
+      "negation": true,
+      "ambiguous": true,
+      "external": true
+    },
+    "failed_civil_indices": {
+      "civil_short": [],
+      "civil_quoted": []
+    },
+    "clock_turn_status": [
+      "clarification_required",
+      "clarification_required",
+      "clarification_required",
+      "clarification_required"
+    ]
+  },
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "activated": false,
+  "frozen": false
+}

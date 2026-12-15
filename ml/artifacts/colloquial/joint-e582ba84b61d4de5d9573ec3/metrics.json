@@ -1,0 +1,32 @@
+{
+  "identity": {
+    "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+    "architecture": "bilstm",
+    "config": {
+      "vocab_size": 1293,
+      "pad_id": 0,
+      "intention_count": 28,
+      "tag_count": 77,
+      "embedding_size": 32,
+      "hidden_size": 32,
+      "layers": 1,
+      "dropout": 0.1,
+      "attention_heads": 4,
+      "feedforward_size": 64,
+      "max_positions": 96
+    },
+    "seed": 404
+  },
+  "directory": "joint-e582ba84b61d4de5d9573ec3",
+  "sha256": "dace2a0e38e591e69080b9bb794664f23ce8e400f73f909d02f3308c92985dd7",
+  "metrics": {
+    "intent_correct": 286,
+    "exact_entities": 105,
+    "exact_frames": 64,
+    "frame_accuracy": 0.12877263581488935,
+    "entity_micro_f1": 0.4040550325850833,
+    "missed_refusals": 30,
+    "false_refusals": 7
+  },
+  "parameters": 65097
+}

@@ -114,7 +114,7 @@ def clock_frames():
                 crf_sha256=CRF_SHA, exact_clock=clocks, statuses=statuses)
 
 
-def host(image, *, clock=False):
+def host(image, *, clock=False, requests=False):
     from agenda_nlu.integral_turn import components
     def docker(*args, **kwargs):
         return subprocess.check_output(["docker", *args], text=True, encoding="utf8", **kwargs).strip()
@@ -133,12 +133,15 @@ def host(image, *, clock=False):
         include(Path(__file__).resolve())
         for file in ("EVIDENCIA-TITULOS-COLOQUIAL.json", "EVIDENCIA-PERFIL-AISLADO-AMD64.json"):
             include(DOCS / file)
-        if clock:
+        if clock or requests:
             from agenda_nlu.clock_turn import SHORT_TITLES, TRAIN_SHA
             include(DOCS / "EVIDENCIA-SISTEMA-HORA.json")
             include(DOCS / "EVIDENCIA-HORA-INTEGRAL.json")
             include(ROOT / "ml/artifacts/frame-cycles" / ("context-" + TRAIN_SHA[:16] + "-" + SHORT_TITLES)
                     / "entities.crfsuite")
+        if requests:
+            include(DOCS / "EVIDENCIA-CALIBRACION-INTEGRAL.json")
+            include(DOCS / "EVIDENCIA-REFINAMIENTO-SOLICITUDES.json")
         for path in (ROOT / "packages/agenda_nlu/src/agenda_nlu").iterdir():
             if path.suffix in {".py", ".json"}:
                 include(path)
@@ -156,12 +159,23 @@ def host(image, *, clock=False):
                          "--security-opt=no-new-privileges", "--tmpfs", "/sys/devices/system/cpu:ro,nosuid,nodev,noexec",
                          "--mount", f"type=bind,source={tmp},target=/work,readonly", "-e", "QEMU_CPU=cortex-a72",
                          info["Id"], "python", "/work/packages/agenda_nlu/experiments/docker_compat.py",
-                         "--guest-clock" if clock else "--guest", timeout=300)
+                         "--guest-requests" if requests else "--guest-clock" if clock else "--guest", timeout=300)
         except subprocess.TimeoutExpired:
             subprocess.run(["docker", "kill", name], check=False)
             raise
     result = json.loads(raw)
-    if clock:
+    if requests:
+        reference = request_frames()
+        if (reference["machine"].lower() not in {"amd64", "x86_64"}
+                or result["machine"].lower() not in {"aarch64", "arm64"}):
+            raise ValueError("Unexpected host or guest architecture")
+        actual = result.pop("hashes")
+        expected = reference["hashes"]
+        result["mismatches_vs_amd64_int8"] = [i for i, (a, b) in enumerate(
+            zip(expected, actual, strict=True)) if a != b]
+        result["ordered_sha256"] = hashlib.sha256(json.dumps(actual).encode()).hexdigest()
+        ok = not result["mismatches_vs_amd64_int8"] and all(result["checks"].values())
+    elif clock:
         reference = clock_frames()
         if (reference["machine"].lower() not in {"amd64", "x86_64"}
                 or result["machine"].lower() not in {"aarch64", "arm64"}):
@@ -182,7 +196,8 @@ def host(image, *, clock=False):
                   docker=engine["Version"], engine=engine["Arch"], image=info["Id"], qemu_cpu="cortex-a72",
                   source_sha256_lf=hashlib.sha256(Path(__file__).read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
                   test_evaluated=False, holdout_evaluated=False, activated=False, passed=ok)
-    filename = "EVIDENCIA-HORA-ARM64-EMULADA.json" if clock else "EVIDENCIA-NLU-ARM64-EMULADA.json"
+    filename = ("EVIDENCIA-SOLICITUDES-ARM64-EMULADA.json" if requests else
+                "EVIDENCIA-HORA-ARM64-EMULADA.json" if clock else "EVIDENCIA-NLU-ARM64-EMULADA.json")
     (DOCS / filename).write_text(
         json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf8")
     print(filename, ok)
@@ -194,6 +209,10 @@ if __name__ == "__main__":
         print(json.dumps(guest(), allow_nan=False))
     elif sys.argv[1:] == ["--guest-clock"]:
         print(json.dumps(clock_frames(), allow_nan=False))
+    elif sys.argv[1:] == ["--guest-requests"]:
+        print(json.dumps(request_frames(), allow_nan=False))
+    elif len(sys.argv) == 3 and sys.argv[2] == "--requests":
+        sys.exit(host(sys.argv[1], requests=True))
     elif len(sys.argv) == 3 and sys.argv[2] == "--clock":
         sys.exit(host(sys.argv[1], clock=True))
     elif len(sys.argv) == 2:

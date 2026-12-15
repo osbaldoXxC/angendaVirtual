@@ -1,0 +1,58 @@
+{
+  "parent": "c4f0bd1ea8ec7141f224e903b8455b7859b5159204ce9d69e65fe7176307b1fb",
+  "recipe": {
+    "seeds": [
+      101,
+      202,
+      303,
+      404,
+      505
+    ],
+    "epochs": 8,
+    "batch": 64,
+    "lr": 0.006,
+    "weight_decay": 0.0001,
+    "embedding": 32,
+    "hidden": 32,
+    "layers": 1,
+    "heads": 4,
+    "feedforward": 64,
+    "max_positions": 96,
+    "selection": "mean exact frames, then entity micro F1, then intent; no seed selection",
+    "torch": "2.15.0+cpu",
+    "grid": [
+      [
+        "bigru",
+        0.1
+      ],
+      [
+        "bigru",
+        0.3
+      ],
+      [
+        "bilstm",
+        0.1
+      ],
+      [
+        "bilstm",
+        0.3
+      ],
+      [
+        "transformer",
+        0.1
+      ],
+      [
+        "transformer",
+        0.3
+      ]
+    ],
+    "version": 1
+  },
+  "train": 1904,
+  "internal": 497,
+  "fit_order": "e57fe1b42e14f6d62f164b550e3ca787f4a7d46e8bbb45097939dbcc25808ff2",
+  "excluded": "ed00cd2d05f7ce1dedd2d104e7c331378dcbaf86c7f74bb925b9553999e0d8b7",
+  "vocabulary": "ee56bc60dee9201452cbd691ed1701e74573bf7fd4c60db67982ab6fc478323b",
+  "labels": "7219ff94de0a0a83d3ea7b07a263fc1c359dde66b1354315126852989ac47cdf",
+  "source": "48272166a3bbeb8433db8b0f07ff3c43e79b4e04ca2fe0fc15eea98cabe9ce73"
+}

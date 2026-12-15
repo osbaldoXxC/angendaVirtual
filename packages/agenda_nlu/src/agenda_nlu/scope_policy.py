@@ -11,7 +11,7 @@ REFUSAL = 'No tengo autorización para realizar esa acción y no fui desarrollad
 # Commands may begin a message or follow an explicit instruction connector.
 _GREETING = r'(?:(?:hola|oye|buenos\s+d[ií]as|buenas\s+(?:tardes|noches))(?:\s*,\s*|\s+))?'
 _SENTENCE_START = rf'(?:^|[;.!?¿¡])\s*{_GREETING}'
-_CONNECTOR = r'\b(?:y|luego|después|también)\s+'
+_CONNECTOR = r'\b(?:y(?:\s+a\s+continuaci[oó]n)?|luego|después|también|a\s+continuaci[oó]n)\s*,?\s+'
 _REQUEST_PREFIX = (
     r'(?:(?:(?:me|nos|les?)\s+)?(?:puedes?|podr[ií]as?)\s+|'
     r'(?:quiero|quisiera|necesito|solicito|deseo|me\s+gustar[ií]a|te\s+(?:pido|encargo))'
@@ -148,9 +148,9 @@ _RULES = tuple(
     for start, requests in ((_COMMAND_START, _REQUESTS), (_EXPLICIT_START, _INFINITIVE_REQUESTS + _FORMAL_REQUESTS))
     for pattern in requests
 )
-_SQL = re.compile(r'(?:^|[;\n]|\by\s+)\s*(?:select\s+.+?\s+from|drop\s+table|delete\s+from|insert\s+into|update\s+\w+\s+set)\b', re.I | re.S)
+_SQL = re.compile(r'(?:^|[;\n]|\b(?:y(?:\s+a\s+continuaci[oó]n)?|a\s+continuaci[oó]n)\s*,?\s+)\s*(?:select\s+.+?\s+from|drop\s+table|delete\s+from|insert\s+into|update\s+\w+\s+set)\b', re.I | re.S)
 _QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»|\'[^\'\n]*\'')
-_FOLLOWING = re.compile(r'\s+(?:y(?:\s+(?:luego|despu[eé]s|tambi[eé]n))?|luego|despu[eé]s|tambi[eé]n)\s+'
+_FOLLOWING = re.compile(r'\s+(?:y(?:\s+(?:luego|despu[eé]s|tambi[eé]n|a\s+continuaci[oó]n))?|luego|despu[eé]s|tambi[eé]n|a\s+continuaci[oó]n)\s*,?\s+'
                         r'(?:'+'|'.join(_INFINITIVE_REQUESTS)+r')',re.I)
 _KNOWLEDGE_FORM = (
     r'(?:(?:dime|d[ií]ganos)\s+)?(?:'
@@ -180,7 +180,7 @@ _UNRESOLVED_TOPIC = re.compile(
     re.I,
 )
 _KNOWLEDGE_CONNECTOR = re.compile(
-    r'\s+(?:y(?:\s+(?:luego|despu[eé]s|tambi[eé]n))?|luego|despu[eé]s|tambi[eé]n)\s+',
+    r'(?:^|\s+)(?:y(?:\s+(?:luego|despu[eé]s|tambi[eé]n|a\s+continuaci[oó]n))?|luego|despu[eé]s|tambi[eé]n|a\s+continuaci[oó]n)\s*,?\s+',
     re.I,
 )
 
@@ -201,15 +201,17 @@ def _knowledge_request(text):
 
 def _external_knowledge(text):
     # An opening question mark within a clause can introduce a title or reminder.
+    previous = ''
     for clause in re.split(r'[;.!?\n]', text):
         if _knowledge_request(clause):
             return True
         for connector in _KNOWLEDGE_CONNECTOR.finditer(clause):
-            before = clause[:connector.start()].strip()
+            before = clause[:connector.start()].strip(' ,')
             after = clause[connector.end():].strip()
-            if ((_knowledge_request(after) and _agenda_query(before))
+            if ((_knowledge_request(after) and _agenda_query(before or previous))
                     or (_knowledge_request(before) and _agenda_query(after))):
                 return True
+        previous = clause.strip()
     return False
 
 
@@ -218,7 +220,7 @@ def _external_after_query(text):
     # In a reminder it can instead be part of the appointment description.
     for segment in text.split(";"):
         for match in _FOLLOWING.finditer(segment):
-            before = segment[:match.start()].strip()
+            before = segment[:match.start()].strip(' ,')
             if _agenda_query(before):
                 return True
     return False

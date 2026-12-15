@@ -10,7 +10,7 @@ from .experimental_cli import _preview_rules, _segments, _REFERENCE, preview_tex
 from .quoted_reference import CANCEL, COMPLETE, cancellation_candidate, completion_title, missing_title
 from .scope_policy import REFUSAL, rejects_request
 from .explicit_date import explicit_date
-from .query_patterns import (AVAILABILITY, DAY_QUERY, MISSING_DAY, OWN_AVAILABILITY, RANGE_QUERY, WEEKDAY_QUERY, WEEKDAY_NAME,
+from .query_patterns import (AVAILABILITY, DAY_QUERY, MISSING_DAY, MISSING_OWN_AVAILABILITY_DAY, OWN_AVAILABILITY, RANGE_QUERY, WEEKDAY_QUERY, WEEKDAY_NAME,
                              filtered_query)
 
 
@@ -111,6 +111,8 @@ def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None, ver
                               if kind=="REJECT_ACTION" else
                               "¿A qué cita corresponde ese dato? Incluye la instrucción original junto con la respuesta.")
             return {"status":"clarification_required","questions":[prompt]}
+        if MISSING_OWN_AVAILABILITY_DAY.fullmatch(text.strip()):
+            return {'status':'clarification_required','questions':['¿De qué día quieres ver tus citas para revisar tu disponibilidad?']}
         if MISSING_DAY.fullmatch(text.strip()):
             return {'status':'clarification_required','questions':['¿Qué día quieres consultar?']}
         weekday=weekday_question(masked)

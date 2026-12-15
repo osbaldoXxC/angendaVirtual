@@ -763,7 +763,7 @@ describe("NLU text job to server turn", () => {
     });
     expect(state.writes).toBe(0);
   });
-  it.each([" y luego ", " y también ", " y después ", "; y luego "])(
+  it.each([" y luego ", " y también ", " y después ", "; y luego ", " a continuación ", " y a continuación ", ", a continuación, ", "; y a continuación, ", "; a continuación "])(
     "accepts the Python batch connector %j",
     async (gap) => {
       const { prepare, state } = fixture();

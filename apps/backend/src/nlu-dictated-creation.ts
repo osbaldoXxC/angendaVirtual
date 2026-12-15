@@ -20,7 +20,7 @@ const words = [
   "doce",
 ];
 const hour = "(?:" + words.join("|") + "|[1-9]|1[0-2])";
-const fraction = String.raw`(?:\s+y\s+(?:cuarto|media))?`;
+const fraction = String.raw`(?:\s+y\s+(?:cuarto|media)|\s+en\s+punto)?`;
 const period = String.raw`(?:\s+de\s+la\s+(?:ma[ñn]ana|tarde|noche))?`;
 const clock = "(?:[0-9]{2}:[0-9]{2}|" + hour + fraction + period + ")";
 export const hourFields =
@@ -117,7 +117,7 @@ export function clearDictatedTitle(title: string) {
 export function literalClock(literal: string): string | null {
   if (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(literal)) return literal;
   const match =
-    /^([a-z]+|[1-9]|1[0-2])(?: y (cuarto|media))? de la (ma[ñn]ana|tarde|noche)$/u.exec(
+    /^([a-z]+|[1-9]|1[0-2])(?: y (cuarto|media)| en punto)? de la (ma[ñn]ana|tarde|noche)$/u.exec(
       literal.toLowerCase().replace(/\s+/gu, " "),
     );
   if (!match) return null;

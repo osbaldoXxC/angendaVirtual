@@ -583,6 +583,48 @@ it.runIf(enabled)(
 );
 
 it.runIf(clockEnabled)(
+  "reviews a dictated creation at seven in the morning with real INT8 without writing",
+  async () => {
+    const f = fixture();
+    const session = createLocalNluSession({
+      db: f.db,
+      dispatcher: f.dispatcher,
+      clock: f.clock,
+      scope: f.ticket,
+      token: f.token,
+      expiresAt: f.clock().getTime() + 30_000,
+      infer,
+      transcribe: async () => ({ status: "unavailable" }),
+    });
+    try {
+      const result = await session.prepareText(
+        "Agenda taller de acuarela mañana a las siete en punto de la mañana para pintar en estudio modalidad virtual",
+        [options],
+        new AbortController().signal,
+      );
+      expect(result).toMatchObject({
+        status: "review",
+        views: [{
+          action: "CREATE_EVENT",
+          fields: {
+            title: "taller de acuarela",
+            startsAt: "2028-04-01T07:00:00-06:00",
+            timeZone: "America/Guatemala",
+            reason: "pintar",
+            place: "estudio",
+            modality: "VIRTUAL",
+          },
+        }],
+      });
+      expect(f.state.writes).toBe(0);
+    } finally {
+      session.close();
+    }
+  },
+  65000,
+);
+
+it.runIf(clockEnabled)(
   "requires clarification for an imprecise morning clock without a proposal",
   async () => {
     const f = fixture();
