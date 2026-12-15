@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const esbuild=require('esbuild');
-const {chromium}=require('playwright');
+const {chromium}=require('playwright-core');
 
 test('individual proposals, voice transcript review and session cleanup',async()=>{
   const root=path.resolve(__dirname,'..');
@@ -104,7 +104,7 @@ test('individual proposals, voice transcript review and session cleanup',async()
     window.mount=(session,locale='es-MX')=>root.render(<NluConversation transport={transport} sessionKey={session} locale={locale} onClose={()=>{}} onUnauthorized={()=>{}}/>);
     window.mount('session-a');`;
   const bundle=await esbuild.build({stdin:{contents:source,resolveDir:root,sourcefile:'fixture.tsx',loader:'tsx'},bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic'});
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({channel:'msedge',headless:true});
   try {
     const page=await browser.newPage(); await page.setContent('<div id="root"></div>');
     await page.addScriptTag({content:bundle.outputFiles[0].text});
@@ -763,7 +763,7 @@ test('local ambiguous clock clarification preserves the entire instruction',asyn
     window.mountClock=(text,locale='es-MX')=>root.render(<NluClockClarification key={text} text={text} locale={locale} onApply={value=>window.applied.push(value)}/>);`;
   const bundle=await esbuild.build({stdin:{contents:source,resolveDir:root,sourcefile:'clock-fixture.tsx',loader:'tsx'},
     bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic'});
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({channel:'msedge',headless:true});
   try {
     const page=await browser.newPage();
     await page.setContent('<div id="root"></div>');
@@ -820,7 +820,7 @@ test('weekday clarification asks for a matching date and preserves the instructi
       text={text} locale={locale} onApply={value=>window.applied.push(value)}/>));`;
   const bundle=await esbuild.build({stdin:{contents:source,resolveDir:root,sourcefile:'weekday-fixture.tsx',loader:'tsx'},
     bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic'});
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({channel:'msedge',headless:true});
   try {
     const page=await browser.newPage();
     await page.setContent('<div id="root"></div>');

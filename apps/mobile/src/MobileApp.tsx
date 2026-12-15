@@ -45,6 +45,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
   const [notice, setNotice] = useState<keyof typeof strings["es-MX"] | null>(null);
   const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [code, setCode] = useState("");
   const [challenge, setChallenge] = useState<Challenge | null>(null); const [sessions, setSessions] = useState<Session[]>([]);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- TODO: ticket pendiente
   const [currentSession, setCurrentSession] = useState(""); const [identifier, setIdentifier] = useState("");
   const [appointment, setAppointment] = useState<Appointment | null>(null); const [privacyOpen, setPrivacyOpen] = useState(false); const [shareOpen, setShareOpen] = useState(false); const [remindersOpen, setRemindersOpen] = useState(false);
   const [appointments, setAppointments] = useState<Appointment[]>([]); const [calendarId, setCalendarId] = useState("");

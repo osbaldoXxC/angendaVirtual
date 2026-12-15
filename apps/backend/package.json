@@ -3,7 +3,8 @@
   "private": true,
   "version": "0.0.0",
   "scripts": {
-    "dev": "tsx src/server.ts"
+    "dev": "tsx src/server.ts",
+    "test": "vitest run --config ../../vitest.config.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",

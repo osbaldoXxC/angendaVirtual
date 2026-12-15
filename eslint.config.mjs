@@ -8,7 +8,27 @@ export default tseslint.config(
       "dist/**",
       "docs/**",
       "agenda-virtual/**",
+      ".venv/**",
+      "propuesta-*/**",
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/build/**",
     ],
   },
   ...tseslint.configs.recommended,
+  {
+    files: ["**/*.cjs"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
+  {
+    files: ["**/*.{ts,tsx}"],
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["error", {
+        argsIgnorePattern: "^_",
+        varsIgnorePattern: "^_",
+        caughtErrorsIgnorePattern: "^_",
+        destructuredArrayIgnorePattern: "^_",
+      }],
+    },
+  },
 );
