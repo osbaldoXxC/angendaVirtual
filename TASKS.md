@@ -21,15 +21,6 @@ Al reclamar un ticket con cambios autorizados en un contrato compartido, registr
 
 ## TODO
 
-### T-001 — [mecánico] Generar tests unitarios para validación de solapamiento
-- **Objetivo:** cubrir casos de solapamiento en `timed-appointment-service.ts`.
-- **No objetivos:** no cambiar la lógica de negocio ni el esquema Prisma.
-- **Archivos permitidos:** `apps/backend/src/timed-appointment-service.test.ts` (nuevo).
-- **Criterios de aceptación:** tests pasan; `pnpm --filter @agenda-virtual/backend test` verde.
-- **Comando de verificación:** `pnpm --filter @agenda-virtual/backend test` y `pnpm verify`.
-- **Modelo sugerido:** GPT-6 Luna.
-- **Estado:** TODO. Desbloqueado tras F-000.
-
 ### T-002 — [implementación] Añadir campo `timezone` al editor de citas
 - **Objetivo:** permitir seleccionar zona horaria en `AppointmentEditor.tsx`.
 - **No objetivos:** no tocar el backend ni el schema Prisma todavía.
@@ -75,6 +66,16 @@ Al reclamar un ticket con cambios autorizados en un contrato compartido, registr
 Al reclamar un ticket, registra una sola máquina (A o B) en `Assignee/Machine`. La otra máquina debe respetar la asignación y los contratos congelados.
 
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+
+### T-001 — [mecánico] Generar tests unitarios para validación de solapamiento
+- **Assignee/Machine:** B
+- **Objetivo:** cubrir casos de solapamiento en `timed-appointment-service.ts`.
+- **No objetivos:** no cambiar la lógica de negocio ni el esquema Prisma.
+- **Archivos permitidos:** `apps/backend/src/timed-appointment-service.test.ts` (nuevo).
+- **Criterios de aceptación:** tests pasan; `pnpm --filter @agenda-virtual/backend test` verde.
+- **Comando de verificación:** `pnpm --filter @agenda-virtual/backend test` y `pnpm verify`.
+- **Modelo sugerido:** GPT-6 Luna.
+- **Estado:** IN_PROGRESS. Reclamado por la máquina B.
 
 ## BLOCKED
 
