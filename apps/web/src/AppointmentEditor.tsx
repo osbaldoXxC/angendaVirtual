@@ -1,9 +1,16 @@
 import { CreateCategorySelector } from "./CreateCategorySelector";
 import { CustomModalitySelector } from "./CustomModalitySelector";
-import { useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { getWithSession, post } from "./http";
 import { editorMessages } from "./editor-messages";
 import type { Locale } from "./messages";
+
+const timeZones = [
+  "UTC",
+  ...(Intl.supportedValuesOf?.("timeZone") ?? []).filter(
+    (zone) => zone !== "UTC",
+  ),
+];
 
 export type EditableAppointment = {
   id: string;
@@ -75,6 +82,7 @@ export function AppointmentEditor({
   onChanged(): void;
 }) {
   const t = editorMessages[locale];
+  const timeZoneListId = useId();
   const [draft, setDraft] = useState<Draft>(() => ({
     calendarId: appointment?.calendarId ?? calendarId,
     title: appointment?.title ?? "",
@@ -622,10 +630,16 @@ export function AppointmentEditor({
                 {t.zone}
                 <input
                   required
+                  list={timeZoneListId}
                   value={draft.timeZone}
                   onChange={(e) => update("timeZone", e.target.value)}
                 />
               </label>
+              <datalist id={timeZoneListId}>
+                {timeZones.map((timeZone) => (
+                  <option key={timeZone} value={timeZone} />
+                ))}
+              </datalist>
               <p className="muted">{t.timeHint}</p>
               <label>
                 {t.start}
