@@ -2,6 +2,23 @@
 
 ## Punto de control local del 14 de diciembre de 2026
 
+### Reanudar en otra computadora Windows
+
+Desde la raíz del repositorio, con Windows x64 y Python 3.12, instala las dependencias CPU y restaura los artefactos experimentales versionados en ml/artifacts/weak:
+
+    py -3.12 -m venv .venv-ml
+    .\.venv-ml\Scripts\Activate.ps1
+    python -m pip install --upgrade pip
+    python -m pip install -r packages/agenda_nlu/requirements-cpu-win-py312.txt
+    .\scripts\restore-ml-artifacts.ps1
+    $env:PYTHONPATH = (Resolve-Path "packages/agenda_nlu/src").Path
+    $env:PYTHONUTF8 = "1"
+    python -m agenda_nlu.specialist_cycle
+
+El script conserva la carpeta local previa como copia de seguridad. La clave privada de aprobación y los formularios personalizados son locales y no están en Git. El ciclo de ML01–ML10 valida esas decisiones firmadas, por lo que una computadora sin la clave privada correspondiente se detendrá en owner_sync antes de continuar el entrenamiento completo. Para reanudar el ciclo completo se necesita transferir la clave de forma segura fuera de Git o generar una nueva aprobación local. Nunca copies la clave al repositorio.
+
+El modelo sigue siendo experimental. Los informes usan validación débil y marcan como no evaluados el conjunto de prueba y la reserva.
+
 En el modo experimental, una consulta o creación que solo indica un día de la semana pide fecha. El selector comprueba el día civil sin consultar el reloj del dispositivo. La persona puede aplicar el cambio al texto y revisar la instrucción completa. El servidor vuelve a interpretar todas las instrucciones y conserva la autorización, la visibilidad y la confirmación individual. Una prueba con INT8 y una sesión simulada resolvió una consulta, una cita con hora y otra sin hora en el mismo turno, sin escrituras.
 
 Para reanudar los perfiles locales de diálogo y fechas una vez disponible el modelo de rechazo, ejecutar desde la raíz del repositorio con el entorno de entrenamiento ya instalado.
