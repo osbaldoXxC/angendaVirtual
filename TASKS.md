@@ -21,15 +21,6 @@ Al reclamar un ticket con cambios autorizados en un contrato compartido, registr
 
 ## TODO
 
-### T-003 — [arquitectura] Diseñar cifrado offline móvil
-- **Objetivo:** documento de diseño para el cifrado offline de `apps/mobile`.
-- **No objetivos:** no implementar código.
-- **Archivos permitidos:** `docs/arquitectura/CIFRADO-OFFLINE.md` (nuevo).
-- **Criterios de aceptación:** documento con amenazas, claves, rotación y plan de pruebas.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6 Astra.
-- **Estado:** TODO. Desbloqueado tras F-000.
-
 ### T-005 — A01 — Auditoría inicial
 
 - **ID:** T-005
@@ -57,6 +48,16 @@ Al reclamar un ticket con cambios autorizados en un contrato compartido, registr
 Al reclamar un ticket, registra una sola máquina (A o B) en `Assignee/Machine`. La otra máquina debe respetar la asignación y los contratos congelados.
 
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+
+### T-003 — [arquitectura] Diseñar cifrado offline móvil
+- **Assignee/Machine:** A
+- **Objetivo:** documento de diseño para el cifrado offline de `apps/mobile`.
+- **No objetivos:** no implementar código.
+- **Archivos permitidos:** `docs/arquitectura/CIFRADO-OFFLINE.md` (nuevo).
+- **Criterios de aceptación:** documento con amenazas, claves, rotación y plan de pruebas.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6 Astra.
+- **Estado:** IN_PROGRESS.
 
 ## BLOCKED
 
