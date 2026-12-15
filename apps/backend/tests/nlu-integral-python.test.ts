@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Readable } from "node:stream";
+import { randomUUID } from "node:crypto";
+import type { PrismaClient } from "@prisma/client";
+import { readAvailability } from "../src/nlu-availability.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { MlLocalDispatch } from "../src/ml-local-dispatch.js";
@@ -488,6 +491,84 @@ it.runIf(enabled && process.env.AGENDA_INTEGRAL_REAL_STT === "1").each([
       session.close();
       wav.fill(0);
     }
+  },
+  65000,
+);
+
+it.runIf(enabled)(
+  "rejects mixed own reads and delegated availability without partial disclosure",
+  async () => {
+    const input = "Consulta mis citas hoy; revisa si estoy libre mañana";
+    const signal = new AbortController().signal;
+    const prediction = await infer(input, {
+      deadline: Date.now() + 60_000,
+      signal,
+      isCurrent: async () => true,
+    });
+    expect(prediction).toMatchObject({
+      status: "multiple",
+      steps: [
+        {
+          result: {
+            status: "candidate",
+            candidate: { intent: "QUERY_EVENTS", dateText: "hoy" },
+          },
+        },
+        {
+          result: {
+            status: "candidate",
+            candidate: { intent: "CHECK_AVAILABILITY", dateText: "mañana" },
+          },
+        },
+      ],
+    });
+    const f = fixture();
+    const session = createLocalNluSession({
+      db: f.db,
+      dispatcher: f.dispatcher,
+      clock: f.clock,
+      scope: f.ticket,
+      token: f.token,
+      expiresAt: f.clock().getTime() + 30_000,
+      infer,
+      transcribe: async () => ({ status: "unavailable" }),
+    });
+    try {
+      const result = await session.prepareText(
+        input,
+        [options, options],
+        signal,
+      );
+      expect(result).toMatchObject({
+        status: "clarification_required",
+        questions: [expect.stringContaining("tus propias citas")],
+      });
+      expect(result).not.toHaveProperty("answers");
+      expect(result).not.toHaveProperty("views");
+      expect(f.state.writes).toBe(0);
+    } finally {
+      session.close();
+    }
+    const transaction = vi.fn();
+    const db = { $transaction: transaction } as unknown as PrismaClient;
+    expect(
+      await readAvailability(
+        db,
+        f.token,
+        {
+          actorId: randomUUID(),
+          ownerId: randomUUID(),
+          sessionId: randomUUID(),
+          linkRevision: 1,
+        },
+        "revisa si estoy libre mañana",
+        { intent: "CHECK_AVAILABILITY", dateText: "mañana" },
+        options,
+        f.clock,
+        f.clock().getTime(),
+      ),
+    ).toEqual({ status: "invalid" });
+    expect(transaction).not.toHaveBeenCalled();
   },
   65000,
 );

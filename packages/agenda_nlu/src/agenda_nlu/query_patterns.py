@@ -37,6 +37,12 @@ AVAILABILITY = re.compile(
     r'('+FUTURE_RELATIVE_PATTERN+r'|'+EXPLICIT_DATE_PATTERN+r')\s*[.?!]?', re.I,
 )
 
+# First-person availability recognition. Delegated reads use AVAILABILITY.
+OWN_AVAILABILITY = re.compile(
+    r'\s*¿?\s*revisa\s+si\s+estoy\s+libre\s+(?:(?:el|para(?:\s+el)?)\s+)?'
+    r'('+FUTURE_RELATIVE_PATTERN+r'|'+EXPLICIT_DATE_PATTERN+r')\s*[.?!]?\s*', re.I,
+)
+
 _QUOTED_TITLE = r'(?:«[^«»"“”;\r\n]+»|"[^«»"“”;\r\n]+"|“[^«»"“”;\r\n]+”)'
 _FILTER_SUFFIX = re.compile(
     r'\s+(?:(?:con\s+el\s+t[ií]tulo|tituladas)\s+(?P<title>'+_QUOTED_TITLE+r')'

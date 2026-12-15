@@ -10,7 +10,7 @@ from .experimental_cli import _preview_rules, _segments, _REFERENCE, preview_tex
 from .quoted_reference import CANCEL, COMPLETE, cancellation_candidate, completion_title, missing_title
 from .scope_policy import REFUSAL, rejects_request
 from .explicit_date import explicit_date
-from .query_patterns import (AVAILABILITY, DAY_QUERY, MISSING_DAY, RANGE_QUERY, WEEKDAY_QUERY, WEEKDAY_NAME,
+from .query_patterns import (AVAILABILITY, DAY_QUERY, MISSING_DAY, OWN_AVAILABILITY, RANGE_QUERY, WEEKDAY_QUERY, WEEKDAY_NAME,
                              filtered_query)
 
 
@@ -40,6 +40,16 @@ def _valid_day(value):
     if not value[0].isdigit():
         return True
     return explicit_date(value) is not None
+
+
+def _matches_crf_date(prediction, match):
+    entities = prediction.get("entities")
+    if prediction.get("entity_source") != "crf" or not isinstance(entities, list) or len(entities) != 1:
+        return False
+    entity = entities[0]
+    start, end = match.span(1)
+    return (isinstance(entity, dict) and type(entity.get("start")) is int and type(entity.get("end")) is int
+            and entity == {"label": "DATE", "start": start, "end": end, "text": match[1]})
 
 
 def interpret(text: str, model: Path) -> dict:
@@ -119,7 +129,8 @@ def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None, ver
             if prediction.get('intent') != 'COMPLETE_EVENT':
                 return {'status':'clarification_required','questions':['¿Quieres marcar esa cita como realizada?']}
             return {'status':'candidate','candidate':{'intent':'COMPLETE_EVENT','title':title}}
-        availability = AVAILABILITY.fullmatch(text.strip())
+        own_availability = OWN_AVAILABILITY.fullmatch(text)
+        availability = own_availability or AVAILABILITY.fullmatch(text.strip())
         filtered = filtered_query(text.strip()) if not availability else None
         if filtered and (filtered['invalid_title'] or not filtered.get('date')):
             return {'status':'clarification_required','questions':[
@@ -143,9 +154,15 @@ def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None, ver
             if prediction.get("intent") != expected:
                 if through:
                     return {"status":"clarification_required","questions":["¿Quieres consultar tus citas en ese intervalo?"]}
+                if own_availability:
+                    return {"status": "clarification_required",
+                            "questions": ["¿Quieres consultar tu disponibilidad para ese día?"]}
                 prompt = ("¿Quieres consultar la disponibilidad de la agenda delegada para ese día?"
                           if availability else "¿Quieres consultar las citas de tu agenda para ese día?")
                 return {"status": "clarification_required", "questions": [prompt]}
+            if own_availability and not _matches_crf_date(prediction, own_availability):
+                return {"status": "clarification_required",
+                        "questions": ["¿Qué fecha exacta quieres consultar en tu agenda?"]}
             candidate = {"intent": expected, "dateText": date_value}
             if through:
                 candidate["throughText"] = through
