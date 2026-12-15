@@ -28,7 +28,9 @@ export function createAppointmentChangeRequestRouter(dependencies: TimedAppointm
   const list: RequestHandler = handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }
-    const result = await queryOwnChangeRequests(prisma, token, clock, { kind: "list", cursor: request.params.cursor ?? null });
+    const cursor = request.params.cursor ?? null;
+    if (cursor !== null && typeof cursor !== "string") { response.status(400).end(); return; }
+    const result = await queryOwnChangeRequests(prisma, token, clock, { kind: "list", cursor });
     if (result.status === "invalid") { response.status(400).end(); return; }
     if (result.status === "unauthorized") { response.status(401).end(); return; }
     if (result.status !== "ok") { response.status(404).end(); return; }
@@ -45,7 +47,9 @@ export function createAppointmentChangeRequestRouter(dependencies: TimedAppointm
   router.route("/:id").options(handleAuthPreflight(origin, "GET")).get(get, handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }
-    const result = await queryOwnChangeRequests(prisma, token, clock, { kind: "detail", id: request.params.id });
+    const { id } = request.params;
+    if (typeof id !== "string") { response.status(400).end(); return; }
+    const result = await queryOwnChangeRequests(prisma, token, clock, { kind: "detail", id });
     if (result.status === "invalid") { response.status(400).end(); return; }
     if (result.status === "unauthorized") { response.status(401).end(); return; }
     if (result.status !== "ok") { response.status(404).end(); return; }

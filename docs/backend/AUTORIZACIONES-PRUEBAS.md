@@ -4,6 +4,8 @@
 
 Estado: diseñadas, NO EJECUTADAS. A04/A06/A07/W02/M02/ML08.
 
+> La política posterior de ML02 asigna la revisión exclusivamente al usuario. Los criterios AP887, AP900, AP901, AP945, AP963, AP964, AP966–AP968, AP1004, AP1005, AP1007, AP1218 y AP1219 fueron actualizados para revisión exclusiva del propietario; sus exigencias anteriores de revisores múltiples, acuerdo y consenso quedan sustituidas. Su actualización no demuestra ejecución ni aprobación de etiquetas.
+
 | ID | Caso | Resultado esperado |
 |---|---|---|
 | AP01 | Asistente autorizado crea cita para propietario | Persiste con actor y propietario distintos |
@@ -1078,7 +1080,7 @@ Casos diseñados, NO EJECUTADOS.
 | AP884 | Texto excesivo | Tras fijar límites, rechazar entrada excesiva sin truncar ni ejecutar subconjunto. |
 | AP885 | Cinco instrucciones | Evaluar segmento válido con cinco instrucciones y rechazo/clarificación si supera límite, sin ejecución parcial. |
 | AP886 | Comparación dataset | Comparar plantillas, ejemplos manuales ficticios y estrategia mixta antes de construir corpus. |
-| AP887 | Anotación | Evaluar acuerdo, BIO/offsets, ambigüedad, negación y cobertura; no escoger método sin evidencia. |
+| AP887 | Anotación | Evaluar BIO, offsets, ambigüedad, negación, cobertura y procedencia de etiquetas débiles. |
 | AP888 | Privacidad dataset | Excluir datos reales, conversaciones privadas y audio de producción. |
 | AP889 | Split y reproducibilidad | Evitar fuga por plantillas/paráfrasis, vocabulario train, holdout congelado y semillas/hashes. |
 | AP890 | Gate de construcción | No construir dataset definitivo ni entrenar antes de aprobación de estrategia, etiquetas y entorno; declarar pendientes. |
@@ -1095,8 +1097,8 @@ Casos diseñados, NO EJECUTADOS.
 | AP897 | CPU y RAM | Comparar latencia, tamaño y consumo bajo carga conjunta en ARM64 candidata; no afirmar viabilidad. |
 | AP898 | ONNX | Comparar paridad con PyTorch; exportación no se vuelve obligatoria sin evidencia. |
 | AP899 | Label Studio | Evaluar localmente con ejemplos ficticios, exportación y controles de acceso. |
-| AP900 | Anotación propia | Evaluar JSONL y validadores con mismos ejemplos, métricas y revisores. |
-| AP901 | Comparación anotadores | Medir acuerdo, adjudicación, offsets, BIO y esfuerzo; no declarar herramienta ganadora sin evidencia. |
+| AP900 | Anotación propia | Evaluar JSONL y validadores sobre mismos ejemplos; registrar origen y versión. |
+| AP901 | Calidad de anotación | Medir offsets, BIO, errores y esfuerzo; incluir evaluación independiente selectiva. |
 | AP902 | Privacidad corpus | Excluir conversaciones privadas, audio de producción y expedientes reales. |
 | AP903 | Proporciones | Determinar train/validación/test por tamaño, distribución y soporte; no fijar 70/15/15 por defecto. |
 | AP904 | Grupos | No compartir familias, paráfrasis, duplicados o casos relacionados entre splits. |
@@ -1148,7 +1150,7 @@ Casos diseñados, NO EJECUTADOS.
 | AP942 | Distribución equilibrada | Diseñar mezcla equilibrada de train con soporte por intención; no alterar holdout. |
 | AP943 | Distribución por frecuencia | Justificar estimaciones de frecuencia sin datos privados; documentar composición. |
 | AP944 | Comparación controlada | Mantener tamaño comparable y evaluación común; no inflar los 5000 ejemplos con duplicados. |
-| AP945 | Doble revisión | Verificar dos revisiones humanas independientes para cada ejemplo, en todos los splits. |
+| AP945 | Supervisión débil | Verificar procedencia de cada etiqueta y revisión del propietario de casos ambiguos, críticos o de baja confianza. |
 | AP946 | Revisión incompleta | Bloquear corpus si falta alguna revisión; automatización no sustituye revisión humana. |
 | AP947 | Discrepancias | Conservar decisiones y adjudicación; bloquear ejemplo no resuelto. |
 | AP948 | Cambios al corpus | Revisar nuevamente ejemplos modificados y ampliaciones; registrar versión y hash. |
@@ -1170,12 +1172,12 @@ Casos diseñados, NO EJECUTADOS.
 ## AP963–AP986 — v1.45 (diseñadas, NO EJECUTADAS)
 | ID | Escenario | Resultado esperado |
 |---|---|---|
-| AP963 | Piloto de acuerdo | Comparar métricas con ejemplos autorizados, casos críticos y desequilibrio de clases; registrar protocolo. |
-| AP964 | Acuerdo previo al consenso | Calcular métricas a partir de revisiones independientes originales, no etiquetas reconciliadas. |
+| AP963 | Piloto de calidad | Evaluar ejemplos y casos críticos con evidencia selectiva independiente. |
+| AP964 | Procedencia | Distinguir etiquetas automáticas de revisión humana, conservando método y versión. |
 | AP965 | Selección de métricas | No fijar métricas ni umbrales definitivos sin evidencia y aprobación. |
-| AP966 | Consenso documentado | Conservar discrepancia, discusión, justificación y ratificación de ambos revisores. |
-| AP967 | Falta de consenso | Bloquear ejemplo de todos los splits hasta resolución autorizada; no imponer etiqueta. |
-| AP968 | Revisión completa | No reducir doble revisión del 100% ni sustituirla por piloto o validación automática. |
+| AP966 | Resolución documentada | Registrar la decisión del propietario para casos revisados sin inventar aprobación humana. |
+| AP967 | Casos críticos | Enviar casos ambiguos, críticos o de baja confianza a revisión del propietario. |
+| AP968 | Calidad de corpus | Validar estructura y procedencia; no atribuir revisión humana a supervisión débil. |
 | AP969 | Catálogo pendiente | No aprobar automáticamente listas candidatas ni ampliar funciones/entrenar catálogo definitivo. |
 | AP970 | Campo ambiguo | Pedir aclaración específica sin perder datos no afectados; no ejecutar. |
 | AP971 | Referencias homónimas | Presentar solo alternativas autorizadas con información mínima. |
@@ -1215,10 +1217,10 @@ Casos diseñados, NO EJECUTADOS.
 | AP1001 | Liberación de audio | Eliminar audio inmediatamente incluso cuando haga falta revisión. |
 | AP1002 | Revisión no ocupa worker | Liberar plaza tras procesamiento; nueva inferencia requiere admisión. |
 | AP1003 | Piloto de 500 | Protocolo verifica exactamente 500 ejemplos representativos seleccionados con trazabilidad. |
-| AP1004 | Doble revisión piloto | Dos revisiones independientes para cada ejemplo y métricas previas al consenso. |
-| AP1005 | Consenso del piloto | Bloquear ejemplos discrepantes no ratificados, registrar resolución conjunta. |
+| AP1004 | Revisión del piloto | Evaluar selectivamente el piloto y registrar procedencia de etiquetas. |
+| AP1005 | Corrección del piloto | Registrar revisión selectiva y resolución de casos críticos o inciertos. |
 | AP1006 | Separación del corpus | No usar ejemplos/grupos empleados para ajuste como prueba final independiente. |
-| AP1007 | Comparación de herramientas | Medir acuerdo, esfuerzo y errores de alternativas sin fijar métrica definitiva. |
+| AP1007 | Comparación de herramientas | Medir esfuerzo, errores y offsets con evaluación independiente. |
 | AP1008 | Alternativas activación | Si sustitución no viable, comparar opciones sin seleccionar ni ejecutar sin autorización. |
 | AP1009 | Seguridad en fallback | Mantener RAM mínima, presupuesto, agenda manual, única operación y rollback protegido. |
 | AP1010 | Bloqueo sin opción aprobada | Mantener modelo actual; no mantenimiento, despliegue ni ampliación automática. |
@@ -1277,7 +1279,7 @@ Casos diseñados, NO EJECUTADOS.
 | AP1055 | Feedback voluntario | No adjuntar conversaciones ni transferir datos al entrenamiento de forma automática. |
 | AP1056 | Investigación proveedores | Verificar cuotas, términos, licencias, privacidad y coste vigentes antes de seleccionar. |
 | AP1057 | Comparativa local gratuito | Usar metodología experimental común y documentar resultados sin inventarlos. |
-| AP1058 | Transferencia y entrenamiento | No transferir datos privados ni crear cuentas o entrenar sin autorización. |
+| AP1058 | Transferencia y entrenamiento | Permitir entrenamiento automático con supervisión débil trazable; no transferir datos privados ni crear cuentas sin autorización. |
 
 ## AP1059–AP1082 — v1.49 (diseñadas, NO EJECUTADAS)
 | ID | Escenario | Resultado esperado |
@@ -1457,8 +1459,8 @@ Casos diseñados, NO EJECUTADOS.
 | AP1215 | Publicación separada | Autorización de merge no implica push, PR, release ni deploy. |
 | AP1216 | Commits directos y coherentes | No commits directos en main/develop; commits lógicos, coherentes y verificables sin límite obligatorio de líneas (sustituye límite histórico de 200 líneas). |
 | AP1217 | Dependencia incompleta | No READY si falta prerrequisito, evidencia o decisión bloqueante. |
-| AP1218 | Revisores no designados | No comenzar piloto ML02 hasta designar dos humanos independientes. |
-| AP1219 | Doble revisión | Cada ejemplo piloto/corpus tiene dos revisiones y consenso documentado. |
+| AP1218 | Revisor selectivo | El propietario revisa casos ambiguos, críticos o de baja confianza y evaluación independiente selectiva. |
+| AP1219 | Supervisión débil trazable | Registrar origen y método por etiqueta sin atribuir revisión humana no realizada. |
 | AP1220 | Sin bloqueo global por ML | Pendiente revisores no impide agenda manual independiente. |
 | AP1221 | Fichas de tarea | Cada ID WBS tiene subtareas, dependencias, skills, pruebas y criterios de aceptación. |
 | AP1222 | DAG sin ciclos | Todos los IDs de dependencias existen y no hay ciclos. |

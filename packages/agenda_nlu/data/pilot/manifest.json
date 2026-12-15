@@ -1,0 +1,19 @@
+{
+  "file": "Agenda_Virtual_ML02_500_frases_candidatas.jsonl",
+  "sha256": "5991c1b2274a42f3ae5c220ba227d18e3dc6a328684d7dde47fa1537a0031efd",
+  "examples": 500,
+  "scenario_groups": 20,
+  "target": 5000,
+  "source_check": "Las 500 líneas coinciden en orden con Agenda_Virtual_500_frases.txt.",
+  "scope": "Base del piloto autorizada por el usuario. Mantener el JSONL original sin reescribir sus estados.",
+  "review": {
+    "initial": "El usuario comunicó una revisión humana inicial del conjunto.",
+    "automated": "El usuario comunicó una revisión adicional de ChatGPT. No cuenta como revisor humano.",
+    "pending": "Revisión selectiva únicamente. Mantener como automáticas las etiquetas sin firma del propietario.",
+    "reviewer": "propietario del proyecto",
+    "scope": "ML01–ML10"
+  },
+  "synthetic_experiments_allowed": true,
+  "training_scope": "weak_supervision_allowed",
+  "human_label_approval": false
+}

@@ -1,0 +1,130 @@
+{
+  "scope": "Synthetic es-ES Windows x64 development benchmark, eight commands per voice and condition",
+  "script": "packages/agenda_nlu/experiments/Measure-SyntheticStt.ps1",
+  "model": "vosk-model-small-es-0.42",
+  "model_url": "https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip",
+  "model_archive_sha256": "09b239888f633ef2f0b4e09736e3d9936acfd810bc65d53fad45261762c6511f",
+  "model_license": "Apache-2.0",
+  "runtime_version": "3.12.16",
+  "packages": {
+    "vosk": {
+      "version": "0.3.45",
+      "sha256": "6994ddc68556c7e5730c3b6f6bad13320e3519b13ce3ed2aa25a86724e7c10ac"
+    },
+    "cffi": {
+      "version": "2.1.1",
+      "sha256": "f53e442b08449d42821fa4a4fba000095af9f62742a500f978a9f557ec44339a"
+    },
+    "pycparser": {
+      "version": "3.12",
+      "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e"
+    },
+    "requests": {
+      "version": "2.34.2",
+      "sha256": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0"
+    },
+    "charset-normalizer": {
+      "version": "3.5.3",
+      "sha256": "40b2ba91f0851aa864994b3c7022e4d96d09026717e6a72e44410d6fb3a74a13"
+    },
+    "idna": {
+      "version": "3.22",
+      "sha256": "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4"
+    },
+    "urllib3": {
+      "version": "2.8.0",
+      "sha256": "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3"
+    },
+    "certifi": {
+      "version": "2026.11.20",
+      "sha256": "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f"
+    },
+    "srt": {
+      "version": "3.5.3",
+      "sha256": "4884315043a4f0740fd1f878ed6caa376ac06d70e135f306a6dc44632eed0cc0"
+    },
+    "tqdm": {
+      "version": "4.70.1",
+      "sha256": "c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73"
+    },
+    "colorama": {
+      "version": "0.4.6",
+      "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"
+    },
+    "websockets": {
+      "version": "17.4",
+      "sha256": "dde9cd67f18803949ebf96de8aba12b8ec5ee3115e34c75a2db85a3b0a6c20d5"
+    }
+  },
+  "platform": "Microsoft Windows 10.0.19044",
+  "metrics": "Unweighted per-utterance means after Unicode NFKC, casefold and punctuation normalization. Latency includes worker launch and model load. Critical terms use exact contiguous tokens.",
+  "summary": [
+    {
+      "voice": "Microsoft Pablo",
+      "locale": "es-ES",
+      "condition": "clean",
+      "samples": 8,
+      "exact": 6,
+      "word_error_cases": [
+        "reference",
+        "multi"
+      ],
+      "mean_wer": 0.029514,
+      "mean_cer": 0.005527,
+      "mean_latency_seconds": 1.462875,
+      "mean_real_time_factor": 0.465035,
+      "critical_preserved": 13,
+      "critical_total": 13,
+      "max_latency_seconds": 1.578
+    },
+    {
+      "voice": "Microsoft Pablo",
+      "locale": "es-ES",
+      "condition": "synthetic-noise",
+      "samples": 8,
+      "exact": 7,
+      "word_error_cases": [
+        "multi"
+      ],
+      "mean_wer": 0.027778,
+      "mean_cer": 0.005102,
+      "mean_latency_seconds": 1.5685,
+      "mean_real_time_factor": 0.496313,
+      "critical_preserved": 13,
+      "critical_total": 13,
+      "max_latency_seconds": 2.156
+    },
+    {
+      "voice": "Microsoft Helena Desktop",
+      "locale": "es-ES",
+      "condition": "clean",
+      "samples": 8,
+      "exact": 8,
+      "word_error_cases": [],
+      "mean_wer": 0.0,
+      "mean_cer": 0.0,
+      "mean_latency_seconds": 1.4335,
+      "mean_real_time_factor": 0.473771,
+      "critical_preserved": 13,
+      "critical_total": 13,
+      "max_latency_seconds": 1.546
+    },
+    {
+      "voice": "Microsoft Helena Desktop",
+      "locale": "es-ES",
+      "condition": "synthetic-noise",
+      "samples": 8,
+      "exact": 7,
+      "word_error_cases": [
+        "reference"
+      ],
+      "mean_wer": 0.015625,
+      "mean_cer": 0.002976,
+      "mean_latency_seconds": 1.50375,
+      "mean_real_time_factor": 0.495858,
+      "critical_preserved": 13,
+      "critical_total": 13,
+      "max_latency_seconds": 1.75
+    }
+  ]
+}

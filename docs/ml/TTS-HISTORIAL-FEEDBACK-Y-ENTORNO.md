@@ -1,5 +1,8 @@
 # TTS, historial, retroalimentación y entorno de entrenamiento — v1.47
 
+> Decisión vigente ML01–ML10: se autoriza supervisión débil trazable para entrenamiento automático; registrar origen, versión y método de cada etiqueta y nunca presentarla como revisión humana. El propietario revisa casos ambiguos, críticos o de baja confianza y una evaluación independiente selectiva. Mantener control de calidad y seguridad, separación por grupos entre train/validación/test y holdout, calibración solo con validación y ninguna publicación ni despliegue automático. Esta decisión sustituye los requisitos anteriores de revisión humana de cada frase y consenso.
+
+
 > Consulta v2.0: `docs/vigente/04-ML-VOZ-Y-CONTEXTO.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 

@@ -1,0 +1,26 @@
+{
+  "input_sha256": "c7910bb377e084b3243b565ae60527c78fe3dd48ac0a26930fe78836c3104382",
+  "classifier": "subword-ac57d70e698076f5",
+  "features": {
+    "subwords.json": "2558f3204fccfc20abcb69a38d896c6c2f834efca3b9e2f929bdc42855ac6313",
+    "subwords.npz": "eea8d4d81194091c11dcac36d3f742ddb157d05115cccf952c1e4d8bf45110fe"
+  },
+  "normalization": "l2",
+  "configuration": {
+    "seed": 505,
+    "epochs": 16,
+    "profile": "prefix",
+    "dropout": 0.25,
+    "lr": 0.025
+  },
+  "artifacts": {
+    "scope.onnx": {
+      "bytes": 78274,
+      "sha256": "360e659b3225203029884816ee1acac6db3732c191bb1313c59178881f9a7e4c"
+    },
+    "scope.int8.onnx": {
+      "bytes": 20534,
+      "sha256": "cbb358a713adf6bafc5842a0f3010ae5ab1d13a6545a54ef75f4235f3f8d47e0"
+    }
+  }
+}

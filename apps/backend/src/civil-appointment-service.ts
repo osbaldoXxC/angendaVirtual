@@ -27,7 +27,11 @@ type Result =
   | { status: "invalid" | "unauthorized" | "calendar-not-found" | "category-not-found" | "unavailable" | "idempotency-conflict" }
   | { status: "created" | "replayed"; appointmentId: string };
 
-export async function createOwnedCivilAppointment(database: PrismaClient, token: unknown, body: unknown, clock: () => Date): Promise<Result> {
+/** Internal proposal constraint, never accepted as request data or as authorization. */
+type CivilBinding = (actor:{userId:string;sessionId:string},calendarId:string,now:Date)=>boolean;
+
+export async function createOwnedCivilAppointment(database: PrismaClient, token: unknown, body: unknown,
+  clock: () => Date, binding?: CivilBinding): Promise<Result> {
   const parsed = civilAppointmentInputSchema.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
   const input = parsed.data;
@@ -40,10 +44,12 @@ export async function createOwnedCivilAppointment(database: PrismaClient, token:
     const calendars = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT id FROM calendars WHERE id = ${input.calendarId}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
-    if (!calendars.length) return { status: "calendar-not-found" };
+    if (calendars.length!==1) return { status: "calendar-not-found" };
+    if (binding && !binding(actor,calendars[0].id,clock())) return {status:"unauthorized"};
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     const current = await authenticateAccessToken(tx, token, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
+    if (binding && !binding(current,calendars[0].id,clock())) return {status:"unauthorized"};
     const prior = await tx.$queryRaw<Array<{ payload_digest: string; appointment_id: string }>>`
       SELECT payload_digest, appointment_id FROM civil_appointment_requests
       WHERE owner_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid
@@ -64,6 +70,7 @@ export async function createOwnedCivilAppointment(database: PrismaClient, token:
     if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };
     const id = randomUUID();
     const now = clock();
+    if (binding && !binding(finalActor,calendars[0].id,now)) return {status:"unauthorized"};
     const endDate = input.type === "ALL_DAY" ? input.endDate : null;
     const busy = input.type === "ALL_DAY" ? input.busy : null;
     await tx.$executeRaw`

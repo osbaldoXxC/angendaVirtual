@@ -1,0 +1,37 @@
+{
+  "version": "subword-b6fb9dc2c8db1510",
+  "onnxruntime": "1.32.0",
+  "numpy": "2.3.5",
+  "python": "3.12.16",
+  "platform": "Windows",
+  "machine": "AMD64",
+  "validation_count": 139,
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "int8_sha256": "faa7e344fa3e5993e8258cd9e3b9860312487ee9d0ce12da0aec21d4eaf627ef",
+  "crf_sha256": "eb2b7351780163f9b5b599c143898f5099d03089cb32387da69a17f66e9ad959",
+  "max_feature_error": 2.9802322387695312e-08,
+  "max_confidence_difference": 0.004691171525705529,
+  "changed_intents_or_entities": 0,
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "activated": false,
+  "scope": "Local CPU development. Fresh Python subprocess per query, including imports and IPC.",
+  "startup": {
+    "family_turn": {
+      "samples_ms": [
+        5000,
+        5042,
+        5045
+      ],
+      "median_ms": 5042
+    },
+    "int8_turn": {
+      "samples_ms": [
+        587,
+        628,
+        610
+      ],
+      "median_ms": 610
+    }
+  }
+}

@@ -201,6 +201,13 @@ class BioCrfBaseline:
                   [list(x.labels) for x in examples])
         self._model = model
 
+    def native_bytes(self) -> bytes:
+        """Export only the locally fitted CRFsuite model, without pickle."""
+        from pathlib import Path
+        if self._model is None:
+            raise RuntimeError("Fit CRF before export")
+        return Path(self._model.modelfile.name).read_bytes()
+
     def predict(self, tokens: Sequence[TokenSpan]) -> tuple[str, ...]:
         if self._model is None:
             raise RuntimeError("The baseline has not been fitted")

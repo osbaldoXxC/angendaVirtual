@@ -77,7 +77,9 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
     .post(post, readAuthJson, handle(async (request, response) => {
       const token = readAppointmentAccessToken(request, channel);
       if (!token) { response.status(401).end(); return; }
-      const result = await createDelegatedCivilAppointment(prisma, token, request.params.ownerId, request.body, clock);
+      const { ownerId } = request.params;
+      if (typeof ownerId !== "string") { response.status(400).end(); return; }
+      const result = await createDelegatedCivilAppointment(prisma, token, ownerId, request.body, clock);
       switch (result.status) {
         case "created": case "replayed": sendAuthJson(response, result.status === "created" ? 201 : 200, { id: result.appointmentId }); return;
         case "invalid": response.status(400).end(); return;
@@ -92,7 +94,9 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
     .post(post, readAuthJson, handle(async (request, response) => {
       const token = readAppointmentAccessToken(request, channel);
       if (!token) { response.status(401).end(); return; }
-      const result = await createDelegatedAppointment(prisma, token, request.params.ownerId, request.body, clock);
+      const { ownerId } = request.params;
+      if (typeof ownerId !== "string") { response.status(400).end(); return; }
+      const result = await createDelegatedAppointment(prisma, token, ownerId, request.body, clock);
       switch (result.status) {
         case "created": case "replayed": sendAuthJson(response, result.status === "created" ? 201 : 200, { id: result.appointmentId }); return;
         case "overlap": sendAuthJson(response, 409, { code: "OVERLAP_CONFIRMATION_REQUIRED", confirmationToken: result.confirmationToken }); return;
@@ -248,7 +252,9 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
     router.route(path).options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
       const token = readAppointmentAccessToken(request, channel);
       if (!token) { response.status(401).end(); return; }
-      const result = await changeCivilDeletion(prisma, token, request.params.id, operation, request.body, clock);
+      const { id } = request.params;
+      if (typeof id !== "string") { response.status(400).end(); return; }
+      const result = await changeCivilDeletion(prisma, token, id, operation, request.body, clock);
       switch (result.status) {
         case "applied": case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
         case "invalid": response.status(400).end(); return;
@@ -266,7 +272,9 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
     router.route(path).options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
       const token = readAppointmentAccessToken(request, channel);
       if (!token) { response.status(401).end(); return; }
-      const result = await changeCivilVisibility(prisma, token, request.params.id, visibility, request.body, clock);
+      const { id } = request.params;
+      if (typeof id !== "string") { response.status(400).end(); return; }
+      const result = await changeCivilVisibility(prisma, token, id, visibility, request.body, clock);
       switch (result.status) {
         case "applied": case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
         case "invalid": response.status(400).end(); return;
@@ -306,7 +314,9 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
     .post(post, readAuthJson, handle(async (request, response) => {
       const token = readAppointmentAccessToken(request, channel);
       if (!token) { response.status(401).end(); return; }
-      const result = await correctPastCivil(prisma, token, request.params.id, request.body, clock);
+      const { id } = request.params;
+      if (typeof id !== "string") { response.status(400).end(); return; }
+      const result = await correctPastCivil(prisma, token, id, request.body, clock);
       switch (result.status) {
         case "applied": case "replayed": sendAuthJson(response, 200, { historicalRevision: result.historicalRevision }); return;
         case "invalid": response.status(400).end(); return;
@@ -363,7 +373,9 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
 
   router.route("/civil/:id/cancel").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel); if (!token) { response.status(401).end(); return; }
-    const result = await cancelCivil(prisma, token, request.params.id, request.body, clock);
+    const { id } = request.params;
+    if (typeof id !== "string") { response.status(400).end(); return; }
+    const result = await cancelCivil(prisma, token, id, request.body, clock);
     switch (result.status) {
       case "applied": case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
       case "invalid": response.status(400).end(); return; case "unauthorized": response.status(401).end(); return;
@@ -374,7 +386,9 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
 
   router.route("/civil/:id/dates").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel); if (!token) { response.status(401).end(); return; }
-    const result = await changeCivilDates(prisma, token, request.params.id, request.body, clock);
+    const { id } = request.params;
+    if (typeof id !== "string") { response.status(400).end(); return; }
+    const result = await changeCivilDates(prisma, token, id, request.body, clock);
     switch (result.status) {
       case "applied": case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
       case "invalid": response.status(400).end(); return; case "unauthorized": response.status(401).end(); return;
@@ -385,7 +399,9 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
 
   router.route("/civil/:id/complete").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel); if (!token) { response.status(401).end(); return; }
-    const result = await completeCivil(prisma, token, request.params.id, request.body, clock);
+    const { id } = request.params;
+    if (typeof id !== "string") { response.status(400).end(); return; }
+    const result = await completeCivil(prisma, token, id, request.body, clock);
     switch (result.status) {
       case "applied": case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
       case "invalid": response.status(400).end(); return; case "unauthorized": response.status(401).end(); return;
@@ -458,7 +474,9 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
     .post(post, readAuthJson, handle(async (request, response) => {
       const token = readAppointmentAccessToken(request, channel);
       if (!token) { response.status(401).end(); return; }
-      const result = await editOwnedCivilAppointment(prisma, token, request.params.id, request.body, clock);
+      const { id } = request.params;
+      if (typeof id !== "string") { response.status(400).end(); return; }
+      const result = await editOwnedCivilAppointment(prisma, token, id, request.body, clock);
       switch (result.status) {
         case "applied": case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
         case "invalid": response.status(400).end(); return;
@@ -511,7 +529,9 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   const listDeleted: RequestHandler = handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }
-    const result = await listRecoverableAppointments(prisma, token, request.params.cursor ?? null, clock);
+    const cursor = request.params.cursor ?? null;
+    if (cursor !== null && typeof cursor !== "string") { response.status(400).end(); return; }
+    const result = await listRecoverableAppointments(prisma, token, cursor, clock);
     if (result.status === "invalid") { response.status(400).end(); return; }
     if (result.status === "unauthorized") { response.status(401).end(); return; }
     sendAuthJson(response, 200, { items: result.items, nextCursor: result.nextCursor });
@@ -547,7 +567,9 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
     .post(post, readAuthJson, handle(async (request, response) => {
       const token = readAppointmentAccessToken(request, channel);
       if (!token) { response.status(401).end(); return; }
-      const result = await correctCompletedAppointment(prisma, token, request.params.id, request.body, clock);
+      const { id } = request.params;
+      if (typeof id !== "string") { response.status(400).end(); return; }
+      const result = await correctCompletedAppointment(prisma, token, id, request.body, clock);
       switch (result.status) {
         case "applied": case "replayed": sendAuthJson(response, 200, { historicalRevision: result.historicalRevision }); return;
         case "invalid": response.status(400).end(); return;
@@ -735,7 +757,10 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   const listAssignments: RequestHandler = handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }
-    const result = await listAppointmentAssignments(prisma, token, request.params.id, request.params.cursor ?? null, clock);
+    const { id } = request.params;
+    const cursor = request.params.cursor ?? null;
+    if (typeof id !== "string" || (cursor !== null && typeof cursor !== "string")) { response.status(400).end(); return; }
+    const result = await listAppointmentAssignments(prisma, token, id, cursor, clock);
     if (result.status === "invalid") { response.status(400).end(); return; }
     if (result.status === "unauthorized") { response.status(401).end(); return; }
     if (result.status === "not-found") { response.status(404).end(); return; }
@@ -748,7 +773,9 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   router.route("/:id/privatization-preview").options(handleAuthPreflight(origin, "GET")).get(get, handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }
-    const result = await previewPrivatization(prisma, token, request.params.id, clock);
+    const { id } = request.params;
+    if (typeof id !== "string") { response.status(400).end(); return; }
+    const result = await previewPrivatization(prisma, token, id, clock);
     switch (result.status) {
       case "ok": sendAuthJson(response, 200, { version: result.version, removedAssignments: result.removedAssignments, impactToken: result.impactToken }); return;
       case "invalid": response.status(400).end(); return;
@@ -760,7 +787,9 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   router.route("/:id/privatize").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }
-    const result = await privatizeAppointment(prisma, token, request.params.id, request.body, clock);
+    const { id } = request.params;
+    if (typeof id !== "string") { response.status(400).end(); return; }
+    const result = await privatizeAppointment(prisma, token, id, request.body, clock);
     switch (result.status) {
       case "applied":
       case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
@@ -778,7 +807,9 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   router.route("/:id/share").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }
-    const result = await shareAppointment(prisma, token, request.params.id, request.body, clock);
+    const { id } = request.params;
+    if (typeof id !== "string") { response.status(400).end(); return; }
+    const result = await shareAppointment(prisma, token, id, request.body, clock);
     switch (result.status) {
       case "applied": case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
       case "invalid": response.status(400).end(); return;
@@ -814,7 +845,9 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
     .post(post, readAuthJson, handle(async (request, response) => {
       const token = readAppointmentAccessToken(request, channel);
       if (!token) { response.status(401).end(); return; }
-      const result = await removeAppointmentAssignment(prisma, token, request.params.id, request.params.assignmentId, request.body, clock);
+      const { id, assignmentId } = request.params;
+      if (typeof id !== "string" || typeof assignmentId !== "string") { response.status(400).end(); return; }
+      const result = await removeAppointmentAssignment(prisma, token, id, assignmentId, request.body, clock);
       switch (result.status) {
         case "removed":
         case "replayed": sendAuthJson(response, 200, { version: result.version }); return;
@@ -849,7 +882,9 @@ export function createTimedAppointmentRouter(dependencies: TimedAppointmentHttpD
   router.route("/:id/deletion-preview").options(handleAuthPreflight(origin, "GET")).get(get, handle(async (request, response) => {
     const token = readAppointmentAccessToken(request, channel);
     if (!token) { response.status(401).end(); return; }
-    const result = await previewAppointmentDeletion(prisma, token, request.params.id, clock);
+    const { id } = request.params;
+    if (typeof id !== "string") { response.status(400).end(); return; }
+    const result = await previewAppointmentDeletion(prisma, token, id, clock);
     if (result.status === "invalid") { response.status(400).end(); return; }
     if (result.status === "unauthorized") { response.status(401).end(); return; }
     if (result.status === "not-found") { response.status(404).end(); return; }

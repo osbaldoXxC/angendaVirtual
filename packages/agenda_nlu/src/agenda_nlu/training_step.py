@@ -50,7 +50,9 @@ def train_step(model: nn.Module, optimizer: Optimizer, batch: TrainingBatch,
     optimizer_parameters = [parameter for group in optimizer.param_groups for parameter in group["params"]]
     if len(optimizer_parameters) != len(model_parameters) or {id(parameter) for parameter in optimizer_parameters} != model_parameters:
         raise ValueError("Optimizer must own exactly the trainable model parameters")
-    optimizer.zero_grad(set_to_none=config.zero_grad_set_to_none)
+    rejection_only = (config.loss.rejection_intent_id is not None and
+                      bool((batch.intention_ids==config.loss.rejection_intent_id).all()))
+    optimizer.zero_grad(set_to_none=config.zero_grad_set_to_none or rejection_only)
     try:
         output = model(batch.token_ids, batch.token_mask)
         if not isinstance(output, ModelOutput):
@@ -60,7 +62,8 @@ def train_step(model: nn.Module, optimizer: Optimizer, batch: TrainingBatch,
             raise ValueError("Non-finite training loss")
         losses.total.backward()
         norm = nn.utils.clip_grad_norm_(parameters, config.max_gradient_norm, error_if_nonfinite=True)
-        optimizer.step()
+        if not rejection_only or config.loss.intention_weight>0:
+            optimizer.step()
         return TrainingStepOutput(losses.total.detach(), losses.intention.detach(), losses.tags.detach(), norm.detach())
     except BaseException:
         optimizer.zero_grad(set_to_none=config.zero_grad_set_to_none)

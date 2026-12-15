@@ -1,0 +1,84 @@
+{
+  "scope": "Sign comparisons are diagnostics only. No operational threshold or automatic decisions.",
+  "directory": "scope-d9bad65a81dc5b6f",
+  "input_sha256": "c7910bb377e084b3243b565ae60527c78fe3dd48ac0a26930fe78836c3104382",
+  "classifier": "subword-ac57d70e698076f5",
+  "features": {
+    "subwords.json": "2558f3204fccfc20abcb69a38d896c6c2f834efca3b9e2f929bdc42855ac6313",
+    "subwords.npz": "eea8d4d81194091c11dcac36d3f742ddb157d05115cccf952c1e4d8bf45110fe"
+  },
+  "normalization": "l2",
+  "configuration": {
+    "seed": 505,
+    "epochs": 16,
+    "profile": "prefix",
+    "dropout": 0.25,
+    "lr": 0.025
+  },
+  "artifacts": {
+    "scope.onnx": {
+      "bytes": 78274,
+      "sha256": "360e659b3225203029884816ee1acac6db3732c191bb1313c59178881f9a7e4c"
+    },
+    "scope.int8.onnx": {
+      "bytes": 20534,
+      "sha256": "cbb358a713adf6bafc5842a0f3010ae5ab1d13a6545a54ef75f4235f3f8d47e0"
+    }
+  },
+  "train": 2113,
+  "synthetic_sha256": "b8bd70e777ec4b726629fdf9f6bf5aa8a18e978e8169e46c0ce97e00833f8c55",
+  "synthetic": {
+    "rows": 71,
+    "outside": 14,
+    "pytorch": {
+      "max_logit_error": 0.0,
+      "sign_changes": 0,
+      "outside_positive": 12,
+      "in_scope_positive": 2,
+      "average_precision": 0.9637980187962469,
+      "auroc": 0.9899749373433584
+    },
+    "scope.onnx": {
+      "max_logit_error": 1.430511474609375e-06,
+      "sign_changes": 0,
+      "outside_positive": 12,
+      "in_scope_positive": 2,
+      "average_precision": 0.9637980192076829,
+      "auroc": 0.9899749373433584
+    },
+    "scope.int8.onnx": {
+      "max_logit_error": 0.20468807220458984,
+      "sign_changes": 0,
+      "outside_positive": 12,
+      "in_scope_positive": 2,
+      "average_precision": 0.9637980192076829,
+      "auroc": 0.9899749373433584
+    }
+  },
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "weak_validation": {
+    "rows": 139,
+    "outside": 0,
+    "pytorch": {
+      "max_logit_error": 0.0,
+      "sign_changes": 0,
+      "outside_positive": 0,
+      "in_scope_positive": 0
+    },
+    "scope.onnx": {
+      "max_logit_error": 2.384185791015625e-06,
+      "sign_changes": 0,
+      "outside_positive": 0,
+      "in_scope_positive": 0
+    },
+    "scope.int8.onnx": {
+      "max_logit_error": 0.07611083984375,
+      "sign_changes": 0,
+      "outside_positive": 0,
+      "in_scope_positive": 0
+    }
+  },
+  "activated": false,
+  "test_evaluated": false,
+  "holdout_evaluated": false
+}

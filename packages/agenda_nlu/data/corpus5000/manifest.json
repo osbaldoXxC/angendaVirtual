@@ -1,0 +1,21 @@
+{
+  "examples": 5000,
+  "original_pilot": 500,
+  "additional": 4500,
+  "frozen_holdout": {
+    "count": 502,
+    "file": "holdout-v1.txt",
+    "sha256": "909fa178fef7ca314250d62131cd19481f12d4c3f1522eeef9b8b71133e0dea3"
+  },
+  "source_files": {
+    "Agenda_Virtual_ML02_5000_frases_candidatas.jsonl": "8908d83c5aa0efbeb363dec20295acdd44d8bc7a34162525c03881bb703ffd82",
+    "Agenda_Virtual_ML02_5000_procedencia.jsonl": "cd3ae8760913389399815f57b1e1a68149bc8330bcd6153c93c24caf3aa213eb",
+    "Agenda_Virtual_5000_frases.txt": "5f05c2e3302cfb5e5965ba720622f64af8e22880e4d15f2780ce755c3fa514ec",
+    "Revision-ML02-5000.html": "f1cfab80db06fb2d0178cb7978199f4b05ffb4d8f608eeb2e6cc127e662a0abb"
+  },
+  "original_html_in_archive_only": true,
+  "archive_reconstructed": true,
+  "reviewer": "titular",
+  "annotations_approved": false,
+  "weak_es_v1_sha256": "1ee1b6d778afb21e0b5b415192e852e89da29ec753a56195903f7ba468309bee"
+}

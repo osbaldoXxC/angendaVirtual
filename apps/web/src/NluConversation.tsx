@@ -1,0 +1,543 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { NluCreationDraft } from "./NluCreationDraft";
+import { CIVIL_TITLE_QUESTION, civilTitleText, NluCivilTitleClarification } from "./NluCivilTitleClarification";
+import { ambiguousClock, NluClockClarification } from "./NluClockClarification";
+import { ambiguousWeekday, NluWeekdayClarification } from "./NluWeekdayClarification";
+import type { Locale } from "./messages";
+import { startWavCapture } from "./wavMicrophone";
+import { VoicePrivacyPanel, type VoicePreferences } from "./VoicePrivacyPanel";
+import { createLocalVoiceFeedback, type Playback, type VoiceNotice } from "./localVoiceFeedback";
+
+type CreationCommon=Readonly<{title:string;reason:string;place:string;modality:string;address?:string;visibility:string;priority:string}>;
+type TimedCreation=CreationCommon & Readonly<{type?:"TIMED";startsAt:string;endsAt?:string;timeZone:string}>;
+type CivilCreation=CreationCommon & (Readonly<{type:"DATE_ONLY";startDate:string}> |
+  Readonly<{type:"ALL_DAY";startDate:string;endDate:string;busy:boolean}>);
+/** The host owns the authenticated server turn. Never expose the turn object. */
+export type NluView = Readonly<{
+  step?:number; proposalId: string; expiresAt: number; action:"CREATE_EVENT" | "CANCEL_EVENT" | "COMPLETE_EVENT"; scope:"OWN" | "DELEGATED";
+  fields?: TimedCreation | CivilCreation;
+  title?: string; startsAt?: string; timeZone?: string;
+}>;
+export type DayAnswer = Readonly<{
+  step:number;
+  date:string;
+  throughDate?:string;
+  titleText?:string;
+  priority?:"LOW"|"NORMAL"|"HIGH"|"URGENT";
+  timeZone:string;
+  partial:boolean;
+  items:readonly {
+    kind:"TIMED" | "ALL_DAY" | "DATE_ONLY";
+    title:string;
+    startsAt?:string;
+    endsAt?:string;
+    startDate?:string;
+    endDate?:string;
+  }[];
+}>;
+export type BusyAnswer = Readonly<{
+  step:number;
+  date:string;
+  timeZone:string;
+  partial:true;
+  allDayBusy:boolean;
+  intervals:readonly {startsAt:string;endsAt:string}[];
+}>;
+type ReadAnswer=DayAnswer | BusyAnswer;
+type ClarificationStep=Readonly<{step:number;start:number;end:number;questions:readonly string[]}>;
+export type NluPrepared = {status:"review"; views:readonly NluView[]; answers?:readonly ReadAnswer[]} |
+  {status:"unsupported" | "split_required"; questions:readonly string[]} |
+  {status:"clarification_required"; questions:readonly string[]; steps?:readonly ClarificationStep[]} | {status:"unavailable"};
+export type NluClick = {action:"confirm" | "discard"; proposalId:string} |
+  {action:"confirm-overlap"; proposalId:string; confirmationToken:string};
+export type NluClickResult = {status:string; confirmationToken?:string};
+type Controls=readonly {timeZone?:string; visibility?:"PRIVATE" | "SHARED"}[];
+export interface VoiceTransport {
+  configure(preferences:VoicePreferences,signal:AbortSignal):Promise<
+    {status:"configured";revision:number} | {status:"unavailable"}
+  >;
+  transcribe(audio:Blob,signal:AbortSignal,privacyRevision:number):Promise<
+    {status:"review_required";text:string;revision:number} | {status:"invalid"|"stale"|"unavailable"}
+  >;
+  prepare(input:{revision:number;text:string;controls:Controls},signal:AbortSignal):Promise<
+    NluPrepared & {transcriptRevision?:number}
+  >;
+  click(event:NluClick,signal:AbortSignal):Promise<NluClickResult>;
+}
+
+export interface NluTransport {
+  voice?:VoiceTransport;
+  prepare(input:{text:string; controls:Controls}, signal:AbortSignal):Promise<NluPrepared>;
+  click(event:NluClick, signal:AbortSignal):Promise<NluClickResult>;
+  /** Discard the server-owned turn and its pending proposals. */
+  close():void;
+}
+
+const copy = {
+  "es-MX": {title:"Asistente de agenda", command:"Instrucción en español", zone:"Zona horaria IANA", visibility:"Visibilidad de citas nuevas", select:"Selecciona una opción", private:"Privada", shared:"Compartida", prepare:"Revisar instrucción", close:"Cerrar", confirm:"Confirmar esta propuesta", discard:"Descartar", overlap:"Hay un cruce de horario. ¿Deseas continuar?", confirmOverlap:"Confirmar este cruce", expired:"Propuesta vencida", unavailable:"No se pudo completar la solicitud. Inténtalo de nuevo.", applied:"Operación aplicada.", discarded:"Propuesta descartada.", clear:"Al editar la instrucción se descartan las propuestas anteriores.", loading:"Preparando…", localized:"Las instrucciones del asistente se interpretan en español.", create:"Crear cita", cancel:"Cancelar cita", complete:"Marcar cita como realizada", scope:{OWN:"Mi agenda", DELEGATED:"Agenda delegada seleccionada"}, priority:"Prioridad", date:"Fecha y hora de inicio", end:"Fecha y hora de fin", mode:"Modalidad", place:"Lugar", reason:"Motivo", address:"Dirección"},
+  "en-US": {title:"Calendar assistant", command:"Instruction in Spanish", zone:"IANA time zone", visibility:"Visibility for new appointments", select:"Select an option", private:"Private", shared:"Shared", prepare:"Review instruction", close:"Close", confirm:"Confirm this proposal", discard:"Discard", overlap:"The time overlaps another appointment. Continue?", confirmOverlap:"Confirm this overlap", expired:"Proposal expired", unavailable:"Could not complete the request. Try again.", applied:"Operation applied.", discarded:"Proposal discarded.", clear:"Editing the instruction discards previous proposals.", loading:"Preparing…", localized:"Assistant instructions are interpreted in Spanish.", create:"Create appointment", cancel:"Cancel appointment", complete:"Mark appointment completed", scope:{OWN:"My calendar", DELEGATED:"Selected delegated calendar"}, priority:"Priority", date:"Start date and time", end:"End date and time", mode:"Mode", place:"Place", reason:"Reason", address:"Address"},
+} as const;
+
+function civilDate(value:unknown) {
+  if (typeof value!=="string" || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
+  const [year,month,day]=value.split("-").map(Number);
+  const leap=year%4===0 && (year%100!==0 || year%400===0);
+  return year>=1 && month>=1 && month<=12 && day>=1 && day<=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][month-1];
+}
+
+function supportedView(view:NluView) {
+  if (view.action === "CREATE_EVENT") {
+    const fields=view.fields;
+    if (!fields || typeof fields!=="object") return false;
+    if (fields.type==="DATE_ONLY" || fields.type==="ALL_DAY") {
+      if (view.scope!=="OWN" || "startsAt" in view || "endsAt" in view || "timeZone" in view ||
+          "startsAt" in fields || "endsAt" in fields || "timeZone" in fields ||
+          !civilDate(fields.startDate) ||
+          ![fields.title,fields.reason,fields.place,fields.modality,fields.visibility,fields.priority]
+            .every(value=>typeof value==="string" && !!value.trim()) ||
+          (fields.address!==undefined && (typeof fields.address!=="string" || !fields.address.trim()))) return false;
+      if (fields.type==="DATE_ONLY") return !("endDate" in fields) && !("busy" in fields);
+      return civilDate(fields.endDate) && fields.endDate>fields.startDate && typeof fields.busy==="boolean";
+    }
+    return (fields.type===undefined || fields.type==="TIMED") &&
+      !("startDate" in fields) && !("endDate" in fields) && !("busy" in fields) &&
+      (view.scope === "OWN" || view.scope === "DELEGATED");
+  }
+  if (view.action === "CANCEL_EVENT") return view.scope === "OWN";
+  return view.action === "COMPLETE_EVENT" && view.scope === "OWN" &&
+    typeof view.title === "string" && !!view.title.trim() && typeof view.startsAt === "string" &&
+    Number.isFinite(Date.parse(view.startsAt)) && typeof view.timeZone === "string" && !!view.timeZone.trim();
+}
+
+function CreationDetails({detail,locale}:{detail:TimedCreation|CivilCreation;locale:Locale}) {
+  const t=copy[locale];
+  const spanish=locale==="es-MX";
+  const civil=detail.type==="DATE_ONLY" || detail.type==="ALL_DAY";
+  return <dl>
+    {civil ? <>
+      <dt>{spanish?"Tipo de fecha":"Date type"}</dt><dd>{detail.type==="DATE_ONLY" ? (spanish?"Sin hora":"No time set") : (spanish?"Día completo":"All day")}</dd>
+      <dt>{spanish?"Fecha de inicio":"Start date"}</dt><dd>{detail.startDate}</dd>
+      {detail.type==="ALL_DAY" && <><dt>{spanish?"Día de fin excluido":"Exclusive end date"}</dt><dd>{detail.endDate}</dd>
+        <dt>{spanish?"Disponibilidad":"Availability"}</dt><dd>{detail.busy ? (spanish?"Ocupado":"Busy") : (spanish?"Libre":"Free")}</dd></>}
+    </> : <><dt>{t.zone}</dt><dd>{detail.timeZone}</dd><dt>{t.date}</dt><dd>{detail.startsAt}</dd>
+      {detail.endsAt && <><dt>{t.end}</dt><dd>{detail.endsAt}</dd></>}</>}
+    <dt>{t.visibility}</dt><dd>{detail.visibility}</dd><dt>{t.priority}</dt><dd>{detail.priority}</dd>
+    <dt>{t.mode}</dt><dd>{detail.modality}</dd><dt>{t.place}</dt><dd>{detail.place}</dd>
+    <dt>{t.reason}</dt><dd>{detail.reason}</dd>{detail.address && <><dt>{t.address}</dt><dd>{detail.address}</dd></>}
+  </dl>;
+}
+
+const voiceCopy = {
+  "es-MX": {
+    start:"Grabar instrucción", stop:"Terminar grabación", abort:"Cancelar audio",
+    recording:"Micrófono activo", processing:"Transcribiendo…", review:"Revisa y corrige la transcripción antes de enviarla.",
+    transcript:"Transcripción", send:"Interpretar transcripción", error:"No se pudo grabar o transcribir. Puedes escribir la instrucción.",
+  },
+  "en-US": {
+    start:"Record instruction", stop:"Finish recording", abort:"Cancel audio",
+    recording:"Microphone active", processing:"Transcribing…", review:"Review and edit the transcript before sending it.",
+    transcript:"Transcript", send:"Interpret transcript", error:"Could not record or transcribe. You can type the instruction.",
+  },
+} as const;
+
+function BusyIntervals({answer,locale}:{answer:BusyAnswer;locale:Locale}) {
+  const spanish=locale==="es-MX";
+  const format=new Intl.DateTimeFormat(locale,{timeZone:answer.timeZone,day:"numeric",month:"short",
+    hour:"numeric",minute:"2-digit",timeZoneName:"shortOffset"});
+  return <article>
+    <h3>{spanish ? "Ocupación de agenda delegada" : "Delegated calendar busy times"} · {answer.date}</h3>
+    <p>{answer.timeZone}</p>
+    {answer.allDayBusy && <p>{spanish ? "Ocupada todo el día" : "Busy all day"}</p>}
+    {!answer.allDayBusy && answer.intervals.length>0 && <ul>{answer.intervals.map((range,i)=>
+      <li key={i}>{format.format(new Date(range.startsAt))} – {format.format(new Date(range.endsAt))}</li>)}</ul>}
+    <p role="status">{spanish
+      ? "Información parcial. Los horarios que no aparecen podrían estar ocupados."
+      : "Partial results. Other times may also be busy."}</p>
+  </article>;
+}
+
+function DayAppointments({answer,locale}:{answer:DayAnswer;locale:Locale}) {
+  const spanish=locale==="es-MX";
+  const priorities=spanish ? {LOW:"baja",NORMAL:"normal",HIGH:"alta",URGENT:"urgente"}
+    : {LOW:"low",NORMAL:"normal",HIGH:"high",URGENT:"urgent"};
+  const dateFormatter=new Intl.DateTimeFormat(locale,{dateStyle:"full",timeZone:"UTC"});
+  const formatDay=(value:string)=>dateFormatter.format(new Date(value+"T12:00:00Z"));
+  const date=formatDay(answer.date);
+  const range=!!answer.throughDate && answer.throughDate!==answer.date;
+  const instant=new Intl.DateTimeFormat(locale,{
+    day:"numeric",month:"short",...(range ? {year:"numeric" as const} : {}),
+    hour:"numeric",minute:"2-digit",timeZone:answer.timeZone,
+  });
+  function when(item:DayAnswer["items"][number]) {
+    if (item.kind==="ALL_DAY" || item.kind==="DATE_ONLY" || !item.startsAt) {
+      const label=item.kind==="ALL_DAY" ? (spanish ? "Todo el día" : "All day") : (spanish ? "Sin hora" : "No time set");
+      if (!range || !item.startDate) return label;
+      return label+" · "+formatDay(item.startDate)+(item.endDate
+        ? (spanish ? " hasta " : " until ")+formatDay(item.endDate)+(spanish ? " (exclusivo)" : " (exclusive)") : "");
+    }
+    const start=instant.format(new Date(item.startsAt));
+    return item.endsAt ? start+" – "+instant.format(new Date(item.endsAt)) : start;
+  }
+  return <article>
+    <h3>{spanish ? "Mi agenda" : "My calendar"} · {date}{range && answer.throughDate ? " – "+formatDay(answer.throughDate) : ""}</h3>
+    {answer.titleText && <p>{spanish ? "Título exacto" : "Exact title"} · {answer.titleText}</p>}
+    {answer.priority && <p>{spanish ? "Prioridad" : "Priority"} · {priorities[answer.priority]}</p>}
+    <p>{answer.timeZone}</p>
+    {answer.items.length ? <ul>{answer.items.map((item,index)=>
+      <li key={index}><strong>{item.title}</strong> · {when(item)}</li>)}</ul>
+      : <p>{spanish ? "La consulta no devolvió citas." : "The search returned no appointments."}</p>}
+    {answer.partial && <p role="status">{spanish
+      ? "Vista parcial. Revisa el calendario para ver más citas y repeticiones."
+      : "Partial results. Check the calendar for additional and repeating appointments."}</p>}
+  </article>;
+}
+
+function pendingSearch(text:string) {
+  const title=String.raw`(?:tituladas|con\s+el\s+t[ií]tulo)\s+(?:"([^"«»“”;\r\n]+)"|«([^"«»“”;\r\n]+)»|“([^"«»“”;\r\n]+)”)`;
+  const priority=String.raw`con\s+prioridad\s+(?:baja|normal|alta|urgente)`;
+  const search=new RegExp(String.raw`^(¿?\s*(?:busca\s+mis|consulta\s+mis|tengo)\s+citas)\s+(?:${title}(?:\s+${priority})?|${priority})([?.!]?)$`,"iu").exec(text);
+  if (!search) return null;
+  const literal=search[2]??search[3]??search[4];
+  if (literal && (literal.trim()!==literal || literal.length>256)) return null;
+  const prefix=search[1];
+  if (/busca/iu.test(prefix)) {
+    if (!literal || /\s+con\s+prioridad\s+\w+[?.!]?$/iu.test(text)) return null;
+    return (day:string)=>text.replace(/[?.!]?$/u,"")+" el "+day+search[5];
+  }
+  return (day:string)=>prefix+(/consulta/iu.test(prefix) ? " del " : " el ")+day+text.slice(prefix.length);
+}
+
+function FollowUp({text:originalText,locale,questions,onApply}:{text:string;locale:Locale;questions:readonly string[];onApply:(command:string)=>void}) {
+  const text=originalText.trim();
+  const prefix="(?:por favor,?\\s+)?(?:cancel(?:a|ar)|marca\\s+como\\s+(?:realizada|completada)|da\\s+por\\s+realizada|completa)\\s+(?:la|mi)\\s+(?:cita|reunión)";
+  const missing=new RegExp("^(?:"+prefix+")[.!]?$","iu").test(text);
+  const dictated=new RegExp("^("+prefix+") titulada ([\\p{L}\\p{M}]+(?: [\\p{L}\\p{M}]+)*)$","iu").exec(text);
+  // Only isolate a plain title when the rest cannot resemble another command,
+  // role, date, time, or instruction connector. Ambiguity stays with the user.
+  const extra=/(?:^|\s)(?:y|o|ni|no|nunca|sin|luego|despu[eé]s|tambi[eé]n|que|para|por|con|en|a|de|del|el|al|desde|hasta|hoy|ma[ñn]ana|ayer|pasado|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|cero|una?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|hora|horas|minuto|minutos|mediod[ií]a|medianoche|tarde|noche|motivo|lugar|modalidad|direcci[oó]n|cancela|cancelar|completa|marca|crea|agenda|programa|cambia|mueve|reagenda|consulta|elimina|borra|haz|realiza|env[ií]a|manda|compra|reserva|dime|revisa|modifica|actualiza|llama)(?=\s|$)/iu;
+  const extracted=dictated && !extra.test(dictated[2]) ? dictated : null;
+  const [answer,setAnswer]=useState(extracted?.[2] ?? "");
+  const spanish=locale==="es-MX";
+  const day=/^¿?\s*(?:qu[eé]\s+(?:tengo(?:\s+(?:en\s+mi\s+agenda|agendado|programado))?|citas\s+tengo|hay\s+en\s+mi\s+agenda)|tengo\s+citas|dime\s+qu[eé]\s+citas\s+tengo|cu[aá]les\s+son\s+mis\s+citas|c[oó]mo\s+(?:est[aá]\s+mi\s+agenda|tengo\s+la\s+agenda)|(?:mu[eé]strame|consulta|ens[eé][ñn]ame|ver|quiero\s+ver)\s+(?:mi\s+agenda|mis\s+citas)|consulta\s+(?:la\s+)?disponibilidad)\s*[?.!]?$/iu.test(text);
+  const search=pendingSearch(text);
+  const needsDate=day || !!search;
+  if (questions.includes(CIVIL_TITLE_QUESTION) && civilTitleText(originalText))
+    return <NluCivilTitleClarification key={originalText} text={originalText} locale={locale} onApply={onApply}/>;
+  if (ambiguousWeekday(text)) return <NluWeekdayClarification key={text} text={text} locale={locale} onApply={onApply}/>;
+  if (ambiguousClock(text)) return <NluClockClarification key={text} text={text} locale={locale} onApply={onApply}/>;
+  if (!needsDate && !missing && !extracted) return <NluCreationDraft text={text} locale={locale} onApply={onApply}/>;
+  const title=answer.trim();
+  const base=(extracted?.[1] ?? text).replace(/[.!?]$/u,"").trimEnd();
+  const command=search ? search(answer) : day ? base+(/^¿?\s*(?:consulta|mu[eé]strame|ens[eé][ñn]ame|ver|quiero\s+ver|cu[aá]les\s+son)/iu.test(base) ? " del " : " el ")+answer+
+    (text.endsWith("?")?"?":"") : base+" «"+title+"»";
+  const ready=(needsDate ? /^\d{4}-\d{2}-\d{2}$/.test(answer) : !!title && !/["«»“”;\r\n]/.test(answer)) && Array.from(command).length<=512;
+  return <fieldset>
+    <legend>{spanish ? "Completar instrucción" : "Complete instruction"}</legend>
+    <label>{needsDate ? (spanish?"Fecha de consulta":"Date to check") : (spanish?"Título exacto":"Exact title")}
+      <input type={needsDate?"date":"text"} maxLength={450} value={answer} onChange={event=>setAnswer(event.target.value)}/>
+    </label>
+    {ready && <p>{command}</p>}
+    <button type="button" disabled={!ready} onClick={()=>onApply(command)}>
+      {spanish ? "Usar instrucción completa" : "Use complete instruction"}
+    </button>
+  </fieldset>;
+}
+
+function validSteps(value:unknown,text:string):value is readonly ClarificationStep[] {
+  if (!Array.isArray(value) || !value.length || value.length>5 || Array.from(text).length>512) return false;
+  const seen=new Set<number>();
+  let end=0;
+  let previousStep=-1;
+  return value.every(item=>{
+    if (!item || typeof item!=="object" || !Number.isSafeInteger(item.step) || item.step<0 || item.step>4 ||
+        seen.has(item.step) || item.step<=previousStep || !Number.isSafeInteger(item.start) || !Number.isSafeInteger(item.end) ||
+        item.start<end || item.start<0 || item.end<=item.start || item.end>Array.from(text).length ||
+        !Array.isArray(item.questions) || !item.questions.length ||
+        item.questions.some((question:unknown)=>typeof question!=="string" || !question.trim())) return false;
+    seen.add(item.step); end=item.end; previousStep=item.step;
+    return true;
+  });
+}
+
+function MultiFollowUp({text,steps,locale,onApply}:{text:string;steps:readonly ClarificationStep[];locale:Locale;onApply:(text:string)=>void}) {
+  const points=Array.from(text);
+  const [values,setValues]=useState(()=>steps.map(item=>points.slice(item.start,item.end).join("")));
+  const spanish=locale==="es-MX";
+  let cursor=0;
+  let assembled="";
+  steps.forEach((item,index)=>{
+    assembled+=points.slice(cursor,item.start).join("")+values[index];
+    cursor=item.end;
+  });
+  assembled+=points.slice(cursor).join("");
+  const changed=assembled!==text;
+  const ready=changed && values.every(value=>!!value.trim()) && !/[\r\n]/u.test(assembled) && Array.from(assembled).length<=512;
+  const update=(index:number,value:string)=>setValues(old=>old.map((entry,i)=>i===index?value:entry));
+  return <section aria-label={spanish?"Aclarar instrucciones":"Clarify instructions"}>
+    {steps.map((item,index)=><article key={item.step}>
+      <h3>{spanish?"Instrucción":"Instruction"} {item.step+1}</h3>
+      <p><mark>{points.slice(item.start,item.end).join("")}</mark></p>
+      {item.questions.map((question,i)=><p key={i}>{question}</p>)}
+      <label>{spanish?`Editar instrucción ${item.step+1}`:`Edit instruction ${item.step+1}`}
+        <textarea maxLength={1024} value={values[index]} onChange={event=>update(index,event.target.value)}/>
+      </label>
+      <FollowUp key={item.step+":"+values[index]} text={values[index].trim()} locale={locale} questions={item.questions} onApply={command=>{
+        const before=values[index].match(/^\s*/u)?.[0] ?? "";
+        const after=values[index].match(/\s*$/u)?.[0] ?? "";
+        update(index,before+command+after);
+      }}/>
+    </article>)}
+    {ready && <p>{assembled}</p>}
+    <button type="button" disabled={!ready} onClick={()=>{if(ready) onApply(assembled);}}>
+      {spanish?"Aplicar cambios al mensaje":"Apply changes to message"}
+    </button>
+  </section>;
+}
+
+export function NluConversation({transport, sessionKey, locale, onClose, onUnauthorized}: {transport:NluTransport; sessionKey:string; locale:Locale; onClose:()=>void; onUnauthorized:()=>void}) {
+  const t=copy[locale];
+  const voiceText=voiceCopy[locale];
+  const [text,setText]=useState(""); const [zone,setZone]=useState("");
+  const [visibility,setVisibility]=useState<"" | "PRIVATE" | "SHARED">("");
+  const [clarify,setClarify]=useState(false);
+  const [stepClarification,setStepClarification]=useState<{text:string;steps:readonly ClarificationStep[]}>();
+  const instruction=useRef<HTMLTextAreaElement>(null);
+  const [answers,setAnswers]=useState<readonly ReadAnswer[]>([]);
+  const [views,setViews]=useState<readonly NluView[]>([]); const [questions,setQuestions]=useState<readonly string[]>([]);
+  const [overlap,setOverlap]=useState<Record<string,string>>({}); const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState(""); const [now,setNow]=useState(Date.now());
+  const controller=useRef<AbortController | null>(null); const generation=useRef(0);
+  const [transcriptRevision,setTranscriptRevision]=useState<number>();
+  const [voicePhase,setVoicePhase]=useState<"permission"|"recording"|"transcribing">();
+  const stopCapture=useRef<(()=>void) | undefined>(undefined);
+  const proposalSource=useRef<"text"|"voice">("text");
+  const [privacy,setPrivacy]=useState<VoicePreferences>();
+  const [privacyKey,setPrivacyKey]=useState(0);
+  const [playback,setPlayback]=useState<Playback>("idle");
+  const [speaker]=useState(()=>createLocalVoiceFeedback(setPlayback));
+  function announce(notice:VoiceNotice) {
+    if (privacy?.notices && document.visibilityState==="visible") speaker.play(notice,privacy.rate);
+  }
+
+  const reset=()=>{
+    generation.current++;
+    speaker.stop();
+    setPlayback("idle");
+    controller.current?.abort();
+    controller.current=null;
+    stopCapture.current=undefined;
+    transport.close();
+    setTranscriptRevision(undefined);
+    setVoicePhase(undefined);
+    setClarify(false);
+    setStepClarification(undefined);
+    setViews([]);
+    setAnswers([]);
+    setQuestions([]);
+    setOverlap({});
+    setBusy(false);
+    setNotice("");
+  };
+  useEffect(()=>{
+    const clearScope=()=>{
+      reset(); setText(""); setZone(""); setVisibility("");
+      setPrivacy(undefined); setPrivacyKey(value=>value+1);
+    };
+    clearScope();
+    const hidden=()=>{if(document.visibilityState!=="visible") clearScope();};
+    document.addEventListener("visibilitychange",hidden);
+    const timer=window.setInterval(()=>setNow(Date.now()),1000);
+    return ()=>{generation.current++; speaker.stop(); controller.current?.abort(); transport.close(); window.clearInterval(timer); document.removeEventListener("visibilitychange",hidden);};
+  },[transport,sessionKey]);
+  async function record() {
+    const voice=transport.voice;
+    if (!voice || busy || !privacy || document.visibilityState!=="visible") return;
+    reset();
+    setText("");
+    const token=++generation.current;
+    const abort=new AbortController();
+    controller.current=abort;
+    const isCurrent=()=>token===generation.current && !abort.signal.aborted;
+    setBusy(true);
+    setVoicePhase("permission");
+    try {
+      const access=await voice.configure({...privacy},abort.signal);
+      if (!isCurrent()) return;
+      if (access.status!=="configured" || !Number.isSafeInteger(access.revision) ||
+          access.revision<=0 || document.visibilityState!=="visible") {
+        setNotice(voiceText.error);
+        return;
+      }
+      const capture=await startWavCapture(abort.signal);
+      // Await result even after disposal so the recorder's abort is observed.
+      if (isCurrent()) {
+        stopCapture.current=capture.stop;
+        setVoicePhase("recording");
+      }
+      const audio=await capture.result;
+      if (!isCurrent()) return;
+      stopCapture.current=undefined;
+      setVoicePhase("transcribing");
+      const result=await voice.transcribe(audio,abort.signal,access.revision);
+      if (!isCurrent()) return;
+      if (result.status==="review_required") {
+        setText(result.text);
+        setTranscriptRevision(result.revision);
+        announce("review");
+      } else setNotice(voiceText.error);
+    } catch {
+      if (isCurrent()) setNotice(voiceText.error);
+    } finally {
+      if (isCurrent()) {
+        setVoicePhase(undefined);
+        setBusy(false);
+        stopCapture.current=undefined;
+      }
+    }
+  }
+
+  async function prepare(event:FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (!text.trim()) {setNotice(t.unavailable); return;}
+    const revision=transcriptRevision;
+    const voice=transport.voice;
+    if (revision===undefined) reset();
+    else {
+      if (!voice || !privacy) return;
+      speaker.stop();
+      setTranscriptRevision(undefined);
+      setText("");
+      setClarify(false);
+      setStepClarification(undefined);
+      setQuestions([]);
+      setNotice("");
+    }
+    const token=++generation.current;
+    const abort=new AbortController();
+    controller.current=abort;
+    setBusy(true);
+    try {
+      const controls:Controls=zone.trim() || visibility
+        ? Array.from({length:5},()=>({...(zone.trim() ? {timeZone:zone.trim()} : {}),
+            ...(visibility ? {visibility} : {})})) : [];
+      const result=revision!==undefined && voice
+        ? await voice.prepare({revision,text:text.trim(),controls},abort.signal)
+        : await transport.prepare({text,controls},abort.signal);
+      if(token!==generation.current || abort.signal.aborted) return;
+      if (revision!==undefined) {
+        announce(result.status==="review" ? result.views.length ? "proposal" : "answer" :
+          result.status==="unavailable" || result.status==="unsupported" ? result.status : "clarify");
+      }
+      if(result.status==="review") {
+        proposalSource.current=revision===undefined ? "text" : "voice";
+        setAnswers(result.answers ?? []);
+        setViews(result.views);
+        setNow(Date.now());
+      } else if(result.status==="unavailable") setNotice(t.unavailable);
+      else {
+        setQuestions(result.questions);
+        const next="transcriptRevision" in result ? result.transcriptRevision : undefined;
+        const sentText=revision!==undefined ? text.trim() : text;
+        const hasSteps=result.status==="clarification_required" && Object.prototype.hasOwnProperty.call(result,"steps");
+        const canRestore=revision===undefined || (typeof next==="number" && Number.isSafeInteger(next) && next>revision);
+        if (hasSteps && canRestore && result.status==="clarification_required" && validSteps(result.steps,sentText))
+          setStepClarification({text:sentText,steps:result.steps});
+        else setStepClarification(undefined);
+        setClarify(result.status==="clarification_required" && !hasSteps);
+        if (revision!==undefined && typeof next==="number" && Number.isSafeInteger(next) && next>revision &&
+            (result.status==="clarification_required" || result.status==="split_required")) {
+          setText(sentText);
+          setTranscriptRevision(next);
+        }
+      }
+    } catch { if(token===generation.current && !abort.signal.aborted) setNotice(t.unavailable); }
+    finally {if(token===generation.current) setBusy(false);}
+  }
+  async function click(view:NluView, action:"confirm" | "discard" | "confirm-overlap") {
+    if(busy || !supportedView(view) || view.expiresAt<=Date.now()) return;
+    speaker.stop();
+    const token=++generation.current; const abort=new AbortController(); controller.current=abort; setBusy(true);
+    try {
+      const event:NluClick=action==="confirm-overlap" ? {action,proposalId:view.proposalId,confirmationToken:overlap[view.proposalId]} : {action,proposalId:view.proposalId};
+      if(action==="confirm-overlap" && !overlap[view.proposalId]) return;
+      const source=proposalSource.current==="voice" ? transport.voice : transport;
+      if (!source) return;
+      const result=await source.click(event,abort.signal);
+      if(token!==generation.current || abort.signal.aborted) return;
+      if(result.status==="overlap" && typeof result.confirmationToken==="string" && /^[0-9a-f]{64}$/.test(result.confirmationToken)) {
+        if (proposalSource.current==="voice") announce("overlap");
+        const confirmationToken=result.confirmationToken;
+        setOverlap(previous=>({...previous,[view.proposalId]:confirmationToken}));
+      } else if(result.status==="unauthorized") { reset(); setPrivacy(undefined); setPrivacyKey(v=>v+1); onUnauthorized();
+      } else if(result.status==="applied" || result.status==="discarded" || result.status==="created" || result.status==="completed" || result.status==="replayed") {
+        if (result.status!=="discarded") setAnswers([]);
+        setViews(previous=>previous.filter(item=>item.proposalId!==view.proposalId));
+        setOverlap(previous=>{const next={...previous}; delete next[view.proposalId]; return next;});
+        setNotice(result.status==="discarded" ? t.discarded : t.applied);
+        if (proposalSource.current==="voice") announce(result.status==="discarded" ? "discarded" : "applied");
+      } else setNotice(t.unavailable);
+    } catch { if(token===generation.current && !abort.signal.aborted) setNotice(t.unavailable); }
+    finally {if(token===generation.current) setBusy(false);}
+  }
+  return <section className="auth-panel" aria-labelledby="nlu-title">
+    <div className="row"><h2 id="nlu-title">{t.title}</h2><button type="button" onClick={()=>{
+      reset(); setPrivacy(undefined); setPrivacyKey(v=>v+1); setText(""); setZone(""); setVisibility(""); onClose();
+    }}>{t.close}</button></div>
+    <p className="muted">{t.localized} {t.clear}</p>
+    {transport.voice && <VoicePrivacyPanel key={privacyKey} locale={locale} enabled={!!privacy}
+      busy={busy} state={playback} control={action=>speaker[action]()} onChange={choice=>{
+        if (!choice) {
+          if (transcriptRevision!==undefined || voicePhase) setText("");
+          reset();
+          setPrivacyKey(v=>v+1);
+        }
+        setPrivacy(choice);
+      }}/>}
+    {transport.voice && privacy && <div className="row">
+      <button type="button" disabled={busy} onClick={()=>void record()}>{voiceText.start}</button>
+      {voicePhase==="recording" && <button type="button" onClick={()=>stopCapture.current?.()}>{voiceText.stop}</button>}
+      {(voicePhase || transcriptRevision!==undefined) &&
+        <button type="button" onClick={()=>{reset(); setText("");}}>{voiceText.abort}</button>}
+      {voicePhase==="recording" && <span role="status">{voiceText.recording}</span>}
+      {voicePhase==="transcribing" && <span role="status">{voiceText.processing}</span>}
+    </div>}
+    {transcriptRevision!==undefined && <p role="status">{voiceText.review}</p>}
+    <form onSubmit={event=>void prepare(event)}>
+      <label>{transcriptRevision===undefined ? t.command : voiceText.transcript}<textarea
+        ref={instruction} value={text} maxLength={1024} disabled={!!voicePhase}
+        onChange={event=>{
+          if (transcriptRevision===undefined) reset();
+          else {speaker.stop(); setClarify(false); setQuestions([]); setStepClarification(undefined);}
+          setText(event.target.value);
+        }} /></label>
+      <label>{t.zone}<input value={zone} onChange={event=>{if (transcriptRevision===undefined && !voicePhase) reset(); else {setStepClarification(undefined); setClarify(false); setQuestions([]);} setZone(event.target.value);}} placeholder="America/Guatemala" /></label>
+      <label>{t.visibility}<select value={visibility} onChange={event=>{if (transcriptRevision===undefined && !voicePhase) reset(); else {setStepClarification(undefined); setClarify(false); setQuestions([]);} setVisibility(event.target.value as typeof visibility);}}><option value="">{t.select}</option><option value="PRIVATE">{t.private}</option><option value="SHARED">{t.shared}</option></select></label>
+      <button type="submit" disabled={busy}>{busy ? t.loading : transcriptRevision===undefined ? t.prepare : voiceText.send}</button>
+    </form>
+    {notice && <p role="status">{notice}</p>}{!stepClarification && questions.map((question,index)=><p key={index}>{question}</p>)}
+    {stepClarification && !busy && <MultiFollowUp text={stepClarification.text} steps={stepClarification.steps} locale={locale} onApply={command=>{
+      if (transcriptRevision===undefined) reset();
+      else {speaker.stop(); setQuestions([]); setClarify(false); setStepClarification(undefined);}
+      setText(command);
+      instruction.current?.focus();
+    }}/>}
+    {clarify && !!text && !busy && <FollowUp text={text} locale={locale} questions={questions} onApply={command=>{
+      if (transcriptRevision===undefined) reset();
+      else {setQuestions([]); setClarify(false);}
+      setText(command);
+      instruction.current?.focus();
+    }}/>}
+    {[...answers,...views].sort((a,b)=>(a.step ?? 0)-(b.step ?? 0)).map(view=>{
+      if ("intervals" in view) return <BusyIntervals key={"busy-"+view.step} answer={view} locale={locale} />;
+      if ("items" in view) return <DayAppointments key={"day-"+view.step} answer={view} locale={locale} />;
+      if (!supportedView(view)) return <article key={view.proposalId}><p role="status">{t.unavailable}</p></article>;
+      const expired=view.expiresAt<=now; const detail=view.action === "CREATE_EVENT" ? view.fields : undefined;
+      return <article key={view.proposalId}>
+        <h3>{view.action === "CREATE_EVENT" ? t.create : view.action === "COMPLETE_EVENT" ? t.complete : t.cancel}: {view.action === "CREATE_EVENT" ? detail?.title : view.title}</h3>
+        <p>{t.scope[view.scope]}</p>
+        {detail ? <CreationDetails detail={detail} locale={locale}/> : <p>{view.startsAt} {view.timeZone}</p>}
+        {expired ? <p role="status">{t.expired}</p> : <><button type="button" disabled={busy || !!overlap[view.proposalId]} onClick={()=>void click(view,"confirm")}>{t.confirm}</button><button type="button" disabled={busy} onClick={()=>void click(view,"discard")}>{t.discard}</button>{overlap[view.proposalId] && <div><p role="alert">{t.overlap}</p><button type="button" disabled={busy} onClick={()=>void click(view,"confirm-overlap")}>{t.confirmOverlap}</button></div>}</>}
+      </article>})}
+  </section>;
+}

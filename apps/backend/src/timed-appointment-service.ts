@@ -38,6 +38,9 @@ export function instantMatchesZone(value: string, zone: string): boolean {
 
 /** Legacy parameter type retained for callers; it cannot authorize writes. */
 export type VerifyRecoverableRpo = (tx: Prisma.TransactionClient) => Promise<boolean>;
+/** Optional server-side constraint. It can only reject an otherwise valid operation. */
+export type CreationBinding = (actor: { userId: string; sessionId: string }, calendarId: string,
+  linkRevision: number | null, now: Date) => boolean;
 export type CreateTimedResult =
   | { status: "invalid" | "unauthorized" | "unavailable" | "calendar-not-found" | "category-not-found" | "idempotency-conflict" }
   | { status: "overlap"; confirmationToken: string }
@@ -53,6 +56,7 @@ export async function createOwnedTimedAppointment(
   body: unknown,
   clock: () => Date,
   _verifyRecoverableRpo?: VerifyRecoverableRpo,
+  binding?: CreationBinding,
 ): Promise<CreateTimedResult> {
   const parsed = timedAppointmentInputSchema.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
@@ -77,10 +81,12 @@ export async function createOwnedTimedAppointment(
         AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (calendars.length !== 1) return { status: "calendar-not-found" };
+    if (binding && !binding(actor, calendars[0].id, null, clock())) return { status: "unauthorized" };
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
 
+    if (binding && !binding(current, calendars[0].id, null, clock())) return { status: "unauthorized" };
     const prior = await tx.$queryRaw<Array<{ payload_digest: string; appointment_id: string }>>`
       SELECT payload_digest, appointment_id FROM timed_appointment_requests
       WHERE owner_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid
@@ -114,6 +120,11 @@ export async function createOwnedTimedAppointment(
           )
         ORDER BY id
     `;
+    if (binding) {
+      const fresh = await authenticateAccessToken(tx, accessToken, clock);
+      if (!fresh || !binding(fresh, calendars[0].id, null, clock())) return { status: "unauthorized" };
+      if (overlapConfirmation && !overlaps.length) return { status: "invalid" };
+    }
     if (overlaps.length > 0) {
       const confirmationToken = createHash("sha256").update(JSON.stringify({ digest, overlaps })).digest("hex");
       if (overlapConfirmation !== confirmationToken) return { status: "overlap", confirmationToken };

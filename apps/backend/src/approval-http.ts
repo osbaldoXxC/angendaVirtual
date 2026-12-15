@@ -20,8 +20,12 @@ export function createApprovalRouter({ channel, service }: { channel: AuthHttpCh
     try {
       const result = await service.start(token, requestId.data, body.data.requestKey);
       if (!result) { response.status(503).end(); return; }
-      if (result.status === "expired" || result.status === "idempotency-conflict") { sendAuthJson(response, 409, { code: result.status === "expired" ? "CHALLENGE_EXPIRED" : "IDEMPOTENCY_CONFLICT" }); return; }
-      sendAuthJson(response, 202, { challengeId: result.challengeId });
+      switch (result.status) {
+        case "created":
+        case "replayed": sendAuthJson(response, 202, { challengeId: result.challengeId }); return;
+        case "expired": sendAuthJson(response, 409, { code: "CHALLENGE_EXPIRED" }); return;
+        case "idempotency-conflict": sendAuthJson(response, 409, { code: "IDEMPOTENCY_CONFLICT" }); return;
+      }
     } catch { response.status(503).end(); }
   });
   router.route("/:requestId/resend").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, async (request, response) => {

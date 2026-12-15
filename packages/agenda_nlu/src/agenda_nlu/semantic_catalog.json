@@ -1,0 +1,320 @@
+{
+  "version": "0.2.0-candidate",
+  "status": "candidate",
+  "intents": {
+    "CREATE_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_TITLE",
+        "DATE",
+        "REASON",
+        "LOCATION"
+      ],
+      "description": "Crear una cita"
+    },
+    "UPDATE_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE",
+        "CHANGE"
+      ],
+      "description": "Modificar campos de una cita existente"
+    },
+    "RESCHEDULE_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE",
+        "DATE"
+      ],
+      "description": "Reprogramar una cita"
+    },
+    "CANCEL_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE"
+      ],
+      "description": "Cancelar una cita"
+    },
+    "DELETE_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE"
+      ],
+      "description": "Solicitar eliminación lógica de una cita"
+    },
+    "ASSIGN_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE",
+        "ASSIGNEE"
+      ],
+      "description": "Asignar responsables a una cita"
+    },
+    "ACKNOWLEDGE_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE"
+      ],
+      "description": "Acusar la asignación propia y su revisión"
+    },
+    "COMPLETE_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE"
+      ],
+      "description": "Marcar la realización propia"
+    },
+    "QUERY_EVENTS": {
+      "kind": "query",
+      "required": [],
+      "description": "Consultar citas"
+    },
+    "CHECK_AVAILABILITY": {
+      "kind": "query",
+      "required": [
+        "DATE"
+      ],
+      "description": "Consultar disponibilidad"
+    },
+    "SET_REMINDER": {
+      "kind": "mutation",
+      "required": [
+        "REMINDER_SCOPE",
+        "REMINDER_OFFSET"
+      ],
+      "description": "Configurar recordatorios"
+    },
+    "APPROVE_CHANGE_REQUEST": {
+      "kind": "approval",
+      "required": [
+        "REQUEST_REFERENCE"
+      ],
+      "description": "Aprobar una solicitud de cambio"
+    },
+    "PROVIDE_INFORMATION": {
+      "kind": "dialogue",
+      "required": [],
+      "description": "Aportar información a un diálogo activo"
+    },
+    "CONFIRM_ACTION": {
+      "kind": "dialogue",
+      "required": [],
+      "description": "Confirmar una propuesta individual"
+    },
+    "REJECT_ACTION": {
+      "kind": "dialogue",
+      "required": [],
+      "description": "Rechazar una propuesta individual"
+    },
+    "OUT_OF_SCOPE": {
+      "kind": "unsupported",
+      "required": [],
+      "description": "Expresar una solicitud no admitida"
+    },
+    "ADD_COMMENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE",
+        "COMMENT"
+      ],
+      "description": "Agregar comentario a una cita"
+    },
+    "EDIT_OWN_COMMENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE",
+        "COMMENT"
+      ],
+      "description": "Editar comentario propio"
+    },
+    "RESTORE_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE"
+      ],
+      "description": "Restaurar una cita"
+    },
+    "REASSIGN_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE",
+        "ASSIGNEE"
+      ],
+      "description": "Reasignar responsables de una cita"
+    },
+    "REMOVE_ASSIGNEE": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE",
+        "ASSIGNEE"
+      ],
+      "description": "Retirar una asignación"
+    },
+    "SET_VISIBILITY": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE",
+        "VISIBILITY"
+      ],
+      "description": "Cambiar la visibilidad de una cita"
+    },
+    "SHARE_EVENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE"
+      ],
+      "description": "Compartir una cita"
+    },
+    "REJECT_CHANGE_REQUEST": {
+      "kind": "mutation",
+      "required": [
+        "REQUEST_REFERENCE"
+      ],
+      "description": "Rechazar una solicitud de cambio"
+    },
+    "WITHDRAW_CHANGE_REQUEST": {
+      "kind": "mutation",
+      "required": [
+        "REQUEST_REFERENCE"
+      ],
+      "description": "Retirar una solicitud de cambio"
+    },
+    "UPDATE_CHANGE_REQUEST": {
+      "kind": "mutation",
+      "required": [
+        "REQUEST_REFERENCE",
+        "CHANGE"
+      ],
+      "description": "Modificar una solicitud de cambio"
+    },
+    "QUERY_CHANGE_REQUESTS": {
+      "kind": "query",
+      "required": [],
+      "description": "Consultar solicitudes de cambio"
+    },
+    "DELETE_OWN_COMMENT": {
+      "kind": "mutation",
+      "required": [
+        "EVENT_REFERENCE",
+        "COMMENT_REFERENCE"
+      ],
+      "description": "Eliminar comentario propio"
+    }
+  },
+  "entities": {
+    "EVENT_TITLE": {
+      "description": "Título"
+    },
+    "EVENT_TYPE": {
+      "description": "Tipo de cita"
+    },
+    "DATE": {
+      "description": "Fecha o rango"
+    },
+    "WEEKDAY": {
+      "description": "Día de semana"
+    },
+    "TIME": {
+      "description": "Hora inicial"
+    },
+    "END_TIME": {
+      "description": "Hora final"
+    },
+    "DURATION": {
+      "description": "Duración"
+    },
+    "LOCATION": {
+      "description": "Lugar"
+    },
+    "ADDRESS": {
+      "description": "Dirección"
+    },
+    "REASON": {
+      "description": "Motivo"
+    },
+    "RELATED_PERSON": {
+      "description": "Persona relacionada"
+    },
+    "ASSIGNEE": {
+      "description": "Responsable"
+    },
+    "CALENDAR_OWNER": {
+      "description": "Propietario"
+    },
+    "EVENT_REFERENCE": {
+      "description": "Referencia de cita"
+    },
+    "CASE_REFERENCE": {
+      "description": "Referencia de expediente"
+    },
+    "PRIORITY": {
+      "description": "Prioridad"
+    },
+    "REMINDER_OFFSET": {
+      "description": "Anticipación del recordatorio"
+    },
+    "RECURRENCE": {
+      "description": "Recurrencia"
+    },
+    "STATUS": {
+      "description": "Estado"
+    },
+    "CHANGE": {
+      "description": "Cambio concreto"
+    },
+    "REMINDER_SCOPE": {
+      "description": "Alcance del recordatorio"
+    },
+    "REQUEST_REFERENCE": {
+      "description": "Referencia de solicitud"
+    },
+    "COMMENT": {
+      "description": "Comentario"
+    },
+    "CATEGORY": {
+      "description": "Categoría"
+    },
+    "MODALITY": {
+      "description": "Modalidad"
+    },
+    "SERIES_SCOPE": {
+      "description": "Alcance de serie"
+    },
+    "RECURRENCE_END": {
+      "description": "Fin de recurrencia"
+    },
+    "MEETING_LINK": {
+      "description": "Enlace de reunión"
+    },
+    "PHONE": {
+      "description": "Teléfono"
+    },
+    "REMINDER_TIME": {
+      "description": "Hora individual de recordatorio"
+    },
+    "END_DATE": {
+      "description": "Fecha final expresada; para día completo el extremo normalizado es exclusivo"
+    },
+    "TIME_ZONE": {
+      "description": "Zona horaria expresada"
+    },
+    "VISIBILITY": {
+      "description": "Visibilidad o privacidad expresada"
+    },
+    "AVAILABILITY": {
+      "description": "Disponibilidad ocupada o libre expresada"
+    },
+    "MAP_LINK": {
+      "description": "Enlace de mapa expresado"
+    },
+    "REMINDER_RECIPIENT": {
+      "description": "Destinatario de recordatorio expresado"
+    },
+    "COMMENT_REFERENCE": {
+      "description": "Referencia al comentario"
+    },
+    "REQUEST_CHANGE": {
+      "description": "Cambio expresado en una solicitud"
+    }
+  }
+}

@@ -1,0 +1,226 @@
+{
+  "scope": "synthetic-only; not approved or deployable",
+  "architecture": "bigru",
+  "device": "cpu",
+  "synthetic_dataset_sha256": "ebd43fa2d2b085eaee5eba654e60e5f8227d5e543b8ef90c330fc7d5435d50f6",
+  "split_counts": {
+    "train": 36,
+    "validation": 12,
+    "test": 12
+  },
+  "template_group_counts": {
+    "train": 9,
+    "validation": 3,
+    "test": 3
+  },
+  "seeds": [
+    101,
+    202,
+    303,
+    404,
+    505
+  ],
+  "torch_version": "2.15.0+cpu",
+  "python_version": "3.12.16",
+  "platform": "Windows-10-10.0.19044-SP0",
+  "threads": 1,
+  "tokenizer": "word; vocabulary fitted on train only",
+  "vocabulary_size": 18,
+  "configuration": {
+    "embedding_size": 12,
+    "hidden_size": 12,
+    "layers": 1,
+    "dropout": 0.1,
+    "epochs_max": 12,
+    "batch_size": 12,
+    "patience": 4,
+    "learning_rate": 0.01,
+    "weight_decay": 0.0001,
+    "gradient_clip": 1.0
+  },
+  "selection": "best validation loss per seed; test never used for selection",
+  "runs": [
+    {
+      "seed": 101,
+      "epochs": 12,
+      "best_epoch": 10,
+      "best_validation_loss": 1.3252798467874527,
+      "validation": {
+        "examples": 12,
+        "intent_accuracy": 0.3333333333333333,
+        "bio_token_accuracy": 1.0,
+        "bio_tokens": 36,
+        "invalid_bio_sequences": 0,
+        "entity_exact_true_positive": 12,
+        "entity_expected": 12,
+        "entity_predicted": 12,
+        "entity_exact_f1": 1.0
+      },
+      "test": {
+        "examples": 12,
+        "intent_accuracy": 0.3333333333333333,
+        "bio_token_accuracy": 1.0,
+        "bio_tokens": 36,
+        "invalid_bio_sequences": 0,
+        "entity_exact_true_positive": 12,
+        "entity_expected": 12,
+        "entity_predicted": 12,
+        "entity_exact_f1": 1.0
+      }
+    },
+    {
+      "seed": 202,
+      "epochs": 12,
+      "best_epoch": 12,
+      "best_validation_loss": 1.2240555137395859,
+      "validation": {
+        "examples": 12,
+        "intent_accuracy": 0.3333333333333333,
+        "bio_token_accuracy": 1.0,
+        "bio_tokens": 36,
+        "invalid_bio_sequences": 0,
+        "entity_exact_true_positive": 12,
+        "entity_expected": 12,
+        "entity_predicted": 12,
+        "entity_exact_f1": 1.0
+      },
+      "test": {
+        "examples": 12,
+        "intent_accuracy": 0.3333333333333333,
+        "bio_token_accuracy": 1.0,
+        "bio_tokens": 36,
+        "invalid_bio_sequences": 0,
+        "entity_exact_true_positive": 12,
+        "entity_expected": 12,
+        "entity_predicted": 12,
+        "entity_exact_f1": 1.0
+      }
+    },
+    {
+      "seed": 303,
+      "epochs": 12,
+      "best_epoch": 10,
+      "best_validation_loss": 1.3279204666614532,
+      "validation": {
+        "examples": 12,
+        "intent_accuracy": 0.3333333333333333,
+        "bio_token_accuracy": 1.0,
+        "bio_tokens": 36,
+        "invalid_bio_sequences": 0,
+        "entity_exact_true_positive": 12,
+        "entity_expected": 12,
+        "entity_predicted": 12,
+        "entity_exact_f1": 1.0
+      },
+      "test": {
+        "examples": 12,
+        "intent_accuracy": 0.3333333333333333,
+        "bio_token_accuracy": 1.0,
+        "bio_tokens": 36,
+        "invalid_bio_sequences": 0,
+        "entity_exact_true_positive": 12,
+        "entity_expected": 12,
+        "entity_predicted": 12,
+        "entity_exact_f1": 1.0
+      }
+    },
+    {
+      "seed": 404,
+      "epochs": 12,
+      "best_epoch": 10,
+      "best_validation_loss": 1.6991954445838928,
+      "validation": {
+        "examples": 12,
+        "intent_accuracy": 0.3333333333333333,
+        "bio_token_accuracy": 1.0,
+        "bio_tokens": 36,
+        "invalid_bio_sequences": 0,
+        "entity_exact_true_positive": 12,
+        "entity_expected": 12,
+        "entity_predicted": 12,
+        "entity_exact_f1": 1.0
+      },
+      "test": {
+        "examples": 12,
+        "intent_accuracy": 0.3333333333333333,
+        "bio_token_accuracy": 1.0,
+        "bio_tokens": 36,
+        "invalid_bio_sequences": 0,
+        "entity_exact_true_positive": 12,
+        "entity_expected": 12,
+        "entity_predicted": 12,
+        "entity_exact_f1": 1.0
+      }
+    },
+    {
+      "seed": 505,
+      "epochs": 12,
+      "best_epoch": 9,
+      "best_validation_loss": 1.5511002838611603,
+      "validation": {
+        "examples": 12,
+        "intent_accuracy": 0.3333333333333333,
+        "bio_token_accuracy": 1.0,
+        "bio_tokens": 36,
+        "invalid_bio_sequences": 0,
+        "entity_exact_true_positive": 12,
+        "entity_expected": 12,
+        "entity_predicted": 12,
+        "entity_exact_f1": 1.0
+      },
+      "test": {
+        "examples": 12,
+        "intent_accuracy": 0.3333333333333333,
+        "bio_token_accuracy": 1.0,
+        "bio_tokens": 36,
+        "invalid_bio_sequences": 0,
+        "entity_exact_true_positive": 12,
+        "entity_expected": 12,
+        "entity_predicted": 12,
+        "entity_exact_f1": 1.0
+      }
+    }
+  ],
+  "aggregate": {
+    "validation": {
+      "intent_accuracy": {
+        "mean": 0.3333333333333333,
+        "population_std": 0.0,
+        "min": 0.3333333333333333,
+        "max": 0.3333333333333333
+      },
+      "bio_token_accuracy": {
+        "mean": 1.0,
+        "population_std": 0.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "entity_exact_f1": {
+        "mean": 1.0,
+        "population_std": 0.0,
+        "min": 1.0,
+        "max": 1.0
+      }
+    },
+    "test": {
+      "intent_accuracy": {
+        "mean": 0.3333333333333333,
+        "population_std": 0.0,
+        "min": 0.3333333333333333,
+        "max": 0.3333333333333333
+      },
+      "bio_token_accuracy": {
+        "mean": 1.0,
+        "population_std": 0.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "entity_exact_f1": {
+        "mean": 1.0,
+        "population_std": 0.0,
+        "min": 1.0,
+        "max": 1.0
+      }
+    }
+  }
+}

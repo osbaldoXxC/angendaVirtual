@@ -3,13 +3,13 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
-import { instantMatchesZone, timedAppointmentInputSchema, type CreateTimedResult } from "./timed-appointment-service.js";
+import { instantMatchesZone, timedAppointmentInputSchema, type CreationBinding, type CreateTimedResult } from "./timed-appointment-service.js";
 
 const delegatedSchema = timedAppointmentInputSchema.omit({ calendarId: true, visibility: true });
 
 /** The owner is an untrusted selection. Only a current link may create a new
  * shared appointment; private records never become visible through this path. */
-export async function createDelegatedAppointment(prisma: PrismaClient, token: unknown, ownerId: string, body: unknown, clock: () => Date): Promise<CreateTimedResult> {
+export async function createDelegatedAppointment(prisma: PrismaClient, token: unknown, ownerId: string, body: unknown, clock: () => Date, binding?: CreationBinding): Promise<CreateTimedResult> {
   const owner = z.uuid().transform(v => v.toLowerCase()).safeParse(ownerId), parsed = delegatedSchema.safeParse(body);
   if (!owner.success || !parsed.success) return { status: "invalid" };
   const input = parsed.data;
@@ -28,10 +28,12 @@ export async function createDelegatedAppointment(prisma: PrismaClient, token: un
       WHERE owner_id = ${owner.data}::uuid AND assistant_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!link || link.status !== "ACTIVE") return { status: "calendar-not-found" };
+    if (binding && !binding(actor, calendar.id, link.revision, clock())) return { status: "unauthorized" };
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     const digest = createHash("sha256").update(JSON.stringify({ ownerId: owner.data, assistantId: actor.userId, linkRevision: link.revision, operation })).digest("hex");
     const current = await authenticateAccessToken(tx, token, clock);
     if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
+    if (binding && !binding(current, calendar.id, link.revision, clock())) return { status: "unauthorized" };
     const [prior] = await tx.$queryRaw<Array<{ payload_digest: string; appointment_id: string; link_revision: number }>>`
       SELECT payload_digest, appointment_id, link_revision FROM delegated_appointment_requests
       WHERE owner_id = ${owner.data}::uuid AND assistant_id = ${actor.userId}::uuid AND request_key = ${input.requestKey}::uuid
@@ -58,12 +60,18 @@ export async function createDelegatedAppointment(prisma: PrismaClient, token: un
         (ends_at IS NOT NULL AND ${end}::timestamptz IS NOT NULL AND starts_at < ${end} AND ends_at > ${start})
       ) ORDER BY id
     `;
+    if (binding) {
+      const fresh = await authenticateAccessToken(tx, token, clock);
+      if (!fresh || !binding(fresh, calendar.id, link.revision, clock())) return { status: "unauthorized" };
+      if (overlapConfirmation && !overlaps.length) return { status: "invalid" };
+    }
     if (overlaps.length) {
       const confirmationToken = createHash("sha256").update(JSON.stringify({ digest, overlaps })).digest("hex");
       if (overlapConfirmation !== confirmationToken) return { status: "overlap", confirmationToken };
     }
     const finalActor = await authenticateAccessToken(tx, token, clock);
     if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };
+    if (binding && !binding(finalActor, calendar.id, link.revision, clock())) return { status: "unauthorized" };
     const id = randomUUID(), now = clock();
     await tx.$executeRaw`
       INSERT INTO timed_appointments (id, owner_id, calendar_id, title, reason, place, address, modality, custom_modality_id, custom_modality_name, meeting_link, phone_number, priority, visibility, time_zone, starts_at, ends_at, version, created_at)

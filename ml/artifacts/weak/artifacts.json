@@ -1,0 +1,12 @@
+{
+  "metadata.json": "6a9ff75345925e8da44dbab3a6afc3337efe96f314e123b473ac2f90054316ae",
+  "tensors.npz": "6c7fe1b6c9722bca3845e31f7155328ea55e0d4fc7924557adcad5c2b1cdd842",
+  "train_scores.jsonl": "428ab5fbb24d2c4f778ae81739a323563ac37251fc12d8e87911ffef4caa0f2f",
+  "classic.json": "25f921a2094f57eeeebbd17e81bb7d2f16d27f867ac317e87b95d1866ccf8b54",
+  "report.json": "967badd13bbd53599583e51dd62f580cc06382e82bc3918bf70e0b8aea6dea30",
+  "model.onnx": "0d85704c63c1a913515d51fa084fe6501a203ad9a051b8e9339e0c9a794a0d74",
+  "onnx.json": "99de9c717d7c78346b07e1effaf771ed7db4458417224877d90d0d61db045fb1",
+  "augmentation-experiment/report.json": "c91783402e4df21749f8cd1bda627b6cdf15573bb703b0f4677735c84e6e80c7",
+  "augmentation-experiment/metadata.json": "ca30d6b31bb819f3482b3226880acdeb4b0834c1d748e98ae396f88ddb11c81d",
+  "augmentation-experiment/tensors.npz": "c5507173f407596d0781855b7a04caae77d4654bdd56e97431f4dc06ce42e9c4"
+}

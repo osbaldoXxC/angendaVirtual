@@ -1,0 +1,68 @@
+{
+  "scope": "Paired weak validation. Same seed, architecture and development data.",
+  "policy": "rejections-intent-only-v1",
+  "input_sha256": "a35a9426d849bf11cb2706ebf9ecaab2692d489899524ed442c4caa59e37168a",
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "baseline": "curated-a35a9426d849bf11",
+  "candidate": "curated-a35a9426d849bf11-r1-e5bf7dad4ac82244",
+  "seed": 303,
+  "configuration": "bigru_drop01",
+  "train": 1071,
+  "entity_train": 973,
+  "refusal_only": 98,
+  "validation": 139,
+  "neural_before": {
+    "intent_correct": 106,
+    "exact_entities": 55,
+    "exact_frames": 37,
+    "frame_accuracy": 0.26618705035971224,
+    "entity_micro_f1": 0.6140350877192983
+  },
+  "neural_after": {
+    "intent_correct": 105,
+    "exact_entities": 55,
+    "exact_frames": 37,
+    "frame_accuracy": 0.26618705035971224,
+    "entity_micro_f1": 0.591304347826087
+  },
+  "hybrid_before": {
+    "intent_correct": 106,
+    "exact_entities": 48,
+    "exact_frames": 41,
+    "frame_accuracy": 0.2949640287769784,
+    "entity_micro_f1": 0.8330827067669173
+  },
+  "hybrid_after": {
+    "intent_correct": 105,
+    "exact_entities": 48,
+    "exact_frames": 41,
+    "frame_accuracy": 0.2949640287769784,
+    "entity_micro_f1": 0.8323353293413174
+  },
+  "calibration": {
+    "temperature": 0.75,
+    "validation_nll_after": 1.1256723403930664
+  },
+  "onnx": {
+    "scope": "validation-only batch-one unpadded CPU parity; not activation approval",
+    "examples": 3,
+    "token_lengths": [
+      15,
+      24,
+      33
+    ],
+    "atol": 1e-05,
+    "rtol": 1e-05,
+    "max_absolute_error": 2.384185791015625e-06,
+    "intent_and_bio_decisions_match": true,
+    "onnx_sha256": "3650888619d264f37c8f8da413a05d185588bfcae81be38b7d4799470a2e1111",
+    "opset": 17,
+    "torch": "2.15.0+cpu",
+    "onnx": "1.23.2",
+    "onnxruntime": "1.32.0",
+    "weights": "a245ab95960ae68955ccfd7f19020d04fb3480980e626356f1c66d7766b8aae2"
+  },
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "activated": false
+}

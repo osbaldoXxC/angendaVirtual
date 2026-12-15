@@ -1,0 +1,38 @@
+{
+  "status": "ready",
+  "branches": {
+    "dialogue": {
+      "status": "verified",
+      "fit": "reused",
+      "diagnostics": "reused",
+      "input_sha256": "03a999881f8498610d0791be4f27509f79e3907f904b09bf66933a90fc4bef8e",
+      "train": 2156,
+      "validation": 139,
+      "int8_sha256": "c755ce0ba8b94d599cb724ca9ac0b01deef3fbf52a4e378e4ae9ecaf38bf4536",
+      "crf_sha256": "688e0abf6381632c0e1ce689eea459a58e0af53cb80cc130c11554ef3a49597c"
+    },
+    "civil": {
+      "status": "verified",
+      "fit": "reused",
+      "diagnostics": "reused",
+      "input_sha256": "186917b90369cf64a5e5152bb41e91d3c43a00a4ad3498a5712e418067b375ae",
+      "train": 2185,
+      "validation": 139,
+      "context": "reused",
+      "int8_sha256": "c41672631da55e50b0d43909bf9c73e09a7a99e55adf3da7ea3b7844ae284b9c",
+      "crf_sha256": "869da0a0e8ab9f620b28812f2924af245266d38913207222a6f69985f814efc1"
+    },
+    "short_titles": {
+      "status": "verified",
+      "fit": "reused",
+      "input_sha256": "ccbecda22ccde263aa0267ed94446973fdb9c175f26788c4f0748e84eb0fdce4",
+      "train": 2221,
+      "validation": 139,
+      "int8_sha256": "1525addc061948721548e489371dc96d99b6a409f5bbf33fba652f4da5fa90e1",
+      "crf_sha256": "cb434400d7323ace341eee0a239a6ccea91609ecea7d772832a20ab4037b0ee6"
+    }
+  },
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "activated": false
+}

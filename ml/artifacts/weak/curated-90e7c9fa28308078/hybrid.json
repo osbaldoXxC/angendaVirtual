@@ -1,0 +1,23 @@
+{
+  "crf_sha256": "92c589cde73a487be6d8dc0074117f0474b3679bec31d79662b19d74a7d39c35",
+  "scope": "Weak validation only. No evaluation of test or blind examples.",
+  "input_sha256": "90e7c9fa283080783b8768d399ab34160a2a53057e5f4d61268e7613aacb5813",
+  "baseline_sha256": "9e2f0158ddcfe40c1cf299663e364b5e0bd520effa008fc467d74a5c3b143791",
+  "train": 1088,
+  "validation": 139,
+  "neural": {
+    "intent_correct": 103,
+    "exact_entities": 57,
+    "exact_frames": 42,
+    "frame_accuracy": 0.302158273381295,
+    "entity_micro_f1": 0.5949367088607594
+  },
+  "neural_intent_crf_entities": {
+    "intent_correct": 103,
+    "exact_entities": 105,
+    "exact_frames": 81,
+    "frame_accuracy": 0.5827338129496403,
+    "entity_micro_f1": 0.9326599326599326
+  },
+  "invalid_crf_neural_fallbacks": 0
+}

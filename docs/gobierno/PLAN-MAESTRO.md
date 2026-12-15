@@ -1,10 +1,13 @@
 # Plan maestro de desarrollo — v2.1
+
+> Decisión vigente ML01–ML10: se autoriza supervisión débil trazable para entrenamiento automático; registrar origen, versión y método de cada etiqueta y nunca presentarla como revisión humana. El propietario revisa casos ambiguos, críticos o de baja confianza y una evaluación independiente selectiva. Mantener control de calidad y seguridad, separación por grupos entre train/validación/test y holdout, calibración solo con validación y ninguna publicación ni despliegue automático. Esta decisión sustituye los requisitos anteriores de revisión humana de cada frase y consenso.
+
 **Plan documental y mapa operativo.** Preserva las 27 tareas, 142 subtareas, IDs AP, arquitectura aprobada y reglas de dominio. Es la referencia de orden/dependencias; no cambia alcance de producto ni equivale a fechas comprometidas. El repositorio privado ya existe con `develop` y avances parciales integrados (ver fichas `A03.md`/`A04.md` y evidencias en `docs/operacion/`), manteniendo sin cierre definitivo las tareas con evidencia parcial o pendiente.
 
 ### Reglas de organización vigentes (actualización v2.1 sobre v1.53)
 - Repositorio privado **existente** y `develop` verificada con avances integrados. Preservar cambios ajenos y comprobar estado Git diferencial antes de abrir nueva rama.
 - Integración en `develop` por módulo funcional verificado mediante PR único y merge expresamente autorizado, con las excepciones parciales documentadas en Git Flow. La promoción de entregables verificados a `main` requiere autorización independiente. Las features parten de un SHA limpio y verificado de `develop` que incluya dependencias integradas. Si falta `develop`, hay divergencia o dependencia aún no integrada, detener el paso y pedir decisión/autorización. Fast-forward de ramas locales solo si seguro y autorizado, sin modificar historial ajeno. Sin commits directos en `main` ni `develop`, ni push, PR, merge, rebase, tag, release o despliegue sin autorización específica. **Política de commits:** cada commit debe representar un cambio lógico, coherente, verificable y revisable, sin límite obligatorio de líneas (sustituye al límite histórico de 200 líneas). Integración no autoriza publicación ni producción.
-- Designar dos revisores humanos independientes antes de iniciar ML02; no se han designado. Doble revisión del 100% del piloto de 500 y corpus inicial de 5,000; consenso documentado. No sustituir revisores por IA, no usar datos privados, no generar piloto ni entrenar sin autorización. No bloquea agenda manual.
+- El propietario revisa casos ambiguos, críticos o de baja confianza y evaluación independiente selectiva; la supervisión débil no equivale a revisión humana. La IA no sustituye al usuario; no usar datos privados; se autorizan experimentos locales sintéticos con etiquetas de supervisión débil trazables, sin atribuirles revisión humana. No bloquea agenda manual.
 - Plan maestro canónico de ejecución: `docs/gobierno/PLAN-MAESTRO.md`; antecedentes y requisitos de dominio conservados. Las fichas documentan alcance y criterios, no equivalen a issues creadas ni a autorización implícita de otras tareas. Los pendientes siguen en `docs/gobierno/PREGUNTAS.md`; solo bloquear subtareas o módulos afectados.
 - **Autorizaciones (A/B/C), auditoría diferencial y paralelismo:** dentro de una tarea autorizada se ejecutan sin nuevas preguntas las operaciones locales ordinarias (Categoría A) y decisiones técnicas definidas por arquitectura/pruebas (Categoría B); operaciones sensibles (Categoría C) mantienen aprobación explícita. Se aplica auditoría diferencial reutilizando evidencia vigente y se permite ejecución paralela de tareas/subtareas independientes con aislamiento de archivos y contratos.
 
@@ -29,7 +32,7 @@ F00 auditoría; F01 fundamentos; F02 backend e identidad; F03 agenda/colaboraci�
 | [S01](tareas/S01.md) | F04 | P1 | M02, A07 | Offline cifrado | Sin acceso vencido, sin persistencia web, datos/claves purgados y aislamiento probado |
 | [S02](tareas/S02.md) | F04 | P1 | S01, A06 | Sincronización offline | Sin overwrites ni bypass, borradores autorizados hasta resolución/vencimiento, recuperación y revocación probadas |
 | [ML01](tareas/ML01.md) | F05 | P0 | A01 | Contrato semántico | Catálogo intenciones/entidades aprobado y contrato sin ejecución directa, especificación versionada |
-| [ML02](tareas/ML02.md) | F05 | P0 | ML01 | Piloto y corpus | 100% doble revisión humana, sin discrepancias abiertas, datos ficticios, conjunto de evaluación separado y versionado |
+| [ML02](tareas/ML02.md) | F05 | P0 | ML01 | Piloto y corpus | Validación automática del corpus, procedencia de etiquetas y revisión selectiva del propietario, datos ficticios, conjunto de evaluación separado y versionado |
 | [ML03](tareas/ML03.md) | F05 | P1 | ML02 | Baseline clásico | Mismo split y evidencia comparable; cinco semillas fijadas antes de campaña, media y variabilidad registradas |
 | [ML04](tareas/ML04.md) | F05 | P1 | ML03 | Modelos desde cero | Pesos/tokenizadores desde cero, cinco semillas, reproducibilidad y benchmarking con mismos datos |
 | [ML05](tareas/ML05.md) | F05 | P1 | ML01, A05-T | Motor temporal y diálogo | No inventar fechas/citas, autorización de alternativas y separación por cuenta/sesión/ámbito |
@@ -58,7 +61,7 @@ F00 auditoría; F01 fundamentos; F02 backend e identidad; F03 agenda/colaboraci�
 | G06 | Seguridad | Sin vulnerabilidades reales altas/críticas para publicación, falsos positivos justificados; Zero Trust, anti-IDOR y secretos. |
 | G07 | Privacidad | Datos ficticios, minimización, auditoría, revisión jurídica antes de datos reales, ningún acceso no permitido. |
 | G08 | Accesibilidad | WCAG 2.2 AA, axe-core/Playwright, pruebas manuales web y móvil físicas. |
-| G09 | ML | Dataset aprobado, doble revisión, cinco semillas, métricas/umbrales aprobados y rechazo seguro. |
+| G09 | ML | Dataset aprobado, revisión del usuario, cinco semillas, métricas/umbrales aprobados y rechazo seguro. |
 | G10 | Rendimiento | k6, benchmarking por operación, recursos y compatibilidad ARM; no inventar objetivos. |
 | G11 | Recuperación | RPO <=1 h, RTO <=8 h agenda manual segura, restauración aislada y reconciliación. |
 | G12 | Presupuesto | AWS <=18 USD/mes con impuestos y pruebas temporales; terceros separados previa aprobación. |
