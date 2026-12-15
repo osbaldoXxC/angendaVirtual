@@ -10,6 +10,21 @@ T-001, T-002, T-003 y T-004 cubren aportes a A05-T, W01, S01 y A04, respectivame
 
 Antes de reclamar un ticket, verificar el cierre integrado de sus dependencias, la autorización y las rutas permitidas. Los tickets con ficha incompleta permanecen en BLOCKED hasta completar esa lista, incluso si se cerraron sus dependencias. Trazar AP y resultados con SHA, comando y entorno. G05 se aplica por etapas cuando corresponde. I02 verifica la agregación global. Las pruebas y los gates que requieren AWS quedan sujetos a autorización. Consultar [pendientes por gate](docs/gobierno/PENDIENTES-POR-GATE.md).
 
+Autorización humana vigente: rutas editables autorizadas para T-006 a T-030 (enumeradas y adicionales dentro del módulo del ticket). Catálogo ML aprobado para producto (T-019). Datos reales (T-008) y apply AWS (T-029) NO autorizados.
+
+### Autorizaciones específicas del paso 2
+
+Las rutas enumeradas se autorizan para T-006 a T-030. La ampliación a rutas adicionales se limita exclusivamente a T-012, T-014, T-015, T-016, T-018, T-020, T-025, T-026, T-028, T-029 y T-030 cuando sean necesarias para el objetivo del ticket y pertenezcan a su módulo. Fuera de estos límites, detenerse y reportar. Se mantienen los leases de contratos compartidos.
+
+- Backend: `apps/backend/src/**`, `apps/backend/tests/**` y `apps/backend/prisma/**` solo si el ticket lo indica.
+- Web: `apps/web/src/**`, `apps/web/tests/**`.
+- Mobile: `apps/mobile/**`.
+- Python/ML: `packages/agenda_nlu/**`.
+- Infra: `docs/operacion/**`, `infra/**`, `.github/workflows/**`.
+- Sync: `apps/backend/src/sync*`, `apps/mobile/src/offline/**`.
+
+Quedan excluidos los datos privados en ML, las acciones destructivas, el consumo real de AWS y la publicación productiva. Los umbrales y métricas requieren validación humana para declararse aprobados.
+
 ## Contratos compartidos congelados
 
 | Archivo o ruta | Ticket responsable | Estado |
@@ -38,13 +53,14 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. Ficha incompleta: rutas editables por autorizar. La ficha mantiene A02 en PARTIAL pese a los fundamentos integrados.
+- **Estado:** TODO. La ficha mantiene A02 en PARTIAL pese a los fundamentos integrados.
 - **Subtareas de la ficha**
   - A02.01. Auditar versiones exactas y skills
   - A02.02. diseñar workspaces pnpm
   - A02.03. configurar TS lint y formato
   - A02.04. preparar Docker local y CI solo pruebas
   - A02.05. verificar lockfiles y arranque
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-019 — ML01 — Contrato semántico
 
@@ -61,13 +77,15 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. Ficha incompleta: rutas editables por autorizar.
+- **Estado:** TODO.
 - **Subtareas de la ficha**
   - ML01.01. Derivar opciones de catálogo sin aprobar por inferencia
   - ML01.02. entidades y etiquetas
   - ML01.03. schema y riesgos
   - ML01.04. casos ambiguos/desconocidos
   - ML01.05. solicitar aprobación
+- Autorizado: catálogo semántico 0.2.0-candidate para producto (28 intenciones y 38 entidades). No autorizado: uso de datos privados ni publicación productiva. Se mantienen los controles de producto y la revisión de ambigüedades.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ## IN_PROGRESS
 
@@ -92,13 +110,14 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-005 (A01), T-006 (A02). Ficha incompleta: rutas editables por autorizar. La ficha mantiene A03 en PARTIAL pese a la persistencia inicial integrada.
+- **Estado:** BLOCKED · T-006. La ficha mantiene A03 en PARTIAL pese a la persistencia inicial integrada.
 - **Subtareas de la ficha**
   - A03.01. Revisar modelo lógico
   - A03.02. aprobar ADR constraints y relaciones
   - A03.03. preparar migraciones aisladas
   - A03.04. fixtures ficticios
   - A03.05. probar transacciones, rollback e índices
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-008 — A04 — Identidad y autorización
 
@@ -115,13 +134,15 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-007 (A03). Ficha incompleta: rutas editables por autorizar. La ficha mantiene A04 en PARTIAL. T-004 aporta evidencia de integración de fixtures.
+- **Estado:** BLOCKED · T-007. La ficha mantiene A04 en PARTIAL. T-004 aporta evidencia de integración de fixtures.
 - **Subtareas de la ficha**
   - A04.01. Registro/verificación e invitaciones
   - A04.02. contraseña y LOGIN OTP
   - A04.03. sesiones/refresh/CSRF
   - A04.04. revocación y permisos
   - A04.05. recuperación y operaciones sensibles
+- Autorizado: procedimiento excepcional, criptografía y topología de sesión en el flujo local ficticio no afectado. No autorizado: tratamiento de datos reales. Verificación jurídica para datos reales: pendiente decisión humana.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-009 — A05 — Agenda manual
 
@@ -138,13 +159,14 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-008 (A04). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-008.
 - **Subtareas de la ficha**
   - A05.01. Agenda personal/laboral
   - A05.02. CRUD y privacidad
   - A05.03. categorías/modalidades
   - A05.04. filtros y búsqueda
   - A05.05. histórico, restauración y eliminación lógica
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-010 — A05-T — Temporal y recurrencias
 
@@ -161,13 +183,14 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-009 (A05). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-009.
 - **Subtareas de la ficha**
   - A05-T.01. Zona efectiva y DST
   - A05-T.02. eventos sin hora/all-day
   - A05-T.03. recurrencias y excepciones
   - A05-T.04. edición por ámbito
   - A05-T.05. cruces y recordatorios temporales
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-011 — A06 — Colaboración y avisos
 
@@ -184,7 +207,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-009 (A05), T-010 (A05-T). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-009, T-010.
 - **Subtareas de la ficha**
   - A06.01. Delegar y acuses
   - A06.02. solicitudes y expiración 7 días
@@ -192,6 +215,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - A06.04. finalización y comentarios
   - A06.05. outbox/avisos/consentimiento
   - A06.06. revocación/privatización
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-012 — A07 — Caché y revalidación
 
@@ -208,13 +232,14 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-011 (A06). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-011.
 - **Subtareas de la ficha**
   - A07.01. Claves por alcance
   - A07.02. ETag tras auth
   - A07.03. invalidación por versión
   - A07.04. revalidación clientes
   - A07.05. degradación Redis
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-013 — W01 — Web base
 
@@ -230,13 +255,14 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-008 (A04), T-009 (A05). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-008, T-009.
 - **Subtareas de la ficha**
   - W01.01. Auditar Tailwind/shadcn/router
   - W01.02. tokens índigo e i18n
   - W01.03. sesión segura
   - W01.04. calendario y editor
   - W01.05. layout adaptativo
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-014 — W02 — Web colaboración
 
@@ -252,13 +278,14 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-013 (W01), T-011 (A06), T-012 (A07). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-013, T-011, T-012.
 - **Subtareas de la ficha**
   - W02.01. Bandejas y acuses
   - W02.02. avisos y búsqueda
   - W02.03. preferencias
   - W02.04. revalidación y errores
   - W02.05. E2E y axe-core
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-015 — M01 — Móvil base seguro
 
@@ -274,13 +301,15 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-008 (A04). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-008.
 - **Subtareas de la ficha**
   - M01.01. Auditar Expo y NativeWind
   - M01.02. React Navigation
   - M01.03. login y SecureStore
   - M01.04. bloqueo segundo plano
   - M01.05. biometría y preferencias
+- Autorizado: trabajo de biometría en Android mínimo. iOS y dispositivos físicos quedan pendientes de auditoría.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-016 — M02 — Móvil agenda
 
@@ -296,13 +325,14 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-015 (M01), T-011 (A06), T-012 (A07). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-015, T-011, T-012.
 - **Subtareas de la ficha**
   - M02.01. Calendario y editor
   - M02.02. delegación y avisos
   - M02.03. accesibilidad nativa
   - M02.04. red 4G/WiFi y errores
   - M02.05. E2E
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-017 — S01 — Offline cifrado
 
@@ -318,13 +348,14 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-016 (M02), T-012 (A07). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-016, T-012.
 - **Subtareas de la ficha**
   - S01.01. Auditar almacenamiento/llaves
   - S01.02. ventana 30/90 días por solapamiento
   - S01.03. desbloqueo y reloj
   - S01.04. vencimiento 7 días/avisos
   - S01.05. purga logout/revocación
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-018 — S02 — Sincronización offline
 
@@ -340,13 +371,14 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-017 (S01), T-011 (A06). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-017, T-011.
 - **Subtareas de la ficha**
   - S02.01. Cola cifrada
   - S02.02. revalidación y reautenticación
   - S02.03. versiones/idempotencia
   - S02.04. conflicto manual y borradores
   - S02.05. purga y reintentos
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-020 — ML02 — Piloto y corpus
 
@@ -362,13 +394,15 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-019 (ML01). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-019.
 - **Subtareas de la ficha**
   - ML02.01. Preparar la revisión selectiva del propietario
   - ML02.02. comparar estrategias y Label Studio/JSONL
   - ML02.03. piloto 500 y evaluación de calidad de anotación
   - ML02.04. Corpus de 5000 y revisión selectiva del propietario
   - ML02.05. split por grupos y hash
+- Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-021 — ML03 — Baseline clásico
 
@@ -384,13 +418,15 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-020 (ML02). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-020.
 - **Subtareas de la ficha**
   - ML03.01. TF-IDF sin leakage
   - ML03.02. regresión logística
   - ML03.03. CRF
   - ML03.04. semillas reproducibles
   - ML03.05. reporte por intención/entidad
+- Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-022 — ML04 — Modelos desde cero
 
@@ -406,13 +442,15 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-021 (ML03). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-021.
 - **Subtareas de la ficha**
   - ML04.01. Comparar tokenizadores
   - ML04.02. BiGRU/BiLSTM
   - ML04.03. Transformer compacto
   - ML04.04. entrenamiento PyTorch
   - ML04.05. comparar resultados y recursos
+- Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-023 — ML05 — Motor temporal y diálogo
 
@@ -428,13 +466,14 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-019 (ML01), T-010 (A05-T). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-019, T-010.
 - **Subtareas de la ficha**
   - ML05.01. Resolución temporal determinista
   - ML05.02. ambigüedad
   - ML05.03. contexto 30 min
   - ML05.04. comparar Redis/RAM y límite turnos
   - ML05.05. propuestas 5 min
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-024 — ML06 — Calibración y calidad
 
@@ -450,13 +489,15 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-022 (ML04), T-023 (ML05). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-022, T-023.
 - **Subtareas de la ficha**
   - ML06.01. Comparar detección desconocidos
   - ML06.02. calibrar en validación
   - ML06.03. medir por riesgo
   - ML06.04. fijar umbrales con aprobación
   - ML06.05. prueba congelada
+- Autorizado: proponer umbrales y métricas con justificación técnica y documentar las herramientas de escaneo. No autorizado: declarar aprobados los umbrales o métricas ni publicar. Estado de umbrales y métricas: propuestos, pendientes de validación humana. Pendiente decisión humana.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-025 — ML07 — Optimización y registro
 
@@ -472,13 +513,14 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-024 (ML06). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-024.
 - **Subtareas de la ficha**
   - ML07.01. Evaluar ONNX ARM64
   - ML07.02. comparar FP32 FP16 INT8
   - ML07.03. medir paridad/CPU/RAM
   - ML07.04. manifest/hash
   - ML07.05. plan de activación y rollback
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-026 — ML08 — NLU textual
 
@@ -495,7 +537,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-025 (ML07), T-011 (A06), T-012 (A07). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-025, T-011, T-012.
 - **Subtareas de la ficha**
   - ML08.01. Coordinador Redis
   - ML08.02. cuotas 20/5 y una activa
@@ -503,6 +545,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - ML08.04. polling 1–5 s
   - ML08.05. confirmaciones
   - ML08.06. historial/feedback/títulos
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-027 — ML09 — STT autoalojado
 
@@ -518,13 +561,14 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-019 (ML01), T-015 (M01). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-019, T-015.
 - **Subtareas de la ficha**
   - ML09.01. Evaluar Vosk español/ARM64
   - ML09.02. formatos compatibles
   - ML09.03. normalización
   - ML09.04. streaming y buffers
   - ML09.05. revisión de transcripción
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-028 — ML10 — Voz y TTS
 
@@ -540,7 +584,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-026 (ML08), T-027 (ML09). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-026, T-027.
 - **Subtareas de la ficha**
   - ML10.01. Integrar texto/voz
   - ML10.02. Piper local candidato
@@ -548,6 +592,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - ML10.04. pausar/reanudar/detener
   - ML10.05. velocidades 0.5–2 por 0.25
   - ML10.06. fallback texto
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-029 — I01 — Infraestructura local y diseño AWS
 
@@ -563,7 +608,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-006 (A02), T-008 (A04). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-006, T-008.
 - **Subtareas de la ficha**
   - I01.01. Auditar Docker/ARM
   - I01.02. Terraform plan y estado
@@ -571,6 +616,8 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - I01.04. backup WAL/PITR
   - I01.05. costos y capacidad
   - I01.06. runbooks de operación
+- Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica. Pendiente decisión humana.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-030 — I02 — Integración y gates
 
@@ -586,7 +633,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-029 (I01), T-014 (W02), T-016 (M02), T-018 (S02), T-028 (ML10). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED · T-029, T-014, T-016, T-018, T-028.
 - **Subtareas de la ficha**
   - I02.01. Regresión integral
   - I02.02. agregación V8/Istanbul
@@ -595,6 +642,8 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - I02.05. k6 y ARM
   - I02.06. ensayo RPO/RTO y presupuesto
   - I02.07. revisión legal/riesgo
+- Autorizado: proponer umbrales y métricas con justificación técnica y documentar las herramientas de escaneo. No autorizado: declarar aprobados los umbrales o métricas ni publicar. Estado de umbrales y métricas: propuestos, pendientes de validación humana. Pendiente decisión humana. La revisión legal y de riesgo sigue pendiente.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-031 — I03 — Entrega manual autorizada
 
