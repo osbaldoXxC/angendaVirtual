@@ -27,28 +27,6 @@ Al reclamar un ticket, registra una sola máquina (A o B) en `Assignee/Machine`.
 
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
 
-### T-005 — A01 — Auditoría inicial
-
-- **ID:** T-005
-- **Assignee/Machine:** A
-- **Ficha de origen:** [A01](docs/gobierno/tareas/A01.md) · F00 · P0
-- **Objetivo:** Auditar en modo de solo lectura la base del repositorio, los permisos, los contratos y la trazabilidad AP.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación. Implementación, instalación y modificaciones del repositorio.
-- **Archivos permitidos:** `docs/operacion/AUDITORIA-A01.md` (nuevo). El código de aplicación es de solo lectura.
-- **Dependencias:** Ninguna.
-- **Condiciones de la ficha:** Identidad/ruta del repositorio privado existente y acceso autorizado. No inventar develop ni remotos.
-- **Criterios de aceptación:** (G01, G02, G06, G07) Ruta y base SHA verificadas, inventario sin modificaciones, discrepancias y preguntas clasificadas, aprobación de alcance posterior. Informe escrito en `docs/operacion/AUDITORIA-A01.md` con hallazgos, riesgos y recomendaciones; `pnpm verify` verde; sin cambios en código de aplicación.
-- **Comando de verificación:** `pnpm verify`. Referencia del tablero. Para A01 corresponde solo la comprobación documental de los gates de la ficha.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** IN_PROGRESS. Auditoría de solo lectura con la salida documental autorizada.
-- **Subtareas de la ficha**
-  - A01.01. Identificar repo y permisos
-  - A01.02. inventariar base y cambios
-  - A01.03. contrastar decisiones y contratos
-  - A01.04. clasificar AP y pendientes
-  - A01.05. proponer alcance A02
-
 ## BLOCKED
 
 ### T-006 — A02 — Fundamentos monorepo
@@ -713,6 +691,28 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6 Astra.
 - **Estado:** DONE. Diseño candidato con amenazas, custodia de llaves, rotación, purga y plan de pruebas en el [PR #68](https://github.com/osbaldoXxC/angendaVirtual/pull/68), integrado en `develop` (`e9d3a3f`). `pnpm verify` en Windows y CI de Linux/Windows PASS sobre `6757135`. Las pruebas físicas y la habilitación siguen en S01.
+
+### T-005 — A01 — Auditoría inicial
+
+- **ID:** T-005
+- **Assignee/Machine:** A
+- **Ficha de origen:** [A01](docs/gobierno/tareas/A01.md) · F00 · P0
+- **Objetivo:** Auditar en modo de solo lectura la base del repositorio, los permisos, los contratos y la trazabilidad AP.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación. Implementación, instalación y modificaciones del repositorio.
+- **Archivos permitidos:** `docs/operacion/AUDITORIA-A01.md` (nuevo). El código de aplicación es de solo lectura.
+- **Dependencias:** Ninguna.
+- **Condiciones de la ficha:** Identidad/ruta del repositorio privado existente y acceso autorizado. No inventar develop ni remotos.
+- **Criterios de aceptación:** (G01, G02, G06, G07) Ruta y base SHA verificadas, inventario sin modificaciones, discrepancias y preguntas clasificadas, aprobación de alcance posterior. Informe escrito en `docs/operacion/AUDITORIA-A01.md` con hallazgos, riesgos y recomendaciones; `pnpm verify` verde; sin cambios en código de aplicación.
+- **Comando de verificación:** `pnpm verify`. Referencia del tablero. Para A01 corresponde solo la comprobación documental de los gates de la ficha.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** DONE. Auditoría diferencial y salida documental `docs/operacion/AUDITORIA-A01.md` en el [PR #70](https://github.com/osbaldoXxC/angendaVirtual/pull/70), integrado por squash en `develop` (`8226568`). `pnpm verify` en OSBA y CI de Linux/Windows PASS sobre `d6e5518`.
+- **Subtareas de la ficha**
+  - A01.01. Identificar repo y permisos
+  - A01.02. inventariar base y cambios
+  - A01.03. contrastar decisiones y contratos
+  - A01.04. clasificar AP y pendientes
+  - A01.05. proponer alcance A02
 
 ## Plantilla de ticket
 
