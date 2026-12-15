@@ -56,7 +56,6 @@ export async function startWavCapture(signal: AbortSignal): Promise<WavCapture> 
     let resolveResult!: (blob:Blob)=>void;
     let rejectResult!: (error:Error)=>void;
     const result = new Promise<Blob>((resolve,reject)=>{resolveResult=resolve; rejectResult=reject;});
-    let timer: ReturnType<typeof setTimeout>;
     const finish = (error?:Error) => {
       if (finished) return;
       finished = true;
@@ -104,7 +103,7 @@ export async function startWavCapture(signal: AbortSignal): Promise<WavCapture> 
       if(samples>=MAX_SAMPLES) finish();
     };
     source.connect(processor); processor.connect(mute); mute.connect(audioContext.destination);
-    timer=setTimeout(()=>finish(),60_000);
+    const timer=setTimeout(()=>finish(),60_000);
     if(signal.aborted) cancel();
     return {result,stop:()=>finish()};
   } catch (error) {
