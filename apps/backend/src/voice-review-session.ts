@@ -16,14 +16,14 @@ type Scope = Pick<
 /** One authenticated connection and calendar. The host closes it on
  * disconnect, inactivity, scope change or revocation. Never persist it. */
 export class VoiceReviewSession {
-  readonly #scope:Scope;
-  readonly #review=new NluReviewSession();
-  #revision=0;
-  #transcript?:string;
-  #preparing=false;
+  readonly #scope: Scope;
+  readonly #review = new NluReviewSession();
+  #revision = 0;
+  #transcript?: string;
+  #preparing = false;
   #pendingDelivery?: number;
-  #active?:AbortController;
-  readonly #privacy:VoicePrivacy;
+  #active?: AbortController;
+  readonly #privacy: VoicePrivacy;
 
   constructor(
     private readonly db: PrismaClient,
@@ -58,10 +58,10 @@ export class VoiceReviewSession {
   #clearTurn() {
     ++this.#revision;
     this.#active?.abort();
-    this.#active=undefined;
-    this.#transcript=undefined;
-    this.#preparing=false;
-    this.#pendingDelivery=undefined;
+    this.#active = undefined;
+    this.#transcript = undefined;
+    this.#preparing = false;
+    this.#pendingDelivery = undefined;
     this.#review.close();
   }
 
@@ -106,10 +106,16 @@ export class VoiceReviewSession {
     if (revision === this.#revision) this.#clearTurn();
   }
 
-  edit(revision:number,text:unknown) {
-    if (!this.#transcript || revision!==this.#revision || this.#pendingDelivery!==undefined) return stale;
-    const value=parseSttOutput({status:"review_required",text});
-    if (value.status!=="review_required") return {status:"invalid"} as const;
+  edit(revision: number, text: unknown) {
+    if (
+      !this.#transcript ||
+      revision !== this.#revision ||
+      this.#pendingDelivery !== undefined
+    )
+      return stale;
+    const value = parseSttOutput({ status: "review_required", text });
+    if (value.status !== "review_required")
+      return { status: "invalid" } as const;
     this.#clearTurn();
     this.#transcript = value.text;
     return { ...value, revision: this.#revision };
@@ -143,28 +149,46 @@ export class VoiceReviewSession {
       );
       return revision === this.#revision ? result : stale;
     } finally {
-      if (revision===this.#revision) {
-        this.#preparing=this.#pendingDelivery===revision;
-        this.#active=undefined;
+      if (revision === this.#revision) {
+        this.#preparing = this.#pendingDelivery === revision;
+        this.#active = undefined;
       }
     }
   }
 
   /** The transport submits the visible revision and any edits in one request. */
-  async prepareReviewed(dispatch:Dispatch,token:string,input:{
-    revision:number;text:unknown;controls:readonly unknown[];
-  },infer:TextInference,onPendingDelivery?: (revision: number) => void) {
+  async prepareReviewed(
+    dispatch: Dispatch,
+    token: string,
+    input: {
+      revision: number;
+      text: unknown;
+      controls: readonly unknown[];
+    },
+    infer: TextInference,
+    onPendingDelivery?: (revision: number) => void,
+  ) {
     if (!this.#sameScope(dispatch)) return unavailable;
-    const edited=this.edit(input.revision,input.text);
-    if (edited.status!=="review_required") return unavailable;
+    const edited = this.edit(input.revision, input.text);
+    if (edited.status !== "review_required") return unavailable;
     if (onPendingDelivery) {
       this.#pendingDelivery = edited.revision;
       onPendingDelivery(edited.revision);
     }
-    const result=await this.prepare(dispatch,token,edited.revision,input.controls,infer);
-    if (edited.revision!==this.#revision || result.status==="stale") return unavailable;
-    if (result.status==="clarification_required" || result.status==="split_required") {
-      return {...result,transcriptRevision:edited.revision};
+    const result = await this.prepare(
+      dispatch,
+      token,
+      edited.revision,
+      input.controls,
+      infer,
+    );
+    if (edited.revision !== this.#revision || result.status === "stale")
+      return unavailable;
+    if (
+      result.status === "clarification_required" ||
+      result.status === "split_required"
+    ) {
+      return { ...result, transcriptRevision: edited.revision };
     }
     this.#transcript = undefined;
     return result;
@@ -182,8 +206,9 @@ export class VoiceReviewSession {
     return true;
   }
 
-  click(token:string,event:unknown) {
-    if (this.#pendingDelivery !== undefined) return Promise.resolve(unavailable);
-    return this.#review.click(token,event);
+  click(token: string, event: unknown) {
+    if (this.#pendingDelivery !== undefined)
+      return Promise.resolve(unavailable);
+    return this.#review.click(token, event);
   }
 }
