@@ -6,7 +6,8 @@ from .auto_pipeline import check, read
 from .clock_boundary import refine_clock
 from .context_entities import SHORT_TITLES
 from .crf_inference import with_crf_entities
-from .integral_turn import ROOT, components, interpret_with, predictors, strategy, validate_payload
+from .integral_turn import ROOT, components, interpret_with, model_files, strategy, validate_payload
+from .subword_turn import load_predictor
 from .literal_bio import tags
 from .pilot import digest
 
@@ -57,7 +58,10 @@ def candidate_models(root):
     check(report["components"], components())
     for key in ("activated", "promoted", "test_evaluated", "holdout_evaluated"):
         check(report[key], False)
-    return replace_creation(predictors(root), verified_decoder(report, root))
+    raw = verified_decoder(report, root)
+    return {name: load_predictor(*model_files(root, name, spec), int8=True,
+                                 _clock_creation_raw=raw if name == "creation" else None)
+            for name, spec in components().items()}
 
 
 def run(payload, root):
