@@ -23,14 +23,6 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 ## TODO
 
-## IN_PROGRESS
-
-Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
-
-Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
-
-## BLOCKED
-
 ### T-006 — A02 — Fundamentos monorepo
 
 - **ID:** T-006
@@ -46,13 +38,44 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-005 (A01). Ficha incompleta: rutas editables por autorizar. La ficha mantiene A02 en PARTIAL pese a los fundamentos integrados.
+- **Estado:** TODO. Ficha incompleta: rutas editables por autorizar. La ficha mantiene A02 en PARTIAL pese a los fundamentos integrados.
 - **Subtareas de la ficha**
   - A02.01. Auditar versiones exactas y skills
   - A02.02. diseñar workspaces pnpm
   - A02.03. configurar TS lint y formato
   - A02.04. preparar Docker local y CI solo pruebas
   - A02.05. verificar lockfiles y arranque
+
+### T-019 — ML01 — Contrato semántico
+
+- **ID:** T-019
+- **Assignee/Machine:** —
+- **Ficha de origen:** [ML01](docs/gobierno/tareas/ML01.md) · F05 · P0
+- **Objetivo:** Versionar el contrato semántico de intenciones, entidades y salidas y obtener la aprobación aplicable a producto.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/semantic_catalog.py`, `packages/agenda_nlu/src/agenda_nlu/semantic_bridge.py`, `packages/agenda_nlu/src/agenda_nlu/semantic_refinement.py`, `packages/agenda_nlu/tests/test_semantic_*.py` (derivado de ficha ML01).
+- **Contratos compartidos por confirmar:** Comprobar si la especificación se materializa en tipos exportados en `packages/**`.
+- **Dependencias:** T-005 (A01)
+- **Condiciones de la ficha:** El propietario aprobó el [inventario 0.2.0-candidate](docs/ml/CATALOGO-CANDIDATO-REVISION.md) de 28 intenciones y 38 entidades para anotación y entrenamiento. La decisión se limita a la versión verificada y deja pendientes los controles de producto y la revisión de ambigüedades.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Catálogo intenciones/entidades aprobado y contrato sin ejecución directa, especificación versionada.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** TODO. Ficha incompleta: rutas editables por autorizar.
+- **Subtareas de la ficha**
+  - ML01.01. Derivar opciones de catálogo sin aprobar por inferencia
+  - ML01.02. entidades y etiquetas
+  - ML01.03. schema y riesgos
+  - ML01.04. casos ambiguos/desconocidos
+  - ML01.05. solicitar aprobación
+
+## IN_PROGRESS
+
+Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
+
+Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+
+## BLOCKED
 
 ### T-007 — A03 — Modelo físico y persistencia
 
@@ -324,29 +347,6 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - S02.03. versiones/idempotencia
   - S02.04. conflicto manual y borradores
   - S02.05. purga y reintentos
-
-### T-019 — ML01 — Contrato semántico
-
-- **ID:** T-019
-- **Assignee/Machine:** —
-- **Ficha de origen:** [ML01](docs/gobierno/tareas/ML01.md) · F05 · P0
-- **Objetivo:** Versionar el contrato semántico de intenciones, entidades y salidas y obtener la aprobación aplicable a producto.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/semantic_catalog.py`, `packages/agenda_nlu/src/agenda_nlu/semantic_bridge.py`, `packages/agenda_nlu/src/agenda_nlu/semantic_refinement.py`, `packages/agenda_nlu/tests/test_semantic_*.py` (derivado de ficha ML01).
-- **Contratos compartidos por confirmar:** Comprobar si la especificación se materializa en tipos exportados en `packages/**`.
-- **Dependencias:** T-005 (A01)
-- **Condiciones de la ficha:** El propietario aprobó el [inventario 0.2.0-candidate](docs/ml/CATALOGO-CANDIDATO-REVISION.md) de 28 intenciones y 38 entidades para anotación y entrenamiento. La decisión se limita a la versión verificada y deja pendientes los controles de producto y la revisión de ambigüedades.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Catálogo intenciones/entidades aprobado y contrato sin ejecución directa, especificación versionada.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-005 (A01). Ficha incompleta: rutas editables por autorizar.
-- **Subtareas de la ficha**
-  - ML01.01. Derivar opciones de catálogo sin aprobar por inferencia
-  - ML01.02. entidades y etiquetas
-  - ML01.03. schema y riesgos
-  - ML01.04. casos ambiguos/desconocidos
-  - ML01.05. solicitar aprobación
 
 ### T-020 — ML02 — Piloto y corpus
 
