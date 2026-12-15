@@ -12,8 +12,8 @@ Antes de reclamar un ticket, verificar el cierre integrado de sus dependencias, 
 
 | Archivo o ruta | Ticket responsable | Estado |
 |---|---|---|
-| `apps/backend/prisma/schema.prisma` | — | Libre. T-007 debe confirmar el alcance del modelo físico. |
-| `apps/backend/prisma/migrations/**` | — | Libre. T-007 debe confirmar las migraciones pendientes. |
+| `apps/backend/prisma/schema.prisma` | — | Libre. Congelar al reclamar T-007 cuando quede autorizado el alcance del modelo físico. |
+| `apps/backend/prisma/migrations/**` | — | Libre. Congelar al reclamar T-007 para las migraciones aisladas de A03. |
 | Tipos exportados en `packages/**` | — | Libre. Validar las rutas al delimitar los contratos de cada ticket. |
 | `apps/backend/src/application-http.ts` | — | Libre. Validar necesidad al delimitar los tickets con composición HTTP. |
 
@@ -28,10 +28,10 @@ Al reclamar un ticket con cambios autorizados en un contrato compartido, registr
 - **Ficha de origen:** [A01](docs/gobierno/tareas/A01.md) · F00 · P0
 - **Objetivo:** Auditar en modo de solo lectura la base del repositorio, los permisos, los contratos y la trazabilidad AP.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación. Implementación, instalación y modificaciones del repositorio.
-- **Archivos permitidos:** Ninguno. Auditoría de solo lectura.
+- **Archivos permitidos:** `docs/operacion/AUDITORIA-A01.md` (nuevo). El código de aplicación es de solo lectura.
 - **Dependencias:** Ninguna.
 - **Condiciones de la ficha:** Identidad/ruta del repositorio privado existente y acceso autorizado. No inventar develop ni remotos.
-- **Criterios de aceptación:** (G01, G02, G06, G07) Ruta y base SHA verificadas, inventario sin modificaciones, discrepancias y preguntas clasificadas, aprobación de alcance posterior.
+- **Criterios de aceptación:** (G01, G02, G06, G07) Ruta y base SHA verificadas, inventario sin modificaciones, discrepancias y preguntas clasificadas, aprobación de alcance posterior. Informe escrito en `docs/operacion/AUDITORIA-A01.md` con hallazgos, riesgos y recomendaciones; `pnpm verify` verde; sin cambios en código de aplicación.
 - **Comando de verificación:** `pnpm verify`. Referencia del tablero. Para A01 corresponde solo la comprobación documental de los gates de la ficha.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
@@ -58,7 +58,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [A02](docs/gobierno/tareas/A02.md) · F01 · P0
 - **Objetivo:** Completar la verificación del monorepo reproducible, con workspaces pnpm, herramientas fijadas, Docker local y CI de pruebas.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `package.json`, `pnpm-workspace.yaml`, `tsconfig.json`, `eslint.config.mjs`, `.prettierignore`, `Dockerfile`, `compose.yaml`, `.github/workflows/verify.yml` (derivado de ficha A02).
 - **Contratos compartidos por confirmar:** Comprobar si los cambios de workspaces requieren tocar tipos exportados en `packages/**`.
 - **Dependencias:** T-005 (A01)
 - **Condiciones de la ficha:** Auditar estructura real, Node 24 LTS, versiones, ARM64 y permisos de instalación.
@@ -81,7 +81,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [A03](docs/gobierno/tareas/A03.md) · F02 · P0
 - **Objetivo:** Completar el modelo físico y la persistencia, con restricciones relacionales, migraciones aisladas y pruebas transaccionales.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `apps/backend/prisma/schema.prisma`, `apps/backend/prisma/migrations/**`, `apps/backend/tests/persistence.integration.test.ts`, `apps/backend/tests/links.integration.test.ts` (derivado de ficha A03).
 - **Contratos compartidos por confirmar:** `apps/backend/prisma/schema.prisma` y `apps/backend/prisma/migrations/**` para el modelo físico pendiente, sujetos a la lista de rutas autorizada.
 - **Dependencias:** T-005 (A01), T-006 (A02)
 - **Condiciones de la ficha:** Modelo físico, retención residual y contratos de wire por aprobar antes de tareas afectadas.
@@ -104,7 +104,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [A04](docs/gobierno/tareas/A04.md) · F02 · P0
 - **Objetivo:** Completar registro, inicio de sesión, sesiones, revocación y recuperación, reutilizando la evidencia integrada.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `apps/backend/src/registration-*.ts`, `apps/backend/src/login-*.ts`, `apps/backend/src/complete-login.ts`, `apps/backend/src/password-*.ts`, `apps/backend/src/session-http.ts`, `apps/backend/src/session-refresh.ts`, `apps/backend/src/session-revocation.ts`, `apps/backend/src/recovery-*.ts`, `apps/backend/tests/registration-*.integration.test.ts`, `apps/backend/tests/login-*.integration.test.ts`, `apps/backend/tests/complete-login.integration.test.ts`, `apps/backend/tests/session-*.integration.test.ts`, `apps/backend/tests/recovery-*.integration.test.ts` (derivado de ficha A04).
 - **Contratos compartidos por confirmar:** Comprobar si la persistencia o la composición HTTP pendientes requieren Prisma o `apps/backend/src/application-http.ts`.
 - **Dependencias:** T-007 (A03)
 - **Condiciones de la ficha:** Procedimiento excepcional, criptografía, topología de sesión y verificación jurídica para datos reales. No bloquear flujo local ficticio no afectado.
@@ -127,7 +127,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [A05](docs/gobierno/tareas/A05.md) · F03 · P0
 - **Objetivo:** Completar la agenda manual personal y laboral, con operaciones sobre citas, búsqueda, historial y restauración.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `apps/backend/src/calendar-repository.ts`, `apps/backend/src/owned-agenda-http.ts`, `apps/backend/src/owned-appointment-search-http.ts`, `apps/backend/src/tolerant-search-http.ts`, `apps/backend/src/categories*.ts`, `apps/backend/src/custom-modalities*.ts`, `apps/backend/src/timed-appointment-http.ts`, `apps/backend/src/timed-appointment-mutation.ts`, `apps/backend/src/timed-appointment-service.ts`, `apps/backend/src/civil-appointment-service.ts`, `apps/backend/src/recoverable-appointments.ts`, `apps/backend/src/appointment-soft-delete.ts` (derivado de ficha A05).
 - **Contratos compartidos por confirmar:** Comprobar si el wire o los índices requieren Prisma o `apps/backend/src/application-http.ts`.
 - **Dependencias:** T-008 (A04)
 - **Condiciones de la ficha:** Wire, índices, validación temporal mínima. Sin introducir suposiciones sobre campos pendientes.
@@ -150,7 +150,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [A05-T](docs/gobierno/tareas/A05-T.md) · F03 · P1
 - **Objetivo:** Completar las reglas de fecha, hora y zona efectiva, las recurrencias, su edición por ámbito y los cruces temporales.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `apps/backend/src/civil-temporal.ts`, `apps/backend/src/civil-appointment-dates.ts`, `apps/backend/src/civil-recurrence.ts`, `apps/backend/src/civil-series-*.ts`, `apps/backend/src/timed-appointment-service.ts`, `apps/backend/src/timed-appointment-service.test.ts`, `apps/backend/src/civil-appointment-edit.ts` (derivado de ficha A05-T).
 - **Contratos compartidos por confirmar:** Comprobar si las recurrencias requieren cambios en Prisma o en la composición HTTP.
 - **Dependencias:** T-009 (A05)
 - **Condiciones de la ficha:** Resolver límites de expansión, extremos exactos y diálogo DST antes de cada caso afectado.
@@ -173,7 +173,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [A06](docs/gobierno/tareas/A06.md) · F03 · P0
 - **Objetivo:** Completar la delegación, los acuses y las solicitudes sobre citas, con aprobación transaccional y avisos sujetos a consentimiento y revocación.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `apps/backend/src/appointment-assignment*.ts`, `apps/backend/src/appointment-change-requests*.ts`, `apps/backend/src/appointment-comments*.ts`, `apps/backend/src/appointment-completion.ts`, `apps/backend/src/appointment-privacy.ts`, `apps/backend/src/assigned-agenda*.ts`, `apps/backend/src/collaboration-queries.ts`, `apps/backend/src/delegated-*-create.ts`, `apps/backend/src/reminder-*.ts`, `apps/backend/src/push-devices*.ts` (derivado de ficha A06).
 - **Contratos compartidos por confirmar:** Comprobar si las asignaciones, el outbox o los endpoints requieren Prisma o `apps/backend/src/application-http.ts`.
 - **Dependencias:** T-009 (A05), T-010 (A05-T)
 - **Condiciones de la ficha:** Contratos de estados, reintentos de entrega y reglas residuales OP06.
@@ -197,7 +197,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [A07](docs/gobierno/tareas/A07.md) · F03 · P1
 - **Objetivo:** Completar claves, ETag, invalidación y revalidación en clientes, con degradación segura ante fallos de Redis.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `apps/backend/src/owned-agenda-http.ts`, `apps/backend/src/timed-appointment-http.ts`, `apps/web/src/http.ts`, `apps/web/src/private-web-transport.mjs` (derivado de ficha A07). Queda por delimitar el adaptador Redis.
 - **Contratos compartidos por confirmar:** Comprobar si la revalidación afecta tipos exportados en `packages/**` o la composición HTTP.
 - **Dependencias:** T-011 (A06)
 - **Condiciones de la ficha:** TTL/claves, matriz de degradación y pruebas de atomicidad.
@@ -220,7 +220,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [W01](docs/gobierno/tareas/W01.md) · F04 · P1
 - **Objetivo:** Completar la base web con sesión segura, calendario, editor, internacionalización y diseño adaptable.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `apps/web/src/main.tsx`, `apps/web/src/AgendaApp.tsx`, `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`, `apps/web/src/AppointmentEditor.tsx`, `apps/web/src/editor-messages.ts`, `apps/web/src/SessionManager.tsx`, `apps/web/src/session-messages.ts` (derivado de ficha W01).
 - **Dependencias:** T-008 (A04), T-009 (A05)
 - **Condiciones de la ficha:** Auditoría librerías, prototipos y matriz navegadores.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) React/Vite, es-MX/en-US, navegación accesible, RAM sin localStorage, formularios validados.
@@ -242,7 +242,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [W02](docs/gobierno/tareas/W02.md) · F04 · P1
 - **Objetivo:** Completar bandejas, acuses, avisos, búsqueda y preferencias web, con revalidación y pruebas de accesibilidad.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `apps/web/src/Collaboration*.tsx`, `apps/web/src/NotificationInbox.tsx`, `apps/web/src/SharedAcknowledge.tsx`, `apps/web/src/AppointmentSearch.tsx`, `apps/web/src/ReminderPreferences.tsx`, `apps/web/src/http.ts` (derivado de ficha W02). Quedan por delimitar las rutas propias de E2E y axe-core de colaboración.
 - **Dependencias:** T-013 (W01), T-011 (A06), T-012 (A07)
 - **Condiciones de la ficha:** Versiones estables vigentes, Safari real, auditoría de componentes.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Playwright/axe-core, WCAG 2.2 AA manual, permisos y estados accesibles. Navegadores reales según alcance.
@@ -264,7 +264,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [M01](docs/gobierno/tareas/M01.md) · F04 · P1
 - **Objetivo:** Completar la base móvil con navegación, sesión segura, bloqueo en segundo plano y biometría.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `apps/mobile/App.tsx`, `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/SessionManager.tsx`, `apps/mobile/src/session/**`, `apps/mobile/src/session-messages.ts`, `apps/mobile/src/strings.ts` (derivado de ficha M01). Quedan por delimitar las rutas de navegación y biometría que la ficha deja para auditoría.
 - **Dependencias:** T-008 (A04)
 - **Condiciones de la ficha:** Android mínimo por auditoría, iOS mínimo pendiente, capacidad dispositivos.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sesiones y cambios de estado seguros en dispositivos físicos, sin credenciales inseguras.
@@ -286,7 +286,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [M02](docs/gobierno/tareas/M02.md) · F04 · P1
 - **Objetivo:** Completar la agenda móvil con calendario, editor, colaboración y avisos, con pruebas nativas y de conectividad.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `apps/mobile/src/CalendarViews.tsx`, `apps/mobile/src/AppointmentEditor.tsx`, `apps/mobile/src/Collaboration*.tsx`, `apps/mobile/src/NotificationInbox.tsx`, `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/Reminder*.tsx`, `apps/mobile/src/useCivilCalendar.ts`, `apps/mobile/src/useTimedCalendar.ts` (derivado de ficha M02). Queda por delimitar la ruta de Maestro.
 - **Dependencias:** T-015 (M01), T-011 (A06), T-012 (A07)
 - **Condiciones de la ficha:** Matriz plataformas y dispositivos, auditoría dependencias.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Maestro y pruebas físicas, TalkBack/VoiceOver, consentimiento y permisos.
@@ -308,7 +308,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [S01](docs/gobierno/tareas/S01.md) · F04 · P1
 - **Objetivo:** Completar el almacenamiento cifrado del snapshot móvil, el desbloqueo, el vencimiento y la purga de datos y claves.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `apps/mobile/src/offline/offline-gate.ts`, `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/sqlcipher-candidate.ts`, `apps/mobile/src/offline/secure-key-store.ts`, `apps/mobile/src/offline/secure-purge-ledger-candidate.ts`, `apps/mobile/src/offline/purge-candidate.ts`, `apps/mobile/src/offline/*clock-candidate.ts`, `apps/mobile/modules/offline-monotonic/**` (derivado de ficha S01).
 - **Dependencias:** T-016 (M02), T-012 (A07)
 - **Condiciones de la ficha:** Cifrado/gestión claves/reloj y escenarios físicos, alcance de snapshot.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin acceso vencido, sin persistencia web, datos/claves purgados y aislamiento probado.
@@ -330,7 +330,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [S02](docs/gobierno/tareas/S02.md) · F04 · P1
 - **Objetivo:** Completar la sincronización offline con cola cifrada, revalidación, idempotencia y resolución manual de conflictos.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `apps/mobile/src/offline/preparation.ts`, `apps/mobile/src/offline/sync-coordinator.ts`, `apps/mobile/src/offline/conflict.ts` (derivado de ficha S02). Queda por delimitar la ruta del endpoint de sincronización según el contrato pendiente.
 - **Dependencias:** T-017 (S01), T-011 (A06)
 - **Condiciones de la ficha:** Contrato sync y manejo de rechazos/transacciones antes de ejecutar.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin overwrites ni bypass, borradores autorizados hasta resolución/vencimiento, recuperación y revocación probadas.
@@ -352,7 +352,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [ML01](docs/gobierno/tareas/ML01.md) · F05 · P0
 - **Objetivo:** Versionar el contrato semántico de intenciones, entidades y salidas y obtener la aprobación aplicable a producto.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/semantic_catalog.py`, `packages/agenda_nlu/src/agenda_nlu/semantic_bridge.py`, `packages/agenda_nlu/src/agenda_nlu/semantic_refinement.py`, `packages/agenda_nlu/tests/test_semantic_*.py` (derivado de ficha ML01).
 - **Contratos compartidos por confirmar:** Comprobar si la especificación se materializa en tipos exportados en `packages/**`.
 - **Dependencias:** T-005 (A01)
 - **Condiciones de la ficha:** El propietario aprobó el [inventario 0.2.0-candidate](docs/ml/CATALOGO-CANDIDATO-REVISION.md) de 28 intenciones y 38 entidades para anotación y entrenamiento. La decisión se limita a la versión verificada y deja pendientes los controles de producto y la revisión de ambigüedades.
@@ -375,7 +375,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [ML02](docs/gobierno/tareas/ML02.md) · F05 · P0
 - **Objetivo:** Preparar el piloto y el corpus sintético con procedencia de etiquetas, control de calidad y split por grupos.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/pilot*.py`, `packages/agenda_nlu/src/agenda_nlu/corpus5000.py`, `packages/agenda_nlu/src/agenda_nlu/grouped_split.py`, `packages/agenda_nlu/src/agenda_nlu/weak_labels.py`, `packages/agenda_nlu/src/agenda_nlu/preannotation.py`, `packages/agenda_nlu/tests/test_pilot.py` (derivado de ficha ML02). La ubicación del corpus versionado y del conjunto independiente queda sujeta a delimitar los artefactos aprobados.
 - **Dependencias:** T-019 (ML01)
 - **Condiciones de la ficha:** Revisión selectiva del propietario y verificación automática de cada ejemplo. Proporciones, herramientas y métricas seleccionadas con evidencia. Rige la decisión vigente sobre supervisión débil trazable y revisión selectiva del propietario.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Validación automática del corpus, procedencia de etiquetas y revisión selectiva del propietario, datos ficticios, conjunto de evaluación separado y versionado.
@@ -397,7 +397,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · F05 · P1
 - **Objetivo:** Establecer un baseline clásico reproducible para intenciones y entidades con TF-IDF, regresión logística y CRF.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/baselines.py`, `packages/agenda_nlu/src/agenda_nlu/baseline_validation.py`, `packages/agenda_nlu/src/agenda_nlu/role_baselines.py`, `packages/agenda_nlu/src/agenda_nlu/weak_classic.py`, `packages/agenda_nlu/src/agenda_nlu/seed_experiment.py`, `packages/agenda_nlu/src/agenda_nlu/entity_report.py`, `packages/agenda_nlu/tests/test_baseline_validation.py`, `packages/agenda_nlu/tests/test_role_baselines.py` (derivado de ficha ML03).
 - **Dependencias:** T-020 (ML02)
 - **Condiciones de la ficha:** Entorno aprobado, datos validados y parámetros experimentales.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Mismo split y evidencia comparable. Cinco semillas fijadas antes de campaña, media y variabilidad registradas.
@@ -419,7 +419,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [ML04](docs/gobierno/tareas/ML04.md) · F05 · P1
 - **Objetivo:** Entrenar y comparar tokenizadores y modelos desde cero con los datos y semillas de referencia.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/tokenizers.py`, `packages/agenda_nlu/src/agenda_nlu/bpe_tokenizer.py`, `packages/agenda_nlu/src/agenda_nlu/models.py`, `packages/agenda_nlu/src/agenda_nlu/candidate_training.py`, `packages/agenda_nlu/src/agenda_nlu/weak_training.py`, `packages/agenda_nlu/src/agenda_nlu/training_*.py`, `packages/agenda_nlu/tests/test_weak_training.py` (derivado de ficha ML04).
 - **Dependencias:** T-021 (ML03)
 - **Condiciones de la ficha:** Entorno local/servicio gratuito por evaluar sin datos privados, hiperparámetros no inventados.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Pesos/tokenizadores desde cero, cinco semillas, reproducibilidad y benchmarking con mismos datos.
@@ -441,7 +441,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [ML05](docs/gobierno/tareas/ML05.md) · F05 · P1
 - **Objetivo:** Resolver el tiempo de forma determinista y gestionar aclaraciones, contexto y propuestas por cuenta, sesión y ámbito.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/spanish_dates.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_times.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_temporal.py`, `packages/agenda_nlu/src/agenda_nlu/temporal_*.py`, `packages/agenda_nlu/src/agenda_nlu/civil_context.py`, `packages/agenda_nlu/src/agenda_nlu/dialogue_turn.py`, `apps/backend/src/nlu-explicit-date.ts`, `apps/backend/src/nlu-proposal-turn.ts`, `packages/agenda_nlu/tests/test_spanish_temporal.py`, `packages/agenda_nlu/tests/test_temporal_features.py` (derivado de ficha ML05).
 - **Dependencias:** T-019 (ML01), T-010 (A05-T)
 - **Condiciones de la ficha:** Conversaciones simultáneas pendiente, límites y almacenamiento por benchmarking.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09) No inventar fechas/citas, autorización de alternativas y separación por cuenta/sesión/ámbito.
@@ -463,7 +463,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · F05 · P1
 - **Objetivo:** Calibrar en validación, evaluar el rechazo seguro y medir el candidato por tipo de operación y riesgo.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`, `packages/agenda_nlu/src/agenda_nlu/validation_evaluation.py`, `packages/agenda_nlu/src/agenda_nlu/quality_report.py`, `packages/agenda_nlu/src/agenda_nlu/blind_evaluation.py`, `packages/agenda_nlu/tests/test_family_calibration.py` (derivado de ficha ML06).
 - **Dependencias:** T-022 (ML04), T-023 (ML05)
 - **Condiciones de la ficha:** Umbrales, métricas y método de detección por evaluar.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Rechazo seguro, no contaminación, informe por intención/entidad/operación/riesgo sin umbrales inventados.
@@ -485,7 +485,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [ML07](docs/gobierno/tareas/ML07.md) · F05 · P2
 - **Objetivo:** Comparar candidatos optimizados en ARM64 y preparar su registro, activación y reversión con evidencia.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/weak_onnx.py`, `packages/agenda_nlu/src/agenda_nlu/int8_turn.py`, `packages/agenda_nlu/src/agenda_nlu/cpu_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/compact_benchmark.py`, `packages/agenda_nlu/tests/test_weak_onnx.py` (derivado de ficha ML07). Quedan por delimitar el manifiesto y la ruta del registro de artefactos.
 - **Dependencias:** T-024 (ML06)
 - **Condiciones de la ficha:** Compatibilidad real, método de activación y alternativa autorizada.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10, G12) Candidato seleccionado con evidencia, S3 privado sujeto a presupuesto, últimas tres versiones y activo/rollback protegidos, reserva RAM 20%.
@@ -507,7 +507,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [ML08](docs/gobierno/tareas/ML08.md) · F05 · P1
 - **Objetivo:** Completar la integración del NLU textual, con coordinador global, cuotas, reintentos, confirmaciones e historial privado.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `apps/backend/src/nlu-running-job.ts`, `apps/backend/src/nlu-text-turn.ts`, `apps/backend/src/nlu-proposal-confirmation.ts`, `apps/backend/tests/nlu-text-turn.test.ts`, `apps/backend/tests/nlu-proposal-confirmation.test.ts`, `apps/web/src/NluConversation.tsx` (derivado de ficha ML08). Quedan por delimitar el coordinador Redis y el almacenamiento de historial y feedback.
 - **Contratos compartidos por confirmar:** Comprobar si la integración textual requiere `apps/backend/src/application-http.ts` o tipos exportados en `packages/**`.
 - **Dependencias:** T-025 (ML07), T-011 (A06), T-012 (A07)
 - **Condiciones de la ficha:** Lua y equidad por evaluar, acceso feedback pendiente, límites de texto y contexto.
@@ -531,7 +531,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [ML09](docs/gobierno/tareas/ML09.md) · F05 · P1
 - **Objetivo:** Evaluar e integrar el STT autoalojado con buffers en memoria y revisión de transcripciones.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/stt_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/stt_turn.py`, `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/src/agenda_nlu/transcription_review.py`, `apps/backend/src/stt-python-worker.ts`, `apps/backend/src/stt-running-job.ts`, `packages/agenda_nlu/tests/test_stt_benchmark.py`, `packages/agenda_nlu/tests/test_stt_turn.py` (derivado de ficha ML09).
 - **Dependencias:** T-019 (ML01), T-015 (M01)
 - **Condiciones de la ficha:** Motor, formatos, buffers, normalización y compatibilidad medidos.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10) Máximo 60 s/10 MB, audio no persistido, eliminación inmediata, incertidumbre requiere aclaración y cancelación segura.
@@ -553,7 +553,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [ML10](docs/gobierno/tareas/ML10.md) · F05 · P1
 - **Objetivo:** Completar la interacción de texto y voz, con TTS local candidato, controles de reproducción y alternativa textual.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/local_speech.py`, `packages/agenda_nlu/src/agenda_nlu/voice_preview.py`, `apps/web/src/VoicePrivacyPanel.tsx`, `apps/web/src/localVoiceFeedback.ts`, `apps/web/src/NluConversation.tsx`, `apps/web/tests/local-voice-feedback.test.cjs`, `apps/web/tests/nlu-conversation.test.cjs`, `packages/agenda_nlu/tests/test_local_speech.py` (derivado de ficha ML10). Queda por delimitar la integración de Piper si se aprueba la evaluación.
 - **Dependencias:** T-026 (ML08), T-027 (ML09)
 - **Condiciones de la ficha:** Piper licencias/compatibilidad y rendimiento por evaluar, configuración privacidad.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10) Flujo E2E sin acceso indebido, voz automática solo entrada voz, permisos por tipo, alternativa textual.
@@ -576,7 +576,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [I01](docs/gobierno/tareas/I01.md) · F06 · P0
 - **Objetivo:** Verificar la infraestructura local y diseñar red, estado Terraform, respaldos, capacidad y operación para AWS.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `docs/operacion/TERRAFORM-Y-RESPALDOS.md`, `docs/operacion/PRESUPUESTO-Y-GATES.md` (derivado de ficha I01). Quedan por delimitar las rutas Terraform y los runbooks específicos de recuperación.
 - **Dependencias:** T-006 (A02), T-008 (A04)
 - **Condiciones de la ficha:** Dominios, SKU, precios, DNS, backup/lock/secretos y autorizaciones facturables.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G10, G11, G12) Diseño reproducible, staging aislado, presupuesto <=18 USD incl impuestos/pruebas, RPO/RTO ensayables. Cualquier apply requiere autorización.
@@ -599,7 +599,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [I02](docs/gobierno/tareas/I02.md) · F06 · P0
 - **Objetivo:** Consolidar la regresión integral, la cobertura, la accesibilidad, la seguridad y la evidencia operativa de los gates.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** `coverage.config.mjs`, `vitest.full-coverage.config.mjs`, `experiments/coverage-*.mjs`, `experiments/coverage-*.d.mts`, `tests/coverage-aggregate.test.ts` (derivado de ficha I02). Quedan por delimitar rutas de k6, herramientas de escaneo y evidencia de ensayos.
 - **Dependencias:** T-029 (I01), T-014 (W02), T-016 (M02), T-018 (S02), T-028 (ML10)
 - **Condiciones de la ficha:** Umbrales de rendimiento, revisión legal y riesgo, herramientas auditadas, evidencia de recuperación.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12) Todos críticos PASS, cada cobertura >=80%, sin altos/críticos, RPO<=1h RTO<=8h demostrados, evidencia completa.
@@ -623,7 +623,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [I03](docs/gobierno/tareas/I03.md) · F07 · P0
 - **Objetivo:** Preparar la entrega manual mediante autorizaciones independientes y comprobaciones de versión, respaldo, rollback y operación.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** Ficha incompleta. La lista de rutas editables queda pendiente de autorización explícita para este ticket.
+- **Archivos permitidos:** pendiente de ficha: La ficha indica verificación y reporte de entrega, pero no ubica el reporte editable ni autoriza ejecutar la publicación.
 - **Dependencias:** T-030 (I02)
 - **Condiciones de la ficha:** Dominios y roles operativos, gates productivos y autorización expresa. No ejecutar esta planificación.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13) Autorizaciones independientes, SHA/digest y rollback comprobados, admin/suplente designados, gates productivos antes de publicación.
