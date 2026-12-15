@@ -1,8 +1,8 @@
 ﻿"""Preparation of bounded, independently reviewable NLU instructions.
 
-This module does not segment text, classify intents, authenticate scopes, issue
-proposals, confirm actions or execute commands. A trusted dialogue layer must
-independently assess segmentation, intent, authorization, privacy and expiry.
+This module checks supplied spans against the shared segmenter. A trusted
+dialogue layer must independently assess segmentation, intent, authorization,
+privacy and expiry. This module does not issue proposals or execute commands.
 """
 from dataclasses import dataclass
 from datetime import datetime
@@ -14,6 +14,7 @@ from .temporal_dialogue import TemporalScope, _valid_scope
 from .temporal_preparation import TemporalInput
 
 MAX_INSTRUCTIONS = 5
+_QUOTE_MARKS = '"“”«»'
 
 
 @dataclass(frozen=True)
@@ -53,9 +54,25 @@ class BatchOutcome:
 
 
 def _is_separator(text: str) -> bool:
-    # Do not silently drop words, digits, symbols, emoji or combining marks.
-    # Punctuation and whitespace between spans are permitted as separators.
-    return all(char.isspace() or category(char).startswith("P") for char in text)
+    # Allow surrounding punctuation on a single span while keeping title quotes.
+    return all(char.isspace() or (category(char).startswith("P") and char not in _QUOTE_MARKS)
+               for char in text)
+
+
+def _matches_segmentation(text: str, spans: list[tuple[int, int]]) -> bool:
+    # The preview module imports transcription_review, which also uses this validator.
+    from .experimental_cli import _QUOTED_SEGMENT, _segments
+
+    if len(spans) == 1:
+        start, end = spans[0]
+        if not _is_separator(text[:start]) or not _is_separator(text[end:]):
+            return False
+        phrase = text[start:end].strip(" \t\r\n;")
+        return len(_segments(phrase) or ()) == 1
+
+    # An unmatched quote may make an apparent connector part of an unfinished title.
+    unquoted = _QUOTED_SEGMENT.sub("", text)
+    return spans == _segments(text) and not any(mark in unquoted for mark in _QUOTE_MARKS)
 
 
 def prepare_instruction_batch(
@@ -90,6 +107,7 @@ def prepare_instruction_batch(
         return BatchOutcome("split_required")
     if not instructions or not segmentation_unambiguous:
         return BatchOutcome("clarification_required")
+    spans: list[tuple[int, int]] = []
     previous_end = 0
     for item in instructions:
         if (not isinstance(item, InstructionInput) or type(item.start) is not int or type(item.end) is not int
@@ -97,10 +115,9 @@ def prepare_instruction_batch(
                 or item.operation not in ("QUERY", "MUTATION", "DIALOGUE", "UNKNOWN")
                 or (item.temporal is not None and not isinstance(item.temporal, TemporalInput))):
             return BatchOutcome("invalid")
-        if not _is_separator(text[previous_end:item.start]) or not text[item.start:item.end].strip():
-            return BatchOutcome("clarification_required")
+        spans.append((item.start, item.end))
         previous_end = item.end
-    if not _is_separator(text[previous_end:]) or any(item.operation == "UNKNOWN" for item in instructions):
+    if not _matches_segmentation(text, spans) or any(item.operation == "UNKNOWN" for item in instructions):
         return BatchOutcome("clarification_required")
 
     prepared: list[PreparedInstruction] = []

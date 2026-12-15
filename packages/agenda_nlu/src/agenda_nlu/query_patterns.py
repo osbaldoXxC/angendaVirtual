@@ -7,27 +7,27 @@ from .relative_dates import FUTURE_RELATIVE_PATTERN, QUERY_RELATIVE_PATTERN
 
 _OWN_DAY = (
     r'(?:qu[eé]\s+(?:tengo(?:\s+(?:en\s+mi\s+agenda|agendado|programado))?|citas\s+tengo|hay\s+en\s+mi\s+agenda)'
-    r'|tengo\s+citas|dime\s+qu[eé]\s+citas\s+tengo|cu[aá]les\s+son\s+mis\s+citas'
+    r'|qu[eé]\s+traigo\s+(?:agendado|programado)|tengo\s+citas|dime\s+qu[eé]\s+citas\s+tengo|cu[aá]les\s+son\s+mis\s+citas'
     r'|c[oó]mo\s+(?:est[aá]\s+mi\s+agenda|tengo\s+la\s+agenda)'
     r'|(?:mu[eé]strame|consulta|ens[eé][ñn]ame|ver|quiero\s+ver)\s+(?:mi\s+agenda|mis\s+citas))'
 )
 _DAY = r'(' + QUERY_RELATIVE_PATTERN + r'|' + EXPLICIT_DATE_PATTERN + r')'
-RANGE_QUERY = tuple(re.compile(r'¿?\s*'+_OWN_DAY+r'\s+'+start+_DAY+connector+_DAY+r'\s*[?.!]?',re.I)
+RANGE_QUERY = tuple(re.compile(r'¿?\s*(?:por\s+favor\s*,?\s*)?'+_OWN_DAY+r'\s+'+start+_DAY+connector+_DAY+r'\s*[?.!]?',re.I)
                      for start,connector in (
                          (r'entre\s+(?:el\s+)?',r'\s+y\s+(?:el\s+)?'),
                          (r'desde\s+(?:el\s+)?',r'\s+hasta\s+(?:el\s+)?'),
                          (r'del\s+',r'\s+al\s+'),(r'de\s+',r'\s+a\s+')))
 DAY_QUERY = re.compile(
-    r'¿?\s*'+_OWN_DAY+r'(?:\s+(?:de|del|el|para(?:\s+el)?))?'
+    r'¿?\s*(?:por\s+favor\s*,?\s*)?'+_OWN_DAY+r'(?:\s+(?:de|del|el|para(?:\s+el)?))?'
     r'\s+'+_DAY+r'\s*[?.!]?', re.I,
 )
-MISSING_DAY = re.compile(r'¿?\s*(?:'+_OWN_DAY+r'|consulta\s+(?:la\s+)?disponibilidad)\s*[?.!]?',re.I)
+MISSING_DAY = re.compile(r'¿?\s*(?:(?:por\s+favor\s*,?\s*)?'+_OWN_DAY+r'|consulta\s+(?:la\s+)?disponibilidad)\s*[?.!]?',re.I)
 
 # Weekday names without a civil date can only lead to a question. Keep
 # this form out of the executable day and range patterns.
 WEEKDAY_NAME = r'(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)'
 WEEKDAY_QUERY = re.compile(
-    r'¿?\s*(?:'+_OWN_DAY+r'|consulta\s+(?:la\s+)?disponibilidad)'
+    r'¿?\s*(?:(?:por\s+favor\s*,?\s*)?'+_OWN_DAY+r'|consulta\s+(?:la\s+)?disponibilidad)'
     r'(?:\s+(?:de|del|el|para(?:\s+el)?))?\s+(?:(?:pr[oó]ximo|este|pasado)\s+)?'
     r'('+WEEKDAY_NAME+r')\s*[?.!]?',re.I)
 
@@ -47,7 +47,7 @@ _FILTER_FIRST = re.compile(
     r'(?:tituladas|con\s+el\s+t[ií]tulo)\s+(?P<title>'+_QUOTED_TITLE+r')'
     r'(?:\s+(?:(?:el\s+)?(?P<absolute>'+EXPLICIT_DATE_PATTERN+r')|(?P<relative>'+QUERY_RELATIVE_PATTERN+r')))?'
     r'\s*[?.!]?\s*$',re.I)
-_OWN_MISSING = re.compile(r'¿?\s*'+_OWN_DAY+r'\s*[?.!]?\s*$',re.I)
+_OWN_MISSING = re.compile(r'¿?\s*(?:por\s+favor\s*,?\s*)?'+_OWN_DAY+r'\s*[?.!]?\s*$',re.I)
 
 
 def filtered_query(text):

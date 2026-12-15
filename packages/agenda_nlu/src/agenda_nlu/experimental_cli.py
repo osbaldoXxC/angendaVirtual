@@ -128,7 +128,7 @@ def _preview_one(text: str, model_path: Path, *, infer: Callable = _infer, rules
 
 # Split only at explicit instruction boundaries. A time or person joined by
 # "y" is not a boundary unless a recognized verb follows it.
-_VERB = r'(?:agenda(?:r|me)?|agéndame|crea|crear|anota|registra|programa|reserva|cancela|cancelar|elimina|borra|restaura|mueve|reprograma|cambia|modifica|asigna|reasigna|retira|comparte|consulta|busca|muestra|muéstrame|recuérdame|avísame|aprueba|rechaza|confirma|agrega|añade|completa|marca\s+como\s+(?:realizada|completada)|da\s+por\s+realizada|no\s+(?:cancela|canceles|agendes|crees|asignes))\b'
+_VERB = r'(?:agenda(?:r|me)?|agéndame|crea|crear|anota|registra|programa|reserva|cancela|cancelar|elimina|borra|restaura|mueve|reprograma|cambia|modifica|asigna|reasigna|retira|comparte|consulta|busca|muestra|muéstrame|ens[eé][ñn]ame|dime|(?:por\s+favor\s*,?\s*)?(?:qu[eé]\s+(?:tengo|citas\s+tengo|traigo\s+(?:agendado|programado))|(?:mu[eé]strame|ens[eé][ñn]ame)\s+mi\s+agenda)|recuérdame|avísame|aprueba|rechaza|confirma|agrega|añade|completa|marca\s+como\s+(?:realizada|completada)|da\s+por\s+realizada|no\s+(?:cancela|canceles|agendes|crees|asignes))\b'
 _BOUNDARY = re.compile(r';\s*(?:(?:y(?:\s+(?:luego|después|también))?|luego|después)\s+)?|(?:\by(?:\s+(?:luego|después|también))?\s+|\b(?:luego|después)(?:\s+de\s+eso)?\s*,?\s+)(?=' + _VERB + ')', re.I)
 _QUOTED_SEGMENT = re.compile(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»')
 _REFERENCE = re.compile(r'\b(?:esa cita|esa reunión|ese evento|la misma|el mismo|cámbiala|cámbialo|cancélala|asígnala|asígnale|recuérdame(?:lo|la))\b', re.I)
