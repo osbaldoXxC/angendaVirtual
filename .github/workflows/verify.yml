@@ -36,7 +36,7 @@ jobs:
       - run: pnpm --filter @agenda-virtual/backend exec prisma migrate deploy
       - run: pnpm --filter @agenda-virtual/backend exec prisma generate
       - run: node experiments/a04-login-transaction-prototype.mjs
-      - run: pnpm format:check
+      - run: pnpm format:check --end-of-line lf
       - run: pnpm lint
       - run: pnpm typecheck
       - run: node experiments/a04-password-hash-prototype.mjs
