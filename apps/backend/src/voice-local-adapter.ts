@@ -8,11 +8,13 @@ const unavailable = { status: "unavailable" } as const;
 
 /** The host supplies a distinct, already fenced lease for each operation.
  * Audio remains unopened until VoiceReviewSession verifies the STT lease and
- * grant; no audio or transcript is retained by this adapter. */
+ * grant; no audio or transcript is retained by this adapter. The lease calls
+ * dispose when it discards an execution result. */
 export type VoiceLease = <T>(
   kind: "STT" | "NLU",
   signal: AbortSignal,
   execute: (dispatch: Dispatch) => Promise<T>,
+  dispose?: (value: T) => void,
 ) => Promise<T | typeof unavailable>;
 
 export function createLocalVoiceAdapter(
@@ -69,14 +71,24 @@ export function createLocalVoiceAdapter(
       privacyRevision: number,
     ) =>
       run(signal, (local) =>
-        lease("STT", local, (dispatch) =>
-          session.transcribe(
-            { ...dispatch, signal: AbortSignal.any([dispatch.signal, local]) },
-            token,
-            privacyRevision,
-            open,
-            transcribe,
-          ),
+        lease(
+          "STT",
+          local,
+          (dispatch) =>
+            session.transcribe(
+              {
+                ...dispatch,
+                signal: AbortSignal.any([dispatch.signal, local]),
+              },
+              token,
+              privacyRevision,
+              open,
+              transcribe,
+            ),
+          (result) => {
+            if (result.status === "review_required")
+              session.discardTranscript(result.revision);
+          },
         ),
       ),
     prepare: (

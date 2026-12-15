@@ -100,6 +100,10 @@ export class VoiceReviewSession {
     return { ...result, revision };
   }
 
+  discardTranscript(revision: number) {
+    if (revision === this.#revision) this.#clearTurn();
+  }
+
   edit(revision: number, text: unknown) {
     if (!this.#transcript || revision !== this.#revision) return stale;
     const value = parseSttOutput({ status: "review_required", text });

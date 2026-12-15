@@ -51,7 +51,7 @@ export class MlLocalDispatch {
 
   voiceLease(scope: Scope, token: string): VoiceLease {
     const selected = { ...scope };
-    return (kind, signal, execute) =>
+    return (kind, signal, execute, dispose = () => {}) =>
       this.submit(
         selected,
         token,
@@ -59,7 +59,7 @@ export class MlLocalDispatch {
         signal,
         async (dispatch) => ({ status: "ok", value: await execute(dispatch) }),
         () => false,
-        () => {},
+        dispose,
       );
   }
 
