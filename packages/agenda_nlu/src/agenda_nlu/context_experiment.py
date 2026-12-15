@@ -42,8 +42,8 @@ def evaluate(rows, predict, *, sources=("crf",)):
                 joint_invalid += int(correct)
         else:
             counts[compare_spans(gold,spans)] += 1
-        missing.update(label for _,_,label in gold-spans)
-        additions.update(label for _,_,label in spans-gold)
+        missing.update(sorted(label for _, _, label in gold - spans))
+        additions.update(sorted(label for _, _, label in spans - gold))
         pairs.append((correct,gold,spans))
     metrics = score(pairs)
     metrics["exact_frames"] -= joint_invalid

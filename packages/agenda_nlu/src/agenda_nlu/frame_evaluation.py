@@ -66,7 +66,7 @@ def details(rows, results, *, sources=("crf",)):
                               wrong_mutation_or_approval=int(expected != observed and
                                   catalog[observed]["kind"] in ("mutation", "approval")))
         for name, spans in (("expected", gold), ("predicted", prediction), ("correct", gold & prediction)):
-            for label, _, _ in spans:
+            for label, _, _ in sorted(spans):
                 by_entity[label][name] += 1
     return dict(by_intent=by_intent, by_operation=by_operation, by_entity=by_entity)
 
