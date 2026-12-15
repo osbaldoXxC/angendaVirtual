@@ -41,6 +41,28 @@ El plan maestro y las fichas correspondientes gobiernan alcance y dependencias. 
 
 ## BLOCKED
 
+### T-004 — [pruebas/integración] Actualizar fixtures y contratos de integración de autenticación (29 fallos Linux) — [PR #61](https://github.com/osbaldoXxC/angendaVirtual/pull/61) · [5a67435](https://github.com/osbaldoXxC/angendaVirtual/commit/5a67435) (fix Windows)
+
+- **Assignee/Machine:** —
+- **Objetivo:** resolver los 29 fallos de integración de autenticación que bloquean el CI Linux del PR #61, distribuidos en cuatro archivos.
+  - `apps/backend/tests/complete-login.integration.test.ts` (1 fallo). La expectativa está desactualizada. El contrato vigente devuelve `{ status: 'selection-required', sessions }`.
+  - `apps/backend/tests/recovery-reauth.integration.test.ts` (13 fallos). Los fixtures omiten el `requestId` obligatorio.
+  - `apps/backend/tests/registration-http.integration.test.ts` (4 fallos). El fixture HTTP no proporciona `channel` ni `admit`.
+  - `apps/backend/tests/registration-service.integration.test.ts` (11 fallos). Falta `admit` en el fixture y la IP en las operaciones.
+- **No objetivos:** no modificar código productivo de autenticación (`login-http`, `recovery-reauth`, `registration-*`, `auth-http-boundary`), debilitar validaciones de seguridad, eliminar pruebas ni añadir skips sin justificación. No tocar `schema.prisma`, migraciones ni configuración de seguridad. No añadir dependencias.
+- **Archivos permitidos:** exclusivamente los cuatro archivos de prueba anteriores. Si un fallo nuevo requiere tocar otro archivo, detenerse y reportarlo.
+- **Criterios de aceptación:**
+  1. Las 29 pruebas afectadas pasan.
+  2. Revisar una por una las aserciones negativas de OTP incorrecto, replay, lockout, expiración y revocación. Confirmar que cada una pasa por el comportamiento declarado en su nombre y descartar rechazos por causas ajenas.
+  3. Confirmar el contrato de `complete-login` contra `login-http.ts` y `auth-http-boundary.ts` antes de cambiar la expectativa.
+  4. Conservar todas las garantías de seguridad sin relajar ninguna validación.
+  5. `pnpm verify`, `pnpm test:integration` y `pnpm test:coverage:all` pasan con PostgreSQL sintético en Linux y Windows.
+- **Comando de verificación:** `pnpm verify && pnpm test:integration && pnpm test:coverage:all`
+- **Modelo sugerido:** GPT-6.2 Sol, esfuerzo high. Escalar a GPT-6 Astra solo si aparece una contradicción crítica de seguridad entre servicio y prueba.
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED. Bloqueado por PR #61; se activa tras mergear PR #61 o desbloqueo explícito del orquestador.
+- **Nota de riesgo:** si al corregir los fixtures aparecen fallos que apuntan a la lógica productiva de autenticación, detener T-004 y abrir T-005 con el diagnóstico. No corregir lógica de autenticación dentro de T-004.
+
 ## DONE
 
 ### F-000 — [fundacional] Dejar `pnpm verify` en verde
