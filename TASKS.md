@@ -68,6 +68,8 @@ Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el table
 
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
 
+## BLOCKED
+
 ### T-020 — ML02 — Piloto y corpus
 
 - **ID:** T-020
@@ -82,7 +84,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** IN_PROGRESS. Dependencias directas integradas.
+- **Estado:** BLOCKED. Falta evidencia de revisión selectiva del propietario para los casos que la requieren y para la evaluación independiente (AP1218). El manifiesto conserva `annotations_approved: false`. Se conserva el lease.
 - **Subtareas de la ficha**
   - ML02.01. Preparar la revisión selectiva del propietario
   - ML02.02. comparar estrategias y Label Studio/JSONL
@@ -92,8 +94,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 - Lease confirmado en `origin` por A a las `2026-12-15T23:41:59+00:00` sobre `cf7d3451ba06d25f0c76765175f1e0013cc42c8e`.
-
-## BLOCKED
+- Evidencia en Windows, Python 3.12.4, sobre `cf7d345`: `python -m unittest discover -s packages/agenda_nlu/tests -p <archivo>` PASS para `test_pilot.py` (3), `test_preannotation.py` (3) y `test_corpus5000_holdout.py` (2). Las pruebas verifican el corpus sintético y la separación de los 502 casos del holdout, con evidencia parcial de AP887, AP889 y AP1219.
 
 ### T-007 — A03 — Modelo físico y persistencia
 
