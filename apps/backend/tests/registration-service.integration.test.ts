@@ -4,7 +4,10 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { normalizeEmailIdentity } from "../src/email-identity.js";
 import { verifyPasswordBytes } from "../src/password-hash.js";
-import { createRegistrationService } from "../src/registration-service.js";
+import {
+  createRegistrationService,
+  type RegistrationServiceDependencies,
+} from "../src/registration-service.js";
 import type { RegistrationVerificationMail } from "../src/registration-resend-request.js";
 
 const url = process.env.DATABASE_URL;
@@ -17,6 +20,7 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: url }),
 });
 const locals: string[] = [];
+const ip = "127.0.0.1";
 afterAll(async () => {
   const credentials = await prisma.userCredential.findMany({
     where: { localPart: { in: locals } },
@@ -64,7 +68,8 @@ function fixture() {
     readVerifiedRange: reader,
     hmacKey: randomBytes(32),
     clock: () => now,
-  };
+    admit: async ({ ip: requestIp }) => requestIp === ip,
+  } satisfies RegistrationServiceDependencies;
   return {
     identity,
     email,
@@ -82,14 +87,16 @@ const password = "Synthetic titular password 47!";
 describe("secure registration service (synthetic PostgreSQL)", () => {
   it("reserves no password; only the verifier selects the credential, calendar, no session", async () => {
     const f = fixture();
-    await f.service.register({ email: f.email });
+    await f.service.register({ ip, email: f.email });
     await f.service.register({
+      ip,
       email: f.email.replace("BÜCHER", "XN--BCHER-KVA"),
     });
     expect(f.mails).toHaveLength(1);
     expect(await prisma.userCredential.count({ where: f.identity })).toBe(0);
     expect(
       await f.service.verify({
+        ip,
         email: f.email,
         code: f.mails[0]!.code,
         password,
@@ -118,16 +125,24 @@ describe("secure registration service (synthetic PostgreSQL)", () => {
         where: { userId: credential.userId },
       }),
     ).toBe(0);
+    const readReservation = () =>
+      prisma.registrationReservation.findUniqueOrThrow({
+        where: { localPart_domainAscii: f.identity },
+      });
+    const consumed = await readReservation();
+    expect(consumed.consumedAt).toBeInstanceOf(Date);
     expect(
       await f.service.verify({
+        ip,
         email: f.email,
         code: f.mails[0]!.code,
         password,
       }),
     ).toBe(false);
+    expect(await readReservation()).toEqual(consumed);
     f.advance(86400001);
-    await f.service.register({ email: f.email });
-    await f.service.resend({ email: f.email });
+    await f.service.register({ ip, email: f.email });
+    await f.service.resend({ ip, email: f.email });
     expect(f.mails).toHaveLength(1);
     expect(
       (
@@ -139,8 +154,9 @@ describe("secure registration service (synthetic PostgreSQL)", () => {
   });
   it("preserves exact local-part case and database C uniqueness", async () => {
     const f = fixture();
-    await f.service.register({ email: f.email });
+    await f.service.register({ ip, email: f.email });
     await f.service.register({
+      ip,
       email: f.email.replace(
         f.identity.localPart,
         f.identity.localPart.toLowerCase(),
@@ -149,6 +165,7 @@ describe("secure registration service (synthetic PostgreSQL)", () => {
     expect(f.mails).toHaveLength(2);
     expect(
       await f.service.verify({
+        ip,
         email: f.email,
         code: f.mails[0]!.code,
         password,
@@ -166,31 +183,50 @@ describe("secure registration service (synthetic PostgreSQL)", () => {
   it("never invokes corpus or KDF for malformed, missing, incorrect or expired codes", async () => {
     const f = fixture();
     expect(
-      await f.service.verify({ email: f.email, code: "bad", password }),
+      await f.service.verify({ ip, email: f.email, code: "bad", password }),
     ).toBe(false);
-    expect(
-      await f.service.verify({ email: f.email, code: "ABCDEFGH", password }),
-    ).toBe(false);
-    await f.service.register({ email: f.email });
-    const invalid = f.mails[0]!.code === "ABCDEFGH" ? "BCDEFGHJ" : "ABCDEFGH";
-    expect(
-      await f.service.verify({ email: f.email, code: invalid, password }),
-    ).toBe(false);
-    f.advance(86400000);
     expect(
       await f.service.verify({
+        ip,
+        email: f.email,
+        code: "ABCDEFGH",
+        password,
+      }),
+    ).toBe(false);
+    await f.service.register({ ip, email: f.email });
+    const invalid = f.mails[0]!.code === "ABCDEFGH" ? "BCDEFGHJ" : "ABCDEFGH";
+    expect(
+      await f.service.verify({ ip, email: f.email, code: invalid, password }),
+    ).toBe(false);
+    const readReservation = () =>
+      prisma.registrationReservation.findUniqueOrThrow({
+        where: { localPart_domainAscii: f.identity },
+      });
+    const beforeExpiry = await readReservation();
+    expect(beforeExpiry).toMatchObject({
+      attemptCount: 1,
+      consumedAt: null,
+    });
+    expect(
+      beforeExpiry.codeExpiresAt.getTime() - beforeExpiry.createdAt.getTime(),
+    ).toBe(86_400_000);
+    f.advance(86_400_000);
+    expect(
+      await f.service.verify({
+        ip,
         email: f.email,
         code: f.mails[0]!.code,
         password,
       }),
     ).toBe(false);
+    expect(await readReservation()).toEqual(beforeExpiry);
     expect(f.reader).not.toHaveBeenCalled();
   });
   it.each(["unavailable", "compromised", "policy", "expired-during-kdf"])(
     "rolls back consumption and account for %s",
     async (failure) => {
       const f = fixture();
-      await f.service.register({ email: f.email });
+      await f.service.register({ ip, email: f.email });
       if (failure === "unavailable")
         f.reader.mockRejectedValueOnce(new Error("Unavailable local snapshot"));
       if (failure === "compromised")
@@ -203,6 +239,7 @@ describe("secure registration service (synthetic PostgreSQL)", () => {
           return `${"A".repeat(35)}:1`;
         });
       const verification = f.service.verify({
+        ip,
         email: f.email,
         code: f.mails[0]!.code,
         password: failure === "policy" ? "short" : password,
@@ -221,6 +258,7 @@ describe("secure registration service (synthetic PostgreSQL)", () => {
       if (failure !== "expired-during-kdf")
         expect(
           await f.service.verify({
+            ip,
             email: f.email,
             code: f.mails[0]!.code,
             password,
@@ -230,8 +268,8 @@ describe("secure registration service (synthetic PostgreSQL)", () => {
   );
   it("serializes concurrent verification to exactly one account and one credential", async () => {
     const f = fixture();
-    await f.service.register({ email: f.email });
-    const input = { email: f.email, code: f.mails[0]!.code, password };
+    await f.service.register({ ip, email: f.email });
+    const input = { ip, email: f.email, code: f.mails[0]!.code, password };
     expect(
       (
         await Promise.all([f.service.verify(input), f.service.verify(input)])
@@ -242,21 +280,28 @@ describe("secure registration service (synthetic PostgreSQL)", () => {
   });
   it("routes resend through existing quota and invalidates the old code", async () => {
     const f = fixture();
-    await f.service.register({ email: f.email });
-    await f.service.resend({ email: f.email });
+    await f.service.register({ ip, email: f.email });
+    await f.service.resend({ ip, email: f.email });
     expect(f.mails).toHaveLength(1);
     f.advance(120000);
-    await f.service.resend({ email: f.email });
+    await f.service.resend({ ip, email: f.email });
     expect(f.mails).toHaveLength(2);
     expect(
       await f.service.verify({
+        ip,
         email: f.email,
         code: f.mails[0]!.code,
         password,
       }),
     ).toBe(false);
     expect(
+      await prisma.registrationReservation.findUniqueOrThrow({
+        where: { localPart_domainAscii: f.identity },
+      }),
+    ).toMatchObject({ attemptCount: 1, consumedAt: null });
+    expect(
       await f.service.verify({
+        ip,
         email: f.email,
         code: f.mails[1]!.code,
         password,
@@ -272,16 +317,17 @@ describe("secure registration service (synthetic PostgreSQL)", () => {
       new Error("Synthetic provider unavailable"),
     );
     await expect(
-      f.service.register({ email: f.email }),
+      f.service.register({ ip, email: f.email }),
     ).resolves.toBeUndefined();
     expect(await prisma.userCredential.count({ where: f.identity })).toBe(0);
   });
 
   it("rechecks existing credentials under reservation lock after a stale account lookup", async () => {
     const f = fixture();
-    await f.service.register({ email: f.email });
+    await f.service.register({ ip, email: f.email });
     expect(
       await f.service.verify({
+        ip,
         email: f.email,
         code: f.mails[0]!.code,
         password,
@@ -295,7 +341,7 @@ describe("secure registration service (synthetic PostgreSQL)", () => {
       .spyOn(prisma.userCredential, "findUnique")
       .mockResolvedValueOnce(null);
     try {
-      await f.service.register({ email: f.email });
+      await f.service.register({ ip, email: f.email });
     } finally {
       staleLookup.mockRestore();
     }
@@ -315,7 +361,7 @@ describe("secure registration service (synthetic PostgreSQL)", () => {
     };
     locals.push(failingIdentity.localPart);
     const email = `${failingIdentity.localPart}@xn--bcher-kva.invalid`;
-    await f.service.register({ email });
+    await f.service.register({ ip, email });
     await prisma.$executeRawUnsafe(`CREATE FUNCTION synthetic_reject_registration_credential() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN
         IF NEW.local_part LIKE 'Rollback+%' THEN
@@ -327,7 +373,7 @@ describe("secure registration service (synthetic PostgreSQL)", () => {
       FOR EACH ROW EXECUTE FUNCTION synthetic_reject_registration_credential()`);
     let failedUserId: string | undefined;
     try {
-      await f.service.verify({ email, code: f.mails[0]!.code, password });
+      await f.service.verify({ ip, email, code: f.mails[0]!.code, password });
       throw new Error("Expected synthetic credential insertion rejection");
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
@@ -358,7 +404,7 @@ describe("secure registration service (synthetic PostgreSQL)", () => {
       ).consumedAt,
     ).toBeNull();
     expect(
-      await f.service.verify({ email, code: f.mails[0]!.code, password }),
+      await f.service.verify({ ip, email, code: f.mails[0]!.code, password }),
     ).toBe(true);
   });
 });
