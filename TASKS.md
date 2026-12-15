@@ -21,15 +21,6 @@ Al reclamar un ticket con cambios autorizados en un contrato compartido, registr
 
 ## TODO
 
-### T-002 — [implementación] Añadir campo `timezone` al editor de citas
-- **Objetivo:** permitir seleccionar zona horaria en `AppointmentEditor.tsx`.
-- **No objetivos:** no tocar el backend ni el schema Prisma todavía.
-- **Archivos permitidos:** `apps/web/src/AppointmentEditor.tsx`, `apps/web/src/http.ts`.
-- **Criterios de aceptación:** campo visible, enviado en `/api/v1/appointments/`; `pnpm verify` verde.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol.
-- **Estado:** TODO. Desbloqueado tras F-000.
-
 ### T-003 — [arquitectura] Diseñar cifrado offline móvil
 - **Objetivo:** documento de diseño para el cifrado offline de `apps/mobile`.
 - **No objetivos:** no implementar código.
@@ -76,6 +67,16 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm --filter @agenda-virtual/backend test` y `pnpm verify`.
 - **Modelo sugerido:** GPT-6 Luna.
 - **Estado:** IN_PROGRESS.
+
+### T-002 — [implementación] Añadir campo `timezone` al editor de citas
+- **Assignee/Machine:** B
+- **Objetivo:** permitir seleccionar zona horaria en `AppointmentEditor.tsx`.
+- **No objetivos:** no tocar el backend ni el schema Prisma todavía.
+- **Archivos permitidos:** `apps/web/src/AppointmentEditor.tsx`, `apps/web/src/http.ts`.
+- **Criterios de aceptación:** campo visible, enviado en `/api/v1/appointments/`; `pnpm verify` verde.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol.
+- **Estado:** IN_PROGRESS. Reclamado por la máquina B.
 
 ## BLOCKED
 
