@@ -69,6 +69,8 @@ Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el table
 
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
 
+## BLOCKED
+
 ### T-006 — A02 — Fundamentos monorepo
 
 - **ID:** T-006
@@ -84,7 +86,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** IN_PROGRESS. A02 parte de los fundamentos integrados en `develop`.
+- **Estado:** BLOCKED. La unidad C: se agotó al exportar la imagen ARM64 emulada. Docker Desktop no completó el arranque tras el intento de recuperación. La ejecución de Compose sobre la imagen corregida queda pendiente. Se conserva el lease.
 - **Subtareas de la ficha**
   - A02.01. Auditar versiones exactas y skills
   - A02.02. diseñar workspaces pnpm
@@ -93,8 +95,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - A02.05. verificar lockfiles y arranque
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 - Lease confirmado en `origin` por A a las `2026-12-15T23:25:09+00:00` sobre `2e6e6747f6f6471e879e754262866b31553fc870`.
-
-## BLOCKED
+- Evidencia en Windows sobre `c7e3315`: `pnpm verify`, `pnpm format:check` y `pnpm test:e2e` PASS. CI Linux y Windows PASS en ese SHA. En ARM64 emulado, instalación congelada y generación de Prisma PASS; ejecución del contenedor NO EJECUTADA por fallo de exportación.
 
 ### T-007 — A03 — Modelo físico y persistencia
 
