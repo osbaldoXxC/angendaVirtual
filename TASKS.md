@@ -21,10 +21,16 @@ Al reclamar un ticket con cambios autorizados en un contrato compartido, registr
 
 ## TODO
 
+## IN_PROGRESS
+
+Al reclamar un ticket, registra una sola máquina (A o B) en `Assignee/Machine`. La otra máquina debe respetar la asignación y los contratos congelados.
+
+Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+
 ### T-005 — A01 — Auditoría inicial
 
 - **ID:** T-005
-- **Assignee/Machine:** —
+- **Assignee/Machine:** A
 - **Ficha de origen:** [A01](docs/gobierno/tareas/A01.md) · F00 · P0
 - **Objetivo:** Auditar en modo de solo lectura la base del repositorio, los permisos, los contratos y la trazabilidad AP.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación. Implementación, instalación y modificaciones del repositorio.
@@ -35,19 +41,13 @@ Al reclamar un ticket con cambios autorizados en un contrato compartido, registr
 - **Comando de verificación:** `pnpm verify`. Referencia del tablero. Para A01 corresponde solo la comprobación documental de los gates de la ficha.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. Sin dependencias del plan. Requiere autorización para ejecutar la auditoría.
+- **Estado:** IN_PROGRESS. Auditoría de solo lectura con la salida documental autorizada.
 - **Subtareas de la ficha**
   - A01.01. Identificar repo y permisos
   - A01.02. inventariar base y cambios
   - A01.03. contrastar decisiones y contratos
   - A01.04. clasificar AP y pendientes
   - A01.05. proponer alcance A02
-
-## IN_PROGRESS
-
-Al reclamar un ticket, registra una sola máquina (A o B) en `Assignee/Machine`. La otra máquina debe respetar la asignación y los contratos congelados.
-
-Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
 
 ## BLOCKED
 
