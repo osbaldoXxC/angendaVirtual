@@ -1,0 +1,211 @@
+{
+  "scope": "Development validation only; isolated ONNX intent heads and preloaded hybrid frame inference, not complete turn or end-to-end service.",
+  "validation_count": 139,
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "activated": false,
+  "environment": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "python": "3.12.4",
+    "onnx": "1.23.2",
+    "onnxruntime": "1.32.0",
+    "provider": "CPUExecutionProvider",
+    "threads": 1
+  },
+  "method": "139 batch-one graph calls after one warmup; features excluded; process CPU and cumulative peak RSS include other process work; no isolated per-format RAM measurement.",
+  "arm64": "NOT RUN on an ARM64 process; this report does not establish native ARM64 performance.",
+  "hybrid_method": "One warmup and 139 batch-one strategy(literal=True) calls per configuration; includes text features, ONNX, CRF and literal rules; excludes model loading, turn preparation and service. Sequential runs share a process; peak RSS is cumulative and not isolated. Two intra-op threads are an experiment, not a runtime change.",
+  "hybrid": {
+    "fp32_1_thread": {
+      "examples": 139,
+      "latency_ms": {
+        "median": 1.8507,
+        "p95_nearest_rank": 3.103
+      },
+      "process_cpu_seconds": 0.28125,
+      "process_peak_rss_bytes_cumulative": 155394048
+    },
+    "int8_1_thread": {
+      "examples": 139,
+      "latency_ms": {
+        "median": 1.7661,
+        "p95_nearest_rank": 2.688
+      },
+      "process_cpu_seconds": 0.25,
+      "process_peak_rss_bytes_cumulative": 155394048,
+      "changed_frames_vs_fp32": 0
+    },
+    "int8_2_threads": {
+      "examples": 139,
+      "latency_ms": {
+        "median": 1.7894,
+        "p95_nearest_rank": 2.7673
+      },
+      "process_cpu_seconds": 1.046875,
+      "process_peak_rss_bytes_cumulative": 155394048,
+      "changed_frames_vs_fp32": 0,
+      "changed_frames_vs_int8_1_thread": 0
+    }
+  },
+  "results": {
+    "primary": {
+      "directory": "subword-401e5608269a09f7",
+      "verified_hashes": {
+        "intent.int8.onnx": "666b93566720941a4a05878fe6a505a4a1d44855724aec673965a561fa47d3ce",
+        "intent.onnx": "c61549b705b864b63948e4ca780373f427bb2c14e7ee682d5dd1fdf0300a0eef",
+        "subwords.json": "81b36a16eda2bbed24fe4157e4dafc358d5053a629dd445ca776d2a487bbdf66",
+        "subwords.npz": "27712bf64ae7a62b6e6c17a7c380fb0cfd6faaea575f6401c06eaf5eccd21bce"
+      },
+      "verified_crf_sha256": "5eeca805b7033f5219a5c9f665035198f1c66d9a466186eb6abd33918c5113ec",
+      "fp32": {
+        "bytes": 2392385,
+        "sha256": "c61549b705b864b63948e4ca780373f427bb2c14e7ee682d5dd1fdf0300a0eef",
+        "examples": 139,
+        "latency_ms": {
+          "median": 0.0508,
+          "p95_nearest_rank": 0.0623
+        },
+        "process_cpu_seconds": 0.015625,
+        "process_peak_rss_bytes_cumulative": 111566848
+      },
+      "fp16": {
+        "bytes": 1196516,
+        "sha256": "3702fa5bf3c6e2341a3fc8f8708d3d245b49ec53291472417d907805a0720e3c",
+        "examples": 139,
+        "latency_ms": {
+          "median": 0.0621,
+          "p95_nearest_rank": 0.0748
+        },
+        "process_cpu_seconds": 0.015625,
+        "process_peak_rss_bytes_cumulative": 128667648,
+        "parity_vs_fp32": {
+          "changed_intents": 0,
+          "max_abs_logit_error": 0.001354217529296875
+        },
+        "status": "MEASURED"
+      },
+      "int8": {
+        "bytes": 598997,
+        "sha256": "666b93566720941a4a05878fe6a505a4a1d44855724aec673965a561fa47d3ce",
+        "examples": 139,
+        "latency_ms": {
+          "median": 0.0275,
+          "p95_nearest_rank": 0.031
+        },
+        "process_cpu_seconds": 0.0,
+        "process_peak_rss_bytes_cumulative": 111566848,
+        "parity_vs_fp32": {
+          "changed_intents": 0,
+          "max_abs_logit_error": 0.059566497802734375
+        }
+      }
+    },
+    "creation": {
+      "directory": "subword-a78c5811ecbb891f",
+      "verified_hashes": {
+        "intent.int8.onnx": "1525addc061948721548e489371dc96d99b6a409f5bbf33fba652f4da5fa90e1",
+        "intent.onnx": "9c3dca7f4da5b4ef8647903daf2f21ab8c34842fdef19ffeca872a08d300bd26",
+        "subwords.json": "4ac82067a192762d33517952b55e6320f32a32660cb0d391966e3cf24149e1ce",
+        "subwords.npz": "a569a9077828880a17cf21bdd59ddf7990eee69aadf7b564c9a3c781b7ff3d05"
+      },
+      "verified_crf_sha256": "cb434400d7323ace341eee0a239a6ccea91609ecea7d772832a20ab4037b0ee6",
+      "fp32": {
+        "bytes": 2320481,
+        "sha256": "9c3dca7f4da5b4ef8647903daf2f21ab8c34842fdef19ffeca872a08d300bd26",
+        "examples": 139,
+        "latency_ms": {
+          "median": 0.0516,
+          "p95_nearest_rank": 0.0663
+        },
+        "process_cpu_seconds": 0.0,
+        "process_peak_rss_bytes_cumulative": 133521408
+      },
+      "fp16": {
+        "bytes": 1160564,
+        "sha256": "82b137b901d32848aebb7ef0cadcaa4b208dd3b952e369b3df5959e57f65d584",
+        "examples": 139,
+        "latency_ms": {
+          "median": 0.0635,
+          "p95_nearest_rank": 0.0832
+        },
+        "process_cpu_seconds": 0.0,
+        "process_peak_rss_bytes_cumulative": 134004736,
+        "parity_vs_fp32": {
+          "changed_intents": 0,
+          "max_abs_logit_error": 0.00116729736328125
+        },
+        "status": "MEASURED"
+      },
+      "int8": {
+        "bytes": 581021,
+        "sha256": "1525addc061948721548e489371dc96d99b6a409f5bbf33fba652f4da5fa90e1",
+        "examples": 139,
+        "latency_ms": {
+          "median": 0.0278,
+          "p95_nearest_rank": 0.0366
+        },
+        "process_cpu_seconds": 0.015625,
+        "process_peak_rss_bytes_cumulative": 133521408,
+        "parity_vs_fp32": {
+          "changed_intents": 0,
+          "max_abs_logit_error": 0.10155677795410156
+        }
+      }
+    },
+    "secondary": {
+      "directory": "subword-75a93a16837e3ea9",
+      "verified_hashes": {
+        "intent.int8.onnx": "b241d1fa4e4ac8753c3c5c6f10264c2e0e6edc82dd09cbd3d61a657bddc2de70",
+        "intent.onnx": "3cabe87c308cbd1aa695b16e4d5eb98e778566fb387b4cd6c4fbd55cf5c606d5",
+        "subwords.json": "815b44b649a1c6f650d3da8d40f92dbeaf36683fbe7d43254d2d4f5329c7e3f5",
+        "subwords.npz": "ac7c2510fd82a6c6dea992ea083126852869002f634f818890543e4ffa17f762"
+      },
+      "verified_crf_sha256": "a18fb3bde83a361d90319f1a1db6b6d62f3ab1d9cb3b2593fb4cd3f64c0fb678",
+      "fp32": {
+        "bytes": 2504497,
+        "sha256": "3cabe87c308cbd1aa695b16e4d5eb98e778566fb387b4cd6c4fbd55cf5c606d5",
+        "examples": 139,
+        "latency_ms": {
+          "median": 0.051,
+          "p95_nearest_rank": 0.0627
+        },
+        "process_cpu_seconds": 0.015625,
+        "process_peak_rss_bytes_cumulative": 134758400
+      },
+      "fp16": {
+        "bytes": 1252572,
+        "sha256": "602e43c12ad73ab8c707ea05687f584236872491fddf719a829b41e85cdfb6d7",
+        "examples": 139,
+        "latency_ms": {
+          "median": 0.0542,
+          "p95_nearest_rank": 0.0653
+        },
+        "process_cpu_seconds": 0.0,
+        "process_peak_rss_bytes_cumulative": 137875456,
+        "parity_vs_fp32": {
+          "changed_intents": 0,
+          "max_abs_logit_error": 0.0015621185302734375
+        },
+        "status": "MEASURED"
+      },
+      "int8": {
+        "bytes": 627025,
+        "sha256": "b241d1fa4e4ac8753c3c5c6f10264c2e0e6edc82dd09cbd3d61a657bddc2de70",
+        "examples": 139,
+        "latency_ms": {
+          "median": 0.0303,
+          "p95_nearest_rank": 0.04
+        },
+        "process_cpu_seconds": 0.0,
+        "process_peak_rss_bytes_cumulative": 134758400,
+        "parity_vs_fp32": {
+          "changed_intents": 0,
+          "max_abs_logit_error": 0.06756973266601562
+        }
+      }
+    }
+  }
+}

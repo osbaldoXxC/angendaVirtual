@@ -1,0 +1,21 @@
+{
+  "version": "role-increment-es-v1",
+  "base_sha256": "c4f0bd1ea8ec7141f224e903b8455b7859b5159204ce9d69e65fe7176307b1fb",
+  "partition_index_sha256": "a57c144fdebfbef5505befda2901fa28f8556961e3ce87fa8c214f2bdbcc652d",
+  "dataset": {
+    "file": "development-bdb941bb0c4ea965.jsonl",
+    "sha256": "bdb941bb0c4ea965ef76b9d084c81727c9a20079b4326411e32f9cc59c8bbe1d",
+    "rows": 2588
+  },
+  "generated_by_intent": {
+    "CHECK_AVAILABILITY": 16,
+    "UPDATE_EVENT": 32
+  },
+  "input_sha256": "bdb941bb0c4ea965ef76b9d084c81727c9a20079b4326411e32f9cc59c8bbe1d",
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "train_count": 2449,
+  "reviewed_by_human": false,
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "trained": false
+}
