@@ -1,0 +1,80 @@
+{
+  "machine": "aarch64",
+  "python": "3.12.16",
+  "onnxruntime": "1.32.0",
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "rows": 139,
+  "heads": {
+    "primary": {
+      "fp16": {
+        "changed_intents": 0,
+        "max_abs_logit_error": 0.001354217529296875
+      },
+      "int8": {
+        "changed_intents": 0,
+        "max_abs_logit_error": 0.059566497802734375
+      }
+    },
+    "creation": {
+      "fp16": {
+        "changed_intents": 0,
+        "max_abs_logit_error": 0.00116729736328125
+      },
+      "int8": {
+        "changed_intents": 0,
+        "max_abs_logit_error": 0.10155677795410156
+      }
+    },
+    "secondary": {
+      "fp16": {
+        "changed_intents": 0,
+        "max_abs_logit_error": 0.0015621185302734375
+      },
+      "int8": {
+        "changed_intents": 0,
+        "max_abs_logit_error": 0.06756973266601562
+      }
+    }
+  },
+  "changed_frames_vs_amd64_fp32": {
+    "fp32": 0,
+    "int8": 0,
+    "int8_2_threads": 0
+  },
+  "turns": [
+    {
+      "text": "Consulta mis citas mañana",
+      "expected": "candidate",
+      "observed": "candidate",
+      "passed": true
+    },
+    {
+      "text": "Consulta mis citas hoy y luego dime qué citas tengo mañana",
+      "expected": "multiple",
+      "observed": "multiple",
+      "passed": true
+    },
+    {
+      "text": "Envía un correo personal a mi amiga",
+      "expected": "unsupported",
+      "observed": "unsupported",
+      "passed": true
+    },
+    {
+      "text": "Consulta mis citas hoy; envía un correo personal a mi amiga",
+      "expected": "unsupported",
+      "observed": "unsupported",
+      "passed": true
+    }
+  ],
+  "scope": "EMULATED compatibility only. CPU topology hidden to avoid incompatible host CPU detection. No native performance claims.",
+  "docker": "28.5.1",
+  "engine": "amd64",
+  "image": "sha256:e7f3cdd48aed7c68726787246eca21c5df39321a91d282d1c13d8317e2a7b1aa",
+  "qemu_cpu": "cortex-a72",
+  "source_sha256_lf": "c1152ef090ed919514f8ec1e8943d909778e78fceb123b79dd233c272e54a2dd",
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "activated": false,
+  "passed": true
+}
