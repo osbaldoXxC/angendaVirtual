@@ -49,16 +49,6 @@ Al reclamar un ticket, registra una sola máquina (A o B) en `Assignee/Machine`.
 
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
 
-### T-003 — [arquitectura] Diseñar cifrado offline móvil
-- **Assignee/Machine:** A
-- **Objetivo:** documento de diseño para el cifrado offline de `apps/mobile`.
-- **No objetivos:** no implementar código.
-- **Archivos permitidos:** `docs/arquitectura/CIFRADO-OFFLINE.md` (nuevo).
-- **Criterios de aceptación:** documento con amenazas, claves, rotación y plan de pruebas.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6 Astra.
-- **Estado:** IN_PROGRESS.
-
 ## BLOCKED
 
 ### T-006 — A02 — Fundamentos monorepo
@@ -713,6 +703,16 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol.
 - **Estado:** DONE. Integrado en develop mediante [PR #67](https://github.com/osbaldoXxC/angendaVirtual/pull/67). pnpm verify y CI de Linux/Windows en verde. La prueba en Edge verificó el envío de timeZone al crear la cita.
+
+### T-003 — [arquitectura] Diseñar cifrado offline móvil
+- **Assignee/Machine:** A
+- **Objetivo:** documento de diseño para el cifrado offline de `apps/mobile`.
+- **No objetivos:** no implementar código.
+- **Archivos permitidos:** `docs/arquitectura/CIFRADO-OFFLINE.md` (nuevo).
+- **Criterios de aceptación:** documento con amenazas, claves, rotación y plan de pruebas.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6 Astra.
+- **Estado:** DONE. Diseño candidato con amenazas, custodia de llaves, rotación, purga y plan de pruebas en el [PR #68](https://github.com/osbaldoXxC/angendaVirtual/pull/68), integrado en `develop` (`e9d3a3f`). `pnpm verify` en Windows y CI de Linux/Windows PASS sobre `6757135`. Las pruebas físicas y la habilitación siguen en S01.
 
 ## Plantilla de ticket
 
