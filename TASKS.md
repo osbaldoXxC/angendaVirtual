@@ -38,30 +38,6 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 ## TODO
 
-### T-006 — A02 — Fundamentos monorepo
-
-- **ID:** T-006
-- **Assignee/Machine:** —
-- **Ficha de origen:** [A02](docs/gobierno/tareas/A02.md) · F01 · P0
-- **Objetivo:** Completar la verificación del monorepo reproducible, con workspaces pnpm, herramientas fijadas, Docker local y CI de pruebas.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `package.json`, `pnpm-workspace.yaml`, `tsconfig.json`, `eslint.config.mjs`, `.prettierignore`, `Dockerfile`, `compose.yaml`, `.github/workflows/verify.yml` (derivado de ficha A02).
-- **Contratos compartidos por confirmar:** Comprobar si los cambios de workspaces requieren tocar tipos exportados en `packages/**`.
-- **Dependencias:** T-005 (A01)
-- **Condiciones de la ficha:** Auditar estructura real, Node 24 LTS, versiones, ARM64 y permisos de instalación.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Entorno limpio reproducible y scripts documentados, typecheck/lint/tests aprobados, CI sin deploy ni secretos.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. La ficha mantiene A02 en PARTIAL pese a los fundamentos integrados.
-- **Subtareas de la ficha**
-  - A02.01. Auditar versiones exactas y skills
-  - A02.02. diseñar workspaces pnpm
-  - A02.03. configurar TS lint y formato
-  - A02.04. preparar Docker local y CI solo pruebas
-  - A02.05. verificar lockfiles y arranque
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ### T-019 — ML01 — Contrato semántico
 
 - **ID:** T-019
@@ -92,6 +68,31 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
 
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+
+### T-006 — A02 — Fundamentos monorepo
+
+- **ID:** T-006
+- **Assignee/Machine:** A
+- **Ficha de origen:** [A02](docs/gobierno/tareas/A02.md) · F01 · P0
+- **Objetivo:** Completar la verificación del monorepo reproducible, con workspaces pnpm, herramientas fijadas, Docker local y CI de pruebas.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `package.json`, `pnpm-workspace.yaml`, `tsconfig.json`, `eslint.config.mjs`, `.prettierignore`, `Dockerfile`, `compose.yaml`, `.github/workflows/verify.yml` (derivado de ficha A02).
+- **Contratos compartidos por confirmar:** Comprobar si los cambios de workspaces requieren tocar tipos exportados en `packages/**`.
+- **Dependencias:** T-005 (A01)
+- **Condiciones de la ficha:** Auditar estructura real, Node 24 LTS, versiones, ARM64 y permisos de instalación.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Entorno limpio reproducible y scripts documentados, typecheck/lint/tests aprobados, CI sin deploy ni secretos.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** IN_PROGRESS. A02 parte de los fundamentos integrados en `develop`.
+- **Subtareas de la ficha**
+  - A02.01. Auditar versiones exactas y skills
+  - A02.02. diseñar workspaces pnpm
+  - A02.03. configurar TS lint y formato
+  - A02.04. preparar Docker local y CI solo pruebas
+  - A02.05. verificar lockfiles y arranque
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- Lease confirmado en `origin` por A a las `2026-12-15T23:25:09+00:00` sobre `2e6e6747f6f6471e879e754262866b31553fc870`.
 
 ## BLOCKED
 
