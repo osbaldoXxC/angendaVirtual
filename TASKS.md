@@ -31,7 +31,7 @@ Quedan excluidos los datos privados en ML, las acciones destructivas, el consumo
 |---|---|---|
 | `apps/backend/prisma/schema.prisma` | — | Libre. Congelar al reclamar T-007 cuando quede autorizado el alcance del modelo físico. |
 | `apps/backend/prisma/migrations/**` | — | Libre. Congelar al reclamar T-007 para las migraciones aisladas de A03. |
-| Tipos exportados en `packages/**` | — | Libre. Validar las rutas al delimitar los contratos de cada ticket. |
+| Tipos exportados en `packages/**` | T-019 | Reservado por lease remoto para el catálogo semántico. |
 | `apps/backend/src/application-http.ts` | — | Libre. Validar necesidad al delimitar los tickets con composición HTTP. |
 
 Al adquirir el lease de un contrato compartido, registra el ID responsable para auditoría. Actualiza el registro al cerrar o devolver el ticket.
@@ -62,10 +62,16 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
   - A02.05. verificar lockfiles y arranque
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
+## IN_PROGRESS
+
+Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
+
+Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+
 ### T-019 — ML01 — Contrato semántico
 
 - **ID:** T-019
-- **Assignee/Machine:** —
+- **Assignee/Machine:** B
 - **Ficha de origen:** [ML01](docs/gobierno/tareas/ML01.md) · F05 · P0
 - **Objetivo:** Versionar el contrato semántico de intenciones, entidades y salidas y obtener la aprobación aplicable a producto.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
@@ -77,7 +83,7 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO.
+- **Estado:** IN_PROGRESS. Lease remoto adquirido por la máquina B el 2026-12-15T23:32:46Z.
 - **Subtareas de la ficha**
   - ML01.01. Derivar opciones de catálogo sin aprobar por inferencia
   - ML01.02. entidades y etiquetas
@@ -86,12 +92,6 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
   - ML01.05. solicitar aprobación
 - Autorizado: catálogo semántico 0.2.0-candidate para producto (28 intenciones y 38 entidades). No autorizado: uso de datos privados ni publicación productiva. Se mantienen los controles de producto y la revisión de ambigüedades.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
-## IN_PROGRESS
-
-Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
-
-Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
 
 ## BLOCKED
 
