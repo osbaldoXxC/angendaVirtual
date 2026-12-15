@@ -1,0 +1,164 @@
+import type { PrismaClient } from "@prisma/client";
+import type { Readable } from "node:stream";
+import type { MlLocalDispatch } from "./ml-local-dispatch.js";
+import type { Dispatch } from "./nlu-running-job.js";
+import { bindRunningText } from "./nlu-running-job.js";
+import type { TextInference } from "./nlu-python-worker.js";
+import { NluReviewSession } from "./nlu-review-session.js";
+import { authorizedScope } from "./nlu-text-turn.js";
+import type { WavTranscription } from "./stt-python-worker.js";
+import { createLocalVoiceAdapter } from "./voice-local-adapter.js";
+import { VoiceReviewSession } from "./voice-review-session.js";
+
+type Scope = Pick<
+  Dispatch,
+  "actorId" | "sessionId" | "ownerId" | "linkRevision"
+>;
+const unavailable = { status: "unavailable" } as const;
+
+/** Local evaluation only. The host owns one shared dispatcher and creates one
+ * session per authenticated connection and selected scope. Nothing activates
+ * an endpoint, coordinator, model or transport. Expiry is fixed at creation. */
+export function createLocalNluSession(deps: {
+  db: PrismaClient;
+  dispatcher: MlLocalDispatch;
+  clock: () => Date;
+  scope: Scope;
+  token: string;
+  expiresAt: number;
+  infer: TextInference;
+  transcribe: WavTranscription;
+}) {
+  const { db, dispatcher, clock, token, expiresAt, infer, transcribe } = deps;
+  const scope = { ...deps.scope };
+  const lifetime = expiresAt - clock().getTime();
+  if (
+    !Number.isSafeInteger(expiresAt) ||
+    !Number.isSafeInteger(lifetime) ||
+    lifetime <= 0 ||
+    lifetime > 30 * 60_000
+  )
+    throw new Error("Invalid local session expiry");
+  const text = new NluReviewSession();
+  const voice = createLocalVoiceAdapter(
+    new VoiceReviewSession(db, scope, clock),
+    token,
+    dispatcher.voiceLease(scope, token),
+    transcribe,
+    infer,
+  );
+  const controller = new AbortController();
+  let closed = false;
+  const timer = setTimeout(() => close(), lifetime);
+  timer.unref();
+  function close() {
+    if (closed) return;
+    closed = true;
+    clearTimeout(timer);
+    controller.abort();
+    text.close();
+    voice.close();
+  }
+  async function current() {
+    try {
+      const live = () => {
+        const now = clock().getTime();
+        return !closed && Number.isSafeInteger(now) && now < expiresAt;
+      };
+      if (
+        !live() ||
+        !(await authorizedScope(db, token, scope, clock)) ||
+        !live()
+      ) {
+        close();
+        return false;
+      }
+      return true;
+    } catch {
+      close();
+      return false;
+    }
+  }
+  async function run<Input, T>(
+    signal: AbortSignal,
+    input: Input,
+    action: (signal: AbortSignal, snapshot: Input) => Promise<T>,
+  ): Promise<T | typeof unavailable> {
+    if (signal.aborted) {
+      close();
+      return unavailable;
+    }
+    const abort = () => close();
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      const snapshot = structuredClone(input);
+      if (signal.aborted || !(await current())) {
+        close();
+        return unavailable;
+      }
+      const result = await action(
+        AbortSignal.any([signal, controller.signal]),
+        snapshot,
+      );
+      return !signal.aborted && (await current()) ? result : unavailable;
+    } catch {
+      close();
+      return unavailable;
+    } finally {
+      signal.removeEventListener("abort", abort);
+    }
+  }
+  return {
+    close,
+    prepareText: (
+      value: string,
+      controls: readonly unknown[],
+      signal: AbortSignal,
+    ) =>
+      run(signal, controls, (local, snapshot) =>
+        dispatcher.submit(
+          scope,
+          token,
+          "NLU",
+          local,
+          async (dispatch) => ({
+            status: "ok",
+            value: await text.prepare(
+              bindRunningText(
+                db,
+                dispatch,
+                token,
+                value,
+                snapshot,
+                infer,
+                clock,
+              ),
+            ),
+          }),
+          () => false,
+          () => text.close(),
+        ),
+      ),
+    clickText: (event: unknown, signal: AbortSignal) =>
+      run(signal, event, (_, snapshot) => text.click(token, snapshot)),
+    configureVoice: (preferences: unknown, signal: AbortSignal) =>
+      run(signal, preferences, (local, snapshot) =>
+        voice.configure(snapshot, local),
+      ),
+    transcribeVoice: (
+      open: () => Readable,
+      revision: number,
+      signal: AbortSignal,
+    ) =>
+      run(signal, revision, (local, snapshot) =>
+        voice.transcribe(open, local, snapshot),
+      ),
+    prepareVoice: (
+      input: { revision: number; text: unknown; controls: readonly unknown[] },
+      signal: AbortSignal,
+    ) =>
+      run(signal, input, (local, snapshot) => voice.prepare(snapshot, local)),
+    clickVoice: (event: unknown, signal: AbortSignal) =>
+      run(signal, event, (local, snapshot) => voice.click(snapshot, local)),
+  };
+}
