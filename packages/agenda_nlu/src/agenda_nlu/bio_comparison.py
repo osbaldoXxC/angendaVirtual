@@ -9,7 +9,7 @@ from .crf_inference import with_crf_entities
 from .curation import encode
 from .integral_evaluation import ARTIFACTS, DOCS, choose, development, outcomes, panels
 from .integral_turn import components, predictors, strategy
-from .literal_bio import hybrid, tags
+from .literal_bio import VERSION, hybrid, tags
 from .pilot import digest
 
 
@@ -48,7 +48,8 @@ def variant(models, raw):
 
 def run():
     raw, meta = extractor()
-    baseline = read(DOCS / "EVIDENCIA-INTEGRAL.json")
+    baseline = read(DOCS / "EVIDENCIA-INTEGRAL-V2.json")
+    check(baseline["rule_version"], VERSION)
     check(baseline["components"], components())
     items = panels()
     check(digest(encode([items])), baseline["panels_sha256"])
@@ -69,7 +70,7 @@ def run():
                   panels_sha256=baseline["panels_sha256"],
                   regressions=result["regressions"], improved_panels=result["improved_panels"],
                   test_evaluated=False, holdout_evaluated=False, activated=False, frozen=False)
-    save(DOCS / "EVIDENCIA-CONTRASTE-BIO.json", report)
+    save(DOCS / "EVIDENCIA-CONTRASTE-BIO-V2.json", dict(report, rule_version=VERSION))
     print(selected, report["regressions"], flush=True)
 
 

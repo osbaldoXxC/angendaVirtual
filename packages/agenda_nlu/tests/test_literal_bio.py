@@ -15,6 +15,32 @@ def candidate(intent, entities=None):
 
 
 class LiteralTests(TestCase):
+    def test_venue_role_needs_exact_matching_offsets_and_one_target(self):
+        for target in ("el teatro azul", "la reunión de lectura", "la sala y el patio"):
+            text = "Corrige el sitio de mi cita de cocina por " + target
+            kind, slots = shape(text)
+            old = candidate(kind, [slots[0], dict(slots[1], label="EVENT_REFERENCE")])
+            result = refine(text, old)
+            if target == "el teatro azul":
+                self.assertEqual(result["entities"], slots)
+                self.assertEqual(result["rule"], "literal_venue")
+                old["entities"][1]["start"] += 1
+                self.assertIs(refine(text, old), old)
+            else:
+                self.assertIs(result, old)
+
+    def test_time_first_and_fronted_date_do_not_resolve_calendar_ids(self):
+        for text, kind, labels in (
+            ("El martes próximo, agenda cocina a las 18:20 en aula dos", "CREATE_EVENT",
+             ["DATE", "EVENT_TITLE", "TIME", "LOCATION"]),
+            ("¿Tengo libres las 10:45 el jueves que viene?", "CHECK_AVAILABILITY", ["TIME", "DATE"]),
+            ("Verifica si hay espacio el primer día de mayo", "CHECK_AVAILABILITY", ["DATE"]),
+        ):
+            result = refine(text, candidate(kind))
+            self.assertEqual([e["label"] for e in result["entities"]], labels)
+            self.assertTrue(all(set(e) == {"start", "end", "label", "text"} for e in result["entities"]))
+        self.assertIsNone(shape("No tengo libres las 10:45 el jueves que viene"))
+
     def test_original_unicode_offsets_and_bio(self):
         text = "Agéndame poesía mañana a las 18:40 en Café Azul"
         result = refine(text, candidate("CREATE_EVENT"))

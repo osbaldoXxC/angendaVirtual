@@ -11,10 +11,10 @@ from .scope_policy import rejects_request
 from .semantic_catalog import load_catalog
 from .temporal_features import _MONTH, _WEEKDAY, _NUMBER
 
-VERSION = "literal-bio-es-v1"
+VERSION = "literal-bio-es-v2"
 _SAY = r"(?:oye,?\s+|porfa,?\s+|por\s+favor,?\s+)?"
 _LABEL = r"[\wáéíóúüñ]+(?:\s+[\wáéíóúüñ]+){0,11}?"
-_DATE = (rf"(?:[0-9]{{1,2}}\s+de\s+{_MONTH}(?:\s+de\s+[0-9]{{4}})?|"
+_DATE = (rf"(?:(?:[0-9]{{1,2}}|(?:primer|último)\s+día)\s+de\s+{_MONTH}(?:\s+de\s+[0-9]{{4}})?|"
          rf"hoy|mañana|pasado\s+mañana|ayer|dentro\s+de\s+{_NUMBER}\s+(?:días|semanas)|"
          rf"(?:(?:este|próximo|siguiente)\s+)?{_WEEKDAY}(?:\s+(?:entrante|próximo|pasado|siguiente|que\s+viene))?)")
 _CLOCK = (r"(?:(?:[01]?[0-9]|2[0-3]):[0-5][0-9]|mediodía|medianoche|"
@@ -31,7 +31,13 @@ _CREATE = (r"(?:anota|apunta|apúntame|agenda|agéndame|programa|registra|reserv
 _READ = r"(?:busca|localiza|muéstrame|quiero\s+ver|cuándo\s+es|dónde\s+(?:es|figura))"
 _MOVE = r"(?:mueve|pasa|pásame|aplaza|recorre|reprograma|reagenda)"
 _CHANGE = r"(?:cambia|modifica|corrige)\s+(?:el\s+(?:lugar|sitio)|la\s+(?:sede|ubicación))"
+_FREE = (r"(?:(?:dime|revisa|verifica|comprueba|checa)\s+si\s+)?"
+         r"(?:(?:tengo|hay|queda|me\s+queda)\s+(?:un\s+)?(?:espacio|hueco|tiempo\s+libre)"
+         r"|(?:tengo|hay)\s+disponibilidad)")
 _SHAPES = (
+    ("CREATE_EVENT", rf"(?:para\s+)?(?:el\s+)?{_DAY},?\s+(?:crea|{_CREATE})\s+{_TITLE}\s+{_HOUR}(?:\s+en\s+{_PLACE})?"),
+    ("CHECK_AVAILABILITY", rf"{_FREE}\s+(?:para\s+)?(?:el\s+)?{_DAY}(?:\s+{_HOUR})?"),
+    ("CHECK_AVAILABILITY", rf"(?:puedo\s+disponer\s+de|tengo\s+libres?)\s+las?\s+(?P<TIME>{_CLOCK})\s+(?:el\s+)?{_DAY}"),
     ("CREATE_EVENT", rf"{_CREATE}\s+{_TITLE}\s+(?:para\s+)?(?:el\s+)?{_DAY}(?:\s+{_HOUR})?(?:\s+en\s+{_PLACE})?"),
     ("UPDATE_EVENT", rf"{_CHANGE}\s+(?:de|del)\s+{_REF}(?:\s+(?:a|por)|:\s*ahora\s+será\s+en)\s+{_PLACE}"),
     ("UPDATE_EVENT", rf"(?:a|en)\s+{_REF}\s+(?:pon(?:le)?\s+(?:de|como)\s+(?:sede|lugar)|{_CHANGE}\s+por)\s+{_PLACE}"),
@@ -79,7 +85,7 @@ def shape(text):
         if match:
             groups = match.groupdict()
             name = groups.get("EVENT_TITLE") or groups.get("EVENT_REFERENCE")
-            if (_NON_NAME.search(name) or
+            if (name and _NON_NAME.search(name) or
                     intent == "QUERY_EVENTS" and not _READ_TARGET.search(name) or
                     re.search(r'\b(?:agenda|calendario|mañana|hoy|luego)\b', groups.get("LOCATION") or "", re.I)):
                 continue
@@ -127,6 +133,13 @@ def refine(text, prediction):
         return prediction
     if entities == supplied:
         return prediction
+    # An explicit venue change can only disambiguate an already detected span.
+    # A second event, conjunction or a changed offset still requires clarification.
+    if (kind == "UPDATE_EVENT" and [e["label"] for e in entities] == ["EVENT_REFERENCE", "LOCATION"]
+            and supplied == [entities[0], dict(entities[1], label="EVENT_REFERENCE")]
+            and not _READ_TARGET.search(entities[1]["text"])
+            and not re.search(r"\b(?:y|e)\b", text, re.I)):
+        return dict(prediction, entities=entities, entity_source=VERSION, rule="literal_venue")
     # Preserve complex roles and every duplicate that might represent a second event.
     old = Counter(e["label"] for e in supplied)
     new = Counter(e["label"] for e in entities)

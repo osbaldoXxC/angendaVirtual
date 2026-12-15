@@ -22,30 +22,30 @@
     "fp32_1_thread": {
       "examples": 139,
       "latency_ms": {
-        "median": 1.8507,
-        "p95_nearest_rank": 3.103
+        "median": 1.8397,
+        "p95_nearest_rank": 3.0069
       },
       "process_cpu_seconds": 0.28125,
-      "process_peak_rss_bytes_cumulative": 155394048
+      "process_peak_rss_bytes_cumulative": 155230208
     },
     "int8_1_thread": {
       "examples": 139,
       "latency_ms": {
-        "median": 1.7661,
-        "p95_nearest_rank": 2.688
+        "median": 1.8373,
+        "p95_nearest_rank": 2.772
       },
-      "process_cpu_seconds": 0.25,
-      "process_peak_rss_bytes_cumulative": 155394048,
+      "process_cpu_seconds": 0.28125,
+      "process_peak_rss_bytes_cumulative": 155230208,
       "changed_frames_vs_fp32": 0
     },
     "int8_2_threads": {
       "examples": 139,
       "latency_ms": {
-        "median": 1.7894,
-        "p95_nearest_rank": 2.7673
+        "median": 1.9658,
+        "p95_nearest_rank": 2.9881
       },
-      "process_cpu_seconds": 1.046875,
-      "process_peak_rss_bytes_cumulative": 155394048,
+      "process_cpu_seconds": 1.109375,
+      "process_peak_rss_bytes_cumulative": 155230208,
       "changed_frames_vs_fp32": 0,
       "changed_frames_vs_int8_1_thread": 0
     }
@@ -65,22 +65,22 @@
         "sha256": "c61549b705b864b63948e4ca780373f427bb2c14e7ee682d5dd1fdf0300a0eef",
         "examples": 139,
         "latency_ms": {
-          "median": 0.0508,
-          "p95_nearest_rank": 0.0623
+          "median": 0.0586,
+          "p95_nearest_rank": 0.0839
         },
-        "process_cpu_seconds": 0.015625,
-        "process_peak_rss_bytes_cumulative": 111566848
+        "process_cpu_seconds": 0.0,
+        "process_peak_rss_bytes_cumulative": 111640576
       },
       "fp16": {
         "bytes": 1196516,
         "sha256": "3702fa5bf3c6e2341a3fc8f8708d3d245b49ec53291472417d907805a0720e3c",
         "examples": 139,
         "latency_ms": {
-          "median": 0.0621,
-          "p95_nearest_rank": 0.0748
+          "median": 0.056,
+          "p95_nearest_rank": 0.0725
         },
-        "process_cpu_seconds": 0.015625,
-        "process_peak_rss_bytes_cumulative": 128667648,
+        "process_cpu_seconds": 0.0,
+        "process_peak_rss_bytes_cumulative": 128606208,
         "parity_vs_fp32": {
           "changed_intents": 0,
           "max_abs_logit_error": 0.001354217529296875
@@ -92,11 +92,11 @@
         "sha256": "666b93566720941a4a05878fe6a505a4a1d44855724aec673965a561fa47d3ce",
         "examples": 139,
         "latency_ms": {
-          "median": 0.0275,
-          "p95_nearest_rank": 0.031
+          "median": 0.0294,
+          "p95_nearest_rank": 0.0398
         },
-        "process_cpu_seconds": 0.0,
-        "process_peak_rss_bytes_cumulative": 111566848,
+        "process_cpu_seconds": 0.015625,
+        "process_peak_rss_bytes_cumulative": 111640576,
         "parity_vs_fp32": {
           "changed_intents": 0,
           "max_abs_logit_error": 0.059566497802734375
@@ -117,22 +117,22 @@
         "sha256": "9c3dca7f4da5b4ef8647903daf2f21ab8c34842fdef19ffeca872a08d300bd26",
         "examples": 139,
         "latency_ms": {
-          "median": 0.0516,
-          "p95_nearest_rank": 0.0663
+          "median": 0.0519,
+          "p95_nearest_rank": 0.0649
         },
         "process_cpu_seconds": 0.0,
-        "process_peak_rss_bytes_cumulative": 133521408
+        "process_peak_rss_bytes_cumulative": 133586944
       },
       "fp16": {
         "bytes": 1160564,
         "sha256": "82b137b901d32848aebb7ef0cadcaa4b208dd3b952e369b3df5959e57f65d584",
         "examples": 139,
         "latency_ms": {
-          "median": 0.0635,
-          "p95_nearest_rank": 0.0832
+          "median": 0.0581,
+          "p95_nearest_rank": 0.0823
         },
-        "process_cpu_seconds": 0.0,
-        "process_peak_rss_bytes_cumulative": 134004736,
+        "process_cpu_seconds": 0.015625,
+        "process_peak_rss_bytes_cumulative": 134832128,
         "parity_vs_fp32": {
           "changed_intents": 0,
           "max_abs_logit_error": 0.00116729736328125
@@ -144,11 +144,11 @@
         "sha256": "1525addc061948721548e489371dc96d99b6a409f5bbf33fba652f4da5fa90e1",
         "examples": 139,
         "latency_ms": {
-          "median": 0.0278,
-          "p95_nearest_rank": 0.0366
+          "median": 0.0284,
+          "p95_nearest_rank": 0.0312
         },
-        "process_cpu_seconds": 0.015625,
-        "process_peak_rss_bytes_cumulative": 133521408,
+        "process_cpu_seconds": 0.0,
+        "process_peak_rss_bytes_cumulative": 133586944,
         "parity_vs_fp32": {
           "changed_intents": 0,
           "max_abs_logit_error": 0.10155677795410156
@@ -169,22 +169,22 @@
         "sha256": "3cabe87c308cbd1aa695b16e4d5eb98e778566fb387b4cd6c4fbd55cf5c606d5",
         "examples": 139,
         "latency_ms": {
-          "median": 0.051,
-          "p95_nearest_rank": 0.0627
+          "median": 0.0531,
+          "p95_nearest_rank": 0.0724
         },
         "process_cpu_seconds": 0.015625,
-        "process_peak_rss_bytes_cumulative": 134758400
+        "process_peak_rss_bytes_cumulative": 134832128
       },
       "fp16": {
         "bytes": 1252572,
         "sha256": "602e43c12ad73ab8c707ea05687f584236872491fddf719a829b41e85cdfb6d7",
         "examples": 139,
         "latency_ms": {
-          "median": 0.0542,
-          "p95_nearest_rank": 0.0653
+          "median": 0.0558,
+          "p95_nearest_rank": 0.0749
         },
         "process_cpu_seconds": 0.0,
-        "process_peak_rss_bytes_cumulative": 137875456,
+        "process_peak_rss_bytes_cumulative": 137256960,
         "parity_vs_fp32": {
           "changed_intents": 0,
           "max_abs_logit_error": 0.0015621185302734375
@@ -196,11 +196,11 @@
         "sha256": "b241d1fa4e4ac8753c3c5c6f10264c2e0e6edc82dd09cbd3d61a657bddc2de70",
         "examples": 139,
         "latency_ms": {
-          "median": 0.0303,
-          "p95_nearest_rank": 0.04
+          "median": 0.0308,
+          "p95_nearest_rank": 0.0386
         },
         "process_cpu_seconds": 0.0,
-        "process_peak_rss_bytes_cumulative": 134758400,
+        "process_peak_rss_bytes_cumulative": 134832128,
         "parity_vs_fp32": {
           "changed_intents": 0,
           "max_abs_logit_error": 0.06756973266601562

@@ -8,7 +8,7 @@ from .crf_inference import with_crf_entities
 from .curation import encode
 from .integral_evaluation import ARTIFACTS, DOCS, choose, outcomes, panels
 from .integral_turn import components, predictors, strategy
-from .literal_bio import tags
+from .literal_bio import VERSION, tags
 from .pilot import digest
 from .role_increment import prepare
 
@@ -29,7 +29,8 @@ def experimental(models, raw):
 
 
 def run():
-    baseline = read(DOCS / "EVIDENCIA-INTEGRAL.json")
+    baseline = read(DOCS / "EVIDENCIA-INTEGRAL-V2.json")
+    check(baseline["rule_version"], VERSION)
     check(baseline["components"], components())
     check(baseline["selection"]["preferred"], "hybrid")
     items = panels()
@@ -49,7 +50,7 @@ def run():
                   decoder=dict(**meta, crf_directory=path.name, profile=PROFILE, crf_sha256=digest(raw)),
                   results=trial, comparison=result, test_evaluated=False, holdout_evaluated=False,
                   activated=False, frozen=False)
-    save(DOCS / "EVIDENCIA-CONTRASTE-ROLES.json", report)
+    save(DOCS / "EVIDENCIA-CONTRASTE-ROLES-V2.json", dict(report, rule_version=VERSION))
     print(result, flush=True)
 
 

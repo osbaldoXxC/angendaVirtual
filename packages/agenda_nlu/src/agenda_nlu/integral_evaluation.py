@@ -5,7 +5,7 @@ from functools import partial
 import torch
 
 from . import colloquial_probes as colloquial
-from .auto_pipeline import check, save
+from .auto_pipeline import check, read, save
 from .civil_probe import probes as civil
 from .colloquial_evaluation import turns, REPLIES, TURNS, EXTERNAL
 from .context_experiment import evaluate
@@ -138,7 +138,12 @@ def run():
         results[name] = outcomes(items, *(strategy(m, literal=name == "hybrid") for m in (fp, quantized)))
         print(name, {k: v["metrics"] for k, v in results[name]["panels"].items()}, results[name]["checks"], flush=True)
     selection = choose(results["incumbent"], results["hybrid"])
-    print(selection, flush=True)
+    prior = read(DOCS / "EVIDENCIA-INTEGRAL.json")
+    check(prior["rule_version"], "literal-bio-es-v1")
+    check(prior["components"], components())
+    check(prior["panels_sha256"], digest(encode([items])))
+    comparison = choose(prior["results"]["hybrid"], results["hybrid"])
+    comparison["preferred"] = VERSION if comparison["preferred"] == "hybrid" else prior["rule_version"]
     checks = {}
     for name, text, status, intent in colloquial.BATCHES:
         from .frame_dialogue import _matches
@@ -154,12 +159,21 @@ def run():
         if exact != len(rows):
             selection["preferred"] = "incumbent"
             selection["regressions"].append(name + "/incomplete_turn")
+        if exact < prior["civil_turns"][name]["exact"]:
+            comparison["regressions"].append(name + "/lost_civil_turn")
+    for name, passed in prior["integrated_turns"].items():
+        if passed and not checks[name]:
+            comparison["regressions"].append("integrated/" + name)
+    if comparison["regressions"] or selection["preferred"] != "hybrid":
+        comparison["preferred"] = prior["rule_version"]
+    print(comparison, flush=True)
     return dict(scope="Adaptive development only. No activation, acceptance threshold or blind inference.",
                 components=components(), rule_version=VERSION, panels_sha256=digest(encode([items])),
                 results=results, selection=selection, integrated_turns=checks, civil_turns=civil_turns,
+                versus_previous_hybrid=comparison,
                 test_evaluated=False, holdout_evaluated=False, activated=False)
 
 
 if __name__ == "__main__":
     torch.set_num_threads(1)
-    save(DOCS / "EVIDENCIA-INTEGRAL.json", run())
+    save(DOCS / "EVIDENCIA-INTEGRAL-V2.json", run())
