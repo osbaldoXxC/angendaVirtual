@@ -1,0 +1,126 @@
+{
+  "seed": 10805,
+  "python": "3.14.4",
+  "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+  "redis_version": "8.0.5",
+  "accounts": 10,
+  "scenario": "1000 lecturas/escrituras sintéticas con valores numéricos, revisión obsoleta, separación de sesión y vencimiento simulado por inactividad.",
+  "limitations": "Reloj lógico inyectado para 30 min y vencimiento físico de Redis forzado con PEXPIREAT; no se esperan 30 min reales. El contador de revisiones dura lo que dure la instancia del candidato. Sin contenido, evaluación semántica, autorización, revocación, persistencia, reinicios, múltiples procesos, fallos de red, ARM64 ni medición de RAM total del sistema. tracemalloc solo cubre memoria Python trazada e incluye resultados y conexiones; pico Redis es acumulado y no aislado por candidato. Una ejecución por alternativa sin selección ni umbrales.",
+  "script_sha256": "a5980563b0c54846918711712a7d90630063176b49569d28e624c2421dcc6734",
+  "results": [
+    {
+      "turn_limit_candidate": 4,
+      "operations": 1015,
+      "functional_checks": {
+        "equal_responses": true,
+        "stale_revision_rejected": true,
+        "different_session_isolated": true,
+        "concurrent_revision_race_1_of_12": true,
+        "delimiters_do_not_alias_scopes": true,
+        "stale_revision_rejected_after_idle_reopen": true,
+        "stale_revision_rejected_after_redis_ttl_reopen": true,
+        "redis_ttl_not_extended_by_read": true,
+        "read_did_not_extend_idle_deadline": true
+      },
+      "ram_candidate": {
+        "duration_ms": 5.018,
+        "mean_operation_ms": 0.0042,
+        "max_operation_ms": 0.0606,
+        "python_traced_current_bytes": 332672,
+        "python_traced_peak_bytes": 332704
+      },
+      "redis_candidate": {
+        "duration_ms": 261.659,
+        "mean_operation_ms": 0.2562,
+        "max_operation_ms": 24.1173,
+        "python_traced_current_bytes": 20034821,
+        "python_traced_peak_bytes": 105952194
+      },
+      "redis_cpu_seconds_delta": {
+        "used_cpu_sys": 0.021366,
+        "used_cpu_user": 0.048578
+      },
+      "redis_memory_bytes": {
+        "used_before": 836888,
+        "used_after": 3580640,
+        "peak_since_server_start": 15166752
+      }
+    },
+    {
+      "turn_limit_candidate": 8,
+      "operations": 1015,
+      "functional_checks": {
+        "equal_responses": true,
+        "stale_revision_rejected": true,
+        "different_session_isolated": true,
+        "concurrent_revision_race_1_of_12": true,
+        "delimiters_do_not_alias_scopes": true,
+        "stale_revision_rejected_after_idle_reopen": true,
+        "stale_revision_rejected_after_redis_ttl_reopen": true,
+        "redis_ttl_not_extended_by_read": true,
+        "read_did_not_extend_idle_deadline": true
+      },
+      "ram_candidate": {
+        "duration_ms": 4.696,
+        "mean_operation_ms": 0.004,
+        "max_operation_ms": 0.0503,
+        "python_traced_current_bytes": 359232,
+        "python_traced_peak_bytes": 359296
+      },
+      "redis_candidate": {
+        "duration_ms": 193.587,
+        "mean_operation_ms": 0.189,
+        "max_operation_ms": 11.0139,
+        "python_traced_current_bytes": 82058483,
+        "python_traced_peak_bytes": 82060423
+      },
+      "redis_cpu_seconds_delta": {
+        "used_cpu_sys": 0.061021,
+        "used_cpu_user": 0.016252
+      },
+      "redis_memory_bytes": {
+        "used_before": 4289000,
+        "used_after": 12017984,
+        "peak_since_server_start": 15166752
+      }
+    },
+    {
+      "turn_limit_candidate": 16,
+      "operations": 1015,
+      "functional_checks": {
+        "equal_responses": true,
+        "stale_revision_rejected": true,
+        "different_session_isolated": true,
+        "concurrent_revision_race_1_of_12": true,
+        "delimiters_do_not_alias_scopes": true,
+        "stale_revision_rejected_after_idle_reopen": true,
+        "stale_revision_rejected_after_redis_ttl_reopen": true,
+        "redis_ttl_not_extended_by_read": true,
+        "read_did_not_extend_idle_deadline": true
+      },
+      "ram_candidate": {
+        "duration_ms": 17.055,
+        "mean_operation_ms": 0.016,
+        "max_operation_ms": 11.6924,
+        "python_traced_current_bytes": 390408,
+        "python_traced_peak_bytes": 390536
+      },
+      "redis_candidate": {
+        "duration_ms": 178.636,
+        "mean_operation_ms": 0.1745,
+        "max_operation_ms": 13.0054,
+        "python_traced_current_bytes": 55878095,
+        "python_traced_peak_bytes": 79452576
+      },
+      "redis_cpu_seconds_delta": {
+        "used_cpu_sys": 0.024748,
+        "used_cpu_user": 0.044331
+      },
+      "redis_memory_bytes": {
+        "used_before": 12616216,
+        "used_after": 8446336,
+        "peak_since_server_start": 15166752
+      }
+    }
+  ]
+}

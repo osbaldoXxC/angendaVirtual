@@ -1,0 +1,3722 @@
+{
+  "description": "Carga sintética local; resultados observados, sin umbrales ni selección.",
+  "seed": 10808,
+  "python": "3.14.4",
+  "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+  "lua_sha256": "5706ddec966be567584c2fd29bd59cda1422dd33fb7953cf72584c25db39c507",
+  "accounts": 10,
+  "jobs_per_account": 6,
+  "workload": "Seis intentos por cuenta consecutivos, solicitudes rechazadas se vuelven a intentar en orden tras cada finalización; NLU/STT son etiquetas sin procesamiento.",
+  "measurement": "Reloj monotónico del cliente para tiempos; INFO CPU y memoria del servidor. No hay demoras artificiales ni inferencia real.",
+  "limits": "Una ejecución por política; sin ARM64, trabajo de audio, carga sostenida, fallos ni intervalos de confianza. Reintentos son solo generación de carga. CPU y memoria incluyen instrumentación y conexiones.",
+  "results": [
+    {
+      "policy": "fifo",
+      "duration_ms": 127.063,
+      "server_cpu_seconds_delta": {
+        "used_cpu_sys": 0.015624,
+        "used_cpu_user": 0.031011,
+        "used_cpu_sys_children": 0.0,
+        "used_cpu_user_children": 0.0
+      },
+      "server_memory_bytes": {
+        "used_before": 960776,
+        "used_after": 1328408,
+        "peak": 7635464
+      },
+      "redis_version": "8.0.5",
+      "account_initial_order": [
+        "account_03",
+        "account_01",
+        "account_07",
+        "account_08",
+        "account_00",
+        "account_04",
+        "account_05",
+        "account_09",
+        "account_06",
+        "account_02"
+      ],
+      "max_pending_observed": 20,
+      "max_pending_per_account_observed": 5,
+      "max_active_allowed": 1,
+      "account_metrics": {
+        "account_00": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 18,
+          "wait_ms": [
+            38.663,
+            38.043,
+            37.861,
+            37.85,
+            21.77,
+            35.082
+          ],
+          "submit_to_service_ms": [
+            68.759,
+            69.156,
+            69.822,
+            70.529,
+            72.709,
+            103.117
+          ],
+          "first_promotion_position": 22,
+          "promotions_in_first_10": 0,
+          "mean_wait_ms": 34.878,
+          "max_wait_ms": 38.663,
+          "mean_submit_to_service_ms": 75.682,
+          "max_submit_to_service_ms": 103.117
+        },
+        "account_01": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 5,
+          "wait_ms": [
+            36.471,
+            36.845,
+            55.036,
+            56.52,
+            57.6,
+            38.669
+          ],
+          "submit_to_service_ms": [
+            36.586,
+            36.957,
+            55.152,
+            56.646,
+            57.729,
+            74.933
+          ],
+          "first_promotion_position": 6,
+          "promotions_in_first_10": 5,
+          "mean_wait_ms": 46.857,
+          "max_wait_ms": 57.6,
+          "mean_submit_to_service_ms": 53.0,
+          "max_submit_to_service_ms": 74.933
+        },
+        "account_02": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 18,
+          "wait_ms": [
+            20.438,
+            19.509,
+            22.785,
+            22.079,
+            21.591,
+            7.575
+          ],
+          "submit_to_service_ms": [
+            87.846,
+            88.348,
+            93.513,
+            93.653,
+            93.919,
+            94.787
+          ],
+          "first_promotion_position": 52,
+          "promotions_in_first_10": 0,
+          "mean_wait_ms": 18.996,
+          "max_wait_ms": 22.785,
+          "mean_submit_to_service_ms": 92.011,
+          "max_submit_to_service_ms": 94.787
+        },
+        "account_03": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 1,
+          "wait_ms": [
+            32.071,
+            32.813,
+            33.799,
+            35.005,
+            35.814,
+            38.622
+          ],
+          "submit_to_service_ms": [
+            32.22,
+            32.913,
+            33.907,
+            35.113,
+            35.92,
+            70.705
+          ],
+          "first_promotion_position": 1,
+          "promotions_in_first_10": 5,
+          "mean_wait_ms": 34.687,
+          "max_wait_ms": 38.622,
+          "mean_submit_to_service_ms": 40.13,
+          "max_submit_to_service_ms": 70.705
+        },
+        "account_04": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 18,
+          "wait_ms": [
+            21.289,
+            33.698,
+            33.835,
+            34.421,
+            34.267,
+            34.856
+          ],
+          "submit_to_service_ms": [
+            73.657,
+            87.164,
+            88.318,
+            90.354,
+            91.282,
+            107.843
+          ],
+          "first_promotion_position": 28,
+          "promotions_in_first_10": 0,
+          "mean_wait_ms": 32.061,
+          "max_wait_ms": 34.856,
+          "mean_submit_to_service_ms": 89.77,
+          "max_submit_to_service_ms": 107.843
+        },
+        "account_05": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 18,
+          "wait_ms": [
+            34.092,
+            33.595,
+            34.341,
+            34.958,
+            35.151,
+            19.24
+          ],
+          "submit_to_service_ms": [
+            92.534,
+            93.059,
+            95.21,
+            96.565,
+            97.708,
+            111.173
+          ],
+          "first_promotion_position": 34,
+          "promotions_in_first_10": 0,
+          "mean_wait_ms": 31.896,
+          "max_wait_ms": 35.151,
+          "mean_submit_to_service_ms": 97.708,
+          "max_submit_to_service_ms": 111.173
+        },
+        "account_06": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 18,
+          "wait_ms": [
+            35.261,
+            34.643,
+            21.544,
+            21.012,
+            20.805,
+            12.265
+          ],
+          "submit_to_service_ms": [
+            84.886,
+            85.184,
+            86.713,
+            87.512,
+            88.08,
+            96.268
+          ],
+          "first_promotion_position": 46,
+          "promotions_in_first_10": 0,
+          "mean_wait_ms": 24.255,
+          "max_wait_ms": 35.261,
+          "mean_submit_to_service_ms": 88.107,
+          "max_submit_to_service_ms": 96.268
+        },
+        "account_07": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 9,
+          "wait_ms": [
+            58.526,
+            59.033,
+            59.983,
+            60.961,
+            62.536,
+            34.64
+          ],
+          "submit_to_service_ms": [
+            58.644,
+            59.148,
+            60.493,
+            61.155,
+            62.759,
+            92.418
+          ],
+          "first_promotion_position": 11,
+          "promotions_in_first_10": 0,
+          "mean_wait_ms": 55.946,
+          "max_wait_ms": 62.536,
+          "mean_submit_to_service_ms": 65.77,
+          "max_submit_to_service_ms": 92.418
+        },
+        "account_08": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 13,
+          "wait_ms": [
+            63.42,
+            63.867,
+            64.688,
+            65.384,
+            66.353,
+            34.343
+          ],
+          "submit_to_service_ms": [
+            63.561,
+            64.013,
+            64.85,
+            65.574,
+            66.584,
+            97.36
+          ],
+          "first_promotion_position": 16,
+          "promotions_in_first_10": 0,
+          "mean_wait_ms": 59.676,
+          "max_wait_ms": 66.353,
+          "mean_submit_to_service_ms": 70.324,
+          "max_submit_to_service_ms": 97.36
+        },
+        "account_09": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 18,
+          "wait_ms": [
+            35.43,
+            34.866,
+            34.921,
+            35.45,
+            35.311,
+            17.884
+          ],
+          "submit_to_service_ms": [
+            98.753,
+            99.403,
+            100.847,
+            102.016,
+            102.904,
+            116.247
+          ],
+          "first_promotion_position": 40,
+          "promotions_in_first_10": 0,
+          "mean_wait_ms": 32.31,
+          "max_wait_ms": 35.45,
+          "mean_submit_to_service_ms": 103.362,
+          "max_submit_to_service_ms": 116.247
+        }
+      },
+      "admission_attempts_in_order": [
+        {
+          "job": "account_03_job_0",
+          "account": "account_03",
+          "kind": "STT",
+          "at_ms": 1.753,
+          "result": "OK"
+        },
+        {
+          "job": "account_03_job_1",
+          "account": "account_03",
+          "kind": "NLU",
+          "at_ms": 1.863,
+          "result": "OK"
+        },
+        {
+          "job": "account_03_job_2",
+          "account": "account_03",
+          "kind": "STT",
+          "at_ms": 1.975,
+          "result": "OK"
+        },
+        {
+          "job": "account_03_job_3",
+          "account": "account_03",
+          "kind": "NLU",
+          "at_ms": 2.085,
+          "result": "OK"
+        },
+        {
+          "job": "account_03_job_4",
+          "account": "account_03",
+          "kind": "STT",
+          "at_ms": 2.194,
+          "result": "OK"
+        },
+        {
+          "job": "account_03_job_5",
+          "account": "account_03",
+          "kind": "NLU",
+          "at_ms": 2.303,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_01_job_0",
+          "account": "account_01",
+          "kind": "STT",
+          "at_ms": 2.421,
+          "result": "OK"
+        },
+        {
+          "job": "account_01_job_1",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 2.534,
+          "result": "OK"
+        },
+        {
+          "job": "account_01_job_2",
+          "account": "account_01",
+          "kind": "STT",
+          "at_ms": 2.652,
+          "result": "OK"
+        },
+        {
+          "job": "account_01_job_3",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 2.78,
+          "result": "OK"
+        },
+        {
+          "job": "account_01_job_4",
+          "account": "account_01",
+          "kind": "STT",
+          "at_ms": 2.911,
+          "result": "OK"
+        },
+        {
+          "job": "account_01_job_5",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 3.035,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_07_job_0",
+          "account": "account_07",
+          "kind": "STT",
+          "at_ms": 3.157,
+          "result": "OK"
+        },
+        {
+          "job": "account_07_job_1",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 3.274,
+          "result": "OK"
+        },
+        {
+          "job": "account_07_job_2",
+          "account": "account_07",
+          "kind": "STT",
+          "at_ms": 3.786,
+          "result": "OK"
+        },
+        {
+          "job": "account_07_job_3",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 3.982,
+          "result": "OK"
+        },
+        {
+          "job": "account_07_job_4",
+          "account": "account_07",
+          "kind": "STT",
+          "at_ms": 4.212,
+          "result": "OK"
+        },
+        {
+          "job": "account_07_job_5",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 4.399,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_08_job_0",
+          "account": "account_08",
+          "kind": "NLU",
+          "at_ms": 4.542,
+          "result": "OK"
+        },
+        {
+          "job": "account_08_job_1",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 4.69,
+          "result": "OK"
+        },
+        {
+          "job": "account_08_job_2",
+          "account": "account_08",
+          "kind": "NLU",
+          "at_ms": 4.856,
+          "result": "OK"
+        },
+        {
+          "job": "account_08_job_3",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 5.048,
+          "result": "OK"
+        },
+        {
+          "job": "account_08_job_4",
+          "account": "account_08",
+          "kind": "NLU",
+          "at_ms": 5.285,
+          "result": "OK"
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 5.443,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_0",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 5.647,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_1",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 5.813,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_2",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 5.981,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_3",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 6.298,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_4",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 6.506,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 6.641,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_0",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 6.765,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_1",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 6.909,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_2",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 7.287,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_3",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 7.54,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_4",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 7.72,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 7.955,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_0",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 8.184,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_1",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 8.4,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_2",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 8.58,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_3",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 8.73,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_4",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 8.965,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 9.171,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_0",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 9.335,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_1",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 9.481,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_2",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 9.644,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_3",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 9.806,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_4",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 9.979,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 29.104,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_0",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 29.437,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_1",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 29.681,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_2",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 29.873,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_3",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 30.055,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_4",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 30.284,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 31.108,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_0",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 31.366,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_1",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 31.604,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_2",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 31.789,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_3",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 31.927,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_4",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 32.08,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 32.213,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_03_job_5",
+          "account": "account_03",
+          "kind": "NLU",
+          "at_ms": 34.279,
+          "result": "OK"
+        },
+        {
+          "job": "account_01_job_5",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 35.036,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_07_job_5",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 35.206,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 35.367,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_0",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 35.542,
+          "result": "OK"
+        },
+        {
+          "job": "account_01_job_5",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 36.042,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_07_job_5",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 36.434,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 36.613,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_1",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 36.763,
+          "result": "OK"
+        },
+        {
+          "job": "account_01_job_5",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 37.384,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_07_job_5",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 37.518,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 37.645,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_2",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 37.777,
+          "result": "OK"
+        },
+        {
+          "job": "account_01_job_5",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 38.273,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_07_job_5",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 38.402,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 38.53,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_3",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 38.663,
+          "result": "OK"
+        },
+        {
+          "job": "account_01_job_5",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 39.179,
+          "result": "OK"
+        },
+        {
+          "job": "account_07_job_5",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 39.803,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 40.264,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_4",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 57.24,
+          "result": "OK"
+        },
+        {
+          "job": "account_07_job_5",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 58.179,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 58.397,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 58.834,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_0",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 59.012,
+          "result": "OK"
+        },
+        {
+          "job": "account_07_job_5",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 59.687,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 59.866,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 60.069,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_1",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 60.233,
+          "result": "OK"
+        },
+        {
+          "job": "account_07_job_5",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 60.848,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 61.076,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 61.22,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_2",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 61.394,
+          "result": "OK"
+        },
+        {
+          "job": "account_07_job_5",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 61.995,
+          "result": "OK"
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 62.663,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 62.804,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_3",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 63.223,
+          "result": "OK"
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 64.248,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 64.416,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_4",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 64.557,
+          "result": "OK"
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 65.227,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 65.742,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 66.24,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_0",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 66.401,
+          "result": "OK"
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 67.1,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 67.27,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 67.444,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_1",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 67.654,
+          "result": "OK"
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 68.305,
+          "result": "OK"
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 68.921,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 69.13,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_2",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 69.273,
+          "result": "OK"
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 69.9,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 70.034,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_3",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 70.19,
+          "result": "OK"
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 70.886,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 71.077,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_4",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 71.289,
+          "result": "OK"
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 71.964,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 72.111,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 72.356,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_0",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 72.496,
+          "result": "OK"
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 73.262,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 73.469,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 73.69,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_1",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 73.876,
+          "result": "OK"
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 74.543,
+          "result": "OK"
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 75.121,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 75.265,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_2",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 75.409,
+          "result": "OK"
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 75.92,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 76.083,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_3",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 76.213,
+          "result": "OK"
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 76.944,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 77.204,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_4",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 77.404,
+          "result": "OK"
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 78.193,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 78.386,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 78.591,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_0",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 78.739,
+          "result": "OK"
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 79.38,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 79.572,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 79.719,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_1",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 79.983,
+          "result": "OK"
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 80.712,
+          "result": "OK"
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 94.429,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 94.683,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_2",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 94.853,
+          "result": "OK"
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 96.013,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 96.178,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_3",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 96.376,
+          "result": "OK"
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 97.026,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 97.194,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_4",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 97.332,
+          "result": "OK"
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 97.979,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 98.133,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 98.345,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_0",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 98.521,
+          "result": "OK"
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 99.575,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 99.799,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 99.992,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_1",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 100.207,
+          "result": "OK"
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 100.902,
+          "result": "OK"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 101.627,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 102.135,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_2",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 102.337,
+          "result": "OK"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 103.066,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 103.208,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_3",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 103.367,
+          "result": "OK"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 103.942,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 104.121,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_4",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 104.257,
+          "result": "OK"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 105.539,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 105.686,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 105.848,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 106.931,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 107.069,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 107.234,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 108.346,
+          "result": "OK"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 109.197,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 109.352,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 109.909,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 110.053,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 110.811,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 110.989,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 112.037,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 112.263,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 113.176,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 113.395,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 114.291,
+          "result": "OK"
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 115.304,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 116.055,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 116.968,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 117.73,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 118.644,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 119.295,
+          "result": "OK"
+        }
+      ],
+      "promotions_in_order": [
+        {
+          "job": "account_03_job_0",
+          "account": "account_03",
+          "kind": "STT",
+          "at_ms": 33.824,
+          "wait_ms": 32.071,
+          "submit_to_service_ms": 32.22
+        },
+        {
+          "job": "account_03_job_1",
+          "account": "account_03",
+          "kind": "NLU",
+          "at_ms": 34.676,
+          "wait_ms": 32.813,
+          "submit_to_service_ms": 32.913
+        },
+        {
+          "job": "account_03_job_2",
+          "account": "account_03",
+          "kind": "STT",
+          "at_ms": 35.774,
+          "wait_ms": 33.799,
+          "submit_to_service_ms": 33.907
+        },
+        {
+          "job": "account_03_job_3",
+          "account": "account_03",
+          "kind": "NLU",
+          "at_ms": 37.09,
+          "wait_ms": 35.005,
+          "submit_to_service_ms": 35.113
+        },
+        {
+          "job": "account_03_job_4",
+          "account": "account_03",
+          "kind": "STT",
+          "at_ms": 38.007,
+          "wait_ms": 35.814,
+          "submit_to_service_ms": 35.92
+        },
+        {
+          "job": "account_01_job_0",
+          "account": "account_01",
+          "kind": "STT",
+          "at_ms": 38.892,
+          "wait_ms": 36.471,
+          "submit_to_service_ms": 36.586
+        },
+        {
+          "job": "account_01_job_1",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 39.38,
+          "wait_ms": 36.845,
+          "submit_to_service_ms": 36.957
+        },
+        {
+          "job": "account_01_job_2",
+          "account": "account_01",
+          "kind": "STT",
+          "at_ms": 57.688,
+          "wait_ms": 55.036,
+          "submit_to_service_ms": 55.152
+        },
+        {
+          "job": "account_01_job_3",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 59.3,
+          "wait_ms": 56.52,
+          "submit_to_service_ms": 56.646
+        },
+        {
+          "job": "account_01_job_4",
+          "account": "account_01",
+          "kind": "STT",
+          "at_ms": 60.511,
+          "wait_ms": 57.6,
+          "submit_to_service_ms": 57.729
+        },
+        {
+          "job": "account_07_job_0",
+          "account": "account_07",
+          "kind": "STT",
+          "at_ms": 61.683,
+          "wait_ms": 58.526,
+          "submit_to_service_ms": 58.644
+        },
+        {
+          "job": "account_07_job_1",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 62.307,
+          "wait_ms": 59.033,
+          "submit_to_service_ms": 59.148
+        },
+        {
+          "job": "account_07_job_2",
+          "account": "account_07",
+          "kind": "STT",
+          "at_ms": 63.769,
+          "wait_ms": 59.983,
+          "submit_to_service_ms": 60.493
+        },
+        {
+          "job": "account_07_job_3",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 64.943,
+          "wait_ms": 60.961,
+          "submit_to_service_ms": 61.155
+        },
+        {
+          "job": "account_07_job_4",
+          "account": "account_07",
+          "kind": "STT",
+          "at_ms": 66.748,
+          "wait_ms": 62.536,
+          "submit_to_service_ms": 62.759
+        },
+        {
+          "job": "account_08_job_0",
+          "account": "account_08",
+          "kind": "NLU",
+          "at_ms": 67.962,
+          "wait_ms": 63.42,
+          "submit_to_service_ms": 63.561
+        },
+        {
+          "job": "account_08_job_1",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 68.557,
+          "wait_ms": 63.867,
+          "submit_to_service_ms": 64.013
+        },
+        {
+          "job": "account_08_job_2",
+          "account": "account_08",
+          "kind": "NLU",
+          "at_ms": 69.544,
+          "wait_ms": 64.688,
+          "submit_to_service_ms": 64.85
+        },
+        {
+          "job": "account_08_job_3",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 70.432,
+          "wait_ms": 65.384,
+          "submit_to_service_ms": 65.574
+        },
+        {
+          "job": "account_08_job_4",
+          "account": "account_08",
+          "kind": "NLU",
+          "at_ms": 71.638,
+          "wait_ms": 66.353,
+          "submit_to_service_ms": 66.584
+        },
+        {
+          "job": "account_03_job_5",
+          "account": "account_03",
+          "kind": "NLU",
+          "at_ms": 72.901,
+          "wait_ms": 38.622,
+          "submit_to_service_ms": 70.705
+        },
+        {
+          "job": "account_00_job_0",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 74.205,
+          "wait_ms": 38.663,
+          "submit_to_service_ms": 68.759
+        },
+        {
+          "job": "account_00_job_1",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 74.806,
+          "wait_ms": 38.043,
+          "submit_to_service_ms": 69.156
+        },
+        {
+          "job": "account_00_job_2",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 75.638,
+          "wait_ms": 37.861,
+          "submit_to_service_ms": 69.822
+        },
+        {
+          "job": "account_00_job_3",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 76.513,
+          "wait_ms": 37.85,
+          "submit_to_service_ms": 70.529
+        },
+        {
+          "job": "account_01_job_5",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 77.848,
+          "wait_ms": 38.669,
+          "submit_to_service_ms": 74.933
+        },
+        {
+          "job": "account_00_job_4",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 79.01,
+          "wait_ms": 21.77,
+          "submit_to_service_ms": 72.709
+        },
+        {
+          "job": "account_04_job_0",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 80.301,
+          "wait_ms": 21.289,
+          "submit_to_service_ms": 73.657
+        },
+        {
+          "job": "account_04_job_1",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 93.931,
+          "wait_ms": 33.698,
+          "submit_to_service_ms": 87.164
+        },
+        {
+          "job": "account_04_job_2",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 95.229,
+          "wait_ms": 33.835,
+          "submit_to_service_ms": 88.318
+        },
+        {
+          "job": "account_07_job_5",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 96.634,
+          "wait_ms": 34.64,
+          "submit_to_service_ms": 92.418
+        },
+        {
+          "job": "account_04_job_3",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 97.644,
+          "wait_ms": 34.421,
+          "submit_to_service_ms": 90.354
+        },
+        {
+          "job": "account_04_job_4",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 98.825,
+          "wait_ms": 34.267,
+          "submit_to_service_ms": 91.282
+        },
+        {
+          "job": "account_05_job_0",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 100.493,
+          "wait_ms": 34.092,
+          "submit_to_service_ms": 92.534
+        },
+        {
+          "job": "account_05_job_1",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 101.249,
+          "wait_ms": 33.595,
+          "submit_to_service_ms": 93.059
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 102.648,
+          "wait_ms": 34.343,
+          "submit_to_service_ms": 97.36
+        },
+        {
+          "job": "account_05_job_2",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 103.614,
+          "wait_ms": 34.341,
+          "submit_to_service_ms": 95.21
+        },
+        {
+          "job": "account_05_job_3",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 105.148,
+          "wait_ms": 34.958,
+          "submit_to_service_ms": 96.565
+        },
+        {
+          "job": "account_05_job_4",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 106.44,
+          "wait_ms": 35.151,
+          "submit_to_service_ms": 97.708
+        },
+        {
+          "job": "account_09_job_0",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 107.926,
+          "wait_ms": 35.43,
+          "submit_to_service_ms": 98.753
+        },
+        {
+          "job": "account_09_job_1",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 108.742,
+          "wait_ms": 34.866,
+          "submit_to_service_ms": 99.403
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 109.625,
+          "wait_ms": 35.082,
+          "submit_to_service_ms": 103.117
+        },
+        {
+          "job": "account_09_job_2",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 110.33,
+          "wait_ms": 34.921,
+          "submit_to_service_ms": 100.847
+        },
+        {
+          "job": "account_09_job_3",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 111.663,
+          "wait_ms": 35.45,
+          "submit_to_service_ms": 102.016
+        },
+        {
+          "job": "account_09_job_4",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 112.715,
+          "wait_ms": 35.311,
+          "submit_to_service_ms": 102.904
+        },
+        {
+          "job": "account_06_job_0",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 114.0,
+          "wait_ms": 35.261,
+          "submit_to_service_ms": 84.886
+        },
+        {
+          "job": "account_06_job_1",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 114.627,
+          "wait_ms": 34.643,
+          "submit_to_service_ms": 85.184
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 115.568,
+          "wait_ms": 34.856,
+          "submit_to_service_ms": 107.843
+        },
+        {
+          "job": "account_06_job_2",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 116.397,
+          "wait_ms": 21.544,
+          "submit_to_service_ms": 86.713
+        },
+        {
+          "job": "account_06_job_3",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 117.388,
+          "wait_ms": 21.012,
+          "submit_to_service_ms": 87.512
+        },
+        {
+          "job": "account_06_job_4",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 118.137,
+          "wait_ms": 20.805,
+          "submit_to_service_ms": 88.08
+        },
+        {
+          "job": "account_02_job_0",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 118.959,
+          "wait_ms": 20.438,
+          "submit_to_service_ms": 87.846
+        },
+        {
+          "job": "account_02_job_1",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 119.717,
+          "wait_ms": 19.509,
+          "submit_to_service_ms": 88.348
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 120.142,
+          "wait_ms": 19.24,
+          "submit_to_service_ms": 111.173
+        },
+        {
+          "job": "account_02_job_2",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 125.122,
+          "wait_ms": 22.785,
+          "submit_to_service_ms": 93.513
+        },
+        {
+          "job": "account_02_job_3",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 125.446,
+          "wait_ms": 22.079,
+          "submit_to_service_ms": 93.653
+        },
+        {
+          "job": "account_02_job_4",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 125.848,
+          "wait_ms": 21.591,
+          "submit_to_service_ms": 93.919
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 126.229,
+          "wait_ms": 17.884,
+          "submit_to_service_ms": 116.247
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 126.556,
+          "wait_ms": 12.265,
+          "submit_to_service_ms": 96.268
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 126.87,
+          "wait_ms": 7.575,
+          "submit_to_service_ms": 94.787
+        }
+      ]
+    },
+    {
+      "policy": "turn",
+      "duration_ms": 48.09,
+      "server_cpu_seconds_delta": {
+        "used_cpu_sys": 0.01447,
+        "used_cpu_user": 0.01447,
+        "used_cpu_sys_children": 0.0,
+        "used_cpu_user_children": 0.0
+      },
+      "server_memory_bytes": {
+        "used_before": 960776,
+        "used_after": 6382072,
+        "peak": 6382072
+      },
+      "redis_version": "8.0.5",
+      "account_initial_order": [
+        "account_03",
+        "account_01",
+        "account_07",
+        "account_08",
+        "account_00",
+        "account_04",
+        "account_05",
+        "account_09",
+        "account_06",
+        "account_02"
+      ],
+      "max_pending_observed": 20,
+      "max_pending_per_account_observed": 5,
+      "max_active_allowed": 1,
+      "account_metrics": {
+        "account_00": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 6,
+          "wait_ms": [
+            3.1,
+            5.442,
+            9.301,
+            13.226,
+            16.905,
+            21.519
+          ],
+          "submit_to_service_ms": [
+            13.022,
+            15.783,
+            20.109,
+            24.375,
+            28.648,
+            33.767
+          ],
+          "first_promotion_position": 10,
+          "promotions_in_first_10": 1,
+          "mean_wait_ms": 11.582,
+          "max_wait_ms": 21.519,
+          "mean_submit_to_service_ms": 22.617,
+          "max_submit_to_service_ms": 33.767
+        },
+        "account_01": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 1,
+          "wait_ms": [
+            10.568,
+            12.997,
+            16.242,
+            19.014,
+            23.434,
+            17.9
+          ],
+          "submit_to_service_ms": [
+            10.778,
+            13.149,
+            16.393,
+            19.18,
+            23.549,
+            28.194
+          ],
+          "first_promotion_position": 2,
+          "promotions_in_first_10": 2,
+          "mean_wait_ms": 16.692,
+          "max_wait_ms": 23.434,
+          "mean_submit_to_service_ms": 18.54,
+          "max_submit_to_service_ms": 28.194
+        },
+        "account_02": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 6,
+          "wait_ms": [
+            4.882,
+            6.82,
+            7.253,
+            8.273,
+            8.767,
+            8.729
+          ],
+          "submit_to_service_ms": [
+            28.891,
+            32.056,
+            33.662,
+            35.23,
+            36.725,
+            37.241
+          ],
+          "first_promotion_position": 40,
+          "promotions_in_first_10": 0,
+          "mean_wait_ms": 7.454,
+          "max_wait_ms": 8.767,
+          "mean_submit_to_service_ms": 33.968,
+          "max_submit_to_service_ms": 37.241
+        },
+        "account_03": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 1,
+          "wait_ms": [
+            11.069,
+            13.278,
+            15.924,
+            18.853,
+            23.189,
+            17.19
+          ],
+          "submit_to_service_ms": [
+            11.247,
+            13.461,
+            16.072,
+            19.002,
+            23.342,
+            27.889
+          ],
+          "first_promotion_position": 1,
+          "promotions_in_first_10": 3,
+          "mean_wait_ms": 16.584,
+          "max_wait_ms": 23.189,
+          "mean_submit_to_service_ms": 18.502,
+          "max_submit_to_service_ms": 27.889
+        },
+        "account_04": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 7,
+          "wait_ms": [
+            3.807,
+            8.052,
+            12.795,
+            17.698,
+            20.812,
+            20.577
+          ],
+          "submit_to_service_ms": [
+            16.519,
+            21.128,
+            26.324,
+            31.804,
+            35.337,
+            37.018
+          ],
+          "first_promotion_position": 17,
+          "promotions_in_first_10": 0,
+          "mean_wait_ms": 13.957,
+          "max_wait_ms": 20.812,
+          "mean_submit_to_service_ms": 28.022,
+          "max_submit_to_service_ms": 37.018
+        },
+        "account_05": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 7,
+          "wait_ms": [
+            4.951,
+            8.027,
+            12.79,
+            16.362,
+            17.774,
+            18.402
+          ],
+          "submit_to_service_ms": [
+            19.813,
+            24.756,
+            29.779,
+            33.852,
+            35.635,
+            37.431
+          ],
+          "first_promotion_position": 23,
+          "promotions_in_first_10": 0,
+          "mean_wait_ms": 13.051,
+          "max_wait_ms": 18.402,
+          "mean_submit_to_service_ms": 30.211,
+          "max_submit_to_service_ms": 37.431
+        },
+        "account_06": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 8,
+          "wait_ms": [
+            5.414,
+            9.023,
+            10.376,
+            11.644,
+            12.745,
+            11.624
+          ],
+          "submit_to_service_ms": [
+            26.73,
+            30.883,
+            33.417,
+            35.122,
+            36.602,
+            38.024
+          ],
+          "first_promotion_position": 36,
+          "promotions_in_first_10": 0,
+          "mean_wait_ms": 10.138,
+          "max_wait_ms": 12.745,
+          "mean_submit_to_service_ms": 33.463,
+          "max_submit_to_service_ms": 38.024
+        },
+        "account_07": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 1,
+          "wait_ms": [
+            10.224,
+            12.69,
+            15.784,
+            20.05,
+            24.262,
+            19.897
+          ],
+          "submit_to_service_ms": [
+            10.375,
+            12.902,
+            16.008,
+            20.27,
+            24.425,
+            29.587
+          ],
+          "first_promotion_position": 3,
+          "promotions_in_first_10": 2,
+          "mean_wait_ms": 17.151,
+          "max_wait_ms": 24.262,
+          "mean_submit_to_service_ms": 18.928,
+          "max_submit_to_service_ms": 29.587
+        },
+        "account_08": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 1,
+          "wait_ms": [
+            9.636,
+            12.275,
+            15.317,
+            19.766,
+            23.947,
+            19.754
+          ],
+          "submit_to_service_ms": [
+            9.796,
+            12.398,
+            15.445,
+            19.912,
+            24.141,
+            29.156
+          ],
+          "first_promotion_position": 4,
+          "promotions_in_first_10": 2,
+          "mean_wait_ms": 16.782,
+          "max_wait_ms": 23.947,
+          "mean_submit_to_service_ms": 18.475,
+          "max_submit_to_service_ms": 29.156
+        },
+        "account_09": {
+          "submitted": 6,
+          "admitted": 6,
+          "promoted": 6,
+          "rejected_attempts": 8,
+          "wait_ms": [
+            4.855,
+            8.897,
+            12.814,
+            14.288,
+            15.436,
+            14.943
+          ],
+          "submit_to_service_ms": [
+            23.15,
+            28.219,
+            32.529,
+            34.537,
+            36.345,
+            37.665
+          ],
+          "first_promotion_position": 30,
+          "promotions_in_first_10": 0,
+          "mean_wait_ms": 11.872,
+          "max_wait_ms": 15.436,
+          "mean_submit_to_service_ms": 32.074,
+          "max_submit_to_service_ms": 37.665
+        }
+      },
+      "admission_attempts_in_order": [
+        {
+          "job": "account_03_job_0",
+          "account": "account_03",
+          "kind": "STT",
+          "at_ms": 0.508,
+          "result": "OK"
+        },
+        {
+          "job": "account_03_job_1",
+          "account": "account_03",
+          "kind": "NLU",
+          "at_ms": 0.699,
+          "result": "OK"
+        },
+        {
+          "job": "account_03_job_2",
+          "account": "account_03",
+          "kind": "STT",
+          "at_ms": 0.851,
+          "result": "OK"
+        },
+        {
+          "job": "account_03_job_3",
+          "account": "account_03",
+          "kind": "NLU",
+          "at_ms": 1.004,
+          "result": "OK"
+        },
+        {
+          "job": "account_03_job_4",
+          "account": "account_03",
+          "kind": "STT",
+          "at_ms": 1.162,
+          "result": "OK"
+        },
+        {
+          "job": "account_03_job_5",
+          "account": "account_03",
+          "kind": "NLU",
+          "at_ms": 1.32,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_01_job_0",
+          "account": "account_01",
+          "kind": "STT",
+          "at_ms": 1.535,
+          "result": "OK"
+        },
+        {
+          "job": "account_01_job_1",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 1.69,
+          "result": "OK"
+        },
+        {
+          "job": "account_01_job_2",
+          "account": "account_01",
+          "kind": "STT",
+          "at_ms": 1.843,
+          "result": "OK"
+        },
+        {
+          "job": "account_01_job_3",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 2.013,
+          "result": "OK"
+        },
+        {
+          "job": "account_01_job_4",
+          "account": "account_01",
+          "kind": "STT",
+          "at_ms": 2.13,
+          "result": "OK"
+        },
+        {
+          "job": "account_01_job_5",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 2.287,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_07_job_0",
+          "account": "account_07",
+          "kind": "STT",
+          "at_ms": 2.445,
+          "result": "OK"
+        },
+        {
+          "job": "account_07_job_1",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 2.659,
+          "result": "OK"
+        },
+        {
+          "job": "account_07_job_2",
+          "account": "account_07",
+          "kind": "STT",
+          "at_ms": 2.888,
+          "result": "OK"
+        },
+        {
+          "job": "account_07_job_3",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 3.111,
+          "result": "OK"
+        },
+        {
+          "job": "account_07_job_4",
+          "account": "account_07",
+          "kind": "STT",
+          "at_ms": 3.277,
+          "result": "OK"
+        },
+        {
+          "job": "account_07_job_5",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 3.453,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_08_job_0",
+          "account": "account_08",
+          "kind": "NLU",
+          "at_ms": 3.616,
+          "result": "OK"
+        },
+        {
+          "job": "account_08_job_1",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 3.741,
+          "result": "OK"
+        },
+        {
+          "job": "account_08_job_2",
+          "account": "account_08",
+          "kind": "NLU",
+          "at_ms": 3.87,
+          "result": "OK"
+        },
+        {
+          "job": "account_08_job_3",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 4.018,
+          "result": "OK"
+        },
+        {
+          "job": "account_08_job_4",
+          "account": "account_08",
+          "kind": "NLU",
+          "at_ms": 4.214,
+          "result": "OK"
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 4.441,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_0",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 4.709,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_1",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 4.931,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_2",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 5.189,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_3",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 5.438,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_4",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 5.594,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 5.723,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_0",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 5.867,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_1",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 5.998,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_2",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 6.137,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_3",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 6.258,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_4",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 6.422,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 6.612,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_0",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 6.78,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_1",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 7.083,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_2",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 7.267,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_3",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 7.472,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_4",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 7.688,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 7.833,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_0",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 7.984,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_1",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 8.124,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_2",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 8.257,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_3",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 8.412,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_4",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 8.555,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 8.76,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_0",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 8.896,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_1",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 9.028,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_2",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 9.156,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_3",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 9.29,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_4",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 9.428,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 9.802,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_0",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 9.979,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_1",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 10.132,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_2",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 10.273,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_3",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 10.428,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_4",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 10.565,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 10.699,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_03_job_5",
+          "account": "account_03",
+          "kind": "NLU",
+          "at_ms": 11.863,
+          "result": "OK"
+        },
+        {
+          "job": "account_01_job_5",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 12.427,
+          "result": "OK"
+        },
+        {
+          "job": "account_07_job_5",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 12.968,
+          "result": "OK"
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 13.618,
+          "result": "OK"
+        },
+        {
+          "job": "account_00_job_0",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 14.366,
+          "result": "OK"
+        },
+        {
+          "job": "account_00_job_1",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 15.053,
+          "result": "OK"
+        },
+        {
+          "job": "account_00_job_2",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 15.743,
+          "result": "OK"
+        },
+        {
+          "job": "account_00_job_3",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 16.354,
+          "result": "OK"
+        },
+        {
+          "job": "account_00_job_4",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 17.184,
+          "result": "OK"
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 17.845,
+          "result": "OK"
+        },
+        {
+          "job": "account_04_job_0",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 18.436,
+          "result": "OK"
+        },
+        {
+          "job": "account_04_job_1",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 18.946,
+          "result": "OK"
+        },
+        {
+          "job": "account_04_job_2",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 19.53,
+          "result": "OK"
+        },
+        {
+          "job": "account_04_job_3",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 20.245,
+          "result": "OK"
+        },
+        {
+          "job": "account_04_job_4",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 20.785,
+          "result": "OK"
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 21.337,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_05_job_0",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 21.476,
+          "result": "OK"
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 22.867,
+          "result": "OK"
+        },
+        {
+          "job": "account_05_job_1",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 23.515,
+          "result": "OK"
+        },
+        {
+          "job": "account_05_job_2",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 24.075,
+          "result": "OK"
+        },
+        {
+          "job": "account_05_job_3",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 24.762,
+          "result": "OK"
+        },
+        {
+          "job": "account_05_job_4",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 25.338,
+          "result": "OK"
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 25.96,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_09_job_0",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 26.13,
+          "result": "OK"
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 26.721,
+          "result": "OK"
+        },
+        {
+          "job": "account_09_job_1",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 27.308,
+          "result": "OK"
+        },
+        {
+          "job": "account_09_job_2",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 27.841,
+          "result": "OK"
+        },
+        {
+          "job": "account_09_job_3",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 28.509,
+          "result": "OK"
+        },
+        {
+          "job": "account_09_job_4",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 29.324,
+          "result": "OK"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 29.951,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_0",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 30.079,
+          "result": "OK"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 30.626,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_06_job_1",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 30.758,
+          "result": "OK"
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 31.28,
+          "result": "OK"
+        },
+        {
+          "job": "account_06_job_2",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 32.07,
+          "result": "OK"
+        },
+        {
+          "job": "account_06_job_3",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 32.637,
+          "result": "OK"
+        },
+        {
+          "job": "account_06_job_4",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 33.15,
+          "result": "OK"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 33.679,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_0",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 33.815,
+          "result": "OK"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 35.035,
+          "result": "REJECTED"
+        },
+        {
+          "job": "account_02_job_1",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 35.217,
+          "result": "OK"
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 35.831,
+          "result": "OK"
+        },
+        {
+          "job": "account_02_job_2",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 36.545,
+          "result": "OK"
+        },
+        {
+          "job": "account_02_job_3",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 37.235,
+          "result": "OK"
+        },
+        {
+          "job": "account_02_job_4",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 38.389,
+          "result": "OK"
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 39.08,
+          "result": "OK"
+        }
+      ],
+      "promotions_in_order": [
+        {
+          "job": "account_03_job_0",
+          "account": "account_03",
+          "kind": "STT",
+          "at_ms": 11.577,
+          "wait_ms": 11.069,
+          "submit_to_service_ms": 11.247
+        },
+        {
+          "job": "account_01_job_0",
+          "account": "account_01",
+          "kind": "STT",
+          "at_ms": 12.103,
+          "wait_ms": 10.568,
+          "submit_to_service_ms": 10.778
+        },
+        {
+          "job": "account_07_job_0",
+          "account": "account_07",
+          "kind": "STT",
+          "at_ms": 12.668,
+          "wait_ms": 10.224,
+          "submit_to_service_ms": 10.375
+        },
+        {
+          "job": "account_08_job_0",
+          "account": "account_08",
+          "kind": "NLU",
+          "at_ms": 13.252,
+          "wait_ms": 9.636,
+          "submit_to_service_ms": 9.796
+        },
+        {
+          "job": "account_03_job_1",
+          "account": "account_03",
+          "kind": "NLU",
+          "at_ms": 13.977,
+          "wait_ms": 13.278,
+          "submit_to_service_ms": 13.461
+        },
+        {
+          "job": "account_01_job_1",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 14.687,
+          "wait_ms": 12.997,
+          "submit_to_service_ms": 13.149
+        },
+        {
+          "job": "account_07_job_1",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 15.35,
+          "wait_ms": 12.69,
+          "submit_to_service_ms": 12.902
+        },
+        {
+          "job": "account_08_job_1",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 16.016,
+          "wait_ms": 12.275,
+          "submit_to_service_ms": 12.398
+        },
+        {
+          "job": "account_03_job_2",
+          "account": "account_03",
+          "kind": "STT",
+          "at_ms": 16.775,
+          "wait_ms": 15.924,
+          "submit_to_service_ms": 16.072
+        },
+        {
+          "job": "account_00_job_0",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 17.467,
+          "wait_ms": 3.1,
+          "submit_to_service_ms": 13.022
+        },
+        {
+          "job": "account_01_job_2",
+          "account": "account_01",
+          "kind": "STT",
+          "at_ms": 18.086,
+          "wait_ms": 16.242,
+          "submit_to_service_ms": 16.393
+        },
+        {
+          "job": "account_07_job_2",
+          "account": "account_07",
+          "kind": "STT",
+          "at_ms": 18.672,
+          "wait_ms": 15.784,
+          "submit_to_service_ms": 16.008
+        },
+        {
+          "job": "account_08_job_2",
+          "account": "account_08",
+          "kind": "NLU",
+          "at_ms": 19.187,
+          "wait_ms": 15.317,
+          "submit_to_service_ms": 15.445
+        },
+        {
+          "job": "account_03_job_3",
+          "account": "account_03",
+          "kind": "NLU",
+          "at_ms": 19.857,
+          "wait_ms": 18.853,
+          "submit_to_service_ms": 19.002
+        },
+        {
+          "job": "account_00_job_1",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 20.495,
+          "wait_ms": 5.442,
+          "submit_to_service_ms": 15.783
+        },
+        {
+          "job": "account_01_job_3",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 21.026,
+          "wait_ms": 19.014,
+          "submit_to_service_ms": 19.18
+        },
+        {
+          "job": "account_04_job_0",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 22.244,
+          "wait_ms": 3.807,
+          "submit_to_service_ms": 16.519
+        },
+        {
+          "job": "account_07_job_3",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 23.161,
+          "wait_ms": 20.05,
+          "submit_to_service_ms": 20.27
+        },
+        {
+          "job": "account_08_job_3",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 23.784,
+          "wait_ms": 19.766,
+          "submit_to_service_ms": 19.912
+        },
+        {
+          "job": "account_03_job_4",
+          "account": "account_03",
+          "kind": "STT",
+          "at_ms": 24.351,
+          "wait_ms": 23.189,
+          "submit_to_service_ms": 23.342
+        },
+        {
+          "job": "account_00_job_2",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 25.044,
+          "wait_ms": 9.301,
+          "submit_to_service_ms": 20.109
+        },
+        {
+          "job": "account_01_job_4",
+          "account": "account_01",
+          "kind": "STT",
+          "at_ms": 25.564,
+          "wait_ms": 23.434,
+          "submit_to_service_ms": 23.549
+        },
+        {
+          "job": "account_05_job_0",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 26.427,
+          "wait_ms": 4.951,
+          "submit_to_service_ms": 19.813
+        },
+        {
+          "job": "account_04_job_1",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 26.998,
+          "wait_ms": 8.052,
+          "submit_to_service_ms": 21.128
+        },
+        {
+          "job": "account_07_job_4",
+          "account": "account_07",
+          "kind": "STT",
+          "at_ms": 27.539,
+          "wait_ms": 24.262,
+          "submit_to_service_ms": 24.425
+        },
+        {
+          "job": "account_08_job_4",
+          "account": "account_08",
+          "kind": "NLU",
+          "at_ms": 28.162,
+          "wait_ms": 23.947,
+          "submit_to_service_ms": 24.141
+        },
+        {
+          "job": "account_03_job_5",
+          "account": "account_03",
+          "kind": "NLU",
+          "at_ms": 29.053,
+          "wait_ms": 17.19,
+          "submit_to_service_ms": 27.889
+        },
+        {
+          "job": "account_00_job_3",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 29.58,
+          "wait_ms": 13.226,
+          "submit_to_service_ms": 24.375
+        },
+        {
+          "job": "account_01_job_5",
+          "account": "account_01",
+          "kind": "NLU",
+          "at_ms": 30.327,
+          "wait_ms": 17.9,
+          "submit_to_service_ms": 28.194
+        },
+        {
+          "job": "account_09_job_0",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 30.985,
+          "wait_ms": 4.855,
+          "submit_to_service_ms": 23.15
+        },
+        {
+          "job": "account_05_job_1",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 31.542,
+          "wait_ms": 8.027,
+          "submit_to_service_ms": 24.756
+        },
+        {
+          "job": "account_04_job_2",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 32.324,
+          "wait_ms": 12.795,
+          "submit_to_service_ms": 26.324
+        },
+        {
+          "job": "account_07_job_5",
+          "account": "account_07",
+          "kind": "NLU",
+          "at_ms": 32.866,
+          "wait_ms": 19.897,
+          "submit_to_service_ms": 29.587
+        },
+        {
+          "job": "account_08_job_5",
+          "account": "account_08",
+          "kind": "STT",
+          "at_ms": 33.372,
+          "wait_ms": 19.754,
+          "submit_to_service_ms": 29.156
+        },
+        {
+          "job": "account_00_job_4",
+          "account": "account_00",
+          "kind": "NLU",
+          "at_ms": 34.088,
+          "wait_ms": 16.905,
+          "submit_to_service_ms": 28.648
+        },
+        {
+          "job": "account_06_job_0",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 35.493,
+          "wait_ms": 5.414,
+          "submit_to_service_ms": 26.73
+        },
+        {
+          "job": "account_09_job_1",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 36.205,
+          "wait_ms": 8.897,
+          "submit_to_service_ms": 28.219
+        },
+        {
+          "job": "account_05_job_2",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 36.865,
+          "wait_ms": 12.79,
+          "submit_to_service_ms": 29.779
+        },
+        {
+          "job": "account_04_job_3",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 37.943,
+          "wait_ms": 17.698,
+          "submit_to_service_ms": 31.804
+        },
+        {
+          "job": "account_02_job_0",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 38.697,
+          "wait_ms": 4.882,
+          "submit_to_service_ms": 28.891
+        },
+        {
+          "job": "account_00_job_5",
+          "account": "account_00",
+          "kind": "STT",
+          "at_ms": 39.364,
+          "wait_ms": 21.519,
+          "submit_to_service_ms": 33.767
+        },
+        {
+          "job": "account_06_job_1",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 39.781,
+          "wait_ms": 9.023,
+          "submit_to_service_ms": 30.883
+        },
+        {
+          "job": "account_09_job_2",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 40.655,
+          "wait_ms": 12.814,
+          "submit_to_service_ms": 32.529
+        },
+        {
+          "job": "account_05_job_3",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 41.125,
+          "wait_ms": 16.362,
+          "submit_to_service_ms": 33.852
+        },
+        {
+          "job": "account_04_job_4",
+          "account": "account_04",
+          "kind": "NLU",
+          "at_ms": 41.597,
+          "wait_ms": 20.812,
+          "submit_to_service_ms": 35.337
+        },
+        {
+          "job": "account_02_job_1",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 42.037,
+          "wait_ms": 6.82,
+          "submit_to_service_ms": 32.056
+        },
+        {
+          "job": "account_06_job_2",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 42.446,
+          "wait_ms": 10.376,
+          "submit_to_service_ms": 33.417
+        },
+        {
+          "job": "account_09_job_3",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 42.797,
+          "wait_ms": 14.288,
+          "submit_to_service_ms": 34.537
+        },
+        {
+          "job": "account_05_job_4",
+          "account": "account_05",
+          "kind": "STT",
+          "at_ms": 43.113,
+          "wait_ms": 17.774,
+          "submit_to_service_ms": 35.635
+        },
+        {
+          "job": "account_04_job_5",
+          "account": "account_04",
+          "kind": "STT",
+          "at_ms": 43.445,
+          "wait_ms": 20.577,
+          "submit_to_service_ms": 37.018
+        },
+        {
+          "job": "account_02_job_2",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 43.797,
+          "wait_ms": 7.253,
+          "submit_to_service_ms": 33.662
+        },
+        {
+          "job": "account_06_job_3",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 44.281,
+          "wait_ms": 11.644,
+          "submit_to_service_ms": 35.122
+        },
+        {
+          "job": "account_09_job_4",
+          "account": "account_09",
+          "kind": "STT",
+          "at_ms": 44.76,
+          "wait_ms": 15.436,
+          "submit_to_service_ms": 36.345
+        },
+        {
+          "job": "account_05_job_5",
+          "account": "account_05",
+          "kind": "NLU",
+          "at_ms": 45.123,
+          "wait_ms": 18.402,
+          "submit_to_service_ms": 37.431
+        },
+        {
+          "job": "account_02_job_3",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 45.508,
+          "wait_ms": 8.273,
+          "submit_to_service_ms": 35.23
+        },
+        {
+          "job": "account_06_job_4",
+          "account": "account_06",
+          "kind": "NLU",
+          "at_ms": 45.894,
+          "wait_ms": 12.745,
+          "submit_to_service_ms": 36.602
+        },
+        {
+          "job": "account_09_job_5",
+          "account": "account_09",
+          "kind": "NLU",
+          "at_ms": 46.223,
+          "wait_ms": 14.943,
+          "submit_to_service_ms": 37.665
+        },
+        {
+          "job": "account_02_job_4",
+          "account": "account_02",
+          "kind": "NLU",
+          "at_ms": 47.156,
+          "wait_ms": 8.767,
+          "submit_to_service_ms": 36.725
+        },
+        {
+          "job": "account_06_job_5",
+          "account": "account_06",
+          "kind": "STT",
+          "at_ms": 47.455,
+          "wait_ms": 11.624,
+          "submit_to_service_ms": 38.024
+        },
+        {
+          "job": "account_02_job_5",
+          "account": "account_02",
+          "kind": "STT",
+          "at_ms": 47.808,
+          "wait_ms": 8.729,
+          "submit_to_service_ms": 37.241
+        }
+      ]
+    }
+  ]
+}
