@@ -8,6 +8,9 @@ import { Readable } from "node:stream";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { PrismaClient } from "@prisma/client";
+import { MlLocalDispatch } from "../src/ml-local-dispatch.js";
+import { createLocalNluSession } from "../src/nlu-local-session.js";
+import { outsideAgenda } from "../src/nlu-text-turn.js";
 import { pythonTextInference } from "../src/nlu-python-worker.js";
 import { digestOpaqueToken, generateOpaqueToken } from "../src/opaque-token.js";
 import {
@@ -74,7 +77,7 @@ function fixture() {
     sessionId = randomUUID(),
     calendar = randomUUID();
   const controller = new AbortController(),
-    clock = () => new Date("2028-01-01T00:00:00Z");
+    clock = () => new Date("2028-04-01T04:30:00Z");
   const ticket = {
     actorId,
     sessionId,
@@ -201,6 +204,45 @@ it.runIf(enabled)(
   65000,
 );
 
+function sttLab() {
+  const lab = process.env.AGENDA_STT_LAB;
+  if (!lab || !resolve(lab).startsWith(resolve(tmpdir()) + "\\"))
+    throw Error("An isolated temporary STT lab is required");
+  return lab;
+}
+
+async function syntheticWav(voice: string, text: string): Promise<Buffer> {
+  const script = `$ErrorActionPreference='Stop'
+Add-Type -AssemblyName System.Speech
+$s=[System.Speech.Synthesis.SpeechSynthesizer]::new(); $pcm=[IO.MemoryStream]::new(); $wav=[IO.MemoryStream]::new(); $w=[IO.BinaryWriter]::new($wav)
+try {
+ $s.SelectVoice($env:AGENDA_SYNTH_VOICE)
+ $format=[System.Speech.AudioFormat.SpeechAudioFormatInfo]::new(16000,[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,[System.Speech.AudioFormat.AudioChannel]::Mono)
+ $s.SetOutputToAudioStream($pcm,$format); $s.Speak($env:AGENDA_SYNTH_TEXT); $s.SetOutputToNull(); $raw=$pcm.ToArray()
+ $w.Write([Text.Encoding]::ASCII.GetBytes('RIFF')); $w.Write([int]($raw.Length+36)); $w.Write([Text.Encoding]::ASCII.GetBytes('WAVEfmt '))
+ $w.Write([int]16); $w.Write([int16]1); $w.Write([int16]1); $w.Write([int]16000); $w.Write([int]32000); $w.Write([int16]2); $w.Write([int16]16)
+ $w.Write([Text.Encoding]::ASCII.GetBytes('data')); $w.Write([int]$raw.Length); $w.Write($raw); $w.Flush(); $bytes=$wav.ToArray()
+ [Console]::OpenStandardOutput().Write($bytes,0,$bytes.Length); [Array]::Clear($raw); [Array]::Clear($bytes)
+} finally { $w.Dispose(); $pcm.Dispose(); $s.Dispose() }`;
+  const encoded = Buffer.from(script, "utf16le").toString("base64");
+  const { stdout: wav } = await promisify(execFile)(
+    "pwsh.exe",
+    ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+    {
+      encoding: "buffer",
+      maxBuffer: 2_000_000,
+      timeout: 30000,
+      windowsHide: true,
+      env: {
+        ...process.env,
+        AGENDA_SYNTH_VOICE: voice,
+        AGENDA_SYNTH_TEXT: text,
+      },
+    },
+  );
+  return wav;
+}
+
 // The host must supply an isolated lab already constructed from the exact
 // verified model and packages in EVIDENCIA-STT-SINTETICO.json. Audio is piped
 // from Windows Speech directly into memory; no WAV file is created.
@@ -209,33 +251,8 @@ it
   .each(["Microsoft Sabina Desktop", "Microsoft Raul"])(
   "reviews real synthetic STT from %s with the integral model",
   async (voice) => {
-    const lab = process.env.AGENDA_STT_LAB;
-    if (!lab || !resolve(lab).startsWith(resolve(tmpdir()) + "\\"))
-      throw Error("An isolated temporary STT lab is required");
-    const script = `$ErrorActionPreference='Stop'
-Add-Type -AssemblyName System.Speech
-$s=[System.Speech.Synthesis.SpeechSynthesizer]::new(); $pcm=[IO.MemoryStream]::new(); $wav=[IO.MemoryStream]::new(); $w=[IO.BinaryWriter]::new($wav)
-try {
- $s.SelectVoice($env:AGENDA_SYNTH_VOICE)
- $format=[System.Speech.AudioFormat.SpeechAudioFormatInfo]::new(16000,[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,[System.Speech.AudioFormat.AudioChannel]::Mono)
- $s.SetOutputToAudioStream($pcm,$format); $s.Speak('completa la cita titulada revisión'); $s.SetOutputToNull(); $raw=$pcm.ToArray()
- $w.Write([Text.Encoding]::ASCII.GetBytes('RIFF')); $w.Write([int]($raw.Length+36)); $w.Write([Text.Encoding]::ASCII.GetBytes('WAVEfmt '))
- $w.Write([int]16); $w.Write([int16]1); $w.Write([int16]1); $w.Write([int]16000); $w.Write([int]32000); $w.Write([int16]2); $w.Write([int16]16)
- $w.Write([Text.Encoding]::ASCII.GetBytes('data')); $w.Write([int]$raw.Length); $w.Write($raw); $w.Flush(); $bytes=$wav.ToArray()
- [Console]::OpenStandardOutput().Write($bytes,0,$bytes.Length); [Array]::Clear($raw); [Array]::Clear($bytes)
-} finally { $w.Dispose(); $pcm.Dispose(); $s.Dispose() }`;
-    const encoded = Buffer.from(script, "utf16le").toString("base64");
-    const { stdout: wav } = await promisify(execFile)(
-      "pwsh.exe",
-      ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
-      {
-        encoding: "buffer",
-        maxBuffer: 2_000_000,
-        timeout: 30000,
-        windowsHide: true,
-        env: { ...process.env, AGENDA_SYNTH_VOICE: voice },
-      },
-    );
+    const lab = sttLab();
+    const wav = await syntheticWav(voice, "completa la cita titulada revisión");
     const { db, clock, ticket, token, state, lease } = fixture();
     const worker = pythonWavTranscription(
       join(lab, "venv/Scripts/python.exe"),
@@ -344,6 +361,108 @@ it.runIf(enabled)(
       expect(state.writes).toBe(0);
     } finally {
       adapter.close();
+    }
+  },
+  65000,
+);
+
+it.runIf(enabled && process.env.AGENDA_INTEGRAL_REAL_STT === "1").each([
+  {
+    speech: "consulta mis citas de mañana",
+    transcript: "consulta mis citas de mañana",
+    query: true,
+  },
+  {
+    speech: "envía un correo personal a mi amiga",
+    transcript: "envía un correo personal a mi amiga",
+    query: false,
+  },
+])(
+  "processes unedited synthetic voice: $speech",
+  async ({ speech, transcript: expected, query }) => {
+    const lab = sttLab();
+    const wav = await syntheticWav("Microsoft Sabina Desktop", speech);
+    const { db, clock, ticket, token, state } = fixture();
+    const scope = {
+      actorId: ticket.actorId,
+      sessionId: ticket.sessionId,
+      ownerId: ticket.ownerId,
+      linkRevision: null,
+    };
+    const kinds: string[] = [];
+    const dispatcher = new MlLocalDispatch(
+      db,
+      {
+        acquire: async (kind, selected, signal) => {
+          kinds.push(kind);
+          state.kind = kind;
+          return { ...ticket, ...selected, signal };
+        },
+        finish: async () => true,
+      },
+      clock,
+    );
+    const session = createLocalNluSession({
+      db,
+      clock,
+      scope,
+      token,
+      dispatcher,
+      expiresAt: clock().getTime() + 30000,
+      infer,
+      transcribe: pythonWavTranscription(
+        join(lab, "venv/Scripts/python.exe"),
+        source,
+        join(lab, "vosk-model-small-es-0.42"),
+      ),
+    });
+    const signal = new AbortController().signal;
+    try {
+      const configured = await session.configureVoice(privacy, signal);
+      if (configured.status !== "configured")
+        throw Error("Privacy unavailable");
+      const chunks = Array.from(
+        { length: Math.ceil(wav.length / 65536) },
+        (_, i) => wav.subarray(i * 65536, (i + 1) * 65536),
+      );
+      const transcript = await session.transcribeVoice(
+        () => Readable.from(chunks),
+        configured.revision,
+        signal,
+      );
+      if (transcript.status !== "review_required")
+        throw Error("STT unavailable");
+      expect(transcript.text).toBe(expected);
+      const result = await session.prepareVoice(
+        {
+          revision: transcript.revision,
+          text: transcript.text,
+          controls: [options],
+        },
+        signal,
+      );
+      if (query)
+        expect(result).toMatchObject({
+          status: "review",
+          views: [],
+          answers: [
+            {
+              date: "2028-04-01",
+              timeZone: "America/Guatemala",
+              items: [{ title: "📅 Revisión" }],
+            },
+          ],
+        });
+      else
+        expect(result).toEqual({
+          status: "unsupported",
+          questions: [outsideAgenda],
+        });
+      expect(kinds).toEqual(["STT", "NLU"]);
+      expect(state.writes).toBe(0);
+    } finally {
+      session.close();
+      wav.fill(0);
     }
   },
   65000,
