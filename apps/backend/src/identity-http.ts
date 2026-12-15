@@ -1,9 +1,21 @@
 import { Router } from "express";
-import { createAuthHttpApp, type AuthHttpChannel } from "./auth-http-boundary.js";
+import {
+  createAuthHttpApp,
+  type AuthHttpChannel,
+} from "./auth-http-boundary.js";
 import { createLoginRouter, type LoginHttpDependencies } from "./login-http.js";
-import { createRecoveryRouter, type RecoveryHttpDependencies } from "./recovery-http.js";
-import { createSessionRouter, type SessionHttpDependencies } from "./session-http.js";
-import { createRegistrationRouter, type RegistrationTransportService } from "./registration-router.js";
+import {
+  createRecoveryRouter,
+  type RecoveryHttpDependencies,
+} from "./recovery-http.js";
+import {
+  createSessionRouter,
+  type SessionHttpDependencies,
+} from "./session-http.js";
+import {
+  createRegistrationRouter,
+  type RegistrationTransportService,
+} from "./registration-router.js";
 
 /** Compose the authentication surface without opening a listener. All external
  * dependencies are supplied by the host and the transport channel is shared. */

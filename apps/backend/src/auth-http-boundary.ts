@@ -16,7 +16,11 @@ const parseJson = json({
     if (bytes.length === 0) throw new Error("JSON body is required");
   },
 });
-const preflightHeaders = new Set(["content-type", "x-agenda-csrf", "if-none-match"]);
+const preflightHeaders = new Set([
+  "content-type",
+  "x-agenda-csrf",
+  "if-none-match",
+]);
 
 export const ACCESS_COOKIE_NAME = "__Host-agenda_access";
 export type AuthHttpChannel =
@@ -113,7 +117,8 @@ export function handleAuthPreflight(
     allowWebOrigin(response, webOrigin);
     response.set({
       "Access-Control-Allow-Methods": method,
-      "Access-Control-Allow-Headers": "Content-Type, X-Agenda-CSRF, If-None-Match",
+      "Access-Control-Allow-Headers":
+        "Content-Type, X-Agenda-CSRF, If-None-Match",
     });
     response.status(204).end();
   };

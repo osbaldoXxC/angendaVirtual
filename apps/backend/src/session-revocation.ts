@@ -13,19 +13,26 @@ export async function revokeSessionByRefresh(
 ): Promise<boolean> {
   if (typeof token !== "string") return false;
   let digest: string;
-  try { digest = digestRefreshToken(token); } catch { return false; }
+  try {
+    digest = digestRefreshToken(token);
+  } catch {
+    return false;
+  }
   // Lock order matches rotation: refresh row, then its session.
   const [refresh] = await transaction.$queryRaw<Array<{ session_id: string }>>`
     SELECT session_id FROM refresh_tokens WHERE digest = ${digest} FOR UPDATE
   `;
   if (!refresh) return false;
-  const [session] = await transaction.$queryRaw<Array<{ id: string; revoked_at: Date | null }>>`
+  const [session] = await transaction.$queryRaw<
+    Array<{ id: string; revoked_at: Date | null }>
+  >`
     SELECT id, revoked_at FROM auth_sessions WHERE id = ${refresh.session_id}::uuid FOR UPDATE
   `;
   if (!session) return false;
   const now = clock();
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) return false;
-  if (!session.revoked_at) await transaction.$executeRaw`
+  if (!session.revoked_at)
+    await transaction.$executeRaw`
     UPDATE auth_sessions SET revoked_at = ${now} WHERE id = ${session.id}::uuid AND revoked_at IS NULL
   `;
   return true;
@@ -39,7 +46,8 @@ export async function revokeOtherUserSessions(
   currentSessionId: string,
   clock: () => Date,
 ): Promise<boolean> {
-  if (!UUID_PATTERN.test(userId) || !UUID_PATTERN.test(currentSessionId)) return false;
+  if (!UUID_PATTERN.test(userId) || !UUID_PATTERN.test(currentSessionId))
+    return false;
   const [user] = await transaction.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE
   `;

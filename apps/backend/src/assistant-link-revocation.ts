@@ -2,14 +2,27 @@ import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { authenticateAccessToken } from "./session-tokens.js";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-type Result = { status: "revoked" | "already-revoked" | "unauthorized" | "not-found" | "unavailable" | "invalid" };
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+type Result = {
+  status:
+    | "revoked"
+    | "already-revoked"
+    | "unauthorized"
+    | "not-found"
+    | "unavailable"
+    | "invalid";
+};
 
 /** Containment is available without RPO admission. Terminal cases fail closed. */
 export async function revokeAssistantLink(
-  prisma: PrismaClient, accessToken: unknown, assistantId: unknown, clock: () => Date,
+  prisma: PrismaClient,
+  accessToken: unknown,
+  assistantId: unknown,
+  clock: () => Date,
 ): Promise<Result> {
-  if (typeof assistantId !== "string" || !UUID.test(assistantId)) return { status: "invalid" };
+  if (typeof assistantId !== "string" || !UUID.test(assistantId))
+    return { status: "invalid" };
   const assistant = assistantId.toLowerCase();
   return prisma.$transaction(async (tx): Promise<Result> => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
@@ -25,20 +38,36 @@ export async function revokeAssistantLink(
     if (!link) return { status: "not-found" };
     if (link.status !== "ACTIVE") {
       const current = await authenticateAccessToken(tx, accessToken, clock);
-      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
+      if (!current || current.sessionId !== actor.sessionId)
+        return { status: "unauthorized" };
       const [evidence] = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT id FROM assistant_link_audit WHERE link_id = ${link.id}::uuid AND operation = 'REVOKE' LIMIT 1
       `;
       return { status: evidence ? "already-revoked" : "unavailable" };
     }
-    const appointments = await tx.$queryRaw<Array<{ id: string; starts_at: Date; deleted_at: Date | null; cancelled_at: Date | null; completed_at: Date | null }>>`
+    const appointments = await tx.$queryRaw<
+      Array<{
+        id: string;
+        starts_at: Date;
+        deleted_at: Date | null;
+        cancelled_at: Date | null;
+        completed_at: Date | null;
+      }>
+    >`
       SELECT a.id, a.starts_at, a.deleted_at, a.cancelled_at, a.completed_at FROM timed_appointments a
       WHERE a.owner_id = ${actor.userId}::uuid AND EXISTS (
         SELECT 1 FROM appointment_assignments x WHERE x.appointment_id = a.id
           AND x.owner_id = a.owner_id AND x.assignee_id = ${assistant}::uuid AND x.removed_at IS NULL
       ) ORDER BY a.id FOR UPDATE OF a
     `;
-    const assignments = await tx.$queryRaw<Array<{ id: string; appointment_id: string; assignee_id: string; completed_at: Date | null }>>`
+    const assignments = await tx.$queryRaw<
+      Array<{
+        id: string;
+        appointment_id: string;
+        assignee_id: string;
+        completed_at: Date | null;
+      }>
+    >`
       SELECT x.id, x.appointment_id, x.assignee_id, x.completed_at FROM appointment_assignments x
       WHERE x.owner_id = ${actor.userId}::uuid AND x.removed_at IS NULL
         AND x.appointment_id IN (
@@ -55,13 +84,29 @@ export async function revokeAssistantLink(
     `;
     const current = await authenticateAccessToken(tx, accessToken, clock);
     const now = clock();
-    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
+    if (!current || current.sessionId !== actor.sessionId)
+      return { status: "unauthorized" };
     // Past, cancelled, deleted and completed appointments remain historical.
     // They must not prevent revoking current access or be reassigned as new work.
-    const activeIds = new Set(appointments.filter(a => !a.deleted_at && !a.cancelled_at && !a.completed_at && a.starts_at > now).map(a => a.id));
+    const activeIds = new Set(
+      appointments
+        .filter(
+          (a) =>
+            !a.deleted_at &&
+            !a.cancelled_at &&
+            !a.completed_at &&
+            a.starts_at > now,
+        )
+        .map((a) => a.id),
+    );
     // The treatment of a completed assignment on a still-active appointment
     // remains unresolved; preserve the existing fail-closed rule for that case.
-    if (assignments.some(a => activeIds.has(a.appointment_id) && a.completed_at !== null)) return { status: "unavailable" };
+    if (
+      assignments.some(
+        (a) => activeIds.has(a.appointment_id) && a.completed_at !== null,
+      )
+    )
+      return { status: "unavailable" };
 
     // Cancel pending work for this owner/recipient, including reminders on
     // appointments without an assignment. Never affect another owner or a
@@ -79,13 +124,23 @@ export async function revokeAssistantLink(
     `;
 
     for (const assignment of assignments) {
-      if (assignment.assignee_id !== assistant || !activeIds.has(assignment.appointment_id)) continue;
+      if (
+        assignment.assignee_id !== assistant ||
+        !activeIds.has(assignment.appointment_id)
+      )
+        continue;
       await tx.$executeRaw`UPDATE appointment_assignments SET removed_at = ${now} WHERE id = ${assignment.id}::uuid`;
       await tx.$executeRaw`
         INSERT INTO appointment_assignment_audit (id, assignment_id, actor_id, operation, occurred_at)
         VALUES (${randomUUID()}::uuid, ${assignment.id}::uuid, ${actor.userId}::uuid, 'REMOVE_ON_LINK_REVOCATION', ${now})
       `;
-      if (!assignments.some((a) => a.appointment_id === assignment.appointment_id && a.assignee_id === actor.userId)) {
+      if (
+        !assignments.some(
+          (a) =>
+            a.appointment_id === assignment.appointment_id &&
+            a.assignee_id === actor.userId,
+        )
+      ) {
         const ownerAssignment = randomUUID();
         await tx.$executeRaw`
           INSERT INTO appointment_assignments (id, appointment_id, owner_id, assignee_id, created_at)
@@ -108,7 +163,8 @@ export async function revokeAssistantLink(
       UPDATE appointment_change_requests SET status = 'CANCELLED_LINK_REVOKED', resolved_at = ${now}, resolved_by = ${actor.userId}::uuid
       WHERE owner_id = ${actor.userId}::uuid AND requester_id = ${assistant}::uuid AND status = 'PENDING' AND expires_at > ${now} RETURNING id
     `;
-    for (const request of cancelled) await tx.$executeRaw`
+    for (const request of cancelled)
+      await tx.$executeRaw`
       INSERT INTO appointment_change_request_audit (id, request_id, actor_id, operation, occurred_at)
       VALUES (${randomUUID()}::uuid, ${request.id}::uuid, ${actor.userId}::uuid, 'CANCEL_LINK_REVOKED', ${now})
     `;

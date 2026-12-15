@@ -15,32 +15,44 @@ const options: SecureStore.SecureStoreOptions = {
 const operations = new Map<string, Promise<void>>();
 
 function name(handle: string): string {
-  if (!handlePattern.test(handle)) throw new TypeError("Invalid opaque vault handle");
+  if (!handlePattern.test(handle))
+    throw new TypeError("Invalid opaque vault handle");
   return prefix + handle;
 }
 
 /** Serializes key operations for a handle within this JS runtime. */
-async function serialized<T>(handle: string, action: () => Promise<T>): Promise<T> {
+async function serialized<T>(
+  handle: string,
+  action: () => Promise<T>,
+): Promise<T> {
   const prior = operations.get(handle) ?? Promise.resolve();
   let release!: () => void;
-  const current = new Promise<void>((resolve) => { release = resolve; });
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   const tail = prior.catch(() => {}).then(() => current);
   operations.set(handle, tail);
   await prior.catch(() => {});
-  try { return await action(); }
-  finally {
+  try {
+    return await action();
+  } finally {
     release();
     if (operations.get(handle) === tail) operations.delete(handle);
   }
 }
 
 function randomKey(): string {
-  if (!globalThis.crypto?.getRandomValues) throw new Error("Secure random source unavailable");
+  if (!globalThis.crypto?.getRandomValues)
+    throw new Error("Secure random source unavailable");
   const bytes = new Uint8Array(32);
   try {
     globalThis.crypto.getRandomValues(bytes);
-    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  } finally { bytes.fill(0); }
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
+      "",
+    );
+  } finally {
+    bytes.fill(0);
+  }
 }
 
 /**

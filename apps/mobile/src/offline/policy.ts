@@ -2,9 +2,13 @@
 export const OFFLINE_LEASE_MS = 168 * 60 * 60 * 1000;
 
 export type LeaseAssessment =
-  | { state: 'unverifiable' }
-  | { state: 'expired'; purgeRequired: true }
-  | { state: 'valid'; remainingMs: number; warningsDueHours: readonly number[] };
+  | { state: "unverifiable" }
+  | { state: "expired"; purgeRequired: true }
+  | {
+      state: "valid";
+      remainingMs: number;
+      warningsDueHours: readonly number[];
+    };
 
 /**
  * The caller must obtain elapsed time from an independently validated trusted
@@ -19,16 +23,18 @@ export function assessOfflineLease(
     !Number.isFinite(elapsedSinceScopeValidationMs) ||
     elapsedSinceScopeValidationMs < 0
   ) {
-    return { state: 'unverifiable' };
+    return { state: "unverifiable" };
   }
 
   const remainingMs = OFFLINE_LEASE_MS - elapsedSinceScopeValidationMs;
-  if (remainingMs <= 0) return { state: 'expired', purgeRequired: true };
+  if (remainingMs <= 0) return { state: "expired", purgeRequired: true };
 
   return {
-    state: 'valid',
+    state: "valid",
     remainingMs,
-    warningsDueHours: [48, 24, 1].filter((hours) => remainingMs <= hours * 60 * 60 * 1000),
+    warningsDueHours: [48, 24, 1].filter(
+      (hours) => remainingMs <= hours * 60 * 60 * 1000,
+    ),
   };
 }
 
@@ -40,10 +46,13 @@ export function overlapsOfflineWindow(
   windowEndMs: number,
 ): boolean {
   if (
-    ![eventStartMs, eventEndMs, windowStartMs, windowEndMs].every(Number.isFinite) ||
+    ![eventStartMs, eventEndMs, windowStartMs, windowEndMs].every(
+      Number.isFinite,
+    ) ||
     eventStartMs >= eventEndMs ||
     windowStartMs >= windowEndMs
-  ) return false;
+  )
+    return false;
 
   return eventStartMs < windowEndMs && eventEndMs > windowStartMs;
 }

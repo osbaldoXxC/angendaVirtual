@@ -5,67 +5,154 @@ import { authenticateAccessToken } from "./session-tokens.js";
 import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
-const bodySchema = z.strictObject({ requestKey: id, baseVersion: z.number().int().positive().max(2147483646), confirmed: z.literal(true), impactToken: z.string().regex(/^[0-9a-f]{64}$/).optional() });
+const bodySchema = z.strictObject({
+  requestKey: id,
+  baseVersion: z.number().int().positive().max(2147483646),
+  confirmed: z.literal(true),
+  impactToken: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
+});
 const RETENTION = 90 * 24 * 60 * 60_000;
-type Result = { status: "applied" | "replayed"; version: number } |
-  { status: "invalid" | "unauthorized" | "not-found" | "unavailable" | "version-conflict" | "state-conflict" | "idempotency-conflict" };
+type Result =
+  | { status: "applied" | "replayed"; version: number }
+  | {
+      status:
+        | "invalid"
+        | "unauthorized"
+        | "not-found"
+        | "unavailable"
+        | "version-conflict"
+        | "state-conflict"
+        | "idempotency-conflict";
+    };
 
-type Assignment = { id: string; assignee_id: string; completed_at: Date | null };
-function impact(ownerId: string, appointmentId: string, version: number, assignments: Assignment[]) {
-  return createHash("sha256").update(JSON.stringify({ ownerId, appointmentId, version,
-    assignments: assignments.map(a => [a.id, a.assignee_id, a.completed_at?.toISOString() ?? null]) })).digest("hex");
+type Assignment = {
+  id: string;
+  assignee_id: string;
+  completed_at: Date | null;
+};
+function impact(
+  ownerId: string,
+  appointmentId: string,
+  version: number,
+  assignments: Assignment[],
+) {
+  return createHash("sha256")
+    .update(
+      JSON.stringify({
+        ownerId,
+        appointmentId,
+        version,
+        assignments: assignments.map((a) => [
+          a.id,
+          a.assignee_id,
+          a.completed_at?.toISOString() ?? null,
+        ]),
+      }),
+    )
+    .digest("hex");
 }
 
 /** Owner-only, non-mutating description; confirmation is checked again under locks. */
-export async function previewAppointmentDeletion(prisma: PrismaClient, accessToken: unknown, appointmentId: string, clock: () => Date) {
+export async function previewAppointmentDeletion(
+  prisma: PrismaClient,
+  accessToken: unknown,
+  appointmentId: string,
+  clock: () => Date,
+) {
   const target = id.safeParse(appointmentId);
   if (!target.success) return { status: "invalid" as const };
-  return prisma.$transaction(async tx => {
+  return prisma.$transaction(async (tx) => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" as const };
-    const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
+    const [calendar] = await tx.$queryRaw<
+      Array<{ id: string }>
+    >`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
     if (!calendar) return { status: "not-found" as const };
-    const [row] = await tx.$queryRaw<Array<{ version: number; deleted_at: Date | null }>>`
+    const [row] = await tx.$queryRaw<
+      Array<{ version: number; deleted_at: Date | null }>
+    >`
       SELECT version, deleted_at FROM timed_appointments WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE`;
     if (!row || row.deleted_at) return { status: "not-found" as const };
     const assignments = await tx.$queryRaw<Assignment[]>`
       SELECT id, assignee_id, completed_at FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
         AND appointment_id = ${target.data}::uuid AND removed_at IS NULL ORDER BY id FOR UPDATE`;
     const current = await authenticateAccessToken(tx, accessToken, clock);
-    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" as const };
-    return { status: "ok" as const, version: row.version, assignments: assignments.map(a => ({ id: a.id, assigneeId: a.assignee_id, completed: a.completed_at !== null })),
-      impactToken: impact(actor.userId, target.data, row.version, assignments) };
+    if (!current || current.sessionId !== actor.sessionId)
+      return { status: "unauthorized" as const };
+    return {
+      status: "ok" as const,
+      version: row.version,
+      assignments: assignments.map((a) => ({
+        id: a.id,
+        assigneeId: a.assignee_id,
+        completed: a.completed_at !== null,
+      })),
+      impactToken: impact(actor.userId, target.data, row.version, assignments),
+    };
   });
 }
 
 /** Owner-only logical deletion/restoration; this never performs physical purge. */
 export async function changeAppointmentDeletion(
-  prisma: PrismaClient, accessToken: unknown, appointmentId: string, action: "DELETE" | "RESTORE", body: unknown, clock: () => Date,
+  prisma: PrismaClient,
+  accessToken: unknown,
+  appointmentId: string,
+  action: "DELETE" | "RESTORE",
+  body: unknown,
+  clock: () => Date,
 ): Promise<Result> {
-  const target = id.safeParse(appointmentId), parsed = bodySchema.safeParse(body);
+  const target = id.safeParse(appointmentId),
+    parsed = bodySchema.safeParse(body);
   if (!target.success || !parsed.success) return { status: "invalid" };
   const { requestKey, baseVersion } = parsed.data;
-  const digest = createHash("sha256").update(JSON.stringify({ appointmentId: target.data, action, ...parsed.data })).digest("hex");
+  const digest = createHash("sha256")
+    .update(
+      JSON.stringify({ appointmentId: target.data, action, ...parsed.data }),
+    )
+    .digest("hex");
   return prisma.$transaction(async (tx): Promise<Result> => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
-    const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
+    const [calendar] = await tx.$queryRaw<
+      Array<{ id: string }>
+    >`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
     if (!calendar) return { status: "not-found" };
-    const [appointment] = await tx.$queryRaw<Array<{ version: number; starts_at: Date; ends_at: Date | null; visibility: string; deleted_at: Date | null; cancelled_at: Date | null; completed_at: Date | null }>>`
+    const [appointment] = await tx.$queryRaw<
+      Array<{
+        version: number;
+        starts_at: Date;
+        ends_at: Date | null;
+        visibility: string;
+        deleted_at: Date | null;
+        cancelled_at: Date | null;
+        completed_at: Date | null;
+      }>
+    >`
       SELECT version, starts_at, ends_at, visibility, deleted_at, cancelled_at, completed_at FROM timed_appointments
       WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!appointment) return { status: "not-found" };
     if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
-    const [prior] = await tx.$queryRaw<Array<{ operation: string; payload_digest: string; result_version: number }>>`
+    const [prior] = await tx.$queryRaw<
+      Array<{
+        operation: string;
+        payload_digest: string;
+        result_version: number;
+      }>
+    >`
       SELECT operation, payload_digest, result_version FROM timed_appointment_mutation_receipts
       WHERE owner_id = ${actor.userId}::uuid AND request_key = ${requestKey}::uuid
     `;
     if (prior) {
       const current = await authenticateAccessToken(tx, accessToken, clock);
-      if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
+      if (!current || current.sessionId !== actor.sessionId)
+        return { status: "unauthorized" };
       return prior.operation === action && prior.payload_digest === digest
-        ? { status: "replayed", version: prior.result_version } : { status: "idempotency-conflict" };
+        ? { status: "replayed", version: prior.result_version }
+        : { status: "idempotency-conflict" };
     }
     const assignments = await tx.$queryRaw<Assignment[]>`
       SELECT id, assignee_id, completed_at FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
@@ -86,17 +173,33 @@ export async function changeAppointmentDeletion(
     `;
     const current = await authenticateAccessToken(tx, accessToken, clock);
     let now = clock();
-    if (!current || current.sessionId !== actor.sessionId) return { status: "unauthorized" };
-    if (appointment.version !== baseVersion) return { status: "version-conflict" };
-    if (appointment.cancelled_at || appointment.completed_at || appointment.starts_at <= now || pending.some(request => request.expires_at > now) ||
-      (action === "RESTORE" && assignments.length > 0) || (action === "DELETE" && assignments.some(a => a.completed_at !== null)))
+    if (!current || current.sessionId !== actor.sessionId)
+      return { status: "unauthorized" };
+    if (appointment.version !== baseVersion)
+      return { status: "version-conflict" };
+    if (
+      appointment.cancelled_at ||
+      appointment.completed_at ||
+      appointment.starts_at <= now ||
+      pending.some((request) => request.expires_at > now) ||
+      (action === "RESTORE" && assignments.length > 0) ||
+      (action === "DELETE" && assignments.some((a) => a.completed_at !== null))
+    )
       return { status: "unavailable" };
-    if (action === "DELETE" && assignments.length && parsed.data.impactToken !== impact(actor.userId, target.data, appointment.version, assignments)) return { status: "version-conflict" };
-    if (action === "DELETE" && appointment.deleted_at !== null) return { status: "state-conflict" };
+    if (
+      action === "DELETE" &&
+      assignments.length &&
+      parsed.data.impactToken !==
+        impact(actor.userId, target.data, appointment.version, assignments)
+    )
+      return { status: "version-conflict" };
+    if (action === "DELETE" && appointment.deleted_at !== null)
+      return { status: "state-conflict" };
     if (action === "RESTORE") {
       if (!appointment.deleted_at) return { status: "state-conflict" };
       const age = now.getTime() - appointment.deleted_at.getTime();
-      if (age < 0 || age >= RETENTION || appointment.visibility !== "PRIVATE") return { status: "unavailable" };
+      if (age < 0 || age >= RETENTION || appointment.visibility !== "PRIVATE")
+        return { status: "unavailable" };
       // Restore collision policy and historical shared access remain unresolved.
       const [overlap] = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT id FROM timed_appointments WHERE owner_id = ${actor.userId}::uuid AND id <> ${target.data}::uuid
@@ -111,10 +214,15 @@ export async function changeAppointmentDeletion(
     }
     const finalActor = await authenticateAccessToken(tx, accessToken, clock);
     now = clock();
-    if (!finalActor || finalActor.sessionId !== actor.sessionId) return { status: "unauthorized" };
+    if (!finalActor || finalActor.sessionId !== actor.sessionId)
+      return { status: "unauthorized" };
     if (appointment.starts_at <= now) return { status: "unavailable" };
-    if (action === "RESTORE" && appointment.deleted_at &&
-        (now.getTime() < appointment.deleted_at.getTime() || now.getTime() - appointment.deleted_at.getTime() >= RETENTION))
+    if (
+      action === "RESTORE" &&
+      appointment.deleted_at &&
+      (now.getTime() < appointment.deleted_at.getTime() ||
+        now.getTime() - appointment.deleted_at.getTime() >= RETENTION)
+    )
       return { status: "unavailable" };
     if (action === "DELETE") {
       // A provider attempt may have succeeded without acknowledgement; never

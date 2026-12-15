@@ -7,7 +7,13 @@ import { z } from "zod";
 import { isIP } from "node:net";
 import { parseRegistrationEmail } from "./registration-email-input.js";
 import { preparePasswordInput } from "./password-input.js";
-import { getAuthWebOrigin, handleAuthPreflight, protectAuthRequest, readAuthJson, type AuthHttpChannel } from "./auth-http-boundary.js";
+import {
+  getAuthWebOrigin,
+  handleAuthPreflight,
+  protectAuthRequest,
+  readAuthJson,
+  type AuthHttpChannel,
+} from "./auth-http-boundary.js";
 
 const email = z.string().transform((value, context) => {
   const identity = parseRegistrationEmail(value);
@@ -65,7 +71,10 @@ export function createRegistrationRouter(
         return;
       }
       const ip = request.socket.remoteAddress;
-      if (!ip || !isIP(ip)) { response.status(503).end(); return; }
+      if (!ip || !isIP(ip)) {
+        response.status(503).end();
+        return;
+      }
       try {
         const result = await execute(parsed.data, ip);
         response
@@ -76,9 +85,30 @@ export function createRegistrationRouter(
       }
     };
   }
-  router.route("/register").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(register, (input, ip) => service.register({ ...input, ip }), 202));
-  router.route("/email/resend").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(resend, (input, ip) => service.resend({ ...input, ip }), 202));
-  router.route("/email/verify").options(handleAuthPreflight(origin, "POST")).post(post, readAuthJson, handle(verify, (input, ip) => service.verify({ ...input, ip }), 204));
+  router
+    .route("/register")
+    .options(handleAuthPreflight(origin, "POST"))
+    .post(
+      post,
+      readAuthJson,
+      handle(register, (input, ip) => service.register({ ...input, ip }), 202),
+    );
+  router
+    .route("/email/resend")
+    .options(handleAuthPreflight(origin, "POST"))
+    .post(
+      post,
+      readAuthJson,
+      handle(resend, (input, ip) => service.resend({ ...input, ip }), 202),
+    );
+  router
+    .route("/email/verify")
+    .options(handleAuthPreflight(origin, "POST"))
+    .post(
+      post,
+      readAuthJson,
+      handle(verify, (input, ip) => service.verify({ ...input, ip }), 204),
+    );
   const errors: ErrorRequestHandler = (
     error: unknown,
     _request,
@@ -102,7 +132,10 @@ export function createRegistrationRouter(
   return router;
 }
 
-export function createRegistrationApp(service: RegistrationTransportService, channel: AuthHttpChannel) {
+export function createRegistrationApp(
+  service: RegistrationTransportService,
+  channel: AuthHttpChannel,
+) {
   const app = express();
   app.disable("x-powered-by");
   app.use("/api/v1/auth", createRegistrationRouter(service, channel));

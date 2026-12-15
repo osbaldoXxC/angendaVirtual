@@ -1,7 +1,13 @@
 import type { PrismaClient } from "@prisma/client";
 import { verifyAndConsumeLoginChallenge } from "./login-challenge.js";
-import type { OwnedSessionSummary, SessionIssueResult } from "./session-tokens.js";
-import { issueAuthenticatedSession, listOwnedActiveSessions } from "./session-tokens.js";
+import type {
+  OwnedSessionSummary,
+  SessionIssueResult,
+} from "./session-tokens.js";
+import {
+  issueAuthenticatedSession,
+  listOwnedActiveSessions,
+} from "./session-tokens.js";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -15,7 +21,10 @@ export type LoginCompletionResult =
 class SessionIssueAbort extends Error {
   constructor(
     readonly status:
-      "selection-required" | "invalid-selection" | "unknown-user" | "expired-challenge",
+      | "selection-required"
+      | "invalid-selection"
+      | "unknown-user"
+      | "expired-challenge",
   ) {
     super("Session issuance could not complete");
   }
@@ -36,7 +45,9 @@ export async function completeLoginAndIssueSession(
       if (!UUID_PATTERN.test(challengeId)) return { status: "denied" };
       // Preserve the lock order shared with resend, and read the clock only
       // after both locks: a challenge can expire while waiting for the account.
-      const [candidate] = await transaction.$queryRaw<Array<{ user_id: string }>>`
+      const [candidate] = await transaction.$queryRaw<
+        Array<{ user_id: string }>
+      >`
         SELECT user_id FROM login_challenges
         WHERE id = ${challengeId}::uuid FOR UPDATE
       `;
@@ -71,7 +82,11 @@ export async function completeLoginAndIssueSession(
           data: { consumedAt: null },
         });
         if (restored.count !== 1) return { status: "denied" };
-        const sessions = await listOwnedActiveSessions(transaction, userId, checkedAt);
+        const sessions = await listOwnedActiveSessions(
+          transaction,
+          userId,
+          checkedAt,
+        );
         return { status: "selection-required", sessions };
       }
       if (issued.status !== "issued")
@@ -79,7 +94,9 @@ export async function completeLoginAndIssueSession(
       // Issuance can wait for the selected session's lock. Do not commit a
       // session if the LOGIN challenge expired while that lock was pending.
       const issuedAt = typeof now === "function" ? now() : now;
-      const [validChallenge] = await transaction.$queryRaw<Array<{ id: string }>>`
+      const [validChallenge] = await transaction.$queryRaw<
+        Array<{ id: string }>
+      >`
         SELECT id FROM login_challenges WHERE id = ${challengeId}::uuid
           AND user_id = ${userId}::uuid AND consumed_at IS NOT NULL AND expires_at > ${issuedAt}
       `;
@@ -88,7 +105,8 @@ export async function completeLoginAndIssueSession(
     });
   } catch (error) {
     if (!(error instanceof SessionIssueAbort)) throw error;
-    return error.status === "unknown-user" || error.status === "expired-challenge"
+    return error.status === "unknown-user" ||
+      error.status === "expired-challenge"
       ? { status: "denied" }
       : { status: error.status };
   }

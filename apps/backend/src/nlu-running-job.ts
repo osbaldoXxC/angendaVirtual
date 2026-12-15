@@ -14,24 +14,35 @@ export interface Dispatch {
   linkRevision: number | null;
 }
 
-const unavailable = {status:"unavailable"} as const;
+const unavailable = { status: "unavailable" } as const;
 
 /** Private, volatile dispatch from the coordinator. Construct once at handoff.
  * This never promotes, recovers or releases a job. No execution secret is
  * forwarded to the model. Distributed fencing remains the coordinator's job. */
 export function bindRunningExecution<T>(
-  db: PrismaClient, dispatch: Dispatch, kind: "NLU"|"STT",
-  run: (job:AdmittedTextJob)=>Promise<T>,
+  db: PrismaClient,
+  dispatch: Dispatch,
+  kind: "NLU" | "STT",
+  run: (job: AdmittedTextJob) => Promise<T>,
 ) {
-  const {jobId,generation,executionToken,signal,actorId,sessionId,ownerId,linkRevision}=dispatch;
-  let consumed=false;
+  const {
+    jobId,
+    generation,
+    executionToken,
+    signal,
+    actorId,
+    sessionId,
+    ownerId,
+    linkRevision,
+  } = dispatch;
+  let consumed = false;
   return async () => {
     if (consumed || signal.aborted) return unavailable;
-    consumed=true;
+    consumed = true;
     try {
-      const digest=digestOpaqueToken(executionToken);
+      const digest = digestOpaqueToken(executionToken);
       async function readDeadline() {
-        const rows=await db.$queryRaw<Array<{execution_until:Date}>>`
+        const rows = await db.$queryRaw<Array<{ execution_until: Date }>>`
           SELECT j.execution_until FROM ml_coordinator c
           JOIN ml_jobs j ON j.id=c.active_job_id AND j.generation=c.generation
           JOIN auth_sessions s ON s.id=j.session_id AND s.user_id=j.user_id
@@ -42,13 +53,20 @@ export function bindRunningExecution<T>(
             AND j.started_at<=clock_timestamp() AND j.execution_until>clock_timestamp()
             AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND s.access_expires_at>clock_timestamp()
         `;
-        return rows.length===1 ? rows[0].execution_until.getTime() : undefined;
+        return rows.length === 1
+          ? rows[0].execution_until.getTime()
+          : undefined;
       }
-      const deadline=await readDeadline();
-      if (deadline===undefined || signal.aborted) return unavailable;
+      const deadline = await readDeadline();
+      if (deadline === undefined || signal.aborted) return unavailable;
       return await run({
-        actorId,sessionId,ownerId,linkRevision,signal,deadline,
-        isCurrent:async()=>await readDeadline()===deadline,
+        actorId,
+        sessionId,
+        ownerId,
+        linkRevision,
+        signal,
+        deadline,
+        isCurrent: async () => (await readDeadline()) === deadline,
       });
     } catch {
       return unavailable;
@@ -56,12 +74,17 @@ export function bindRunningExecution<T>(
   };
 }
 
-
 export function bindRunningText(
-  db: PrismaClient, dispatch: Dispatch, accessToken: string, text: string,
-  controls: readonly unknown[], infer: TextInference, clock: () => Date,
+  db: PrismaClient,
+  dispatch: Dispatch,
+  accessToken: string,
+  text: string,
+  controls: readonly unknown[],
+  infer: TextInference,
+  clock: () => Date,
 ) {
-  const options=structuredClone(controls);
-  return bindRunningExecution(db,dispatch,"NLU",job=>
-    prepareAdmittedText(db,accessToken,job,text,options,infer,clock));
+  const options = structuredClone(controls);
+  return bindRunningExecution(db, dispatch, "NLU", (job) =>
+    prepareAdmittedText(db, accessToken, job, text, options, infer, clock),
+  );
 }

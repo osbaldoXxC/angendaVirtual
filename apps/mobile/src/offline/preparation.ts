@@ -1,15 +1,15 @@
 /** Allowed preparation is not authorization to commit a server mutation. */
 export type OfflineAction =
-  | 'createAppointment'
-  | 'modifyAppointment'
-  | 'cancelAppointment'
-  | 'deleteAppointment'
-  | 'addOwnComment'
-  | 'editOwnComment'
-  | 'acknowledge'
-  | 'markDone'
-  | 'prepareDelegation'
-  | 'prepareApproval';
+  | "createAppointment"
+  | "modifyAppointment"
+  | "cancelAppointment"
+  | "deleteAppointment"
+  | "addOwnComment"
+  | "editOwnComment"
+  | "acknowledge"
+  | "markDone"
+  | "prepareDelegation"
+  | "prepareApproval";
 
 export type PreparationContext = {
   action: OfflineAction;
@@ -23,37 +23,44 @@ export type PreparationContext = {
 
 export type PreparationDecision =
   | { allowed: false }
-  | { allowed: true; outcome: 'pending' | 'owner-request' | 'online-approval-required' };
+  | {
+      allowed: true;
+      outcome: "pending" | "owner-request" | "online-approval-required";
+    };
 
 /**
  * Additional resource-specific permissions must already have been established
  * in the validated scope; this policy alone never grants them.
  */
-export function classifyOfflinePreparation(context: PreparationContext): PreparationDecision {
+export function classifyOfflinePreparation(
+  context: PreparationContext,
+): PreparationDecision {
   if (!context.actorId || !context.ownerId) return { allowed: false };
 
   switch (context.action) {
-    case 'editOwnComment':
+    case "editOwnComment":
       return context.commentAuthorId === context.actorId
-        ? { allowed: true, outcome: 'pending' }
+        ? { allowed: true, outcome: "pending" }
         : { allowed: false };
-    case 'prepareApproval':
-      return context.actorId === context.ownerId && context.requestOwnerId === context.actorId
-        ? { allowed: true, outcome: 'online-approval-required' }
+    case "prepareApproval":
+      return context.actorId === context.ownerId &&
+        context.requestOwnerId === context.actorId
+        ? { allowed: true, outcome: "online-approval-required" }
         : { allowed: false };
-    case 'modifyAppointment':
-    case 'cancelAppointment':
-    case 'deleteAppointment':
+    case "modifyAppointment":
+    case "cancelAppointment":
+    case "deleteAppointment":
       return {
         allowed: true,
-        outcome: context.actorId === context.ownerId ? 'pending' : 'owner-request',
+        outcome:
+          context.actorId === context.ownerId ? "pending" : "owner-request",
       };
-    case 'createAppointment':
-    case 'addOwnComment':
-    case 'acknowledge':
-    case 'markDone':
-    case 'prepareDelegation':
-      return { allowed: true, outcome: 'pending' };
+    case "createAppointment":
+    case "addOwnComment":
+    case "acknowledge":
+    case "markDone":
+    case "prepareDelegation":
+      return { allowed: true, outcome: "pending" };
     default:
       return { allowed: false };
   }

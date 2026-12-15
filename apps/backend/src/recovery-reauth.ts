@@ -286,13 +286,15 @@ export function createRecoveryReauthService(deps: RecoveryReauthDependencies) {
       context: Context,
     ) => Promise<T | null>,
   ): Promise<T | null> {
-    try { return await prisma.$transaction(
-      async (tx) => {
-        const context = await lockContext(tx, candidate, accessToken, clock);
-        return context ? operation(tx, context) : null;
-      },
-      { isolationLevel: "ReadCommitted" },
-    ); } catch (error) {
+    try {
+      return await prisma.$transaction(
+        async (tx) => {
+          const context = await lockContext(tx, candidate, accessToken, clock);
+          return context ? operation(tx, context) : null;
+        },
+        { isolationLevel: "ReadCommitted" },
+      );
+    } catch (error) {
       if (error instanceof RecoveryReauthExpired) return null;
       throw error;
     }
@@ -369,9 +371,12 @@ export function createRecoveryReauthService(deps: RecoveryReauthDependencies) {
             WHERE session_id = ${context.session.id}::uuid AND request_id = ${requestId}::uuid
           `;
           if (receipt) {
-            const challenge = await lockChallenge(tx, context.session.id, { challengeId: receipt.challenge_id });
+            const challenge = await lockChallenge(tx, context.session.id, {
+              challengeId: receipt.challenge_id,
+            });
             const afterWait = clock();
-            if (!currentChallenge(challenge, context, key, afterWait)) return { expired: true as const };
+            if (!currentChallenge(challenge, context, key, afterWait))
+              return { expired: true as const };
             return { challengeId: receipt.challenge_id };
           }
 
@@ -393,16 +398,27 @@ export function createRecoveryReauthService(deps: RecoveryReauthDependencies) {
             // After a lost response or closed panel, only the same session
             // with a freshly verified password may recover the active ID.
             if (existing.sessionId !== context.session.id) return null;
-            const challenge = await lockChallenge(tx, context.session.id, { challengeId: existing.id });
+            const challenge = await lockChallenge(tx, context.session.id, {
+              challengeId: existing.id,
+            });
             const current = clock();
-            if (!currentChallenge(challenge, context, key, current)) return null;
+            if (!currentChallenge(challenge, context, key, current))
+              return null;
             await tx.$executeRaw`
               INSERT INTO recovery_reauth_start_receipts (session_id, request_id, challenge_id, created_at)
               VALUES (${context.session.id}::uuid, ${requestId}::uuid, ${existing.id}::uuid, ${current})
             `;
-            const finalSession = await authenticateAccessToken(tx, accessToken, clock);
-            if (finalSession?.userId !== context.session.userId || finalSession.sessionId !== context.session.id ||
-                !currentChallenge(challenge, context, key, clock())) throw new RecoveryReauthExpired();
+            const finalSession = await authenticateAccessToken(
+              tx,
+              accessToken,
+              clock,
+            );
+            if (
+              finalSession?.userId !== context.session.userId ||
+              finalSession.sessionId !== context.session.id ||
+              !currentChallenge(challenge, context, key, clock())
+            )
+              throw new RecoveryReauthExpired();
             return { challengeId: existing.id };
           }
 
@@ -423,9 +439,19 @@ export function createRecoveryReauthService(deps: RecoveryReauthDependencies) {
             INSERT INTO recovery_reauth_start_receipts (session_id, request_id, challenge_id, created_at)
             VALUES (${context.session.id}::uuid, ${requestId}::uuid, ${challengeId}::uuid, ${now})
           `;
-          const finalSession = await authenticateAccessToken(tx, accessToken, clock), finishedAt = clock();
-          if (finalSession?.userId !== context.session.userId || finalSession.sessionId !== context.session.id ||
-              !currentCredential(context, finishedAt) || finishedAt >= expiresAt) throw new RecoveryReauthExpired();
+          const finalSession = await authenticateAccessToken(
+              tx,
+              accessToken,
+              clock,
+            ),
+            finishedAt = clock();
+          if (
+            finalSession?.userId !== context.session.userId ||
+            finalSession.sessionId !== context.session.id ||
+            !currentCredential(context, finishedAt) ||
+            finishedAt >= expiresAt
+          )
+            throw new RecoveryReauthExpired();
           return {
             challengeId,
             mail: mailFor(context.credential, code, expiresAt, challengeId),
@@ -578,9 +604,17 @@ export function createRecoveryReauthService(deps: RecoveryReauthDependencies) {
             proofExpiresAt: new Date(now.getTime() + PROOF_LIFETIME_MS),
           },
         });
-        const finalSession = await authenticateAccessToken(tx, accessToken, clock);
-        if (finalSession?.userId !== context.session.userId || finalSession.sessionId !== context.session.id ||
-            !currentChallenge(challenge, context, key, clock())) throw new RecoveryReauthExpired();
+        const finalSession = await authenticateAccessToken(
+          tx,
+          accessToken,
+          clock,
+        );
+        if (
+          finalSession?.userId !== context.session.userId ||
+          finalSession.sessionId !== context.session.id ||
+          !currentChallenge(challenge, context, key, clock())
+        )
+          throw new RecoveryReauthExpired();
         return { proof };
       });
     },
@@ -628,9 +662,17 @@ export function createRecoveryReauthService(deps: RecoveryReauthDependencies) {
           },
           data: { invalidatedAt: now },
         });
-        const finalSession = await authenticateAccessToken(tx, accessToken, clock);
-        if (finalSession?.userId !== context.session.userId || finalSession.sessionId !== context.session.id ||
-            !currentProof(challenge, context, key, clock())) throw new RecoveryReauthExpired();
+        const finalSession = await authenticateAccessToken(
+          tx,
+          accessToken,
+          clock,
+        );
+        if (
+          finalSession?.userId !== context.session.userId ||
+          finalSession.sessionId !== context.session.id ||
+          !currentProof(challenge, context, key, clock())
+        )
+          throw new RecoveryReauthExpired();
         return codes;
       });
     },

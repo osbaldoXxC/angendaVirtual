@@ -1,179 +1,878 @@
 <!doctype html>
-<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Agenda Virtual · Revisión selectiva</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f5f6f2;color:#163432;font:15px/1.5 system-ui}
-main{width:min(1240px,95%);margin:auto;padding:24px 0}header,.row,footer{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-header,footer{justify-content:space-between}h1,h2,p{margin:0 0 9px}h1{font-size:26px;letter-spacing:-1px}h2{font-size:16px}
-strong{font-weight:650}small,.note{font-size:13px;color:#516966}button,.button,select,input{border:1px solid #bdd0cb;border-radius:8px;padding:9px 12px;font:inherit;background:white;color:inherit;max-width:100%}
-button,.button{cursor:pointer;font-size:14px;font-weight:600}button:hover,.button:hover{background:#e1f2ed}button:disabled{opacity:.5;cursor:default}.primary{background:#0b6359;color:white;border-color:#0b6359}.primary:hover{background:#09483f}
-nav{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}nav button[aria-pressed=true]{background:#163432;color:white}
-.layout{display:grid;grid-template-columns:285px minmax(0,1fr);gap:18px}
-aside,section{background:white;border:1px solid #d9e2de;border-radius:13px;padding:18px;margin-bottom:12px}
-aside{align-self:start;padding:12px}#list{overflow:auto;max-height:68vh}#list button{border:0;text-align:left;width:100%;display:block;padding:12px 9px;font-weight:400;border-bottom:1px solid #eee;border-radius:6px}
-#list button[aria-current=true]{background:#e1f2ed;box-shadow:inset 3px 0 #0b6359}#list span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#filter{width:100%;margin-bottom:8px}#phrase{white-space:pre-wrap;font:22px/1.7 Georgia,serif;padding:8px 0;overflow-wrap:anywhere}mark{background:#c9ede2;color:#103f37;border-radius:3px}
-#phrase::selection{background:#ffd375}#why{color:#905221;font-size:13px}#notice{color:#854014;font-weight:600;min-height:24px}
-#flags label{padding:6px;font-size:13px;background:#f4f6f3;border-radius:6px}select{flex:1;min-width:min(160px,100%)}.entry{padding:6px 0;border-bottom:1px solid #eff2ef}.entry span{flex:1;overflow-wrap:anywhere}
-#entities select{max-width:245px}progress,input{accent-color:#0b6359}progress{width:165px}footer{padding-top:6px}article{min-width:0}
-@media(max-width:780px){.layout{display:block}#list{max-height:140px}section{padding:12px}#phrase{font-size:19px}.entry select{min-width:90px}button{padding:8px}h1{font-size:22px}}
-</style>
-<main data-key="__OWNER__">
-<header><div><small>AGENDA VIRTUAL &nbsp; / &nbsp; ML02</small><h1>Revisión selectiva</h1></div>
-<div><strong id="total"></strong><br><progress id="progress"></progress></div>
-<div class="row"><label class="button">Abrir avance<input type="file" id="open" hidden accept=".jsonl"></label>
-<button id="backup">Guardar avance</button><button id="release" class="primary">Aprobar revisadas</button></div></header>
-<p class="note">Copia privada del propietario. Puedes aprobar solo las frases revisadas. Los cambios se conservan en memoria hasta que descargues un archivo.</p>
-<nav><button id="active">Casos seleccionados</button><button id="blind">Evaluación independiente</button><button id="pending">Solo pendientes</button></nav>
-<div class="layout">
-<aside><input id="filter" placeholder="Buscar frase o código" aria-label="Buscar frase o código"><div id="list"></div></aside>
-<article>
-<section><div class="row"><strong id="ref"></strong><span id="why"></span></div><div id="phrase" tabindex="0"></div><small id="source"></small></section>
-<section><h2>1 · Acciones en orden</h2>
-<div class="row"><select id="intent" aria-label="Intención"></select><button id="add">Añadir acción</button><button id="clear">Vaciar etiquetas</button></div>
-<div id="actions"></div><label><input id="excess" type="checkbox"> Más de cinco instrucciones. Pedir que se divida el comando.</label>
-</section>
-<section id="entityCard"><h2>2 · Datos de cada acción</h2>
-<p class="note">Selecciona texto en la frase y elige su tipo. Asocia cada dato con su acción. Los intervalos cuentan caracteres Unicode.</p>
-<div class="row"><select id="label" aria-label="Tipo de dato"></select><select id="which" aria-label="Acción del dato"></select><button id="mark">Marcar</button></div><div id="entities"></div></section>
-<section><h2>3 · Conversación y casos especiales</h2><div class="row"><select id="mode" aria-label="Contexto">
-<option value="standalone">Instrucción independiente</option><option value="clarification">Responde una pregunta</option><option value="correction">Corrige un dato anterior</option><option value="confirmation">Confirma una propuesta</option><option value="rejection">Rechaza una propuesta</option><option value="unresolved">Falta contexto</option></select>
-<select id="previous" aria-label="Turno anterior"></select></div><p id="prior" class="note"></p><div id="flags" class="row"></div></section>
-<div id="notice" role="status"></div>
-<footer><button id="undo">Restablecer</button><button id="next">Posponer →</button><button id="save" class="primary">Revisar y avanzar ✓</button></footer>
-</article></div>
-</main>
-<script id="payload" type="application/json">__DATA__</script>
-<script>
-"use strict";
-const $=id=>document.getElementById(id),{rows,catalog,version,purpose,partition}=JSON.parse($("payload").textContent);
-const key=document.querySelector("main").dataset.key,byId=new Map(rows.map(r=>[r.id,r]));
-const flagNames={ambiguous:"Ambigua",incomplete:"Faltan datos",negative:"Negación",correction:"Autocorrección",out_of_scope:"Fuera de alcance"};
-const reasons={self_correction:"Fecha rectificada",duplicate_assignment:"Asignación repetida",reminder_question:"Duda sobre un aviso",multiple_recipients:"Varios destinatarios",ambiguous_visibility:"Visibilidad ambigua",unlabeled_creation:"Cita sin datos anotados",conflicting_roles:"Entidades en conflicto",blind:"Evaluación sin sugerencias",critical:"Operación sensible",uncertain:"Confianza baja",model_disagreement:"El modelo discrepa",conflicting_votes:"Reglas contradictorias",unlinked:"Datos sin vincular",unresolved_sequence:"Secuencia dudosa",invalid_bio:"Secuencia BIO inválida",split_required:"Dividir la instrucción",invalid_offsets:"Límites inválidos",review_polarity:"Negación o corrección",unclassified:"Sin clasificar",ambiguous:"Ambigua",template_only:"Solo plantilla",rule_only:"Solo regla",unaligned_word:"Revisar límites"};
-let current,actions=[],entities=[],sel=null,blind=false,pending=false,dirty=false,unsaved=false,saved=new Map();
-const note=s=>$("notice").textContent=s;
-const button=(txt,fn)=>{const b=document.createElement("button");b.textContent=txt;b.onclick=fn;return b};
-const desc=i=>catalog.intents[i].description;
-for(const [id,items] of [["intent",catalog.intents],["label",catalog.entities]]){
- $(id).add(new Option("Selecciona…",""));for(const [code,v] of Object.entries(items))$(id).add(new Option(v.description+" · "+code,code))}
-for(const [id,name] of Object.entries(flagNames)){const l=document.createElement("label"),b=document.createElement("input");b.type="checkbox";b.id=id;b.onchange=()=>dirty=true;l.append(b,name);$("flags").append(l)}
-function actionSelect(target,selected){
- target.replaceChildren(new Option("Vincular acción…",""));actions.forEach((a,i)=>target.add(new Option((i+1)+" · "+desc(a),i)));target.value=selected??""
-}
-function filtered(){const q=$("filter").value.toLowerCase();return rows.filter(r=>r.blind===blind&&(!pending||!saved.has(r.id))&&(r.id+" "+r.text).toLowerCase().includes(q))}
-function sidebar(){
- $("list").replaceChildren();$("total").textContent=saved.size+" de "+rows.length+" revisadas";$("progress").max=rows.length;$("progress").value=saved.size;
- $("active").textContent="Casos seleccionados · "+rows.filter(r=>!r.blind).length;$("blind").textContent="Evaluación independiente · "+rows.filter(r=>r.blind).length;
- for(const [id,on] of [["active",!blind],["blind",blind],["pending",pending]])$(id).setAttribute("aria-pressed",on);
- for(const row of filtered()){
- const b=button("",()=>show(row)),t=document.createElement("span");b.setAttribute("aria-current",row===current);
- t.textContent=row.text;b.append((saved.has(row.id)?"✓ ":"")+row.id,t);$("list").append(b)}
- if(!$("list").childElementCount)$("list").textContent="Sin resultados";
- $("release").disabled=$("backup").disabled=!saved.size
-}
-function draw(){
- const excess=$("excess").checked;$("entityCard").hidden=excess;
- $("actions").replaceChildren();$("entities").replaceChildren();$("phrase").replaceChildren();sel=null;
- $("add").disabled=excess||actions.length>=5;$("intent").disabled=excess;
- const text=Array.from(current.text);let cursor=0;
- for(const e of entities){const m=document.createElement("mark");m.textContent=e.value;m.title=catalog.entities[e.label].description;
- $("phrase").append(text.slice(cursor,e.start).join(""),m);cursor=e.end}
- $("phrase").append(text.slice(cursor).join(""));
- actions.forEach((a,i)=>{const line=document.createElement("div");line.className="row entry";
- const label=document.createElement("span");label.textContent=(i+1)+". "+desc(a);
- const up=button("↑",()=>{[actions[i],actions[i-1]]=[actions[i-1],actions[i]];for(const e of entities){if(e.action===i)e.action--;else if(e.action===i-1)e.action++}dirty=true;draw()});up.disabled=!i;
- line.append(label,up,button("Quitar",()=>{actions.splice(i,1);for(const e of entities){if(e.action===i)e.action=null;else if(e.action>i)e.action--}dirty=true;draw()}));$("actions").append(line)});
- actionSelect($("which"),actions.length===1?0:null);
- entities.forEach((e,i)=>{const line=document.createElement("div"),title=document.createElement("span"),pick=document.createElement("select");
- line.className="row entry";title.textContent=e.value+" · "+catalog.entities[e.label].description+" ["+e.start+", "+e.end+")";
- pick.setAttribute("aria-label","Acción para "+e.value);actionSelect(pick,e.action);pick.onchange=()=>{e.action=pick.value===""?null:Number(pick.value);dirty=true};
- line.append(title,pick,button("×",()=>{entities.splice(i,1);dirty=true;draw()}));$("entities").append(line)})
-}
-function context(){
- const value=$("mode").value==="standalone";$("previous").disabled=value;if(value)$("previous").value="";
- $("prior").textContent=byId.get($("previous").value)?.text||"Vincula solo turnos relacionados del mismo grupo. Si falta el turno, deja el vínculo vacío."
-}
-function show(row,force=false){
- if(!row||(!force&&dirty&&!confirm("¿Descartar los cambios de la frase actual?")))return;
- current=row;dirty=false;note("");const v=saved.get(row.id)??row.draft??{};
- $("ref").textContent=row.id;$("why").textContent=row.reasons.map(k=>reasons[k]||k).join(" · ");
- $("source").textContent=saved.has(row.id)?"Revisada en esta sesión o avance":row.blind?"Evaluación independiente. Sin predicciones visibles.":row.draft?.intents?.length?"Sugerencia automática sin aprobar · "+row.scenario.replaceAll("_"," "):"Sin sugerencia de intención. Revisa la frase.";
- actions=[...v.intents||[]];entities=(v.entities||[]).map(e=>({...e}));$("excess").checked=v.split_required??row.split_required;
- for(const f in flagNames)$(f).checked=!!v.flags?.includes(f);
- $("mode").value=v.context?.mode||"standalone";$("previous").replaceChildren(new Option("Sin turno vinculado",""));
- for(const other of rows)if(other.id!==row.id&&other.group===row.group&&other.blind===row.blind)$("previous").add(new Option(other.id,other.id));
- $("previous").value=v.context?.previous_id||"";$("intent").value=$("label").value="";context();sidebar();draw();
-}
-$("mode").onchange=$("previous").onchange=()=>{dirty=true;context()};
-$("excess").onchange=()=>{dirty=true;if($("excess").checked){actions=[];entities=[]}draw()};
-$("clear").onclick=()=>{dirty=true;actions=[];entities=[];$("excess").checked=false;draw()};
-$("undo").onclick=()=>show(current);
-$("add").onclick=()=>{if(!$("intent").value||actions.length>=5)return note("Selecciona una acción disponible.");actions.push($("intent").value);dirty=true;draw()};
-document.addEventListener("selectionchange",()=>{const s=getSelection();if(!s.rangeCount||s.isCollapsed)return;
- const range=s.getRangeAt(0);if(!$("phrase").contains(range.commonAncestorContainer)){sel=null;return}
- const prefix=document.createRange();prefix.selectNodeContents($("phrase"));prefix.setEnd(range.startContainer,range.startOffset);
- const start=Array.from(prefix.toString()).length,value=range.toString();sel={start,end:start+Array.from(value).length,value}});
-$("mark").onclick=()=>{
- if(!sel||!$("label").value||$("which").value==="")return note("Selecciona un fragmento, el tipo y la acción.");
- const {start,end,value}=sel;if(!value||value!==value.trim()||Array.from(current.text).slice(start,end).join("")!==value||entities.some(e=>start<e.end&&end>e.start))return note("Revisa espacios y cruces.");
- entities.push({...sel,label:$("label").value,action:Number($("which").value)});entities.sort((a,b)=>a.start-b.start);dirty=true;draw()
-};
-function next(){const list=filtered(),i=list.indexOf(current),order=[...list.slice(i+1),...list.slice(0,i+1)];
- const target=order.find(r=>r!==current&&!saved.has(r.id))||order.find(r=>r!==current);
- if(target)show(target);else{show(current);note("No quedan más frases en esta vista.")}}
-$("next").onclick=next;
-function validate(v,r){
- if(!r||v.text_sha256!==r.sha||v.guide_version!==version||v.reviewer_id!=="titular"||!Number.isFinite(Date.parse(v.recorded_at))||
- !Array.isArray(v.intents)||v.intents.some(i=>!Object.hasOwn(catalog.intents,i))||!Array.isArray(v.flags)||v.flags.some(f=>f!=="multiple"&&!Object.hasOwn(flagNames,f))||
- !Array.isArray(v.entities)||v.intents.length>5||(!v.split_required&&!v.intents.length)||v.split_required&&(v.intents.length||v.entities.length)||
- v.flags.includes("multiple")!==Boolean(v.split_required||v.intents.length>1))throw Error("Revisa las acciones de la frase.");
- let last=0;
- for(const e of v.entities){
- if(!Object.hasOwn(catalog.entities,e.label)||!Number.isInteger(e.start)||!Number.isInteger(e.end)||e.start<last||e.end<=e.start||
- e.end>Array.from(r.text).length||Array.from(r.text).slice(e.start,e.end).join("")!==e.value||e.value!==e.value.trim())throw Error("Revisa los límites de los datos.");
- if(!Number.isInteger(e.action)||!v.intents[e.action])throw Error("Vincula cada dato con una acción.");last=e.end}
- const prior=v.context.previous_id;
- if(!Array.from($("mode").options).some(o=>o.value===v.context.mode)||prior&&(prior===r.id||byId.get(prior)?.group!==r.group||v.context.mode==="standalone"))throw Error("Turno anterior incompatible.")
-}
-function checkCycles(items){
- for(const id of items.keys()){let v=id;const seen=new Set();while(items.has(v)){if(seen.has(v))throw Error("La conversación contiene un ciclo.");seen.add(v);v=items.get(v).context.previous_id}}
-}
-$("save").onclick=()=>{
- const flags=Object.keys(flagNames).filter(f=>$(f).checked);if(actions.length>1||$("excess").checked)flags.push("multiple");
- const v={id:current.id,text_sha256:current.sha,guide_version:version,reviewer_id:"titular",recorded_at:new Date().toISOString(),
- intents:[...actions],flags,entities:entities.map(e=>({...e})),context:{mode:$("mode").value,previous_id:$("previous").value||null},split_required:$("excess").checked};
- try{validate(v,current);const updates=new Map(saved);updates.set(v.id,v);checkCycles(updates);saved=updates;dirty=false;unsaved=true;sidebar();next();note("Revisión registrada en memoria. Guarda el avance antes de cerrar.")}
- catch(e){note(e.message)}
-};
-function switchView(isBlind){
- if(dirty&&!confirm("¿Descartar cambios de la frase actual?"))return;
- blind=isBlind;pending=false;$("filter").value="";const row=filtered().find(r=>!saved.has(r.id))||filtered()[0];show(row,true)
-}
-$("active").onclick=()=>switchView(false);$("blind").onclick=()=>switchView(true);
-$("filter").oninput=sidebar;$("pending").onclick=()=>{pending=!pending;sidebar()};
-function download(content,name){const link=document.createElement("a"),url=URL.createObjectURL(new Blob([content],{type:"application/json"}));link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1500)}
-$("backup").onclick=()=>{if(dirty)return note("Registra los cambios pendientes.");download([...saved.values()].map(v=>JSON.stringify(v)+"\n").join(""),"ML02-selectiva-avance.jsonl");unsaved=false};
-$("open").onchange=async e=>{
- try{const file=e.target.files[0];if(!file)return;const items=new Map(saved);let count=0,skip=0;
- for(const line of (await file.text()).trim().split(/\r?\n/)){
- const v=JSON.parse(line),r=byId.get(v.id);
- if(!r||items.has(v.id)||r.blind&&!v.context){skip++;continue}
- if(!v.context){v.context={mode:"standalone",previous_id:null};v.split_required=false;if(v.intents.length===1)for(const ent of v.entities)ent.action=0}
- try{validate(v,r);items.set(v.id,v);count++}catch{skip++}}
- checkCycles(items);if(dirty)return note("Registra primero los cambios de la frase actual.");
- saved=items;show(current,true);note("Recuperadas: "+count+". Omitidas por estar fuera de este lote, repetidas o incompatibles: "+skip+".")
- }catch{note("No se pudo cargar el avance.")}finally{e.target.value=""}
-};
-$("release").onclick=async()=>{
- if(dirty||!saved.size)return note("Registra primero los cambios.");
- if(!confirm("¿Aprobar únicamente las "+saved.size+" frases que revisaste? La evaluación independiente queda fuera del entrenamiento."))return;
- try{const payload=JSON.stringify({purpose,partition,approved_at:new Date().toISOString(),items:[...saved.values()]});
- const secret=await crypto.subtle.importKey("raw",Uint8Array.from(key.match(/../g),v=>parseInt(v,16)),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
- const sig=await crypto.subtle.sign("HMAC",secret,new TextEncoder().encode(payload));
- const signature=Array.from(new Uint8Array(sig),b=>b.toString(16).padStart(2,"0")).join("");
- download(JSON.stringify({payload,signature}),"Agenda-ML-selectiva-"+saved.size+".json");note("Guarda la aprobación en Descargas. Descarga también el avance para continuar después.")
- }catch{note("No se pudo firmar. Conserva tu avance.")}
-};
-window.onbeforeunload=e=>{if(dirty||unsaved){e.preventDefault();e.returnValue=true}};show(rows[0])
-</script></html>
+<html lang="es">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+  />
+  <title>Agenda Virtual · Revisión selectiva</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f5f6f2;
+      color: #163432;
+      font: 15px/1.5 system-ui;
+    }
+    main {
+      width: min(1240px, 95%);
+      margin: auto;
+      padding: 24px 0;
+    }
+    header,
+    .row,
+    footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    header,
+    footer {
+      justify-content: space-between;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0 0 9px;
+    }
+    h1 {
+      font-size: 26px;
+      letter-spacing: -1px;
+    }
+    h2 {
+      font-size: 16px;
+    }
+    strong {
+      font-weight: 650;
+    }
+    small,
+    .note {
+      font-size: 13px;
+      color: #516966;
+    }
+    button,
+    .button,
+    select,
+    input {
+      border: 1px solid #bdd0cb;
+      border-radius: 8px;
+      padding: 9px 12px;
+      font: inherit;
+      background: white;
+      color: inherit;
+      max-width: 100%;
+    }
+    button,
+    .button {
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    button:hover,
+    .button:hover {
+      background: #e1f2ed;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    .primary {
+      background: #0b6359;
+      color: white;
+      border-color: #0b6359;
+    }
+    .primary:hover {
+      background: #09483f;
+    }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 18px 0;
+    }
+    nav button[aria-pressed="true"] {
+      background: #163432;
+      color: white;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 285px minmax(0, 1fr);
+      gap: 18px;
+    }
+    aside,
+    section {
+      background: white;
+      border: 1px solid #d9e2de;
+      border-radius: 13px;
+      padding: 18px;
+      margin-bottom: 12px;
+    }
+    aside {
+      align-self: start;
+      padding: 12px;
+    }
+    #list {
+      overflow: auto;
+      max-height: 68vh;
+    }
+    #list button {
+      border: 0;
+      text-align: left;
+      width: 100%;
+      display: block;
+      padding: 12px 9px;
+      font-weight: 400;
+      border-bottom: 1px solid #eee;
+      border-radius: 6px;
+    }
+    #list button[aria-current="true"] {
+      background: #e1f2ed;
+      box-shadow: inset 3px 0 #0b6359;
+    }
+    #list span {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #filter {
+      width: 100%;
+      margin-bottom: 8px;
+    }
+    #phrase {
+      white-space: pre-wrap;
+      font:
+        22px/1.7 Georgia,
+        serif;
+      padding: 8px 0;
+      overflow-wrap: anywhere;
+    }
+    mark {
+      background: #c9ede2;
+      color: #103f37;
+      border-radius: 3px;
+    }
+    #phrase::selection {
+      background: #ffd375;
+    }
+    #why {
+      color: #905221;
+      font-size: 13px;
+    }
+    #notice {
+      color: #854014;
+      font-weight: 600;
+      min-height: 24px;
+    }
+    #flags label {
+      padding: 6px;
+      font-size: 13px;
+      background: #f4f6f3;
+      border-radius: 6px;
+    }
+    select {
+      flex: 1;
+      min-width: min(160px, 100%);
+    }
+    .entry {
+      padding: 6px 0;
+      border-bottom: 1px solid #eff2ef;
+    }
+    .entry span {
+      flex: 1;
+      overflow-wrap: anywhere;
+    }
+    #entities select {
+      max-width: 245px;
+    }
+    progress,
+    input {
+      accent-color: #0b6359;
+    }
+    progress {
+      width: 165px;
+    }
+    footer {
+      padding-top: 6px;
+    }
+    article {
+      min-width: 0;
+    }
+    @media (max-width: 780px) {
+      .layout {
+        display: block;
+      }
+      #list {
+        max-height: 140px;
+      }
+      section {
+        padding: 12px;
+      }
+      #phrase {
+        font-size: 19px;
+      }
+      .entry select {
+        min-width: 90px;
+      }
+      button {
+        padding: 8px;
+      }
+      h1 {
+        font-size: 22px;
+      }
+    }
+  </style>
+  <main data-key="__OWNER__">
+    <header>
+      <div>
+        <small>AGENDA VIRTUAL &nbsp; / &nbsp; ML02</small>
+        <h1>Revisión selectiva</h1>
+      </div>
+      <div>
+        <strong id="total"></strong><br /><progress id="progress"></progress>
+      </div>
+      <div class="row">
+        <label class="button"
+          >Abrir avance<input type="file" id="open" hidden accept=".jsonl"
+        /></label>
+        <button id="backup">Guardar avance</button
+        ><button id="release" class="primary">Aprobar revisadas</button>
+      </div>
+    </header>
+    <p class="note">
+      Copia privada del propietario. Puedes aprobar solo las frases revisadas.
+      Los cambios se conservan en memoria hasta que descargues un archivo.
+    </p>
+    <nav>
+      <button id="active">Casos seleccionados</button
+      ><button id="blind">Evaluación independiente</button
+      ><button id="pending">Solo pendientes</button>
+    </nav>
+    <div class="layout">
+      <aside>
+        <input
+          id="filter"
+          placeholder="Buscar frase o código"
+          aria-label="Buscar frase o código"
+        />
+        <div id="list"></div>
+      </aside>
+      <article>
+        <section>
+          <div class="row">
+            <strong id="ref"></strong><span id="why"></span>
+          </div>
+          <div id="phrase" tabindex="0"></div>
+          <small id="source"></small>
+        </section>
+        <section>
+          <h2>1 · Acciones en orden</h2>
+          <div class="row">
+            <select id="intent" aria-label="Intención"></select
+            ><button id="add">Añadir acción</button
+            ><button id="clear">Vaciar etiquetas</button>
+          </div>
+          <div id="actions"></div>
+          <label
+            ><input id="excess" type="checkbox" /> Más de cinco instrucciones.
+            Pedir que se divida el comando.</label
+          >
+        </section>
+        <section id="entityCard">
+          <h2>2 · Datos de cada acción</h2>
+          <p class="note">
+            Selecciona texto en la frase y elige su tipo. Asocia cada dato con
+            su acción. Los intervalos cuentan caracteres Unicode.
+          </p>
+          <div class="row">
+            <select id="label" aria-label="Tipo de dato"></select
+            ><select id="which" aria-label="Acción del dato"></select
+            ><button id="mark">Marcar</button>
+          </div>
+          <div id="entities"></div>
+        </section>
+        <section>
+          <h2>3 · Conversación y casos especiales</h2>
+          <div class="row">
+            <select id="mode" aria-label="Contexto">
+              <option value="standalone">Instrucción independiente</option>
+              <option value="clarification">Responde una pregunta</option>
+              <option value="correction">Corrige un dato anterior</option>
+              <option value="confirmation">Confirma una propuesta</option>
+              <option value="rejection">Rechaza una propuesta</option>
+              <option value="unresolved">Falta contexto</option>
+            </select>
+            <select id="previous" aria-label="Turno anterior"></select>
+          </div>
+          <p id="prior" class="note"></p>
+          <div id="flags" class="row"></div>
+        </section>
+        <div id="notice" role="status"></div>
+        <footer>
+          <button id="undo">Restablecer</button
+          ><button id="next">Posponer →</button
+          ><button id="save" class="primary">Revisar y avanzar ✓</button>
+        </footer>
+      </article>
+    </div>
+  </main>
+  <script id="payload" type="application/json">
+    __DATA__
+  </script>
+  <script>
+    "use strict";
+    const $ = (id) => document.getElementById(id),
+      { rows, catalog, version, purpose, partition } = JSON.parse(
+        $("payload").textContent,
+      );
+    const key = document.querySelector("main").dataset.key,
+      byId = new Map(rows.map((r) => [r.id, r]));
+    const flagNames = {
+      ambiguous: "Ambigua",
+      incomplete: "Faltan datos",
+      negative: "Negación",
+      correction: "Autocorrección",
+      out_of_scope: "Fuera de alcance",
+    };
+    const reasons = {
+      self_correction: "Fecha rectificada",
+      duplicate_assignment: "Asignación repetida",
+      reminder_question: "Duda sobre un aviso",
+      multiple_recipients: "Varios destinatarios",
+      ambiguous_visibility: "Visibilidad ambigua",
+      unlabeled_creation: "Cita sin datos anotados",
+      conflicting_roles: "Entidades en conflicto",
+      blind: "Evaluación sin sugerencias",
+      critical: "Operación sensible",
+      uncertain: "Confianza baja",
+      model_disagreement: "El modelo discrepa",
+      conflicting_votes: "Reglas contradictorias",
+      unlinked: "Datos sin vincular",
+      unresolved_sequence: "Secuencia dudosa",
+      invalid_bio: "Secuencia BIO inválida",
+      split_required: "Dividir la instrucción",
+      invalid_offsets: "Límites inválidos",
+      review_polarity: "Negación o corrección",
+      unclassified: "Sin clasificar",
+      ambiguous: "Ambigua",
+      template_only: "Solo plantilla",
+      rule_only: "Solo regla",
+      unaligned_word: "Revisar límites",
+    };
+    let current,
+      actions = [],
+      entities = [],
+      sel = null,
+      blind = false,
+      pending = false,
+      dirty = false,
+      unsaved = false,
+      saved = new Map();
+    const note = (s) => ($("notice").textContent = s);
+    const button = (txt, fn) => {
+      const b = document.createElement("button");
+      b.textContent = txt;
+      b.onclick = fn;
+      return b;
+    };
+    const desc = (i) => catalog.intents[i].description;
+    for (const [id, items] of [
+      ["intent", catalog.intents],
+      ["label", catalog.entities],
+    ]) {
+      $(id).add(new Option("Selecciona…", ""));
+      for (const [code, v] of Object.entries(items))
+        $(id).add(new Option(v.description + " · " + code, code));
+    }
+    for (const [id, name] of Object.entries(flagNames)) {
+      const l = document.createElement("label"),
+        b = document.createElement("input");
+      b.type = "checkbox";
+      b.id = id;
+      b.onchange = () => (dirty = true);
+      l.append(b, name);
+      $("flags").append(l);
+    }
+    function actionSelect(target, selected) {
+      target.replaceChildren(new Option("Vincular acción…", ""));
+      actions.forEach((a, i) =>
+        target.add(new Option(i + 1 + " · " + desc(a), i)),
+      );
+      target.value = selected ?? "";
+    }
+    function filtered() {
+      const q = $("filter").value.toLowerCase();
+      return rows.filter(
+        (r) =>
+          r.blind === blind &&
+          (!pending || !saved.has(r.id)) &&
+          (r.id + " " + r.text).toLowerCase().includes(q),
+      );
+    }
+    function sidebar() {
+      $("list").replaceChildren();
+      $("total").textContent = saved.size + " de " + rows.length + " revisadas";
+      $("progress").max = rows.length;
+      $("progress").value = saved.size;
+      $("active").textContent =
+        "Casos seleccionados · " + rows.filter((r) => !r.blind).length;
+      $("blind").textContent =
+        "Evaluación independiente · " + rows.filter((r) => r.blind).length;
+      for (const [id, on] of [
+        ["active", !blind],
+        ["blind", blind],
+        ["pending", pending],
+      ])
+        $(id).setAttribute("aria-pressed", on);
+      for (const row of filtered()) {
+        const b = button("", () => show(row)),
+          t = document.createElement("span");
+        b.setAttribute("aria-current", row === current);
+        t.textContent = row.text;
+        b.append((saved.has(row.id) ? "✓ " : "") + row.id, t);
+        $("list").append(b);
+      }
+      if (!$("list").childElementCount)
+        $("list").textContent = "Sin resultados";
+      $("release").disabled = $("backup").disabled = !saved.size;
+    }
+    function draw() {
+      const excess = $("excess").checked;
+      $("entityCard").hidden = excess;
+      $("actions").replaceChildren();
+      $("entities").replaceChildren();
+      $("phrase").replaceChildren();
+      sel = null;
+      $("add").disabled = excess || actions.length >= 5;
+      $("intent").disabled = excess;
+      const text = Array.from(current.text);
+      let cursor = 0;
+      for (const e of entities) {
+        const m = document.createElement("mark");
+        m.textContent = e.value;
+        m.title = catalog.entities[e.label].description;
+        $("phrase").append(text.slice(cursor, e.start).join(""), m);
+        cursor = e.end;
+      }
+      $("phrase").append(text.slice(cursor).join(""));
+      actions.forEach((a, i) => {
+        const line = document.createElement("div");
+        line.className = "row entry";
+        const label = document.createElement("span");
+        label.textContent = i + 1 + ". " + desc(a);
+        const up = button("↑", () => {
+          [actions[i], actions[i - 1]] = [actions[i - 1], actions[i]];
+          for (const e of entities) {
+            if (e.action === i) e.action--;
+            else if (e.action === i - 1) e.action++;
+          }
+          dirty = true;
+          draw();
+        });
+        up.disabled = !i;
+        line.append(
+          label,
+          up,
+          button("Quitar", () => {
+            actions.splice(i, 1);
+            for (const e of entities) {
+              if (e.action === i) e.action = null;
+              else if (e.action > i) e.action--;
+            }
+            dirty = true;
+            draw();
+          }),
+        );
+        $("actions").append(line);
+      });
+      actionSelect($("which"), actions.length === 1 ? 0 : null);
+      entities.forEach((e, i) => {
+        const line = document.createElement("div"),
+          title = document.createElement("span"),
+          pick = document.createElement("select");
+        line.className = "row entry";
+        title.textContent =
+          e.value +
+          " · " +
+          catalog.entities[e.label].description +
+          " [" +
+          e.start +
+          ", " +
+          e.end +
+          ")";
+        pick.setAttribute("aria-label", "Acción para " + e.value);
+        actionSelect(pick, e.action);
+        pick.onchange = () => {
+          e.action = pick.value === "" ? null : Number(pick.value);
+          dirty = true;
+        };
+        line.append(
+          title,
+          pick,
+          button("×", () => {
+            entities.splice(i, 1);
+            dirty = true;
+            draw();
+          }),
+        );
+        $("entities").append(line);
+      });
+    }
+    function context() {
+      const value = $("mode").value === "standalone";
+      $("previous").disabled = value;
+      if (value) $("previous").value = "";
+      $("prior").textContent =
+        byId.get($("previous").value)?.text ||
+        "Vincula solo turnos relacionados del mismo grupo. Si falta el turno, deja el vínculo vacío.";
+    }
+    function show(row, force = false) {
+      if (
+        !row ||
+        (!force &&
+          dirty &&
+          !confirm("¿Descartar los cambios de la frase actual?"))
+      )
+        return;
+      current = row;
+      dirty = false;
+      note("");
+      const v = saved.get(row.id) ?? row.draft ?? {};
+      $("ref").textContent = row.id;
+      $("why").textContent = row.reasons
+        .map((k) => reasons[k] || k)
+        .join(" · ");
+      $("source").textContent = saved.has(row.id)
+        ? "Revisada en esta sesión o avance"
+        : row.blind
+          ? "Evaluación independiente. Sin predicciones visibles."
+          : row.draft?.intents?.length
+            ? "Sugerencia automática sin aprobar · " +
+              row.scenario.replaceAll("_", " ")
+            : "Sin sugerencia de intención. Revisa la frase.";
+      actions = [...(v.intents || [])];
+      entities = (v.entities || []).map((e) => ({ ...e }));
+      $("excess").checked = v.split_required ?? row.split_required;
+      for (const f in flagNames) $(f).checked = !!v.flags?.includes(f);
+      $("mode").value = v.context?.mode || "standalone";
+      $("previous").replaceChildren(new Option("Sin turno vinculado", ""));
+      for (const other of rows)
+        if (
+          other.id !== row.id &&
+          other.group === row.group &&
+          other.blind === row.blind
+        )
+          $("previous").add(new Option(other.id, other.id));
+      $("previous").value = v.context?.previous_id || "";
+      $("intent").value = $("label").value = "";
+      context();
+      sidebar();
+      draw();
+    }
+    $("mode").onchange = $("previous").onchange = () => {
+      dirty = true;
+      context();
+    };
+    $("excess").onchange = () => {
+      dirty = true;
+      if ($("excess").checked) {
+        actions = [];
+        entities = [];
+      }
+      draw();
+    };
+    $("clear").onclick = () => {
+      dirty = true;
+      actions = [];
+      entities = [];
+      $("excess").checked = false;
+      draw();
+    };
+    $("undo").onclick = () => show(current);
+    $("add").onclick = () => {
+      if (!$("intent").value || actions.length >= 5)
+        return note("Selecciona una acción disponible.");
+      actions.push($("intent").value);
+      dirty = true;
+      draw();
+    };
+    document.addEventListener("selectionchange", () => {
+      const s = getSelection();
+      if (!s.rangeCount || s.isCollapsed) return;
+      const range = s.getRangeAt(0);
+      if (!$("phrase").contains(range.commonAncestorContainer)) {
+        sel = null;
+        return;
+      }
+      const prefix = document.createRange();
+      prefix.selectNodeContents($("phrase"));
+      prefix.setEnd(range.startContainer, range.startOffset);
+      const start = Array.from(prefix.toString()).length,
+        value = range.toString();
+      sel = { start, end: start + Array.from(value).length, value };
+    });
+    $("mark").onclick = () => {
+      if (!sel || !$("label").value || $("which").value === "")
+        return note("Selecciona un fragmento, el tipo y la acción.");
+      const { start, end, value } = sel;
+      if (
+        !value ||
+        value !== value.trim() ||
+        Array.from(current.text).slice(start, end).join("") !== value ||
+        entities.some((e) => start < e.end && end > e.start)
+      )
+        return note("Revisa espacios y cruces.");
+      entities.push({
+        ...sel,
+        label: $("label").value,
+        action: Number($("which").value),
+      });
+      entities.sort((a, b) => a.start - b.start);
+      dirty = true;
+      draw();
+    };
+    function next() {
+      const list = filtered(),
+        i = list.indexOf(current),
+        order = [...list.slice(i + 1), ...list.slice(0, i + 1)];
+      const target =
+        order.find((r) => r !== current && !saved.has(r.id)) ||
+        order.find((r) => r !== current);
+      if (target) show(target);
+      else {
+        show(current);
+        note("No quedan más frases en esta vista.");
+      }
+    }
+    $("next").onclick = next;
+    function validate(v, r) {
+      if (
+        !r ||
+        v.text_sha256 !== r.sha ||
+        v.guide_version !== version ||
+        v.reviewer_id !== "titular" ||
+        !Number.isFinite(Date.parse(v.recorded_at)) ||
+        !Array.isArray(v.intents) ||
+        v.intents.some((i) => !Object.hasOwn(catalog.intents, i)) ||
+        !Array.isArray(v.flags) ||
+        v.flags.some((f) => f !== "multiple" && !Object.hasOwn(flagNames, f)) ||
+        !Array.isArray(v.entities) ||
+        v.intents.length > 5 ||
+        (!v.split_required && !v.intents.length) ||
+        (v.split_required && (v.intents.length || v.entities.length)) ||
+        v.flags.includes("multiple") !==
+          Boolean(v.split_required || v.intents.length > 1)
+      )
+        throw Error("Revisa las acciones de la frase.");
+      let last = 0;
+      for (const e of v.entities) {
+        if (
+          !Object.hasOwn(catalog.entities, e.label) ||
+          !Number.isInteger(e.start) ||
+          !Number.isInteger(e.end) ||
+          e.start < last ||
+          e.end <= e.start ||
+          e.end > Array.from(r.text).length ||
+          Array.from(r.text).slice(e.start, e.end).join("") !== e.value ||
+          e.value !== e.value.trim()
+        )
+          throw Error("Revisa los límites de los datos.");
+        if (!Number.isInteger(e.action) || !v.intents[e.action])
+          throw Error("Vincula cada dato con una acción.");
+        last = e.end;
+      }
+      const prior = v.context.previous_id;
+      if (
+        !Array.from($("mode").options).some(
+          (o) => o.value === v.context.mode,
+        ) ||
+        (prior &&
+          (prior === r.id ||
+            byId.get(prior)?.group !== r.group ||
+            v.context.mode === "standalone"))
+      )
+        throw Error("Turno anterior incompatible.");
+    }
+    function checkCycles(items) {
+      for (const id of items.keys()) {
+        let v = id;
+        const seen = new Set();
+        while (items.has(v)) {
+          if (seen.has(v)) throw Error("La conversación contiene un ciclo.");
+          seen.add(v);
+          v = items.get(v).context.previous_id;
+        }
+      }
+    }
+    $("save").onclick = () => {
+      const flags = Object.keys(flagNames).filter((f) => $(f).checked);
+      if (actions.length > 1 || $("excess").checked) flags.push("multiple");
+      const v = {
+        id: current.id,
+        text_sha256: current.sha,
+        guide_version: version,
+        reviewer_id: "titular",
+        recorded_at: new Date().toISOString(),
+        intents: [...actions],
+        flags,
+        entities: entities.map((e) => ({ ...e })),
+        context: {
+          mode: $("mode").value,
+          previous_id: $("previous").value || null,
+        },
+        split_required: $("excess").checked,
+      };
+      try {
+        validate(v, current);
+        const updates = new Map(saved);
+        updates.set(v.id, v);
+        checkCycles(updates);
+        saved = updates;
+        dirty = false;
+        unsaved = true;
+        sidebar();
+        next();
+        note(
+          "Revisión registrada en memoria. Guarda el avance antes de cerrar.",
+        );
+      } catch (e) {
+        note(e.message);
+      }
+    };
+    function switchView(isBlind) {
+      if (dirty && !confirm("¿Descartar cambios de la frase actual?")) return;
+      blind = isBlind;
+      pending = false;
+      $("filter").value = "";
+      const row = filtered().find((r) => !saved.has(r.id)) || filtered()[0];
+      show(row, true);
+    }
+    $("active").onclick = () => switchView(false);
+    $("blind").onclick = () => switchView(true);
+    $("filter").oninput = sidebar;
+    $("pending").onclick = () => {
+      pending = !pending;
+      sidebar();
+    };
+    function download(content, name) {
+      const link = document.createElement("a"),
+        url = URL.createObjectURL(
+          new Blob([content], { type: "application/json" }),
+        );
+      link.href = url;
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+    $("backup").onclick = () => {
+      if (dirty) return note("Registra los cambios pendientes.");
+      download(
+        [...saved.values()].map((v) => JSON.stringify(v) + "\n").join(""),
+        "ML02-selectiva-avance.jsonl",
+      );
+      unsaved = false;
+    };
+    $("open").onchange = async (e) => {
+      try {
+        const file = e.target.files[0];
+        if (!file) return;
+        const items = new Map(saved);
+        let count = 0,
+          skip = 0;
+        for (const line of (await file.text()).trim().split(/\r?\n/)) {
+          const v = JSON.parse(line),
+            r = byId.get(v.id);
+          if (!r || items.has(v.id) || (r.blind && !v.context)) {
+            skip++;
+            continue;
+          }
+          if (!v.context) {
+            v.context = { mode: "standalone", previous_id: null };
+            v.split_required = false;
+            if (v.intents.length === 1)
+              for (const ent of v.entities) ent.action = 0;
+          }
+          try {
+            validate(v, r);
+            items.set(v.id, v);
+            count++;
+          } catch {
+            skip++;
+          }
+        }
+        checkCycles(items);
+        if (dirty)
+          return note("Registra primero los cambios de la frase actual.");
+        saved = items;
+        show(current, true);
+        note(
+          "Recuperadas: " +
+            count +
+            ". Omitidas por estar fuera de este lote, repetidas o incompatibles: " +
+            skip +
+            ".",
+        );
+      } catch {
+        note("No se pudo cargar el avance.");
+      } finally {
+        e.target.value = "";
+      }
+    };
+    $("release").onclick = async () => {
+      if (dirty || !saved.size) return note("Registra primero los cambios.");
+      if (
+        !confirm(
+          "¿Aprobar únicamente las " +
+            saved.size +
+            " frases que revisaste? La evaluación independiente queda fuera del entrenamiento.",
+        )
+      )
+        return;
+      try {
+        const payload = JSON.stringify({
+          purpose,
+          partition,
+          approved_at: new Date().toISOString(),
+          items: [...saved.values()],
+        });
+        const secret = await crypto.subtle.importKey(
+          "raw",
+          Uint8Array.from(key.match(/../g), (v) => parseInt(v, 16)),
+          { name: "HMAC", hash: "SHA-256" },
+          false,
+          ["sign"],
+        );
+        const sig = await crypto.subtle.sign(
+          "HMAC",
+          secret,
+          new TextEncoder().encode(payload),
+        );
+        const signature = Array.from(new Uint8Array(sig), (b) =>
+          b.toString(16).padStart(2, "0"),
+        ).join("");
+        download(
+          JSON.stringify({ payload, signature }),
+          "Agenda-ML-selectiva-" + saved.size + ".json",
+        );
+        note(
+          "Guarda la aprobación en Descargas. Descarga también el avance para continuar después.",
+        );
+      } catch {
+        note("No se pudo firmar. Conserva tu avance.");
+      }
+    };
+    window.onbeforeunload = (e) => {
+      if (dirty || unsaved) {
+        e.preventDefault();
+        e.returnValue = true;
+      }
+    };
+    show(rows[0]);
+  </script>
+</html>
