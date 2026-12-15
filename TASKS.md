@@ -39,11 +39,9 @@ El plan maestro y las fichas correspondientes gobiernan alcance y dependencias. 
 
 ## IN_PROGRESS
 
-## BLOCKED
-
 ### T-004 — [pruebas/integración] Actualizar fixtures y contratos de integración de autenticación (29 fallos Linux) — [PR #61](https://github.com/osbaldoXxC/angendaVirtual/pull/61) · [5a67435](https://github.com/osbaldoXxC/angendaVirtual/commit/5a67435) (fix Windows)
 
-- **Assignee/Machine:** —
+- **Assignee/Machine:** A
 - **Objetivo:** resolver los 29 fallos de integración de autenticación que bloquean el CI Linux del PR #61, distribuidos en cuatro archivos.
   - `apps/backend/tests/complete-login.integration.test.ts` (1 fallo). La expectativa está desactualizada. El contrato vigente devuelve `{ status: 'selection-required', sessions }`.
   - `apps/backend/tests/recovery-reauth.integration.test.ts` (13 fallos). Los fixtures omiten el `requestId` obligatorio.
@@ -59,9 +57,11 @@ El plan maestro y las fichas correspondientes gobiernan alcance y dependencias. 
   5. `pnpm verify`, `pnpm test:integration` y `pnpm test:coverage:all` pasan con PostgreSQL sintético en Linux y Windows.
 - **Comando de verificación:** `pnpm verify && pnpm test:integration && pnpm test:coverage:all`
 - **Modelo sugerido:** GPT-6.2 Sol, esfuerzo high. Escalar a GPT-6 Astra solo si aparece una contradicción crítica de seguridad entre servicio y prueba.
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por PR #61; se activa tras mergear PR #61 o desbloqueo explícito del orquestador.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol, esfuerzo high.
+- **Estado:** IN_PROGRESS. Desbloqueo explícito del orquestador para resolver los fallos de Linux antes de fusionar el PR #61. Rama `fix/T-004-auth-integration-fixtures` desde `develop` (74a36b9).
 - **Nota de riesgo:** si al corregir los fixtures aparecen fallos que apuntan a la lógica productiva de autenticación, detener T-004 y abrir T-005 con el diagnóstico. No corregir lógica de autenticación dentro de T-004.
+
+## BLOCKED
 
 ## DONE
 
