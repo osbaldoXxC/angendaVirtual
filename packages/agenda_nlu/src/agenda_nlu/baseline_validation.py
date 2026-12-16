@@ -42,7 +42,8 @@ def validate_baselines(
     partitions = {}
     for key, partition in split.assignments.items():
         group = split.group_ids[key]
-        if (partition not in {"train", "validation", "test", "holdout"} or not group
+        if (not isinstance(key, str) or not key or partition not in {"train", "validation", "test", "holdout"}
+                or not isinstance(group, str) or not group
                 or partitions.setdefault(group, partition) != partition):
             raise ValueError("Invalid or overlapping partitions")
     train = sorted(k for k, v in split.assignments.items() if v == "train")
