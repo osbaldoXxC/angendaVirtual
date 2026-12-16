@@ -765,16 +765,38 @@ El 16 de diciembre de 2026 UTC pasó en PostgreSQL 18.7 Docker AMD64
 y ARM64 emulado, al restaurar `0/3006EB8`. Ambos ensayos terminaron con
 una escritura, un comprobante y una entrada de outbox.
 
+## Decisión local previa al commit del origen
+
+El ensayo `4453a61`, base `1e9bf20`, detiene el origen con ambas
+transacciones preparadas y el WAL archivado en `0/3006EB8`. El origen
+no llega a emitir `COMMIT PREPARED` ni `ROLLBACK PREPARED`. El firmante
+comprueba la vigencia de la autorización ficticia antes de firmar y
+después de sincronizar los archivos de decisión. El controlador entrega al
+destino la huella de la clave pública y el digest confirmado de la
+publicación. El destino coteja la publicación, la generación, el plazo y
+los XID restaurados antes de resolver las transacciones.
+
+El 16 de diciembre de 2026 UTC, PostgreSQL 18.7 en Docker AMD64 y ARM64
+emulado recuperó una escritura, un comprobante y una entrada de outbox,
+y revirtió la segunda transacción. Se rechazaron la autorización vencida
+al firmar, la generación incompatible, la falta de confirmación y los
+casos de firma y alcance del ensayo archivado. El controlador de
+laboratorio fija la generación y la vigencia en una sola máquina. Queda
+por demostrar cómo se resolvería la carrera con una revocación real y
+cómo se mantendría la garantía hasta el commit durable de PostgreSQL.
+
 ```powershell
 $ErrorActionPreference='Stop'
-$platform='linux/amd64' # Usar linux/arm64 para el segundo ensayo.
+$platform='linux/amd64' # Usar linux/arm64 para repetir el ensayo.
+$mode='pending' # Usar archived para verificar los desenlaces del origen.
 $pg='postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a'
 $probe=(Resolve-Path -LiteralPath 'infra/recovery/local/verify-prepared-recovery.sh').Path
 $run=[guid]::NewGuid().ToString('N')
 $vault="agenda-t032-prepared-$run"
 $decisions="agenda-t032-decisions-$run"
-$containerArgs=@('--rm','--pull','never','--platform',$platform,'--network','none','--label','agenda.ticket=T-032','--env',"RPO_PREPARE_RUN_ID=$run",'--tmpfs','/work:rw,size=640m,mode=1777','--mount',"type=bind,source=$probe,target=/probe.sh,readonly",'--entrypoint','bash')
+$containerArgs=@('--rm','--pull','never','--platform',$platform,'--network','none','--label','agenda.ticket=T-032','--env',"RPO_PREPARE_RUN_ID=$run",'--env',"RPO_PREPARE_MODE=$mode",'--tmpfs','/work:rw,size=640m,mode=1777','--mount',"type=bind,source=$probe,target=/probe.sh,readonly",'--entrypoint','bash')
 $start='set -o pipefail; tr -d "\r" </probe.sh | bash -s -- "$1"'
+$sign='chown postgres:postgres /decisions; chmod 700 /decisions; exec gosu postgres bash -ec "$1" _ sign'
 $created=@()
 try {
   foreach ($volume in @($vault,$decisions)) {
@@ -784,16 +806,34 @@ try {
   }
   docker run @containerArgs --mount "type=volume,source=$vault,target=/vault" $pg -ec 'chown postgres:postgres /vault; chmod 700 /vault; exec gosu postgres bash -ec "$1" _ source' _ $start
   if ($LASTEXITCODE -ne 0) { throw 'Falló el origen desechable' }
-  $signed = docker run @containerArgs --mount "type=volume,source=$vault,target=/vault,readonly" --mount "type=volume,source=$decisions,target=/decisions" $pg -ec 'chown postgres:postgres /decisions; chmod 700 /decisions; exec gosu postgres bash -ec "$1" _ sign' _ $start
-  if ($LASTEXITCODE -ne 0 -or $signed -notmatch '^RPO_PREPARE_TRUSTED_KEY ([a-f0-9]{64})$') { throw 'No se verificó la salida del firmante' }
-  $key=$Matches[1]
-  docker run @containerArgs --user postgres --env "RPO_PREPARE_TRUSTED_KEY=$key" --mount "type=volume,source=$vault,target=/vault,readonly" --mount "type=volume,source=$decisions,target=/decisions,readonly" $pg -ec $start _ restore
+  $signMounts=@('--mount',"type=volume,source=$vault,target=/vault,readonly",'--mount',"type=volume,source=$decisions,target=/decisions")
+  $grant=@()
+  if ($mode -eq 'pending') {
+    $expired=[DateTimeOffset]::UtcNow.AddSeconds(-2).ToUnixTimeMilliseconds()
+    $expiredResult=docker run @containerArgs @signMounts --env RPO_PREPARE_GRANT_GENERATION=1 --env "RPO_PREPARE_GRANT_DEADLINE=$expired" $pg -ec $sign _ $start 2>&1
+    if ($LASTEXITCODE -eq 0 -or ($expiredResult -join "\n") -notmatch 'RPO_PREPARE_GRANT_EXPIRED') { throw 'El control de caducidad no dio el resultado esperado' }
+    'RPO_PREPARE_EXPIRED_SIGN refused=1'
+    $deadline=[DateTimeOffset]::UtcNow.AddMinutes(3).ToUnixTimeMilliseconds()
+    $grant=@('--env','RPO_PREPARE_GRANT_GENERATION=1','--env',"RPO_PREPARE_GRANT_DEADLINE=$deadline")
+  }
+  $signed = docker run @containerArgs @signMounts @grant $pg -ec $sign _ $start
+  if ($LASTEXITCODE -ne 0) { throw 'Falló el firmante' }
+  $keyLine=@($signed | Select-String '^RPO_PREPARE_TRUSTED_KEY ([a-f0-9]{64})$')
+  if ($keyLine.Count -ne 1) { throw 'No se verificó la clave del firmante' }
+  $key=$keyLine[0].Matches[0].Groups[1].Value
+  if ($mode -eq 'pending') {
+    $batchLine=@($signed | Select-String '^RPO_PREPARE_TRUSTED_PUBLICATION ([a-f0-9]{64})$')
+    if ($batchLine.Count -ne 1) { throw 'No se verificó la publicación del firmante' }
+    $grant+=@('--env',("RPO_PREPARE_TRUSTED_PUBLICATION="+$batchLine[0].Matches[0].Groups[1].Value))
+  }
+  docker run @containerArgs @grant --user postgres --env "RPO_PREPARE_TRUSTED_KEY=$key" --mount "type=volume,source=$vault,target=/vault,readonly" --mount "type=volume,source=$decisions,target=/decisions,readonly" $pg -ec $start _ restore
   if ($LASTEXITCODE -ne 0) { throw 'Falló el destino desechable' }
 } finally {
   foreach ($volume in $created) {
     $owner=docker volume inspect --format '{{index .Labels "agenda.rpo.probe"}}' $volume
     if ($LASTEXITCODE -ne 0 -or $owner -ne $run) { throw 'No se confirmó la propiedad del volumen' }
     docker volume rm $volume | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'No se retiró el volumen desechable' }
   }
 }
 ```
