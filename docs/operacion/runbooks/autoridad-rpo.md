@@ -50,6 +50,27 @@ ARM64 emulado, después de aplicar las 74 migraciones al laboratorio.
 El commit autorizado de una cita, la reconciliación completa y G11 operativo
 siguen pendientes de ejecución.
 
+## Revocación con la fila ausente y revocaciones simultáneas
+
+Una revocación solo corresponde a una actualización de exactamente una fila.
+El bloqueo exclusivo y el incremento se ejecutan en una sentencia de
+PostgreSQL. Si falta la fila de autoridad, la admisión devuelve denegación y
+la revocación falla con un error neutro. El ensayo comprueba que la
+transacción revierte una baja de fila ficticia al propagar ese error.
+
+Con dos revocadores, la segunda conexión espera el bloqueo de la primera.
+Una tercera conexión verifica que la generación previa se mantiene visible
+hasta confirmar la primera transacción. Las dos confirmaciones incrementan
+la generación en dos, sin perder una revocación.
+
+El 16 de diciembre de 2026 UTC pasaron cinco casos de
+`pnpm test:integration -- apps/backend/tests/rpo-write-authority.integration.test.ts --reporter=verbose`
+sobre `2b4214ae48b2372a1a275251844561a94f996386`, base `296c621`, PostgreSQL
+18.7 Docker AMD64 y ARM64 emulado y 74 migraciones por instancia. El caso de
+fila ausente falló primero con el código anterior y pasó tras corregir el
+falso éxito. El ensayo cubre la fila ausente y la revocación simultánea del
+ADR local. La custodia y la reconciliación externas siguen pendientes.
+
 ## Caducidad durante el bloqueo de la fila
 
 En el ensayo local de `ff044926992420ebbef77ad1c9a67c043174db03`, base
