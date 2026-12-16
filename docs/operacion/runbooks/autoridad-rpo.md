@@ -724,6 +724,54 @@ se puede revertir antes de ordenar el commit. El timeout de sentencia
 dejó terminar la confirmación durable después de iniciada. AP1189
 conserva evidencia parcial y la barrera de negocio sigue cerrada.
 
+## Restauración de transacciones preparadas
+
+El ensayo `59af613948a2c7c168a8a460549dafc120a70773`, base `1e9bf20`,
+tomó una copia anterior a dos transacciones ficticias. El WAL archivado
+contuvo ambas preparaciones y los desenlaces posteriores del origen,
+identificados por XID. Tras retirar el contenedor origen, un segundo
+PostgreSQL 18.7 verificó la copia y la cadena desde un volumen de solo
+lectura y se detuvo en `0/3006EB0`, entre la preparación y el desenlace.
+[PostgreSQL 18, transacciones de dos fases](https://www.postgresql.org/docs/18/two-phase.html)
+
+El destino promovió la línea temporal 2. Las dos transacciones aparecieron
+en `pg_prepared_xacts` tras restaurar y tras un nuevo reinicio. Las filas
+ficticias, los comprobantes y la cola siguieron invisibles hasta resolver
+cada transacción. La prueba confirmó una y revirtió la otra por comandos
+de laboratorio. Constató una fila, un comprobante y una entrada de outbox.
+Los desenlaces del origen quedaron fuera del punto restaurado y seguían
+disponibles en el archivo. El ensayo pasó el 16 de diciembre de 2026 UTC
+en Docker AMD64 y ARM64 emulado, con el mismo LSN en ambos casos.
+
+El siguiente comando de PowerShell usa contenedores sin red y un volumen
+desechable por ensayo. Las decisiones de la prueba son manuales. Quedan
+pendientes una resolución autenticada, su protección contra revocación y
+la cota hasta el commit durable. El backend conserva la denegación.
+
+```powershell
+$platform = 'linux/amd64' # Usar linux/arm64 para el segundo ensayo.
+$image = 'postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a'
+$probe = (Resolve-Path 'infra/recovery/local/verify-prepared-recovery.sh').Path
+$run = [guid]::NewGuid().ToString('N')
+$volume = "agenda-t032-prepared-$run"
+$dockerArgs = @('--rm', '--pull', 'never', '--platform', $platform, '--network', 'none',
+    '--label', 'agenda.ticket=T-032', '--tmpfs', '/work:rw,size=640m,mode=1777',
+    '--mount', "type=bind,source=$probe,target=/probe.sh,readonly", '--entrypoint', 'bash')
+$start = 'set -o pipefail; tr -d "\r" </probe.sh | bash -s -- "$1"'
+docker volume create --label "agenda.rpo.probe=$run" $volume
+if ($LASTEXITCODE -ne 0) { throw 'No se creó el volumen de ensayo' }
+try {
+    docker run @dockerArgs --mount "type=volume,source=$volume,target=/vault" $image -ec 'chown postgres:postgres /vault; chmod 700 /vault; exec gosu postgres bash -ec "$1" _ source' _ $start
+    if ($LASTEXITCODE -ne 0) { throw 'Falló el origen desechable' }
+    docker run @dockerArgs --user postgres --mount "type=volume,source=$volume,target=/vault,readonly" $image -ec $start _ restore
+    if ($LASTEXITCODE -ne 0) { throw 'Falló el destino desechable' }
+} finally {
+    $owner = docker volume inspect --format '{{index .Labels "agenda.rpo.probe"}}' $volume
+    if ($LASTEXITCODE -ne 0 -or $owner -ne $run) { throw 'No se confirmó la propiedad del volumen' }
+    docker volume rm $volume
+}
+```
+
 ## Cierre pendiente
 
 PostgreSQL 18.7 suspende las interrupciones y desactiva
