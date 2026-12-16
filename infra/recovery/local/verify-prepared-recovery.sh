@@ -196,7 +196,7 @@ verify_pending_publication() {
     fi
 }
 
-resolve_signed_decisions() {
+verify_signed_decisions() {
     local trusted_key="${RPO_PREPARE_TRUSTED_KEY:-}"
     local another_run=00000000000000000000000000000001
     if [ "$RPO_PREPARE_RUN_ID" = "$another_run" ]; then another_run=00000000000000000000000000000002; fi
@@ -224,21 +224,110 @@ resolve_signed_decisions() {
         printf 'An invalid decision was accepted\n' >&2
         return 1
     fi
-    test "$(prepared_gids)" = $'rpo-pitr-commit\nrpo-pitr-rollback'
-    test "$(effects 1)" = '0|0|0'
-    test "$(effects 2)" = '0|0|0'
     matches_signed_decision "$decisions/rollback" "$decisions/rollback.sig" rollback rpo-pitr-rollback "$rollback_xid"
     matches_signed_decision "$decisions/commit" "$decisions/commit.sig" commit rpo-pitr-commit "$commit_xid"
+    printf 'RPO_PREPARE_SIGNED_DECISION arch=%s altered=denied wrong_xid=denied missing=denied other_run=denied key=pinned\n' "$(uname -m)"
+}
+
+resolve_pending_decisions() {
     assert_prepared_binding rpo-pitr-rollback "$rollback_xid"
     assert_prepared_binding rpo-pitr-commit "$commit_xid"
-    if [ "$mode" = pending ]; then
-        require_fresh_grant
-        printf 'RPO_PREPARE_PRECOMMIT arch=%s archive=verified decision=published generation_change=denied missing_ack=denied origin_commit=0\n' "$(uname -m)"
-    fi
+    require_fresh_grant
+    printf 'RPO_PREPARE_PRECOMMIT arch=%s archive=verified decision=published generation_change=denied missing_ack=denied origin_commit=0\n' "$(uname -m)"
     sql -c "ROLLBACK PREPARED 'rpo-pitr-rollback'" >/dev/null
-    if [ "$mode" = pending ]; then require_fresh_grant; fi
+    require_fresh_grant
     sql -c "COMMIT PREPARED 'rpo-pitr-commit'" >/dev/null
-    printf 'RPO_PREPARE_SIGNED_DECISION arch=%s altered=denied wrong_xid=denied missing=denied other_run=denied key=pinned\n' "$(uname -m)"
+}
+
+# This verifier operates on the isolated restored fixture with no other writers.
+recovered_disposition() {
+    local request="$1" gid="$2" xid="$3"
+    sql -v request="$request" -v gid="$gid" -v xid="$xid" <<'SQL'
+WITH fixture AS (
+    SELECT pg_xact_status(:'xid'::xid8) AS status,
+        EXISTS (SELECT FROM pg_prepared_xacts
+            WHERE gid = :'gid' OR transaction::text = :'xid') AS has_prepared,
+        EXISTS (SELECT FROM pg_prepared_xacts WHERE gid = :'gid'
+            AND transaction::text = :'xid' AND owner = current_user
+            AND database = current_database()) AS valid_prepared,
+        EXISTS (SELECT FROM rpo_prepared_fixture WHERE id = :'request'::int) AS has_row,
+        (SELECT xid FROM rpo_prepared_receipt WHERE request_id = :'request'::int) AS receipt_xid,
+        EXISTS (SELECT FROM rpo_prepared_outbox WHERE request_id = :'request'::int) AS has_outbox
+)
+SELECT CASE
+    WHEN NOT has_row AND receipt_xid IS NULL AND NOT has_outbox
+        AND valid_prepared AND status = 'in progress' THEN 'prepared'
+    WHEN NOT has_row AND receipt_xid IS NULL AND NOT has_outbox
+        AND NOT has_prepared AND status = 'aborted' THEN 'aborted'
+    WHEN has_row AND receipt_xid = :'xid'::xid8 AND has_outbox
+        AND NOT has_prepared AND status = 'committed' THEN 'committed'
+    ELSE 'conflict'
+END
+FROM fixture;
+SQL
+}
+
+resolve_next_archived_decision() {
+    local rollback_disposition commit_disposition
+    rollback_disposition=$(recovered_disposition 1 rpo-pitr-rollback "$rollback_xid") || return 1
+    commit_disposition=$(recovered_disposition 2 rpo-pitr-commit "$commit_xid") || return 1
+    case "$rollback_disposition/$commit_disposition" in
+        prepared/prepared|aborted/prepared|aborted/committed) ;;
+        *)
+            printf 'RPO_PREPARE_CONFLICT rollback=%s commit=%s\n' \
+                "$rollback_disposition" "$commit_disposition" >&2
+            return 1
+            ;;
+    esac
+    if [ "$rollback_disposition" = prepared ]; then
+        sql -c "ROLLBACK PREPARED 'rpo-pitr-rollback'" >/dev/null || return 1
+        return 0
+    fi
+    if [ "$commit_disposition" = prepared ]; then
+        sql -c "COMMIT PREPARED 'rpo-pitr-commit'" >/dev/null || return 1
+    fi
+}
+
+restart_fixture() {
+    pg_ctl -D "$data" -m immediate -w -t 20 stop >/dev/null
+    start
+}
+
+assert_archived_dispositions() {
+    test "$(recovered_disposition 1 rpo-pitr-rollback "$rollback_xid")" = "$1"
+    test "$(recovered_disposition 2 rpo-pitr-commit "$commit_xid")" = "$2"
+}
+
+exercise_archived_replay() {
+    verify_signed_decisions
+    resolve_next_archived_decision
+    restart_fixture
+    assert_archived_dispositions aborted prepared
+
+    verify_signed_decisions
+    resolve_next_archived_decision
+    restart_fixture
+    assert_archived_dispositions aborted committed
+
+    verify_signed_decisions
+    resolve_next_archived_decision
+    assert_archived_dispositions aborted committed
+    printf 'RPO_PREPARE_REPLAY arch=%s partial_restart=recovered committed_restart=recovered replay=verified\n' "$(uname -m)"
+}
+
+exercise_conflicting_recovery() {
+    verify_signed_decisions
+    # Deliberately diverge from the signed outcome inside this disposable fixture.
+    sql -c "COMMIT PREPARED 'rpo-pitr-rollback'" >/dev/null
+    restart_fixture
+    local result
+    if result=$(resolve_next_archived_decision 2>&1); then
+        printf 'A contradictory resolution was accepted\n' >&2
+        return 1
+    fi
+    grep -qxF 'RPO_PREPARE_CONFLICT rollback=committed commit=prepared' <<<"$result"
+    assert_archived_dispositions committed prepared
+    printf 'RPO_PREPARE_REPLAY_CONFLICT arch=%s contradictory_commit=denied other_preparation=preserved\n' "$(uname -m)"
 }
 
 source_backup() {
@@ -291,6 +380,7 @@ SQL
 }
 
 restore_backup() {
+    local scenario="$1"
     load_prepare_proof
     cp -R -- "$backup" "$data"
     chmod 700 "$data"
@@ -322,15 +412,23 @@ EOF
     test "$(effects 1)" = '0|0|0'
     test "$(effects 2)" = '0|0|0'
 
-    pg_ctl -D "$data" -m immediate -w -t 20 stop >/dev/null
-    start
+    restart_fixture
     test "$(prepared_gids)" = $'rpo-pitr-commit\nrpo-pitr-rollback'
     test "$(effects 1)" = '0|0|0'
     test "$(effects 2)" = '0|0|0'
     printf 'RPO_PREPARE_RECOVERED arch=%s stop_lsn=%s timeline=%s prepared=2 visible=0 restart=preserved\n' \
         "$(uname -m)" "$stop_lsn" "$timeline"
 
-    resolve_signed_decisions
+    if [ "$scenario" = conflict ]; then
+        exercise_conflicting_recovery
+        return
+    fi
+    if [ "$mode" = archived ]; then
+        exercise_archived_replay
+    else
+        verify_signed_decisions
+        resolve_pending_decisions
+    fi
     test -z "$(prepared_gids)"
     test "$(effects 1)" = '0|0|0'
     test "$(effects 2)" = '1|1|1'
@@ -345,6 +443,7 @@ SQL
 case "$1" in
     source) source_backup ;;
     sign) sign_decisions ;;
-    restore) restore_backup ;;
+    restore) restore_backup normal ;;
+    restore-conflict) test "$mode" = archived; restore_backup conflict ;;
     *) exit 2 ;;
 esac
