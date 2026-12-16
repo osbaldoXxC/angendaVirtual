@@ -24,6 +24,10 @@ const fixture = {
   RPO_FIXTURE_OWNER: randomUUID(),
   RPO_FIXTURE_TARGET: randomUUID(),
   RPO_FIXTURE_CONTROL: randomUUID(),
+  RPO_FIXTURE_LINK: randomUUID(),
+  RPO_FIXTURE_ASSISTANT: randomUUID(),
+  RPO_FIXTURE_CONTROL_LINK: randomUUID(),
+  RPO_FIXTURE_CONTROL_ASSISTANT: randomUUID(),
 };
 const volumeNames = [];
 let sourceId;
@@ -229,6 +233,7 @@ try {
     archiveMount,
     ...bindMigration("20261122065711_initial_users_calendars", "/users.sql"),
     ...bindMigration("20261204000300_auth_sessions", "/sessions.sql"),
+    ...bindMigration("20261204000100_owner_assistant_links", "/links.sql"),
     ...bindMigration("20261211000400_rpo_write_authority", "/authority.sql"),
     image,
     "-ec",
@@ -241,7 +246,7 @@ try {
     docker(["start", "--attach", sourceId]),
     "AUTHORITY_SOURCE",
   );
-  assert.equal(sourceMarker.length, 10);
+  assert.equal(sourceMarker.length, 11);
   const [
     sourceArchitecture,
     systemIdentifier,
@@ -252,6 +257,7 @@ try {
     recoverableAt,
     revokedGeneration,
     revokedAt,
+    linkRevision,
     hashes,
   ] = sourceMarker;
   assert.equal(sourceArchitecture, architecture);
@@ -261,6 +267,7 @@ try {
   assert.match(hashes, /^[0-9a-f]{64}\/[0-9a-f]{64}$/);
   assert.equal(BigInt(revokedGeneration), BigInt(previousGeneration) + 1n);
   assert(Number(recoverableAt) <= Number(revokedAt));
+  assert.equal(linkRevision, "2");
   const [manifestHash, walHash] = hashes.split("/");
   const source = {
     systemIdentifier,
@@ -275,12 +282,15 @@ try {
   const { privateKey: journalKey, publicKey: journalPublicKey } =
     generateKeyPairSync("ed25519");
   const record = {
-    version: 1,
+    version: 2,
     runId,
     systemIdentifier,
     timeline,
     ownerId: fixture.RPO_FIXTURE_OWNER,
     sessionId: fixture.RPO_FIXTURE_TARGET,
+    linkId: fixture.RPO_FIXTURE_LINK,
+    assistantId: fixture.RPO_FIXTURE_ASSISTANT,
+    linkRevision,
     generation: revokedGeneration,
     revokedAt,
   };
@@ -319,7 +329,7 @@ try {
   ]);
   const revoked = verifyJournal(stored, record, journalPublicKey);
   const tampered = JSON.parse(stored);
-  tampered.record.generation = previousGeneration;
+  tampered.record.linkId = fixture.RPO_FIXTURE_CONTROL_LINK;
   assert.throws(
     () => verifyJournal(JSON.stringify(tampered), record, journalPublicKey),
     /Invalid revocation journal signature/,
@@ -351,6 +361,8 @@ try {
     "RPO_FIXTURE_REVOKED_GENERATION=" + revoked.generation,
     "--env",
     "RPO_FIXTURE_REVOKED_AT=" + revoked.revokedAt,
+    "--env",
+    "RPO_FIXTURE_REVOKED_LINK_REVISION=" + revoked.linkRevision,
     "--env",
     "RPO_FIXTURE_RESTORE_SEGMENT=" + restoreSegment,
     "--env",
@@ -408,6 +420,14 @@ try {
     platform,
     "target=revoked unchanged=active replay=0",
   );
+  const linkResult = [
+    "target=revoked:2",
+    "unchanged=active:1",
+    "mismatch=denied",
+    "replay=0",
+  ];
+  assert.deepEqual(marker(output, "AUTHORITY_LINK_RECONCILED"), linkResult);
+  console.log("AUTHORITY_LINK_RECONCILED", platform, ...linkResult);
 } finally {
   if (sourceId) removeSource();
   removeVolumes();

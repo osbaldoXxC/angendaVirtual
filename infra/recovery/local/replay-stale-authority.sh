@@ -41,6 +41,15 @@ WHERE id = :'session'::uuid AND user_id = :'owner'::uuid
 SQL
 }
 
+link_state() {
+    sql -v owner="$RPO_FIXTURE_OWNER" -v link="$1" -v assistant="$2" <<'SQL'
+SELECT status::text || ':' || revision
+FROM owner_assistant_links
+WHERE id = :'link'::uuid AND owner_id = :'owner'::uuid
+  AND assistant_id = :'assistant'::uuid;
+SQL
+}
+
 create_source() {
     initdb -D "$data" --no-locale --auth=trust >/dev/null
     cat >>"$data/postgresql.auto.conf" <<EOF
@@ -50,10 +59,15 @@ EOF
     start
     createdb agenda_test
     export PGDATABASE=agenda_test
-    sql -f /users.sql -f /sessions.sql -f /authority.sql >/dev/null
+    sql -f /users.sql -f /sessions.sql -f /links.sql -f /authority.sql >/dev/null
     sql -v owner="$RPO_FIXTURE_OWNER" -v target="$RPO_FIXTURE_TARGET" \
-        -v control="$RPO_FIXTURE_CONTROL" <<'SQL' >/dev/null
-INSERT INTO users(id) VALUES (:'owner'::uuid);
+        -v control="$RPO_FIXTURE_CONTROL" -v link="$RPO_FIXTURE_LINK" \
+        -v assistant="$RPO_FIXTURE_ASSISTANT" -v controlLink="$RPO_FIXTURE_CONTROL_LINK" \
+        -v controlAssistant="$RPO_FIXTURE_CONTROL_ASSISTANT" <<'SQL' >/dev/null
+INSERT INTO users(id) VALUES (:'owner'::uuid), (:'assistant'::uuid), (:'controlAssistant'::uuid);
+INSERT INTO owner_assistant_links(id, owner_id, assistant_id, status, revision)
+VALUES (:'link'::uuid, :'owner'::uuid, :'assistant'::uuid, 'ACTIVE', 1),
+       (:'controlLink'::uuid, :'owner'::uuid, :'controlAssistant'::uuid, 'ACTIVE', 1);
 INSERT INTO auth_sessions (
     id, user_id, refresh_family_id, access_token_digest, access_issued_at,
     access_expires_at, created_at, expires_at
@@ -68,7 +82,7 @@ SQL
     pg_verifybackup "$backup" >/dev/null
     pg_switch
     local original_id original_timeline original_generation recoverable_at
-    local restore_lsn restore_segment revoked_generation revoked_at revocation_segment
+    local restore_lsn restore_segment revoked_generation revoked_at link_revision revocation_segment
     local marker_dump manifest_hash wal_hash
     original_id=$(system_id)
     original_timeline=$(timeline)
@@ -80,21 +94,32 @@ SQL
     ")"
     pg_switch
 
-    read -r revoked_generation revoked_at <<<"$(
-        sql -v owner="$RPO_FIXTURE_OWNER" -v target="$RPO_FIXTURE_TARGET" <<'SQL'
+    read -r revoked_generation revoked_at link_revision <<<"$(
+        sql -v owner="$RPO_FIXTURE_OWNER" -v target="$RPO_FIXTURE_TARGET" \
+            -v link="$RPO_FIXTURE_LINK" -v assistant="$RPO_FIXTURE_ASSISTANT" <<'SQL'
 WITH revoked_session AS (
     UPDATE auth_sessions SET revoked_at = clock_timestamp()
     WHERE id = :'target'::uuid AND user_id = :'owner'::uuid AND revoked_at IS NULL
     RETURNING revoked_at
+), revoked_link AS (
+    UPDATE owner_assistant_links SET status = 'REVOKED', revision = revision + 1
+    WHERE id = :'link'::uuid AND owner_id = :'owner'::uuid AND assistant_id = :'assistant'::uuid
+      AND status = 'ACTIVE' AND EXISTS (SELECT 1 FROM revoked_session)
+    RETURNING revision
 ), revoked_authority AS (
     UPDATE rpo_write_authority SET generation = generation + 1, revoked_at = clock_timestamp()
-    WHERE singleton AND EXISTS (SELECT 1 FROM revoked_session)
+    WHERE singleton AND EXISTS (SELECT 1 FROM revoked_link)
     RETURNING generation
 )
-SELECT generation || ' ' || floor(extract(epoch FROM revoked_session.revoked_at) * 1000)::bigint
-FROM revoked_session CROSS JOIN revoked_authority;
+SELECT generation || ' ' ||
+       floor(extract(epoch FROM revoked_session.revoked_at) * 1000)::bigint ||
+       ' ' || revoked_link.revision
+FROM revoked_session CROSS JOIN revoked_link CROSS JOIN revoked_authority;
 SQL
     )"
+    test "$link_revision" -eq 2
+    test "$(link_state "$RPO_FIXTURE_LINK" "$RPO_FIXTURE_ASSISTANT")" = 'REVOKED:2'
+    test "$(link_state "$RPO_FIXTURE_CONTROL_LINK" "$RPO_FIXTURE_CONTROL_ASSISTANT")" = 'ACTIVE:1'
     test "$revoked_generation" -eq "$((original_generation + 1))"
     test "$(session_count "$RPO_FIXTURE_TARGET")" = 0
     test "$(session_count "$RPO_FIXTURE_CONTROL")" = 1
@@ -112,21 +137,43 @@ SQL
     manifest_hash=$(sha256sum "$backup/backup_manifest" | cut -d' ' -f1)
     wal_hash=$(sha256sum "$archive/$restore_segment" | cut -d' ' -f1)
 
-    printf 'AUTHORITY_SOURCE %s %s %s %s %s %s %s %s %s %s\n' \
+    printf 'AUTHORITY_SOURCE %s %s %s %s %s %s %s %s %s %s %s\n' \
         "$(uname -m)" "$original_id" "$original_timeline" "$original_generation" \
         "$restore_lsn" "$restore_segment" "$recoverable_at" "$revoked_generation" \
-        "$revoked_at" "$manifest_hash/$wal_hash"
+        "$revoked_at" "$link_revision" "$manifest_hash/$wal_hash"
 }
 
-reconcile_session() {
+reconcile_revocations() {
     sql -v owner="$RPO_FIXTURE_OWNER" -v target="$RPO_FIXTURE_TARGET" \
-        -v revokedAt="$RPO_FIXTURE_REVOKED_AT" <<'SQL'
-WITH reconciled AS (
+        -v link="$RPO_FIXTURE_LINK" -v assistant="$RPO_FIXTURE_ASSISTANT" \
+        -v revokedAt="$RPO_FIXTURE_REVOKED_AT" -v revision="$1" <<'SQL'
+WITH scope AS MATERIALIZED (
+    SELECT s.revoked_at, l.status, l.revision
+    FROM auth_sessions s
+    JOIN owner_assistant_links l ON l.owner_id = s.user_id
+    WHERE s.id = :'target'::uuid AND s.user_id = :'owner'::uuid
+      AND l.id = :'link'::uuid AND l.assistant_id = :'assistant'::uuid
+    FOR UPDATE OF s, l
+), decision AS (
+    SELECT CASE
+      WHEN revoked_at IS NULL AND status = 'ACTIVE' AND revision = :'revision'::integer - 1 THEN 'apply'
+      WHEN revoked_at = to_timestamp(:'revokedAt'::numeric / 1000)
+        AND status = 'REVOKED' AND revision = :'revision'::integer THEN 'already'
+      ELSE 'deny'
+    END AS result FROM scope
+), reconciled_session AS (
     UPDATE auth_sessions SET revoked_at = to_timestamp(:'revokedAt'::numeric / 1000)
-    WHERE id = :'target'::uuid AND user_id = :'owner'::uuid AND revoked_at IS NULL
+    WHERE id = :'target'::uuid AND user_id = :'owner'::uuid
+      AND (SELECT result FROM decision) = 'apply'
+    RETURNING id
+), reconciled_link AS (
+    UPDATE owner_assistant_links SET status = 'REVOKED', revision = :'revision'::integer
+    WHERE id = :'link'::uuid AND owner_id = :'owner'::uuid AND assistant_id = :'assistant'::uuid
+      AND EXISTS (SELECT 1 FROM reconciled_session)
     RETURNING id
 )
-SELECT count(*) FROM reconciled;
+SELECT coalesce((SELECT result FROM decision), 'deny') || '|' ||
+       (SELECT count(*) FROM reconciled_session) || '|' || (SELECT count(*) FROM reconciled_link);
 SQL
 }
 
@@ -171,15 +218,23 @@ EOF
 
     test "$(session_count "$RPO_FIXTURE_TARGET")" = 1
     test "$(session_count "$RPO_FIXTURE_CONTROL")" = 1
-    test "$(reconcile_session)" = 1
-    test "$(reconcile_session)" = 0
+    test "$(link_state "$RPO_FIXTURE_LINK" "$RPO_FIXTURE_ASSISTANT")" = 'ACTIVE:1'
+    test "$(link_state "$RPO_FIXTURE_CONTROL_LINK" "$RPO_FIXTURE_CONTROL_ASSISTANT")" = 'ACTIVE:1'
+    test "$(reconcile_revocations "$((RPO_FIXTURE_REVOKED_LINK_REVISION + 1))")" = 'deny|0|0'
+    test "$(session_count "$RPO_FIXTURE_TARGET")" = 1
+    test "$(link_state "$RPO_FIXTURE_LINK" "$RPO_FIXTURE_ASSISTANT")" = 'ACTIVE:1'
+    test "$(reconcile_revocations "$RPO_FIXTURE_REVOKED_LINK_REVISION")" = 'apply|1|1'
+    test "$(reconcile_revocations "$RPO_FIXTURE_REVOKED_LINK_REVISION")" = 'already|0|0'
     test "$(session_count "$RPO_FIXTURE_TARGET")" = 0
     test "$(session_count "$RPO_FIXTURE_CONTROL")" = 1
+    test "$(link_state "$RPO_FIXTURE_LINK" "$RPO_FIXTURE_ASSISTANT")" = 'REVOKED:2'
+    test "$(link_state "$RPO_FIXTURE_CONTROL_LINK" "$RPO_FIXTURE_CONTROL_ASSISTANT")" = 'ACTIVE:1'
     test "$(generation)" = "$restored_generation"
 
     printf 'AUTHORITY_PITR %s %s %s %s %s\n' \
         "$(uname -m)" "$restored_id" "$restored_timeline" "$restored_generation" "$restored_at"
     printf 'AUTHORITY_SESSION_RECONCILED target=revoked unchanged=active replay=0\n'
+    printf 'AUTHORITY_LINK_RECONCILED target=revoked:2 unchanged=active:1 mismatch=denied replay=0\n'
 }
 
 case "$mode" in
