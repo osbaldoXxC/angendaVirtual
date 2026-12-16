@@ -603,9 +603,10 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** BLOCKED. PARTIAL. Corte 04 en 9c42d64. Admisión WAV con límites vigentes, bloqueo de reloj regresivo, cierre de entrada y reset al cancelar. Once pruebas Python y pnpm verify PASS. Integración pendiente de T-015, formatos, Vosk y ARM. Lease de B retenido.
+- **Estado:** BLOCKED. PARTIAL. Corte 04 en 9c42d64. Admisión WAV con límites vigentes, bloqueo de reloj regresivo, cierre de entrada y reset al cancelar. Once pruebas Python y pnpm verify PASS. Ampliación en 08002a1. Catorce pruebas Python PASS con audio sintético. Integración pendiente de T-015, formatos, Vosk y ARM. Lease de B retenido.
 - **Programación independiente:** 04 · Admisión y limpieza de flujos de bytes sintéticos sin micrófono.
 - **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/tests/test_stt_turn.py`.
+- **Ampliación local de B en las mismas rutas:** ML09.04 · AP781/AP808. Cancelación durante construcción y reconocimiento, cierre del iterador real y limpieza ante errores. Pruebas con WAV y reconocedor ficticios, sin captura ni transporte.
 - **Aceptación local:** Rechazar exceso de bytes o duración sin persistir audio ni dejar buffers al cancelar.
 - **Integración y validación:** H6. T-019 integrado. Esperar T-015 para captura, autorización y formatos reales. Evaluar Vosk, revisión y carga ARM.
 - **Subtareas de la ficha**
