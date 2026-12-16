@@ -139,4 +139,40 @@ describe("strict V8 and Istanbul coverage aggregation", () => {
       "counter is invalid",
     );
   });
+
+  it("rejects aliases for one source in a single provider but unions across providers", () => {
+    const shared = file("C:/repo/apps/shared/src/shared.ts", [1], [1], [[1]]);
+    const alias = file("apps/shared/src/shared.ts", [0], [0], [[0]]);
+    const otherFiles = [
+      file("apps/web/src/web.ts", [1], [1], [[1]]),
+      file("apps/mobile/src/mobile.ts", [1], [1], [[1]]),
+    ];
+    expect(() =>
+      aggregateCoverageReports(
+        [report("v8", [shared, alias]), report("istanbul", otherFiles)],
+        digests,
+      ),
+    ).toThrow("repeats canonical source");
+    const metrics = aggregateCoverageReports(
+      [report("v8", [shared]), report("istanbul", [alias, ...otherFiles])],
+      digests,
+    );
+    for (const metric of Object.values(metrics)) {
+      expect(metric).toEqual({ covered: 3, total: 3, pct: 100 });
+    }
+  });
+
+  it("keeps AP763 coverage evidence incomplete when an expected source is absent", () => {
+    const v8 = report("v8", [
+      file("apps/shared/src/shared.ts", [1], [1], [[1]]),
+    ]);
+    const istanbul = report("istanbul", [
+      file("apps/web/src/web.ts", [1], [1], [[1]]),
+    ]);
+    // All observed counters are green but the mobile source is absent.
+    // Actual critical scenario results remain a separate integration gate.
+    expect(() => aggregateCoverageReports([v8, istanbul], digests)).toThrow(
+      "omit expected sources",
+    );
+  });
 });

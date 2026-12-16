@@ -109,11 +109,15 @@ export function aggregateCoverageReports(reports, expectedSourceDigests) {
   for (const report of reports) {
     if (!report.files || typeof report.files !== "object")
       throw new Error("Coverage report has no file map");
+    const reportedSources = new Set();
     for (const file of Object.values(report.files)) {
       validateFile(file);
       const source = canonicalPath(report.root, file.path);
       if (!expected.has(source))
         throw new Error(`Unexpected coverage source: ${source}`);
+      if (reportedSources.has(source))
+        throw new Error("Coverage report repeats canonical source: " + source);
+      reportedSources.add(source);
       const prior = sources.get(source);
       if (!prior) {
         sources.set(source, {
