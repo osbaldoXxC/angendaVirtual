@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { runAgendaMutation } from "./calendar-repository.js";
 
 const text = z.string().trim().min(1).max(4096);
 const uuid = z.uuid().transform((value) => value.toLowerCase());
@@ -47,7 +47,7 @@ export async function correctPastCivil(
     digest = createHash("sha256")
       .update(JSON.stringify({ appointmentId: id.data, input }))
       .digest("hex");
-  return prisma.$transaction(async (tx): Promise<Result> => {
+  return runAgendaMutation<Result>(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" };
     const [calendar] = await tx.$queryRaw<
@@ -75,7 +75,7 @@ export async function correctPastCivil(
     >`
       SELECT version, historical_revision, title, reason, place, address, modality, meeting_link, phone_number, temporal_type, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, deleted_at, cancelled_at, completed_at FROM civil_appointments WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE`;
     if (!row) return { status: "not-found" };
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     const current = await authenticateAccessToken(tx, token, clock);
     if (!current || current.sessionId !== actor.sessionId)
       return { status: "unauthorized" };
