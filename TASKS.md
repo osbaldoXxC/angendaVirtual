@@ -40,57 +40,29 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
 
-### T-021 — ML03 — Baseline clásico
+### T-022 — ML04 — Modelos desde cero
 
-- **ID:** T-021
-- **Assignee/Machine:** B
-- **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · F05 · P1
-- **Objetivo:** Establecer un baseline clásico reproducible para intenciones y entidades con TF-IDF, regresión logística y CRF.
+- **ID:** T-022
+- **Assignee/Machine:** —
+- **Ficha de origen:** [ML04](docs/gobierno/tareas/ML04.md) · F05 · P1
+- **Objetivo:** Entrenar y comparar tokenizadores y modelos desde cero con los datos y semillas de referencia.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/baselines.py`, `packages/agenda_nlu/src/agenda_nlu/baseline_validation.py`, `packages/agenda_nlu/src/agenda_nlu/role_baselines.py`, `packages/agenda_nlu/src/agenda_nlu/weak_classic.py`, `packages/agenda_nlu/src/agenda_nlu/seed_experiment.py`, `packages/agenda_nlu/src/agenda_nlu/entity_report.py`, `packages/agenda_nlu/tests/test_baseline_validation.py`, `packages/agenda_nlu/tests/test_role_baselines.py` (derivado de ficha ML03).
-- **Dependencias:** T-020 (ML02)
-- **Condiciones de la ficha:** Entorno aprobado, datos validados y parámetros experimentales.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Mismo split y evidencia comparable. Cinco semillas fijadas antes de campaña, media y variabilidad registradas.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/tokenizers.py`, `packages/agenda_nlu/src/agenda_nlu/bpe_tokenizer.py`, `packages/agenda_nlu/src/agenda_nlu/models.py`, `packages/agenda_nlu/src/agenda_nlu/candidate_training.py`, `packages/agenda_nlu/src/agenda_nlu/weak_training.py`, `packages/agenda_nlu/src/agenda_nlu/training_*.py`, `packages/agenda_nlu/tests/test_weak_training.py` (derivado de ficha ML04).
+- **Dependencias:** T-021 (ML03)
+- **Condiciones de la ficha:** Entorno local/servicio gratuito por evaluar sin datos privados, hiperparámetros no inventados.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Pesos/tokenizadores desde cero, cinco semillas, reproducibilidad y benchmarking con mismos datos.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
-- **Estado:** TODO. B coordina ML03 después del cierre de T-020. Reservar el padre para consolidar los resultados de T-021a y T-021b en un solo PR. No duplicar su implementación. T-022 requiere el cierre integrado del padre.
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** TODO. Dependencias directas integradas.
 - **Subtareas de la ficha**
-  - ML03.01. TF-IDF sin leakage
-  - ML03.02. regresión logística
-  - ML03.03. CRF
-  - ML03.04. semillas reproducibles
-  - ML03.05. reporte por intención/entidad
+  - ML04.01. Comparar tokenizadores
+  - ML04.02. BiGRU/BiLSTM
+  - ML04.03. Transformer compacto
+  - ML04.04. entrenamiento PyTorch
+  - ML04.05. comparar resultados y recursos
 - Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
-### T-021a — ML03 — Clasificadores clásicos
-
-- **ID:** T-021a
-- **Assignee/Machine:** B
-- **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · hijo de T-021. Hereda sus restricciones y gates.
-- **Objetivo:** ML03.01–03.03. Preparar TF-IDF, regresión logística y CRF sobre las particiones de ML02.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/baselines.py`, `packages/agenda_nlu/src/agenda_nlu/weak_classic.py`, `packages/agenda_nlu/src/agenda_nlu/role_baselines.py`, `packages/agenda_nlu/tests/test_role_baselines.py`.
-- **Dependencias:** T-020 (ML02)
-- **Criterios de aceptación:** Ajustar vocabulario y modelos solo en entrenamiento. Documentar las cinco semillas antes de la campaña y conservar la huella de las particiones.
-- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
-- **Lease:** `refs/heads/lease/T-021a` al reclamar.
-- **Estado:** TODO. Independiente de T-021b.
-
-### T-021b — ML03 — Validación y reporte reproducible
-
-- **ID:** T-021b
-- **Assignee/Machine:** B
-- **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · hijo de T-021. Hereda sus restricciones y gates.
-- **Objetivo:** ML03.04–03.05. Preparar controles de fuga y reportes con las interfaces ya integradas.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/baseline_validation.py`, `packages/agenda_nlu/src/agenda_nlu/seed_experiment.py`, `packages/agenda_nlu/src/agenda_nlu/entity_report.py`, `packages/agenda_nlu/tests/test_baseline_validation.py`.
-- **Dependencias:** T-020 (ML02)
-- **Criterios de aceptación:** Detectar cruces de grupos y calcular media y dispersión por intención y entidad. Usar las mismas particiones y semillas que T-021a en la consolidación.
-- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
-- **Modelo asignado por el orquestador:** subagente `tester` de B con GPT-6 Luna.
-- **Lease:** `refs/heads/lease/T-021b` al reclamar.
-- **Estado:** TODO. Preparación paralela a T-021a. El padre combina ambos resultados.
 
 ## IN_PROGRESS
 
@@ -387,30 +359,6 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - S02.04. conflicto manual y borradores
   - S02.05. purga y reintentos
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
-### T-022 — ML04 — Modelos desde cero
-
-- **ID:** T-022
-- **Assignee/Machine:** —
-- **Ficha de origen:** [ML04](docs/gobierno/tareas/ML04.md) · F05 · P1
-- **Objetivo:** Entrenar y comparar tokenizadores y modelos desde cero con los datos y semillas de referencia.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/tokenizers.py`, `packages/agenda_nlu/src/agenda_nlu/bpe_tokenizer.py`, `packages/agenda_nlu/src/agenda_nlu/models.py`, `packages/agenda_nlu/src/agenda_nlu/candidate_training.py`, `packages/agenda_nlu/src/agenda_nlu/weak_training.py`, `packages/agenda_nlu/src/agenda_nlu/training_*.py`, `packages/agenda_nlu/tests/test_weak_training.py` (derivado de ficha ML04).
-- **Dependencias:** T-021 (ML03)
-- **Condiciones de la ficha:** Entorno local/servicio gratuito por evaluar sin datos privados, hiperparámetros no inventados.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Pesos/tokenizadores desde cero, cinco semillas, reproducibilidad y benchmarking con mismos datos.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-021.
-- **Subtareas de la ficha**
-  - ML04.01. Comparar tokenizadores
-  - ML04.02. BiGRU/BiLSTM
-  - ML04.03. Transformer compacto
-  - ML04.04. entrenamiento PyTorch
-  - ML04.05. comparar resultados y recursos
-- Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-023 — ML05 — Motor temporal y diálogo
 
@@ -828,6 +776,58 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - ML01.04. casos ambiguos/desconocidos
   - ML01.05. solicitar aprobación
 - Autorizado: catálogo semántico 0.2.0-candidate para producto (28 intenciones y 38 entidades). No autorizado: uso de datos privados ni publicación productiva. Se mantienen los controles de producto y la revisión de ambigüedades.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+
+### T-021a — ML03 — Clasificadores clásicos
+
+- **ID:** T-021a
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · hijo de T-021. Hereda sus restricciones y gates.
+- **Objetivo:** ML03.01–03.03. Preparar TF-IDF, regresión logística y CRF sobre las particiones de ML02.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/baselines.py`, `packages/agenda_nlu/src/agenda_nlu/weak_classic.py`, `packages/agenda_nlu/src/agenda_nlu/role_baselines.py`, `packages/agenda_nlu/tests/test_role_baselines.py`.
+- **Dependencias:** T-020 (ML02)
+- **Criterios de aceptación:** Ajustar vocabulario y modelos solo en entrenamiento. Documentar las cinco semillas antes de la campaña y conservar la huella de las particiones.
+- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Lease:** `refs/heads/lease/T-021a` al reclamar.
+- **Estado:** DONE. Clasificadores ajustados solo con entrenamiento. Huellas de datos y grupos verificadas y cinco semillas registradas. Entrega ae465fd, incorporada en 096960b.
+
+### T-021b — ML03 — Validación y reporte reproducible
+
+- **ID:** T-021b
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · hijo de T-021. Hereda sus restricciones y gates.
+- **Objetivo:** ML03.04–03.05. Preparar controles de fuga y reportes con las interfaces ya integradas.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/baseline_validation.py`, `packages/agenda_nlu/src/agenda_nlu/seed_experiment.py`, `packages/agenda_nlu/src/agenda_nlu/entity_report.py`, `packages/agenda_nlu/tests/test_baseline_validation.py`.
+- **Dependencias:** T-020 (ML02)
+- **Criterios de aceptación:** Detectar cruces de grupos y calcular media y dispersión por intención y entidad. Usar las mismas particiones y semillas que T-021a en la consolidación.
+- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
+- **Modelo asignado por el orquestador:** subagente `tester` de B con GPT-6 Luna
+- **Lease:** `refs/heads/lease/T-021b` al reclamar.
+- **Estado:** DONE. Controles de fuga y reporte de F1 por etiqueta, con media y desviación poblacional. Entrega fcad956, incorporada en 9e39e17.
+
+### T-021 — ML03 — Baseline clásico
+
+- **ID:** T-021
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · F05 · P1
+- **Objetivo:** Establecer un baseline clásico reproducible para intenciones y entidades con TF-IDF, regresión logística y CRF.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/baselines.py`, `packages/agenda_nlu/src/agenda_nlu/baseline_validation.py`, `packages/agenda_nlu/src/agenda_nlu/role_baselines.py`, `packages/agenda_nlu/src/agenda_nlu/weak_classic.py`, `packages/agenda_nlu/src/agenda_nlu/seed_experiment.py`, `packages/agenda_nlu/src/agenda_nlu/entity_report.py`, `packages/agenda_nlu/tests/test_baseline_validation.py`, `packages/agenda_nlu/tests/test_role_baselines.py` (derivado de ficha ML03).
+- **Dependencias:** T-020 (ML02)
+- **Condiciones de la ficha:** Entorno aprobado, datos validados y parámetros experimentales.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Mismo split y evidencia comparable. Cinco semillas fijadas antes de campaña, media y variabilidad registradas.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** DONE. Baseline clásico consolidado. Dos campañas iguales con cinco semillas, 1.989 filas de entrenamiento y 339 de validación sintéticas. Regresión logística: 51,62 % y 45,72 % de exactitud, desviación 0. CRF: F1 micro exacto 93,97 %. pnpm verify y 11 pruebas Python PASS. Se conserva AP1218 para revisión independiente.
+- **Subtareas de la ficha**
+  - ML03.01. TF-IDF sin leakage
+  - ML03.02. regresión logística
+  - ML03.03. CRF
+  - ML03.04. semillas reproducibles
+  - ML03.05. reporte por intención/entidad
+- Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ## Plantilla de ticket

@@ -1,6 +1,8 @@
 """Exact entity evaluation on a single held-out split, without retaining text."""
 from dataclasses import dataclass
 from typing import Literal, Mapping, Sequence
+from math import sqrt
+from statistics import fmean
 
 from .bio_alignment import EntitySpan, bio_ids_to_spans
 from .quality_report import EntityEvaluationExample, EntityQualityReport, report_candidate_entity_quality
@@ -25,6 +27,28 @@ class EntityPrediction:
 class EntityReport:
     exact_sequences: int
     quality: EntityQualityReport
+
+
+def summarize_label_trials(trials: Sequence[Mapping[str, tuple[int, int, int]]]) -> dict:
+    """Summarize per-label (TP, predicted, support) counts over ordered trials."""
+    if not trials:
+        raise ValueError("At least one trial is required")
+    labels = dict.fromkeys(label for trial in trials for label in trial)
+    result = {}
+    for label in labels:
+        counts, scores = [], []
+        for trial in trials:
+            tp, predicted, support = trial.get(label, (0, 0, 0))
+            if any(type(value) is not int or value < 0 for value in (tp, predicted, support)) or tp > min(predicted, support):
+                raise ValueError("Invalid label trial counts")
+            counts.append({"true_positive": tp, "predicted": predicted, "support": support})
+            denom = predicted + support
+            scores.append(None if denom == 0 else 2 * tp / denom)
+        defined = [score for score in scores if score is not None]
+        mean = fmean(defined) if defined else None
+        sd = sqrt(sum((score - mean) ** 2 for score in defined) / len(defined)) if defined else None
+        result[label] = {"counts": counts, "f1": scores, "mean_f1": mean, "population_sd_f1": sd}
+    return result
 
 
 def _as_span(entity: EntitySpan) -> Span:
