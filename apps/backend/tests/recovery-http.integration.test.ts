@@ -6,6 +6,12 @@ import { afterAll, describe, expect, it } from "vitest";
 import { completeLoginAndIssueSession } from "../src/complete-login.js";
 import { digestLoginCode, generateLoginCode } from "../src/login-code.js";
 import { createRecoveryHttpApp } from "../src/recovery-http.js";
+import { createIdentityHttpApp } from "../src/identity-http.js";
+import { createLoginResendService } from "../src/login-resend.js";
+import { createLoginStartService } from "../src/login-start.js";
+import { parseRegistrationEmail } from "../src/registration-email-input.js";
+import { createRegistrationService } from "../src/registration-service.js";
+import { createRecoveryReauthService } from "../src/recovery-reauth.js";
 import { digestRecoveryCode } from "../src/recovery-codes.js";
 import { digestOpaqueToken, generateOpaqueToken } from "../src/opaque-token.js";
 
@@ -24,19 +30,34 @@ const prisma = new PrismaClient({
 });
 const hmacKey = randomBytes(32);
 const userIds: string[] = [];
-const sessionIds: string[] = [];
-const challengeIds: string[] = [];
+const registrationLocals: string[] = [];
 const webOrigin = "https://agenda.example.invalid";
 
 afterAll(async () => {
+  await prisma.recoveryReauthStartReceipt.deleteMany({
+    where: { session: { userId: { in: userIds } } },
+  });
+  await prisma.recoveryRegenerationChallenge.deleteMany({
+    where: { session: { userId: { in: userIds } } },
+  });
   await prisma.recoveryCode.deleteMany({ where: { userId: { in: userIds } } });
   await prisma.loginChallenge.deleteMany({
-    where: { id: { in: challengeIds } },
+    where: { userId: { in: userIds } },
   });
   await prisma.refreshToken.deleteMany({
-    where: { sessionId: { in: sessionIds } },
+    where: { session: { userId: { in: userIds } } },
   });
-  await prisma.authSession.deleteMany({ where: { id: { in: sessionIds } } });
+  await prisma.authSession.deleteMany({ where: { userId: { in: userIds } } });
+  await prisma.userCredential.deleteMany({
+    where: { userId: { in: userIds } },
+  });
+  await prisma.calendar.deleteMany({ where: { ownerId: { in: userIds } } });
+  await prisma.registrationReservation.deleteMany({
+    where: {
+      domainAscii: "example.invalid",
+      localPart: { in: registrationLocals },
+    },
+  });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   await prisma.$disconnect();
   hmacKey.fill(0);
@@ -51,7 +72,6 @@ async function fixture(channel: "web" | "mobile" = "web") {
   const challengeId = randomUUID();
   const code = generateLoginCode();
   const attemptToken = generateOpaqueToken();
-  challengeIds.push(challengeId);
   await prisma.loginChallenge.create({
     data: {
       id: challengeId,
@@ -74,7 +94,6 @@ async function fixture(channel: "web" | "mobile" = "web") {
   if (session.status !== "issued") {
     throw new Error("Synthetic LOGIN did not issue an access session");
   }
-  sessionIds.push(session.sessionId);
 
   return {
     app: createRecoveryHttpApp({
@@ -189,10 +208,303 @@ function mobileRequest(
   });
 }
 
+function identityFixture() {
+  const localPart = "recovery+" + randomUUID();
+  registrationLocals.push(localPart);
+  const domainAscii = "example.invalid";
+  const email = localPart + "@" + domainAscii;
+  const identity = { localPart, domainAscii };
+  const now = new Date("2026-07-08T09:10:11.000Z");
+  const clock = () => new Date(now);
+  const registrationCodes: string[] = [];
+  const loginCodes: string[] = [];
+  const reauthCodes: string[] = [];
+  const loginMail = async ({ code }: { code: string }) => {
+    loginCodes.push(code);
+    return "accepted" as const;
+  };
+  const registration = createRegistrationService({
+    prisma,
+    clock,
+    hmacKey: randomBytes(32),
+    parseEmail: (value) => {
+      const parsed = parseRegistrationEmail(value);
+      if (!parsed) throw new Error("Invalid synthetic registration email");
+      return parsed;
+    },
+    admit: async ({ ip }) => ip === "127.0.0.1",
+    provider: async ({ code }) => {
+      registrationCodes.push(code);
+      return "accepted";
+    },
+    readVerifiedRange: async () => "A".repeat(35) + ":1",
+  });
+  const start = createLoginStartService({
+    prisma,
+    clock,
+    hmacKey,
+    issuanceIpKey: randomBytes(32),
+    provider: loginMail,
+    reserveAdmission: async ({ ip }) => ip === "127.0.0.1",
+  });
+  const resend = createLoginResendService({
+    prisma,
+    clock,
+    hmacKey,
+    provider: loginMail,
+    admit: async () => true,
+  });
+  const app = createIdentityHttpApp({
+    channel: { kind: "web", origin: webOrigin },
+    registration,
+    login: {
+      start: start.start,
+      resend: resend.resend,
+      complete: ({ challengeId, attemptToken, code, selectedSessionId }) =>
+        completeLoginAndIssueSession(
+          prisma,
+          challengeId,
+          attemptToken,
+          code,
+          hmacKey,
+          selectedSessionId,
+          clock,
+        ),
+    },
+    recovery: {
+      prisma,
+      clock,
+      reauth: createRecoveryReauthService({
+        prisma,
+        clock,
+        hmacKey: randomBytes(32),
+        admit: async ({ ip }) => ip === "127.0.0.1",
+        provider: async ({ code }) => {
+          reauthCodes.push(code);
+          return "accepted";
+        },
+      }),
+    },
+    sessions: { prisma, clock },
+  });
+  return { app, email, identity, registrationCodes, loginCodes, reauthCodes };
+}
+
+function cookiePair(response: Response, name: string): string {
+  const cookie = response.headers
+    .getSetCookie()
+    .find((entry) => entry.startsWith(name + "="));
+  expect(cookie).toContain("HttpOnly");
+  expect(cookie).toContain("Secure");
+  if (!cookie) throw new Error("Expected a protected session cookie");
+  return cookie.split(";")[0];
+}
+
 const statusRoute = "recovery-codes/status";
 const initializeRoute = "recovery-codes/initialize";
 
 describe("recovery HTTP over synthetic PostgreSQL", () => {
+  it("protects issuance and rotation over the full HTTP identity lifecycle", async () => {
+    const existing = await fixture();
+    const f = identityFixture();
+    const password = "Synthetic lifecycle recovery 93!";
+    await withServer(f.app, async (base) => {
+      const registered = await webRequest(base, "register", "POST", null, {
+        email: f.email,
+      });
+      expect(registered.status).toBe(202);
+      expect(f.registrationCodes).toHaveLength(1);
+      const verified = await webRequest(base, "email/verify", "POST", null, {
+        email: f.email,
+        password,
+        code: f.registrationCodes[0],
+      });
+      const credential = await prisma.userCredential.findUnique({
+        where: { localPart_domainAscii: f.identity },
+        select: { userId: true },
+      });
+      if (!credential)
+        throw new Error("Registration did not create an account");
+      const { userId } = credential;
+      userIds.push(userId);
+      expect(verified.status).toBe(204);
+      expect(await verified.text()).toBe("");
+      expect(verified.headers.getSetCookie()).toEqual([]);
+      expect(await prisma.calendar.count({ where: { ownerId: userId } })).toBe(
+        1,
+      );
+      expect(await prisma.recoveryCode.count({ where: { userId } })).toBe(0);
+
+      const login = await webRequest(base, "login", "POST", null, {
+        email: f.email,
+        password,
+      });
+      expect(login.status).toBe(202);
+      expect(login.headers.getSetCookie()).toEqual([]);
+      expect(f.loginCodes).toHaveLength(1);
+      const proof = (await login.json()) as {
+        challengeId: string;
+        attemptToken: string;
+      };
+      const premature = await webRequest(
+        base,
+        initializeRoute,
+        "POST",
+        null,
+        {},
+        { Cookie: "__Host-agenda_access=" + proof.attemptToken },
+      );
+      expect(premature.status).toBe(401);
+      expect(await prisma.recoveryCode.count({ where: { userId } })).toBe(0);
+
+      const completed = await webRequest(base, "login/verify", "POST", null, {
+        ...proof,
+        code: f.loginCodes[0],
+      });
+      expect(completed.status).toBe(204);
+      const access = cookiePair(completed, "__Host-agenda_access");
+      const refresh = cookiePair(completed, "__Host-agenda_refresh");
+      const cookies = { Cookie: access + "; " + refresh };
+
+      const issued = await webRequest(
+        base,
+        initializeRoute,
+        "POST",
+        null,
+        {},
+        cookies,
+      );
+      expect(issued.status).toBe(201);
+      expect(issued.headers.get("cache-control")).toContain("no-store");
+      expect(issued.headers.get("etag")).toBeNull();
+      const { codes } = (await issued.json()) as { codes: string[] };
+      expect(new Set(codes).size).toBe(10);
+      expect(codes).toHaveLength(10);
+      const rows = await prisma.recoveryCode.findMany({
+        where: { userId },
+        select: { digest: true },
+      });
+      expect(rows.map(({ digest }) => digest).sort()).toEqual(
+        codes.map(digestRecoveryCode).sort(),
+      );
+
+      const otherStatus = await webRequest(
+        base,
+        statusRoute,
+        "GET",
+        existing.accessToken,
+      );
+      expect(otherStatus.status).toBe(200);
+      expect(await otherStatus.json()).toEqual({ initialized: false });
+      const repeated = await webRequest(
+        base,
+        initializeRoute,
+        "POST",
+        null,
+        {},
+        cookies,
+      );
+      expect(repeated.status).toBe(409);
+      expect(await repeated.text()).toBe("");
+
+      const reauth = await webRequest(
+        base,
+        "reauth/start",
+        "POST",
+        null,
+        {
+          password,
+          requestId: randomUUID(),
+        },
+        cookies,
+      );
+      expect(reauth.status).toBe(202);
+      expect(f.reauthCodes).toHaveLength(1);
+      const { challengeId } = (await reauth.json()) as { challengeId: string };
+      const verifiedReauth = await webRequest(
+        base,
+        "reauth/verify",
+        "POST",
+        null,
+        {
+          challengeId,
+          code: f.reauthCodes[0],
+        },
+        cookies,
+      );
+      expect(verifiedReauth.status).toBe(200);
+      const { proof: regenerationProof } = (await verifiedReauth.json()) as {
+        proof: string;
+      };
+      const regenerate = "recovery-codes/regenerate";
+      const foreignProof = await webRequest(
+        base,
+        regenerate,
+        "POST",
+        existing.accessToken,
+        {
+          proof: regenerationProof,
+        },
+      );
+      expect(foreignProof.status).toBe(401);
+      const rotated = await webRequest(
+        base,
+        regenerate,
+        "POST",
+        null,
+        {
+          proof: regenerationProof,
+        },
+        cookies,
+      );
+      expect(rotated.status).toBe(200);
+      expect(rotated.headers.get("cache-control")).toContain("no-store");
+      const replacement = (await rotated.json()) as { codes: string[] };
+      expect(replacement.codes).toHaveLength(10);
+      expect(new Set(replacement.codes).size).toBe(10);
+      const active = await prisma.recoveryCode.findMany({
+        where: { userId, revokedAt: null },
+        select: { digest: true },
+      });
+      expect(active.map(({ digest }) => digest).sort()).toEqual(
+        replacement.codes.map(digestRecoveryCode).sort(),
+      );
+      expect(
+        active.some(({ digest }) =>
+          codes.map(digestRecoveryCode).includes(digest),
+        ),
+      ).toBe(false);
+      const replay = await webRequest(
+        base,
+        regenerate,
+        "POST",
+        null,
+        { proof: regenerationProof },
+        cookies,
+      );
+      expect(replay.status).toBe(401);
+
+      const logout = await webRequest(
+        base,
+        "logout",
+        "POST",
+        null,
+        {},
+        cookies,
+      );
+      expect(logout.status).toBe(204);
+      const stale = await webRequest(
+        base,
+        statusRoute,
+        "GET",
+        null,
+        undefined,
+        cookies,
+      );
+      expect(stale.status).toBe(401);
+    });
+  });
+
   it("returns only initialization status and issues one set through the web cookie boundary", async () => {
     const f = await fixture();
     await withServer(f.app, async (base) => {
