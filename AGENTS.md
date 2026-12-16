@@ -7,6 +7,13 @@ Codex es el agente principal. Este repositorio ya contiene avances parciales int
 - **B. Decisiones técnicas controladas:** permitir decisiones técnicas ordinarias cuando ya estén definidas por la arquitectura aprobada o puedan demostrarse mediante pruebas. Nuevas dependencias, tecnologías no aprobadas y cambios de contratos respetan autorizaciones vigentes. Agrupar preguntas relacionadas en una sola solicitud cuando realmente falte decisión bloqueante.
 - **C. Operaciones sensibles (requieren autorización explícita independiente):** cambios de arquitectura o requisitos de producto, cambios destructivos, `push`/`merge`/PR/publicación según políticas vigentes, cambios de permisos o secretos, contratación o consumo facturable de AWS, despliegues productivos y tratamiento de datos reales no autorizado. No confundir autorización de desarrollo local con autorización de producción.
 
+## Especialización de máquinas
+
+- **Máquina A (ARM/Docker)** tiene prioridad exclusiva en tickets que requieren `docker build`, `docker compose`, emulación ARM64 o infraestructura de contenedores. B los omite incluso dentro de ML.
+- **Máquina B (ML/entrenamiento)** tiene prioridad en entrenamiento, evaluación de modelos, corpus y pipelines de datos de T-019 a T-030. Si una ficha mezcla ML y contenedores, separar las partes independientes con rutas y aceptación propias. Si no se pueden separar, corresponde a A.
+- **Resto de tickets** por lease atómico normal. La especialización ordena la selección y respeta las reservas vigentes. Cada hijo se reclama por su ID completo según [Orquestación](docs/gobierno/ORQUESTA.md).
+- Revisar primero el trabajo propio reanudable y recorrer toda la cola, incluidos hijos. Actualizar los bloqueos al integrar cada dependencia. Distinguir trabajo ocupado, pendiente de integración y bloqueado de una cola vacía.
+
 ## Auditoría diferencial, contexto y paralelismo
 - **Reglas de orquesta:** un agente = una tarea = un worktree y una rama exclusivos; nunca trabajar directamente sobre `develop`. La tarea debe listar los archivos permitidos: si hace falta modificar otro, detenerse y reportarlo antes de tocarlo. No añadir dependencias sin autorización explícita.
 - **Archivos compartidos (contrato congelado):** `apps/backend/prisma/schema.prisma`, `apps/backend/prisma/migrations/**`, los tipos exportados en `packages/**` y `apps/backend/src/application-http.ts` solo pueden ser tocados por un ticket a la vez. El orquestador registra la congelación en `TASKS.md` para auditoría. El lease remoto de cada contrato determina si está ocupado.

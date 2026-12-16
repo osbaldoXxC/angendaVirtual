@@ -29,8 +29,8 @@ Quedan excluidos los datos privados en ML, las acciones destructivas, el consumo
 
 | Archivo o ruta | Ticket responsable | Estado |
 |---|---|---|
-| `apps/backend/prisma/schema.prisma` | — | Libre. Congelar al reclamar T-007 cuando quede autorizado el alcance del modelo físico. |
-| `apps/backend/prisma/migrations/**` | — | Libre. Congelar al reclamar T-007 para las migraciones aisladas de A03. |
+| `apps/backend/prisma/schema.prisma` | — | Libre. T-007 requiere reserva previa a la edición del esquema. |
+| `apps/backend/prisma/migrations/**` | — | Libre. T-007 requiere reserva previa a la edición de migraciones. |
 | Tipos exportados en `packages/**` | — | Libre. Validar las rutas al delimitar los contratos de cada ticket. |
 | `apps/backend/src/application-http.ts` | — | Libre. Validar necesidad al delimitar los tickets con composición HTTP. |
 
@@ -38,37 +38,65 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 ## TODO
 
-### T-020 — ML02 — Piloto y corpus
+Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
 
-- **ID:** T-020
-- **Assignee/Machine:** —
-- **Ficha de origen:** [ML02](docs/gobierno/tareas/ML02.md) · F05 · P0
-- **Objetivo:** Preparar el piloto y el corpus sintético con procedencia de etiquetas, control de calidad y split por grupos.
+### T-021 — ML03 — Baseline clásico
+
+- **ID:** T-021
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · F05 · P1
+- **Objetivo:** Establecer un baseline clásico reproducible para intenciones y entidades con TF-IDF, regresión logística y CRF.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/pilot*.py`, `packages/agenda_nlu/src/agenda_nlu/corpus5000.py`, `packages/agenda_nlu/src/agenda_nlu/grouped_split.py`, `packages/agenda_nlu/src/agenda_nlu/weak_labels.py`, `packages/agenda_nlu/src/agenda_nlu/preannotation.py`, `packages/agenda_nlu/tests/test_pilot.py` (derivado de ficha ML02). La ubicación del corpus versionado y del conjunto independiente queda sujeta a delimitar los artefactos aprobados.
-- **Dependencias:** T-019 (ML01)
-- **Condiciones de la ficha:** Revisión selectiva del propietario y verificación automática de cada ejemplo. Proporciones, herramientas y métricas seleccionadas con evidencia. Rige la decisión vigente sobre supervisión débil trazable y revisión selectiva del propietario.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Validación automática del corpus, procedencia de etiquetas y revisión selectiva del propietario, datos ficticios, conjunto de evaluación separado y versionado.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/baselines.py`, `packages/agenda_nlu/src/agenda_nlu/baseline_validation.py`, `packages/agenda_nlu/src/agenda_nlu/role_baselines.py`, `packages/agenda_nlu/src/agenda_nlu/weak_classic.py`, `packages/agenda_nlu/src/agenda_nlu/seed_experiment.py`, `packages/agenda_nlu/src/agenda_nlu/entity_report.py`, `packages/agenda_nlu/tests/test_baseline_validation.py`, `packages/agenda_nlu/tests/test_role_baselines.py` (derivado de ficha ML03).
+- **Dependencias:** T-020 (ML02)
+- **Condiciones de la ficha:** Entorno aprobado, datos validados y parámetros experimentales.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Mismo split y evidencia comparable. Cinco semillas fijadas antes de campaña, media y variabilidad registradas.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. Dependencias directas integradas.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
+- **Estado:** TODO. B coordina ML03 después del cierre de T-020. Reservar el padre para consolidar los resultados de T-021a y T-021b en un solo PR. No duplicar su implementación. T-022 requiere el cierre integrado del padre.
 - **Subtareas de la ficha**
-  - ML02.01. Preparar la revisión selectiva del propietario
-  - ML02.02. comparar estrategias y Label Studio/JSONL
-  - ML02.03. piloto 500 y evaluación de calidad de anotación
-  - ML02.04. Corpus de 5000 y revisión selectiva del propietario
-  - ML02.05. split por grupos y hash
+  - ML03.01. TF-IDF sin leakage
+  - ML03.02. regresión logística
+  - ML03.03. CRF
+  - ML03.04. semillas reproducibles
+  - ML03.05. reporte por intención/entidad
 - Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+
+### T-021a — ML03 — Clasificadores clásicos
+
+- **ID:** T-021a
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · hijo de T-021. Hereda sus restricciones y gates.
+- **Objetivo:** ML03.01–03.03. Preparar TF-IDF, regresión logística y CRF sobre las particiones de ML02.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/baselines.py`, `packages/agenda_nlu/src/agenda_nlu/weak_classic.py`, `packages/agenda_nlu/src/agenda_nlu/role_baselines.py`, `packages/agenda_nlu/tests/test_role_baselines.py`.
+- **Dependencias:** T-020 (ML02)
+- **Criterios de aceptación:** Ajustar vocabulario y modelos solo en entrenamiento. Documentar las cinco semillas antes de la campaña y conservar la huella de las particiones.
+- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
+- **Lease:** `refs/heads/lease/T-021a` al reclamar.
+- **Estado:** TODO. Independiente de T-021b.
+
+### T-021b — ML03 — Validación y reporte reproducible
+
+- **ID:** T-021b
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · hijo de T-021. Hereda sus restricciones y gates.
+- **Objetivo:** ML03.04–03.05. Preparar controles de fuga y reportes con las interfaces ya integradas.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/baseline_validation.py`, `packages/agenda_nlu/src/agenda_nlu/seed_experiment.py`, `packages/agenda_nlu/src/agenda_nlu/entity_report.py`, `packages/agenda_nlu/tests/test_baseline_validation.py`.
+- **Dependencias:** T-020 (ML02)
+- **Criterios de aceptación:** Detectar cruces de grupos y calcular media y dispersión por intención y entidad. Usar las mismas particiones y semillas que T-021a en la consolidación.
+- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
+- **Modelo asignado por el orquestador:** subagente `tester` de B con GPT-6 Luna.
+- **Lease:** `refs/heads/lease/T-021b` al reclamar.
+- **Estado:** TODO. Preparación paralela a T-021a. El padre combina ambos resultados.
 
 ## IN_PROGRESS
 
 Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
 
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
-
-## BLOCKED
 
 ### T-007 — A03 — Modelo físico y persistencia
 
@@ -85,7 +113,8 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Falta aprobar el ADR integral de restricciones y relaciones de A03.02. `docs/decisiones/ADR-A03-PROPUESTA.md` mantiene pendientes el modelo físico, la retención y el contrato wire de las operaciones afectadas. Se conserva el lease del ticket.
+- **Estado:** IN_PROGRESS. A conserva el lease de `d559de5` registrado en `fe521a8` y retoma el trabajo en `feature/T-007-modelo-fisico`. El bloqueo global de A03.02 queda levantado para documentar las restricciones y relaciones ya integradas, identificar brechas de aislamiento y completar la evidencia local con datos ficticios.
+- **Siguiente paso de A:** contrastar el esquema integrado con el [ADR A03](docs/decisiones/ADR-A03-PROPUESTA.md) y registrar las diferencias en [A03-EVIDENCIA](docs/operacion/A03-EVIDENCIA.md). Se habilitan estas dos rutas documentales para ese trabajo. Reservar los contratos antes de editar Prisma. Separar cambios que requieran decisiones nuevas sobre modelo, retención o wire. Esas decisiones y G11 siguen pendientes para el cierre.
 - **Subtareas de la ficha**
   - A03.01. Revisar modelo lógico
   - A03.02. aprobar ADR constraints y relaciones
@@ -95,6 +124,8 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 - Lease confirmado en `origin` por A a las `2026-12-16T00:10:44+00:00` sobre `d559de53e10ba6b50afcc25317d90f68391421e1`.
 - Evidencia sobre `d559de5`, Windows y PostgreSQL 18.7 ficticio en Docker Linux/amd64: `prisma migrate deploy` PASS (74 migraciones); `pnpm test:integration` limitado a `persistence.integration.test.ts` y `links.integration.test.ts` PASS (14/14); `pg_dump -Fc` y `pg_restore --exit-on-error` PASS (2 usuarios, 1 agenda y 1 vínculo). AP1083–AP1088 conservan cobertura parcial de extremo a extremo y G11 queda pendiente. El contenedor desechable se retiró al terminar.
+
+## BLOCKED
 
 ### T-008 — A04 — Identidad y autorización
 
@@ -357,30 +388,6 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - S02.05. purga y reintentos
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
-### T-021 — ML03 — Baseline clásico
-
-- **ID:** T-021
-- **Assignee/Machine:** —
-- **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · F05 · P1
-- **Objetivo:** Establecer un baseline clásico reproducible para intenciones y entidades con TF-IDF, regresión logística y CRF.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/baselines.py`, `packages/agenda_nlu/src/agenda_nlu/baseline_validation.py`, `packages/agenda_nlu/src/agenda_nlu/role_baselines.py`, `packages/agenda_nlu/src/agenda_nlu/weak_classic.py`, `packages/agenda_nlu/src/agenda_nlu/seed_experiment.py`, `packages/agenda_nlu/src/agenda_nlu/entity_report.py`, `packages/agenda_nlu/tests/test_baseline_validation.py`, `packages/agenda_nlu/tests/test_role_baselines.py` (derivado de ficha ML03).
-- **Dependencias:** T-020 (ML02)
-- **Condiciones de la ficha:** Entorno aprobado, datos validados y parámetros experimentales.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Mismo split y evidencia comparable. Cinco semillas fijadas antes de campaña, media y variabilidad registradas.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-020.
-- **Subtareas de la ficha**
-  - ML03.01. TF-IDF sin leakage
-  - ML03.02. regresión logística
-  - ML03.03. CRF
-  - ML03.04. semillas reproducibles
-  - ML03.05. reporte por intención/entidad
-- Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ### T-022 — ML04 — Modelos desde cero
 
 - **ID:** T-022
@@ -419,7 +426,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-019, T-010.
+- **Estado:** BLOCKED · T-010. T-019 integrado.
 - **Subtareas de la ficha**
   - ML05.01. Resolución temporal determinista
   - ML05.02. ambigüedad
@@ -442,7 +449,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-022, T-023.
+- **Estado:** BLOCKED · T-022, T-023. B coordina T-024a y T-024b. El cierre de ML06 requiere ambos resultados, validación humana de los umbrales y prueba congelada.
 - **Subtareas de la ficha**
   - ML06.01. Comparar detección desconocidos
   - ML06.02. calibrar en validación
@@ -451,6 +458,34 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - ML06.05. prueba congelada
 - Autorizado: proponer umbrales y métricas con justificación técnica y documentar las herramientas de escaneo. No autorizado: declarar aprobados los umbrales o métricas ni publicar. Estado de umbrales y métricas: propuestos, pendientes de validación humana. Pendiente decisión humana.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+
+### T-024a — ML06 — Propuesta de umbrales y métricas
+
+- **ID:** T-024a
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · hijo de T-024. Hereda sus restricciones y gates.
+- **Objetivo:** ML06.01–02 y propuesta de ML06.04. Comparar detección de desconocidos y calibrar solo en validación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`.
+- **Dependencias:** T-022 (ML04), T-023 (ML05)
+- **Criterios de aceptación:** Entregar propuesta versionada, métricas por riesgo, método y huella de validación sin atribuir aprobación humana.
+- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
+- **Lease:** `refs/heads/lease/T-024a` al reclamar.
+- **Estado:** BLOCKED · T-022, T-023.
+
+### T-024b — ML06 — Evaluación de la propuesta
+
+- **ID:** T-024b
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · hijo de T-024. Hereda sus restricciones y gates.
+- **Objetivo:** ML06.03 y preparación de ML06.05. Evaluar la propuesta de T-024a en validación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/validation_evaluation.py`, `packages/agenda_nlu/src/agenda_nlu/quality_report.py`, `packages/agenda_nlu/src/agenda_nlu/blind_evaluation.py`, `packages/agenda_nlu/tests/test_family_calibration.py`.
+- **Dependencias:** T-022 (ML04), T-023 (ML05), propuesta versionada de T-024a en la rama del módulo
+- **Criterios de aceptación:** Registrar SHA de la propuesta y resultados por intención, entidad, operación y riesgo. Mantener cerrados test y holdout hasta la aprobación de ML06.04.
+- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
+- **Modelo asignado por el orquestador:** subagente `tester` de B con GPT-6 Luna.
+- **Lease:** `refs/heads/lease/T-024b` al reclamar.
+- **Estado:** BLOCKED · T-022, T-023, propuesta de T-024a.
 
 ### T-025 — ML07 — Optimización y registro
 
@@ -514,7 +549,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-019, T-015.
+- **Estado:** BLOCKED · T-015. T-019 integrado.
 - **Subtareas de la ficha**
   - ML09.01. Evaluar Vosk español/ARM64
   - ML09.02. formatos compatibles
@@ -561,7 +596,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-006, T-008.
+- **Estado:** BLOCKED · T-008. T-006 integrado.
 - **Subtareas de la ficha**
   - I01.01. Auditar Docker/ARM
   - I01.02. Terraform plan y estado
@@ -622,6 +657,32 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - I03.06. verificación y reporte
 
 ## DONE
+
+### T-020 — ML02 — Piloto y corpus
+
+- **ID:** T-020
+- **Assignee/Machine:** A
+- **Ficha de origen:** [ML02](docs/gobierno/tareas/ML02.md) · F05 · P0
+- **Objetivo:** Preparar el piloto y el corpus sintético con procedencia de etiquetas, control de calidad y split por grupos.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/pilot*.py`, `packages/agenda_nlu/src/agenda_nlu/corpus5000.py`, `packages/agenda_nlu/src/agenda_nlu/grouped_split.py`, `packages/agenda_nlu/src/agenda_nlu/weak_labels.py`, `packages/agenda_nlu/src/agenda_nlu/preannotation.py`, `packages/agenda_nlu/tests/test_pilot.py` (derivado de ficha ML02). La ubicación del corpus versionado y del conjunto independiente queda sujeta a delimitar los artefactos aprobados.
+- **Dependencias:** T-019 (ML01)
+- **Condiciones de la ficha:** Revisión selectiva del propietario y verificación automática de cada ejemplo. Proporciones, herramientas y métricas seleccionadas con evidencia. Rige la decisión vigente sobre supervisión débil trazable y revisión selectiva del propietario.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Validación automática del corpus, procedencia de etiquetas y revisión selectiva del propietario, datos ficticios, conjunto de evaluación separado y versionado.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** DONE. [Aprobación del propietario para T-020](docs/operacion/REVISION-PROPIETARIO-ML02.md) el 2026-12-15 sobre `2bdce1f` (opción B). AP1218 queda pendiente de revisión posterior. Se habilita ML03 con supervisión débil trazable y datos sintéticos. Las etiquetas conservan `annotations_approved: false`.
+- **Subtareas de la ficha**
+  - ML02.01. Preparar la revisión selectiva del propietario
+  - ML02.02. comparar estrategias y Label Studio/JSONL
+  - ML02.03. piloto 500 y evaluación de calidad de anotación
+  - ML02.04. Corpus de 5000 y revisión selectiva del propietario
+  - ML02.05. split por grupos y hash
+- Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+- Lease confirmado en `origin` por A a las `2026-12-15T23:41:59+00:00` sobre `cf7d3451ba06d25f0c76765175f1e0013cc42c8e`.
+- Evidencia en Windows, Python 3.12.4, sobre `cf7d345`: `python -m unittest discover -s packages/agenda_nlu/tests -p <archivo>` PASS para `test_pilot.py` (3), `test_preannotation.py` (3) y `test_corpus5000_holdout.py` (2). Las pruebas verifican el corpus sintético y la separación de los 502 casos del holdout, con evidencia parcial de AP887, AP889 y AP1219.
 
 ### T-006 — A02 — Fundamentos monorepo
 
