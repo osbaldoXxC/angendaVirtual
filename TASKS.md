@@ -496,35 +496,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
-### T-028 — ML10 — Voz y TTS
-
-- **ID:** T-028
-- **Assignee/Machine:** B
-- **Ficha de origen:** [ML10](docs/gobierno/tareas/ML10.md) · F05 · P1
-- **Objetivo:** Completar la interacción de texto y voz, con TTS local candidato, controles de reproducción y alternativa textual.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/local_speech.py`, `packages/agenda_nlu/src/agenda_nlu/voice_preview.py`, `apps/web/src/VoicePrivacyPanel.tsx`, `apps/web/src/localVoiceFeedback.ts`, `apps/web/src/NluConversation.tsx`, `apps/web/tests/local-voice-feedback.test.cjs`, `apps/web/tests/nlu-conversation.test.cjs`, `packages/agenda_nlu/tests/test_local_speech.py` (derivado de ficha ML10).
-- **Rutas ratificadas del módulo:** `packages/agenda_nlu/src/agenda_nlu/piper_adapter.py` y `packages/agenda_nlu/tests/test_piper_adapter.py`. Solo evaluación local tras auditoría. Integración nativa o web adicional requiere matriz compatible y rutas propias.
-- **Dependencias:** T-026 (ML08), T-027 (ML09)
-- **Condiciones de la ficha:** Piper licencias/compatibilidad y rendimiento por evaluar, configuración privacidad.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10) Flujo E2E sin acceso indebido, voz automática solo entrada voz, permisos por tipo, alternativa textual.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** IN_PROGRESS. Corte 03/06 de B. Lease adquirido UTC=2026-12-16T05:26:34Z.
-- **Programación independiente:** 03/06 · Filtro de voz y retorno a texto sin sintetizador.
-- **Rutas del corte:** `apps/web/src/localVoiceFeedback.ts`, `apps/web/tests/local-voice-feedback.test.cjs`.
-- **Aceptación local:** Todos los tipos sensibles apagados inicialmente y silencio si no se verifica el permiso.
-- **Integración y validación:** H6. Esperar T-026/027, licencia y evaluación de Piper por plataforma. Serializar NluConversation.tsx con T-026.
-- **Subtareas de la ficha**
-  - ML10.01. Integrar texto/voz
-  - ML10.02. Piper local candidato
-  - ML10.03. privacidad vocal opt-in
-  - ML10.04. pausar/reanudar/detener
-  - ML10.05. velocidades 0.5–2 por 0.25
-  - ML10.06. fallback texto
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
 ## BLOCKED
 
 ### T-024 — ML06 — Calibración y calidad
@@ -615,6 +586,35 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 - **Contrato de I01.04:** [runbook de recuperación local](docs/operacion/runbooks/recuperacion-local.md) entrega copia y WAL verificables desde custodia local separada. Este corte se integra como excepción por la dependencia técnica de T-032. G11 operativo y el cierre del módulo siguen pendientes.
+
+### T-028 — ML10 — Voz y TTS
+
+- **ID:** T-028
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML10](docs/gobierno/tareas/ML10.md) · F05 · P1
+- **Objetivo:** Completar la interacción de texto y voz, con TTS local candidato, controles de reproducción y alternativa textual.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/local_speech.py`, `packages/agenda_nlu/src/agenda_nlu/voice_preview.py`, `apps/web/src/VoicePrivacyPanel.tsx`, `apps/web/src/localVoiceFeedback.ts`, `apps/web/src/NluConversation.tsx`, `apps/web/tests/local-voice-feedback.test.cjs`, `apps/web/tests/nlu-conversation.test.cjs`, `packages/agenda_nlu/tests/test_local_speech.py` (derivado de ficha ML10).
+- **Rutas ratificadas del módulo:** `packages/agenda_nlu/src/agenda_nlu/piper_adapter.py` y `packages/agenda_nlu/tests/test_piper_adapter.py`. Solo evaluación local tras auditoría. Integración nativa o web adicional requiere matriz compatible y rutas propias.
+- **Dependencias:** T-026 (ML08), T-027 (ML09)
+- **Condiciones de la ficha:** Piper licencias/compatibilidad y rendimiento por evaluar, configuración privacidad.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10) Flujo E2E sin acceso indebido, voz automática solo entrada voz, permisos por tipo, alternativa textual.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** BLOCKED. PARTIAL. Corte 03/06 en 9e55220. Filtro puro por tipo de dato, entrada de voz, visibilidad y autorización verificada. Tres pruebas web dirigidas y pnpm verify PASS. Integración pendiente de T-026, T-027 y evaluación del sintetizador. Lease de B retenido.
+- **Programación independiente:** 03/06 · Filtro de voz y retorno a texto sin sintetizador.
+- **Rutas del corte:** `apps/web/src/localVoiceFeedback.ts`, `apps/web/tests/local-voice-feedback.test.cjs`.
+- **Aceptación local:** Todos los tipos sensibles apagados inicialmente y silencio si no se verifica el permiso.
+- **Integración y validación:** H6. Esperar T-026/027, licencia y evaluación de Piper por plataforma. Serializar NluConversation.tsx con T-026.
+- **Subtareas de la ficha**
+  - ML10.01. Integrar texto/voz
+  - ML10.02. Piper local candidato
+  - ML10.03. privacidad vocal opt-in
+  - ML10.04. pausar/reanudar/detener
+  - ML10.05. velocidades 0.5–2 por 0.25
+  - ML10.06. fallback texto
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ## DONE
 
