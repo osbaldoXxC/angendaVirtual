@@ -153,33 +153,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - A07.05. degradación Redis
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
-### T-013 — W01 — Web base
-
-- **ID:** T-013
-- **Assignee/Machine:** —
-- **Ficha de origen:** [W01](docs/gobierno/tareas/W01.md) · F04 · P1
-- **Objetivo:** Completar la base web con sesión segura, calendario, editor, internacionalización y diseño adaptable.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/web/src/main.tsx`, `apps/web/src/AgendaApp.tsx`, `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`, `apps/web/src/AppointmentEditor.tsx`, `apps/web/src/editor-messages.ts`, `apps/web/src/SessionManager.tsx`, `apps/web/src/session-messages.ts` (derivado de ficha W01).
-- **Dependencias:** T-008 (A04), T-009 (A05)
-- **Condiciones de la ficha:** Auditoría librerías, prototipos y matriz navegadores.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) React/Vite, es-MX/en-US, navegación accesible, RAM sin localStorage, formularios validados.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-009. T-008 integrado en alcance local.
-- **Programación independiente:** 02/05 · Tokens, i18n y navegación adaptable con estado en memoria.
-- **Rutas del corte:** `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`.
-- **Aceptación local:** Vista mensual desde lunes, ambos idiomas, foco visible y cambio de tema sin almacenamiento web.
-- **Integración y validación:** H3 y auditoría de dependencias antes de instalar. Agenda real y editor esperan T-009 y verificación de contratos.
-- **Subtareas de la ficha**
-  - W01.01. Auditar Tailwind/shadcn/router
-  - W01.02. tokens índigo e i18n
-  - W01.03. sesión segura
-  - W01.04. calendario y editor
-  - W01.05. layout adaptativo
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ### T-014 — W02 — Web colaboración
 
 - **ID:** T-014
@@ -524,6 +497,33 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ## IN_PROGRESS
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
+
+### T-013 — W01 — Web base
+
+- **ID:** T-013
+- **Assignee/Machine:** B
+- **Ficha de origen:** [W01](docs/gobierno/tareas/W01.md) · F04 · P1
+- **Objetivo:** Completar la base web con sesión segura, calendario, editor, internacionalización y diseño adaptable.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/web/src/main.tsx`, `apps/web/src/AgendaApp.tsx`, `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`, `apps/web/src/AppointmentEditor.tsx`, `apps/web/src/editor-messages.ts`, `apps/web/src/SessionManager.tsx`, `apps/web/src/session-messages.ts` (derivado de ficha W01).
+- **Dependencias:** T-008 (A04), T-009 (A05)
+- **Condiciones de la ficha:** Auditoría librerías, prototipos y matriz navegadores.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) React/Vite, es-MX/en-US, navegación accesible, RAM sin localStorage, formularios validados.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** IN_PROGRESS. Corte 02/05 de B. Lease adquirido UTC=2026-12-16T05:47:19Z.
+- **Programación independiente:** 02/05 · Tokens, i18n y navegación adaptable con estado en memoria.
+- **Rutas del corte:** `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`.
+- **Aceptación local:** Vista mensual desde lunes, ambos idiomas, foco visible y cambio de tema sin almacenamiento web.
+- **Integración y validación:** H3 y auditoría de dependencias antes de instalar. Agenda real y editor esperan T-009 y verificación de contratos.
+- **Subtareas de la ficha**
+  - W01.01. Auditar Tailwind/shadcn/router
+  - W01.02. tokens índigo e i18n
+  - W01.03. sesión segura
+  - W01.04. calendario y editor
+  - W01.05. layout adaptativo
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ## BLOCKED
 
