@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { aggregateCoverageReports } from "../experiments/coverage-aggregate.mjs";
+import {
+  aggregateCoverageReports,
+  aggregateWithCriticalScenarios,
+} from "../experiments/coverage-aggregate.mjs";
 
 const root = "C:/repo";
 const digests = {
@@ -174,5 +177,71 @@ describe("strict V8 and Istanbul coverage aggregation", () => {
     expect(() => aggregateCoverageReports([v8, istanbul], digests)).toThrow(
       "omit expected sources",
     );
+  });
+});
+
+describe("AP763 synthetic critical scenario evidence", () => {
+  const revision = "fixture-revision";
+  const required = ["fixture-a", "fixture-b"];
+  const [first, second] = required.map((id) => ({
+    id,
+    revision,
+    status: "PASS",
+  }));
+  const files = Object.keys(digests).map((path) =>
+    file(path, [1], [1], [[1, 1]]),
+  );
+  const reports = [
+    report("v8", files.slice(0, 2)),
+    report("istanbul", files.slice(2)),
+  ];
+  const check = (results: (typeof first)[]) =>
+    aggregateWithCriticalScenarios(reports, digests, {
+      revision,
+      required,
+      results,
+    });
+
+  it("keeps all four metrics intact when each required result matches", () => {
+    const metrics = check([second, first]);
+    expect(metrics).toEqual(aggregateCoverageReports(reports, digests));
+    expect(Object.values(metrics).map((metric) => metric.pct)).toEqual([
+      100, 100, 100, 100,
+    ]);
+  });
+
+  it("rejects incomplete, failed or stale evidence despite full synthetic coverage", () => {
+    expect(() => check([first])).toThrow(
+      "Missing critical scenarios: fixture-b",
+    );
+    for (const status of ["FAIL", "SKIPPED", "NO EJECUTADO"])
+      expect(() => check([first, { ...second, status }])).toThrow(
+        "current PASS",
+      );
+    expect(() => check([first, { ...second, revision: "old" }])).toThrow(
+      "current PASS",
+    );
+    expect(() => check([first, second, second])).toThrow("duplicate");
+    expect(() => check([first, { ...second, id: "other" }])).toThrow(
+      "Unexpected",
+    );
+  });
+
+  it("requires a distinct nonempty inventory for the exact source revision", () => {
+    for (const ids of [[], [""], ["fixture-a", "fixture-a"]])
+      expect(() =>
+        aggregateWithCriticalScenarios(reports, digests, {
+          revision,
+          required: ids,
+          results: [],
+        }),
+      ).toThrow("inventory");
+    expect(() =>
+      aggregateWithCriticalScenarios(reports, digests, {
+        revision: "old",
+        required,
+        results: [first, second].map((item) => ({ ...item, revision: "old" })),
+      }),
+    ).toThrow("coverage revision");
   });
 });
