@@ -152,9 +152,13 @@ function signFixtureEvidence(
 }
 
 describe("RPO authority serialization in PostgreSQL", () => {
-  it.each([false, true])(
-    "orders guard and revoke without admitting writes (revoker first: %s)",
-    async (revokerFirst) => {
+  it.each([
+    { holderRevokes: false, waiterRevokes: true },
+    { holderRevokes: true, waiterRevokes: false },
+    { holderRevokes: true, waiterRevokes: true },
+  ])(
+    "serializes authority operations (holder revokes: $holderRevokes, waiter revokes: $waiterRevokes)",
+    async ({ holderRevokes, waiterRevokes }) => {
       const before = await currentGeneration(prisma);
       const firstPid = Promise.withResolvers<number>();
       const secondPid = Promise.withResolvers<number>();
@@ -163,7 +167,7 @@ describe("RPO authority serialization in PostgreSQL", () => {
 
       const first = prisma.$transaction(async (tx) => {
         const pid = await fixtureConnection(tx);
-        if (revokerFirst) await revokeRpoWriteAuthority(tx);
+        if (holderRevokes) await revokeRpoWriteAuthority(tx);
         else expect(await holdRpoWriteAuthority(tx)).toBe(false);
         firstPid.resolve(pid);
         await release.promise;
@@ -173,8 +177,8 @@ describe("RPO authority serialization in PostgreSQL", () => {
       const second = prisma.$transaction(async (tx) => {
         await firstPid.promise;
         secondPid.resolve(await fixtureConnection(tx));
-        if (revokerFirst) expect(await holdRpoWriteAuthority(tx)).toBe(false);
-        else await revokeRpoWriteAuthority(tx);
+        if (waiterRevokes) await revokeRpoWriteAuthority(tx);
+        else expect(await holdRpoWriteAuthority(tx)).toBe(false);
         return currentGeneration(tx);
       }, options);
       void second.catch(secondPid.reject);
@@ -184,8 +188,10 @@ describe("RPO authority serialization in PostgreSQL", () => {
         expect(await currentGeneration(prisma)).toBe(before);
         release.resolve();
         await first;
-        expect(await second).toBe(before + 1n);
-        expect(await currentGeneration(prisma)).toBe(before + 1n);
+        const revokedGeneration =
+          before + BigInt(Number(holderRevokes) + Number(waiterRevokes));
+        expect(await second).toBe(revokedGeneration);
+        expect(await currentGeneration(prisma)).toBe(revokedGeneration);
       } finally {
         release.resolve();
         await Promise.allSettled([first, second]);
@@ -262,4 +268,24 @@ describe("RPO authority serialization in PostgreSQL", () => {
       await Promise.allSettled([holder, waiting]);
     }
   }, 12_000);
+
+  it("keeps admission closed and reports a failed revocation when the authority row is missing", async () => {
+    const previousGeneration = await currentGeneration(prisma);
+
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await fixtureConnection(tx);
+        const deleted = await tx.$executeRaw`
+          DELETE FROM rpo_write_authority WHERE singleton = TRUE
+        `;
+        expect(deleted).toBe(1);
+        expect(await holdRpoWriteAuthority(tx)).toBe(false);
+        await revokeRpoWriteAuthority(tx);
+        // Preserve the fixture on the failing implementation as well.
+        throw new Error("Revocation unexpectedly reported success");
+      }),
+    ).rejects.toThrow("RPO write authority revocation could not be confirmed");
+
+    expect(await currentGeneration(prisma)).toBe(previousGeneration);
+  });
 });
