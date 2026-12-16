@@ -234,34 +234,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - Autorizado: trabajo de biometría en Android mínimo. iOS y dispositivos físicos quedan pendientes de auditoría.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
-### T-016 — M02 — Móvil agenda
-
-- **ID:** T-016
-- **Assignee/Machine:** —
-- **Ficha de origen:** [M02](docs/gobierno/tareas/M02.md) · F04 · P1
-- **Objetivo:** Completar la agenda móvil con calendario, editor, colaboración y avisos, con pruebas nativas y de conectividad.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/mobile/src/CalendarViews.tsx`, `apps/mobile/src/AppointmentEditor.tsx`, `apps/mobile/src/Collaboration*.tsx`, `apps/mobile/src/NotificationInbox.tsx`, `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/Reminder*.tsx`, `apps/mobile/src/useCivilCalendar.ts`, `apps/mobile/src/useTimedCalendar.ts` (derivado de ficha M02).
-- **Rutas ratificadas del módulo:** `apps/mobile/.maestro/agenda/**`. Flujos de agenda y consentimiento con datos ficticios.
-- **Dependencias:** T-015 (M01), T-011 (A06), T-012 (A07)
-- **Condiciones de la ficha:** Matriz plataformas y dispositivos, auditoría dependencias.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Maestro y pruebas físicas, TalkBack/VoiceOver, consentimiento y permisos.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-015, T-011, T-012.
-- **Programación independiente:** 02/03 · Panel de consentimiento y estados de aviso sin registrar token.
-- **Rutas del corte:** `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/NotificationInbox.tsx`.
-- **Aceptación local:** Denegar push conserva aviso interno. Revocar limpia vista sin filtrar contenido.
-- **Integración y validación:** H2/H3, sesión M01, API A06 y revalidación A07. Maestro, TalkBack, VoiceOver y conexión irregular antes de cierre.
-- **Subtareas de la ficha**
-  - M02.01. Calendario y editor
-  - M02.02. delegación y avisos
-  - M02.03. accesibilidad nativa
-  - M02.04. red 4G/WiFi y errores
-  - M02.05. E2E
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
 ### T-017 — S01 — Offline cifrado
 
 - **ID:** T-017
@@ -524,6 +496,34 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ## IN_PROGRESS
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
+
+### T-016 — M02 — Móvil agenda
+
+- **ID:** T-016
+- **Assignee/Machine:** B
+- **Ficha de origen:** [M02](docs/gobierno/tareas/M02.md) · F04 · P1
+- **Objetivo:** Completar la agenda móvil con calendario, editor, colaboración y avisos, con pruebas nativas y de conectividad.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/mobile/src/CalendarViews.tsx`, `apps/mobile/src/AppointmentEditor.tsx`, `apps/mobile/src/Collaboration*.tsx`, `apps/mobile/src/NotificationInbox.tsx`, `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/Reminder*.tsx`, `apps/mobile/src/useCivilCalendar.ts`, `apps/mobile/src/useTimedCalendar.ts` (derivado de ficha M02).
+- **Rutas ratificadas del módulo:** `apps/mobile/.maestro/agenda/**`. Flujos de agenda y consentimiento con datos ficticios.
+- **Dependencias:** T-015 (M01), T-011 (A06), T-012 (A07)
+- **Condiciones de la ficha:** Matriz plataformas y dispositivos, auditoría dependencias.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Maestro y pruebas físicas, TalkBack/VoiceOver, consentimiento y permisos.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** IN_PROGRESS. Corte 02/03 de B. Lease adquirido UTC=2026-12-16T05:53:51Z.
+- **Programación independiente:** 02/03 · Panel de consentimiento y estados de aviso sin registrar token.
+- **Rutas del corte:** `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/NotificationInbox.tsx`.
+- **Aceptación local:** Denegar push conserva aviso interno. Revocar limpia vista sin filtrar contenido.
+- **Integración y validación:** H2/H3, sesión M01, API A06 y revalidación A07. Maestro, TalkBack, VoiceOver y conexión irregular antes de cierre.
+- **Subtareas de la ficha**
+  - M02.01. Calendario y editor
+  - M02.02. delegación y avisos
+  - M02.03. accesibilidad nativa
+  - M02.04. red 4G/WiFi y errores
+  - M02.05. E2E
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ## BLOCKED
 
