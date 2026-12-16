@@ -289,34 +289,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - S01.05. purga logout/revocación
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
-### T-018 — S02 — Sincronización offline
-
-- **ID:** T-018
-- **Assignee/Machine:** —
-- **Ficha de origen:** [S02](docs/gobierno/tareas/S02.md) · F04 · P1
-- **Objetivo:** Completar la sincronización offline con cola cifrada, revalidación, idempotencia y resolución manual de conflictos.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/mobile/src/offline/preparation.ts`, `apps/mobile/src/offline/sync-coordinator.ts`, `apps/mobile/src/offline/conflict.ts` (derivado de ficha S02).
-- **Rutas ratificadas del módulo:** `apps/backend/src/sync-http.ts`, `apps/backend/src/sync-batch.ts` y `apps/mobile/src/offline/sync-*.ts`. Endpoint y lotes. Añadir `apps/backend/tests/sync-*.test.ts` mediante L. Composición HTTP y tipos aparte.
-- **Dependencias:** T-017 (S01), T-011 (A06)
-- **Condiciones de la ficha:** Contrato sync y manejo de rechazos/transacciones antes de ejecutar.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin overwrites ni bypass, borradores autorizados hasta resolución/vencimiento, recuperación y revocación probadas.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-017, T-011.
-- **Programación independiente:** 04 · Comparación por campo y propuestas manuales en memoria ficticia.
-- **Rutas del corte:** `apps/mobile/src/offline/conflict.ts`, `apps/mobile/src/offline/preparation.ts`.
-- **Aceptación local:** Dos ediciones en conflicto exigen elección explícita. No superar las ocho operaciones.
-- **Integración y validación:** H4. T-017 y T-011 antes de persistir o enviar. Contrato de lotes, OTP en línea, versión, idempotencia y RPO para aplicar.
-- **Subtareas de la ficha**
-  - S02.01. Cola cifrada
-  - S02.02. revalidación y reautenticación
-  - S02.03. versiones/idempotencia
-  - S02.04. conflicto manual y borradores
-  - S02.05. purga y reintentos
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
 ### T-023 — ML05 — Motor temporal y diálogo
 
 - **ID:** T-023
@@ -524,6 +496,34 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ## IN_PROGRESS
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
+
+### T-018 — S02 — Sincronización offline
+
+- **ID:** T-018
+- **Assignee/Machine:** B
+- **Ficha de origen:** [S02](docs/gobierno/tareas/S02.md) · F04 · P1
+- **Objetivo:** Completar la sincronización offline con cola cifrada, revalidación, idempotencia y resolución manual de conflictos.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/mobile/src/offline/preparation.ts`, `apps/mobile/src/offline/sync-coordinator.ts`, `apps/mobile/src/offline/conflict.ts` (derivado de ficha S02).
+- **Rutas ratificadas del módulo:** `apps/backend/src/sync-http.ts`, `apps/backend/src/sync-batch.ts` y `apps/mobile/src/offline/sync-*.ts`. Endpoint y lotes. Añadir `apps/backend/tests/sync-*.test.ts` mediante L. Composición HTTP y tipos aparte.
+- **Dependencias:** T-017 (S01), T-011 (A06)
+- **Condiciones de la ficha:** Contrato sync y manejo de rechazos/transacciones antes de ejecutar.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin overwrites ni bypass, borradores autorizados hasta resolución/vencimiento, recuperación y revocación probadas.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** IN_PROGRESS. Corte 04 de B. Lease adquirido UTC=2026-12-16T05:59:51Z.
+- **Programación independiente:** 04 · Comparación por campo y propuestas manuales en memoria ficticia.
+- **Rutas del corte:** `apps/mobile/src/offline/conflict.ts`, `apps/mobile/src/offline/preparation.ts`.
+- **Aceptación local:** Dos ediciones en conflicto exigen elección explícita. No superar las ocho operaciones.
+- **Integración y validación:** H4. T-017 y T-011 antes de persistir o enviar. Contrato de lotes, OTP en línea, versión, idempotencia y RPO para aplicar.
+- **Subtareas de la ficha**
+  - S02.01. Cola cifrada
+  - S02.02. revalidación y reautenticación
+  - S02.03. versiones/idempotencia
+  - S02.04. conflicto manual y borradores
+  - S02.05. purga y reintentos
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ## BLOCKED
 
