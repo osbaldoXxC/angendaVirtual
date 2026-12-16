@@ -35,9 +35,10 @@ export function NotificationInbox({
   const es = locale === "es-MX";
   const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [listState, setListState] = useState<
+    "idle" | "loading" | "ready" | "denied" | "error"
+  >("idle");
   const [detail, setDetail] = useState<{
     id: string;
     appointmentId: string;
@@ -72,16 +73,51 @@ export function NotificationInbox({
     },
     [],
   );
-  async function load(next?: string) {
-    if (flight.current) return;
-    flight.current = true;
-    setBusy(true);
-    setError(false);
+  function clearDetails() {
     setDetail(null);
     setAssigned(null);
     setReminderInfo(null);
     setProgress(null);
     setDetailMessage("");
+  }
+  function clearInbox() {
+    setItems([]);
+    setCursor(null);
+    clearDetails();
+  }
+  function usableResponse(
+    response: Response | null,
+    itemId?: string,
+  ): response is Response {
+    if (!response || response.status === 401) {
+      clearInbox();
+      setListState("denied");
+      onUnauthorized();
+      return false;
+    }
+    if (itemId && (response.status === 403 || response.status === 404)) {
+      setItems((current) => current.filter((item) => item.id !== itemId));
+      setDetailMessage(
+        es
+          ? "Este aviso ya no está disponible."
+          : "This notice is no longer available.",
+      );
+      return false;
+    }
+    if (response.status === 403) {
+      clearInbox();
+      setListState("denied");
+      return false;
+    }
+    return true;
+  }
+  async function load(next?: string) {
+    if (flight.current) return;
+    flight.current = true;
+    setBusy(true);
+    setListState("loading");
+    if (next) clearDetails();
+    else clearInbox();
     const turn = generation.current;
     try {
       const response = await session.read(
@@ -90,10 +126,7 @@ export function NotificationInbox({
           : "/api/v1/notifications/",
       );
       if (turn !== generation.current) return;
-      if (!response || response.status === 401) {
-        onUnauthorized();
-        return;
-      }
+      if (!usableResponse(response)) return;
       if (!response.ok) throw Error();
       const data = await response.json();
       if (turn !== generation.current) return;
@@ -141,9 +174,12 @@ export function NotificationInbox({
             })),
       );
       setCursor(data.nextCursor);
-      setLoaded(true);
+      setListState("ready");
     } catch {
-      if (turn === generation.current) setError(true);
+      if (turn === generation.current) {
+        clearInbox();
+        setListState("error");
+      }
     } finally {
       flight.current = false;
       if (turn === generation.current) setBusy(false);
@@ -164,29 +200,14 @@ export function NotificationInbox({
     if (flight.current) return;
     flight.current = true;
     setBusy(true);
-    setDetail(null);
-    setAssigned(null);
-    setReminderInfo(null);
-    setProgress(null);
-    setDetailMessage("");
+    clearDetails();
     const turn = generation.current;
     try {
       const response = await session.read(
         `/api/v1/notifications/${encodeURIComponent(id)}/assignment-progress`,
       );
       if (turn !== generation.current) return;
-      if (!response || response.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      if (response.status === 404) {
-        setDetailMessage(
-          es
-            ? "El detalle ya no está disponible."
-            : "The detail is no longer available.",
-        );
-        return;
-      }
+      if (!usableResponse(response, id)) return;
       if (!response.ok) throw Error();
       const data = await response.json();
       if (turn !== generation.current) return;
@@ -215,29 +236,14 @@ export function NotificationInbox({
     if (flight.current) return;
     flight.current = true;
     setBusy(true);
-    setDetail(null);
-    setAssigned(null);
-    setReminderInfo(null);
-    setProgress(null);
-    setDetailMessage("");
+    clearDetails();
     const turn = generation.current;
     try {
       const response = await session.read(
         `/api/v1/notifications/${encodeURIComponent(id)}/reminder-confirmation`,
       );
       if (turn !== generation.current) return;
-      if (!response || response.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      if (response.status === 404) {
-        setDetailMessage(
-          es
-            ? "La confirmación ya no está disponible."
-            : "The confirmation is no longer available.",
-        );
-        return;
-      }
+      if (!usableResponse(response, id)) return;
       if (!response.ok) throw Error();
       const data = await response.json();
       if (turn !== generation.current) return;
@@ -263,29 +269,14 @@ export function NotificationInbox({
     if (flight.current) return;
     flight.current = true;
     setBusy(true);
-    setDetail(null);
-    setAssigned(null);
-    setReminderInfo(null);
-    setProgress(null);
-    setDetailMessage("");
+    clearDetails();
     const turn = generation.current;
     try {
       const response = await session.read(
         `/api/v1/notifications/${encodeURIComponent(id)}/assigned-appointment`,
       );
       if (turn !== generation.current) return;
-      if (!response || response.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      if (response.status === 404) {
-        setDetailMessage(
-          es
-            ? "El detalle ya no está disponible."
-            : "The detail is no longer available.",
-        );
-        return;
-      }
+      if (!usableResponse(response, id)) return;
       if (!response.ok) throw Error();
       const data = await response.json();
       if (turn !== generation.current) return;
@@ -310,29 +301,14 @@ export function NotificationInbox({
     if (flight.current) return;
     flight.current = true;
     setBusy(true);
-    setDetail(null);
-    setAssigned(null);
-    setReminderInfo(null);
-    setProgress(null);
-    setDetailMessage("");
+    clearDetails();
     const turn = generation.current;
     try {
       const response = await session.read(
         `/api/v1/notifications/${encodeURIComponent(id)}/change-request`,
       );
       if (turn !== generation.current) return;
-      if (!response || response.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      if (response.status === 404) {
-        setDetailMessage(
-          es
-            ? "El detalle ya no está disponible."
-            : "The detail is no longer available.",
-        );
-        return;
-      }
+      if (!usableResponse(response, id)) return;
       if (!response.ok) throw Error();
       const data = await response.json();
       if (turn !== generation.current) return;
@@ -390,12 +366,22 @@ export function NotificationInbox({
           : "Internal notifications; details require current authorization."}
       </Text>
       {button(es ? "Actualizar" : "Refresh", () => void load())}
-      {error && (
+      {listState === "loading" && (
+        <Text accessibilityLiveRegion="polite">
+          {es ? "Verificando el buzón…" : "Checking the inbox…"}
+        </Text>
+      )}
+      {listState === "denied" && (
+        <Text accessibilityRole="alert">
+          {es ? "El buzón no está disponible." : "The inbox is unavailable."}
+        </Text>
+      )}
+      {listState === "error" && (
         <Text accessibilityRole="alert">
           {es ? "No se pudo cargar el buzón." : "Could not load the inbox."}
         </Text>
       )}
-      {loaded && !items.length && (
+      {listState === "ready" && !items.length && (
         <Text>{es ? "No hay notificaciones." : "No notifications."}</Text>
       )}
       {items.map((item) => (

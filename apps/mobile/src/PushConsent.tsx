@@ -72,8 +72,8 @@ export function PushConsent({
         setDenied(true);
         setMessage(
           es
-            ? "El permiso ya no está concedido. Puedes desactivar el registro en este dispositivo."
-            : "Permission is no longer granted. You can disable this device registration.",
+            ? "El permiso ya no está concedido. El buzón interno sigue disponible. Puedes desactivar el registro de este dispositivo."
+            : "Permission is no longer granted. The internal inbox remains available. You can disable registration for this device.",
         );
         return;
       }
@@ -227,8 +227,8 @@ export function PushConsent({
         setPending(null);
         setMessage(
           es
-            ? "Registro del dispositivo desactivado. El permiso del sistema se cambia en ajustes."
-            : "Device registration disabled. System permission is changed in settings.",
+            ? "Registro del dispositivo desactivado. El buzón interno sigue disponible. El permiso del sistema se cambia en ajustes."
+            : "Device registration disabled. The internal inbox remains available. System permission is changed in settings.",
         );
         return;
       }
@@ -252,7 +252,7 @@ export function PushConsent({
   const button = (label: string, action: () => void, disabled = false) => (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: busy || disabled }}
+      accessibilityState={{ disabled: busy || disabled, busy }}
       disabled={busy || disabled}
       onPress={action}
       style={{
