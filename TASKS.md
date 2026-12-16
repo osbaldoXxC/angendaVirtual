@@ -38,6 +38,30 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 ## TODO
 
+### T-007 — A03 — Modelo físico y persistencia
+
+- **ID:** T-007
+- **Assignee/Machine:** —
+- **Ficha de origen:** [A03](docs/gobierno/tareas/A03.md) · F02 · P0
+- **Objetivo:** Completar el modelo físico y la persistencia, con restricciones relacionales, migraciones aisladas y pruebas transaccionales.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/backend/prisma/schema.prisma`, `apps/backend/prisma/migrations/**`, `apps/backend/tests/persistence.integration.test.ts`, `apps/backend/tests/links.integration.test.ts` (derivado de ficha A03).
+- **Contratos compartidos por confirmar:** `apps/backend/prisma/schema.prisma` y `apps/backend/prisma/migrations/**` para el modelo físico pendiente, sujetos a la lista de rutas autorizada.
+- **Dependencias:** T-005 (A01), T-006 (A02)
+- **Condiciones de la ficha:** Modelo físico, retención residual y contratos de wire por aprobar antes de tareas afectadas.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G11) Agenda única por propietario, referencias y aislamiento comprobados, migración y restauración ensayadas sin datos reales.
+- **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** TODO. La ficha mantiene A03 en PARTIAL pese a la persistencia inicial integrada.
+- **Subtareas de la ficha**
+  - A03.01. Revisar modelo lógico
+  - A03.02. aprobar ADR constraints y relaciones
+  - A03.03. preparar migraciones aisladas
+  - A03.04. fixtures ficticios
+  - A03.05. probar transacciones, rollback e índices
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+
 ### T-020 — ML02 — Piloto y corpus
 
 - **ID:** T-020
@@ -69,56 +93,6 @@ Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el table
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
 
 ## BLOCKED
-
-### T-006 — A02 — Fundamentos monorepo
-
-- **ID:** T-006
-- **Assignee/Machine:** A
-- **Ficha de origen:** [A02](docs/gobierno/tareas/A02.md) · F01 · P0
-- **Objetivo:** Completar la verificación del monorepo reproducible, con workspaces pnpm, herramientas fijadas, Docker local y CI de pruebas.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `package.json`, `pnpm-workspace.yaml`, `tsconfig.json`, `eslint.config.mjs`, `.prettierignore`, `Dockerfile`, `compose.yaml`, `.github/workflows/verify.yml` (derivado de ficha A02).
-- **Contratos compartidos por confirmar:** Comprobar si los cambios de workspaces requieren tocar tipos exportados en `packages/**`.
-- **Dependencias:** T-005 (A01)
-- **Condiciones de la ficha:** Auditar estructura real, Node 24 LTS, versiones, ARM64 y permisos de instalación.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Entorno limpio reproducible y scripts documentados, typecheck/lint/tests aprobados, CI sin deploy ni secretos.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. La unidad C: se agotó al exportar la imagen ARM64 emulada. Docker Desktop no completó el arranque tras el intento de recuperación. La ejecución de Compose sobre la imagen corregida queda pendiente. Se conserva el lease.
-- **Subtareas de la ficha**
-  - A02.01. Auditar versiones exactas y skills
-  - A02.02. diseñar workspaces pnpm
-  - A02.03. configurar TS lint y formato
-  - A02.04. preparar Docker local y CI solo pruebas
-  - A02.05. verificar lockfiles y arranque
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-- Lease confirmado en `origin` por A a las `2026-12-15T23:25:09+00:00` sobre `2e6e6747f6f6471e879e754262866b31553fc870`.
-- Evidencia en Windows sobre `c7e3315`: `pnpm verify`, `pnpm format:check` y `pnpm test:e2e` PASS. CI Linux y Windows PASS en ese SHA. En ARM64 emulado, instalación congelada y generación de Prisma PASS; ejecución del contenedor NO EJECUTADA por fallo de exportación.
-
-### T-007 — A03 — Modelo físico y persistencia
-
-- **ID:** T-007
-- **Assignee/Machine:** —
-- **Ficha de origen:** [A03](docs/gobierno/tareas/A03.md) · F02 · P0
-- **Objetivo:** Completar el modelo físico y la persistencia, con restricciones relacionales, migraciones aisladas y pruebas transaccionales.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/backend/prisma/schema.prisma`, `apps/backend/prisma/migrations/**`, `apps/backend/tests/persistence.integration.test.ts`, `apps/backend/tests/links.integration.test.ts` (derivado de ficha A03).
-- **Contratos compartidos por confirmar:** `apps/backend/prisma/schema.prisma` y `apps/backend/prisma/migrations/**` para el modelo físico pendiente, sujetos a la lista de rutas autorizada.
-- **Dependencias:** T-005 (A01), T-006 (A02)
-- **Condiciones de la ficha:** Modelo físico, retención residual y contratos de wire por aprobar antes de tareas afectadas.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G11) Agenda única por propietario, referencias y aislamiento comprobados, migración y restauración ensayadas sin datos reales.
-- **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-006. La ficha mantiene A03 en PARTIAL pese a la persistencia inicial integrada.
-- **Subtareas de la ficha**
-  - A03.01. Revisar modelo lógico
-  - A03.02. aprobar ADR constraints y relaciones
-  - A03.03. preparar migraciones aisladas
-  - A03.04. fixtures ficticios
-  - A03.05. probar transacciones, rollback e índices
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-008 — A04 — Identidad y autorización
 
@@ -646,6 +620,32 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - I03.06. verificación y reporte
 
 ## DONE
+
+### T-006 — A02 — Fundamentos monorepo
+
+- **ID:** T-006
+- **Assignee/Machine:** A
+- **Ficha de origen:** [A02](docs/gobierno/tareas/A02.md) · F01 · P0
+- **Objetivo:** Completar la verificación del monorepo reproducible, con workspaces pnpm, herramientas fijadas, Docker local y CI de pruebas.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `package.json`, `pnpm-workspace.yaml`, `tsconfig.json`, `eslint.config.mjs`, `.prettierignore`, `Dockerfile`, `compose.yaml`, `.github/workflows/verify.yml` (derivado de ficha A02).
+- **Contratos compartidos por confirmar:** Comprobar si los cambios de workspaces requieren tocar tipos exportados en `packages/**`.
+- **Dependencias:** T-005 (A01)
+- **Condiciones de la ficha:** Auditar estructura real, Node 24 LTS, versiones, ARM64 y permisos de instalación.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Entorno limpio reproducible y scripts documentados, typecheck/lint/tests aprobados, CI sin deploy ni secretos.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** DONE. Verificación del monorepo completada en Windows y Docker Linux ARM64 emulado. G05 global sigue en I02.
+- **Subtareas de la ficha**
+  - A02.01. Auditar versiones exactas y skills
+  - A02.02. diseñar workspaces pnpm
+  - A02.03. configurar TS lint y formato
+  - A02.04. preparar Docker local y CI solo pruebas
+  - A02.05. verificar lockfiles y arranque
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- Lease confirmado en `origin` por A a las `2026-12-15T23:25:09+00:00` sobre `2e6e6747f6f6471e879e754262866b31553fc870`.
+- Evidencia sobre `4abf029`: en Windows, `pnpm verify`, `pnpm format:check` y `pnpm test:e2e` PASS. En Linux ARM64 emulado, `docker compose -p agenda-t-006-arm64 run --build --rm verify` PASS tras recuperar el espacio y reiniciar WSL. AP652 comprobado en emulación; ARM64 nativo NO EJECUTADO. AP1224 global sigue parcial.
 
 ### T-004 — [pruebas/integración] Actualizar fixtures y contratos de integración de autenticación (29 fallos Linux) — [PR #61](https://github.com/osbaldoXxC/angendaVirtual/pull/61) · [5a67435](https://github.com/osbaldoXxC/angendaVirtual/commit/5a67435) (fix Windows)
 
