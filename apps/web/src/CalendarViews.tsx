@@ -16,6 +16,8 @@ const addDays = (d: Date, n: number) =>
   new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const dateKey = (d: Date) =>
   `${String(d.getFullYear()).padStart(4, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const mondayIndex = (d: Date) => (d.getDay() + 6) % 7;
+
 export function CalendarViews({
   locale,
   appointments,
@@ -39,7 +41,7 @@ export function CalendarViews({
     mode === "month"
       ? new Date(anchor.getFullYear(), anchor.getMonth(), 1)
       : mode === "week"
-        ? addDays(anchor, -((anchor.getDay() + 6) % 7))
+        ? addDays(anchor, -mondayIndex(anchor))
         : dayStart(anchor);
   const end =
     mode === "month"
@@ -47,6 +49,9 @@ export function CalendarViews({
       : addDays(start, mode === "week" ? 7 : 1);
   const dates: Date[] = [];
   for (let d = start; d < end; d = addDays(d, 1)) dates.push(d);
+  const weekdayFormat = new Intl.DateTimeFormat(locale, { weekday: "short" });
+  const fullDateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "full" });
+  const firstMonday = addDays(start, -mondayIndex(start));
   const civil = useCivilCalendar(dateKey(start), dateKey(end), onUnauthorized);
   const timed = useTimedCalendar(
     start.toISOString(),
@@ -55,16 +60,20 @@ export function CalendarViews({
     onUnauthorized,
   );
   function move(n: number) {
-    setAnchor(
+    setAnchor((current) =>
       mode === "month"
-        ? new Date(anchor.getFullYear(), anchor.getMonth() + n, 1)
-        : addDays(anchor, n * (mode === "week" ? 7 : 1)),
+        ? new Date(current.getFullYear(), current.getMonth() + n, 1)
+        : addDays(current, n * (mode === "week" ? 7 : 1)),
     );
   }
   return (
-    <section className="calendar">
+    <section className="calendar calendar-views">
       <h2>{es ? "Calendario" : "Calendar"}</h2>
-      <div>
+      <div
+        className="calendar-controls"
+        role="group"
+        aria-label={es ? "Navegación del calendario" : "Calendar navigation"}
+      >
         {(
           [
             ["day", es ? "Día" : "Day"],
@@ -99,7 +108,7 @@ export function CalendarViews({
           ›
         </button>
       </div>
-      <p>
+      <p aria-live="polite">
         {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(start)}{" "}
         –{" "}
         {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
@@ -116,17 +125,41 @@ export function CalendarViews({
             : "Partial view: pages remain or some data could not be loaded."}
         </p>
       )}
-      <div>
-        {dates.map((day) => {
+      {mode === "month" && (
+        <div className="calendar-weekdays" aria-hidden="true">
+          {Array.from({ length: 7 }, (_, index) => {
+            const day = addDays(firstMonday, index);
+            return <span key={dateKey(day)}>{weekdayFormat.format(day)}</span>;
+          })}
+        </div>
+      )}
+      <ul
+        className={
+          mode === "month" ? "calendar-days calendar-month" : "calendar-days"
+        }
+        role="list"
+      >
+        {dates.map((day, index) => {
           const key = dateKey(day);
           const next = addDays(day, 1);
           return (
-            <div key={key} className="calendar-event">
-              <strong>
-                {new Intl.DateTimeFormat(locale, { dateStyle: "full" }).format(
-                  day,
-                )}
-              </strong>
+            <li
+              key={key}
+              className="calendar-event"
+              style={
+                mode === "month" && index === 0
+                  ? { gridColumnStart: mondayIndex(day) + 1 }
+                  : undefined
+              }
+            >
+              <time dateTime={key}>
+                <strong className="calendar-date-full">
+                  {fullDateFormat.format(day)}
+                </strong>
+                <strong className="calendar-date-number" aria-hidden="true">
+                  {day.getDate()}
+                </strong>
+              </time>
               {timed.items
                 .filter((item) => {
                   const startAt = new Date(item.startsAt);
@@ -216,10 +249,10 @@ export function CalendarViews({
                       : ""}
                   </div>
                 ))}
-            </div>
+            </li>
           );
         })}
-      </div>
+      </ul>
       {civilId && (
         <CivilCalendarDetail
           key={civilId}
