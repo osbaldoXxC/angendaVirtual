@@ -253,6 +253,18 @@
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+.calendar-days .calendar-open-day {
+  display: block;
+  min-width: 44px;
+  padding: 0.4rem;
+  color: var(--accent);
+  background: var(--canvas);
+  text-align: left;
+}
+.calendar-open-day:hover {
+  border-color: currentColor;
+  text-decoration: underline;
+}
 .calendar-weekdays,
 .calendar-date-number {
   display: none;

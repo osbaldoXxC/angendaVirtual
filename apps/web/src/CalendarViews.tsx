@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useCivilCalendar } from "./useCivilCalendar";
 import { useTimedCalendar } from "./useTimedCalendar";
 import { CivilCalendarDetail } from "./CivilCalendarDetail";
@@ -37,6 +37,7 @@ export function CalendarViews({
   const es = locale === "es-MX";
   const [anchor, setAnchor] = useState(() => dayStart(new Date()));
   const [mode, setMode] = useState<ViewMode>("month");
+  const dayControl = useRef<HTMLButtonElement>(null);
   const start =
     mode === "month"
       ? new Date(anchor.getFullYear(), anchor.getMonth(), 1)
@@ -84,6 +85,7 @@ export function CalendarViews({
           <button
             type="button"
             key={value}
+            ref={value === "day" ? dayControl : undefined}
             aria-pressed={mode === value}
             onClick={() => setMode(value)}
           >
@@ -142,6 +144,16 @@ export function CalendarViews({
         {dates.map((day, index) => {
           const key = dateKey(day);
           const next = addDays(day, 1);
+          const dateLabel = (
+            <time dateTime={key}>
+              <strong className="calendar-date-full">
+                {fullDateFormat.format(day)}
+              </strong>
+              <strong className="calendar-date-number" aria-hidden="true">
+                {day.getDate()}
+              </strong>
+            </time>
+          );
           return (
             <li
               key={key}
@@ -152,14 +164,25 @@ export function CalendarViews({
                   : undefined
               }
             >
-              <time dateTime={key}>
-                <strong className="calendar-date-full">
-                  {fullDateFormat.format(day)}
-                </strong>
-                <strong className="calendar-date-number" aria-hidden="true">
-                  {day.getDate()}
-                </strong>
-              </time>
+              {mode === "day" ? (
+                dateLabel
+              ) : (
+                <button
+                  type="button"
+                  className="calendar-open-day"
+                  aria-label={
+                    (es ? "Ver día, " : "View day, ") +
+                    fullDateFormat.format(day)
+                  }
+                  onClick={() => {
+                    setAnchor(day);
+                    setMode("day");
+                    dayControl.current?.focus();
+                  }}
+                >
+                  {dateLabel}
+                </button>
+              )}
               {timed.items
                 .filter((item) => {
                   const startAt = new Date(item.startsAt);
