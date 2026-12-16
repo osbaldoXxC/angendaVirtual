@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assessNluAdmission,
   projectNluQueue,
+  simulateNluDispatch,
 } from "../src/nlu-queue-policy.js";
 
 const job = (id: string, account = "a", admittedAt = 0) => ({
@@ -85,5 +86,86 @@ describe("candidate NLU queue policy", () => {
       assessNluAdmission({ ...snapshot, pending: [] }, job("finished"), 60_000),
     ).toBe("duplicate");
     expect(assessNluAdmission(snapshot, job("new"), 60_000)).toBe("eligible");
+  });
+});
+
+describe("serialized queue simulations", () => {
+  it("serves each account once per round and preserves FIFO within the account", () => {
+    const fixture = {
+      ...empty,
+      pending: [
+        job("a1"),
+        job("a2"),
+        job("a3"),
+        job("b1", "b"),
+        job("b2", "b"),
+        job("c1", "c"),
+      ],
+    };
+    let state: Parameters<typeof simulateNluDispatch>[0] = fixture;
+    const order = [];
+    for (let tick = 0; tick < fixture.pending.length; tick++) {
+      state = simulateNluDispatch(state, tick, "rotate-account");
+      const id = state.active!.id;
+      order.push(id);
+      state = {
+        ...state,
+        active: null,
+        terminalIds: new Set([...state.terminalIds, id]),
+      };
+    }
+    expect(order).toEqual(["a1", "b1", "c1", "a2", "b2", "a3"]);
+    expect(fixture.pending).toHaveLength(6);
+    expect(fixture.terminalIds.size).toBe(0);
+  });
+
+  it("does not schedule cancelled or expired work and retains IDs across ticks", () => {
+    const fixture = {
+      ...empty,
+      pending: [job("expired"), job("cancelled", "b", 1), job("live", "c", 2)],
+    };
+    const state = simulateNluDispatch(
+      fixture,
+      60000,
+      "rotate-account",
+      new Set(["cancelled", "unknown"]),
+    );
+    expect(state.active).toEqual({ id: "live", startedAt: 60000 });
+    expect(state.pending).toEqual([]);
+    expect(state.terminalIds).toEqual(new Set(["expired", "cancelled"]));
+    for (const id of ["expired", "cancelled", "live"])
+      expect(assessNluAdmission(state, job(id), 60001)).toBe("duplicate");
+    expect(projectNluQueue(state, 119999, "fifo").activeTimedOut).toBe(false);
+    expect(projectNluQueue(state, 120000, "fifo").activeTimedOut).toBe(true);
+  });
+
+  it("leaves a timed-out slot occupied and skips stale terminal entries for quotas", () => {
+    const fixture = {
+      ...empty,
+      active: { id: "busy", startedAt: 0 },
+      pending: Array.from({ length: 5 }, (_, i) => job(String(i), "a", 50000)),
+      terminalIds: new Set(["1"]),
+    };
+    expect(assessNluAdmission(fixture, job("new"), 60000)).toBe("eligible");
+    const state = simulateNluDispatch(
+      fixture,
+      60000,
+      "fifo",
+      new Set(["busy", "2"]),
+    );
+    expect(state.active).toEqual(fixture.active);
+    expect(state.pending.map((j) => j.id)).toEqual(["0", "3", "4"]);
+    expect(state.terminalIds).toEqual(new Set(["1", "2"]));
+  });
+
+  it("rejects duplicate IDs and invalid admission times before dispatch", () => {
+    for (const pending of [
+      [job("x"), job("x", "b")],
+      [job("y", "b", NaN)],
+      [job("z", "a", 1)],
+    ])
+      expect(() =>
+        simulateNluDispatch({ ...empty, pending }, 0, "fifo"),
+      ).toThrow(RangeError);
   });
 });

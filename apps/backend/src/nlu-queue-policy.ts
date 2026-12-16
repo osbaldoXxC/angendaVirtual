@@ -11,6 +11,7 @@ type QueueSnapshot = Readonly<{
   active: Readonly<{ id: string; startedAt: number }> | null;
   terminalIds: ReadonlySet<string>;
   lastAccount?: string;
+  rotation?: readonly string[];
 }>;
 
 export function projectNluQueue(
@@ -19,27 +20,46 @@ export function projectNluQueue(
   policy: "fifo" | "rotate-account",
 ) {
   if (!Number.isFinite(now)) throw new RangeError("Invalid clock");
-  const pending = snapshot.pending.filter(
-    (job) => now < job.admittedAt + WAIT_MS,
-  );
-  const expired = snapshot.pending.filter(
-    (job) => now >= job.admittedAt + WAIT_MS,
-  );
+  const pending: PendingJob[] = [];
+  const expired: PendingJob[] = [];
+  const seen = new Set<string>();
+  if (snapshot.active) seen.add(snapshot.active.id);
+  for (const job of snapshot.pending) {
+    if (snapshot.terminalIds.has(job.id)) continue;
+    if (seen.has(job.id)) throw new RangeError("Duplicate job ID");
+    seen.add(job.id);
+    if (!Number.isFinite(job.admittedAt) || job.admittedAt > now)
+      throw new RangeError("Invalid admission time");
+    if (now - job.admittedAt >= WAIT_MS) expired.push(job);
+    else pending.push(job);
+  }
   const ordered = [...pending].sort(
     (left, right) => left.admittedAt - right.admittedAt,
   );
-  const available = ordered.filter((job) => !snapshot.terminalIds.has(job.id));
+  const accounts = new Set(ordered.map((job) => job.account));
+  const rotation = new Set(
+    snapshot.rotation?.filter((account) => accounts.has(account)),
+  );
+  for (const account of accounts) rotation.add(account);
+  if (
+    snapshot.lastAccount !== undefined &&
+    rotation.delete(snapshot.lastAccount)
+  )
+    rotation.add(snapshot.lastAccount);
+
+  const firstAccount = rotation.values().next().value;
   const preferred =
     policy === "rotate-account"
-      ? available.find((job) => job.account !== snapshot.lastAccount)
-      : undefined;
+      ? ordered.find((job) => job.account === firstAccount)
+      : ordered[0];
   return {
     pending,
     expired,
+    rotation: [...rotation],
     // A timed-out worker may still be executing. Its slot remains occupied.
     activeTimedOut:
       snapshot.active !== null && now >= snapshot.active.startedAt + RUN_MS,
-    next: snapshot.active === null ? (preferred ?? available[0] ?? null) : null,
+    next: snapshot.active === null ? (preferred ?? null) : null,
   };
 }
 
@@ -64,4 +84,35 @@ export function assessNluAdmission(
     return "account-limit";
   }
   return "eligible";
+}
+
+/** Simulate one serialized scheduling decision, with no I/O or worker launch.
+ * Cancellation here only applies to pending jobs. A running slot must be
+ * explicitly cleared by the fixture after the worker actually stops.
+ */
+export function simulateNluDispatch(
+  snapshot: QueueSnapshot,
+  now: number,
+  policy: "fifo" | "rotate-account",
+  cancelledPending: ReadonlySet<string> = new Set(),
+): QueueSnapshot {
+  const terminalIds = new Set(snapshot.terminalIds);
+  for (const job of snapshot.pending) {
+    if (cancelledPending.has(job.id) && job.id !== snapshot.active?.id)
+      terminalIds.add(job.id);
+  }
+  const { pending, expired, rotation, next } = projectNluQueue(
+    { ...snapshot, terminalIds },
+    now,
+    policy,
+  );
+  for (const job of expired) terminalIds.add(job.id);
+  if (!next) return { ...snapshot, pending, terminalIds, rotation };
+  return {
+    pending: pending.filter((job) => job.id !== next.id),
+    active: { id: next.id, startedAt: now },
+    terminalIds,
+    lastAccount: next.account,
+    rotation,
+  };
 }
