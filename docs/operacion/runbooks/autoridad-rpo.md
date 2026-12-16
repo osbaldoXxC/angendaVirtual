@@ -122,6 +122,43 @@ restaurada 0 y generación externa 1. ARM64 se ejecutó con emulación.
   del fixture usa la secuencia SQL sobre la tabla migrada. La prueba
   transaccional anterior cubre el uso real del guard y su función de revocación.
 
+## Custodia separada y reconciliación de una sesión ficticia
+
+El 16 de diciembre de 2026 UTC se repitieron los dos comandos de recuperación
+sobre `fcd701f6522af05b41fc9f2d52b3b53ac3cdb467`, base `296c621`. Pasaron
+PostgreSQL 18.7 Docker AMD64 y ARM64 emulado. El laboratorio aplicó las
+migraciones de usuarios y calendarios, sesiones y autoridad de escritura.
+
+El origen guardó la copia y los WAL en un volumen dedicado. Una instancia
+distinta escribió y sincronizó un comprobante Ed25519 de la revocación de
+la sesión y de la generación confirmada, en otro volumen. Tras retirar el
+contenedor de origen, el verificador leyó ese volumen en modo de solo
+lectura. Rechazó una edición del comprobante y el uso bajo otro ámbito.
+
+La restauración leyó la copia y el WAL en modo de solo lectura en un
+contenedor sin red. Recuperó la generación 0 y una sesión ficticia activa
+que había sido revocada después del punto de restauración. El control
+externo conservó la generación 1. Se aplicó la revocación del comprobante
+a la sesión exacta, la sesión de control siguió activa y repetir la
+operación afectó cero filas. El ensayo también volvió a rechazar la
+atestación de la identidad anterior. La autoridad restaurada conservó
+su generación y la aplicación quedó fuera del ensayo.
+
+- AP543 · PASS local del replay al punto `0/3000110` después de retirar
+  el origen. La línea temporal cambió de 1 a 2.
+- AP545 · PARTIAL. Se reconcilió una revocación de sesión antes de exponer
+  la base. Quedan vínculos, lectura de la aplicación después de reconciliar
+  y el procedimiento íntegro de recuperación.
+- AP546, AP1154 y G11 operativo · NO EJECUTADOS. Los dos volúmenes
+  permanecen en el mismo host de laboratorio. Quedan las bajas de cuenta,
+  borrados y avisos, la custodia en otro dominio de fallo, el control
+  operativo y la escritura autorizada hasta el commit durable.
+
+Las tres marcas de resultado son `AUTHORITY_PITR_STALE_PROOF_REJECTED`,
+`AUTHORITY_JOURNAL_SURVIVED_SOURCE_REMOVAL` y
+`AUTHORITY_SESSION_RECONCILED`. El ensayo retiró los contenedores y
+volúmenes ficticios que creó.
+
 ## Orden de bloqueos y superficie de operaciones
 
 Inventario diferencial del código de aplicación en `296c621`. Las pruebas
