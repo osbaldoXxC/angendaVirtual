@@ -10,9 +10,9 @@ Fuente íntegra: `PREGUNTAS.md` (P1–P164). Este índice agrupa, no elimina ni 
 | Identidad/privacidad (P149–153) | A04, S01, producción | Protocolo excepcional, evidencias, criptografía, eliminación cuenta, reloj, revisión legal y riesgo del correo | Antes de función afectada; legal antes datos reales |
 | UI y compatibilidad | W01–M02 | Auditoría librerías, Android mínimo, iOS mínimo pendiente, Safari real, tokens y accesibilidad | Antes de instalar/afirmar soporte |
 | Offline | S01–S02 | Cifrado, keys, revocación, reloj y matriz de operaciones/conflictos | Antes de implementación afectada |
-| Catálogo NLU | ML01→ML02 | Catálogo intenciones pendiente y entidades aprobadas | Antes de construir piloto |
-| Revisión del usuario (P163) | ML02 | Revisión documentada del 100% por el usuario; ejecución pendiente | Durante el piloto y antes de usar cada ejemplo |
-| Evaluaciones ML | ML02–ML07 | Métricas acuerdo, distribución, split, semillas generadas, arquitectura, calibración, entorno, optimización y registro | Antes de etapa dependiente |
+| Catálogo NLU | ML01→ML02 | Catálogo 0.2.0-candidate aprobado en T-019 para 28 intenciones y 38 entidades | Antes de construir piloto |
+| Revisión del usuario (P163) | ML02 | [T-020 aprobado con revisión selectiva diferida](../operacion/REVISION-PROPIETARIO-ML02.md). AP1218 pendiente | No bloquea ML03 con etiquetas débiles trazables. Requerida para acreditar revisión humana |
+| Evaluaciones ML | ML02–ML07 | Métricas, distribución, split, semillas generadas, arquitectura, calibración, entorno, optimización y registro | Antes de etapa dependiente |
 | Voz/cola/contexto | ML05/08/09/10 | Conversaciones simultáneas pendientes, turnos/contexto, Lua/equidad, audio/Vosk/Piper, feedback | Antes de integración afectada |
 | Dominios P155 | I01 productivo/I03 | Dominio existente, web, API, remitente Resend: todos pendientes | Antes de configurar DNS/TLS/correo |
 | Capacidad/costos P156–157 | I01/I02/I03 | Tarifas, impuestos, ARM, carga, SKU y SLO; autorización pruebas facturables | Antes de comprometer costos |
