@@ -602,9 +602,10 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** BLOCKED. PARTIAL. Corte 03/06 en 9e55220. Filtro puro por tipo de dato, entrada de voz, visibilidad y autorización verificada. Tres pruebas web dirigidas y pnpm verify PASS. Integración pendiente de T-026, T-027 y evaluación del sintetizador. Lease de B retenido.
+- **Estado:** BLOCKED. PARTIAL. Corte 03/06 en 9e55220. Filtro puro por tipo de dato, entrada de voz, visibilidad y autorización verificada. Tres pruebas web dirigidas y pnpm verify PASS. Ampliación en 5f7eb69. Cinco pruebas Node PASS, incluida la matriz de 32 combinaciones de permisos. Integración pendiente de T-026, T-027 y evaluación del sintetizador. Lease de B retenido.
 - **Programación independiente:** 03/06 · Filtro de voz y retorno a texto sin sintetizador.
 - **Rutas del corte:** `apps/web/src/localVoiceFeedback.ts`, `apps/web/tests/local-voice-feedback.test.cjs`.
+- **Ampliación local de B:** ML10.03/06 · AP479/AP480/AP1019. En las mismas rutas, comprobar preferencias explícitas por categoría y revocación entre consultas. Probar las 32 combinaciones con texto ficticio sin reproducción ni cambio de sesión.
 - **Aceptación local:** Todos los tipos sensibles apagados inicialmente y silencio si no se verifica el permiso.
 - **Integración y validación:** H6. Esperar T-026/027, licencia y evaluación de Piper por plataforma. Serializar NluConversation.tsx con T-026.
 - **Subtareas de la ficha**
