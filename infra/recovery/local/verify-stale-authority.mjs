@@ -1,11 +1,27 @@
 import { strict as assert } from "node:assert";
-import { generateKeyPairSync, randomUUID, sign, verify } from "node:crypto";
+import {
+  createHash,
+  generateKeyPairSync,
+  randomBytes,
+  randomUUID,
+  sign,
+  verify,
+} from "node:crypto";
+import { setTimeout } from "node:timers/promises";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { verifyLocalRpoEvidence } from "../../../apps/backend/src/rpo-evidence.ts";
 
 const platform = process.argv[2];
+const appImage = process.argv[3];
+if (appImage) {
+  assert.match(
+    appImage,
+    /^sha256:[0-9a-f]{64}$/,
+    "Pass the immutable local verifier image ID",
+  );
+}
 assert(
   platform === "linux/amd64" || platform === "linux/arm64",
   "Expected linux/amd64 or linux/arm64",
@@ -17,6 +33,23 @@ const probe = fileURLToPath(
 const image =
   "postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a";
 
+const appProbe = fileURLToPath(
+  new URL("./verify-restored-routes.mts", import.meta.url),
+);
+const backendSrc = fileURLToPath(
+  new URL("../../../apps/backend/src", import.meta.url),
+);
+const migrations = fileURLToPath(
+  new URL("../../../apps/backend/prisma/migrations", import.meta.url),
+);
+const tokens = {
+  target: randomBytes(32),
+  control: randomBytes(32),
+  assistant: randomBytes(32),
+  controlAssistant: randomBytes(32),
+};
+const tokenDigest = (token) => createHash("sha256").update(token).digest("hex");
+const routePassword = randomBytes(24).toString("hex");
 const runId = randomUUID();
 const prefix = "agenda-t032-" + runId;
 const volumeLabel = "agenda.rpo.probe=" + runId;
@@ -28,9 +61,18 @@ const fixture = {
   RPO_FIXTURE_ASSISTANT: randomUUID(),
   RPO_FIXTURE_CONTROL_LINK: randomUUID(),
   RPO_FIXTURE_CONTROL_ASSISTANT: randomUUID(),
+  RPO_FIXTURE_CALENDAR: randomUUID(),
+  RPO_FIXTURE_APPOINTMENT: randomUUID(),
+  RPO_FIXTURE_ASSISTANT_SESSION: randomUUID(),
+  RPO_FIXTURE_CONTROL_ASSISTANT_SESSION: randomUUID(),
+  RPO_FIXTURE_TARGET_DIGEST: tokenDigest(tokens.target),
+  RPO_FIXTURE_CONTROL_DIGEST: tokenDigest(tokens.control),
+  RPO_FIXTURE_ASSISTANT_DIGEST: tokenDigest(tokens.assistant),
+  RPO_FIXTURE_CONTROL_ASSISTANT_DIGEST: tokenDigest(tokens.controlAssistant),
 };
 const volumeNames = [];
 let sourceId;
+let recoveryId;
 const common = [
   "--label",
   "agenda.ticket=T-032",
@@ -85,6 +127,96 @@ function marker(output, name) {
     .filter((line) => line.startsWith(name + " "));
   assert.equal(lines.length, 1, "Expected one " + name + " result");
   return lines[0].split(" ").slice(1);
+}
+
+function containerState(id) {
+  const info = JSON.parse(docker(["container", "inspect", id]))[0];
+  assert.equal(info.Config.Labels["agenda.rpo.probe"], runId);
+  assert.equal(info.HostConfig.NetworkMode, "none");
+  return info.State.Status;
+}
+
+function removeRecovery() {
+  if (containerState(recoveryId) === "running") {
+    docker(["container", "stop", "-t", "12", recoveryId]);
+  }
+  docker(["container", "rm", recoveryId]);
+  recoveryId = undefined;
+}
+
+async function waitForRouteSocket() {
+  const until = performance.now() + 120_000;
+  while (performance.now() < until) {
+    const running = containerState(recoveryId) === "running";
+    const logs = spawnSync("docker", ["logs", recoveryId], {
+      encoding: "utf8",
+    });
+    if (logs.error) throw logs.error;
+    assert(running && logs.status === 0, logs.stderr || logs.stdout);
+    if (logs.stdout.split(/\r?\n/).includes("AUTHORITY_ROUTE_SOCKET_READY")) {
+      return logs.stdout;
+    }
+    await setTimeout(500);
+  }
+  throw new Error("Recovery did not open the application test socket");
+}
+
+function runRouteProbe(socketMount, replayedAt) {
+  const routeEnvironment = {
+    RPO_FIXTURE_ROUTE_PASSWORD: routePassword,
+    RPO_FIXTURE_ROUTE_CLOCK_MS: replayedAt,
+    RPO_FIXTURE_OWNER: fixture.RPO_FIXTURE_OWNER,
+    RPO_FIXTURE_APPOINTMENT: fixture.RPO_FIXTURE_APPOINTMENT,
+    RPO_FIXTURE_TARGET_TOKEN: tokens.target.toString("base64url"),
+    RPO_FIXTURE_CONTROL_TOKEN: tokens.control.toString("base64url"),
+    RPO_FIXTURE_ASSISTANT_TOKEN: tokens.assistant.toString("base64url"),
+    RPO_FIXTURE_CONTROL_ASSISTANT_TOKEN:
+      tokens.controlAssistant.toString("base64url"),
+  };
+  const imagePlatform = docker([
+    "image",
+    "inspect",
+    "--format",
+    "{{.Os}}/{{.Architecture}}",
+    appImage,
+  ]);
+  assert.match(imagePlatform, /^linux\/(?:amd64|arm64)$/);
+  const environment = Object.entries(routeEnvironment).flatMap(
+    ([key, value]) => ["--env", key + "=" + value],
+  );
+  return docker([
+    "run",
+    "--rm",
+    "--network",
+    "none",
+    "--pull",
+    "never",
+    "--label",
+    "agenda.ticket=T-032",
+    "--label",
+    volumeLabel,
+    "--platform",
+    imagePlatform,
+    "--workdir",
+    "/workspace/apps/backend",
+    "--mount",
+    socketMount + ",readonly",
+    "--mount",
+    "type=bind,source=" +
+      backendSrc +
+      ",target=/workspace/apps/backend/src,readonly",
+    "--mount",
+    "type=bind,source=" +
+      appProbe +
+      ",target=/workspace/apps/backend/verify-restored-routes.mts,readonly",
+    ...environment,
+    "--entrypoint",
+    "node",
+    appImage,
+    "--import",
+    "tsx",
+    "verify-restored-routes.mts",
+  ]);
 }
 
 function removeSource() {
@@ -235,6 +367,12 @@ try {
     ...bindMigration("20261204000300_auth_sessions", "/sessions.sql"),
     ...bindMigration("20261204000100_owner_assistant_links", "/links.sql"),
     ...bindMigration("20261211000400_rpo_write_authority", "/authority.sql"),
+    ...(appImage
+      ? [
+          "--mount",
+          "type=bind,source=" + migrations + ",target=/migrations,readonly",
+        ]
+      : []),
     image,
     "-ec",
     'chown postgres:postgres /evidence; chmod 700 /evidence; install -d -o postgres -g postgres -m 700 /evidence/wal; exec gosu postgres bash -ec "$1" _ source',
@@ -344,12 +482,8 @@ try {
     /Revocation journal scope mismatch/,
   );
 
-  const output = docker([
-    "run",
-    "--rm",
+  const recoveryArgs = [
     ...common,
-    "--user",
-    "postgres",
     ...postgresProbe,
     "--mount",
     archiveMount + ",readonly",
@@ -369,12 +503,67 @@ try {
     "RPO_FIXTURE_MANIFEST_HASH=" + manifestHash,
     "--env",
     "RPO_FIXTURE_WAL_HASH=" + walHash,
-    image,
-    "-ec",
-    shell,
-    "_",
-    "recover",
-  ]);
+  ];
+  let output;
+  if (appImage) {
+    const socket = createVolume("route-socket");
+    const socketMount =
+      "type=volume,source=" + socket + ",target=/route-socket";
+    recoveryId = docker([
+      "create",
+      ...recoveryArgs,
+      "--mount",
+      socketMount,
+      "--env",
+      "RPO_FIXTURE_ROUTE_PASSWORD=" + routePassword,
+      image,
+      "-ec",
+      'chown postgres:postgres /route-socket; chmod 755 /route-socket; exec gosu postgres bash -ec "$1" _ recover-routes',
+      "_",
+      shell,
+    ]);
+    assert.match(recoveryId, /^[0-9a-f]{64}$/);
+    docker(["start", recoveryId]);
+    output = await waitForRouteSocket();
+    const replayedAt = marker(output, "AUTHORITY_PITR")[4];
+    assert.match(replayedAt, /^[0-9]{13}$/);
+    const routes = runRouteProbe(socketMount, replayedAt);
+    assert(
+      routes
+        .split(/\r?\n/)
+        .includes(
+          "AUTHORITY_RECOVERED_ROUTES_DENIED session=401 link=404 controls=200",
+        ),
+    );
+    console.log(
+      "AUTHORITY_RECOVERED_ROUTES_DENIED",
+      platform,
+      "session=401 link=404 controls=200",
+    );
+    docker([
+      "exec",
+      "--user",
+      "postgres",
+      recoveryId,
+      "touch",
+      "/work/route-probe.finished",
+    ]);
+    assert.equal(docker(["wait", recoveryId]), "0");
+    removeRecovery();
+  } else {
+    output = docker([
+      "run",
+      "--rm",
+      "--user",
+      "postgres",
+      ...recoveryArgs,
+      image,
+      "-ec",
+      shell,
+      "_",
+      "recover",
+    ]);
+  }
   const fields = marker(output, "AUTHORITY_PITR");
   assert.equal(fields.length, 5);
   const [
@@ -429,6 +618,7 @@ try {
   assert.deepEqual(marker(output, "AUTHORITY_LINK_RECONCILED"), linkResult);
   console.log("AUTHORITY_LINK_RECONCILED", platform, ...linkResult);
 } finally {
+  if (recoveryId) removeRecovery();
   if (sourceId) removeSource();
   removeVolumes();
 }

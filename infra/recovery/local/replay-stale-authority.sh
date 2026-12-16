@@ -59,11 +59,18 @@ EOF
     start
     createdb agenda_test
     export PGDATABASE=agenda_test
-    sql -f /users.sql -f /sessions.sql -f /links.sql -f /authority.sql >/dev/null
+    if [ -d /migrations ]; then
+        for migration in /migrations/*/migration.sql; do
+            sql -q -f "$migration" >/dev/null
+        done
+    else
+        sql -f /users.sql -f /sessions.sql -f /links.sql -f /authority.sql >/dev/null
+    fi
     sql -v owner="$RPO_FIXTURE_OWNER" -v target="$RPO_FIXTURE_TARGET" \
         -v control="$RPO_FIXTURE_CONTROL" -v link="$RPO_FIXTURE_LINK" \
         -v assistant="$RPO_FIXTURE_ASSISTANT" -v controlLink="$RPO_FIXTURE_CONTROL_LINK" \
-        -v controlAssistant="$RPO_FIXTURE_CONTROL_ASSISTANT" <<'SQL' >/dev/null
+        -v controlAssistant="$RPO_FIXTURE_CONTROL_ASSISTANT" \
+        -v targetDigest="$RPO_FIXTURE_TARGET_DIGEST" -v controlDigest="$RPO_FIXTURE_CONTROL_DIGEST" <<'SQL' >/dev/null
 INSERT INTO users(id) VALUES (:'owner'::uuid), (:'assistant'::uuid), (:'controlAssistant'::uuid);
 INSERT INTO owner_assistant_links(id, owner_id, assistant_id, status, revision)
 VALUES (:'link'::uuid, :'owner'::uuid, :'assistant'::uuid, 'ACTIVE', 1),
@@ -73,10 +80,43 @@ INSERT INTO auth_sessions (
     access_expires_at, created_at, expires_at
 )
 SELECT session_id, :'owner'::uuid, session_id,
-       repeat(fixture_digit, 64), current_timestamp, current_timestamp + interval '10 minutes',
+       digest, current_timestamp, current_timestamp + interval '10 minutes',
        current_timestamp, current_timestamp + interval '1 day'
-FROM (VALUES (:'target'::uuid, 'a'), (:'control'::uuid, 'b')) AS test(session_id, fixture_digit);
+FROM (VALUES (:'target'::uuid, :'targetDigest'), (:'control'::uuid, :'controlDigest')) AS test(session_id, digest);
 SQL
+
+    if [ -d /migrations ]; then
+        sql -v owner="$RPO_FIXTURE_OWNER" -v calendar="$RPO_FIXTURE_CALENDAR" \
+            -v assistant="$RPO_FIXTURE_ASSISTANT" -v controlAssistant="$RPO_FIXTURE_CONTROL_ASSISTANT" \
+            -v assistantSession="$RPO_FIXTURE_ASSISTANT_SESSION" -v controlAssistantSession="$RPO_FIXTURE_CONTROL_ASSISTANT_SESSION" \
+            -v assistantDigest="$RPO_FIXTURE_ASSISTANT_DIGEST" -v controlAssistantDigest="$RPO_FIXTURE_CONTROL_ASSISTANT_DIGEST" \
+            -v appointment="$RPO_FIXTURE_APPOINTMENT" <<'SQL' >/dev/null
+INSERT INTO auth_sessions (
+    id, user_id, refresh_family_id, access_token_digest, access_issued_at,
+    access_expires_at, created_at, expires_at
+)
+SELECT session_id, user_id, session_id, digest, current_timestamp,
+       current_timestamp + interval '10 minutes', current_timestamp, current_timestamp + interval '1 day'
+FROM (VALUES
+    (:'assistantSession'::uuid, :'assistant'::uuid, :'assistantDigest'),
+    (:'controlAssistantSession'::uuid, :'controlAssistant'::uuid, :'controlAssistantDigest')
+) AS fixture(session_id, user_id, digest);
+INSERT INTO calendars(id, owner_id) VALUES (:'calendar'::uuid, :'owner'::uuid);
+INSERT INTO timed_appointments (
+    id, owner_id, calendar_id, title, reason, place, modality, priority,
+    visibility, time_zone, starts_at, created_at
+) VALUES (
+    :'appointment'::uuid, :'owner'::uuid, :'calendar'::uuid,
+    'Synthetic shared appointment', 'Synthetic reason', 'Synthetic place', 'VIRTUAL', 'NORMAL',
+    'SHARED', 'UTC', current_timestamp + interval '1 day', current_timestamp
+);
+INSERT INTO appointment_assignments (
+    id, appointment_id, owner_id, assignee_id, link_revision, created_at
+)
+SELECT assignee, :'appointment'::uuid, :'owner'::uuid, assignee, 1, current_timestamp
+FROM (VALUES (:'assistant'::uuid), (:'controlAssistant'::uuid)) AS fixture(assignee);
+SQL
+    fi
 
     pg_basebackup -D "$backup" -X stream --checkpoint=fast --no-password
     pg_verifybackup "$backup" >/dev/null
@@ -237,8 +277,27 @@ EOF
     printf 'AUTHORITY_LINK_RECONCILED target=revoked:2 unchanged=active:1 mismatch=denied replay=0\n'
 }
 
+serve_reconciled_database() {
+    sql -v fixturePassword="$RPO_FIXTURE_ROUTE_PASSWORD" <<'SQL' >/dev/null
+ALTER ROLE postgres PASSWORD :'fixturePassword';
+SQL
+    pg_ctl -D "$data" -m fast -w stop >/dev/null
+    printf '%s\n' 'local agenda_test postgres scram-sha-256' > "$data/pg_hba.conf"
+    pg_ctl -D "$data" -l "$log" -o "-c listen_addresses='' -k /route-socket -p $PGPORT" -t 40 -w start >/dev/null
+    printf 'AUTHORITY_ROUTE_SOCKET_READY\n'
+    for _ in $(seq 1 180); do
+        if [ -e /work/route-probe.finished ]; then return; fi
+        sleep 1
+    done
+    return 1
+}
+
 case "$mode" in
     source) create_source ;;
     recover) recover_database ;;
+    recover-routes)
+        recover_database
+        serve_reconciled_database
+        ;;
     *) exit 2 ;;
 esac
