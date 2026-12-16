@@ -690,6 +690,40 @@ proceso. La reutilización de XID tras restaurar otro clúster, la custodia
 externa de la identidad del intento, el envío de avisos y la cota hasta
 el commit durable siguen pendientes de verificación.
 
+## Límite observado al confirmar una transacción preparada
+
+El ensayo `d8916f9b3074352db69911d103d6bf9809d42c0a`, base `1e9bf20`,
+usa el comando de sincronización local de este runbook sobre PostgreSQL
+18.7. Habilita cuatro transacciones preparadas solo en el clúster
+desechable y usa tres filas ficticias por solicitud, una de negocio,
+una de comprobante y una de outbox.
+[PostgreSQL 18, transacciones preparadas](https://www.postgresql.org/docs/18/sql-prepare-transaction.html)
+
+En el control, una transacción preparada conservó su bloqueo compartido
+de autoridad y sus tres filas permanecieron invisibles. Una conexión
+distinta esperó el plazo ficticio y ejecutó `ROLLBACK PREPARED` sin
+haber ordenado el commit. La consulta de reconciliación confirmó
+la reversión y un bloqueo exclusivo sobre la fila volvió a estar
+disponible.
+
+En la otra transacción se ordenó `COMMIT PREPARED` con
+`statement_timeout=2s`. El inyector detuvo la sincronización local del
+WAL del proceso que confirmaba. Una conexión distinta observó el
+plazo superado, las filas todavía invisibles y el bloqueo de autoridad
+retenido. La confirmación terminó tras soltar la sincronización. El
+WAL contenía el registro `COMMIT_PREPARED` del XID preparado y la consulta
+de reconciliación confirmó la escritura al reiniciar el mismo clúster.
+[PostgreSQL 18.7, registro y sincronización del commit preparado](https://github.com/postgres/postgres/blob/REL_18_7/src/backend/access/transam/twophase.c#L2201-L2249)
+
+El 16 de diciembre de 2026 UTC se observó la espera a los 2.061 ms en
+AMD64 y a los 2.124 ms en ARM64 emulado. El cliente recibió confirmación en
+ambas arquitecturas. El WAL se sincronizó hasta `0/17F45B0` y
+`0/17F45B8`, respectivamente.
+El ensayo usa un solo host y una demora inducida. Una preparación expirada
+se puede revertir antes de ordenar el commit. El timeout de sentencia
+dejó terminar la confirmación durable después de iniciada. AP1189
+conserva evidencia parcial y la barrera de negocio sigue cerrada.
+
 ## Cierre pendiente
 
 PostgreSQL 18.7 suspende las interrupciones y desactiva
