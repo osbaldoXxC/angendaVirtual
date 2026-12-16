@@ -53,6 +53,9 @@ const routePassword = randomBytes(24).toString("hex");
 const reminderSql = fileURLToPath(
   new URL("./reconcile-restored-reminders.sql", import.meta.url),
 );
+const pushDeviceSql = fileURLToPath(
+  new URL("./reconcile-restored-push-device.sql", import.meta.url),
+);
 const runId = randomUUID();
 const prefix = "agenda-t032-" + runId;
 const volumeLabel = "agenda.rpo.probe=" + runId;
@@ -71,6 +74,11 @@ const fixture = {
   RPO_FIXTURE_EXPIRED_REMINDER: randomUUID(),
   RPO_FIXTURE_UNCERTAIN_REMINDER: randomUUID(),
   RPO_FIXTURE_FUTURE_REMINDER: randomUUID(),
+  RPO_FIXTURE_PUSH_DEVICE: randomUUID(),
+  RPO_FIXTURE_PUSH_REMOVED: randomUUID(),
+  RPO_FIXTURE_PUSH_EXPLICIT: randomUUID(),
+  RPO_FIXTURE_PUSH_CONTROL: randomUUID(),
+  RPO_FIXTURE_PUSH_AUDIT: randomUUID(),
   RPO_FIXTURE_TARGET_DIGEST: tokenDigest(tokens.target),
   RPO_FIXTURE_CONTROL_DIGEST: tokenDigest(tokens.control),
   RPO_FIXTURE_ASSISTANT_DIGEST: tokenDigest(tokens.assistant),
@@ -178,6 +186,9 @@ function runRouteProbe(socketMount, replayedAt) {
     RPO_FIXTURE_ASSISTANT_TOKEN: tokens.assistant.toString("base64url"),
     RPO_FIXTURE_CONTROL_ASSISTANT_TOKEN:
       tokens.controlAssistant.toString("base64url"),
+    RPO_FIXTURE_PUSH_DEVICE: fixture.RPO_FIXTURE_PUSH_DEVICE,
+    RPO_FIXTURE_PUSH_EXPLICIT: fixture.RPO_FIXTURE_PUSH_EXPLICIT,
+    RPO_FIXTURE_PUSH_CONTROL: fixture.RPO_FIXTURE_PUSH_CONTROL,
   };
   const imagePlatform = docker([
     "image",
@@ -377,6 +388,10 @@ try {
       ? [
           "--mount",
           "type=bind,source=" + migrations + ",target=/migrations,readonly",
+          "--mount",
+          "type=bind,source=" +
+            pushDeviceSql +
+            ",target=/reconcile-push-device.sql,readonly",
         ]
       : []),
     image,
@@ -424,6 +439,7 @@ try {
   const { privateKey: journalKey, publicKey: journalPublicKey } =
     generateKeyPairSync("ed25519");
   let reminders = null;
+  let pushDevice = null;
   if (appImage) {
     const [expiredDueMs, attemptedMs, extra] = marker(
       sourceOutput,
@@ -441,9 +457,21 @@ try {
       expiredDueMs,
       attemptedMs,
     };
+    const pushEvent = marker(sourceOutput, "AUTHORITY_PUSH_EVENT");
+    assert.equal(pushEvent.length, 1);
+    const [revokedMs] = pushEvent;
+    assert.match(revokedMs, /^\d{13}$/);
+    assert(Number(revokedMs) >= Number(revokedAt));
+    pushDevice = {
+      rowId: fixture.RPO_FIXTURE_PUSH_EXPLICIT,
+      deviceId: fixture.RPO_FIXTURE_PUSH_DEVICE,
+      sessionId: fixture.RPO_FIXTURE_CONTROL,
+      auditId: fixture.RPO_FIXTURE_PUSH_AUDIT,
+      revokedMs,
+    };
   }
   const record = {
-    version: 3,
+    version: 4,
     runId,
     systemIdentifier,
     timeline,
@@ -455,6 +483,7 @@ try {
     generation: revokedGeneration,
     revokedAt,
     reminders,
+    pushDevice,
   };
   const signature = sign(
     null,
@@ -496,6 +525,15 @@ try {
     () => verifyJournal(JSON.stringify(tampered), record, journalPublicKey),
     /Invalid revocation journal signature/,
   );
+  if (pushDevice) {
+    const modifiedDevice = JSON.parse(stored);
+    modifiedDevice.record.pushDevice.rowId = fixture.RPO_FIXTURE_PUSH_CONTROL;
+    assert.throws(
+      () =>
+        verifyJournal(JSON.stringify(modifiedDevice), record, journalPublicKey),
+      /Invalid revocation journal signature/,
+    );
+  }
   assert.throws(
     () =>
       verifyJournal(
@@ -530,7 +568,7 @@ try {
   ];
   let output;
   if (appImage) {
-    assert(revoked.reminders);
+    assert(revoked.reminders && revoked.pushDevice);
     const socket = createVolume("route-socket");
     const socketMount =
       "type=volume,source=" + socket + ",target=/route-socket";
@@ -545,10 +583,16 @@ try {
       "RPO_FIXTURE_EXPIRED_DUE_MS=" + revoked.reminders.expiredDueMs,
       "--env",
       "RPO_FIXTURE_REMINDER_ATTEMPTED_MS=" + revoked.reminders.attemptedMs,
+      "--env",
+      "RPO_FIXTURE_PUSH_REVOKED_MS=" + revoked.pushDevice.revokedMs,
       "--mount",
       "type=bind,source=" +
         reminderSql +
         ",target=/reconcile-reminders.sql,readonly",
+      "--mount",
+      "type=bind,source=" +
+        pushDeviceSql +
+        ",target=/reconcile-push-device.sql,readonly",
       image,
       "-ec",
       'chown postgres:postgres /route-socket; chmod 755 /route-socket; exec gosu postgres bash -ec "$1" _ recover-routes',
@@ -571,6 +615,15 @@ try {
       reminderResult,
     );
     console.log("AUTHORITY_REMINDERS_RECONCILED", platform, ...reminderResult);
+    const pushResult = [
+      "session=cleared",
+      "explicit=cleared",
+      "control=active",
+      "mismatch=denied",
+      "replay=0",
+    ];
+    assert.deepEqual(marker(output, "AUTHORITY_PUSH_RECONCILED"), pushResult);
+    console.log("AUTHORITY_PUSH_RECONCILED", platform, ...pushResult);
     const routes = runRouteProbe(socketMount, replayedAt);
     assert(
       routes
@@ -583,6 +636,21 @@ try {
       "AUTHORITY_RECOVERED_ROUTES_DENIED",
       platform,
       "session=401 link=404 controls=200",
+    );
+    const pushRoutesResult = [
+      "revoked_session=401",
+      "repeat=204",
+      "control=active",
+      "audit=1",
+    ];
+    assert.deepEqual(
+      marker(routes, "AUTHORITY_RECOVERED_PUSH_ROUTES"),
+      pushRoutesResult,
+    );
+    console.log(
+      "AUTHORITY_RECOVERED_PUSH_ROUTES",
+      platform,
+      ...pushRoutesResult,
     );
     docker([
       "exec",

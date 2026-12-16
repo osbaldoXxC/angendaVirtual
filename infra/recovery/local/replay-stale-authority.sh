@@ -65,6 +65,48 @@ WHERE id IN (:'expired'::uuid, :'uncertain'::uuid, :'future'::uuid);
 SQL
 }
 
+seed_push_devices() {
+    sql -v owner="$RPO_FIXTURE_OWNER" -v removedSession="$RPO_FIXTURE_TARGET" \
+        -v activeSession="$RPO_FIXTURE_CONTROL" -v assistant="$RPO_FIXTURE_CONTROL_ASSISTANT" \
+        -v assistantSession="$RPO_FIXTURE_CONTROL_ASSISTANT_SESSION" -v device="$RPO_FIXTURE_PUSH_DEVICE" \
+        -v removed="$RPO_FIXTURE_PUSH_REMOVED" -v explicit="$RPO_FIXTURE_PUSH_EXPLICIT" \
+        -v control="$RPO_FIXTURE_PUSH_CONTROL" <<'SQL' >/dev/null
+INSERT INTO push_devices (
+    id, user_id, session_id, device_id, token_digest, token_ciphertext, token_nonce, token_tag, consented_at
+)
+SELECT id, owner_id, session_id, :'device'::uuid, repeat(digest, 64),
+       decode('cafe', 'hex'), decode(repeat('ab', 12), 'hex'), decode(repeat('cd', 16), 'hex'), clock_timestamp()
+FROM (VALUES
+    (:'removed'::uuid, :'owner'::uuid, :'removedSession'::uuid, 'a'),
+    (:'explicit'::uuid, :'owner'::uuid, :'activeSession'::uuid, 'b'),
+    (:'control'::uuid, :'assistant'::uuid, :'assistantSession'::uuid, 'c')
+) AS fixture(id, owner_id, session_id, digest);
+SQL
+}
+
+push_state() {
+    sql -v removed="$RPO_FIXTURE_PUSH_REMOVED" -v explicit="$RPO_FIXTURE_PUSH_EXPLICIT" \
+        -v control="$RPO_FIXTURE_PUSH_CONTROL" <<'SQL'
+SELECT string_agg(
+    CASE
+      WHEN revoked_at IS NULL AND token_digest IS NOT NULL AND token_ciphertext IS NOT NULL
+           AND token_nonce IS NOT NULL AND token_tag IS NOT NULL THEN 'active'
+      WHEN revoked_at IS NOT NULL AND token_digest IS NULL AND token_ciphertext IS NULL
+           AND token_nonce IS NULL AND token_tag IS NULL THEN 'cleared'
+      ELSE 'inconsistent'
+    END, '|' ORDER BY CASE id WHEN :'removed'::uuid THEN 1 WHEN :'explicit'::uuid THEN 2 ELSE 3 END
+)
+FROM push_devices
+WHERE id IN (:'removed'::uuid, :'explicit'::uuid, :'control'::uuid);
+SQL
+}
+
+apply_push_device_revocation() {
+    sql -v owner="$1" -v revokedMs="$2" -v row="$RPO_FIXTURE_PUSH_EXPLICIT" \
+        -v session="$RPO_FIXTURE_CONTROL" -v device="$RPO_FIXTURE_PUSH_DEVICE" \
+        -v audit="$RPO_FIXTURE_PUSH_AUDIT" -f /reconcile-push-device.sql
+}
+
 record_uncertain_reminder() {
     sql -v expired="$RPO_FIXTURE_EXPIRED_REMINDER" -v uncertain="$RPO_FIXTURE_UNCERTAIN_REMINDER" <<'SQL'
 WITH touched AS (
@@ -144,6 +186,7 @@ INSERT INTO appointment_assignments (
 SELECT assignee, :'appointment'::uuid, :'owner'::uuid, assignee, 1, current_timestamp
 FROM (VALUES (:'assistant'::uuid), (:'controlAssistant'::uuid)) AS fixture(assignee);
 SQL
+        seed_push_devices
     fi
 
     pg_basebackup -D "$backup" -X stream --checkpoint=fast --no-password
@@ -192,8 +235,12 @@ SQL
     test "$revoked_generation" -eq "$((original_generation + 1))"
     test "$(session_count "$RPO_FIXTURE_TARGET")" = 0
     test "$(session_count "$RPO_FIXTURE_CONTROL")" = 1
-    local due_ms attempted_ms
+    local due_ms attempted_ms push_revoked_ms
     if [ -d /migrations ]; then
+        test "$(push_state)" = 'cleared|active|active'
+        push_revoked_ms=$(server_time)
+        test "$(apply_push_device_revocation "$RPO_FIXTURE_OWNER" "$push_revoked_ms")" = apply
+        test "$(push_state)" = 'cleared|cleared|active'
         read -r due_ms attempted_ms <<<"$(record_uncertain_reminder)"
         test "$due_ms" -gt "$recoverable_at"
         test "$attempted_ms" -ge "$recoverable_at"
@@ -221,6 +268,7 @@ SQL
 SELECT pg_sleep_until(to_timestamp(:'expireMs'::numeric / 1000) + interval '1 millisecond');
 SQL
         printf 'AUTHORITY_REMINDER_EVENTS %s %s\n' "$due_ms" "$attempted_ms"
+        printf 'AUTHORITY_PUSH_EVENT %s\n' "$push_revoked_ms"
     fi
 }
 
@@ -299,6 +347,9 @@ EOF
 
     test "$(session_count "$RPO_FIXTURE_TARGET")" = 1
     test "$(session_count "$RPO_FIXTURE_CONTROL")" = 1
+    if [ "$mode" = recover-routes ]; then
+        test "$(push_state)" = 'active|active|active'
+    fi
     test "$(link_state "$RPO_FIXTURE_LINK" "$RPO_FIXTURE_ASSISTANT")" = 'ACTIVE:1'
     test "$(link_state "$RPO_FIXTURE_CONTROL_LINK" "$RPO_FIXTURE_CONTROL_ASSISTANT")" = 'ACTIVE:1'
     test "$(reconcile_revocations "$((RPO_FIXTURE_REVOKED_LINK_REVISION + 1))")" = 'deny|0|0'
@@ -355,6 +406,16 @@ reconcile_reminders() {
     printf 'AUTHORITY_REMINDERS_RECONCILED expired=cancelled uncertain=attempted future=eligible replay=0\n'
 }
 
+reconcile_push_devices() {
+    test "$(push_state)" = 'cleared|active|active'
+    test "$(apply_push_device_revocation "$RPO_FIXTURE_CONTROL_ASSISTANT" "$RPO_FIXTURE_PUSH_REVOKED_MS")" = deny
+    test "$(push_state)" = 'cleared|active|active'
+    test "$(apply_push_device_revocation "$RPO_FIXTURE_OWNER" "$RPO_FIXTURE_PUSH_REVOKED_MS")" = apply
+    test "$(push_state)" = 'cleared|cleared|active'
+    test "$(apply_push_device_revocation "$RPO_FIXTURE_OWNER" "$RPO_FIXTURE_PUSH_REVOKED_MS")" = already
+    printf 'AUTHORITY_PUSH_RECONCILED session=cleared explicit=cleared control=active mismatch=denied replay=0\n'
+}
+
 serve_reconciled_database() {
     sql -v fixturePassword="$RPO_FIXTURE_ROUTE_PASSWORD" <<'SQL' >/dev/null
 ALTER ROLE postgres PASSWORD :'fixturePassword';
@@ -376,6 +437,7 @@ case "$mode" in
     recover-routes)
         recover_database
         reconcile_reminders
+        reconcile_push_devices
         serve_reconciled_database
         ;;
     *) exit 2 ;;
