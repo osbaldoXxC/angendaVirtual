@@ -344,24 +344,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - ML05.05. propuestas 5 min
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
-### T-024a — ML06 — Propuesta de umbrales y métricas
-
-- **ID:** T-024a
-- **Assignee/Machine:** B
-- **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · hijo de T-024. Hereda sus restricciones y gates.
-- **Objetivo:** ML06.01–02 y propuesta de ML06.04. Comparar detección de desconocidos y calibrar solo en validación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`.
-- **Dependencias:** T-022 (ML04), T-023 (ML05)
-- **Criterios de aceptación:** Entregar propuesta versionada, métricas por riesgo, método y huella de validación sin atribuir aprobación humana.
-- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
-- **Lease:** `refs/heads/lease/T-024a` al reclamar.
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-023. T-022 integrado.
-- **Programación independiente:** 01/02 · Preparar comparación OOD y calibración preliminar no temporal con validación T-022.
-- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`.
-- **Aceptación local:** Informe preliminar reproducible con hash de validación, sin tocar test ni reserva independiente.
-- **Integración y validación:** Recalcular al incorporar T-023. La propuesta final requiere SHA en la rama padre. Los umbrales siguen candidatos.
-
 ### T-025 — ML07 — Optimización y registro
 
 - **ID:** T-025
@@ -524,6 +506,24 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ## IN_PROGRESS
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
+
+### T-024a — ML06 — Propuesta de umbrales y métricas
+
+- **ID:** T-024a
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · hijo de T-024. Hereda sus restricciones y gates.
+- **Objetivo:** ML06.01–02 y propuesta de ML06.04. Comparar detección de desconocidos y calibrar solo en validación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`.
+- **Dependencias:** T-022 (ML04), T-023 (ML05)
+- **Criterios de aceptación:** Entregar propuesta versionada, métricas por riesgo, método y huella de validación sin atribuir aprobación humana.
+- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
+- **Lease:** `refs/heads/lease/T-024a` al reclamar.
+- **Estado:** IN_PROGRESS. Corte preliminar 01/02 de B. Lease adquirido UTC=2026-12-16T05:14:55Z.
+- **Programación independiente:** 01/02 · Preparar comparación OOD y calibración preliminar no temporal con validación T-022.
+- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`.
+- **Aceptación local:** Informe preliminar reproducible con hash de validación, sin tocar test ni reserva independiente.
+- **Integración y validación:** Recalcular al incorporar T-023. La propuesta final requiere SHA en la rama padre. Los umbrales siguen candidatos.
 
 ## BLOCKED
 
