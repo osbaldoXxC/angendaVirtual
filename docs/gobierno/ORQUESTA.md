@@ -1,7 +1,13 @@
 # Orquestación de tareas
 
+## Selección por máquina
+
+Aplicar la [especialización](../../AGENTS.md#especialización-de-máquinas) antes de tomar un lease. A atiende primero Docker, contenedores y emulación ARM64. B excluye esos tickets y prioriza corpus, datos, entrenamiento y evaluación de T-019 a T-030. Para el resto se conserva el orden del tablero y el lease atómico.
+
+## Ciclo de trabajo
+
 1. **Sincroniza.** Con autorización para fetch, ejecuta `git fetch origin --prune`, verifica la base y lee `TASKS.md` en `origin/develop`. Si corresponde actualizar la rama local, hazlo solo por fast-forward desde un checkout limpio de `develop`. Detén el paso si la base falta o diverge.
-2. **Elige.** Toma el primer ticket autorizado en `TODO` con dependencias `DONE`, ficha y archivos permitidos definidos. Consulta `git ls-remote --heads origin "refs/heads/lease/<ID>"` y comprueba los leases de los contratos requeridos. Omite los candidatos ocupados. Si falla la consulta, resuelve el error antes de interpretar la salida.
+2. **Elige.** Cruza `origin/develop:TASKS.md` con las ramas de trabajo, PR y leases vigentes. Reanuda primero las reservas propias con bloqueo resuelto, aunque la rama aún diga `BLOCKED`. Una decisión integrada posterior prevalece sobre el bloqueo anterior. Recorre todos los `TODO` autorizados con dependencias integradas, ficha y rutas definidas, aplicando la prioridad de la máquina. Consulta `git ls-remote --heads origin "refs/heads/lease/<ID>"` y comprueba los leases de los contratos requeridos. Omite los candidatos ocupados por otros y continúa con el siguiente elegible. Si falla la consulta, resuelve el error antes de interpretar la salida.
 3. **Reclama.** Usa el SHA verificado de `origin/develop` y el nombre fijo del lease. Aplica las autorizaciones y el gate de push vigentes.
 
    ```powershell
@@ -18,8 +24,15 @@
 
    Vincula el checkout a la conversación, registra `IN_PROGRESS` y deja constancia del reclamo en la rama con el ID, la máquina y la fecha UTC real. Con el gate y la autorización aplicables, publica la rama con `git push -u origin feature/<ID>-<desc>`.
 6. **Trabaja y entrega.** Edita solo los archivos permitidos. Revisa `git status --short`, `git diff --stat`, `git diff --check` y `git diff`, incluidos los archivos nuevos. Ejecuta `pnpm verify` y registra comandos, resultados y limitaciones. Si aparece un bloqueo fuera del alcance, detén la parte afectada, documenta causa y evidencia, y conserva los leases. Con las autorizaciones vigentes, publica los commits, abre el PR del módulo a `develop` y espera CI y revisión sobre el commit final. El PR incluye objetivo, archivos, verificaciones, riesgos y seguimientos.
-7. **Cierra.** Con CI y revisión aprobadas y autorización de fusión, integra el PR. Deja `TASKS.md` en `DONE` mediante un commit separado incluido en el PR, tras comprobar que CI y revisión cubren el commit final, o mediante un PR de cierre autorizado después de la fusión. Confirma que `DONE` ya figura en `origin/develop` antes de liberar los leases. Con autorización de borrado, elimina la rama de trabajo en remoto y local, y elimina las referencias de lease del ticket y de sus contratos. Por ejemplo, `git push origin --delete refs/heads/lease/<ID>`. Ejecuta `git fetch origin --prune` y comprueba la limpieza. Si la actualización o la limpieza se interrumpe, conserva los leases pendientes y reporta el estado.
-8. **Repite.** Vuelve al paso 1 hasta que no queden tickets `TODO` elegibles y libres. Reporta los ejecutados, los `BLOCKED`, los omitidos y los posibles leases huérfanos. Un lease sin rama asociada o sin PR abierto se reporta como posible huérfano. El operador verifica si sigue en uso antes de autorizar su borrado. No se libera por tiempo transcurrido.
+7. **Cierra.** En el mismo cambio de tablero, recalcula todos los dependientes directos y sus hijos. Retira de Estado los bloqueos ya resueltos, conserva la lista histórica de dependencias y mueve a `TODO` cada ficha libre ya habilitada. Si tiene lease, devuelve el trabajo a su responsable. No marques terminado un módulo por la sola aprobación de un requisito. Con CI y revisión aprobadas y autorización de fusión, integra el PR. Deja `TASKS.md` en `DONE` mediante un commit separado incluido en el PR, tras comprobar que CI y revisión cubren el commit final, o mediante un PR de cierre autorizado después de la fusión. Confirma que `DONE` ya figura en `origin/develop` antes de liberar los leases. Con autorización de borrado, elimina la rama de trabajo en remoto y local, y elimina las referencias de lease del ticket y de sus contratos. Por ejemplo, `git push origin --delete refs/heads/lease/<ID>`. Ejecuta `git fetch origin --prune` y comprueba la limpieza. Si la actualización o la limpieza se interrumpe, conserva los leases pendientes y reporta el estado.
+8. **Repite.** Tras cada integración, cambio de lease o bloqueo, vuelve a sincronizar. Si no hay candidatos, repasa también `BLOCKED` con dependencias ya resueltas y corrige estados atrasados. Continúa con el trabajo independiente disponible. Si solo quedan reservas, PR o decisiones pendientes, informa **en espera** con IDs, causa y condición de reanudación. Reevalúa al cambiar el remoto o en la siguiente iteración. Solo informa **cola vacía** cuando no quede trabajo abierto en el alcance. Un error de Git implica estado desconocido. Reporta posibles leases huérfanos sin eliminarlos automáticamente.
+
+## Hijos y consolidación
+
+- Leer IDs completos como `T-021a` y `T-021b`. El padre coordina un único PR del módulo. Su lease no ocupa los hijos, y el cierre de un hijo no libera dependientes del padre.
+- Cada hijo hereda las restricciones del padre. Exigir las dependencias externas integradas y cualquier entrega previa indicada. Reclamar cada ID con el paso 3 justo antes de empezar, con rama, agente y worktree independientes. No reservar trabajo futuro ni usar un lease ajeno. El coordinador serializa las ediciones del tablero.
+- B puede ejecutar T-021a y T-021b en paralelo. Para T-024b, esperar la propuesta identificada por SHA de T-024a, incorporada en la rama del módulo. No exigir que el padre ya esté cerrado ni abrir PR por hijo.
+- El coordinador incorpora los resultados a la rama del módulo, registra los SHA de los hijos y comprueba los criterios del padre. Cerrar juntos en el tablero del PR y liberar cada lease solo tras confirmar su cierre en `origin/develop`.
 
 ## Gate de push
 
