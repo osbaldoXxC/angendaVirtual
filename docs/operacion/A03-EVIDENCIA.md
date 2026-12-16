@@ -151,9 +151,10 @@ inserción inválida y se verifica la reversión de las escrituras de prueba.
 La paridad anterior queda resuelta para los elementos que Prisma compara.
 Las pruebas de persistencia aportan evidencia parcial para AP1083–AP1088.
 La autorización por API, la privacidad de las categorías y el cambio de
-contexto completo requieren pruebas de sus recorridos. Permanecen pendientes
-la aprobación del modelo físico, las decisiones residuales de retención y
-contrato wire, y la demostración de reconciliación y RPO/RTO de G11.
+contexto completo requieren pruebas de sus recorridos. El usuario aprobó el modelo
+físico existente el 2026-12-15 en [A03.02](../decisiones/ADR-A03-PROPUESTA.md).
+Permanecen pendientes la retención residual, los contratos de API y la
+demostración de reconciliación y RPO/RTO de G11.
 
 El [procedimiento de recuperación](RECUPERACION-PUNTUAL-Y-STAGING.md)
 requiere una fuente durable independiente para contrastar las revocaciones y

@@ -1,8 +1,18 @@
-# ADR A03 — Persistencia y aislamiento (propuesta)
+# ADR A03 — Persistencia y aislamiento
 
-Estado: PROPUESTA; no habilita migraciones ni implica que las decisiones pendientes estén resueltas.
+## Decisión sobre el modelo físico existente
 
-## Alcance inicial
+El 2026-12-15 el usuario aprobó en A03.02 el modelo físico de las 74
+migraciones integradas en `4bc7cec`. La decisión cubre las claves compuestas
+por propietario y las restricciones especiales de PostgreSQL. El esquema
+Prisma de `53d9291` refleja esas relaciones sin cambiar el SQL instalado.
+
+Quedan fuera de esta aprobación las políticas residuales de retención, los
+contratos de API y la recuperación G11. Las migraciones futuras requieren
+su propia revisión. Se conservan a continuación los antecedentes del diseño
+inicial y el contraste con lo que implementan las 74 migraciones.
+
+## Alcance inicial (histórico)
 
 - PostgreSQL como fuente de verdad y Prisma en la infraestructura del backend. Ningún cliente accede directamente a Prisma o a credenciales de base de datos.
 - Construir primero identidad mínima y agenda: una cuenta puede poseer una agenda propia y actuar como asistente de otros propietarios. El acceso se autoriza en backend; conocer un identificador no concede acceso.
@@ -62,8 +72,8 @@ y las pruebas de transacciones verifican la restricción diferida por separado.
 
 ## Pendientes y límites
 
-- Nombres y tipos físicos exactos, representación de estado/identidad, aprovisionamiento de cuenta verificada, rol de base de datos, migraciones, retención y contrato wire requieren revisión antes de cerrar la decisión. RLS es candidata, no reemplazo de autorización ni decisión aprobada.
-- Diseñar el aislamiento por propietario para todas las tablas antes de agregar relaciones; no cerrar P143–P148 ni las reglas residuales por inferencia.
+- Quedan pendientes las decisiones residuales de retención y contratos de API por operación, así como la evidencia de reconciliación y RPO/RTO de G11. La aprobación del modelo no habilita cambios de roles o RLS.
+- Cada nueva relación requiere revisar el aislamiento por propietario. Las cuestiones P143–P148 se resuelven individualmente según su alcance.
 - Las pruebas se ejecutan solo con datos ficticios en un contenedor local sin exposición pública; credenciales efímeras fuera de Git. Sin despliegue, compras o acceso a infraestructura productiva.
 - Prisma 7.10.1, su cliente y adaptador PostgreSQL y PostgreSQL 18.7 son candidatos sujetos a auditoría completa de dependencias, scripts, licencia, compatibilidad y ARM64 antes de aprobación. No quedan instalados ni fijados por este documento.
 
