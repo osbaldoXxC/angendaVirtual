@@ -47,8 +47,40 @@ El 16 de diciembre de 2026 UTC se verificó el código de
 Vitest ejecutó 21 casos de evidencia firmada en Windows. La prueba
 transaccional pasó sus dos órdenes en PostgreSQL 18.7 Docker AMD64 y
 ARM64 emulado, después de aplicar las 74 migraciones al laboratorio.
-El commit autorizado de una cita, la reconciliación y G11 operativo
+El commit autorizado de una cita, la reconciliación completa y G11 operativo
 siguen pendientes de ejecución.
+
+## Restauración y evidencia de una generación anterior
+
+El siguiente ensayo aplica la migración real de la tabla de autoridad dentro de
+PostgreSQL 18.7. Crea una copia base, archiva el WAL del punto de restauración
+y el de la revocación posterior, y detiene el origen antes de restaurar.
+Registra el número revocado fuera de los dos directorios de datos, dentro
+del mismo contenedor local. PostgreSQL restaura la generación 0 y promueve
+la línea temporal de 1 a 2. El registro de control conserva la generación 1.
+
+```powershell
+node infra/recovery/local/verify-stale-authority.mjs linux/amd64
+node infra/recovery/local/verify-stale-authority.mjs linux/arm64
+```
+
+Se ejecutó el 16 de diciembre de 2026 UTC sobre
+`d47b1892e13e30a8b16912cfb6eb93eaa205b100`, base `296c621`, Node 24.22.3 y
+Docker Desktop en Windows. Ambos comandos dieron
+`AUTHORITY_PITR_STALE_PROOF_REJECTED`, con LSN `0/3000110`, generación
+restaurada 0 y generación externa 1. ARM64 se ejecutó con emulación.
+
+- AP543 · PASS local para replay al punto nombrado y detección del retroceso.
+- ADR R · PASS local de rechazo de atestación antigua por cambio de línea
+  temporal, cambio de época externa y ambos cambios juntos. La misma firma
+  se acepta con la identidad anterior y el reloj del PostgreSQL restaurado,
+  lo que distingue el rechazo por identidad del vencimiento.
+- AP1154 y G11 operativo · NO EJECUTADOS. El caso cubre la generación de
+  autoridad con una clave efímera y un registro de control de laboratorio.
+  Quedan la reconciliación de cuentas eliminadas, permisos y efectos de
+  aviso, la custodia independiente y la apertura autorizada. La revocación
+  del fixture usa la secuencia SQL sobre la tabla migrada. La prueba
+  transaccional anterior cubre el uso real del guard y su función de revocación.
 
 ## Cierre pendiente
 
