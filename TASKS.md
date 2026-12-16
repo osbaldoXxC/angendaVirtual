@@ -603,9 +603,10 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** BLOCKED. PARTIAL. Corte 01/05 en 4c4196b. Clave opaca por alcance autorizado y degradación simulada sin payload tras fallo. Cinco fixtures Node, Prettier con LF, eslint y pnpm verify PASS. AP688 parcial. Integración pendiente de T-011, 304 autorizado y Redis real. Lease de B retenido.
+- **Estado:** BLOCKED. PARTIAL. Corte 01/05 en 4c4196b. Clave opaca por alcance autorizado y degradación simulada sin payload tras fallo. Cinco fixtures Node, Prettier con LF, eslint y pnpm verify PASS. AP688 parcial. Ampliación en 41f420e. Tres pruebas Vitest y cinco fixtures Node PASS de revalidación simulada. Integración pendiente de T-011, 304 autorizado y Redis real. Lease de B retenido.
 - **Programación independiente:** 01/05 · Claves de caché por identidad y matriz de degradación sin Redis real.
 - **Rutas del corte:** `apps/backend/src/cache/agenda-keys.ts` (ruta futura), `apps/backend/src/cache/redis-adapter.ts` (ruta futura).
+- **Ampliación local de B:** A07.01/05 · AP688. Simular cambio de permisos, revocación y caída de la autoridad mientras se espera una lectura de caché. Revalidar antes de devolver un acierto en apps/backend/src/cache/redis-adapter.ts y probar en apps/backend/tests/cache-revalidation.test.ts, dentro de las rutas ratificadas. Sin Redis real, HTTP ni cambios de seguridad.
 - **Aceptación local:** Los cambios de sesión, representación o vínculo no comparten clave. Fallo no concede lectura.
 - **Integración y validación:** T-011 fija invalidaciones. Integrar 304 solo tras autorización, sin competir con A05 en rutas HTTP ni W02 en transporte.
 - **Subtareas de la ficha**
