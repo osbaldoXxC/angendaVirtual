@@ -497,35 +497,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
-### T-010 — A05-T — Temporal y recurrencias
-
-- **ID:** T-010
-- **Assignee/Machine:** A
-- **Ficha de origen:** [A05-T](docs/gobierno/tareas/A05-T.md) · F03 · P1
-- **Objetivo:** Completar las reglas de fecha, hora y zona efectiva, las recurrencias, su edición por ámbito y los cruces temporales.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/backend/src/civil-temporal.ts`, `apps/backend/src/civil-appointment-dates.ts`, `apps/backend/src/civil-recurrence.ts`, `apps/backend/src/civil-series-*.ts`, `apps/backend/src/timed-appointment-service.ts`, `apps/backend/src/timed-appointment-service.test.ts`, `apps/backend/src/civil-appointment-edit.ts` (derivado de ficha A05-T).
-- **Contratos compartidos por confirmar:** Comprobar si las recurrencias requieren cambios en Prisma o en la composición HTTP.
-- **Dependencias:** T-009 (A05)
-- **Condiciones de la ficha:** Aplicar H2 y medir el límite de expansión antes de integrar.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Extremos inclusivo/exclusivo, DST explícito, día completo ocupado por defecto, conteo y preservación de ocurrencias pasadas.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol.
-- **Estado:** IN_PROGRESS · CORTE PARCIAL. Integración pendiente de T-009.
-- **Programación independiente:** 01/03 · Calendario civil, zona y expansión acotada en funciones puras.
-- **Rutas del corte:** `apps/backend/src/civil-temporal.ts`, `apps/backend/src/civil-recurrence.ts`.
-- **Aceptación local:** Nominal 29/02 recuperado, intervalos semiabiertos, DST exige elección y sin duplicar conteo.
-- **Integración y validación:** H2 y T-009 para persistir, validar series y proteger historia. timed-appointment-service.ts se serializa con A05.
-- **Subtareas de la ficha**
-  - A05-T.01. Zona efectiva y DST
-  - A05-T.02. eventos sin hora/all-day
-  - A05-T.03. recurrencias y excepciones
-  - A05-T.04. edición por ámbito
-  - A05-T.05. cruces y recordatorios temporales
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-- **Reserva:** Máquina A creó `refs/heads/lease/T-010` el 2026-12-16T05:27:00Z sobre `296c621a2c342dbe5028dc674e4575b6f2c7ba4c`. Git confirmó `[new branch]`.
-
 ## BLOCKED
 
 ### T-024 — ML06 — Calibración y calidad
@@ -616,6 +587,35 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 - **Contrato de I01.04:** [runbook de recuperación local](docs/operacion/runbooks/recuperacion-local.md) entrega copia y WAL verificables desde custodia local separada. Este corte se integra como excepción por la dependencia técnica de T-032. G11 operativo y el cierre del módulo siguen pendientes.
+
+### T-010 — A05-T — Temporal y recurrencias
+
+- **ID:** T-010
+- **Assignee/Machine:** A
+- **Ficha de origen:** [A05-T](docs/gobierno/tareas/A05-T.md) · F03 · P1
+- **Objetivo:** Completar las reglas de fecha, hora y zona efectiva, las recurrencias, su edición por ámbito y los cruces temporales.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/backend/src/civil-temporal.ts`, `apps/backend/src/civil-appointment-dates.ts`, `apps/backend/src/civil-recurrence.ts`, `apps/backend/src/civil-series-*.ts`, `apps/backend/src/timed-appointment-service.ts`, `apps/backend/src/timed-appointment-service.test.ts`, `apps/backend/src/civil-appointment-edit.ts` (derivado de ficha A05-T).
+- **Contratos compartidos por confirmar:** Comprobar si las recurrencias requieren cambios en Prisma o en la composición HTTP.
+- **Dependencias:** T-009 (A05)
+- **Condiciones de la ficha:** Aplicar H2 y medir el límite de expansión antes de integrar.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Extremos inclusivo/exclusivo, DST explícito, día completo ocupado por defecto, conteo y preservación de ocurrencias pasadas.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol.
+- **Estado:** BLOCKED para la integración de la serie. Evidencia PARTIAL en `5afeb7c` sobre base `296c621`: P32 y AP252–AP255 pasan en funciones puras con Node 24.22.3. Se verificaron recuperación de 29/02, filtro semanal tras ajuste, fechas únicas antes del conteo, ventana semiabierta, límites y elección de offset en la hora repetida. Quedan persistencia e integración con T-009. Máquina A conserva el lease.
+- **Programación independiente:** 01/03 · Calendario civil, zona y expansión acotada en funciones puras.
+- **Rutas del corte:** `apps/backend/src/civil-temporal.ts`, `apps/backend/src/civil-recurrence.ts`.
+- **Aceptación local:** Nominal 29/02 recuperado, intervalos semiabiertos, DST exige elección y sin duplicar conteo.
+- **Integración y validación:** H2 y T-009 para persistir, validar series y proteger historia. timed-appointment-service.ts se serializa con A05.
+- **Subtareas de la ficha**
+  - A05-T.01. Zona efectiva y DST
+  - A05-T.02. eventos sin hora/all-day
+  - A05-T.03. recurrencias y excepciones
+  - A05-T.04. edición por ámbito
+  - A05-T.05. cruces y recordatorios temporales
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- **Reserva:** Máquina A creó `refs/heads/lease/T-010` el 2026-12-16T05:27:00Z sobre `296c621a2c342dbe5028dc674e4575b6f2c7ba4c`. Git confirmó `[new branch]`.
 
 ## DONE
 
