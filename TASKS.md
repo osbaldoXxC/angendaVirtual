@@ -390,36 +390,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - ML07.05. plan de activación y rollback
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
-### T-026 — ML08 — NLU textual
-
-- **ID:** T-026
-- **Assignee/Machine:** —
-- **Ficha de origen:** [ML08](docs/gobierno/tareas/ML08.md) · F05 · P1
-- **Objetivo:** Completar la integración del NLU textual, con coordinador global, cuotas, reintentos, confirmaciones e historial privado.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/backend/src/nlu-running-job.ts`, `apps/backend/src/nlu-text-turn.ts`, `apps/backend/src/nlu-proposal-confirmation.ts`, `apps/backend/tests/nlu-text-turn.test.ts`, `apps/backend/tests/nlu-proposal-confirmation.test.ts`, `apps/web/src/NluConversation.tsx` (derivado de ficha ML08).
-- **Rutas ratificadas del módulo:** `apps/backend/src/nlu-queue-policy.ts`, `apps/backend/src/nlu-redis-coordinator.ts`, `apps/backend/src/ml-coordinator.ts`, `apps/backend/src/nlu-history.ts`, `apps/backend/src/nlu-feedback.ts` y `apps/backend/tests/nlu-*.test.ts` del alcance. No reemplazar unilateralmente coordinación SQL, ni cambiar retenciones o esquema.
-- **Contratos compartidos por confirmar:** Comprobar si la integración textual requiere `apps/backend/src/application-http.ts` o tipos exportados en `packages/**`.
-- **Dependencias:** T-025 (ML07), T-011 (A06), T-012 (A07)
-- **Condiciones de la ficha:** Lua y equidad por evaluar, acceso feedback pendiente, límites de texto y contexto.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10) Espera y ejecución 60 s independientes, reintento dentro plazo, estados 15 min, historial privado 30 días por mensaje, no bypass.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-025, T-011, T-012.
-- **Programación independiente:** 01/03 · Simular política de equidad y cuotas, sin crear cola activa.
-- **Rutas del corte:** `apps/backend/src/nlu-queue-policy.ts` (ruta futura), `apps/backend/tests/nlu-queue-policy.test.ts` (ruta futura).
-- **Aceptación local:** Límite global 1, pendientes 20/5, tiempos independientes, ningún trabajo duplicado al vencer.
-- **Integración y validación:** H6. Con T-025/A06/A07 probar Lua y fencing. Resolver transición desde ml-coordinator.ts sin dos autoridades de admisión y reservar integración HTTP.
-- **Subtareas de la ficha**
-  - ML08.01. Coordinador Redis
-  - ML08.02. cuotas 20/5 y una activa
-  - ML08.03. equidad/atomicidad/reintento
-  - ML08.04. polling 1–5 s
-  - ML08.05. confirmaciones
-  - ML08.06. historial/feedback/títulos
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
 ### T-027 — ML09 — STT autoalojado
 
 - **ID:** T-027
@@ -524,6 +494,36 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ## IN_PROGRESS
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
+
+### T-026 — ML08 — NLU textual
+
+- **ID:** T-026
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML08](docs/gobierno/tareas/ML08.md) · F05 · P1
+- **Objetivo:** Completar la integración del NLU textual, con coordinador global, cuotas, reintentos, confirmaciones e historial privado.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/backend/src/nlu-running-job.ts`, `apps/backend/src/nlu-text-turn.ts`, `apps/backend/src/nlu-proposal-confirmation.ts`, `apps/backend/tests/nlu-text-turn.test.ts`, `apps/backend/tests/nlu-proposal-confirmation.test.ts`, `apps/web/src/NluConversation.tsx` (derivado de ficha ML08).
+- **Rutas ratificadas del módulo:** `apps/backend/src/nlu-queue-policy.ts`, `apps/backend/src/nlu-redis-coordinator.ts`, `apps/backend/src/ml-coordinator.ts`, `apps/backend/src/nlu-history.ts`, `apps/backend/src/nlu-feedback.ts` y `apps/backend/tests/nlu-*.test.ts` del alcance. No reemplazar unilateralmente coordinación SQL, ni cambiar retenciones o esquema.
+- **Contratos compartidos por confirmar:** Comprobar si la integración textual requiere `apps/backend/src/application-http.ts` o tipos exportados en `packages/**`.
+- **Dependencias:** T-025 (ML07), T-011 (A06), T-012 (A07)
+- **Condiciones de la ficha:** Lua y equidad por evaluar, acceso feedback pendiente, límites de texto y contexto.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10) Espera y ejecución 60 s independientes, reintento dentro plazo, estados 15 min, historial privado 30 días por mensaje, no bypass.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** IN_PROGRESS. Corte 01/03 de B. Lease adquirido UTC=2026-12-16T05:21:43Z.
+- **Programación independiente:** 01/03 · Simular política de equidad y cuotas, sin crear cola activa.
+- **Rutas del corte:** `apps/backend/src/nlu-queue-policy.ts` (ruta futura), `apps/backend/tests/nlu-queue-policy.test.ts` (ruta futura).
+- **Aceptación local:** Límite global 1, pendientes 20/5, tiempos independientes, ningún trabajo duplicado al vencer.
+- **Integración y validación:** H6. Con T-025/A06/A07 probar Lua y fencing. Resolver transición desde ml-coordinator.ts sin dos autoridades de admisión y reservar integración HTTP.
+- **Subtareas de la ficha**
+  - ML08.01. Coordinador Redis
+  - ML08.02. cuotas 20/5 y una activa
+  - ML08.03. equidad/atomicidad/reintento
+  - ML08.04. polling 1–5 s
+  - ML08.05. confirmaciones
+  - ML08.06. historial/feedback/títulos
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ## BLOCKED
 
