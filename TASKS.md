@@ -507,10 +507,14 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - Autorizado: proponer umbrales y métricas con justificación técnica y documentar las herramientas de escaneo. No autorizado: declarar aprobados los umbrales o métricas ni publicar. Estado de umbrales y métricas: propuestos, pendientes de validación humana. La revisión legal y de riesgo sigue pendiente.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
+## IN_PROGRESS
+
+Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
+
 ### T-032 — Seguridad — Autoridad durable de escritura
 
 - **ID:** T-032
-- **Assignee/Machine:** —. A para la parte Docker/ARM. Responsable de seguridad y revisión independiente por asignar.
+- **Assignee/Machine:** Máquina A.
 - **Ficha de origen:** [ADR R](docs/decisiones/ADR-RPO-AUTORIDAD-ESCRITURA.md) · transversal A03/A04 e I01. No añade un módulo ni un PR por subtarea.
 - **Objetivo:** Verificar protección local mediante copia, cadena WAL, identidad, generación, vigencia y revocación transaccional.
 - **No objetivos:** Habilitar producción, eludir denegación, modificar seguridad ajena al ADR, aplicar infraestructura o restaurar datos reales.
@@ -518,12 +522,9 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Dependencias:** T-007 y T-008 integrados localmente. Esperar contrato local verificable de T-029 (I01.04) con SHA, entorno y custodia separados. No exigir SKU, DNS, financiación AWS ni el cierre productivo de I01.
 - **Criterios de aceptación:** G01–G07 aplicables y ensayo local G11 según ADR. Evidencia de denegación, carrera, caducidad durante espera, PITR, reconciliación y commit positivo ficticio sin dobles del guard. Producción se valida en I01/I02. Los parámetros candidatos requieren medición.
 - **Comando de verificación:** `pnpm verify` y pruebas del ADR en entorno aislado durante la fase autorizada. NO EJECUTADO.
-- **Modelo asignado por el orquestador:** pendiente.
-- **Estado:** TODO para el alcance local aprobado. T-007 y T-008 integrados. El [contrato local I01.04](docs/operacion/runbooks/recuperacion-local.md) aporta el ensayo `66eb9f2` y su evidencia. Confirmar que ambos figuran en `origin/develop` antes de reclamar. Las reservas de contratos, los criterios transaccionales y el cierre operativo conservan sus condiciones.
-
-## IN_PROGRESS
-
-Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol.
+- **Estado:** IN_PROGRESS para el alcance local aprobado. T-007 y T-008 integrados. El [contrato I01.04](docs/operacion/runbooks/recuperacion-local.md) está en `296c621` y aporta el ensayo `66eb9f2`. Las reservas de contratos, los criterios transaccionales y el cierre operativo conservan sus condiciones.
+- **Reserva:** Máquina A creó `refs/heads/lease/T-032` el 2026-12-16T05:17:48Z en `296c621a2c342dbe5028dc674e4575b6f2c7ba4c`. Git confirmó `[new branch]`.
 
 ## BLOCKED
 
