@@ -437,6 +437,36 @@ reconciliada. La prueba cubre una línea temporal en volúmenes separados
 del mismo host. La custodia operativa y la cota de commit siguen
 pendientes.
 
+## Hora recuperable acreditada por un marcador confirmado
+
+El ensayo `651c2f5d4147b6fc2371bff2cba724f7393d963b`, base `296c621`,
+pasó el 16 de diciembre de 2026 UTC con PostgreSQL 18.7 en Docker
+AMD64 y ARM64 emulado. Se usó el comando con imagen de aplicación de
+la sección de lecturas HTTP. El modo básico sin esa imagen también pasó
+en AMD64 al LSN `0/4006E30`.
+
+En una transacción técnica se registró un identificador ficticio, la
+generación de autoridad y la hora de PostgreSQL tomada antes del commit.
+`pg_waldump` acreditó el commit de esa transacción en el WAL archivado
+antes del punto elegido. Tras restaurar, el verificador exigió el mismo
+identificador, generación y hora. La atestación de prueba tomó esa hora
+conservadora como punto recuperable y vinculó el identificador como
+`restoreProofId`.
+
+El origen confirmó otro marcador técnico más reciente de la misma
+generación. Su commit estaba después del LSN elegido y la fila no apareció
+al restaurar. El ensayo conservó como hora recuperable la del primer
+marcador. Los ensayos con las rutas reales llegaron al LSN `0/400DC90`
+en AMD64 y `0/400DC98` en ARM64. Ambos emitieron
+`AUTHORITY_RECOVERABLE_MARKER confirmed=1 newer=outside`. También
+pasaron las comprobaciones anteriores de cadena, sesiones, vínculos,
+avisos y dispositivos push.
+
+AP1189 conserva evidencia local parcial. El caso acredita el punto
+recuperable de una copia concreta en el mismo host. Quedan pendientes
+el límite hasta el commit durable de negocio y la certificación operativa
+del RPO.
+
 ## Cierre pendiente
 
 PostgreSQL 18.7 suspende las interrupciones y desactiva
