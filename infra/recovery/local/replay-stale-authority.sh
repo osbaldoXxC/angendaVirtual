@@ -288,7 +288,8 @@ SQL
             -v assistant="$RPO_FIXTURE_ASSISTANT" -v controlAssistant="$RPO_FIXTURE_CONTROL_ASSISTANT" \
             -v assistantSession="$RPO_FIXTURE_ASSISTANT_SESSION" -v controlAssistantSession="$RPO_FIXTURE_CONTROL_ASSISTANT_SESSION" \
             -v assistantDigest="$RPO_FIXTURE_ASSISTANT_DIGEST" -v controlAssistantDigest="$RPO_FIXTURE_CONTROL_ASSISTANT_DIGEST" \
-            -v appointment="$RPO_FIXTURE_APPOINTMENT" <<'SQL' >/dev/null
+            -v appointment="$RPO_FIXTURE_APPOINTMENT" -v deletedAppointment="$RPO_FIXTURE_DELETED_APPOINTMENT" \
+            -v deletedAssignment="$RPO_FIXTURE_DELETED_ASSIGNMENT" -v deletedReminder="$RPO_FIXTURE_DELETED_REMINDER" <<'SQL' >/dev/null
 INSERT INTO auth_sessions (
     id, user_id, refresh_family_id, access_token_digest, access_issued_at,
     access_expires_at, created_at, expires_at
@@ -303,16 +304,24 @@ INSERT INTO calendars(id, owner_id) VALUES (:'calendar'::uuid, :'owner'::uuid);
 INSERT INTO timed_appointments (
     id, owner_id, calendar_id, title, reason, place, modality, priority,
     visibility, time_zone, starts_at, created_at
-) VALUES (
-    :'appointment'::uuid, :'owner'::uuid, :'calendar'::uuid,
+) SELECT
+    id, :'owner'::uuid, :'calendar'::uuid,
     'Synthetic shared appointment', 'Synthetic reason', 'Synthetic place', 'VIRTUAL', 'NORMAL',
     'SHARED', 'UTC', current_timestamp + interval '1 day', current_timestamp
-);
+FROM (VALUES (:'appointment'::uuid), (:'deletedAppointment'::uuid)) AS fixture(id);
 INSERT INTO appointment_assignments (
     id, appointment_id, owner_id, assignee_id, link_revision, created_at
 )
 SELECT assignee, :'appointment'::uuid, :'owner'::uuid, assignee, 1, current_timestamp
 FROM (VALUES (:'assistant'::uuid), (:'controlAssistant'::uuid)) AS fixture(assignee);
+INSERT INTO appointment_assignments (id, appointment_id, owner_id, assignee_id, link_revision, created_at)
+VALUES (:'deletedAssignment'::uuid, :'deletedAppointment'::uuid, :'owner'::uuid,
+        :'controlAssistant'::uuid, 1, clock_timestamp());
+INSERT INTO scheduled_reminders (id, owner_id, appointment_id, revision, recipient_id, due_at, created_at)
+VALUES (:'deletedReminder'::uuid, :'owner'::uuid, :'deletedAppointment'::uuid, 1,
+        :'controlAssistant'::uuid, clock_timestamp() + interval '2 hours', clock_timestamp());
+INSERT INTO reminder_outbox (id, reminder_id, created_at)
+VALUES (:'deletedReminder'::uuid, :'deletedReminder'::uuid, clock_timestamp());
 SQL
         seed_push_devices
     fi
@@ -402,7 +411,7 @@ SQL
     test "$revoked_generation" -eq "$((original_generation + 1))"
     test "$(session_count "$RPO_FIXTURE_TARGET")" = 0
     test "$(session_count "$RPO_FIXTURE_CONTROL")" = 1
-    local due_ms attempted_ms push_revoked_ms
+    local due_ms attempted_ms push_revoked_ms deleted_ms
     if [ -d /migrations ]; then
         test "$(push_state)" = 'cleared|active|active'
         push_revoked_ms=$(server_time)
@@ -411,6 +420,9 @@ SQL
         read -r due_ms attempted_ms <<<"$(record_uncertain_reminder)"
         test "$due_ms" -gt "$recoverable_at"
         test "$attempted_ms" -ge "$recoverable_at"
+        deleted_ms=$(server_time)
+        test "$(apply_appointment_deletion "$RPO_FIXTURE_OWNER" 1 "$deleted_ms")" = apply
+        test "$(appointment_deletion_snapshot)" = '2|PRIVATE|t|t|t|t|1|1|1|1'
     fi
     revocation_segment=$(sql -c 'SELECT pg_walfile_name(pg_current_wal_insert_lsn())')
     test "$revocation_segment" != "$restore_segment"
@@ -446,6 +458,7 @@ SELECT pg_sleep_until(to_timestamp(:'expireMs'::numeric / 1000) + interval '1 mi
 SQL
         printf 'AUTHORITY_REMINDER_EVENTS %s %s\n' "$due_ms" "$attempted_ms"
         printf 'AUTHORITY_PUSH_EVENT %s\n' "$push_revoked_ms"
+        printf 'AUTHORITY_APPOINTMENT_DELETE_EVENT %s\n' "$deleted_ms"
     fi
 }
 
@@ -650,6 +663,48 @@ reconcile_push_devices() {
     printf 'AUTHORITY_PUSH_RECONCILED session=cleared explicit=cleared control=active mismatch=denied replay=0\n'
 }
 
+apply_appointment_deletion() {
+    sql -v owner="$1" -v baseVersion="$2" -v deletedMs="$3" \
+        -v appointment="$RPO_FIXTURE_DELETED_APPOINTMENT" -v audit="$RPO_FIXTURE_DELETION_AUDIT" \
+        -v assignment="$RPO_FIXTURE_DELETED_ASSIGNMENT" -v assignmentAudit="$RPO_FIXTURE_DELETION_ASSIGNMENT_AUDIT" \
+        -v reminder="${4:-$RPO_FIXTURE_DELETED_REMINDER}" \
+        -v request="$RPO_FIXTURE_DELETION_REQUEST" -v requestDigest="$RPO_FIXTURE_DELETION_DIGEST" \
+        -f /reconcile-appointment.sql
+}
+
+appointment_deletion_snapshot() {
+    sql -v appointment="$RPO_FIXTURE_DELETED_APPOINTMENT" \
+        -v assignment="$RPO_FIXTURE_DELETED_ASSIGNMENT" -v reminder="$RPO_FIXTURE_DELETED_REMINDER" <<'SQL'
+SELECT a.version, a.visibility, a.deleted_at IS NOT NULL, x.removed_at IS NOT NULL,
+       r.cancelled_at IS NOT NULL, o.cancelled_at IS NOT NULL,
+       (SELECT count(*) FROM timed_appointment_audit WHERE appointment_id = a.id AND operation = 'DELETE'),
+       (SELECT count(*) FROM appointment_assignment_audit WHERE assignment_id = x.id AND operation = 'REMOVE_ON_DELETE'),
+       (SELECT count(*) FROM timed_appointment_mutation_receipts WHERE appointment_id = a.id AND operation = 'DELETE'),
+       (SELECT count(*) FROM timed_appointment_revisions WHERE appointment_id = a.id AND operation = 'DELETE')
+FROM timed_appointments a JOIN appointment_assignments x ON x.appointment_id = a.id AND x.owner_id = a.owner_id
+JOIN scheduled_reminders r ON r.appointment_id = a.id AND r.owner_id = a.owner_id
+JOIN reminder_outbox o ON o.reminder_id = r.id
+WHERE a.id = :'appointment'::uuid AND x.id = :'assignment'::uuid AND r.id = :'reminder'::uuid;
+SQL
+}
+
+reconcile_appointment_deletion() {
+    local initial='1|SHARED|f|f|f|f|0|0|0|0' deleted='2|PRIVATE|t|t|t|t|1|1|1|1'
+    local at="$RPO_FIXTURE_DELETED_AT"
+    local version="$RPO_FIXTURE_DELETION_BASE_VERSION"
+    test "$(appointment_deletion_snapshot)" = "$initial"
+    test "$(apply_appointment_deletion "$RPO_FIXTURE_CONTROL_ASSISTANT" "$version" "$at")" = deny
+    test "$(apply_appointment_deletion "$RPO_FIXTURE_OWNER" "$((version + 1))" "$at")" = deny
+    test "$(apply_appointment_deletion "$RPO_FIXTURE_OWNER" "$version" "$at" "$RPO_FIXTURE_FUTURE_REMINDER")" = deny
+    test "$(appointment_deletion_snapshot)" = "$initial"
+    test "$(apply_appointment_deletion "$RPO_FIXTURE_OWNER" "$version" "$at")" = apply
+    test "$(appointment_deletion_snapshot)" = "$deleted"
+    test "$(apply_appointment_deletion "$RPO_FIXTURE_OWNER" "$version" "$((at + 1))")" = deny
+    test "$(apply_appointment_deletion "$RPO_FIXTURE_OWNER" "$version" "$at")" = already
+    test "$(appointment_deletion_snapshot)" = "$deleted"
+    printf 'AUTHORITY_APPOINTMENT_DELETION_RECONCILED version=2 assignment=removed reminder=cancelled mismatch=denied replay=0\n'
+}
+
 serve_reconciled_database() {
     sql -v fixturePassword="$RPO_FIXTURE_ROUTE_PASSWORD" <<'SQL' >/dev/null
 ALTER ROLE postgres PASSWORD :'fixturePassword';
@@ -672,6 +727,7 @@ case "$mode" in
         recover_database
         reconcile_reminders
         reconcile_push_devices
+        reconcile_appointment_deletion
         serve_reconciled_database
         ;;
     *) exit 2 ;;

@@ -18,6 +18,7 @@ const fixtureValue = (name: string): string => {
   return value;
 };
 const prisma = new PrismaClient({
+  log: ["error"],
   adapter: new PrismaPg({
     host: "/route-socket",
     port: 55432,
@@ -115,6 +116,16 @@ try {
   );
   assert.equal(allowedDetail.status, 200);
   assert.equal((await allowedDetail.json()).id, appointment);
+  const deletedId = fixtureValue("RPO_FIXTURE_DELETED_APPOINTMENT");
+  const deletedDetail = await request(
+    listing + "/appointment/" + deletedId,
+    "RPO_FIXTURE_CONTROL_ASSISTANT_TOKEN",
+  );
+  assert.equal(deletedDetail.status, 404);
+  assert.equal(await deletedDetail.text(), "");
+  console.log(
+    "AUTHORITY_RECOVERED_DELETION_ROUTES appointment=404 list=excluded control=200",
+  );
   console.log(
     "AUTHORITY_RECOVERED_ROUTES_DENIED session=401 link=404 controls=200",
   );

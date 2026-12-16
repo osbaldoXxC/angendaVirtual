@@ -77,6 +77,13 @@ const reminderSql = fileURLToPath(
 const pushDeviceSql = fileURLToPath(
   new URL("./reconcile-restored-push-device.sql", import.meta.url),
 );
+const appointmentSql = fileURLToPath(
+  new URL("./reconcile-restored-appointment.sql", import.meta.url),
+);
+const appointmentMount =
+  "type=bind,source=" +
+  appointmentSql +
+  ",target=/reconcile-appointment.sql,readonly";
 const runId = randomUUID();
 const prefix = "agenda-t032-" + runId;
 const volumeLabel = "agenda.rpo.probe=" + runId;
@@ -90,6 +97,12 @@ const fixture = {
   RPO_FIXTURE_CONTROL_ASSISTANT: randomUUID(),
   RPO_FIXTURE_CALENDAR: randomUUID(),
   RPO_FIXTURE_APPOINTMENT: randomUUID(),
+  RPO_FIXTURE_DELETED_APPOINTMENT: randomUUID(),
+  RPO_FIXTURE_DELETED_ASSIGNMENT: randomUUID(),
+  RPO_FIXTURE_DELETED_REMINDER: randomUUID(),
+  RPO_FIXTURE_DELETION_AUDIT: randomUUID(),
+  RPO_FIXTURE_DELETION_ASSIGNMENT_AUDIT: randomUUID(),
+  RPO_FIXTURE_DELETION_REQUEST: randomUUID(),
   RPO_FIXTURE_ASSISTANT_SESSION: randomUUID(),
   RPO_FIXTURE_CONTROL_ASSISTANT_SESSION: randomUUID(),
   RPO_FIXTURE_EXPIRED_REMINDER: randomUUID(),
@@ -109,6 +122,34 @@ const fixture = {
   RPO_FIXTURE_ASSISTANT_DIGEST: tokenDigest(tokens.assistant),
   RPO_FIXTURE_CONTROL_ASSISTANT_DIGEST: tokenDigest(tokens.controlAssistant),
 };
+const deletionImpact = createHash("sha256")
+  .update(
+    JSON.stringify({
+      ownerId: fixture.RPO_FIXTURE_OWNER,
+      appointmentId: fixture.RPO_FIXTURE_DELETED_APPOINTMENT,
+      version: 1,
+      assignments: [
+        [
+          fixture.RPO_FIXTURE_DELETED_ASSIGNMENT,
+          fixture.RPO_FIXTURE_CONTROL_ASSISTANT,
+          null,
+        ],
+      ],
+    }),
+  )
+  .digest("hex");
+fixture.RPO_FIXTURE_DELETION_DIGEST = createHash("sha256")
+  .update(
+    JSON.stringify({
+      appointmentId: fixture.RPO_FIXTURE_DELETED_APPOINTMENT,
+      action: "DELETE",
+      requestKey: fixture.RPO_FIXTURE_DELETION_REQUEST,
+      baseVersion: 1,
+      confirmed: true,
+      impactToken: deletionImpact,
+    }),
+  )
+  .digest("hex");
 const volumeNames = [];
 let sourceId;
 let recoveryId;
@@ -208,6 +249,7 @@ function runRouteProbe(socketMount, replayedAt) {
     RPO_FIXTURE_ROUTE_CLOCK_MS: replayedAt,
     RPO_FIXTURE_OWNER: fixture.RPO_FIXTURE_OWNER,
     RPO_FIXTURE_APPOINTMENT: fixture.RPO_FIXTURE_APPOINTMENT,
+    RPO_FIXTURE_DELETED_APPOINTMENT: fixture.RPO_FIXTURE_DELETED_APPOINTMENT,
     RPO_FIXTURE_TARGET_TOKEN: tokens.target.toString("base64url"),
     RPO_FIXTURE_CONTROL_TOKEN: tokens.control.toString("base64url"),
     RPO_FIXTURE_ASSISTANT_TOKEN: tokens.assistant.toString("base64url"),
@@ -630,6 +672,8 @@ try {
           "type=bind,source=" +
             pushDeviceSql +
             ",target=/reconcile-push-device.sql,readonly",
+          "--mount",
+          appointmentMount,
         ]
       : []),
     image,
@@ -734,6 +778,7 @@ try {
     generateKeyPairSync("ed25519");
   let reminders = null;
   let pushDevice = null;
+  let appointmentDeletion = null;
   if (appImage) {
     const [expiredDueMs, attemptedMs, extra] = marker(
       sourceOutput,
@@ -763,9 +808,26 @@ try {
       auditId: fixture.RPO_FIXTURE_PUSH_AUDIT,
       revokedMs,
     };
+    const [deletedAt, ...extraFields] = marker(
+      sourceOutput,
+      "AUTHORITY_APPOINTMENT_DELETE_EVENT",
+    );
+    assert(/^\d{13}$/.test(deletedAt) && extraFields.length === 0);
+    assert(Number(deletedAt) > Number(recoverableAt));
+    appointmentDeletion = {
+      appointmentId: fixture.RPO_FIXTURE_DELETED_APPOINTMENT,
+      assignmentId: fixture.RPO_FIXTURE_DELETED_ASSIGNMENT,
+      reminderId: fixture.RPO_FIXTURE_DELETED_REMINDER,
+      auditId: fixture.RPO_FIXTURE_DELETION_AUDIT,
+      assignmentAuditId: fixture.RPO_FIXTURE_DELETION_ASSIGNMENT_AUDIT,
+      requestKey: fixture.RPO_FIXTURE_DELETION_REQUEST,
+      requestDigest: fixture.RPO_FIXTURE_DELETION_DIGEST,
+      baseVersion: 1,
+      deletedAt,
+    };
   }
   const record = {
-    version: 5,
+    version: 6,
     runId,
     systemIdentifier,
     timeline,
@@ -785,6 +847,7 @@ try {
     },
     reminders,
     pushDevice,
+    appointmentDeletion,
   };
   const signature = sign(
     null,
@@ -842,6 +905,20 @@ try {
       /Invalid revocation journal signature/,
     );
   }
+  if (appointmentDeletion) {
+    const modifiedDeletion = JSON.parse(stored);
+    modifiedDeletion.record.appointmentDeletion.appointmentId =
+      fixture.RPO_FIXTURE_APPOINTMENT;
+    assert.throws(
+      () =>
+        verifyJournal(
+          JSON.stringify(modifiedDeletion),
+          record,
+          journalPublicKey,
+        ),
+      /Invalid revocation journal signature/,
+    );
+  }
   assert.throws(
     () =>
       verifyJournal(
@@ -880,7 +957,10 @@ try {
   ];
   let output;
   if (appImage) {
-    assert(revoked.reminders && revoked.pushDevice);
+    assert(
+      revoked.reminders && revoked.pushDevice && revoked.appointmentDeletion,
+    );
+    const deletion = revoked.appointmentDeletion;
     const socket = createVolume("route-socket");
     const socketMount =
       "type=volume,source=" + socket + ",target=/route-socket";
@@ -899,6 +979,26 @@ try {
       "RPO_FIXTURE_REMINDER_ATTEMPTED_MS=" + revoked.reminders.attemptedMs,
       "--env",
       "RPO_FIXTURE_PUSH_REVOKED_MS=" + revoked.pushDevice.revokedMs,
+      "--env",
+      "RPO_FIXTURE_DELETED_AT=" + deletion.deletedAt,
+      "--env",
+      "RPO_FIXTURE_DELETED_APPOINTMENT=" + deletion.appointmentId,
+      "--env",
+      "RPO_FIXTURE_DELETED_ASSIGNMENT=" + deletion.assignmentId,
+      "--env",
+      "RPO_FIXTURE_DELETED_REMINDER=" + deletion.reminderId,
+      "--env",
+      "RPO_FIXTURE_DELETION_AUDIT=" + deletion.auditId,
+      "--env",
+      "RPO_FIXTURE_DELETION_ASSIGNMENT_AUDIT=" + deletion.assignmentAuditId,
+      "--env",
+      "RPO_FIXTURE_DELETION_REQUEST=" + deletion.requestKey,
+      "--env",
+      "RPO_FIXTURE_DELETION_DIGEST=" + deletion.requestDigest,
+      "--env",
+      "RPO_FIXTURE_DELETION_BASE_VERSION=" + deletion.baseVersion,
+      "--mount",
+      appointmentMount,
       "--mount",
       "type=bind,source=" +
         reminderSql +
@@ -938,7 +1038,33 @@ try {
     ];
     assert.deepEqual(marker(output, "AUTHORITY_PUSH_RECONCILED"), pushResult);
     console.log("AUTHORITY_PUSH_RECONCILED", platform, ...pushResult);
+    const deletionResult = [
+      "version=2",
+      "assignment=removed",
+      "reminder=cancelled",
+      "mismatch=denied",
+      "replay=0",
+    ];
+    assert.deepEqual(
+      marker(output, "AUTHORITY_APPOINTMENT_DELETION_RECONCILED"),
+      deletionResult,
+    );
+    console.log(
+      "AUTHORITY_APPOINTMENT_DELETION_RECONCILED",
+      platform,
+      ...deletionResult,
+    );
     const routes = runRouteProbe(socketMount, replayedAt);
+    const deletedRoutes = ["appointment=404", "list=excluded", "control=200"];
+    assert.deepEqual(
+      marker(routes, "AUTHORITY_RECOVERED_DELETION_ROUTES"),
+      deletedRoutes,
+    );
+    console.log(
+      "AUTHORITY_RECOVERED_DELETION_ROUTES",
+      platform,
+      ...deletedRoutes,
+    );
     assert(
       routes
         .split(/\r?\n/)
