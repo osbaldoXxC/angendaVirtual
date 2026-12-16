@@ -8,6 +8,11 @@ log="$work/postgres.log"
 backup=/vault/base
 archive=/vault/wal
 decisions=/decisions
+mode="${RPO_PREPARE_MODE:-archived}"
+case "$mode" in
+    archived|pending) ;;
+    *) exit 2 ;;
+esac
 export PGHOST="$work" PGDATABASE=postgres PGUSER=postgres PGPORT=55435
 
 cleanup() {
@@ -99,7 +104,13 @@ load_prepare_proof() {
     [[ "${RPO_PREPARE_RUN_ID:-}" =~ ^[0-9a-f]{32}$ ]]
     pg_verifybackup "$backup" >/dev/null
     check_archived_prepare "$stop_lsn" "$rollback_xid" "$commit_xid"
-    check_archived_source_outcomes "$stop_lsn" "$source_end_lsn" "${stop_segment:0:8}" "$rollback_xid" "$commit_xid"
+    if [ "$mode" = pending ]; then
+        test "$source_end_lsn" = "$stop_lsn"
+        [[ "${RPO_PREPARE_GRANT_GENERATION:-}" =~ ^[1-9][0-9]{0,8}$ ]]
+        [[ "${RPO_PREPARE_GRANT_DEADLINE:-}" =~ ^[0-9]{13}$ ]]
+    else
+        check_archived_source_outcomes "$stop_lsn" "$source_end_lsn" "${stop_segment:0:8}" "$rollback_xid" "$commit_xid"
+    fi
     archive_digest=$(
         cd /vault
         sha256sum -- prepare-proof base/backup_manifest wal/[0-9A-F]* | sha256sum | cut -d' ' -f1
@@ -107,8 +118,27 @@ load_prepare_proof() {
 }
 
 decision_payload() {
-    printf '%s\n' 'agenda-rpo-local-prepared-v1' "$RPO_PREPARE_RUN_ID" "$origin_id" \
+    printf '%s\n' 'agenda-rpo-local-prepared-v2' "$mode" "$RPO_PREPARE_RUN_ID" "$origin_id" \
         "${stop_segment:0:8}" "$stop_lsn" "$archive_digest" "$1" "$2" "$3"
+    if [ "$mode" = pending ]; then
+        printf '%s\n' "$RPO_PREPARE_GRANT_GENERATION" "$RPO_PREPARE_GRANT_DEADLINE"
+    fi
+}
+
+decision_batch_digest() {
+    (
+        cd "$decisions"
+        sha256sum -- operator.pub rollback rollback.sig commit commit.sig | sha256sum | cut -d' ' -f1
+    )
+}
+
+require_fresh_grant() {
+    local observed
+    observed=$(date -u +%s%3N)
+    if ! [[ "$observed" =~ ^[0-9]{13}$ ]] || [ "$observed" -ge "$RPO_PREPARE_GRANT_DEADLINE" ]; then
+        printf 'RPO_PREPARE_GRANT_EXPIRED\n' >&2
+        return 1
+    fi
 }
 
 sign_decision() {
@@ -120,14 +150,21 @@ sign_decision() {
 
 sign_decisions() {
     load_prepare_proof
+    if [ "$mode" = pending ]; then require_fresh_grant; fi
     openssl genpkey -algorithm ED25519 -out "$work/operator.pem"
     ( set -o noclobber; openssl pkey -in "$work/operator.pem" -pubout >"$decisions/operator.pub" )
 
-    # Translate only the fixture outcomes confirmed in the archived source WAL.
+    # These are the two prescribed outcomes of the disposable fixture.
     sign_decision rollback rollback rpo-pitr-rollback "$rollback_xid"
     sign_decision commit commit rpo-pitr-commit "$commit_xid"
     sign_decision wrong-xid rollback rpo-pitr-rollback "$commit_xid"
     sync -f "$decisions"
+    if [ "$mode" = pending ]; then
+        local publication_digest
+        publication_digest=$(decision_batch_digest)
+        require_fresh_grant
+        printf 'RPO_PREPARE_TRUSTED_PUBLICATION %s\n' "$publication_digest"
+    fi
     printf 'RPO_PREPARE_TRUSTED_KEY %s\n' "$(sha256sum "$decisions/operator.pub" | cut -d' ' -f1)"
 }
 
@@ -149,12 +186,35 @@ SQL
 )" = "$xid"
 }
 
+verify_pending_publication() {
+    local trusted_publication="${RPO_PREPARE_TRUSTED_PUBLICATION:-}"
+    if ! [[ "$trusted_publication" =~ ^[0-9a-f]{64}$ ]] ||
+        [ "$(decision_batch_digest)" != "$trusted_publication" ]
+    then
+        printf 'RPO_PREPARE_PUBLICATION_UNCONFIRMED\n' >&2
+        return 1
+    fi
+}
+
 resolve_signed_decisions() {
     local trusted_key="${RPO_PREPARE_TRUSTED_KEY:-}"
     local another_run=00000000000000000000000000000001
     if [ "$RPO_PREPARE_RUN_ID" = "$another_run" ]; then another_run=00000000000000000000000000000002; fi
     [[ "$trusted_key" =~ ^[0-9a-f]{64}$ ]]
     test "$(sha256sum "$decisions/operator.pub" | cut -d' ' -f1)" = "$trusted_key"
+    if [ "$mode" = pending ]; then
+        if RPO_PREPARE_TRUSTED_PUBLICATION= verify_pending_publication 2>/dev/null; then
+            printf 'A publication without acknowledgment was accepted\n' >&2
+            return 1
+        fi
+        verify_pending_publication
+        if RPO_PREPARE_GRANT_GENERATION="$((RPO_PREPARE_GRANT_GENERATION + 1))" \
+            matches_signed_decision "$decisions/commit" "$decisions/commit.sig" commit rpo-pitr-commit "$commit_xid"
+        then
+            printf 'An obsolete generation was accepted\n' >&2
+            return 1
+        fi
+    fi
     (cat "$decisions/rollback"; printf '\n') >"$work/tampered"
     if matches_signed_decision "$work/tampered" "$decisions/rollback.sig" rollback rpo-pitr-rollback "$rollback_xid" ||
         matches_signed_decision "$decisions/wrong-xid" "$decisions/wrong-xid.sig" rollback rpo-pitr-rollback "$rollback_xid" ||
@@ -171,7 +231,12 @@ resolve_signed_decisions() {
     matches_signed_decision "$decisions/commit" "$decisions/commit.sig" commit rpo-pitr-commit "$commit_xid"
     assert_prepared_binding rpo-pitr-rollback "$rollback_xid"
     assert_prepared_binding rpo-pitr-commit "$commit_xid"
+    if [ "$mode" = pending ]; then
+        require_fresh_grant
+        printf 'RPO_PREPARE_PRECOMMIT arch=%s archive=verified decision=published generation_change=denied missing_ack=denied origin_commit=0\n' "$(uname -m)"
+    fi
     sql -c "ROLLBACK PREPARED 'rpo-pitr-rollback'" >/dev/null
+    if [ "$mode" = pending ]; then require_fresh_grant; fi
     sql -c "COMMIT PREPARED 'rpo-pitr-commit'" >/dev/null
     printf 'RPO_PREPARE_SIGNED_DECISION arch=%s altered=denied wrong_xid=denied missing=denied other_run=denied key=pinned\n' "$(uname -m)"
 }
@@ -205,18 +270,24 @@ SQL
     stop_segment=$(archive_through "$stop_lsn")
     check_archived_prepare "$stop_lsn" "$rollback_xid" "$commit_xid"
 
-    # Record definitive source outcomes after the recovery target.
-    sql -c "ROLLBACK PREPARED 'rpo-pitr-rollback'" >/dev/null
-    sql -c "COMMIT PREPARED 'rpo-pitr-commit'" >/dev/null
-    test "$(effects 1)" = '0|0|0'
-    test "$(effects 2)" = '1|1|1'
-    source_end_lsn=$(sql -c 'SELECT pg_current_wal_flush_lsn()')
-    archive_through "$source_end_lsn" >/dev/null
-    check_archived_source_outcomes "$stop_lsn" "$source_end_lsn" "${stop_segment:0:8}" "$rollback_xid" "$commit_xid"
+    local source_outcomes=rollback,commit
+    if [ "$mode" = pending ]; then
+        test "$(prepared_gids)" = $'rpo-pitr-commit\nrpo-pitr-rollback'
+        source_end_lsn="$stop_lsn"
+        source_outcomes=pending,pending
+    else
+        sql -c "ROLLBACK PREPARED 'rpo-pitr-rollback'" >/dev/null
+        sql -c "COMMIT PREPARED 'rpo-pitr-commit'" >/dev/null
+        test "$(effects 1)" = '0|0|0'
+        test "$(effects 2)" = '1|1|1'
+        source_end_lsn=$(sql -c 'SELECT pg_current_wal_flush_lsn()')
+        archive_through "$source_end_lsn" >/dev/null
+        check_archived_source_outcomes "$stop_lsn" "$source_end_lsn" "${stop_segment:0:8}" "$rollback_xid" "$commit_xid"
+    fi
     printf '%s %s %s %s %s %s\n' "$(cluster_id)" "$stop_lsn" "$stop_segment" \
         "$rollback_xid" "$commit_xid" "$source_end_lsn" >/vault/prepare-proof
     sync -f /vault
-    printf 'RPO_PREPARE_ARCHIVED arch=%s stop_lsn=%s source_outcomes=rollback,commit\n' "$(uname -m)" "$stop_lsn"
+    printf 'RPO_PREPARE_ARCHIVED arch=%s stop_lsn=%s source_outcomes=%s\n' "$(uname -m)" "$stop_lsn" "$source_outcomes"
 }
 
 restore_backup() {
