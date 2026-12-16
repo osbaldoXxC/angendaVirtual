@@ -602,9 +602,10 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** BLOCKED. PARTIAL. Corte 05 en 6bc97b7. Clasificación pura de pendientes, vencidos y retirados con deduplicación por instante y destinatario. Seis fixtures Node, eslint dirigido y pnpm verify PASS. Evidencia local parcial AP138/AP1119/AP1193. Integración pendiente de T-009, T-010, H1/H2/H5, RPO y OP06. Lease de B retenido.
+- **Estado:** BLOCKED. PARTIAL. Corte 05 en 6bc97b7. Clasificación pura de pendientes, vencidos y retirados con deduplicación por instante y destinatario. Seis fixtures Node, eslint dirigido y pnpm verify PASS. Evidencia local parcial AP138/AP1119/AP1193. Ampliación en ab88f34. Cuatro pruebas Vitest y seis pruebas Node PASS con avisos ficticios. Integración pendiente de T-009, T-010, H1/H2/H5, RPO y OP06. Lease de B retenido.
 - **Programación independiente:** 05 · Clasificar vencimiento y destinatarios de avisos ficticios sin despacho.
 - **Rutas del corte:** `apps/backend/src/reminder-service.ts`.
+- **Ampliación local de B:** A06.05 · AP138/AP1119/AP1193–AP1195. En reminder-service.ts clasificar avisos ficticios de citas canceladas, vencidas o con revisión obsoleta. Pruebas unitarias del corte en apps/backend/tests/reminder-classification.test.ts. Sin despacho ni persistencia.
 - **Aceptación local:** Un aviso vencido o con destinatario retirado no resulta enviable, duplicados colapsan.
 - **Integración y validación:** H1/H2/H5. Esperar revisiones de A05 y A05-T, RPO y contrato de aprobación para outbox y mutaciones. Probar OP06.
 - **Subtareas de la ficha**
