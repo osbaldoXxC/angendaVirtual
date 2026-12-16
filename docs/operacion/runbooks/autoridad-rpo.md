@@ -662,6 +662,34 @@ También pasó el modo básico AMD64 sin imagen. Es evidencia local parcial
 de AP1154 sobre una cita ficticia. Quedan las bajas de cuentas, otros
 tipos de cita, la reapertura y G11 operativo.
 
+## Conciliación de una respuesta de commit perdida
+
+El ensayo `9732f66992b4e55ba865259773bfb8eaf17c7f7e`, base `1e9bf20`,
+usa el comando de la sección de sincronización local con PostgreSQL 18.7.
+Una transacción ficticia registra el cambio, el comprobante con su XID y una
+entrada de outbox. Mientras el escritor espera en `WalSync`, una conexión
+independiente observa los tres efectos invisibles y conserva el resultado
+como indeterminado. Tras perder la conexión cliente y reiniciar PostgreSQL
+en el mismo directorio, el observador comprueba el estado del XID y el
+comprobante asociado con la solicitud.
+[PostgreSQL 18, estado de transacciones recientes](https://www.postgresql.org/docs/18/functions-info.html#FUNCTIONS-PG-SNAPSHOT)
+
+La lectura confirma la solicitud dos veces sin crear más registros.
+Si cambia el contenido de la solicitud, devuelve conflicto. Si falta el
+comprobante o cambia la línea temporal que se esperaba, conserva el
+resultado indeterminado. Una transacción abortada por timeout, sin
+comprobante ni efectos, quedó clasificada como revertida. Solo se
+observó una entrada de outbox para la escritura confirmada.
+
+El 16 de diciembre de 2026 UTC, el ensayo pasó en Docker AMD64 y ARM64
+emulado. Se observó la espera del escritor desconectado a los 2.056 ms
+y 2.106 ms de iniciada la transacción, respectivamente.
+Los datos son ficticios y el WAL está en `tmpfs`. Se verificó la
+reconciliación en el mismo directorio de datos tras la caída de un
+proceso. La reutilización de XID tras restaurar otro clúster, la custodia
+externa de la identidad del intento, el envío de avisos y la cota hasta
+el commit durable siguen pendientes de verificación.
+
 ## Cierre pendiente
 
 PostgreSQL 18.7 suspende las interrupciones y desactiva
