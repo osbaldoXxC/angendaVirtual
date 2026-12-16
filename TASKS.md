@@ -498,34 +498,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
-### T-017 — S01 — Offline cifrado
-
-- **ID:** T-017
-- **Assignee/Machine:** A
-- **Ficha de origen:** [S01](docs/gobierno/tareas/S01.md) · F04 · P1
-- **Objetivo:** Completar el almacenamiento cifrado del snapshot móvil, el desbloqueo, el vencimiento y la purga de datos y claves.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/mobile/src/offline/offline-gate.ts`, `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/sqlcipher-candidate.ts`, `apps/mobile/src/offline/secure-key-store.ts`, `apps/mobile/src/offline/secure-purge-ledger-candidate.ts`, `apps/mobile/src/offline/purge-candidate.ts`, `apps/mobile/src/offline/*clock-candidate.ts`, `apps/mobile/modules/offline-monotonic/**` (derivado de ficha S01).
-- **Dependencias:** T-016 (M02), T-012 (A07)
-- **Condiciones de la ficha:** Cifrado/gestión claves/reloj y escenarios físicos, alcance de snapshot.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin acceso vencido, sin persistencia web, datos/claves purgados y aislamiento probado.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol.
-- **Estado:** IN_PROGRESS · CORTE PARCIAL. Integración pendiente de T-016, T-012.
-- **Programación independiente:** 02/04 · Política pura de vencimiento y ventana con tiempo inyectado en pruebas.
-- **Rutas del corte:** `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/offline-gate.ts`.
-- **Aceptación local:** Bloqueo si el reloj es dudoso. Purga antes de leer a 168 h. Desbloquear no extiende el plazo.
-- **Integración y validación:** H4. Integrar solo con M02 y A07, validar cifrado de archivos auxiliares, Keystore/Keychain y reinstalación en equipos reales.
-- **Subtareas de la ficha**
-  - S01.01. Auditar almacenamiento/llaves
-  - S01.02. ventana 30/90 días por solapamiento
-  - S01.03. desbloqueo y reloj
-  - S01.04. vencimiento 7 días/avisos
-  - S01.05. purga logout/revocación
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-- **Reserva:** Máquina A creó `refs/heads/lease/T-017` el 2026-12-16T05:55:21Z sobre `296c621a2c342dbe5028dc674e4575b6f2c7ba4c`. Git confirmó `[new branch]`.
-
 ## BLOCKED
 
 ### T-024 — ML06 — Calibración y calidad
@@ -616,6 +588,35 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 - **Contrato de I01.04:** [runbook de recuperación local](docs/operacion/runbooks/recuperacion-local.md) entrega copia y WAL verificables desde custodia local separada. Este corte se integra como excepción por la dependencia técnica de T-032. G11 operativo y el cierre del módulo siguen pendientes.
+
+### T-017 — S01 — Offline cifrado
+
+- **ID:** T-017
+- **Assignee/Machine:** A
+- **Ficha de origen:** [S01](docs/gobierno/tareas/S01.md) · F04 · P1
+- **Objetivo:** Completar el almacenamiento cifrado del snapshot móvil, el desbloqueo, el vencimiento y la purga de datos y claves.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/mobile/src/offline/offline-gate.ts`, `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/sqlcipher-candidate.ts`, `apps/mobile/src/offline/secure-key-store.ts`, `apps/mobile/src/offline/secure-purge-ledger-candidate.ts`, `apps/mobile/src/offline/purge-candidate.ts`, `apps/mobile/src/offline/*clock-candidate.ts`, `apps/mobile/modules/offline-monotonic/**` (derivado de ficha S01).
+- **Dependencias:** T-016 (M02), T-012 (A07)
+- **Condiciones de la ficha:** Cifrado/gestión claves/reloj y escenarios físicos, alcance de snapshot.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin acceso vencido, sin persistencia web, datos/claves purgados y aislamiento probado.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol.
+- **Estado:** BLOCKED para integrar con T-016 y T-012. El corte puro conserva evidencia PARTIAL de ventana civil, vencimiento y purga coordinada. Máquina A conserva el lease.
+- **Programación independiente:** 02/04 · Política pura de vencimiento y ventana con tiempo inyectado en pruebas.
+- **Rutas del corte:** `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/offline-gate.ts`.
+- **Aceptación local:** Bloqueo si el reloj es dudoso. Purga antes de leer a 168 h. Desbloquear no extiende el plazo.
+- **Integración y validación:** H4. Integrar solo con M02 y A07, validar cifrado de archivos auxiliares, Keystore/Keychain y reinstalación en equipos reales.
+- **Subtareas de la ficha**
+  - S01.01. Auditar almacenamiento/llaves
+  - S01.02. ventana 30/90 días por solapamiento
+  - S01.03. desbloqueo y reloj
+  - S01.04. vencimiento 7 días/avisos
+  - S01.05. purga logout/revocación
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- **Reserva:** Máquina A creó `refs/heads/lease/T-017` el 2026-12-16T05:55:21Z sobre `296c621a2c342dbe5028dc674e4575b6f2c7ba4c`. Git confirmó `[new branch]`.
+- **Evidencia inicial:** `cedc214` (base `296c621`), Node 24.22.3 con reloj, autenticación y almacenamiento ficticios. Pasa ventana civil de 121 fechas, extremos por solapamiento, expiración a 168 h tras desbloqueo, bloqueo ante retroceso y purga ante vencimiento. Reproduje en la base una escritura que volvía a poblar el almacén después de purgar. El ajuste registra la intención durable y espera el fin del acceso antes de borrar. AP187–AP192 y AP212 tienen evidencia parcial según sus casos locales; AP213 requiere suspensión real. Falta integrar el marcador durable y validar almacenamiento y autenticación en equipos físicos.
 
 ## DONE
 
