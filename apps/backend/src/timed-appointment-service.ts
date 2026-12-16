@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { runAgendaMutation } from "./calendar-repository.js";
 
 const nonempty = z.string().trim().min(1).max(4096);
 const instant = z
@@ -137,7 +137,7 @@ export async function createOwnedTimedAppointment(
   const start = new Date(input.startsAt);
   const end = input.endsAt ? new Date(input.endsAt) : null;
 
-  return database.$transaction(async (tx): Promise<CreateTimedResult> => {
+  return runAgendaMutation<CreateTimedResult>(database, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
     const calendars = await tx.$queryRaw<Array<{ id: string }>>`
@@ -147,7 +147,7 @@ export async function createOwnedTimedAppointment(
     if (calendars.length !== 1) return { status: "calendar-not-found" };
     if (binding && !binding(actor, calendars[0].id, null, clock()))
       return { status: "unauthorized" };
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId)
       return { status: "unauthorized" };

@@ -41,32 +41,6 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
 
-### T-009 — A05 — Agenda manual
-
-- **ID:** T-009
-- **Assignee/Machine:** —
-- **Ficha de origen:** [A05](docs/gobierno/tareas/A05.md) · F03 · P0
-- **Objetivo:** Completar la agenda manual personal y laboral, con operaciones sobre citas, búsqueda, historial y restauración.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/backend/src/calendar-repository.ts`, `apps/backend/src/owned-agenda-http.ts`, `apps/backend/src/owned-appointment-search-http.ts`, `apps/backend/src/tolerant-search-http.ts`, `apps/backend/src/categories*.ts`, `apps/backend/src/custom-modalities*.ts`, `apps/backend/src/timed-appointment-http.ts`, `apps/backend/src/timed-appointment-mutation.ts`, `apps/backend/src/timed-appointment-service.ts`, `apps/backend/src/civil-appointment-service.ts`, `apps/backend/src/recoverable-appointments.ts`, `apps/backend/src/appointment-soft-delete.ts` (derivado de ficha A05).
-- **Rutas ratificadas del módulo:** `apps/backend/src/historical-correction.ts`, `apps/backend/src/civil-historical-correction.ts` y sus pruebas homónimas. Solo para correcciones históricas auditadas.
-- **Contratos compartidos por confirmar:** Comprobar si el wire o los índices requieren Prisma o `apps/backend/src/application-http.ts`.
-- **Dependencias:** T-008 (A04)
-- **Condiciones de la ficha:** Wire, índices, validación temporal mínima. Sin introducir suposiciones sobre campos pendientes.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) CRUD autorizado, restauración sin reactivar asignaciones/avisos, búsqueda aislada, correcciones históricas auditadas.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
-- **Reserva observada:** PR #82 en borrador. Revalidar lease y avance antes de continuar.
-- **Subtareas de la ficha**
-  - A05.01. Agenda personal/laboral
-  - A05.02. CRUD y privacidad
-  - A05.03. categorías/modalidades
-  - A05.04. filtros y búsqueda
-  - A05.05. histórico, restauración y eliminación lógica
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ### T-010 — A05-T — Temporal y recurrencias
 
 - **ID:** T-010
@@ -615,6 +589,39 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 - **Contrato de I01.04:** [runbook de recuperación local](docs/operacion/runbooks/recuperacion-local.md) entrega copia y WAL verificables desde custodia local separada. Este corte se integra como excepción por la dependencia técnica de T-032. G11 operativo y el cierre del módulo siguen pendientes.
+
+### T-009 — A05 — Agenda manual
+
+- **ID:** T-009
+- **Assignee/Machine:** A
+- **Ficha de origen:** [A05](docs/gobierno/tareas/A05.md) · F03 · P0
+- **Objetivo:** Completar la agenda manual personal y laboral, con operaciones sobre citas, búsqueda, historial y restauración.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/backend/src/calendar-repository.ts`, `apps/backend/src/owned-agenda-http.ts`, `apps/backend/src/owned-appointment-search-http.ts`, `apps/backend/src/tolerant-search-http.ts`, `apps/backend/src/categories*.ts`, `apps/backend/src/custom-modalities*.ts`, `apps/backend/src/timed-appointment-http.ts`, `apps/backend/src/timed-appointment-mutation.ts`, `apps/backend/src/timed-appointment-service.ts`, `apps/backend/src/civil-appointment-service.ts`, `apps/backend/src/recoverable-appointments.ts`, `apps/backend/src/appointment-soft-delete.ts` (ficha A05) y `apps/backend/tests/agenda-rpo-rollback.integration.test.ts` (prueba propia del corte registrada conforme a L antes de editarla).
+- **Rutas ratificadas del módulo:** `apps/backend/src/historical-correction.ts`, `apps/backend/src/civil-historical-correction.ts` y sus pruebas homónimas. Solo para correcciones históricas auditadas.
+- **Contratos compartidos por confirmar:** Comprobar si el wire o los índices requieren Prisma o `apps/backend/src/application-http.ts`.
+- **Dependencias:** T-008 (A04)
+- **Condiciones de la ficha:** Wire, índices, validación temporal mínima. Sin introducir suposiciones sobre campos pendientes.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) CRUD autorizado, restauración sin reactivar asignaciones/avisos, búsqueda aislada, correcciones históricas auditadas.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED para el cierre. La lectura y el aislamiento tienen evidencia local parcial. Borrado, restauración y otras escrituras protegidas dependen de T-032. A conserva la reserva.
+- **Reserva propia revalidada:** PR #82 y lease de Máquina A.
+- **Regresión A05.02/A05.03/A05.05:** Máquina A verifica con PostgreSQL Docker y datos ficticios la reversión de actividad de sesión cuando una mutación de agenda devuelve indisponibilidad RPO. Conserva el contrato HTTP actual.
+- **Subtareas de la ficha**
+  - A05.01. Agenda personal/laboral
+  - A05.02. CRUD y privacidad
+  - A05.03. categorías/modalidades
+  - A05.04. filtros y búsqueda
+  - A05.05. histórico, restauración y eliminación lógica
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- Lease confirmado por A en `origin` el 2026-12-16T01:35:58Z sobre `c6dc180`.
+- Evidencia sobre `c6dc180`, Windows, Node 24.22.3 y PostgreSQL 18.7 en Docker AMD64 con 74 migraciones. Fixtures descartables con dos cuentas y tres citas. El ensayo `node --experimental-transform-types --import <resolver> <fixture>` contra HTTP local devolvió 200 en lista y búsqueda propias excluyendo citas ajenas y eliminadas, 400 en cursor de agenda ajena, 404 en vista previa ajena y 401 para sesión revocada con ETag anterior. AP1088 con evidencia del alcance comprobado.
+- Borrado y restauración devolvieron 503 `TRANSITION_UNAVAILABLE` y conservaron versiones, baja lógica y ausencia de recibos. Evidencia del bloqueo seguro al faltar protección de RPO. AP1098/AP1099 de restauración efectiva y reactivación permanecen NO EJECUTADOS.
+- **Revalidación ARM64:** sobre `ca11dd2`, base `296c621`, Node 24.22.3 y PostgreSQL 18.7 en Docker ARM64 emulado con 74 migraciones. La búsqueda HTTP repitió las mismas páginas de 50 y 2 citas propias ficticias, no incluyó la cita privada ajena y devolvió 400 al recibir su cursor. Una consulta con texto presente solo en un comentario devolvió cero coincidencias. AP285 y AP1088 tienen evidencia local de estos casos. La prueba volvió a observar 503 sin mutación en borrado/restauración y 401 al revalidar después de revocar la sesión. AP1098/AP1099 de restauración efectiva quedan NO EJECUTADOS hasta disponer de autoridad verificable en T-032.
+
+- **Corte parcial de denegación RPO:** T-032 sigue siendo una dependencia técnica para cerrar las escrituras. El corte `f60fda2` corrige el efecto persistido de las peticiones ya denegadas y puede integrarse con los controles G4 aplicables mientras A05 conserva su bloqueo y la reserva de Máquina A. La prueba dirigida falló inicialmente en los 11 casos por actualizar la actividad de la sesión. Pasó los 11 casos en PostgreSQL 18.7 Docker AMD64 y ARM64 emulado, con 74 migraciones y datos ficticios. La creación por HTTP conservó el 503 y una consulta autorizada posterior conservó el registro de actividad. AP1189 conserva evidencia local parcial. AP1098 y AP1099 siguen pendientes de la autoridad de escritura.
 
 ## DONE
 
