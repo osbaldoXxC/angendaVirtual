@@ -298,6 +298,38 @@ actividad con un diagnóstico temporal que se retiró de la prueba versionada.
 pnpm test:integration -- apps/backend/tests/rpo-agenda-boundary.integration.test.ts --reporter=verbose
 ```
 
+## Límite observado con réplica síncrona
+
+El ensayo `107537696c67a804564a60ba10611cdc1b9f908c`, base `296c621`,
+usó PostgreSQL 18.7 en Docker AMD64 y ARM64 emulado el 16 de diciembre
+de 2026 UTC. Cada contenedor usó un socket privado y una base desechable
+con `fsync=on`. Se configuró una réplica síncrona ficticia ausente para
+observar el estado del primario durante la espera.
+
+| Caso | AMD64 | ARM64 emulado |
+| --- | --- | --- |
+| Control previo al commit con `transaction_timeout=250ms` | Timeout y rollback | Timeout y rollback |
+| Commit en `SyncRep` con `transaction_timeout=2s` | Espera observada a 2.103 ms y registro de commit en WAL hasta `0/17A1200` | Espera observada a 2.135 ms y registro de commit en WAL hasta `0/17A1208` |
+| Commit en `SyncRep` con `statement_timeout=1s` | Espera observada a 1.102 ms | Espera observada a 1.140 ms |
+| Cancelar la espera y reiniciar el proceso sin checkpoint | Advertencia y las dos filas de commit recuperadas | Advertencia y las dos filas de commit recuperadas |
+
+La confirmación local precedió al reconocimiento síncrono. La cancelación
+de la espera produjo una advertencia y PostgreSQL completó el comando
+`COMMIT` aun con cero reconocimientos de réplica. El reinicio mantuvo el
+`tmpfs` del contenedor. La cota extremo a extremo sigue pendiente. Esta
+evidencia descarta usar la finalización de un comando, un timeout o una
+espera síncrona por sí solos para habilitar escrituras ordinarias.
+[PostgreSQL 18.7, escritura de WAL y espera síncrona](https://github.com/postgres/postgres/blob/REL_18_7/src/backend/access/transam/xact.c#L1380-L1492) · [PostgreSQL 18.7, cancelación de la espera](https://github.com/postgres/postgres/blob/REL_18_7/src/backend/replication/syncrep.c#L275-L309)
+
+```powershell
+$probe = (Resolve-Path -LiteralPath 'infra/recovery/local/verify-sync-commit-boundary.sh').Path
+$image = 'postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a'
+foreach ($platform in 'linux/amd64', 'linux/arm64') {
+    docker run --rm --label 'agenda.ticket=T-032' --platform $platform --pull never --network none --user postgres --tmpfs '/work:rw,size=512m,mode=1777' --mount "type=bind,source=$probe,target=/probe.sh,readonly" --entrypoint bash $image -ec 'set -o pipefail; tr -d "\r" </probe.sh | bash'
+    if ($LASTEXITCODE -ne 0) { throw "Falló el ensayo en $platform" }
+}
+```
+
 ## Cierre pendiente
 
 PostgreSQL 18.7 suspende las interrupciones y desactiva
