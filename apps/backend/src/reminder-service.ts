@@ -26,6 +26,43 @@ type Result = {
     | "already-configured";
 };
 
+type PendingReminder = Readonly<{
+  recipientId: string;
+  dueAt: Date;
+}>;
+
+type ReminderDisposition = "pending" | "expired" | "withdrawn" | "invalid-time";
+
+/** Classifies a local snapshot scoped to one owner, appointment and revision. */
+export function classifyPendingReminders(
+  reminders: readonly PendingReminder[],
+  currentRecipientIds: ReadonlySet<string>,
+  now: Date,
+): Array<PendingReminder & { disposition: ReminderDisposition }> {
+  const nowMs = now.getTime();
+  if (!Number.isFinite(nowMs)) throw new RangeError("Invalid reminder clock");
+
+  const seen = new Set<string>();
+  const outcomes: Array<PendingReminder & { disposition: ReminderDisposition }> = [];
+  for (const reminder of reminders) {
+    const dueMs = reminder.dueAt.getTime();
+    if (!Number.isFinite(dueMs)) {
+      outcomes.push({ ...reminder, disposition: "invalid-time" });
+      continue;
+    }
+
+    const key = JSON.stringify([reminder.recipientId, dueMs]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    let disposition: ReminderDisposition = "pending";
+    if (!currentRecipientIds.has(reminder.recipientId)) disposition = "withdrawn";
+    else if (dueMs <= nowMs) disposition = "expired";
+    outcomes.push({ ...reminder, disposition });
+  }
+  return outcomes;
+}
+
 /**
  * Creates confirmed initial reminders for a currently authorized recipient.
  * No transport worker is enabled. Vencidos, changing recipients, and
