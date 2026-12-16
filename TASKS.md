@@ -476,33 +476,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - ML10.06. fallback texto
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
-### T-029 — I01 — Infraestructura local y diseño AWS
-
-- **ID:** T-029
-- **Assignee/Machine:** —
-- **Ficha de origen:** [I01](docs/gobierno/tareas/I01.md) · F06 · P0
-- **Objetivo:** Verificar la infraestructura local y diseñar red, estado Terraform, respaldos, capacidad y operación para AWS.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `docs/operacion/TERRAFORM-Y-RESPALDOS.md`, `docs/operacion/PRESUPUESTO-Y-GATES.md` (derivado de ficha I01).
-- **Rutas ratificadas del módulo:** `infra/terraform/agenda/**`, `docs/operacion/runbooks/recuperacion-local.md` y `docs/operacion/runbooks/contencion.md`. Sin estado, claves, ejecución remota ni guard del backend.
-- **Dependencias:** T-006 (A02), T-008 (A04)
-- **Condiciones de la ficha:** Dominios, SKU, precios, DNS, backup/lock/secretos y autorizaciones facturables.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G10, G11, G12) Diseño reproducible, staging aislado, presupuesto <=18 USD incl impuestos/pruebas, RPO/RTO ensayables. Cualquier apply requiere autorización.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
-- **Reserva observada:** PR #81 en borrador. Revalidar lease y avance antes de continuar.
-- **Subtareas de la ficha**
-  - I01.01. Auditar Docker/ARM
-  - I01.02. Terraform plan y estado
-  - I01.03. red y TLS
-  - I01.04. backup WAL/PITR
-  - I01.05. costos y capacidad
-  - I01.06. runbooks de operación
-- Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica.
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
 ### T-030 — I02 — Integración y gates
 
 - **ID:** T-030
@@ -533,6 +506,20 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - I02.07. revisión legal/riesgo
 - Autorizado: proponer umbrales y métricas con justificación técnica y documentar las herramientas de escaneo. No autorizado: declarar aprobados los umbrales o métricas ni publicar. Estado de umbrales y métricas: propuestos, pendientes de validación humana. La revisión legal y de riesgo sigue pendiente.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+
+### T-032 — Seguridad — Autoridad durable de escritura
+
+- **ID:** T-032
+- **Assignee/Machine:** —. A para la parte Docker/ARM. Responsable de seguridad y revisión independiente por asignar.
+- **Ficha de origen:** [ADR R](docs/decisiones/ADR-RPO-AUTORIDAD-ESCRITURA.md) · transversal A03/A04 e I01. No añade un módulo ni un PR por subtarea.
+- **Objetivo:** Verificar protección local mediante copia, cadena WAL, identidad, generación, vigencia y revocación transaccional.
+- **No objetivos:** Habilitar producción, eludir denegación, modificar seguridad ajena al ADR, aplicar infraestructura o restaurar datos reales.
+- **Archivos permitidos:** `apps/backend/src/rpo-write-authority.ts`, `apps/backend/src/rpo-evidence.ts`, `apps/backend/tests/rpo-*.test.ts`, `infra/recovery/local/**` y `docs/operacion/runbooks/autoridad-rpo.md`. Con leases separados, `apps/backend/prisma/schema.prisma` y una migración nueva aditiva en `apps/backend/prisma/migrations/**`. No reescribir migraciones anteriores.
+- **Dependencias:** T-007 y T-008 integrados localmente. Esperar contrato local verificable de T-029 (I01.04) con SHA, entorno y custodia separados. No exigir SKU, DNS, financiación AWS ni el cierre productivo de I01.
+- **Criterios de aceptación:** G01–G07 aplicables y ensayo local G11 según ADR. Evidencia de denegación, carrera, caducidad durante espera, PITR, reconciliación y commit positivo ficticio sin dobles del guard. Producción se valida en I01/I02. Los parámetros candidatos requieren medición.
+- **Comando de verificación:** `pnpm verify` y pruebas del ADR en entorno aislado durante la fase autorizada. NO EJECUTADO.
+- **Modelo asignado por el orquestador:** pendiente.
+- **Estado:** TODO para el alcance local aprobado. T-007 y T-008 integrados. El [contrato local I01.04](docs/operacion/runbooks/recuperacion-local.md) aporta el ensayo `66eb9f2` y su evidencia. Confirmar que ambos figuran en `origin/develop` antes de reclamar. Las reservas de contratos, los criterios transaccionales y el cierre operativo conservan sus condiciones.
 
 ## IN_PROGRESS
 
@@ -601,19 +588,33 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
   - I03.05. publicación manual
   - I03.06. verificación y reporte
 
-### T-032 — Seguridad — Autoridad durable de escritura
+### T-029 — I01 — Infraestructura local y diseño AWS
 
-- **ID:** T-032
-- **Assignee/Machine:** —. A para la parte Docker/ARM. Responsable de seguridad y revisión independiente por asignar.
-- **Ficha de origen:** [ADR R](docs/decisiones/ADR-RPO-AUTORIDAD-ESCRITURA.md) · transversal A03/A04 e I01. No añade un módulo ni un PR por subtarea.
-- **Objetivo:** Verificar protección local mediante copia, cadena WAL, identidad, generación, vigencia y revocación transaccional.
-- **No objetivos:** Habilitar producción, eludir denegación, modificar seguridad ajena al ADR, aplicar infraestructura o restaurar datos reales.
-- **Archivos permitidos:** `apps/backend/src/rpo-write-authority.ts`, `apps/backend/src/rpo-evidence.ts`, `apps/backend/tests/rpo-*.test.ts`, `infra/recovery/local/**` y `docs/operacion/runbooks/autoridad-rpo.md`. Con leases separados, `apps/backend/prisma/schema.prisma` y una migración nueva aditiva en `apps/backend/prisma/migrations/**`. No reescribir migraciones anteriores.
-- **Dependencias:** T-007 y T-008 integrados localmente. Esperar contrato local verificable de T-029 (I01.04) con SHA, entorno y custodia separados. No exigir SKU, DNS, financiación AWS ni el cierre productivo de I01.
-- **Criterios de aceptación:** G01–G07 aplicables y ensayo local G11 según ADR. Evidencia de denegación, carrera, caducidad durante espera, PITR, reconciliación y commit positivo ficticio sin dobles del guard. Producción se valida en I01/I02. Los parámetros candidatos requieren medición.
-- **Comando de verificación:** `pnpm verify` y pruebas del ADR en entorno aislado durante la fase autorizada. NO EJECUTADO.
-- **Modelo asignado por el orquestador:** pendiente.
-- **Estado:** BLOCKED · diseño aprobado, pendiente del contrato local I01.04 y orden de programación. No hay lease adquirido por esta ratificación.
+- **ID:** T-029
+- **Assignee/Machine:** A
+- **Ficha de origen:** [I01](docs/gobierno/tareas/I01.md) · F06 · P0
+- **Objetivo:** Verificar la infraestructura local y diseñar red, estado Terraform, respaldos, capacidad y operación para AWS.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `docs/operacion/TERRAFORM-Y-RESPALDOS.md`, `docs/operacion/PRESUPUESTO-Y-GATES.md` (derivado de ficha I01).
+- **Rutas ratificadas del módulo:** `infra/terraform/agenda/**`, `docs/operacion/runbooks/recuperacion-local.md` y `docs/operacion/runbooks/contencion.md`. Sin estado, claves, ejecución remota ni guard del backend.
+- **Dependencias:** T-006 (A02), T-008 (A04)
+- **Condiciones de la ficha:** Dominios, SKU, precios, DNS, backup/lock/secretos y autorizaciones facturables.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G10, G11, G12) Diseño reproducible, staging aislado, presupuesto <=18 USD incl impuestos/pruebas, RPO/RTO ensayables. Cualquier apply requiere autorización.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED para el cierre del módulo. I01.04 tiene evidencia local PARTIAL en `66eb9f2` sobre PostgreSQL 18.7 AMD64 y ARM64 emulado. Quedan el presupuesto completo, ingreso y estado operativo, ARM nativo y los gates G10–G12 aplicables. A conserva el lease.
+- **Reserva propia revalidada:** A creó el lease el 2026-12-16T01:24:15Z sobre `c6dc180`. Continúa en el PR #81.
+- **Subtareas de la ficha**
+  - I01.01. Auditar Docker/ARM
+  - I01.02. Terraform plan y estado
+  - I01.03. red y TLS
+  - I01.04. backup WAL/PITR
+  - I01.05. costos y capacidad
+  - I01.06. runbooks de operación
+- Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+- **Contrato de I01.04:** [runbook de recuperación local](docs/operacion/runbooks/recuperacion-local.md) entrega copia y WAL verificables desde custodia local separada. Este corte se integra como excepción por la dependencia técnica de T-032. G11 operativo y el cierre del módulo siguen pendientes.
 
 ## DONE
 

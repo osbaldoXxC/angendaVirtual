@@ -84,3 +84,200 @@ v1.52 — decisiones OP01–OP09 vigentes; referencia canónica: `docs/operacion
 - **OP07 — Mantenimiento:** Ventanas manuales previamente autorizadas, notificando usuarios afectados; estimar impacto, horario/zona, alcance, estado de backups y rollback, evidencia y criterio de abortar. No implica cron fijo ni autoriza despliegue automático; CI GitHub Actions solo pruebas sin credenciales productivas. Cambios de datos, infraestructura, DNS y publicación requieren sus respectivas autorizaciones; no enviar avisos con información privada.
 - **OP08 — Responsabilidad:** Un administrador técnico autorizado y responsable suplente designado antes de producción. Identidades, canales, escalamiento, horarios de disponibilidad, permisos y pruebas de handover pendientes. Cuentas individuales, mínimo privilegio, sin acceso ordinario a agendas/expedientes/conversaciones ni credenciales compartidas. Si falta suplente o procedimiento verificable, no habilitar producción.
 - **OP09 — Contención:** Aprobar previamente procedimientos de contención reversibles; exigir autorización específica para restauraciones y cambios destructivos. Registrar alcance, responsable, motivo, condiciones de activación, expiración/rollback, evidencia y escalamiento. No interpretar aprobación de política como aprobación de procedimiento ejecutable ni de Terraform apply, destroy, borrado, deploy o restauración. Contención no debe omitir controles de seguridad ni ampliar acceso; procedimientos concretos y autorizadores pendientes.
+
+## T-029 — estado Terraform, aislamiento y restauración
+
+### Estado y plan local
+
+Se evaluó `use_lockfile` con el
+[backend S3 de Terraform](https://developer.hashicorp.com/terraform/language/backend/s3).
+El diseño candidato usa un bucket privado y versionado, cifrado y TLS,
+con un prefijo por entorno separado del almacén de respaldo y del frontend.
+La identidad de despliegue tendrá lectura y escritura de la clave de su
+estado. La eliminación se limita al archivo de bloqueo `.tflock`.
+El bootstrap, los roles reales y la selección de versión siguen pendientes.
+El CLI instalado en la máquina A es Terraform 1.9.5. El ensayo usa
+`terraform_data` sin proveedor externo y `init -backend=false`; valida
+un plan sintético de presupuesto. El bloqueo S3 y el plan del proveedor AWS
+requieren una versión y configuración auditadas.
+
+```hcl
+terraform {
+  required_version = ">= 1.9.5"
+}
+
+variable "budget_total_usd" {
+  type = number
+}
+
+resource "terraform_data" "staging_budget" {
+  input = var.budget_total_usd
+
+  lifecycle {
+    precondition {
+      condition     = var.budget_total_usd >= 0 && var.budget_total_usd <= 18
+      error_message = "The synthetic budget must be between 0 and 18 USD."
+    }
+  }
+}
+```
+
+El caso local usa un directorio temporal con ese `main.tf`.
+
+| Comando | Salida esperada y observada |
+|---|---|
+| `terraform fmt -check`, `terraform init -backend=false -input=false`, `terraform validate` | PASS |
+| `terraform plan -input=false -lock=false -detailed-exitcode -var=budget_total_usd=18` | Código 2. Plan de un recurso sintético. |
+| Mismo plan con `-var=budget_total_usd=18.01` | Código 1 por la precondición de presupuesto. |
+
+### Red y condiciones de staging
+
+La verificación local usa el Dockerfile de pruebas con usuario sin privilegios,
+sistema de archivos de solo lectura, capacidades Linux descartadas, `no-new-privileges`
+y red deshabilitada en ejecución. Para la base de prueba, el contenedor
+publica el puerto en loopback. La restauración se prueba en un clúster
+distinto que escucha por socket local. En la topología propuesta, el frontend
+usa un origen S3 privado tras CloudFront OAC. El host API requiere TLS
+y validación del origen web. PostgreSQL y Redis se quedan en la red privada
+del servicio. La región y el montaje cifrado de datos siguen lo aprobado.
+Los subdominios, el remitente, certificados y la topología de ingreso se
+validarán antes de aprovisionar.
+
+### Procedimiento para la cadena WAL
+
+1. Crear una copia base aislada y verificar su manifiesto con `pg_verifybackup`.
+2. Confirmar el segmento archivado en `pg_stat_archiver` y restaurar hacia
+   un punto identificado. En cada ensayo registrar el punto durable confirmado,
+   las transacciones esperadas y las excluidas.
+3. Probar el caso de un segmento ausente en el directorio de prueba. Mantener
+   el destino aislado si no alcanza el punto o si el registro de reconciliación
+   no está disponible.
+4. Con la cadena completa, comprobar el estado restaurado, reaplicar los
+   eventos de revocación y baja, validar expiraciones y repetir para detectar
+   escrituras duplicadas. La reconciliación precede a cualquier conexión de
+   clientes. Al perder protección verificable se bloquean escrituras ordinarias
+   conforme a G11.
+5. Registrar la duración desde el incidente simulado y el intervalo desde el
+   punto recuperado. Retirar los contenedores y datos ficticios al terminar.
+   Para un ejercicio operativo se requiere almacén de WAL externo, identidad
+   de pruebas y evidencia independiente de cambios posteriores al respaldo.
+   Las decisiones sobre pgBackRest, lifecycle y retención de WAL siguen
+   sujetas a validación con esos controles.
+
+Los pasos usan las herramientas nativas descritas en
+[recuperación continua de PostgreSQL 18](https://www.postgresql.org/docs/18/continuous-archiving.html).
+La evidencia base de restauración y reconciliación está en
+[A03-EVIDENCIA](A03-EVIDENCIA.md).
+
+El [runbook I01.04](runbooks/recuperacion-local.md) define la evidencia de copias y WAL para T-032 y permite repetir la lectura desde custodia local separada.
+
+### Ensayo de integridad de la cadena (AP539, AP540 y AP543)
+
+Se usó el commit `c6dc180` y PostgreSQL 18.7 con la imagen de CI,
+en un contenedor sin red y con dos clústeres de destino por socket local.
+La copia base contiene la fila 1. La fila 2 precede al punto nombrado
+y la fila 3 es posterior. Se verifica con `pg_waldump` qué segmento
+contiene la marca y se comprueba que ese segmento quedó fuera de la copia
+base. Una restauración usa un directorio de archivo incompleto. La otra
+usa el archivo completo.
+
+```bash
+set -euo pipefail
+export PGDATABASE=agenda_test PGUSER=agenda_test
+test "$(uname -m)" = "$1"
+root=$(mktemp -d /tmp/t029-recovery.XXXXXX)
+mkdir -p /tmp/t007-wal "$root/socket" "$root/incomplete"
+src() { psql -X -v ON_ERROR_STOP=1 "$@"; }
+config() {
+  touch "$1/recovery.signal"
+  cat >> "$1/postgresql.auto.conf" <<EOF
+restore_command = 'cp $2/%f %p'
+recovery_target_name = 'agenda_t029_verified_point'
+recovery_target_timeline = 'current'
+recovery_target_action = 'promote'
+EOF
+}
+restore() {
+  pg_ctl -D "$1" -l "$2" -o "-c listen_addresses='' -k $root/socket -p 55432 -c archive_mode=off -c hot_standby=off" -t 40 -w start
+}
+src -c "CREATE TABLE wal_fixture (id integer PRIMARY KEY); INSERT INTO wal_fixture VALUES (1);"
+pg_basebackup -D "$root/complete" -X stream --checkpoint=fast --no-password
+pg_verifybackup "$root/complete"
+src -Atc "SELECT pg_switch_wal();" > /dev/null
+src -c "INSERT INTO wal_fixture VALUES (2);"
+segment=$(src -Atc "SELECT pg_walfile_name(pg_create_restore_point('agenda_t029_verified_point'));")
+echo "target_segment=$segment"
+src -Atc "SELECT pg_switch_wal();" > /dev/null
+for _ in $(seq 1 30); do
+  if [ -s "/tmp/t007-wal/$segment" ] && [ "$(src -Atc 'SELECT last_archived_wal FROM pg_stat_archiver')" = "$segment" ]; then break; fi
+  sleep 1
+done
+pg_waldump -p /tmp/t007-wal --rmgr=XLOG "$segment" | grep -F 'RESTORE_POINT agenda_t029_verified_point'
+test ! -e "$root/complete/pg_wal/$segment"
+src -c "INSERT INTO wal_fixture VALUES (3);"
+cp -a "$root/complete" "$root/missing"
+for archived in /tmp/t007-wal/*; do
+  test "${archived##*/}" = "$segment" || cp "$archived" "$root/incomplete/"
+done
+config "$root/missing" "$root/incomplete"
+restore "$root/missing" "$root/missing.log" || true
+for _ in $(seq 1 40); do
+  if grep -qF 'recovery ended before configured recovery target was reached' "$root/missing.log"; then break; fi
+  if [ "$(psql -h "$root/socket" -p 55432 -X -Atc 'SELECT 1' 2>/dev/null || true)" = 1 ]; then
+    cat "$root/missing.log"
+    pg_ctl -D "$root/missing" -m fast -w stop
+    exit 1
+  fi
+  sleep 1
+done
+grep -F 'recovery ended before configured recovery target was reached' "$root/missing.log"
+if pg_isready -h "$root/socket" -p 55432 -q; then exit 1; fi
+config "$root/complete" /tmp/t007-wal
+restore "$root/complete" "$root/complete.log"
+values=
+for _ in $(seq 1 40); do
+  values=$(psql -h "$root/socket" -p 55432 -X -Atc "SELECT pg_is_in_recovery(), array_agg(id ORDER BY id) FROM wal_fixture;" 2>/dev/null) && break
+  sleep 1
+done
+test "$values" = 'f|{1,2}'
+pg_ctl -D "$root/complete" -m fast -w stop
+printf 'T029_ARCHIVE_COMPLETENESS_PASS arch=%s present=%s withheld=%s\n' "$(uname -m)" "$values" "$segment"
+```
+
+Para reproducir, usar el bloque Docker PowerShell de
+[A03-EVIDENCIA](A03-EVIDENCIA.md) como referencia para la imagen y los
+argumentos de PostgreSQL. Sustituir la publicación de puerto por
+`--network none` y omitir Prisma, pues el escenario crea una sola tabla
+ficticia por socket. Guardar el bloque anterior como `t029-archive.sh` en
+UTF-8 con finales LF y copiarlo a `/tmp/t029-archive.sh` en el contenedor.
+Ejecutar `docker exec -u postgres CONTENEDOR bash /tmp/t029-archive.sh x86_64`
+con una imagen `linux/amd64`, o pasar `aarch64` con `linux/arm64`.
+El contenedor es desechable y contiene exclusivamente datos ficticios.
+
+Los ensayos AMD64 y ARM64 emulado negaron el acceso cuando faltó el segmento
+`000000010000000000000004`. El servidor registró que terminó la recuperación
+antes de alcanzar el objetivo. Con la cadena completa, ambos devolvieron
+`pg_is_in_recovery() = false` y las filas `{1,2}`. Estos resultados
+aportan evidencia local de AP539/AP540/AP543. La cadena durable,
+el almacenamiento externo y el ensayo de recuperación del servicio
+completo siguen en I01/I02.
+
+El test esperó el fallo de recuperación en el registro y comprobó que no hubo
+consultas exitosas antes de restaurar con la cadena íntegra. El código de
+arranque de `pg_ctl` durante la emulación no sirvió como evidencia suficiente.
+
+### Imagen de verificación ARM64
+
+Se construyó desde la raíz con
+`docker build --platform linux/arm64 --tag agenda-t029-verify:arm64-c6dc180 .`.
+El resultado local tiene arquitectura `arm64` y lista OCI
+`sha256:066e6a37b8baf101abd51d5884db83fa5719af5367661fc95db963ae6db2d6dc`.
+Prisma generó el cliente con una advertencia de detección de OpenSSL en la
+imagen de verificación. El cliente se probó contra PostgreSQL 18.7 desde
+el host en los ensayos de A03 y A04. La compatibilidad del runtime completo
+con bibliotecas nativas y ARM físico sigue pendiente.
+
+Con la configuración aislada de Compose, el comando de la imagen pasó
+typecheck, lint, 162 pruebas Vitest y dos pruebas Node de voz. Vitest
+registró 31 pruebas omitidas. La verificación web con Edge se ejecuta
+en el host.
