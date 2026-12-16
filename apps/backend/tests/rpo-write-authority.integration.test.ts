@@ -288,4 +288,74 @@ describe("RPO authority serialization in PostgreSQL", () => {
 
     expect(await currentGeneration(prisma)).toBe(previousGeneration);
   });
+
+  it.each([
+    ["missing sequence", "epoch-a", null, 1_000n, null, null],
+    ["invalid epoch", "bad epoch", 7n, 1_000n, null, null],
+    ["zero sequence", "epoch-a", 0n, 1_000n, null, null],
+    ["negative recoverable time", "epoch-a", 7n, -1n, null, null],
+    ["digest without deadline", "epoch-a", 7n, 1_000n, "a".repeat(64), null],
+    ["deadline without cursor", null, null, null, "a".repeat(64), 2_000n],
+    [
+      "deadline at recoverable time",
+      "epoch-a",
+      7n,
+      1_000n,
+      "a".repeat(64),
+      1_000n,
+    ],
+    ["invalid digest", "epoch-a", 7n, 1_000n, "z".repeat(64), 2_000n],
+  ] as const)(
+    "rejects invalid evidence state with %s",
+    async (_name, epoch, sequence, recoverableAt, digest, deadline) => {
+      await expect(prisma.$executeRaw`
+      UPDATE ${schemaIdentifier}.rpo_write_authority
+      SET evidence_epoch = ${epoch}, evidence_sequence = ${sequence},
+          evidence_recoverable_at_ms = ${recoverableAt}, evidence_digest = ${digest},
+          evidence_deadline_ms = ${deadline}
+      WHERE singleton = TRUE
+    `).rejects.toMatchObject({
+        code: "P2010",
+        meta: { driverAdapterError: { cause: { originalCode: "23514" } } },
+      });
+    },
+  );
+
+  it("invalidates the evidence while preserving the cursor during revocation", async () => {
+    const initialGeneration = await currentGeneration(prisma);
+    const epoch = "epoch-a";
+    const sequence = 7n;
+    const recoverableAt = 1_000n;
+    const deadline = 2_000n;
+    const digest = "a".repeat(64);
+    await prisma.$transaction(async (tx) => {
+      await fixtureConnection(tx);
+      expect(
+        await tx.$executeRaw`
+        UPDATE rpo_write_authority
+        SET evidence_epoch = ${epoch}, evidence_sequence = ${sequence},
+            evidence_recoverable_at_ms = ${recoverableAt}, evidence_digest = ${digest},
+            evidence_deadline_ms = ${deadline}
+        WHERE singleton = TRUE
+      `,
+      ).toBe(1);
+      expect(await holdRpoWriteAuthority(tx)).toBe(false);
+      await revokeRpoWriteAuthority(tx);
+    });
+    const rows = await prisma.$queryRaw`
+      SELECT generation, evidence_epoch, evidence_sequence,
+             evidence_recoverable_at_ms, evidence_digest, evidence_deadline_ms
+      FROM ${schemaIdentifier}.rpo_write_authority WHERE singleton = TRUE
+    `;
+    expect(rows).toEqual([
+      {
+        generation: initialGeneration + 1n,
+        evidence_epoch: epoch,
+        evidence_sequence: sequence,
+        evidence_recoverable_at_ms: recoverableAt,
+        evidence_digest: null,
+        evidence_deadline_ms: null,
+      },
+    ]);
+  });
 });

@@ -18,7 +18,9 @@ export async function revokeRpoWriteAuthority(
   tx: Prisma.TransactionClient,
 ): Promise<void> {
   const revoked = await tx.$executeRaw`
-    UPDATE rpo_write_authority SET generation = generation + 1, revoked_at = clock_timestamp()
+    UPDATE rpo_write_authority
+    SET generation = generation + 1, revoked_at = clock_timestamp(),
+        evidence_digest = NULL, evidence_deadline_ms = NULL
     WHERE singleton = (
       SELECT singleton FROM rpo_write_authority WHERE singleton = TRUE FOR UPDATE
     )
