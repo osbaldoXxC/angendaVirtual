@@ -64,30 +64,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - A05.05. histórico, restauración y eliminación lógica
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
-### T-015 — M01 — Móvil base seguro
-
-- **ID:** T-015
-- **Assignee/Machine:** —
-- **Ficha de origen:** [M01](docs/gobierno/tareas/M01.md) · F04 · P1
-- **Objetivo:** Completar la base móvil con navegación, sesión segura, bloqueo en segundo plano y biometría.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/mobile/App.tsx`, `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/SessionManager.tsx`, `apps/mobile/src/session/**`, `apps/mobile/src/session-messages.ts`, `apps/mobile/src/strings.ts` (derivado de ficha M01). Quedan por delimitar las rutas de navegación y biometría que la ficha deja para auditoría.
-- **Dependencias:** T-008 (A04)
-- **Condiciones de la ficha:** Android mínimo por auditoría, iOS mínimo pendiente, capacidad dispositivos.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sesiones y cambios de estado seguros en dispositivos físicos, sin credenciales inseguras.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
-- **Subtareas de la ficha**
-  - M01.01. Auditar Expo y NativeWind
-  - M01.02. React Navigation
-  - M01.03. login y SecureStore
-  - M01.04. bloqueo segundo plano
-  - M01.05. biometría y preferencias
-- Autorizado: trabajo de biometría en Android mínimo. iOS y dispositivos físicos quedan pendientes de auditoría.
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
 ### T-029 — I01 — Infraestructura local y diseño AWS
 
 - **ID:** T-029
@@ -118,6 +94,31 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
 
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+
+### T-015 — M01 — Móvil base seguro
+
+- **ID:** T-015
+- **Assignee/Machine:** A
+- **Ficha de origen:** [M01](docs/gobierno/tareas/M01.md) · F04 · P1
+- **Objetivo:** Completar la base móvil con navegación, sesión segura, bloqueo en segundo plano y biometría.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/mobile/App.tsx`, `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/SessionManager.tsx`, `apps/mobile/src/session/**`, `apps/mobile/src/session-messages.ts`, `apps/mobile/src/strings.ts` (derivado de ficha M01). Quedan por delimitar las rutas de navegación y biometría que la ficha deja para auditoría.
+- **Dependencias:** T-008 (A04)
+- **Condiciones de la ficha:** Android mínimo por auditoría, iOS mínimo pendiente, capacidad dispositivos.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sesiones y cambios de estado seguros en dispositivos físicos, sin credenciales inseguras.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** IN_PROGRESS. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
+- **Subtareas de la ficha**
+  - M01.01. Auditar Expo y NativeWind
+  - M01.02. React Navigation
+  - M01.03. login y SecureStore
+  - M01.04. bloqueo segundo plano
+  - M01.05. biometría y preferencias
+- Autorizado: trabajo de biometría en Android mínimo. iOS y dispositivos físicos quedan pendientes de auditoría.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+- Lease confirmado por A en `origin` el 2026-12-16T01:39:42Z sobre `c6dc180`.
 
 ## BLOCKED
 
