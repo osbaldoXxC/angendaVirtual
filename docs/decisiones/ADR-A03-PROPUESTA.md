@@ -75,6 +75,6 @@ y las pruebas de transacciones verifican la restricción diferida por separado.
 - Quedan pendientes las decisiones residuales de retención y contratos de API por operación, así como la evidencia de reconciliación y RPO/RTO de G11. La aprobación del modelo no habilita cambios de roles o RLS.
 - Cada nueva relación requiere revisar el aislamiento por propietario. Las cuestiones P143–P148 se resuelven individualmente según su alcance.
 - Las pruebas se ejecutan solo con datos ficticios en un contenedor local sin exposición pública; credenciales efímeras fuera de Git. Sin despliegue, compras o acceso a infraestructura productiva.
-- Prisma 7.10.1, su cliente y adaptador PostgreSQL y PostgreSQL 18.7 son candidatos sujetos a auditoría completa de dependencias, scripts, licencia, compatibilidad y ARM64 antes de aprobación. No quedan instalados ni fijados por este documento.
+- El ensayo usó Prisma 7.10.1 y PostgreSQL 18.7. La aprobación del modelo físico no sustituye la auditoría de dependencias, scripts, licencias y compatibilidad en ARM64 nativo.
 
 Fuentes: `docs/backend/CONSOLIDACION-DOMINIO-DATOS-API.md`, `docs/backend/ESTRUCTURA-Y-TRANSACCIONES.md`, `docs/vigente/01-DOMINIO-Y-DATOS.md`, `docs/gobierno/tareas/A03.md` y `docs/backend/AUTORIZACIONES-PRUEBAS.md`.

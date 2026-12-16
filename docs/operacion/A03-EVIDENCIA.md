@@ -38,9 +38,9 @@ Estado: PARCIAL. La cuenta con identificador UUID y la agenda única por propiet
 - El lockfile candidato original incluía `effect@3.20.0`, afectado por GHSA-7589-6fvf-x4pw. Se agregó una sustitución acotada a `effect@3.22.1` para `@prisma/config@7.10.1`; la resolución corregida reportó cero advisories en `pnpm audit` y las pruebas anteriores pasaron. La compatibilidad de toda la superficie de Prisma y ARM64 nativo sigue pendiente; no clasificar el aviso original como falso positivo.
 - CI define un servicio PostgreSQL local con credenciales de prueba ficticias y ejecuta migración, generación y pruebas de integración. La ejecución de `develop` en `c331681f4f25f2e1c0d028c3095c11217d8cc091` terminó correctamente; no demuestra pruebas de cambios posteriores.
 
-## Restricciones
+## Restricciones del primer corte (histórico)
 
-Ninguna migración ha sido aplicada a datos reales ni a infraestructura remota. Las migraciones A03 están integradas en `develop`; A04 ya cuenta con primitivos parciales, sin habilitar registro ni acceso cliente. Persisten en A03 decisiones sobre modelo completo, contratos, retención y permisos, además de evidencia de aceptación integral. A03 permanece **PARTIAL** y no habilita operaciones de usuario final por sí sola.
+Ninguna migración ha sido aplicada a datos reales ni a infraestructura remota. Las migraciones A03 están integradas en `develop`; A04 ya cuenta con primitivos parciales, sin habilitar registro ni acceso cliente. En ese corte estaban pendientes el modelo físico, los contratos, la retención, los permisos y la evidencia de aceptación integral. La aprobación posterior del modelo físico consta en la sección de paridad de T-007. A03 permanece **PARTIAL** y no habilita operaciones de usuario final por sí sola.
 
 ## Alcance de cobertura actual
 
