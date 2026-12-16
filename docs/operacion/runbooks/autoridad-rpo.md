@@ -42,6 +42,14 @@ bloqueos en ambas órdenes y una tercera observa la espera con
 `pg_blocking_pids`. La generación aumenta cuando se confirma la
 revocación, y la admisión ordinaria sigue denegada en ambos órdenes.
 
+El 16 de diciembre de 2026 UTC se verificó el código de
+`ebafad8d7d054b31b4315a6dfad60ddd9a35891f`, base `296c621`.
+Vitest ejecutó 21 casos de evidencia firmada en Windows. La prueba
+transaccional pasó sus dos órdenes en PostgreSQL 18.7 Docker AMD64 y
+ARM64 emulado, después de aplicar las 74 migraciones al laboratorio.
+El commit autorizado de una cita, la reconciliación y G11 operativo
+siguen pendientes de ejecución.
+
 ## Cierre pendiente
 
 PostgreSQL 18.7 suspende las interrupciones y desactiva
