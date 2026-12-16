@@ -602,9 +602,10 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** BLOCKED. PARTIAL. Corte 01/03 en a481973. Política pura de admisión, FIFO y rotación por cuenta. Cinco pruebas Vitest y pnpm verify PASS. Integración pendiente de T-025, T-011, T-012, y verificación de atomicidad y cese real del trabajador. Lease de B retenido.
+- **Estado:** BLOCKED. PARTIAL. Corte 01/03 en a481973. Política pura de admisión, FIFO y rotación por cuenta. Cinco pruebas Vitest y pnpm verify PASS. Ampliación en ee2209e. Nueve pruebas Vitest PASS con trabajos sintéticos. Integración pendiente de T-025, T-011, T-012, y verificación de atomicidad y cese real del trabajador. Lease de B retenido.
 - **Programación independiente:** 01/03 · Simular política de equidad y cuotas, sin crear cola activa.
 - **Rutas del corte:** `apps/backend/src/nlu-queue-policy.ts` (ruta futura), `apps/backend/tests/nlu-queue-policy.test.ts` (ruta futura).
+- **Ampliación local de B en las mismas rutas:** ML08.01/03 · AP798/AP801/AP802/AP804/AP807. Simular rotación entre tres o más cuentas, cancelación y vencimiento con reloj y trabajos ficticios. Pruebas Vitest sin cola real, Redis ni cambios del coordinador.
 - **Aceptación local:** Límite global 1, pendientes 20/5, tiempos independientes, ningún trabajo duplicado al vencer.
 - **Integración y validación:** H6. Con T-025/A06/A07 probar Lua y fencing. Resolver transición desde ml-coordinator.ts sin dos autoridades de admisión y reservar integración HTTP.
 - **Subtareas de la ficha**
