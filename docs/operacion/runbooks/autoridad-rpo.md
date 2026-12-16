@@ -467,6 +467,35 @@ recuperable de una copia concreta en el mismo host. Quedan pendientes
 el límite hasta el commit durable de negocio y la certificación operativa
 del RPO.
 
+## Pérdida de la conexión antes de sincronizar el WAL
+
+El ensayo `1f7de4250d4030fc52945036086a939eeaf9eca3`, base `296c621`,
+pasó el 16 de diciembre de 2026 UTC con PostgreSQL 18.7 en Docker AMD64
+y ARM64 emulado. Usó el comando de la sección de sincronización local,
+con cero réplicas, socket privado y datos ficticios.
+
+Una vez vencido el límite de transacción de 2 segundos, un observador
+independiente confirmó que el escritor seguía en `WalSync` y su fila
+seguía invisible. El registro de commit del XID ya se podía leer del
+WAL, aunque PostgreSQL reportaba la sincronización pendiente. La prueba
+terminó únicamente el proceso escritor verificado mediante `SIGKILL`.
+El marcador de entrada a la llamada real `fdatasync` siguió ausente y
+el cliente perdió la conexión antes de recibir `COMMIT`.
+
+| Arquitectura | Edad observada de la transacción | Resultado tras la recuperación del servidor |
+| --- | --- | --- |
+| AMD64 | 2.072 ms | Fila ficticia recuperada |
+| ARM64 emulado | 2.345 ms | Fila ficticia recuperada |
+
+En ambos ensayos, `RPO_WAL_FLUSH_DISCONNECTED` registró
+`sync_started=0`, `client_commit=0` y `recovered_row=3`. PostgreSQL se reinicializó y
+releyó el WAL en el mismo `tmpfs`. La prueba cubre la terminación de un
+proceso en el mismo host y conserva el carácter incierto de la respuesta
+al cliente. Si se pierde la conexión, la operación requiere conciliación
+por su clave de idempotencia antes de repetirla. La terminación del
+proceso por sí sola deja pendiente la cota y el aborto seguro exigidos
+para la admisión. [PostgreSQL 18, recuperación tras la caída de un proceso](https://www.postgresql.org/docs/18/runtime-config-error-handling.html#GUC-RESTART-AFTER-CRASH)
+
 ## Cierre pendiente
 
 PostgreSQL 18.7 suspende las interrupciones y desactiva
