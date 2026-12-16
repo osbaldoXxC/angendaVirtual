@@ -253,6 +253,35 @@ ensayo local de vencimiento. Siguen pendientes la deduplicación con un
 proveedor, la reapertura operativa, AP546, AP1154 y G11. El ensayo retiró
 sus contenedores y volúmenes ficticios.
 
+### Dispositivos push revocados
+
+El ensayo del 16 de diciembre de 2026 UTC pasó sobre
+`c94be76cdd2a23df8cb92a7182329fe6ed962560`, base `296c621`, con
+PostgreSQL 18.7 Docker AMD64 y ARM64 emulado y las 74 migraciones. Usó el
+comando con imagen de aplicación descrito en las lecturas HTTP.
+Ambas restauraciones llegaron al LSN `0/3004EF8`. El modo básico sin
+imagen de aplicación también pasó en AMD64.
+
+- Antes de reconciliar, la restauración devolvió tres dispositivos
+  ficticios activos. Al reconciliar la sesión revocada, el trigger de la
+  migración anuló su dispositivo y retiró sus cuatro campos de token.
+- El registro firmado en el volumen separado conservó el identificador
+  del dispositivo revocado explícitamente, su sesión, titular, evento
+  de auditoría y hora. Alterar el identificador invalidó la firma. Con
+  el registro válido, el SQL del ensayo rechazó al titular incorrecto
+  sin cambios. En el ámbito acreditado retiró los campos del token y
+  registró una única revocación. Reaplicar el evento afectó cero filas.
+- El router móvil real devolvió 401 para la sesión revocada y 204 en
+  dos repeticiones autenticadas de la revocación explícita. El
+  dispositivo de otro titular con el mismo identificador lógico quedó
+  activo. PostgreSQL conservó una sola entrada de auditoría del evento.
+
+Marcadores `AUTHORITY_PUSH_RECONCILED` y
+`AUTHORITY_RECOVERED_PUSH_ROUTES`. La evidencia amplía AP545 local a
+estos dos caminos de revocación. El ensayo usa datos ficticios y red
+deshabilitada. Quedan pendientes la custodia en otro host, AP546,
+AP1154, G11 operativo y la cota hasta el commit durable.
+
 ## Orden de bloqueos y superficie de operaciones
 
 Inventario diferencial del código de aplicación en `296c621`. Las pruebas
@@ -283,7 +312,7 @@ la identificación preliminar de la revalidación de sesión que toma bloqueo.
 | --- | --- |
 | Autenticación y lectura condicional | La búsqueda del detalle consulta la fila por titular y revalida la sesión antes de evaluar la etiqueta. Se verificó 200 y 304 para el titular, 404 para otra cuenta y 401 tras la revocación. No hay evidencia de restauración de sesiones o vínculos de terceros en este caso. |
 | Actividad de sesión al denegar una creación | En el ensayo ficticio la creación quedó denegada, sin cita, recibo, auditoría, recordatorio ni outbox. La hora de actividad de la sesión avanzó de 18:00 a 18:01 UTC y los vencimientos no cambiaron. La actualización sucede en la autenticación previa de la misma transacción. Resolver su tratamiento con A04 antes de acreditar la condición de ausencia completa de mutaciones. |
-| Cierre y revocación de sesiones y de dispositivos push | Son caminos separados de contención. La inspección confirmó llamadas de revocación independientes del guard de negocio. Queda verificar operación y reconciliación de esas revocaciones tras un restore. |
+| Cierre y revocación de sesiones y de dispositivos push | Son caminos separados de contención e independientes del guard de negocio. `c94be76` verifica la reconciliación local de la revocación por sesión y la revocación explícita de un dispositivo, con control de otro titular y una auditoría del evento. |
 | Emisión, reenvío e invalidación de aprobaciones | Inspección estática. La configuración de aprobación del servidor es condicional. La emisión y el reenvío escriben el estado del desafío y pueden solicitar el envío fuera de su transacción. La confirmación de negocio sí consulta la autoridad. Falta validar las tres operaciones previas con el contrato de A06 y simular la caída de protección sin proveedores reales. |
 | Reservas y envío de recordatorios | Reserva y revalidación toman los bloqueos de trabajo antes del guard. La revalidación termina en `dispatch-unavailable` si la reserva es válida. Queda la prueba de entrega incierta y deduplicación tras recuperación. |
 | NLU y sincronización | Admisión y cancelación NLU consultan la autoridad después del bloqueo del ámbito. El acceso a efectos de ejecución y la cobertura de sincronización requieren verificación con sus módulos. |
