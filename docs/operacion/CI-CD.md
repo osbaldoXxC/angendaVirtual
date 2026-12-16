@@ -4,7 +4,7 @@
 
 Propuesta de pipeline: lint/typecheck, tests unitarios, contratos, DB/Redis integración, prueba web/móvil según alcance, chequeo secretos/SAST/dependencias, build reproducible, escaneo imagen, ML dataset/model gates si cambian. Ejecutar sin credenciales de producción; permisos mínimos, acciones de terceros fijadas y revisadas. Caches de dependencias por lockfile, no caché de secretos ni tests oculta. Logs y artefactos sin datos privados. No ejecutar workflows con secretos en PRs no confiables.
 
-GitHub Actions exclusivamente para pruebas y gates; despliegue completamente manual, sin workflows de publicación ni siquiera por disparo manual. Promover imagen y modelo por digest, aprobación explícita por entorno, migraciones ensayadas, health/readiness y rollback. Reportar pruebas NO EJECUTADAS si runner no disponible. GitHub Actions confirmado v1.29; repositorio privado confirmado v1.31; nombre y configuración concreta pendientes; no inventar workflows ya existentes. Pruebas E2E reales, no capturas fabricadas.
+GitHub Actions exclusivamente para pruebas y gates; despliegue completamente manual, sin workflows de publicación ni siquiera por disparo manual. Promover imagen y modelo por digest, aprobación explícita por entorno, migraciones ensayadas, health/readiness y rollback. Reportar pruebas NO EJECUTADAS si runner no disponible. GitHub Actions confirmado v1.29; visibilidad del repositorio y condiciones de integración según [Git Flow](../gobierno/GIT-FLOW.md). Pruebas E2E reales, no capturas fabricadas.
 
 ## Aplicación v1.11
 Gates de almacenamiento cifrado, sincronización, recurrencias, temas y voz en dispositivos reales; no publicar ni desplegar sin autorización. Probar variantes de zona y dependencias nativas.
@@ -96,7 +96,7 @@ v1.52 — decisiones OP01–OP09 vigentes; referencia canónica: `docs/operacion
 
 
 ### Reglas de organización vigentes (actualización v2.1 sobre v1.53)
-- Repositorio privado existente y `develop` activos con avances parciales integrados; preservar cambios ajenos.
+- El repositorio existente y `develop` están activos con avances parciales integrados. Preservar cambios ajenos.
 - Integración en `develop` por módulo funcional verificado mediante merge expresamente autorizado; promoción de entregables verificados a `main` mediante autorización independiente. Las features parten de un SHA limpio y verificado de `develop` que incluya dependencias integradas. Fast-forward de ramas locales solo si seguro y autorizado, sin modificar historial ajeno. Sin commits directos en `main` ni `develop`, ni push, PR, merge, rebase, tag, release o despliegue sin autorización específica. Política vigente: commits lógicos, coherentes, verificables y revisables sin límite obligatorio de líneas (sustituye al límite histórico de 200 líneas). Integración no autoriza publicación ni producción.
 - El propietario revisa casos ambiguos, críticos o de baja confianza y evaluación independiente selectiva; la supervisión débil no equivale a revisión humana. La IA no sustituye al usuario; no usar datos privados ni generar piloto o entrenar sin autorización. No bloquea agenda manual.
 - Plan maestro canónico de ejecución: `docs/gobierno/PLAN-MAESTRO.md`; reglas operativas A/B/C, auditoría diferencial y paralelismo en `AGENTS.md`. Los pendientes reales siguen en `docs/gobierno/PREGUNTAS.md` sin bloquear trabajo independiente.
