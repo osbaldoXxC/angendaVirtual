@@ -1,5 +1,7 @@
 /** Pure policy only: this module does not establish trusted time or grant access. */
 export const OFFLINE_LEASE_MS = 168 * 60 * 60 * 1000;
+const daysBeforeToday = 30;
+const daysAfterToday = 90;
 
 export type LeaseAssessment =
   | { state: "unverifiable" }
@@ -35,6 +37,32 @@ export function assessOfflineLease(
     warningsDueHours: [48, 24, 1].filter(
       (hours) => remainingMs <= hours * 60 * 60 * 1000,
     ),
+  };
+}
+
+/** Derive civil bounds from today's date in the effective zone. */
+export function offlineCivilWindow(today: string): {
+  startInclusive: string;
+  endExclusive: string;
+} | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today) || today.startsWith("0000")) {
+    return null;
+  }
+  // The UTC fields act only as a Gregorian calendar for date arithmetic.
+  const start = new Date(`${today}T00:00:00Z`);
+  if (
+    !Number.isFinite(start.valueOf()) ||
+    start.toISOString().slice(0, 10) !== today
+  ) {
+    return null;
+  }
+  const end = new Date(start);
+  start.setUTCDate(start.getUTCDate() - daysBeforeToday);
+  end.setUTCDate(end.getUTCDate() + daysAfterToday + 1);
+  if (start.getUTCFullYear() < 1 || end.getUTCFullYear() > 9999) return null;
+  return {
+    startInclusive: start.toISOString().slice(0, 10),
+    endExclusive: end.toISOString().slice(0, 10),
   };
 }
 

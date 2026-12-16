@@ -6,9 +6,11 @@ export type OfflineGateDependencies = {
   /** Device authentication; cancellation or lack of protection returns false. */
   unlockDevice(): Promise<boolean>;
   /**
-   * Durably mark cleanup before deleting key, database, queue and sidecars;
-   * recover unfinished cleanup before any later access, including after restart.
+   * Durably record that cleanup is required. The adapter must recover this
+   * marker before any later access, including after restart.
    */
+  markPurgeRequired(): Promise<void>;
+  /** Delete the key, database, queue and sidecars before clearing the marker. */
   purgeScope(): Promise<void>;
 };
 
@@ -21,6 +23,9 @@ export function createOfflineGate(deps: OfflineGateDependencies) {
   let state: "locked" | "open" | "purge-required" = "locked";
   let epoch = 0;
   let purge: Promise<boolean> | null = null;
+  const storageOperations = new Set<Promise<unknown>>();
+  let lastTrustedElapsedMs = 0;
+  let clockRegressed = false;
 
   function lock() {
     epoch++;
@@ -32,6 +37,9 @@ export function createOfflineGate(deps: OfflineGateDependencies) {
     epoch++;
     state = "purge-required";
     const current = Promise.resolve()
+      .then(() => deps.markPurgeRequired())
+      // A late storage write must settle before deletion can be reported complete.
+      .then(() => Promise.allSettled(storageOperations))
       .then(() => deps.purgeScope())
       .then(
         () => {
@@ -47,26 +55,48 @@ export function createOfflineGate(deps: OfflineGateDependencies) {
     return current;
   }
 
-  async function lease() {
+  async function elapsedTime(): Promise<number | null> {
     try {
-      return assessOfflineLease(await deps.trustedElapsedMs());
+      return await deps.trustedElapsedMs();
     } catch {
-      return { state: "unverifiable" as const };
+      return null;
     }
   }
 
   async function authorizeLease(expectedEpoch: number): Promise<boolean> {
-    const result = await lease();
-    if (epoch !== expectedEpoch || state === "purge-required") return false;
+    const elapsed = await elapsedTime();
+    if (epoch !== expectedEpoch || state === "purge-required" || clockRegressed)
+      return false;
+    const result = assessOfflineLease(elapsed);
     if (result.state === "expired") {
       await purgeScope();
       return false;
     }
-    if (result.state !== "valid") {
+    if (result.state !== "valid" || elapsed === null) {
       lock();
       return false;
     }
+    if (elapsed < lastTrustedElapsedMs) {
+      clockRegressed = true;
+      lock();
+      return false;
+    }
+    lastTrustedElapsedMs = elapsed;
     return true;
+  }
+
+  function runStorageOperation<T>(
+    turn: number,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    const current = Promise.resolve().then(() => {
+      if (epoch !== turn || state !== "open") throw new Error("Offline locked");
+      return operation();
+    });
+    storageOperations.add(current);
+    return current.finally(() => {
+      storageOperations.delete(current);
+    });
   }
 
   return {
@@ -102,13 +132,13 @@ export function createOfflineGate(deps: OfflineGateDependencies) {
       if (!(await authorizeLease(turn)) || state !== "open") return null;
       let bytes: Uint8Array;
       try {
-        bytes = await readAuthenticatedBytes();
+        bytes = await runStorageOperation(turn, readAuthenticatedBytes);
       } catch {
-        lock();
+        if (epoch === turn) lock();
         return null;
       }
       if (!(bytes instanceof Uint8Array)) {
-        lock();
+        if (epoch === turn) lock();
         return null;
       }
       if (!(await authorizeLease(turn)) || epoch !== turn || state !== "open") {
@@ -125,9 +155,9 @@ export function createOfflineGate(deps: OfflineGateDependencies) {
       const turn = epoch;
       if (!(await authorizeLease(turn)) || state !== "open") return false;
       try {
-        await writeAuthenticatedBytes();
+        await runStorageOperation(turn, writeAuthenticatedBytes);
       } catch {
-        lock();
+        if (epoch === turn) lock();
         return false;
       }
       return (await authorizeLease(turn)) && epoch === turn && state === "open";
