@@ -40,30 +40,6 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
 
-### T-022 — ML04 — Modelos desde cero
-
-- **ID:** T-022
-- **Assignee/Machine:** —
-- **Ficha de origen:** [ML04](docs/gobierno/tareas/ML04.md) · F05 · P1
-- **Objetivo:** Entrenar y comparar tokenizadores y modelos desde cero con los datos y semillas de referencia.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/tokenizers.py`, `packages/agenda_nlu/src/agenda_nlu/bpe_tokenizer.py`, `packages/agenda_nlu/src/agenda_nlu/models.py`, `packages/agenda_nlu/src/agenda_nlu/candidate_training.py`, `packages/agenda_nlu/src/agenda_nlu/weak_training.py`, `packages/agenda_nlu/src/agenda_nlu/training_*.py`, `packages/agenda_nlu/tests/test_weak_training.py` (derivado de ficha ML04).
-- **Dependencias:** T-021 (ML03)
-- **Condiciones de la ficha:** Entorno local/servicio gratuito por evaluar sin datos privados, hiperparámetros no inventados.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Pesos/tokenizadores desde cero, cinco semillas, reproducibilidad y benchmarking con mismos datos.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. Dependencias directas integradas.
-- **Subtareas de la ficha**
-  - ML04.01. Comparar tokenizadores
-  - ML04.02. BiGRU/BiLSTM
-  - ML04.03. Transformer compacto
-  - ML04.04. entrenamiento PyTorch
-  - ML04.05. comparar resultados y recursos
-- Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ## IN_PROGRESS
 
 Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
@@ -96,6 +72,30 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 - Lease confirmado en `origin` por A a las `2026-12-16T00:10:44+00:00` sobre `d559de53e10ba6b50afcc25317d90f68391421e1`.
 - Evidencia sobre `d559de5`, Windows y PostgreSQL 18.7 ficticio en Docker Linux/amd64: `prisma migrate deploy` PASS (74 migraciones); `pnpm test:integration` limitado a `persistence.integration.test.ts` y `links.integration.test.ts` PASS (14/14); `pg_dump -Fc` y `pg_restore --exit-on-error` PASS (2 usuarios, 1 agenda y 1 vínculo). AP1083–AP1088 conservan cobertura parcial de extremo a extremo y G11 queda pendiente. El contenedor desechable se retiró al terminar.
+
+### T-022 — ML04 — Modelos desde cero
+
+- **ID:** T-022
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML04](docs/gobierno/tareas/ML04.md) · F05 · P1
+- **Objetivo:** Entrenar y comparar tokenizadores y modelos desde cero con los datos y semillas de referencia.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/tokenizers.py`, `packages/agenda_nlu/src/agenda_nlu/bpe_tokenizer.py`, `packages/agenda_nlu/src/agenda_nlu/models.py`, `packages/agenda_nlu/src/agenda_nlu/candidate_training.py`, `packages/agenda_nlu/src/agenda_nlu/weak_training.py`, `packages/agenda_nlu/src/agenda_nlu/training_*.py`, `packages/agenda_nlu/tests/test_weak_training.py` (derivado de ficha ML04).
+- **Dependencias:** T-021 (ML03)
+- **Condiciones de la ficha:** Entorno local/servicio gratuito por evaluar sin datos privados, hiperparámetros no inventados.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Pesos/tokenizadores desde cero, cinco semillas, reproducibilidad y benchmarking con mismos datos.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** IN_PROGRESS. Lease remoto adquirido por la máquina B el 2026-12-16T00:36:13Z. Campaña local con corpus sintético, cinco semillas y misma partición.
+- **Subtareas de la ficha**
+  - ML04.01. Comparar tokenizadores
+  - ML04.02. BiGRU/BiLSTM
+  - ML04.03. Transformer compacto
+  - ML04.04. entrenamiento PyTorch
+  - ML04.05. comparar resultados y recursos
+- Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ## BLOCKED
 
