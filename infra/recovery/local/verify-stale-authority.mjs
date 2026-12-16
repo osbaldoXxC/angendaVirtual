@@ -52,6 +52,9 @@ const appProbe = fileURLToPath(
 const custodyProbe = fileURLToPath(
   new URL("./verify-custody-publication.mts", import.meta.url),
 );
+const custodyPublisher = fileURLToPath(
+  new URL("./publish-custody-evidence.sh", import.meta.url),
+);
 const backendSrc = fileURLToPath(
   new URL("../../../apps/backend/src", import.meta.url),
 );
@@ -99,6 +102,7 @@ const fixture = {
   RPO_FIXTURE_PUSH_AUDIT: randomUUID(),
   RPO_FIXTURE_RECOVERY_MARKER: randomUUID(),
   RPO_FIXTURE_NEWER_MARKER: randomUUID(),
+  RPO_FIXTURE_RENEWAL_MARKER: randomUUID(),
   RPO_FIXTURE_EVIDENCE_EPOCH: randomUUID(),
   RPO_FIXTURE_TARGET_DIGEST: tokenDigest(tokens.target),
   RPO_FIXTURE_CONTROL_DIGEST: tokenDigest(tokens.control),
@@ -356,8 +360,40 @@ function signAttestation(payload, privateKey) {
   };
 }
 
-function runCustodyProbe(sourceLog, socketMount, journalMount) {
-  const fields = marker(sourceLog, "AUTHORITY_CUSTODY_READY");
+function publishCustody(journalMount, previous, sequence, publication) {
+  docker(
+    [
+      "run",
+      "--rm",
+      "-i",
+      ...common,
+      "--mount",
+      journalMount,
+      "--mount",
+      "type=bind,source=" + custodyPublisher + ",target=/publisher.sh,readonly",
+      "--entrypoint",
+      "bash",
+      image,
+      "-ec",
+      'bash <(tr -d "\\r" </publisher.sh) "$@"',
+      "_",
+      previous,
+      sequence,
+    ],
+    JSON.stringify(publication),
+  );
+}
+
+function runCustodyProbe(
+  sourceLog,
+  socketMount,
+  journalMount,
+  sequence,
+  issuer,
+  custody,
+  predecessor,
+) {
+  const fields = marker(sourceLog, "AUTHORITY_CUSTODY_READY_" + sequence);
   assert.equal(fields.length, 10);
   const [
     systemIdentifier,
@@ -372,8 +408,10 @@ function runCustodyProbe(sourceLog, socketMount, journalMount) {
     walChainSha256,
   ] = fields;
   const identity = fixtureIdentity(systemIdentifier, timeline);
-  const issuer = generateKeyPairSync("ed25519");
-  const custody = generateKeyPairSync("ed25519");
+  if (predecessor) {
+    assert.equal(predecessor.recoverableLsn, previousLsn);
+    assert.equal(predecessor.recoverableAtMs, Number(previousAt));
+  }
   const observedAtMs = Number(observedAt);
   const evidence = signAttestation(
     {
@@ -381,7 +419,7 @@ function runCustodyProbe(sourceLog, socketMount, journalMount) {
       environment: "local-test",
       identity,
       generation,
-      sequence: "2",
+      sequence,
       baseManifestSha256,
       walChainSha256,
       recoverableLsn,
@@ -401,12 +439,13 @@ function runCustodyProbe(sourceLog, socketMount, journalMount) {
   const previous = {
     epoch: identity.epoch,
     generation,
-    sequence: "1",
+    sequence: String(BigInt(sequence) - 1n),
     recoverableAtMs: Number(previousAt),
     recoverableLsn: previousLsn,
+    digest: predecessor?.digest ?? null,
   };
   const payload = {
-    policy: "agenda-rpo-local-custody-v1",
+    policy: "agenda-rpo-local-custody-v2",
     previous,
     attestationDigest: verified.digest,
   };
@@ -422,6 +461,7 @@ function runCustodyProbe(sourceLog, socketMount, journalMount) {
           previous.sequence,
           previous.recoverableAtMs,
           previous.recoverableLsn,
+          previous.digest,
           payload.attestationDigest,
         ]),
       ),
@@ -429,21 +469,12 @@ function runCustodyProbe(sourceLog, socketMount, journalMount) {
     ).toString("base64url"),
   };
 
-  docker(
-    [
-      "run",
-      "--rm",
-      "-i",
-      ...common,
-      "--mount",
-      journalMount,
-      "--entrypoint",
-      "bash",
-      image,
-      "-ec",
-      "umask 022; set -o noclobber; cat >/journal/publication.json; chmod 444 /journal/publication.json; sync -f /journal/publication.json",
-    ],
-    JSON.stringify({ evidence, receipt }),
+  const publication = { evidence, receipt };
+  publishCustody(journalMount, previous.sequence, sequence, publication);
+  assert.throws(
+    () =>
+      publishCustody(journalMount, previous.sequence, sequence, publication),
+    /RPO_CUSTODY_PREDECESSOR_CHANGED/,
   );
   const output = runAppProbe(
     custodyProbe,
@@ -451,6 +482,7 @@ function runCustodyProbe(sourceLog, socketMount, journalMount) {
     {
       RPO_FIXTURE_CUSTODY_PASSWORD: custodyPassword,
       RPO_FIXTURE_CUSTODY_IDENTITY: JSON.stringify(identity),
+      RPO_FIXTURE_CUSTODY_SEQUENCE: sequence,
       RPO_FIXTURE_ISSUER_PUBLIC_KEY: issuer.publicKey
         .export({ format: "der", type: "spki" })
         .toString("base64"),
@@ -467,10 +499,11 @@ function runCustodyProbe(sourceLog, socketMount, journalMount) {
   );
   const recorded = marker(output, "AUTHORITY_CUSTODY_PUBLICATION");
   assert.deepEqual(recorded, [
-    "stored=2",
+    "stored=" + sequence,
     "duplicate=denied",
     "altered=denied",
     "business=denied",
+    ...(predecessor ? ["superseded=denied"] : []),
   ]);
   console.log(
     "AUTHORITY_CUSTODY_PUBLICATION",
@@ -478,6 +511,7 @@ function runCustodyProbe(sourceLog, socketMount, journalMount) {
     "lsn=" + recoverableLsn,
     ...recorded,
   );
+  return verified;
 }
 
 function verifyOldEvidence(source, restored, external, privateKey, publicKey) {
@@ -489,7 +523,7 @@ function verifyOldEvidence(source, restored, external, privateKey, publicKey) {
       identity: oldIdentity,
       generation: source.previousGeneration,
       // An old recovery point reissued while an external checkpoint already exists.
-      sequence: "2",
+      sequence: external.sequence,
       baseManifestSha256: source.manifestHash,
       walChainSha256: source.walHash,
       recoverableLsn: source.restoreLsn,
@@ -524,7 +558,7 @@ function verifyOldEvidence(source, restored, external, privateKey, publicKey) {
         recoverableLsn: source.restoreLsn,
       },
     })?.sequence,
-    2n,
+    BigInt(external.sequence),
   );
   assert.equal(
     verifyLocalRpoEvidenceAdvance(evidence, oldTrust, serverTimeMs, continuity),
@@ -606,11 +640,32 @@ try {
   ]);
   assert.match(sourceId, /^[0-9a-f]{64}$/);
   let sourceOutput;
+  let custodyHead;
   if (custodySocketMount) {
     docker(["start", sourceId]);
-    const sourceLog = await waitForProbe(sourceId, "AUTHORITY_CUSTODY_READY");
-    runCustodyProbe(sourceLog, custodySocketMount, journalMount);
-    docker(["exec", sourceId, "touch", "/work/custody-probe.finished"]);
+    const issuer = generateKeyPairSync("ed25519");
+    const custody = generateKeyPairSync("ed25519");
+    for (const sequence of ["2", "3"]) {
+      const sourceLog = await waitForProbe(
+        sourceId,
+        "AUTHORITY_CUSTODY_READY_" + sequence,
+      );
+      custodyHead = runCustodyProbe(
+        sourceLog,
+        custodySocketMount,
+        journalMount,
+        sequence,
+        issuer,
+        custody,
+        custodyHead,
+      );
+      docker([
+        "exec",
+        sourceId,
+        "touch",
+        "/work/custody-probe." + sequence + ".finished",
+      ]);
+    }
     assert.equal(docker(["wait", sourceId]), "0", docker(["logs", sourceId]));
     sourceOutput = docker(["logs", sourceId]);
   } else {
@@ -658,10 +713,11 @@ try {
   assert.deepEqual(externalCursorFields.slice(0, 4), [
     fixture.RPO_FIXTURE_EVIDENCE_EPOCH,
     previousGeneration,
-    "2",
-    newerAt,
+    custodyHead ? String(custodyHead.sequence) : "2",
+    custodyHead ? String(custodyHead.recoverableAtMs) : newerAt,
   ]);
   assert.match(cursorLsn, /^[0-9A-F]{1,8}\/[0-9A-F]{1,8}$/);
+  if (custodyHead) assert.equal(cursorLsn, custodyHead.recoverableLsn);
   assert.equal(linkRevision, "2");
   const [manifestHash, walHash] = hashes.split("/");
   const source = {
@@ -994,7 +1050,7 @@ try {
   console.log(
     "AUTHORITY_EXTERNAL_CURSOR_REPLAY_DENIED",
     platform,
-    "restored_sequence=1 external_sequence=2",
+    "restored_sequence=1 external_sequence=" + revoked.evidenceCursor.sequence,
   );
   console.log(
     "AUTHORITY_PITR_STALE_PROOF_REJECTED",

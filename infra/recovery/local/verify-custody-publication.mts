@@ -23,10 +23,19 @@ function pinnedKey(name: string) {
   });
 }
 
+async function readPublication(path: string) {
+  return JSON.parse(await readFile(path, "utf8")) as {
+    evidence: unknown;
+    receipt: { payload: unknown; signature: string };
+  };
+}
+
 // The runner mounts custody read-only and supplies trust separately.
-const { evidence, receipt } = JSON.parse(
-  await readFile("/journal/publication.json", "utf8"),
-) as { evidence: unknown; receipt: { payload: unknown; signature: string } };
+const { evidence, receipt } = await readPublication(
+  "/journal/publication.json",
+);
+const sequence = BigInt(required("RPO_FIXTURE_CUSTODY_SEQUENCE"));
+assert(sequence === 2n || sequence === 3n);
 const publication = {
   envelope: evidence,
   receipt,
@@ -67,7 +76,7 @@ function readStatus() {
 
 try {
   const [initial] = await readStatus();
-  assert(initial && initial.sequence === 1n && initial.digest === null);
+  assert(initial && initial.sequence === sequence - 1n);
   const altered = {
     ...publication,
     receipt: { ...receipt, signature: "A".repeat(86) },
@@ -83,7 +92,8 @@ try {
   );
   const [recorded] = await readStatus();
   assert(recorded && recorded.digest && recorded.deadline);
-  assert.equal(recorded.sequence, 2n);
+  assert.equal(recorded.sequence, sequence);
+  if (initial.deadline !== null) assert(recorded.deadline > initial.deadline);
   assert.equal(recorded.generation, initial.generation);
   assert.deepEqual(recorded.revokedAt, initial.revokedAt);
   assert.equal(
@@ -92,8 +102,27 @@ try {
   );
   assert.deepEqual(await readStatus(), [recorded]);
   assert.equal(await prisma.$transaction(holdRpoWriteAuthority), false);
+  let archivedResult = "";
+  if (sequence === 3n) {
+    const archived = await readPublication("/journal/publication-2.json");
+    assert.equal(
+      await prisma.$transaction((tx) =>
+        recordLocalRpoEvidence(tx, {
+          ...publication,
+          envelope: archived.evidence,
+          receipt: archived.receipt,
+        }),
+      ),
+      false,
+    );
+    assert.deepEqual(await readStatus(), [recorded]);
+    archivedResult = " superseded=denied";
+  }
   console.log(
-    "AUTHORITY_CUSTODY_PUBLICATION stored=2 duplicate=denied altered=denied business=denied",
+    "AUTHORITY_CUSTODY_PUBLICATION stored=" +
+      sequence +
+      " duplicate=denied altered=denied business=denied" +
+      archivedResult,
   );
 } finally {
   await prisma.$disconnect();

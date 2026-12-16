@@ -37,13 +37,20 @@ export async function recordLocalRpoEvidence(
       epoch: string | null;
       sequence: bigint | null;
       recoverableAtMs: bigint | null;
+      digest: string | null;
     }>
   >`
     SELECT generation, evidence_epoch AS epoch, evidence_sequence AS sequence,
-           evidence_recoverable_at_ms AS "recoverableAtMs"
+           evidence_recoverable_at_ms AS "recoverableAtMs", evidence_digest AS digest
     FROM rpo_write_authority WHERE singleton = TRUE FOR UPDATE
   `;
   if (!authority) return false;
+  if (
+    authority.sequence === custody.previous.sequence &&
+    authority.digest !== custody.previous.digest
+  ) {
+    return false;
+  }
 
   const [server] = await tx.$queryRaw<
     Array<{
@@ -94,6 +101,10 @@ export async function recordLocalRpoEvidence(
         evidence_digest = ${evidence.digest}, evidence_deadline_ms = ${BigInt(evidence.deadlineMs)}
     WHERE singleton = TRUE
       AND floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint < ${BigInt(evidence.deadlineMs)}
+      AND (
+        evidence_deadline_ms IS NULL OR
+        floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint < evidence_deadline_ms
+      )
       AND pg_current_wal_flush_lsn() >= ${evidence.recoverableLsn}::pg_lsn
   `;
   return updated === 1;

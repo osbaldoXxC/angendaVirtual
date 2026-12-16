@@ -55,13 +55,14 @@ const evidenceEnvelope = z.strictObject({
 
 const custodyReceipt = z.strictObject({
   payload: z.strictObject({
-    policy: z.literal("agenda-rpo-local-custody-v1"),
+    policy: z.literal("agenda-rpo-local-custody-v2"),
     previous: z.strictObject({
       epoch: identifier,
       generation: nonnegativeCounter,
       sequence: positiveCounter,
       recoverableAtMs: epochMillis,
       recoverableLsn: walPosition,
+      digest: digest.nullable(),
     }),
     attestationDigest: digest,
   }),
@@ -152,7 +153,7 @@ export function verifyLocalRpoCustodyReceipt(
   custodyKey: KeyObject,
   issuerKey: KeyObject,
 ): {
-  previous: LocalRpoEvidenceCheckpoint;
+  previous: LocalRpoEvidenceCheckpoint & { digest: string | null };
   attestationDigest: string;
 } | null {
   if (
@@ -173,6 +174,7 @@ export function verifyLocalRpoCustodyReceipt(
     previous.sequence,
     previous.recoverableAtMs,
     previous.recoverableLsn,
+    previous.digest,
     attestationDigest,
   ]);
   if (!verifiesSignature(message, signature, custodyKey)) return null;

@@ -330,7 +330,7 @@ SQL
     sql -c "SELECT pg_create_restore_point('authority_chain_intermediate')" >/dev/null
     pg_switch
     local original_id original_timeline original_generation recoverable_at marker_xid
-    local newer_at newer_xid newer_flush_lsn records
+    local newer_at newer_xid newer_flush_lsn records external_lsn
     local restore_lsn restore_segment revoked_generation revoked_at link_revision revocation_segment
     local marker_dump manifest_hash wal_hash start_lsn start_segment segments
     original_id=$(system_id)
@@ -351,10 +351,21 @@ SQL
     test "$newer_at" -gt "$recoverable_at"
     test "$(read_recovery_marker "$RPO_FIXTURE_NEWER_MARKER")" = "$original_generation|$newer_at"
     newer_flush_lsn=$(sql -c 'SELECT pg_current_wal_flush_lsn()')
+    external_lsn="$newer_flush_lsn"
     if [ -d /custody-socket ]; then
-        await_evidence_recording "$original_id" "$original_timeline" "$original_generation" \
+        create_custody_role
+        await_evidence_recording 2 "$original_id" "$original_timeline" "$original_generation" \
             "$restore_lsn" "$recoverable_at" "$newer_flush_lsn" "$newer_at" "$newer_xid"
         test "$(fixture_cursor)" = "$RPO_FIXTURE_EVIDENCE_EPOCH $original_generation 2 $newer_at"
+        local renewed_at renewed_xid
+        read -r renewed_at renewed_xid <<<"$(write_recovery_marker "$RPO_FIXTURE_RENEWAL_MARKER")"
+        [[ "$renewed_xid" =~ ^[0-9]+$ ]]
+        test "$renewed_at" -gt "$newer_at"
+        test "$(read_recovery_marker "$RPO_FIXTURE_RENEWAL_MARKER")" = "$original_generation|$renewed_at"
+        external_lsn=$(sql -c 'SELECT pg_current_wal_flush_lsn()')
+        await_evidence_recording 3 "$original_id" "$original_timeline" "$original_generation" \
+            "$newer_flush_lsn" "$newer_at" "$external_lsn" "$renewed_at" "$renewed_xid"
+        test "$(fixture_cursor)" = "$RPO_FIXTURE_EVIDENCE_EPOCH $original_generation 3 $renewed_at"
     else
         store_fixture_cursor 2 "$newer_at"
     fi
@@ -428,7 +439,7 @@ SQL
         "$restore_lsn" "$restore_segment" "$recoverable_at" "$revoked_generation" \
         "$revoked_at" "$link_revision" "$manifest_hash/$wal_hash"
     printf 'AUTHORITY_MARKER_ORIGIN %s confirmed=1 newer=outside\n' "$newer_at"
-    printf 'AUTHORITY_EXTERNAL_CURSOR %s %s\n' "$external_cursor" "$newer_flush_lsn"
+    printf 'AUTHORITY_EXTERNAL_CURSOR %s %s\n' "$external_cursor" "$external_lsn"
     if [ -d /migrations ]; then
         sql -v expireMs="$due_ms" <<'SQL' >/dev/null
 SELECT pg_sleep_until(to_timestamp(:'expireMs'::numeric / 1000) + interval '1 millisecond');
@@ -438,9 +449,21 @@ SQL
     fi
 }
 
+create_custody_role() {
+    sql -q -v operatorPassword="$RPO_FIXTURE_CUSTODY_PASSWORD" <<'SQL'
+CREATE ROLE rpo_fixture_operator LOGIN NOSUPERUSER PASSWORD :'operatorPassword';
+GRANT SELECT ON rpo_write_authority TO rpo_fixture_operator;
+GRANT UPDATE (evidence_epoch, evidence_sequence, evidence_recoverable_at_ms,
+              evidence_digest, evidence_deadline_ms)
+    ON rpo_write_authority TO rpo_fixture_operator;
+GRANT EXECUTE ON FUNCTION pg_control_system() TO rpo_fixture_operator;
+SQL
+}
+
 await_evidence_recording() {
-    local id="$1" timeline_id="$2" original_generation="$3" previous_lsn="$4" previous_at="$5"
-    local newer_lsn="$6" newer_at="$7" newer_xid="$8" newer_segment
+    local sequence="$1" id="$2" timeline_id="$3" original_generation="$4"
+    local previous_lsn="$5" previous_at="$6" newer_lsn="$7" newer_at="$8" newer_xid="$9"
+    local newer_segment
     local start_lsn start_segment segments records manifest_hash wal_hash
     newer_segment=$(sql -c "SELECT pg_walfile_name('$newer_lsn'::pg_lsn)")
     pg_switch
@@ -457,19 +480,11 @@ await_evidence_recording() {
     manifest_hash=$(sha256sum "$backup/backup_manifest" | cut -d' ' -f1)
     wal_hash=$(wal_chain_digest "$archive" "$segments")
 
-    sql -q -v operatorPassword="$RPO_FIXTURE_CUSTODY_PASSWORD" <<'SQL'
-CREATE ROLE rpo_fixture_operator LOGIN NOSUPERUSER PASSWORD :'operatorPassword';
-GRANT SELECT ON rpo_write_authority TO rpo_fixture_operator;
-GRANT UPDATE (evidence_epoch, evidence_sequence, evidence_recoverable_at_ms,
-              evidence_digest, evidence_deadline_ms)
-    ON rpo_write_authority TO rpo_fixture_operator;
-GRANT EXECUTE ON FUNCTION pg_control_system() TO rpo_fixture_operator;
-SQL
-    printf 'AUTHORITY_CUSTODY_READY %s %s %s %s %s %s %s %s %s %s\n' \
-        "$id" "$timeline_id" "$original_generation" "$previous_lsn" "$previous_at" \
+    printf 'AUTHORITY_CUSTODY_READY_%s %s %s %s %s %s %s %s %s %s %s\n' \
+        "$sequence" "$id" "$timeline_id" "$original_generation" "$previous_lsn" "$previous_at" \
         "$newer_lsn" "$newer_at" "$(server_time)" "$manifest_hash" "$wal_hash"
     for _ in $(seq 1 120); do
-        if [ -e /work/custody-probe.finished ]; then return; fi
+        if [ -e "/work/custody-probe.$sequence.finished" ]; then return; fi
         sleep 1
     done
     return 1
@@ -560,6 +575,7 @@ EOF
     recovered_marker=$(read_recovery_marker "$RPO_FIXTURE_RECOVERY_MARKER")
     test "$recovered_marker" = "$restored_generation|$RPO_FIXTURE_RECOVERABLE_AT"
     test -z "$(read_recovery_marker "$RPO_FIXTURE_NEWER_MARKER")"
+    test -z "$(read_recovery_marker "$RPO_FIXTURE_RENEWAL_MARKER")"
     printf 'AUTHORITY_MARKER_RECOVERED %s confirmed=1 newer=unavailable\n' "${recovered_marker#*|}"
     printf 'AUTHORITY_RESTORED_CURSOR %s\n' "$(fixture_cursor)"
 

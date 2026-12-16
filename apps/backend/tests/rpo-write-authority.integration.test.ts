@@ -11,7 +11,10 @@ import {
   revokeRpoWriteAuthority,
 } from "../src/rpo-write-authority.js";
 
-import { verifyLocalRpoEvidence } from "../src/rpo-evidence.js";
+import {
+  verifyLocalRpoEvidence,
+  type VerifiedLocalRpoEvidence,
+} from "../src/rpo-evidence.js";
 
 const url = process.env.DATABASE_URL;
 if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1") {
@@ -99,6 +102,15 @@ async function databaseClock(tx: Prisma.TransactionClient) {
   };
 }
 
+async function clearFixtureEvidence() {
+  await prisma.$executeRaw`
+    UPDATE ${schemaIdentifier}.rpo_write_authority
+    SET evidence_epoch = NULL, evidence_sequence = NULL, evidence_recoverable_at_ms = NULL,
+        evidence_digest = NULL, evidence_deadline_ms = NULL
+    WHERE singleton = TRUE
+  `;
+}
+
 function signFixtureEvidence(
   generation: bigint,
   observedAtMs: number,
@@ -164,12 +176,14 @@ async function createFixturePublication({
   observedAtMs,
   attestationDigest,
   reuseIssuerKey = false,
+  predecessor,
   overrides,
 }: {
   maximumAgeMs?: number;
   observedAtMs?: number;
   attestationDigest?: string;
   reuseIssuerKey?: boolean;
+  predecessor?: VerifiedLocalRpoEvidence;
   overrides?: { systemIdentifier?: string; recoverableLsn?: string };
 } = {}) {
   const generation = await currentGeneration(prisma);
@@ -188,7 +202,7 @@ async function createFixturePublication({
     observedAtMs ?? currentMs,
     currentMs + maximumAgeMs,
     {
-      sequence: "2",
+      sequence: String((predecessor?.sequence ?? 1n) + 1n),
       systemIdentifier: overrides?.systemIdentifier ?? server.systemIdentifier,
       timeline: Number.parseInt(server.timelineHex, 16),
       recoverableLsn: overrides?.recoverableLsn ?? server.flushLsn,
@@ -199,12 +213,14 @@ async function createFixturePublication({
   const previous = {
     epoch: trust.identity.epoch,
     generation: String(generation),
-    sequence: "1",
-    recoverableAtMs: verified.recoverableAtMs - 1,
-    recoverableLsn: "0/1",
+    sequence: String(predecessor?.sequence ?? 1n),
+    recoverableAtMs:
+      predecessor?.recoverableAtMs ?? verified.recoverableAtMs - 1,
+    recoverableLsn: predecessor?.recoverableLsn ?? "0/1",
+    digest: predecessor?.digest ?? null,
   };
   const payload = {
-    policy: "agenda-rpo-local-custody-v1",
+    policy: "agenda-rpo-local-custody-v2",
     previous,
     attestationDigest: attestationDigest ?? verified.digest,
   };
@@ -221,6 +237,7 @@ async function createFixturePublication({
         previous.sequence,
         previous.recoverableAtMs,
         previous.recoverableLsn,
+        previous.digest,
         payload.attestationDigest,
       ]),
     ),
@@ -452,6 +469,112 @@ describe("RPO authority serialization in PostgreSQL", () => {
           evidence_sequence: published.sequence,
           evidence_digest: null,
           evidence_deadline_ms: null,
+        },
+      ]);
+    });
+  });
+
+  it.each([true, false])(
+    "orders custody renewal and revocation (renewal first: %s)",
+    async (renewalFirst) => {
+      await clearFixtureEvidence();
+      const initial = await createFixturePublication();
+      await prisma.$transaction(async (tx) => {
+        await fixtureConnection(tx);
+        expect(await recordLocalRpoEvidence(tx, initial)).toBe(true);
+      });
+      const renewal = await createFixturePublication({
+        predecessor: initial.published,
+      });
+      const mismatched = await createFixturePublication({
+        predecessor: { ...initial.published, digest: "0".repeat(64) },
+      });
+      await prisma.$transaction(async (tx) => {
+        await fixtureConnection(tx);
+        expect(await recordLocalRpoEvidence(tx, mismatched)).toBe(false);
+      });
+      const holderPid = Promise.withResolvers<number>();
+      const waiterPid = Promise.withResolvers<number>();
+      const release = Promise.withResolvers<void>();
+      const options = { timeout: lockTimeoutMs, maxWait: 3_000 };
+      const holder = prisma.$transaction(async (tx) => {
+        const pid = await fixtureConnection(tx);
+        if (renewalFirst)
+          expect(await recordLocalRpoEvidence(tx, renewal)).toBe(true);
+        else await revokeRpoWriteAuthority(tx);
+        holderPid.resolve(pid);
+        await release.promise;
+      }, options);
+      void holder.catch(holderPid.reject);
+      const waiter = prisma.$transaction(async (tx) => {
+        await holderPid.promise;
+        waiterPid.resolve(await fixtureConnection(tx));
+        if (renewalFirst) await revokeRpoWriteAuthority(tx);
+        else expect(await recordLocalRpoEvidence(tx, renewal)).toBe(false);
+      }, options);
+      void waiter.catch(waiterPid.reject);
+      try {
+        await waitForBlock(await waiterPid.promise, await holderPid.promise);
+        release.resolve();
+        await Promise.all([holder, waiter]);
+      } finally {
+        release.resolve();
+        await Promise.allSettled([holder, waiter]);
+      }
+      await prisma.$transaction(async (tx) => {
+        await fixtureConnection(tx);
+        expect(await recordLocalRpoEvidence(tx, renewal)).toBe(false);
+        expect(await holdRpoWriteAuthority(tx)).toBe(false);
+        expect(
+          await tx.$queryRaw`
+          SELECT generation, evidence_sequence, evidence_digest, evidence_deadline_ms
+          FROM rpo_write_authority WHERE singleton = TRUE
+        `,
+        ).toEqual([
+          {
+            generation: initial.published.generation + 1n,
+            evidence_sequence: renewalFirst ? 3n : 2n,
+            evidence_digest: null,
+            evidence_deadline_ms: null,
+          },
+        ]);
+      });
+    },
+    12_000,
+  );
+
+  it("rejects renewal after the registered evidence has expired", async () => {
+    await clearFixtureEvidence();
+    const initial = await createFixturePublication({ maximumAgeMs: 1_500 });
+    await prisma.$transaction(async (tx) => {
+      await fixtureConnection(tx);
+      expect(await recordLocalRpoEvidence(tx, initial)).toBe(true);
+    });
+    const renewal = await createFixturePublication({
+      predecessor: initial.published,
+    });
+    await prisma.$queryRaw`
+      SELECT 1 AS waited FROM pg_sleep_until(
+        to_timestamp(${initial.published.deadlineMs}::double precision / 1000) + interval '10 milliseconds'
+      )
+    `;
+    await prisma.$transaction(async (tx) => {
+      await fixtureConnection(tx);
+      const { currentMs } = await databaseClock(tx);
+      expect(
+        verifyLocalRpoEvidence(renewal.envelope, renewal.trust, currentMs),
+      ).not.toBeNull();
+      expect(await recordLocalRpoEvidence(tx, renewal)).toBe(false);
+      expect(
+        await tx.$queryRaw`
+        SELECT evidence_sequence, evidence_digest, evidence_deadline_ms
+        FROM rpo_write_authority WHERE singleton = TRUE
+      `,
+      ).toEqual([
+        {
+          evidence_sequence: initial.published.sequence,
+          evidence_digest: initial.published.digest,
+          evidence_deadline_ms: BigInt(initial.published.deadlineMs),
         },
       ]);
     });
