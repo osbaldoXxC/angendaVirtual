@@ -11,7 +11,7 @@ import {
   prepareNluProposal,
   type NluProposal,
 } from "./nlu-proposal-confirmation.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { runAgendaMutation } from "./calendar-repository.js";
 
 const text = z.string().trim().min(1).max(4096);
 const instant = z
@@ -122,7 +122,7 @@ async function mutate(
     )
     .digest("hex");
 
-  return database.$transaction(async (tx): Promise<MutationResult> => {
+  return runAgendaMutation<MutationResult>(database, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
     const bound = (
@@ -169,7 +169,7 @@ async function mutate(
       WHERE id = ${appointmentId}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!rows[0]) return { status: "not-found" };
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId)
       return { status: "unauthorized" };
