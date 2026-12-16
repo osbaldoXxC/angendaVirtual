@@ -166,3 +166,114 @@ Los pasos usan las herramientas nativas descritas en
 [recuperación continua de PostgreSQL 18](https://www.postgresql.org/docs/18/continuous-archiving.html).
 La evidencia base de restauración y reconciliación está en
 [A03-EVIDENCIA](A03-EVIDENCIA.md).
+
+### Ensayo de integridad de la cadena (AP539, AP540 y AP543)
+
+Se usó el commit `c6dc180` y PostgreSQL 18.7 con la imagen de CI,
+en un contenedor sin red y con dos clústeres de destino por socket local.
+La copia base contiene la fila 1. La fila 2 precede al punto nombrado
+y la fila 3 es posterior. Se verifica con `pg_waldump` qué segmento
+contiene la marca y se comprueba que ese segmento quedó fuera de la copia
+base. Una restauración usa un directorio de archivo incompleto. La otra
+usa el archivo completo.
+
+```bash
+set -euo pipefail
+export PGDATABASE=agenda_test PGUSER=agenda_test
+test "$(uname -m)" = "$1"
+root=$(mktemp -d /tmp/t029-recovery.XXXXXX)
+mkdir -p /tmp/t007-wal "$root/socket" "$root/incomplete"
+src() { psql -X -v ON_ERROR_STOP=1 "$@"; }
+config() {
+  touch "$1/recovery.signal"
+  cat >> "$1/postgresql.auto.conf" <<EOF
+restore_command = 'cp $2/%f %p'
+recovery_target_name = 'agenda_t029_verified_point'
+recovery_target_timeline = 'current'
+recovery_target_action = 'promote'
+EOF
+}
+restore() {
+  pg_ctl -D "$1" -l "$2" -o "-c listen_addresses='' -k $root/socket -p 55432 -c archive_mode=off -c hot_standby=off" -t 40 -w start
+}
+src -c "CREATE TABLE wal_fixture (id integer PRIMARY KEY); INSERT INTO wal_fixture VALUES (1);"
+pg_basebackup -D "$root/complete" -X stream --checkpoint=fast --no-password
+pg_verifybackup "$root/complete"
+src -Atc "SELECT pg_switch_wal();" > /dev/null
+src -c "INSERT INTO wal_fixture VALUES (2);"
+segment=$(src -Atc "SELECT pg_walfile_name(pg_create_restore_point('agenda_t029_verified_point'));")
+echo "target_segment=$segment"
+src -Atc "SELECT pg_switch_wal();" > /dev/null
+for _ in $(seq 1 30); do
+  if [ -s "/tmp/t007-wal/$segment" ] && [ "$(src -Atc 'SELECT last_archived_wal FROM pg_stat_archiver')" = "$segment" ]; then break; fi
+  sleep 1
+done
+pg_waldump -p /tmp/t007-wal --rmgr=XLOG "$segment" | grep -F 'RESTORE_POINT agenda_t029_verified_point'
+test ! -e "$root/complete/pg_wal/$segment"
+src -c "INSERT INTO wal_fixture VALUES (3);"
+cp -a "$root/complete" "$root/missing"
+for archived in /tmp/t007-wal/*; do
+  test "${archived##*/}" = "$segment" || cp "$archived" "$root/incomplete/"
+done
+config "$root/missing" "$root/incomplete"
+restore "$root/missing" "$root/missing.log" || true
+for _ in $(seq 1 40); do
+  if grep -qF 'recovery ended before configured recovery target was reached' "$root/missing.log"; then break; fi
+  if [ "$(psql -h "$root/socket" -p 55432 -X -Atc 'SELECT 1' 2>/dev/null || true)" = 1 ]; then
+    cat "$root/missing.log"
+    pg_ctl -D "$root/missing" -m fast -w stop
+    exit 1
+  fi
+  sleep 1
+done
+grep -F 'recovery ended before configured recovery target was reached' "$root/missing.log"
+if pg_isready -h "$root/socket" -p 55432 -q; then exit 1; fi
+config "$root/complete" /tmp/t007-wal
+restore "$root/complete" "$root/complete.log"
+values=
+for _ in $(seq 1 40); do
+  values=$(psql -h "$root/socket" -p 55432 -X -Atc "SELECT pg_is_in_recovery(), array_agg(id ORDER BY id) FROM wal_fixture;" 2>/dev/null) && break
+  sleep 1
+done
+test "$values" = 'f|{1,2}'
+pg_ctl -D "$root/complete" -m fast -w stop
+printf 'T029_ARCHIVE_COMPLETENESS_PASS arch=%s present=%s withheld=%s\n' "$(uname -m)" "$values" "$segment"
+```
+
+Para reproducir, usar el bloque Docker PowerShell de
+[A03-EVIDENCIA](A03-EVIDENCIA.md) como referencia para la imagen y los
+argumentos de PostgreSQL. Sustituir la publicación de puerto por
+`--network none` y omitir Prisma, pues el escenario crea una sola tabla
+ficticia por socket. Guardar el bloque anterior como `t029-archive.sh` en
+UTF-8 con finales LF y copiarlo a `/tmp/t029-archive.sh` en el contenedor.
+Ejecutar `docker exec -u postgres CONTENEDOR bash /tmp/t029-archive.sh x86_64`
+con una imagen `linux/amd64`, o pasar `aarch64` con `linux/arm64`.
+El contenedor es desechable y contiene exclusivamente datos ficticios.
+
+Los ensayos AMD64 y ARM64 emulado negaron el acceso cuando faltó el segmento
+`000000010000000000000004`. El servidor registró que terminó la recuperación
+antes de alcanzar el objetivo. Con la cadena completa, ambos devolvieron
+`pg_is_in_recovery() = false` y las filas `{1,2}`. Estos resultados
+aportan evidencia local de AP539/AP540/AP543. La cadena durable,
+el almacenamiento externo y el ensayo de recuperación del servicio
+completo siguen en I01/I02.
+
+El test esperó el fallo de recuperación en el registro y comprobó que no hubo
+consultas exitosas antes de restaurar con la cadena íntegra. El código de
+arranque de `pg_ctl` durante la emulación no sirvió como evidencia suficiente.
+
+### Imagen de verificación ARM64
+
+Se construyó desde la raíz con
+`docker build --platform linux/arm64 --tag agenda-t029-verify:arm64-c6dc180 .`.
+El resultado local tiene arquitectura `arm64` y lista OCI
+`sha256:066e6a37b8baf101abd51d5884db83fa5719af5367661fc95db963ae6db2d6dc`.
+Prisma generó el cliente con una advertencia de detección de OpenSSL en la
+imagen de verificación. El cliente se probó contra PostgreSQL 18.7 desde
+el host en los ensayos de A03 y A04. La compatibilidad del runtime completo
+con bibliotecas nativas y ARM físico sigue pendiente.
+
+Con la configuración aislada de Compose, el comando de la imagen pasó
+typecheck, lint, 162 pruebas Vitest y dos pruebas Node de voz. Vitest
+registró 31 pruebas omitidas. La verificación web con Edge se ejecuta
+en el host.

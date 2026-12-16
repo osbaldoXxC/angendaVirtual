@@ -137,3 +137,8 @@ escenario anterior con una alternativa que evite una IPv4 facturable y
 mantenga HTTPS, alcance de usuarios, aislamiento e independencia del
 respaldo. La decisión sobre red, instancia y gastos corresponde a la
 autorización de aprovisionamiento.
+
+En un escenario donde el ingreso pueda prescindir de esa IPv4, el subtotal
+de EC2 y discos sería **14,0992 USD**. Quedarían **3,9008 USD** para los
+demás servicios, impuestos y pruebas. Ese margen sirve para evaluar un
+diseño de ingreso concreto con clientes compatibles y DNS/TLS verificables.
