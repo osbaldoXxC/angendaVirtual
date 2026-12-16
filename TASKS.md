@@ -40,30 +40,6 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
 
-### T-021 — ML03 — Baseline clásico
-
-- **ID:** T-021
-- **Assignee/Machine:** B
-- **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · F05 · P1
-- **Objetivo:** Establecer un baseline clásico reproducible para intenciones y entidades con TF-IDF, regresión logística y CRF.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/baselines.py`, `packages/agenda_nlu/src/agenda_nlu/baseline_validation.py`, `packages/agenda_nlu/src/agenda_nlu/role_baselines.py`, `packages/agenda_nlu/src/agenda_nlu/weak_classic.py`, `packages/agenda_nlu/src/agenda_nlu/seed_experiment.py`, `packages/agenda_nlu/src/agenda_nlu/entity_report.py`, `packages/agenda_nlu/tests/test_baseline_validation.py`, `packages/agenda_nlu/tests/test_role_baselines.py` (derivado de ficha ML03).
-- **Dependencias:** T-020 (ML02)
-- **Condiciones de la ficha:** Entorno aprobado, datos validados y parámetros experimentales.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Mismo split y evidencia comparable. Cinco semillas fijadas antes de campaña, media y variabilidad registradas.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
-- **Estado:** TODO. B coordina ML03 después del cierre de T-020. Reservar el padre para consolidar los resultados de T-021a y T-021b en un solo PR. No duplicar su implementación. T-022 requiere el cierre integrado del padre.
-- **Subtareas de la ficha**
-  - ML03.01. TF-IDF sin leakage
-  - ML03.02. regresión logística
-  - ML03.03. CRF
-  - ML03.04. semillas reproducibles
-  - ML03.05. reporte por intención/entidad
-- Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ### T-021a — ML03 — Clasificadores clásicos
 
 - **ID:** T-021a
@@ -124,6 +100,30 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 - Lease confirmado en `origin` por A a las `2026-12-16T00:10:44+00:00` sobre `d559de53e10ba6b50afcc25317d90f68391421e1`.
 - Evidencia sobre `d559de5`, Windows y PostgreSQL 18.7 ficticio en Docker Linux/amd64: `prisma migrate deploy` PASS (74 migraciones); `pnpm test:integration` limitado a `persistence.integration.test.ts` y `links.integration.test.ts` PASS (14/14); `pg_dump -Fc` y `pg_restore --exit-on-error` PASS (2 usuarios, 1 agenda y 1 vínculo). AP1083–AP1088 conservan cobertura parcial de extremo a extremo y G11 queda pendiente. El contenedor desechable se retiró al terminar.
+
+### T-021 — ML03 — Baseline clásico
+
+- **ID:** T-021
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · F05 · P1
+- **Objetivo:** Establecer un baseline clásico reproducible para intenciones y entidades con TF-IDF, regresión logística y CRF.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/baselines.py`, `packages/agenda_nlu/src/agenda_nlu/baseline_validation.py`, `packages/agenda_nlu/src/agenda_nlu/role_baselines.py`, `packages/agenda_nlu/src/agenda_nlu/weak_classic.py`, `packages/agenda_nlu/src/agenda_nlu/seed_experiment.py`, `packages/agenda_nlu/src/agenda_nlu/entity_report.py`, `packages/agenda_nlu/tests/test_baseline_validation.py`, `packages/agenda_nlu/tests/test_role_baselines.py` (derivado de ficha ML03).
+- **Dependencias:** T-020 (ML02)
+- **Condiciones de la ficha:** Entorno aprobado, datos validados y parámetros experimentales.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Mismo split y evidencia comparable. Cinco semillas fijadas antes de campaña, media y variabilidad registradas.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** IN_PROGRESS. Coordinación de ML03 por la máquina B. Lease adquirido el 2026-12-16T00:23:52Z.
+- **Subtareas de la ficha**
+  - ML03.01. TF-IDF sin leakage
+  - ML03.02. regresión logística
+  - ML03.03. CRF
+  - ML03.04. semillas reproducibles
+  - ML03.05. reporte por intención/entidad
+- Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ## BLOCKED
 
