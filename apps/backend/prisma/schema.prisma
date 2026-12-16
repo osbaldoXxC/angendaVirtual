@@ -78,6 +78,13 @@ model User {
   categoryRevisions CategoryRevision[] @relation("CategoryRevisionActor")
   resolvedChangeRequests AppointmentChangeRequest[] @relation("ChangeResolver")
   changeRequestAudit AppointmentChangeRequestAudit[]
+  civilRecurrenceRevisions CivilRecurrenceRevision[]
+  createdCivilSeries CivilRecurrenceSeries[]
+  civilDraftEditReceipts CivilSeriesDraftEditReceipt[]
+  customModalities CustomModality[]
+  ownedMlJobs MlJob[] @relation("MlJobOwner")
+  submittedMlJobs MlJob[] @relation("MlJobUser")
+  timedHistoricalCorrections TimedAppointmentHistoricalCorrection[]
 
   @@map("users")
 }
@@ -156,6 +163,8 @@ model OwnerAssistantLink {
 
   changeRequests AppointmentChangeRequest[]
   audit          AssistantLinkAudit[]
+  delegatedRequests DelegatedAppointmentRequest[]
+  delegatedCivilRequests DelegatedCivilAppointmentRequest[]
 
   @@unique([ownerId, assistantId])
   @@map("owner_assistant_links")
@@ -181,6 +190,8 @@ model Calendar {
 
   timedAppointments TimedAppointment[]
   civilAppointments CivilAppointment[]
+  civilRecurrenceSeries CivilRecurrenceSeries[]
+  civilSeriesDrafts CivilSeriesDraft[]
 
   @@unique([id, ownerId])
   @@map("calendars")
@@ -245,6 +256,10 @@ model AuthSession {
   reminderReservations ReminderOutbox[]
   pushDevices PushDevice[]
   pushDeviceReceipts PushDeviceReceipt[]
+  approvalReceipts ApprovalReceipt[]
+  approvalStartReceipts ApprovalStartReceipt[]
+  mlJobs MlJob[]
+  recoveryReauthStartReceipts RecoveryReauthStartReceipt[]
 
   @@unique([id, userId], map: "auth_sessions_id_user_id_key")
   @@index([userId, expiresAt, revokedAt])
@@ -335,6 +350,7 @@ model RecoveryRegenerationChallenge {
   proofConsumedAt  DateTime? @map("proof_consumed_at") @db.Timestamptz(3)
   session          AuthSession                       @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   resendEvents     RecoveryRegenerationResendEvent[]
+  reauthStartReceipts RecoveryReauthStartReceipt[]
 
   @@index([sessionId, createdAt], map: "recovery_regeneration_challenges_session_time_idx")
   @@map("recovery_regeneration_challenges")
@@ -366,6 +382,9 @@ model Category {
   revisions   CategoryRevision[]
   appointments TimedAppointmentCategory[]
   appointmentHistory TimedAppointmentCategoryRevision[]
+  civilAppointments CivilAppointmentCategory[]
+  civilAppointmentRevisions CivilAppointmentCategoryRevision[]
+  civilSeriesRevisions CivilRecurrenceRevisionCategory[]
 
   @@unique([id, ownerId])
   @@map("categories")
@@ -415,8 +434,8 @@ model TimedAppointmentCategoryRevision {
   ownerId       String @map("owner_id") @db.Uuid
   revision      Int
   categoryId    String @map("category_id") @db.Uuid
-  set           TimedAppointmentCategorySet @relation(fields: [appointmentId, revision], references: [appointmentId, revision], onDelete: Restrict, onUpdate: NoAction)
-  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+  set           TimedAppointmentCategorySet @relation(fields: [appointmentId, revision], references: [appointmentId, revision], onDelete: Restrict, onUpdate: NoAction, map: "timed_appointment_category_revisio_appointment_id_revision_fkey")
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction, map: "timed_appointment_category_revisio_appointment_id_owner_id_fkey")
   category      Category @relation(fields: [categoryId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
 
   @@id([appointmentId, revision, categoryId])
@@ -465,6 +484,16 @@ model CivilAppointment {
   // The request's unique appointment ID limits this inverse relation to one row in PostgreSQL.
   requests     CivilAppointmentRequest[]
   revisions    CivilAppointmentRevision[]
+  categories CivilAppointmentCategory[]
+  categoryRevisions CivilAppointmentCategoryRevision[]
+  categorySets CivilAppointmentCategorySet[]
+  completion CivilAppointmentCompletion?
+  deletionReceipts CivilAppointmentDeletionReceipt[]
+  historicalCorrections CivilAppointmentHistoricalCorrection[]
+  mutationReceipts CivilAppointmentMutationReceipt[]
+  customModality CustomModality? @relation(fields: [customModalityId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "civil_appointments_custom_modality_fk")
+  recurrenceOccurrence CivilRecurrenceOccurrence?
+  delegatedRequests DelegatedCivilAppointmentRequest[]
 
   @@unique([id, ownerId])
   @@index([ownerId, startDate, id], map: "civil_appointments_owner_date_idx")
@@ -497,8 +526,6 @@ model CivilAppointmentRevision {
   @@map("civil_appointment_revisions")
 }
 
-// Foreign keys and checks remain defined by the SQL migration.
-// The compound foreign keys are retained in the SQL migration.
 model CivilAppointmentDeletionReceipt {
   ownerId String @map("owner_id") @db.Uuid
   requestKey String @map("request_key") @db.Uuid
@@ -506,6 +533,8 @@ model CivilAppointmentDeletionReceipt {
   operation String @db.Text
   payloadDigest String @map("payload_digest") @db.Char(64)
   resultVersion Int @map("result_version")
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "civil_appointment_deletion_receipt_appointment_id_owner_id_fkey")
+
   @@id([ownerId, requestKey])
   @@map("civil_appointment_deletion_receipts")
 }
@@ -516,6 +545,8 @@ model CivilAppointmentMutationReceipt {
   appointmentId String @map("appointment_id") @db.Uuid
   payloadDigest String @map("payload_digest") @db.Char(64)
   resultVersion Int @map("result_version")
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "civil_appointment_mutation_receipt_appointment_id_owner_id_fkey")
+
   @@id([ownerId, requestKey])
   @@map("civil_appointment_mutation_receipts")
 }
@@ -524,6 +555,9 @@ model CivilAppointmentCategorySet {
   appointmentId String @map("appointment_id") @db.Uuid
   ownerId String @map("owner_id") @db.Uuid
   revision Int
+  revisions CivilAppointmentCategoryRevision[]
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+
   @@id([appointmentId, revision])
   @@map("civil_appointment_category_sets")
 }
@@ -531,6 +565,9 @@ model CivilAppointmentCategory {
   appointmentId String @map("appointment_id") @db.Uuid
   ownerId String @map("owner_id") @db.Uuid
   categoryId String @map("category_id") @db.Uuid
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+  category Category @relation(fields: [categoryId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+
   @@id([appointmentId, categoryId])
   @@map("civil_appointment_categories")
 }
@@ -539,6 +576,10 @@ model CivilAppointmentCategoryRevision {
   ownerId String @map("owner_id") @db.Uuid
   revision Int
   categoryId String @map("category_id") @db.Uuid
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction, map: "civil_appointment_category_revisio_appointment_id_owner_id_fkey")
+  set CivilAppointmentCategorySet @relation(fields: [appointmentId, revision], references: [appointmentId, revision], onDelete: Restrict, onUpdate: NoAction, map: "civil_appointment_category_revisio_appointment_id_revision_fkey")
+  category Category @relation(fields: [categoryId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+
   @@id([appointmentId, revision, categoryId])
   @@map("civil_appointment_category_revisions")
 }
@@ -550,6 +591,9 @@ model DelegatedCivilAppointmentRequest {
   linkRevision Int @map("link_revision")
   payloadDigest String @map("payload_digest") @db.Char(64)
   appointmentId String @map("appointment_id") @db.Uuid
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "delegated_civil_appointment_reques_appointment_id_owner_id_fkey")
+  link OwnerAssistantLink @relation(fields: [ownerId, assistantId], references: [ownerId, assistantId], onDelete: Restrict, onUpdate: Restrict)
+
   @@id([ownerId, assistantId, requestKey])
   @@map("delegated_civil_appointment_requests")
 }
@@ -561,6 +605,9 @@ model DelegatedAppointmentRequest {
   linkRevision Int @map("link_revision")
   payloadDigest String @map("payload_digest") @db.Char(64)
   appointmentId String @map("appointment_id") @db.Uuid
+  appointment TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  link OwnerAssistantLink @relation(fields: [ownerId, assistantId], references: [ownerId, assistantId], onDelete: Restrict, onUpdate: Restrict)
+
   @@id([ownerId, assistantId, requestKey])
   @@map("delegated_appointment_requests")
 }
@@ -576,8 +623,11 @@ model TimedAppointmentHistoricalCorrection {
   previousContent Json @map("previous_content")
   correctedContent Json @map("corrected_content")
   justification String @db.Text
+  appointment TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "timed_appointment_historical_corre_appointment_id_owner_id_fkey")
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
   @@id([appointmentId, revision])
-  @@unique([ownerId, requestKey])
+  @@unique([ownerId, requestKey], map: "timed_appointment_historical_correctio_owner_id_request_key_key")
   @@map("timed_appointment_historical_corrections")
 }
 
@@ -608,7 +658,7 @@ model TimedAppointment {
   historicalRevision Int @default(0) @map("historical_revision")
   visibilityEpoch Int @default(1) @map("visibility_epoch")
 
-  calendar Calendar @relation(fields: [calendarId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  calendar Calendar @relation(fields: [calendarId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "timed_appointments_calendar_owner_fkey")
   // The request's unique appointment ID limits this inverse relation to one row in PostgreSQL.
   requests TimedAppointmentRequest[]
   auditEntries TimedAppointmentAudit[]
@@ -623,6 +673,10 @@ model TimedAppointment {
   categorySets TimedAppointmentCategorySet[]
   categoryHistory TimedAppointmentCategoryRevision[]
   categories TimedAppointmentCategory[]
+  delegatedRequests DelegatedAppointmentRequest[]
+  initialReminderBatches InitialReminderBatch[]
+  historicalCorrections TimedAppointmentHistoricalCorrection[]
+  customModality CustomModality? @relation(fields: [customModalityId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "timed_appointments_custom_modality_fk")
 
   @@unique([id, ownerId])
   @@index([ownerId, startsAt])
@@ -738,7 +792,7 @@ model ScheduledReminder {
   outbox        ReminderOutbox?
 
   @@unique([ownerId, appointmentId, revision, recipientId, dueAt])
-  @@index([ownerId, recipientId, cancelledAt, processedAt])
+  @@index([ownerId, recipientId, cancelledAt, processedAt], map: "scheduled_reminders_owner_id_recipient_id_cancelled_at_processe")
   @@map("scheduled_reminders")
 }
 
@@ -841,8 +895,8 @@ model TimedAppointmentAudit {
   actorId       String @map("actor_id") @db.Uuid
   operation     String @db.Text
   occurredAt    DateTime @map("occurred_at") @db.Timestamptz(3)
-  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
-  actor         User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "timed_appointment_audit_event_owner_fkey")
+  actor         User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "timed_appointment_audit_actor_fkey")
 
   @@index([appointmentId, ownerId])
   @@map("timed_appointment_audit")
@@ -856,7 +910,7 @@ model TimedAppointmentMutationReceipt {
   operation     String @db.Text
   payloadDigest String @map("payload_digest") @db.Char(64)
   resultVersion Int @map("result_version")
-  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "timed_mutation_receipts_event_owner_fkey")
 
   @@id([ownerId, requestKey])
   @@index([appointmentId, ownerId])
@@ -871,8 +925,8 @@ model TimedAppointmentRevision {
   operation     String @db.Text
   occurredAt    DateTime @map("occurred_at") @db.Timestamptz(3)
   snapshot      Json @db.JsonB
-  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
-  actor         User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "timed_revision_event_owner_fkey")
+  actor         User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "timed_revision_actor_fkey")
 
   @@id([appointmentId, version])
   @@map("timed_appointment_revisions")
@@ -894,15 +948,17 @@ model AppointmentChangeRequest {
   resolvedAt    DateTime? @map("resolved_at") @db.Timestamptz(3)
   resolvedBy    String? @map("resolved_by") @db.Uuid
   reason        String? @db.Text
-  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
-  link          OwnerAssistantLink @relation(fields: [ownerId, requesterId], references: [ownerId, assistantId], onDelete: Restrict, onUpdate: Restrict)
-  resolver      User? @relation("ChangeResolver", fields: [resolvedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "change_request_event_owner_fkey")
+  link          OwnerAssistantLink @relation(fields: [ownerId, requesterId], references: [ownerId, assistantId], onDelete: Restrict, onUpdate: Restrict, map: "change_request_link_fkey")
+  resolver      User? @relation("ChangeResolver", fields: [resolvedBy], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "change_request_resolver_fkey")
   audit         AppointmentChangeRequestAudit[]
   approvalChallenges ApprovalChallenge[]
   notifications InternalNotification[]
+  approvalReceipts ApprovalReceipt[]
+  approvalStartReceipts ApprovalStartReceipt[]
 
   @@unique([ownerId, requesterId, requestKey])
-  @@index([ownerId, status, expiresAt])
+  @@index([ownerId, status, expiresAt], map: "appointment_change_requests_owner_status_expires_at_idx")
   @@index([appointmentId, ownerId])
   @@map("appointment_change_requests")
 }
@@ -946,6 +1002,8 @@ model ApprovalChallenge {
   session        AuthSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   request        AppointmentChangeRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   resends        ApprovalResendEvent[]
+  receipt ApprovalReceipt?
+  startReceipt ApprovalStartReceipt?
 
   @@index([sessionId, issuedAt])
   @@index([requestId])
@@ -973,6 +1031,10 @@ model ApprovalReceipt {
   challengeId String @unique @map("challenge_id") @db.Uuid
   codeDigest String @map("code_digest") @db.Char(64)
   appliedAt DateTime @map("applied_at") @db.Timestamptz(3)
+  challenge ApprovalChallenge @relation(fields: [challengeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  request AppointmentChangeRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  session AuthSession @relation(fields: [sessionId, ownerId], references: [id, userId], onDelete: Restrict, onUpdate: NoAction)
+
   @@id([sessionId, requestKey])
   @@map("approval_receipts")
 }
@@ -983,6 +1045,10 @@ model ApprovalStartReceipt {
   requestId String @map("request_id") @db.Uuid
   challengeId String @unique @map("challenge_id") @db.Uuid
   createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  challenge ApprovalChallenge @relation(fields: [challengeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  request AppointmentChangeRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  session AuthSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
   @@id([sessionId, requestKey])
   @@map("approval_start_receipts")
 }
@@ -992,6 +1058,9 @@ model RecoveryReauthStartReceipt {
   requestId String @map("request_id") @db.Uuid
   challengeId String @map("challenge_id") @db.Uuid
   createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  challenge RecoveryRegenerationChallenge @relation(fields: [challengeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  session AuthSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
   @@id([sessionId, requestId])
   @@map("recovery_reauth_start_receipts")
 }
@@ -1009,6 +1078,7 @@ model MlCoordinator {
   singleton Boolean @id @default(true)
   generation BigInt @default(0)
   activeJobId String? @map("active_job_id") @db.Uuid
+  activeJob MlJob? @relation(fields: [activeJobId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "ml_coordinator_active_job_fkey")
 
   @@map("ml_coordinator")
 }
@@ -1027,6 +1097,10 @@ model MlJob {
   terminalAt DateTime? @map("terminal_at") @db.Timestamptz(3)
   generation BigInt?
   executionDigest String? @map("execution_digest") @db.Char(64)
+  coordinators MlCoordinator[]
+  owner User @relation("MlJobOwner", fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  session AuthSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  user User @relation("MlJobUser", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([status, waitUntil])
   @@index([userId, status, waitUntil])
@@ -1046,7 +1120,6 @@ model AppointmentChangeRequestAudit {
   @@map("appointment_change_request_audit")
 }
 
-// Foreign keys and checks remain defined by the SQL migration.
 model CivilAppointmentHistoricalCorrection {
   appointmentId String @map("appointment_id") @db.Uuid
   ownerId String @map("owner_id") @db.Uuid
@@ -1058,12 +1131,13 @@ model CivilAppointmentHistoricalCorrection {
   previousContent Json @map("previous_content") @db.JsonB
   correctedContent Json @map("corrected_content") @db.JsonB
   justification String @db.Text
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "civil_appointment_historical_corre_appointment_id_owner_id_fkey")
+
   @@id([appointmentId, ownerId, revision])
-  @@unique([ownerId, requestKey])
+  @@unique([ownerId, requestKey], map: "civil_appointment_historical_correctio_owner_id_request_key_key")
   @@map("civil_appointment_historical_corrections")
 }
 
-// Foreign keys and checks remain defined by the SQL migration.
 model CivilAppointmentCompletion {
   appointmentId String @map("appointment_id") @db.Uuid
   ownerId String @map("owner_id") @db.Uuid
@@ -1072,18 +1146,26 @@ model CivilAppointmentCompletion {
   payloadDigest String @map("payload_digest") @db.Char(64)
   appointmentVersion Int @map("appointment_version")
   completedAt DateTime @map("completed_at") @db.Timestamptz(3)
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+
   @@id([appointmentId, ownerId])
   @@unique([ownerId, requestKey])
   @@map("civil_appointment_completions")
 }
 
-// Foreign keys and checks remain defined by the SQL migration.
 model CustomModality {
   id String @db.Uuid
   ownerId String @map("owner_id") @db.Uuid
   name String @db.Text
   version Int @default(1)
   retiredAt DateTime? @map("retired_at") @db.Timestamptz(3)
+  civilAppointments CivilAppointment[]
+  civilRecurrenceRevisions CivilRecurrenceRevision[]
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  receipts CustomModalityReceipt[]
+  revisions CustomModalityRevision[]
+  timedAppointments TimedAppointment[]
+
   @@id([id, ownerId])
   @@map("custom_modalities")
 }
@@ -1094,6 +1176,8 @@ model CustomModalityReceipt {
   modalityId String @map("modality_id") @db.Uuid
   payloadDigest String @map("payload_digest") @db.Char(64)
   resultVersion Int @map("result_version")
+  modality CustomModality @relation(fields: [modalityId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+
   @@id([ownerId, actorId, requestKey])
   @@map("custom_modality_receipts")
 }
@@ -1105,6 +1189,8 @@ model CustomModalityRevision {
   operation String @db.Text
   occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
   snapshot Json @db.JsonB
+  modality CustomModality @relation(fields: [modalityId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+
   @@id([modalityId, ownerId, version])
   @@map("custom_modality_revisions")
 }
@@ -1122,6 +1208,9 @@ model CivilSeriesDraft {
   createdAt DateTime @map("created_at") @db.Timestamptz(3)
   discardedAt DateTime? @map("discarded_at") @db.Timestamptz(3)
   discardKey String? @map("discard_key") @db.Uuid
+  editReceipts CivilSeriesDraftEditReceipt[]
+  calendar Calendar @relation(fields: [calendarId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+
   @@unique([ownerId, discardKey], map: "civil_series_draft_discard_key_idx")
   @@unique([ownerId, requestKey])
   @@unique([id, ownerId], map: "civil_series_drafts_id_owner_key")
@@ -1135,6 +1224,9 @@ model CivilSeriesDraftEditReceipt {
   draftId String @map("draft_id") @db.Uuid
   payloadDigest String @map("payload_digest") @db.Char(64)
   resultVersion Int @map("result_version")
+  draft CivilSeriesDraft @relation(fields: [draftId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
   @@id([ownerId, requestKey])
   @@map("civil_series_draft_edit_receipts")
 }
@@ -1147,6 +1239,11 @@ model CivilRecurrenceSeries {
   currentRevision Int @map("current_revision")
   createdBy String @map("created_by") @db.Uuid
   createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  revisions CivilRecurrenceRevision[] @relation("SeriesRevisions")
+  calendar Calendar @relation(fields: [calendarId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+  creator User @relation(fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  current CivilRecurrenceRevision @relation("CurrentSeriesRevision", fields: [id, ownerId, currentRevision], references: [seriesId, ownerId, revision], onDelete: NoAction, onUpdate: NoAction, map: "civil_series_current_revision_fkey")
+
   @@unique([id, ownerId])
   @@map("civil_recurrence_series")
 }
@@ -1160,6 +1257,14 @@ model CivilRecurrenceRevision {
   customModalityId String? @map("custom_modality_id") @db.Uuid
   actorId String @map("actor_id") @db.Uuid
   createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  occurrences CivilRecurrenceOccurrence[]
+  categories CivilRecurrenceRevisionCategory[]
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  customModality CustomModality? @relation(fields: [customModalityId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+  series CivilRecurrenceSeries @relation("SeriesRevisions", fields: [seriesId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+  // The series PK limits this inverse relation to one row. SQL defers the FK until commit.
+  currentFor CivilRecurrenceSeries[] @relation("CurrentSeriesRevision")
+
   @@id([seriesId, ownerId, revision])
   @@map("civil_recurrence_revisions")
 }
@@ -1168,6 +1273,9 @@ model CivilRecurrenceRevisionCategory {
   ownerId String @map("owner_id") @db.Uuid
   revision Int
   categoryId String @map("category_id") @db.Uuid
+  seriesRevision CivilRecurrenceRevision @relation(fields: [seriesId, ownerId, revision], references: [seriesId, ownerId, revision], onDelete: Restrict, onUpdate: NoAction, map: "civil_recurrence_revision_cate_series_id_owner_id_revision_fkey")
+  category Category @relation(fields: [categoryId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+
   @@id([seriesId, ownerId, revision, categoryId])
   @@map("civil_recurrence_revision_categories")
 }
@@ -1178,6 +1286,9 @@ model CivilRecurrenceOccurrence {
   appointmentId String @map("appointment_id") @db.Uuid
   sourceRevision Int @map("source_revision")
   nominalDate DateTime @map("nominal_date") @db.Date
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+  revision CivilRecurrenceRevision @relation(fields: [seriesId, ownerId, sourceRevision], references: [seriesId, ownerId, revision], onDelete: Restrict, onUpdate: NoAction)
+
   @@id([seriesId, ownerId, ordinal])
   @@unique([appointmentId, ownerId])
   @@index([ownerId, nominalDate, seriesId, ordinal], map: "civil_recurrence_occurrences_owner_date_idx")
@@ -1192,6 +1303,8 @@ model InitialReminderBatch {
   payloadDigest String @map("payload_digest") @db.Char(64)
   recipients Json @db.JsonB
   createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  appointment TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+
   @@id([ownerId, requestKey])
   @@unique([ownerId, appointmentId, revision])
   @@map("initial_reminder_batches")
