@@ -21,6 +21,9 @@ import {
   getRecoveryCodeInitializationStatus,
   initializeRecoveryCodeSet,
 } from "./recovery-code-store.js";
+import type { createPasswordRecoveryService } from "./password-recovery.js";
+import { preparePasswordInput } from "./password-input.js";
+import { parseRegistrationEmail } from "./registration-email-input.js";
 import type { createRecoveryReauthService } from "./recovery-reauth.js";
 
 const initializeInput = z.strictObject({});
@@ -36,11 +39,25 @@ const regenerateInput = z.strictObject({
   proof: z.string().regex(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/),
 });
 
+const passwordRecoveryInput = z.strictObject({
+  email: z.string().refine((value) => parseRegistrationEmail(value) !== null),
+  code: z.string().regex(/^[A-Za-z0-9_-]{32}$/),
+  password: z.string().refine((value) => {
+    try {
+      preparePasswordInput(value).fill(0);
+      return true;
+    } catch {
+      return false;
+    }
+  }),
+});
+
 export type RecoveryHttpDependencies = {
   prisma: PrismaClient;
   clock: () => Date;
   channel: AuthHttpChannel;
   reauth?: ReturnType<typeof createRecoveryReauthService>;
+  passwordRecovery?: ReturnType<typeof createPasswordRecoveryService>;
 };
 
 function accessTokenCookie(header: string | undefined): string | null {
@@ -99,9 +116,38 @@ export function createRecoveryRouter({
   clock,
   channel,
   reauth,
+  passwordRecovery,
 }: RecoveryHttpDependencies) {
   const router = Router({ caseSensitive: true, strict: true });
   const webOrigin = getAuthWebOrigin(channel);
+
+  if (passwordRecovery) {
+    router
+      .route("/password/recover")
+      .options(handleAuthPreflight(webOrigin, "POST"))
+      .post(
+        protectAuthRequest(webOrigin, "POST"),
+        readAuthJson,
+        async (request, response) => {
+          const input = passwordRecoveryInput.safeParse(request.body);
+          if (!input.success) {
+            response.status(400).end();
+            return;
+          }
+          const ip = request.socket.remoteAddress;
+          if (!ip || !isIP(ip)) {
+            response.status(503).end();
+            return;
+          }
+          try {
+            await passwordRecovery({ ...input.data, ip });
+            response.status(202).end();
+          } catch {
+            response.status(503).end();
+          }
+        },
+      );
+  }
 
   router
     .route("/recovery-codes/status")

@@ -11,6 +11,7 @@ import { createLoginResendService } from "../src/login-resend.js";
 import { createLoginStartService } from "../src/login-start.js";
 import { parseRegistrationEmail } from "../src/registration-email-input.js";
 import { createRegistrationService } from "../src/registration-service.js";
+import { createPasswordRecoveryService } from "../src/password-recovery.js";
 import { createRecoveryReauthService } from "../src/recovery-reauth.js";
 import { digestRecoveryCode } from "../src/recovery-codes.js";
 import { digestOpaqueToken, generateOpaqueToken } from "../src/opaque-token.js";
@@ -219,6 +220,7 @@ function identityFixture() {
   const registrationCodes: string[] = [];
   const loginCodes: string[] = [];
   const reauthCodes: string[] = [];
+  let recoveryAllowed = true;
   const loginMail = async ({ code }: { code: string }) => {
     loginCodes.push(code);
     return "accepted" as const;
@@ -274,6 +276,12 @@ function identityFixture() {
     recovery: {
       prisma,
       clock,
+      passwordRecovery: createPasswordRecoveryService({
+        prisma,
+        clock,
+        readVerifiedRange: async () => "A".repeat(35) + ":1",
+        admit: async ({ ip }) => recoveryAllowed && ip === "127.0.0.1",
+      }),
       reauth: createRecoveryReauthService({
         prisma,
         clock,
@@ -287,7 +295,17 @@ function identityFixture() {
     },
     sessions: { prisma, clock },
   });
-  return { app, email, identity, registrationCodes, loginCodes, reauthCodes };
+  return {
+    app,
+    email,
+    identity,
+    registrationCodes,
+    loginCodes,
+    reauthCodes,
+    allowRecovery: (allowed: boolean) => {
+      recoveryAllowed = allowed;
+    },
+  };
 }
 
 function cookiePair(response: Response, name: string): string {
@@ -484,13 +502,170 @@ describe("recovery HTTP over synthetic PostgreSQL", () => {
       );
       expect(replay.status).toBe(401);
 
+      const secondLogin = await webRequest(base, "login", "POST", null, {
+        email: f.email,
+        password,
+      });
+      expect(secondLogin.status).toBe(202);
+      const secondProof = (await secondLogin.json()) as typeof proof;
+      const secondSession = await webRequest(
+        base,
+        "login/verify",
+        "POST",
+        null,
+        {
+          ...secondProof,
+          code: f.loginCodes.at(-1),
+        },
+      );
+      expect(secondSession.status).toBe(204);
+      const otherAccess = cookiePair(secondSession, "__Host-agenda_access");
+      const otherRefresh = cookiePair(secondSession, "__Host-agenda_refresh");
+
+      const nextLogin = await webRequest(base, "login", "POST", null, {
+        email: f.email,
+        password,
+      });
+      const openChallenge = {
+        ...((await nextLogin.json()) as typeof proof),
+        code: f.loginCodes.at(-1),
+      };
+      const nextPassword = "Synthetic recovered password 269!";
+      const resetRoute = "password/recover";
+      const reset = {
+        email: f.email,
+        code: replacement.codes[0],
+        password: nextPassword,
+      };
+      const denied = await webRequest(base, resetRoute, "POST", null, reset, {
+        Origin: "https://untrusted.example.invalid",
+      });
+      expect(denied.status).toBe(403);
+      f.allowRecovery(false);
+      const rateLimited = await webRequest(
+        base,
+        resetRoute,
+        "POST",
+        null,
+        reset,
+      );
+      expect(rateLimited.status).toBe(202);
+      expect(await rateLimited.text()).toBe("");
+      f.allowRecovery(true);
+
+      const unknown = await webRequest(base, resetRoute, "POST", null, {
+        ...reset,
+        email: randomUUID() + "@example.invalid",
+      });
+      const invalid = await webRequest(base, resetRoute, "POST", null, {
+        ...reset,
+        code: generateOpaqueToken().slice(0, 32),
+      });
+      for (const candidate of [unknown, invalid]) {
+        expect(candidate.status).toBe(202);
+        expect(await candidate.text()).toBe("");
+        expect(candidate.headers.getSetCookie()).toEqual([]);
+      }
+      expect(
+        await prisma.authSession.count({ where: { userId, revokedAt: null } }),
+      ).toBe(2);
+      expect(
+        await prisma.recoveryCode.count({
+          where: { userId, consumedAt: { not: null } },
+        }),
+      ).toBe(0);
+
+      const [resetA, resetB] = await Promise.all([
+        webRequest(base, resetRoute, "POST", null, reset),
+        webRequest(base, resetRoute, "POST", null, reset),
+      ]);
+      for (const response of [resetA, resetB]) {
+        expect(response.status).toBe(202);
+        expect(await response.text()).toBe("");
+        expect(response.headers.get("cache-control")).toContain("no-store");
+        expect(response.headers.getSetCookie()).toEqual([]);
+      }
+      expect(
+        await prisma.recoveryCode.count({
+          where: {
+            userId,
+            digest: digestRecoveryCode(reset.code),
+            consumedAt: { not: null },
+          },
+        }),
+      ).toBe(1);
+      expect(
+        await prisma.authSession.count({ where: { userId, revokedAt: null } }),
+      ).toBe(0);
+      const staleChallenge = await webRequest(
+        base,
+        "login/verify",
+        "POST",
+        null,
+        openChallenge,
+      );
+      expect(staleChallenge.status).toBe(401);
+      for (const pair of [access, otherAccess]) {
+        const stale = await webRequest(
+          base,
+          statusRoute,
+          "GET",
+          null,
+          undefined,
+          { Cookie: pair },
+        );
+        expect(stale.status).toBe(401);
+      }
+      const staleRefresh = await webRequest(
+        base,
+        "refresh",
+        "POST",
+        null,
+        {},
+        { Cookie: otherRefresh },
+      );
+      expect(staleRefresh.status).toBe(401);
+      const validOther = await webRequest(
+        base,
+        statusRoute,
+        "GET",
+        existing.accessToken,
+      );
+      expect(validOther.status).toBe(200);
+
+      f.loginCodes.length = 0;
+      await webRequest(base, "login", "POST", null, {
+        email: f.email,
+        password,
+      });
+      expect(f.loginCodes).toHaveLength(0);
+      const renewed = await webRequest(base, "login", "POST", null, {
+        email: f.email,
+        password: nextPassword,
+      });
+      expect(renewed.status).toBe(202);
+      expect(renewed.headers.getSetCookie()).toEqual([]);
+      expect(f.loginCodes).toHaveLength(1);
+      const renewedSession = await webRequest(
+        base,
+        "login/verify",
+        "POST",
+        null,
+        {
+          ...((await renewed.json()) as typeof proof),
+          code: f.loginCodes[0],
+        },
+      );
+      expect(renewedSession.status).toBe(204);
+      const newAccess = cookiePair(renewedSession, "__Host-agenda_access");
+      const newRefresh = cookiePair(renewedSession, "__Host-agenda_refresh");
       const logout = await webRequest(
         base,
         "logout",
         "POST",
         null,
         {},
-        cookies,
+        { Cookie: newAccess + "; " + newRefresh },
       );
       expect(logout.status).toBe(204);
       const stale = await webRequest(
@@ -499,11 +674,11 @@ describe("recovery HTTP over synthetic PostgreSQL", () => {
         "GET",
         null,
         undefined,
-        cookies,
+        { Cookie: newAccess },
       );
       expect(stale.status).toBe(401);
     });
-  });
+  }, 20_000);
 
   it("returns only initialization status and issues one set through the web cookie boundary", async () => {
     const f = await fixture();
