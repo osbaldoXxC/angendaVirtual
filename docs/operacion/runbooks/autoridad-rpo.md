@@ -743,32 +743,58 @@ Los desenlaces del origen quedaron fuera del punto restaurado y seguían
 disponibles en el archivo. El ensayo pasó el 16 de diciembre de 2026 UTC
 en Docker AMD64 y ARM64 emulado, con el mismo LSN en ambos casos.
 
-El siguiente comando de PowerShell usa contenedores sin red y un volumen
-desechable por ensayo. Las decisiones de la prueba son manuales. Quedan
-pendientes una resolución autenticada, su protección contra revocación y
-la cota hasta el commit durable. El backend conserva la denegación.
+## Resolución firmada de los desenlaces del origen
+
+El ensayo `a00389476c1ff047bd450efd118dd96ef3472b1f`, base `1e9bf20`,
+usa un contenedor de laboratorio que valida la copia, el WAL de preparación y los dos
+desenlaces posteriores del clúster origen. Firma cada decisión con Ed25519.
+La firma vincula el ensayo, el sistema PostgreSQL, la línea temporal de origen,
+el punto recuperado, la huella de la copia y el archivo WAL, el GID, el XID y
+el desenlace. La clave privada se genera en un directorio temporal del
+firmante. El controlador pasa directamente al destino la huella de la clave
+pública y el destino monta los dos volúmenes en modo de solo lectura.
+[OpenSSL 3.5, verificación de firmas Ed25519](https://docs.openssl.org/3.5/man1/openssl-pkeyutl/)
+
+Antes de resolver, el destino coteja ambas decisiones y los XID pendientes de
+su propio clúster restaurado. Se rechazan el recibo alterado, un XID incorrecto
+aun con firma válida, un recibo ausente y una decisión de otro ensayo. Con
+las dos decisiones válidas, recupera el desenlace que ya consta en WAL. La
+prueba no automatiza una decisión previa al commit ni establece su límite
+de tiempo. Confirma un caso de reconciliación local con el guard cerrado.
+El 16 de diciembre de 2026 UTC pasó en PostgreSQL 18.7 Docker AMD64
+y ARM64 emulado, al restaurar `0/3006EB8`. Ambos ensayos terminaron con
+una escritura, un comprobante y una entrada de outbox.
 
 ```powershell
-$platform = 'linux/amd64' # Usar linux/arm64 para el segundo ensayo.
-$image = 'postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a'
-$probe = (Resolve-Path 'infra/recovery/local/verify-prepared-recovery.sh').Path
-$run = [guid]::NewGuid().ToString('N')
-$volume = "agenda-t032-prepared-$run"
-$dockerArgs = @('--rm', '--pull', 'never', '--platform', $platform, '--network', 'none',
-    '--label', 'agenda.ticket=T-032', '--tmpfs', '/work:rw,size=640m,mode=1777',
-    '--mount', "type=bind,source=$probe,target=/probe.sh,readonly", '--entrypoint', 'bash')
-$start = 'set -o pipefail; tr -d "\r" </probe.sh | bash -s -- "$1"'
-docker volume create --label "agenda.rpo.probe=$run" $volume
-if ($LASTEXITCODE -ne 0) { throw 'No se creó el volumen de ensayo' }
+$ErrorActionPreference='Stop'
+$platform='linux/amd64' # Usar linux/arm64 para el segundo ensayo.
+$pg='postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a'
+$probe=(Resolve-Path -LiteralPath 'infra/recovery/local/verify-prepared-recovery.sh').Path
+$run=[guid]::NewGuid().ToString('N')
+$vault="agenda-t032-prepared-$run"
+$decisions="agenda-t032-decisions-$run"
+$containerArgs=@('--rm','--pull','never','--platform',$platform,'--network','none','--label','agenda.ticket=T-032','--env',"RPO_PREPARE_RUN_ID=$run",'--tmpfs','/work:rw,size=640m,mode=1777','--mount',"type=bind,source=$probe,target=/probe.sh,readonly",'--entrypoint','bash')
+$start='set -o pipefail; tr -d "\r" </probe.sh | bash -s -- "$1"'
+$created=@()
 try {
-    docker run @dockerArgs --mount "type=volume,source=$volume,target=/vault" $image -ec 'chown postgres:postgres /vault; chmod 700 /vault; exec gosu postgres bash -ec "$1" _ source' _ $start
-    if ($LASTEXITCODE -ne 0) { throw 'Falló el origen desechable' }
-    docker run @dockerArgs --user postgres --mount "type=volume,source=$volume,target=/vault,readonly" $image -ec $start _ restore
-    if ($LASTEXITCODE -ne 0) { throw 'Falló el destino desechable' }
+  foreach ($volume in @($vault,$decisions)) {
+    docker volume create --label "agenda.rpo.probe=$run" $volume | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'No se creó el volumen desechable' }
+    $created += $volume
+  }
+  docker run @containerArgs --mount "type=volume,source=$vault,target=/vault" $pg -ec 'chown postgres:postgres /vault; chmod 700 /vault; exec gosu postgres bash -ec "$1" _ source' _ $start
+  if ($LASTEXITCODE -ne 0) { throw 'Falló el origen desechable' }
+  $signed = docker run @containerArgs --mount "type=volume,source=$vault,target=/vault,readonly" --mount "type=volume,source=$decisions,target=/decisions" $pg -ec 'chown postgres:postgres /decisions; chmod 700 /decisions; exec gosu postgres bash -ec "$1" _ sign' _ $start
+  if ($LASTEXITCODE -ne 0 -or $signed -notmatch '^RPO_PREPARE_TRUSTED_KEY ([a-f0-9]{64})$') { throw 'No se verificó la salida del firmante' }
+  $key=$Matches[1]
+  docker run @containerArgs --user postgres --env "RPO_PREPARE_TRUSTED_KEY=$key" --mount "type=volume,source=$vault,target=/vault,readonly" --mount "type=volume,source=$decisions,target=/decisions,readonly" $pg -ec $start _ restore
+  if ($LASTEXITCODE -ne 0) { throw 'Falló el destino desechable' }
 } finally {
-    $owner = docker volume inspect --format '{{index .Labels "agenda.rpo.probe"}}' $volume
+  foreach ($volume in $created) {
+    $owner=docker volume inspect --format '{{index .Labels "agenda.rpo.probe"}}' $volume
     if ($LASTEXITCODE -ne 0 -or $owner -ne $run) { throw 'No se confirmó la propiedad del volumen' }
-    docker volume rm $volume
+    docker volume rm $volume | Out-Null
+  }
 }
 ```
 
