@@ -2,6 +2,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from agenda_nlu.baseline_validation import ValidationContext, validate_baselines
+from agenda_nlu.entity_report import summarize_label_trials
 from agenda_nlu.baselines import CrfBaselineConfig, IntentBaselineConfig
 from agenda_nlu.candidate_dataset import CandidateAnnotation, CandidateDataset
 from agenda_nlu.grouped_split import SplitAssignments
@@ -41,11 +42,32 @@ class BaselineValidationTests(TestCase):
         self.assertEqual(report.entities.quality.overall.micro.f1, 1)
         self.assertEqual(report.seed, 42)
 
-    def test_rejects_leakage_before_fitting(self):
+    @patch("agenda_nlu.baseline_validation.BioCrfBaseline")
+    @patch("agenda_nlu.baseline_validation.IntentBaseline")
+    def test_rejects_train_holdout_group_crossing_before_fitting(self, intent, crf):
         self.groups["e"] = "a"
         with self.assertRaisesRegex(ValueError, "overlapping"):
             self.evaluate()
+        intent.assert_not_called()
+        crf.assert_not_called()
+
+    def test_rejects_repeated_train_validation_text(self):
         self.groups["e"] = "e"
         self.rows["c"] = CandidateAnnotation("c", "uno", "A", (), "c")
         with self.assertRaisesRegex(ValueError, "Repeated"):
             self.evaluate()
+
+    def test_label_trial_summary_preserves_order_and_omits_undefined_from_mean(self):
+        result = summarize_label_trials([
+            {"x": (1, 2, 2)}, {"y": (0, 1, 0), "x": (0, 0, 0)}, {"x": (1, 1, 1)}
+        ])
+        self.assertEqual(result["x"]["counts"], [
+            {"true_positive": 1, "predicted": 2, "support": 2},
+            {"true_positive": 0, "predicted": 0, "support": 0},
+            {"true_positive": 1, "predicted": 1, "support": 1},
+        ])
+        self.assertEqual(result["x"]["f1"], [0.5, None, 1.0])
+        self.assertEqual(result["x"]["mean_f1"], 0.75)
+        self.assertEqual(result["x"]["population_sd_f1"], 0.25)
+        self.assertEqual(result["y"]["mean_f1"], 0.0)
+        self.assertEqual(result["y"]["f1"], [None, 0.0, None])
