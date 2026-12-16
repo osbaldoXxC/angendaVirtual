@@ -25,3 +25,27 @@ $probe = './infra/terraform/agenda/scripts/recovery-local/verify.ps1'
 ```
 
 Cada ejecución debe informar `CUSTODY_REPLAY_PASS` y `rows=f|{1,2}`. La fila 3 se escribe después del punto y debe quedar fuera del destino. El fallo deliberado debe aparecer antes del replay exitoso. El script retira el volumen y los contenedores ficticios del ensayo al terminar.
+
+## Resultado del ensayo
+
+El 16 de diciembre de 2026 UTC se ejecutaron los dos comandos sobre
+`66eb9f2fd284db9665f7c7b3b3b9f0192414ffed` (base `7f29fe3`), Docker Engine
+28.5.1 en Windows con servidor Linux AMD64 y PostgreSQL 18.7. ARM64 se
+ejecutó con emulación.
+
+| Prueba | AMD64 | ARM64 emulado |
+| --- | --- | --- |
+| AP539 · Verificación de copia y lectura de WAL | PASS local | PASS local |
+| AP540 · Fallo y ausencia de acceso con WAL faltante | PASS local | PASS local |
+| AP543 · Replay al punto y filas `{1,2}` | PASS local | PASS local |
+| G11 · Custodia externa y recuperación operativa | NO EJECUTADO | NO EJECUTADO |
+
+Ambas ejecuciones identificaron el segmento `000000010000000000000004` y
+el LSN `0/4004EE0` de sus fixtures independientes. El origen se apagó antes
+de leer el repositorio desde el verificador. Tras reproducir el punto, se
+eliminaron los recursos desechables del ensayo.
+
+El acceso de PostgreSQL en el laboratorio usa el socket dentro de cada
+contenedor y datos ficticios. El ensayo deshabilita TCP y Docker no
+publica puertos ni habilita red. Este esquema no concede credenciales
+ni habilita tráfico o escrituras de aplicaciones.
