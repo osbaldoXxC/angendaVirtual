@@ -3,6 +3,7 @@ import {
   assessNluAdmission,
   projectNluQueue,
   simulateNluDispatch,
+  simulateNluRetry,
 } from "../src/nlu-queue-policy.js";
 
 const job = (id: string, account = "a", admittedAt = 0) => ({
@@ -167,5 +168,69 @@ describe("serialized queue simulations", () => {
       expect(() =>
         simulateNluDispatch({ ...empty, pending }, 0, "fifo"),
       ).toThrow(RangeError);
+  });
+});
+
+describe("single retry within the original active slot", () => {
+  const active = { id: "first", startedAt: 50000 };
+  const snapshot = { ...empty, active, pending: [job("next", "b", 80000)] };
+  const safe = {
+    ...active,
+    cause: "safe-transient" as const,
+    previousAttemptStopped: true,
+    authorizationCurrent: true,
+    effectsExcluded: true,
+    inputStillAvailable: true,
+  };
+
+  it("preserves both clocks and never allocates a second slot", () => {
+    const retry = simulateNluRetry(snapshot, 109999, safe);
+    if (!retry) throw new Error("Expected eligible retry");
+    expect(retry.active).toEqual({ ...active, retried: true });
+    expect(retry.pending).toEqual(snapshot.pending);
+    expect(projectNluQueue(retry, 110000, "fifo")).toMatchObject({
+      activeTimedOut: true,
+      next: null,
+      expired: [],
+    });
+    expect(simulateNluRetry(retry, 109999, safe)).toBeNull();
+    expect(snapshot.active).toEqual({ id: "first", startedAt: 50000 });
+  });
+
+  it("rejects expired, early and untrusted clocks", () => {
+    for (const now of [110000, 110001, 49999, NaN, Infinity])
+      expect(simulateNluRetry(snapshot, now, safe)).toBeNull();
+  });
+
+  it("does not retry unsafe, interrupted or unconfirmed attempts", () => {
+    for (const cause of ["cancelled", "permanent", "interrupted"] as const)
+      expect(simulateNluRetry(snapshot, 90000, { ...safe, cause })).toBeNull();
+    for (const field of [
+      "authorizationCurrent",
+      "previousAttemptStopped",
+      "effectsExcluded",
+      "inputStillAvailable",
+    ] as const)
+      expect(
+        simulateNluRetry(snapshot, 90000, { ...safe, [field]: false }),
+      ).toBeNull();
+    expect(projectNluQueue(snapshot, 90000, "fifo").next).toBeNull();
+  });
+
+  it("ignores stale notifications and never replays a terminal or absent job", () => {
+    expect(
+      simulateNluRetry(snapshot, 90000, { ...safe, id: "other" }),
+    ).toBeNull();
+    expect(
+      simulateNluRetry(snapshot, 90000, { ...safe, startedAt: 49999 }),
+    ).toBeNull();
+    expect(
+      simulateNluRetry(
+        { ...snapshot, terminalIds: new Set(["first"]) },
+        90000,
+        safe,
+      ),
+    ).toBeNull();
+    expect(simulateNluRetry(empty, 90000, safe)).toBeNull();
   });
 });

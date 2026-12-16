@@ -8,7 +8,7 @@ const RUN_MS = 60_000;
 type PendingJob = Readonly<{ id: string; account: string; admittedAt: number }>;
 type QueueSnapshot = Readonly<{
   pending: readonly PendingJob[];
-  active: Readonly<{ id: string; startedAt: number }> | null;
+  active: Readonly<{ id: string; startedAt: number; retried?: true }> | null;
   terminalIds: ReadonlySet<string>;
   lastAccount?: string;
   rotation?: readonly string[];
@@ -115,4 +115,44 @@ export function simulateNluDispatch(
     lastAccount: next.account,
     rotation,
   };
+}
+
+type RetryEvidence = Readonly<{
+  id: string;
+  startedAt: number;
+  cause: "safe-transient" | "permanent" | "cancelled" | "interrupted";
+  previousAttemptStopped: boolean;
+  authorizationCurrent: boolean;
+  effectsExcluded: boolean;
+  inputStillAvailable: boolean;
+}>;
+
+/** Simulate a retry in the same slot. A refusal never frees the worker.
+ * The fixture supplies the decision about the failure and available input.
+ * No task is reconstructed from persisted state or after a restart.
+ */
+export function simulateNluRetry(
+  snapshot: QueueSnapshot,
+  now: number,
+  evidence: RetryEvidence,
+): QueueSnapshot | null {
+  const job = snapshot.active;
+  if (
+    !job ||
+    job.id !== evidence.id ||
+    job.startedAt !== evidence.startedAt ||
+    job.retried ||
+    snapshot.terminalIds.has(job.id) ||
+    !Number.isFinite(now) ||
+    !Number.isFinite(job.startedAt) ||
+    now < job.startedAt ||
+    now - job.startedAt >= RUN_MS ||
+    evidence.cause !== "safe-transient" ||
+    evidence.previousAttemptStopped !== true ||
+    evidence.authorizationCurrent !== true ||
+    evidence.effectsExcluded !== true ||
+    evidence.inputStillAvailable !== true
+  )
+    return null;
+  return { ...snapshot, active: { ...job, retried: true } };
 }
