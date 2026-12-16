@@ -1,5 +1,7 @@
 # Idiomas, cobertura y dependencias — v1.35
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** H3 define es-MX predeterminado y en-US seleccionable por dispositivo. Aplicar L para dependencias del stack aprobado tras auditoría, versiones exactas y lockfiles. G05 exige cuatro indicadores separados en I02, con fuentes reales y sin doble conteo. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Consulta v2.0: `docs/vigente/03-CLIENTES-CACHE-Y-CALIDAD.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 

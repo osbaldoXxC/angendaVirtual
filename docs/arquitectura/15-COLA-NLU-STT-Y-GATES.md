@@ -1,5 +1,7 @@
 # Cola NLU/STT y gates de publicación — v1.38
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** P99 y P102 permiten comparar rotación equitativa con FIFO por cuenta y evaluar Lua. Preservar una operación activa global, 20 pendientes globales, 5 por cuenta, espera y ejecución de hasta 60 s cada una. Demostrar exclusión efectiva y descarte tras reinicio. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Consulta v2.0: `docs/vigente/04-ML-VOZ-Y-CONTEXTO.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 

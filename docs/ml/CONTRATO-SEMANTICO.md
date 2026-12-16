@@ -1,4 +1,6 @@
-# ML01 — contrato semántico candidato
+# ML01 — contrato semántico aprobado para producto
+
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** T-019 aprobó 0.2.0-candidate para producto con 28 intenciones y 38 entidades. Una conversación activa por sesión, aislada por cuenta y ámbito. Aclarar ambigüedades y rechazar más de cinco instrucciones sin truncar. Procesar en orden y confirmar cada mutación. No inferir permisos por contexto. Prevalece sobre cualquier antecedente incompatible de este archivo.
 
 > Decisión vigente ML01–ML10: se autoriza supervisión débil trazable para entrenamiento automático; registrar origen, versión y método de cada etiqueta y nunca presentarla como revisión humana. El propietario revisa casos ambiguos, críticos o de baja confianza y una evaluación independiente selectiva. Mantener control de calidad y seguridad, separación por grupos entre train/validación/test y holdout, calibración solo con validación y ninguna publicación ni despliegue automático. Esta decisión sustituye los requisitos anteriores de revisión humana de cada frase y consenso.
 
