@@ -73,30 +73,6 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - Lease confirmado en `origin` por A a las `2026-12-16T00:10:44+00:00` sobre `d559de53e10ba6b50afcc25317d90f68391421e1`.
 - Evidencia sobre `d559de5`, Windows y PostgreSQL 18.7 ficticio en Docker Linux/amd64: `prisma migrate deploy` PASS (74 migraciones); `pnpm test:integration` limitado a `persistence.integration.test.ts` y `links.integration.test.ts` PASS (14/14); `pg_dump -Fc` y `pg_restore --exit-on-error` PASS (2 usuarios, 1 agenda y 1 vínculo). AP1083–AP1088 conservan cobertura parcial de extremo a extremo y G11 queda pendiente. El contenedor desechable se retiró al terminar.
 
-### T-022 — ML04 — Modelos desde cero
-
-- **ID:** T-022
-- **Assignee/Machine:** B
-- **Ficha de origen:** [ML04](docs/gobierno/tareas/ML04.md) · F05 · P1
-- **Objetivo:** Entrenar y comparar tokenizadores y modelos desde cero con los datos y semillas de referencia.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/tokenizers.py`, `packages/agenda_nlu/src/agenda_nlu/bpe_tokenizer.py`, `packages/agenda_nlu/src/agenda_nlu/models.py`, `packages/agenda_nlu/src/agenda_nlu/candidate_training.py`, `packages/agenda_nlu/src/agenda_nlu/weak_training.py`, `packages/agenda_nlu/src/agenda_nlu/training_*.py`, `packages/agenda_nlu/tests/test_weak_training.py` (derivado de ficha ML04).
-- **Dependencias:** T-021 (ML03)
-- **Condiciones de la ficha:** Entorno local/servicio gratuito por evaluar sin datos privados, hiperparámetros no inventados.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Pesos/tokenizadores desde cero, cinco semillas, reproducibilidad y benchmarking con mismos datos.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** IN_PROGRESS. Lease remoto adquirido por la máquina B el 2026-12-16T00:36:13Z. Campaña local con corpus sintético, cinco semillas y misma partición.
-- **Subtareas de la ficha**
-  - ML04.01. Comparar tokenizadores
-  - ML04.02. BiGRU/BiLSTM
-  - ML04.03. Transformer compacto
-  - ML04.04. entrenamiento PyTorch
-  - ML04.05. comparar resultados y recursos
-- Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ## BLOCKED
 
 ### T-008 — A04 — Identidad y autorización
@@ -397,7 +373,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-022, T-023. B coordina T-024a y T-024b. El cierre de ML06 requiere ambos resultados, validación humana de los umbrales y prueba congelada.
+- **Estado:** BLOCKED · T-023. B coordina T-024a y T-024b. El cierre de ML06 requiere ambos resultados, validación humana de los umbrales y prueba congelada. T-022 integrado.
 - **Subtareas de la ficha**
   - ML06.01. Comparar detección desconocidos
   - ML06.02. calibrar en validación
@@ -419,7 +395,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
 - **Lease:** `refs/heads/lease/T-024a` al reclamar.
-- **Estado:** BLOCKED · T-022, T-023.
+- **Estado:** BLOCKED · T-023. T-022 integrado.
 
 ### T-024b — ML06 — Evaluación de la propuesta
 
@@ -433,7 +409,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
 - **Modelo asignado por el orquestador:** subagente `tester` de B con GPT-6 Luna.
 - **Lease:** `refs/heads/lease/T-024b` al reclamar.
-- **Estado:** BLOCKED · T-022, T-023, propuesta de T-024a.
+- **Estado:** BLOCKED · T-023, propuesta de T-024a. T-022 integrado.
 
 ### T-025 — ML07 — Optimización y registro
 
@@ -827,6 +803,30 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - ML03.03. CRF
   - ML03.04. semillas reproducibles
   - ML03.05. reporte por intención/entidad
+- Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+
+### T-022 — ML04 — Modelos desde cero
+
+- **ID:** T-022
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML04](docs/gobierno/tareas/ML04.md) · F05 · P1
+- **Objetivo:** Entrenar y comparar tokenizadores y modelos desde cero con los datos y semillas de referencia.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/tokenizers.py`, `packages/agenda_nlu/src/agenda_nlu/bpe_tokenizer.py`, `packages/agenda_nlu/src/agenda_nlu/models.py`, `packages/agenda_nlu/src/agenda_nlu/candidate_training.py`, `packages/agenda_nlu/src/agenda_nlu/weak_training.py`, `packages/agenda_nlu/src/agenda_nlu/training_*.py`, `packages/agenda_nlu/tests/test_weak_training.py` (derivado de ficha ML04).
+- **Dependencias:** T-021 (ML03)
+- **Condiciones de la ficha:** Entorno local/servicio gratuito por evaluar sin datos privados, hiperparámetros no inventados.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Pesos/tokenizadores desde cero, cinco semillas, reproducibilidad y benchmarking con mismos datos.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** DONE. Comparación local de tres tokenizadores y tres arquitecturas sobre las mismas particiones de ML03. Cinco semillas por arquitectura, 15 corridas, réplica de Transformer reproducible, pnpm verify y 12 pruebas Python PASS. Campaña en 2936af2. La revisión independiente AP1218 sigue pendiente.
+- **Subtareas de la ficha**
+  - ML04.01. Comparar tokenizadores
+  - ML04.02. BiGRU/BiLSTM
+  - ML04.03. Transformer compacto
+  - ML04.04. entrenamiento PyTorch
+  - ML04.05. comparar resultados y recursos
 - Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
