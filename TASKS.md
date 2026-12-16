@@ -95,6 +95,8 @@ Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el table
 
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
 
+## BLOCKED
+
 ### T-009 — A05 — Agenda manual
 
 - **ID:** T-009
@@ -110,7 +112,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** IN_PROGRESS. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
+- **Estado:** BLOCKED. Pasan las lecturas y el aislamiento local. El guard de RPO rechaza por diseño las escrituras ordinarias hasta disponer de un verificador de evidencia recuperable aprobado. No se cambia el guard desde T-009. A conserva el lease.
 - **Subtareas de la ficha**
   - A05.01. Agenda personal/laboral
   - A05.02. CRUD y privacidad
@@ -119,8 +121,10 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - A05.05. histórico, restauración y eliminación lógica
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 - Lease confirmado por A en `origin` el 2026-12-16T01:35:58Z sobre `c6dc180`.
+- Evidencia sobre `c6dc180`, Windows, Node 24.22.3 y PostgreSQL 18.7 en Docker AMD64 con 74 migraciones. Fixtures descartables con dos cuentas y tres citas. El ensayo `node --experimental-transform-types --import <resolver> <fixture>` contra HTTP local devolvió 200 en lista y búsqueda propias excluyendo citas ajenas y eliminadas, 400 en cursor de agenda ajena, 404 en vista previa ajena y 401 para sesión revocada con ETag anterior. AP1088 con evidencia del alcance comprobado.
+- Borrado y restauración devolvieron 503 `TRANSITION_UNAVAILABLE` y conservaron versiones, baja lógica y ausencia de recibos. Evidencia del bloqueo seguro al faltar protección de RPO. AP1098/AP1099 de restauración efectiva y reactivación permanecen NO EJECUTADOS.
+- Reanudación: definir en el alcance operativo de recuperación el verificador durable y sus garantías de frescura y revocación. Con la autoridad verificable y el contrato de restauración aplicable, ejecutar las pruebas de mutaciones y de restauración antes de cerrar A05.
 
-## BLOCKED
 
 ### T-010 — A05-T — Temporal y recurrencias
 
