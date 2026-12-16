@@ -82,3 +82,87 @@ v1.52 — decisiones OP01–OP09 vigentes; referencia canónica: `docs/operacion
 - **OP07 — Mantenimiento:** Ventanas manuales previamente autorizadas, notificando usuarios afectados; estimar impacto, horario/zona, alcance, estado de backups y rollback, evidencia y criterio de abortar. No implica cron fijo ni autoriza despliegue automático; CI GitHub Actions solo pruebas sin credenciales productivas. Cambios de datos, infraestructura, DNS y publicación requieren sus respectivas autorizaciones; no enviar avisos con información privada.
 - **OP08 — Responsabilidad:** Un administrador técnico autorizado y responsable suplente designado antes de producción. Identidades, canales, escalamiento, horarios de disponibilidad, permisos y pruebas de handover pendientes. Cuentas individuales, mínimo privilegio, sin acceso ordinario a agendas/expedientes/conversaciones ni credenciales compartidas. Si falta suplente o procedimiento verificable, no habilitar producción.
 - **OP09 — Contención:** Aprobar previamente procedimientos de contención reversibles; exigir autorización específica para restauraciones y cambios destructivos. Registrar alcance, responsable, motivo, condiciones de activación, expiración/rollback, evidencia y escalamiento. No interpretar aprobación de política como aprobación de procedimiento ejecutable ni de Terraform apply, destroy, borrado, deploy o restauración. Contención no debe omitir controles de seguridad ni ampliar acceso; procedimientos concretos y autorizadores pendientes.
+
+## T-029 — estado Terraform, aislamiento y restauración
+
+### Estado y plan local
+
+Se evaluó `use_lockfile` con el
+[backend S3 de Terraform](https://developer.hashicorp.com/terraform/language/backend/s3).
+El diseño candidato usa un bucket privado y versionado, cifrado y TLS,
+con un prefijo por entorno separado del almacén de respaldo y del frontend.
+La identidad de despliegue tendrá lectura y escritura de la clave de su
+estado. La eliminación se limita al archivo de bloqueo `.tflock`.
+El bootstrap, los roles reales y la selección de versión siguen pendientes.
+El CLI instalado en la máquina A es Terraform 1.9.5. El ensayo usa
+`terraform_data` sin proveedor externo y `init -backend=false`; valida
+un plan sintético de presupuesto. El bloqueo S3 y el plan del proveedor AWS
+requieren una versión y configuración auditadas.
+
+```hcl
+terraform {
+  required_version = ">= 1.9.5"
+}
+
+variable "budget_total_usd" {
+  type = number
+}
+
+resource "terraform_data" "staging_budget" {
+  input = var.budget_total_usd
+
+  lifecycle {
+    precondition {
+      condition     = var.budget_total_usd >= 0 && var.budget_total_usd <= 18
+      error_message = "The synthetic budget must be between 0 and 18 USD."
+    }
+  }
+}
+```
+
+El caso local usa un directorio temporal con ese `main.tf`.
+
+| Comando | Salida esperada y observada |
+|---|---|
+| `terraform fmt -check`, `terraform init -backend=false -input=false`, `terraform validate` | PASS |
+| `terraform plan -input=false -lock=false -detailed-exitcode -var=budget_total_usd=18` | Código 2. Plan de un recurso sintético. |
+| Mismo plan con `-var=budget_total_usd=18.01` | Código 1 por la precondición de presupuesto. |
+
+### Red y condiciones de staging
+
+La verificación local usa el Dockerfile de pruebas con usuario sin privilegios,
+sistema de archivos de solo lectura, capacidades Linux descartadas, `no-new-privileges`
+y red deshabilitada en ejecución. Para la base de prueba, el contenedor
+publica el puerto en loopback. La restauración se prueba en un clúster
+distinto que escucha por socket local. En la topología propuesta, el frontend
+usa un origen S3 privado tras CloudFront OAC. El host API requiere TLS
+y validación del origen web. PostgreSQL y Redis se quedan en la red privada
+del servicio. La región y el montaje cifrado de datos siguen lo aprobado.
+Los subdominios, el remitente, certificados y la topología de ingreso se
+validarán antes de aprovisionar.
+
+### Procedimiento para la cadena WAL
+
+1. Crear una copia base aislada y verificar su manifiesto con `pg_verifybackup`.
+2. Confirmar el segmento archivado en `pg_stat_archiver` y restaurar hacia
+   un punto identificado. En cada ensayo registrar el punto durable confirmado,
+   las transacciones esperadas y las excluidas.
+3. Probar el caso de un segmento ausente en el directorio de prueba. Mantener
+   el destino aislado si no alcanza el punto o si el registro de reconciliación
+   no está disponible.
+4. Con la cadena completa, comprobar el estado restaurado, reaplicar los
+   eventos de revocación y baja, validar expiraciones y repetir para detectar
+   escrituras duplicadas. La reconciliación precede a cualquier conexión de
+   clientes. Al perder protección verificable se bloquean escrituras ordinarias
+   conforme a G11.
+5. Registrar la duración desde el incidente simulado y el intervalo desde el
+   punto recuperado. Retirar los contenedores y datos ficticios al terminar.
+   Para un ejercicio operativo se requiere almacén de WAL externo, identidad
+   de pruebas y evidencia independiente de cambios posteriores al respaldo.
+   Las decisiones sobre pgBackRest, lifecycle y retención de WAL siguen
+   sujetas a validación con esos controles.
+
+Los pasos usan las herramientas nativas descritas en
+[recuperación continua de PostgreSQL 18](https://www.postgresql.org/docs/18/continuous-archiving.html).
+La evidencia base de restauración y reconciliación está en
+[A03-EVIDENCIA](A03-EVIDENCIA.md).
