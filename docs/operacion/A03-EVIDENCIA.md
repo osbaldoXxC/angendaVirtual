@@ -161,3 +161,233 @@ requiere una fuente durable independiente para contrastar las revocaciones y
 bajas posteriores al punto restaurado. Su diseño está pendiente. La copia
 sintética por sí sola no contiene esos cambios. El ensayo terminó con la base
 aislada y se retiró el contenedor sin conectar usuarios ni reproducir avisos.
+
+## T-007 — restauración a un punto en el tiempo y reconciliación local
+
+El usuario aprobó el 2026-12-15 el cierre de A03 tras demostrar la
+restauración y la reconciliación local con datos ficticios, incluyendo
+la pérdida temporal y el tiempo de recuperación medidos. La validación
+de G11 en el entorno operativo corresponde a I01/I02.
+
+El ensayo usó `9cbd8a3`, PostgreSQL 18.7 y la imagen de CI en Docker
+`linux/arm64` emulado. Restauró otra instancia mediante una copia
+física verificada y los segmentos WAL archivados hasta un punto nombrado.
+La copia, los WAL y el registro ficticio quedaron fuera del directorio de
+datos de origen. Los dos clústeres compartieron el contenedor desechable.
+La instancia restaurada solo escuchó en un socket local privado. El intervalo
+medido comenzó en el incidente simulado y terminó al validar la
+reconciliación. La diferencia entre el punto recuperado y el incidente mide
+la pérdida temporal local. El entorno ya estaba preparado al comenzar el
+incidente simulado.
+
+La cita y la invitación anteriores al punto aparecieron al reejecutar el WAL.
+Un usuario escrito después del punto quedó fuera. Sin el registro externo
+a la copia, el ensayo rechazó la reconciliación y mantuvo la restauración
+aislada. Con ese registro, aplicó la revocación de una sesión y un vínculo,
+y la baja lógica de la cita en una transacción. La segunda ejecución no
+actualizó filas. Otra sesión siguió sin revocar. La invitación vencida
+quedó fuera del conjunto vigente al consultar el reloj. La autoridad de
+escrituras conservó la generación inicial de la base migrada. El ensayo
+usó un registro local de eventos ficticios. El diseño durable independiente,
+la validación de permisos por API y la recuperación de recordatorios
+corresponden a los módulos de las operaciones afectadas.
+
+| Comprobación | Resultado del ensayo local |
+|---|---|
+| `prisma migrate deploy`, `pg_basebackup -X stream`, `pg_verifybackup` y `pg_ctl` con WAL y objetivo nombrado | PASS. 74 migraciones y recuperación física aislada (AP539, AP543 y AP1150 en alcance ficticio). |
+| Intervalo al punto recuperado / tiempo hasta validación de la copia | PASS local. RPO simulado **12 818 ms** y RTO simulado **8574 ms** (AP537/AP544 en alcance local). |
+| Evidencia ausente y reejecución del registro | PASS. Se detuvo sin el registro. Con él, aplicó tres cambios y la segunda ejecución actualizó cero filas (AP545/AP546 y AP1154 en alcance ficticio). |
+
+Los resultados corresponden al fixture local y dejan la evidencia operativa
+de G11 en I01/I02. El cierre aplica los plazos vigentes y remite cada purga y contrato de API
+al módulo de la operación afectada.
+
+Salida observada del ensayo final.
+
+```text
+T007_RECOVERY_PASS arch=aarch64 local_rpo_ms=12818 local_rto_ms=8574 recovered=1|0|1|1 reconciled=1|1|1|1|1|1
+```
+
+Consulta la documentación de [recuperación a un punto en el tiempo de PostgreSQL 18](https://www.postgresql.org/docs/18/continuous-archiving.html)
+y de [pg_verifybackup](https://www.postgresql.org/docs/18/app-pgverifybackup.html).
+
+<details>
+<summary>Comandos para repetir el ensayo con datos ficticios</summary>
+
+Guarda el siguiente bloque Bash como `t007-g11-final.sh` en el directorio
+temporal del host, con finales de línea LF y codificación UTF-8 sin BOM.
+El segundo bloque se ejecuta con PowerShell desde la raíz del worktree.
+
+```bash
+set -euo pipefail
+export PGUSER=agenda_test PGDATABASE=agenda_test
+[ "$(uname -m)" = aarch64 ]
+root=$(mktemp -d /tmp/t007-recovery.XXXXXX)
+archive=/tmp/t007-wal
+mkdir -p "$archive" "$root/socket"
+source_sql() { psql -X -v ON_ERROR_STOP=1 "$@"; }
+restored_sql() { psql -X -v ON_ERROR_STOP=1 -h "$root/socket" -p 55432 "$@"; }
+cleanup() {
+  if [ -f "$root/restore/postmaster.pid" ]; then
+    pg_ctl -D "$root/restore" -m fast -w stop
+  fi
+}
+trap cleanup EXIT
+source_sql <<'SQL'
+INSERT INTO users (id) VALUES
+  ('00000000-0000-4000-8000-000000000001'), ('00000000-0000-4000-8000-000000000002');
+INSERT INTO calendars (id, owner_id) VALUES
+  ('00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001');
+INSERT INTO owner_assistant_links (id, owner_id, assistant_id, status, revision)
+VALUES ('00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000001',
+        '00000000-0000-4000-8000-000000000002', 'ACTIVE', 1);
+INSERT INTO auth_sessions (id, user_id, refresh_family_id, access_token_digest, access_expires_at, expires_at)
+VALUES ('00000000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000002',
+        '00000000-0000-4000-8000-000000000006', repeat('a',64), now()+interval '10 min', now()+interval '1 day'),
+       ('00000000-0000-4000-8000-000000000009', '00000000-0000-4000-8000-000000000002',
+        '00000000-0000-4000-8000-000000000010', repeat('b',64), now()+interval '10 min', now()+interval '1 day');
+SQL
+
+pg_basebackup -D "$root/restore" -X stream --checkpoint=fast --no-password
+pg_verifybackup "$root/restore"
+
+source_sql <<'SQL'
+INSERT INTO civil_appointments
+  (id,owner_id,calendar_id,temporal_type,title,reason,place,modality,priority,visibility,start_date,created_at)
+VALUES ('00000000-0000-4000-8000-000000000007','00000000-0000-4000-8000-000000000001',
+        '00000000-0000-4000-8000-000000000003','DATE_ONLY','Synthetic','Synthetic','Synthetic',
+        'VIRTUAL','NORMAL','SHARED',current_date,now());
+INSERT INTO assistant_invitations (id,owner_id,local_part,domain_ascii,token_digest,created_at,expires_at)
+VALUES ('00000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000001',
+        'fixture','example.invalid',repeat('c',64),now()-interval '47 hours 59 minutes 50 seconds',now()+interval '10 seconds');
+SQL
+point_ns=$(date +%s%N)
+segment=$(source_sql -Atc "SELECT pg_walfile_name(pg_create_restore_point('t007_before_redactions'));")
+source_sql -Atc "SELECT pg_switch_wal();" >/dev/null
+for _ in $(seq 1 45); do
+  if [ -s "$archive/$segment" ] &&
+      [ "$(source_sql -Atc "SELECT last_archived_wal FROM pg_stat_archiver;")" = "$segment" ]; then
+    break
+  fi
+  sleep 1
+done
+test -s "$archive/$segment"
+test "$(source_sql -Atc "SELECT last_archived_wal FROM pg_stat_archiver;")" = "$segment"
+
+source_sql <<'SQL'
+BEGIN;
+UPDATE auth_sessions SET revoked_at=now() WHERE id='00000000-0000-4000-8000-000000000005';
+UPDATE owner_assistant_links SET status='REVOKED',revision=2 WHERE id='00000000-0000-4000-8000-000000000004';
+UPDATE civil_appointments SET deleted_at=now(),version=2 WHERE id='00000000-0000-4000-8000-000000000007';
+INSERT INTO users (id) VALUES ('00000000-0000-4000-8000-000000000008');
+COMMIT;
+SQL
+source_sql -At -F '|' <<'SQL' > "$root/post-restore-point-events"
+SELECT id, revoked_at FROM auth_sessions WHERE id='00000000-0000-4000-8000-000000000005' AND revoked_at IS NOT NULL;
+SELECT id, revision FROM owner_assistant_links WHERE id='00000000-0000-4000-8000-000000000004' AND status='REVOKED';
+SELECT id, deleted_at, version FROM civil_appointments WHERE id='00000000-0000-4000-8000-000000000007' AND deleted_at IS NOT NULL;
+SQL
+# Advance the fixture clock past the restored invitation's expiration.
+for _ in $(seq 1 12); do
+  if [ "$(source_sql -Atc "SELECT count(*) FROM assistant_invitations WHERE expires_at>clock_timestamp();")" = 0 ]; then break; fi
+  sleep 1
+done
+test "$(source_sql -Atc "SELECT count(*) FROM assistant_invitations WHERE expires_at>clock_timestamp();")" = 0
+incident_ns=$(date +%s%N)
+# From this point forward, connect only to the restored cluster.
+test "$(wc -l < "$root/post-restore-point-events")" -eq 3
+touch "$root/restore/recovery.signal"
+cat >> "$root/restore/postgresql.auto.conf" <<EOF
+restore_command = 'cp $archive/%f %p'
+recovery_target_name = 't007_before_redactions'
+recovery_target_action = 'promote'
+EOF
+pg_ctl -D "$root/restore" -l "$root/recovery.log" -o "-c listen_addresses='' -k $root/socket -p 55432 -c archive_mode=off -c hot_standby=off" -t 50 -w start || {
+  tail -25 "$root/recovery.log"
+  exit 1
+}
+test "$(restored_sql -Atc "SELECT pg_is_in_recovery();")" = f
+before=$(restored_sql -At <<'SQL'
+SELECT
+ (SELECT count(*) FROM civil_appointments WHERE id='00000000-0000-4000-8000-000000000007' AND deleted_at IS NULL),
+ (SELECT count(*) FROM users WHERE id='00000000-0000-4000-8000-000000000008'),
+ (SELECT count(*) FROM auth_sessions WHERE id='00000000-0000-4000-8000-000000000005' AND revoked_at IS NULL),
+ (SELECT count(*) FROM owner_assistant_links WHERE id='00000000-0000-4000-8000-000000000004' AND status='ACTIVE');
+SQL
+)
+test "$before" = '1|0|1|1'
+
+reconcile() {
+  [ -s "$1" ] || return 2
+  local session revoked link revision appointment deleted version
+  IFS='|' read -r session revoked < <(sed -n '1p' "$1")
+  IFS='|' read -r link revision < <(sed -n '2p' "$1")
+  IFS='|' read -r appointment deleted version < <(sed -n '3p' "$1")
+  restored_sql -v sess="$session" -v rev="$revoked" -v link="$link" -v revision="$revision" -v app="$appointment" -v deleted="$deleted" -v version="$version" <<'SQL'
+BEGIN;
+UPDATE auth_sessions SET revoked_at=:'rev' WHERE id=:'sess' AND revoked_at IS NULL;
+UPDATE owner_assistant_links SET status='REVOKED',revision=:'revision'
+ WHERE id=:'link' AND status='ACTIVE' AND revision+1=:'revision';
+UPDATE civil_appointments SET deleted_at=:'deleted',version=:'version'
+ WHERE id=:'app' AND deleted_at IS NULL AND version+1=:'version';
+COMMIT;
+SQL
+}
+
+reconcile_status=0
+reconcile "$root/missing-evidence" || reconcile_status=$?
+test "$reconcile_status" = 2
+test "$(restored_sql -Atc "SELECT count(*) FROM owner_assistant_links WHERE status='ACTIVE';")" = 1
+reconcile "$root/post-restore-point-events"
+reconcile "$root/post-restore-point-events"
+after=$(restored_sql -At <<'SQL'
+SELECT
+ (SELECT count(*) FROM civil_appointments WHERE id='00000000-0000-4000-8000-000000000007' AND deleted_at IS NOT NULL AND version=2),
+ (SELECT count(*) FROM auth_sessions WHERE id='00000000-0000-4000-8000-000000000005' AND revoked_at IS NOT NULL),
+ (SELECT count(*) FROM auth_sessions WHERE id='00000000-0000-4000-8000-000000000009' AND revoked_at IS NULL AND access_expires_at>clock_timestamp()),
+ (SELECT count(*) FROM owner_assistant_links WHERE id='00000000-0000-4000-8000-000000000004' AND status='REVOKED' AND revision=2),
+ (SELECT count(*) FROM assistant_invitations WHERE id='00000000-0000-4000-8000-000000000011' AND expires_at<=clock_timestamp()),
+ (SELECT count(*) FROM rpo_write_authority WHERE generation=0);
+SQL
+)
+test "$after" = '1|1|1|1|1|1'
+done_ns=$(date +%s%N)
+rpo_ms=$(((incident_ns-point_ns)/1000000))
+rto_ms=$(((done_ns-incident_ns)/1000000))
+test "$rpo_ms" -ge 0 && test "$rpo_ms" -le 3600000
+test "$rto_ms" -ge 0 && test "$rto_ms" -le 28800000
+printf 'T007_RECOVERY_PASS arch=%s local_rpo_ms=%s local_rto_ms=%s recovered=%s reconciled=%s\n' "$(uname -m)" "$rpo_ms" "$rto_ms" "$before" "$after"
+```
+
+```powershell
+$dockerPlatform = docker info --format '{{.OSType}}/{{.Architecture}}'
+if ($LASTEXITCODE -ne 0 -or $dockerPlatform -ne 'linux/x86_64') { throw 'Docker Linux local no está disponible' }
+$env:POSTGRES_PASSWORD = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(20))
+$env:AGENDA_ALLOW_SYNTHETIC_DB = '1'
+$t007Container = docker run --platform linux/arm64 --detach --rm --name agenda-t007-g11-final-arm64 --label 'agenda.ticket=T-007' --publish '127.0.0.1::5432' --tmpfs '/var/lib/postgresql:size=1g' --env POSTGRES_USER=agenda_test --env POSTGRES_DB=agenda_test --env POSTGRES_PASSWORD 'postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a' postgres -c archive_mode=on -c 'archive_command=cp %p /tmp/t007-wal/%f'
+if ($LASTEXITCODE -ne 0 -or $t007Container -notmatch '^[a-f0-9]{64}$') { throw 'No se creó el PostgreSQL desechable' }
+try {
+  $isReady = $false
+  for ($attempt = 0; $attempt -lt 40; $attempt++) {
+    docker exec $t007Container pg_isready --host 127.0.0.1 --username agenda_test --dbname agenda_test | Out-Null
+    if ($LASTEXITCODE -eq 0) { $isReady = $true; break }
+    Start-Sleep -Milliseconds 750
+  }
+  if (-not $isReady) { throw 'El PostgreSQL de ensayo no arrancó' }
+  $portMapping = docker port $t007Container 5432/tcp
+  if ($LASTEXITCODE -ne 0 -or $portMapping -notmatch '^127\.0\.0\.1:(\d+)$') { throw 'El puerto no está limitado a loopback' }
+  $testPort = $Matches[1]
+  $env:DATABASE_URL = "postgresql://agenda_test:${env:POSTGRES_PASSWORD}@127.0.0.1:${testPort}/agenda_test?schema=public"
+  pnpm --filter @agenda-virtual/backend exec prisma migrate deploy
+  if ($LASTEXITCODE -ne 0) { throw 'Falló migrate deploy contra la base aislada' }
+  docker cp (Join-Path $env:TEMP 't007-g11-final.sh') "${t007Container}:/tmp/t007-g11-final.sh"
+  if($LASTEXITCODE){throw "No se pudo cargar el ensayo"}
+  docker exec -u postgres $t007Container bash /tmp/t007-g11-final.sh
+  if($LASTEXITCODE){throw "Falló el ensayo"}
+} finally {
+  docker stop $t007Container | Out-Null
+  if ($LASTEXITCODE) { throw 'Falló la limpieza del contenedor' }
+}
+```
+
+</details>

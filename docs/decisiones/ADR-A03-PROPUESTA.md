@@ -7,10 +7,14 @@ migraciones integradas en `4bc7cec`. La decisión cubre las claves compuestas
 por propietario y las restricciones especiales de PostgreSQL. El esquema
 Prisma de `53d9291` refleja esas relaciones sin cambiar el SQL instalado.
 
-Quedan fuera de esta aprobación las políticas residuales de retención, los
-contratos de API y la recuperación G11. Las migraciones futuras requieren
-su propia revisión. Se conservan a continuación los antecedentes del diseño
-inicial y el contraste con lo que implementan las 74 migraciones.
+La decisión de alcance del 2026-12-15 fija el cierre de A03 en la
+persistencia y la recuperación local verificadas con datos ficticios.
+Se conservan los plazos aprobados de 30 días para respaldos, 15 para logs
+y 365 para auditoría. Los datos del ensayo se retiran al terminar.
+Cada módulo aprueba las reglas de retención residual y los contratos de
+API antes de implementar la operación afectada. I01 e I02 conservan G11
+para la recuperación en el entorno operativo. Las migraciones futuras
+requieren su propia revisión.
 
 ## Alcance inicial (histórico)
 
