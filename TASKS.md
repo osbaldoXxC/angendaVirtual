@@ -180,34 +180,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - W01.05. layout adaptativo
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
-### T-014 — W02 — Web colaboración
-
-- **ID:** T-014
-- **Assignee/Machine:** —
-- **Ficha de origen:** [W02](docs/gobierno/tareas/W02.md) · F04 · P1
-- **Objetivo:** Completar bandejas, acuses, avisos, búsqueda y preferencias web, con revalidación y pruebas de accesibilidad.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/web/src/Collaboration*.tsx`, `apps/web/src/NotificationInbox.tsx`, `apps/web/src/SharedAcknowledge.tsx`, `apps/web/src/AppointmentSearch.tsx`, `apps/web/src/ReminderPreferences.tsx`, `apps/web/src/http.ts` (derivado de ficha W02).
-- **Rutas ratificadas del módulo:** `apps/web/tests/collaboration/**`. Solo flujos E2E, fixtures y axe de colaboración.
-- **Dependencias:** T-013 (W01), T-011 (A06), T-012 (A07)
-- **Condiciones de la ficha:** Versiones estables vigentes, Safari real, auditoría de componentes.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Playwright/axe-core, WCAG 2.2 AA manual, permisos y estados accesibles. Navegadores reales según alcance.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-013, T-011, T-012.
-- **Programación independiente:** 01/05 · Estados vacíos, denegados y de error de bandeja con fixtures.
-- **Rutas del corte:** `apps/web/src/NotificationInbox.tsx`, `apps/web/tests/collaboration/notification-inbox.test.tsx` (ruta futura).
-- **Aceptación local:** No quedan datos al revocar. Operable con teclado y mensajes bilingües.
-- **Integración y validación:** H3, contratos de W01/A06/A07, navegador real y axe. Reservar http.ts tras T-012.
-- **Subtareas de la ficha**
-  - W02.01. Bandejas y acuses
-  - W02.02. avisos y búsqueda
-  - W02.03. preferencias
-  - W02.04. revalidación y errores
-  - W02.05. E2E y axe-core
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
 ### T-015 — M01 — Móvil base seguro
 
 - **ID:** T-015
@@ -524,6 +496,35 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ## IN_PROGRESS
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
+
+### T-014 — W02 — Web colaboración
+
+- **ID:** T-014
+- **Assignee/Machine:** A
+- **Ficha de origen:** [W02](docs/gobierno/tareas/W02.md) · F04 · P1
+- **Objetivo:** Completar bandejas, acuses, avisos, búsqueda y preferencias web, con revalidación y pruebas de accesibilidad.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/web/src/Collaboration*.tsx`, `apps/web/src/NotificationInbox.tsx`, `apps/web/src/SharedAcknowledge.tsx`, `apps/web/src/AppointmentSearch.tsx`, `apps/web/src/ReminderPreferences.tsx`, `apps/web/src/http.ts` (derivado de ficha W02).
+- **Rutas ratificadas del módulo:** `apps/web/tests/collaboration/**`. Solo flujos E2E, fixtures y axe de colaboración.
+- **Dependencias:** T-013 (W01), T-011 (A06), T-012 (A07)
+- **Condiciones de la ficha:** Versiones estables vigentes, Safari real, auditoría de componentes.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Playwright/axe-core, WCAG 2.2 AA manual, permisos y estados accesibles. Navegadores reales según alcance.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol.
+- **Estado:** IN_PROGRESS · CORTE PARCIAL. Integración pendiente de T-013, T-011, T-012.
+- **Programación independiente:** 01/05 · Estados vacíos, denegados y de error de bandeja con fixtures.
+- **Rutas del corte:** `apps/web/src/NotificationInbox.tsx`, `apps/web/tests/collaboration/notification-inbox.test.tsx` (ruta futura).
+- **Aceptación local:** No quedan datos al revocar. Operable con teclado y mensajes bilingües.
+- **Integración y validación:** H3, contratos de W01/A06/A07, navegador real y axe. Reservar http.ts tras T-012.
+- **Subtareas de la ficha**
+  - W02.01. Bandejas y acuses
+  - W02.02. avisos y búsqueda
+  - W02.03. preferencias
+  - W02.04. revalidación y errores
+  - W02.05. E2E y axe-core
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+- **Reserva:** Máquina A creó `refs/heads/lease/T-014` el 2026-12-16T05:48:32Z sobre `296c621a2c342dbe5028dc674e4575b6f2c7ba4c`. Git confirmó `[new branch]`.
 
 ## BLOCKED
 
