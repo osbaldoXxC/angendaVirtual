@@ -1,5 +1,7 @@
 # Polling, resiliencia Redis y límites de audio — v1.40
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** P42 fija 10 MB decimales, exactamente 10 000 000 bytes, y 60 s como límites independientes. P104 permite medir intervalos dentro de 1–5 s sin repetir comandos ni ampliar TTL. Los límites decodificados y de memoria exigen evidencia. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Consulta v2.0: `docs/vigente/04-ML-VOZ-Y-CONTEXTO.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 

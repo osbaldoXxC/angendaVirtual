@@ -1,5 +1,7 @@
 # Privatización transaccional y comentarios — v1.10
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** Al privatizar cancelar solicitudes pendientes y conservar historia para el dueño. Ningún vínculo nuevo hereda acceso restringido. Solo el autor con acceso vigente puede modificar o retirar lógicamente su comentario. La conservación se vincula a la cita salvo obligación justificada. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Consulta v2.0: `docs/vigente/01-DOMINIO-Y-DATOS.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 Reglas confirmadas; estrategia técnica candidata.

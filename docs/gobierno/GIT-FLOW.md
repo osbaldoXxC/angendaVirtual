@@ -1,18 +1,32 @@
 # Git Flow y commits lógicos
 
-> Política operativa actualizada (v2.1): sustituye el límite fijo histórico de 200 líneas por commit (D08 anterior) por commits lógicos, coherentes, verificables y revisables, y aplica el modelo de autorizaciones A/B/C de `AGENTS.md`. Las secciones v1.29–v1.36 se conservan como referencia técnica vigente.
+## Gobierno ratificado el 2026-12-15
+
+Solo para la fase futura y el repositorio `osbaldoXxC/angendaVirtual`. Estas condiciones sustituyen solicitudes repetidas de permiso dentro del alcance concedido. Hoy no se autoriza ejecución remota ni configuración. La última consulta autorizada observó el repositorio público y ambas ramas sin protección. El objetivo ratificado es privado con `main` y `develop` protegidas. Si la visibilidad difiere o no se verifica, pausar las escrituras remotas, incluidos los leases. No omitir la reserva para programar.
+
+|Permiso futuro|Condición acumulativa|
+|---|---|
+|G1 · consultas|Metadatos, PR, revisiones, checks, ramas, leases, fetch autorizado de origin y actualización local solo por avance rápido seguro. Comprobar identidad, visibilidad, base y permisos antes de reclamar o retomar.|
+|G2 · reservas|Crear únicamente una referencia ausente del ticket elegible o de sus contratos bajo [ORQUESTA](ORQUESTA.md). Exigir controles previos, base vigente y confirmación inequívoca de creación. Sin sobreescritura ni liberación automática.|
+|G3 · push y PR|Push normal limitado a la rama feature/fix autorizada propia. Verificar alcance, secretos, diferencias, hook y `pnpm verify`. Abrir o actualizar el único PR del módulo a develop, en borrador mientras falte trabajo.|
+|G4 · fusión condicionada|Solo squash permitido hacia develop. Exigir protección efectiva, CI completa satisfactoria, revisión independiente aprobada y vigente sobre el SHA final, conversaciones bloqueantes resueltas, base compatible, PR fuera de borrador y todos los gates aplicables. Ante cambio de SHA o base revalidar. Prohibido eludir reglas o usar privilegios excepcionales.|
+
+**Preparación para autorización independiente.** Confirmar propietario, accesos de ambas máquinas y disponibilidad de controles tras privatizar. Autorizar expresamente el cambio de visibilidad y las reglas de ambas ramas. Impedir escritura directa, borrado y reemplazo de historial. Exigir PR, mínimo una revisión independiente, invalidación de revisiones obsoletas, `quality` y `windows-security` más checks obligatorios. Verificar después el efecto real para el integrador y documentar la evidencia. Mantener G4 suspendida hasta entonces. G1–G4 no autorizan promoción a main, cambios de permisos, publicación de versiones ni borrados.
+
+
+> Política operativa actualizada (v2.1): sustituye el límite fijo histórico de 200 líneas por commit (D08 anterior) por commits lógicos, coherentes, verificables y revisables, y aplica el modelo de autorizaciones A/B/C de `AGENTS.md`. Las secciones v1.29–v1.36 conservan solo detalles técnicos compatibles con la ratificación.
 ## Entrada
 `git status --short`, `git branch --show-current`, `git diff --stat`. Identifica archivos y cambios existentes; si no está limpio, no reset/stash/checkout destructivo. Pregunta si no es seguro continuar. `git fetch origin` solo con acceso permitido y autorización explícita para fetch; inspecciona divergencia. Actualizar develop local con `git switch develop` y `git merge --ff-only origin/develop` únicamente si el worktree está limpio, rama autorizada y sin divergencia; es actualización fast-forward, no merge funcional. Si no hay remoto, detener ese paso sin inventarlo.
 
 ## Rama
-`git switch -c feature/<id>-<descripcion>` desde develop verificada con dependencias integradas. Correcciones pueden usar `fix/<id>-...` si se aprueba. No commits directos a main ni develop. No crear una rama desde otra feature no publicada sin dependencia aprobada.
+`git switch -c feature/<id>-<descripcion>` desde develop verificada con entradas de programación satisfechas según el plan. Correcciones pueden usar `fix/<id>-...` si se aprueba. No commits directos a main ni develop. No crear una rama desde otra feature no publicada sin dependencia aprobada.
 
 ## Ramas y PR por módulo funcional
-Seleccionar un módulo funcional del Plan Maestro, identificar sus dependencias y basar una rama en `develop` limpia y verificada con dichas dependencias integradas. Mantener una rama y un único PR por módulo; integrar en esa rama las subtareas y sus commits coherentes, sin abrir PR pequeños por subtarea. Si el módulo no está completo, continuar en la misma rama/PR y no declararlo terminado.
+Seleccionar un módulo funcional del Plan Maestro, identificar sus dependencias y basar una rama en `develop` limpia y verificada con las dependencias de entrada exigibles. Para los cortes parciales de TASKS se difieren solo las dependencias de integración. Comprobarlas todas antes de cerrar o fusionar. Mantener una rama y un único PR por módulo; integrar en esa rama las subtareas y sus commits coherentes, sin abrir PR pequeños por subtarea. Si el módulo no está completo, continuar en la misma rama/PR y no declararlo terminado.
 
 Una entrega parcial solo puede separarse cuando exista una dependencia técnica real; documentar y justificar la excepción, preservar el módulo como incompleto y no presentarlo como terminado. Esta regla aplica a módulos nuevos y al trabajo vigente. Conservar ramas, commits e historial existentes y PR que sigan siendo válidos: no reescribir historial ni invalidar o consolidar PR existentes de forma retrospectiva.
 
-Flujo de trabajo: seleccionar módulo y dependencias → crear rama → delegar subtareas con aislamiento de archivos/contratos → agrupar commits lógicos → ejecutar pruebas de tarea, seguridad y regresión → registrar evidencia → abrir el PR único cuando esté listo → superar CI, revisión y criterios → integrar a `develop` mediante merge expresamente autorizado. PR y merge conservan sus autorizaciones explícitas independientes; el flujo no autoriza push ni publicación por sí mismo. Mantener máximo ocho subagentes simultáneos.
+Consolidar los commits, pruebas y evidencia por módulo. G3 cubre su PR y G4 su eventual fusión solo al satisfacer las condiciones anteriores. Mantener el límite de ocho subagentes simultáneos.
 
 ## Commits
 Un cambio lógico, coherente, verificable y revisable por commit: contrato, prueba, implementación o documentación agrupados según límites funcionales naturales.
@@ -27,7 +41,11 @@ Al completar el módulo, ejecutar en una sola verificación consolidada las prue
 
 La implementación local autorizada y los commits coherentes no autorizan por sí solos push, apertura de PR ni merge. Al completar la verificación, hacer push normal y abrir el PR único cuando exista autorización explícita vigente para cada operación. Fusionar a `develop` con la autorización aplicable después de CI, revisión y cumplimiento de criterios en el commit final. Continuar con el siguiente módulo autorizado y desbloqueado. No detener trabajo por reportes extensos de subtarea; registrar checkpoint compacto y reportar bloqueos reales o cambios relevantes. No usar `reset --hard`, `clean -fd`, force push ni editar historial ajeno. CI no debe habilitar deploy automático en esta etapa.
 
-## Actualización v1.29 — decisiones vigentes
+## Antecedentes v1.29–v1.36
+
+Los detalles técnicos compatibles se conservan. Las referencias históricas a permisos, visibilidad, nombre y rutas quedan sustituidas por G1–G4 y la evidencia de P161–162.
+
+## Actualización v1.29 — registro histórico
 - Web y API en subdominios independientes del dominio existente (v1.29); nombres exactos pendientes. HTTPS para ambos, CORS de origen explícito, cookies host-only API HttpOnly/Secure, CSRF y validación de sesión; detalles de entrada API, DNS/TLS y configuración final pendientes. No asumir una segunda distribución CloudFront ni costo adicional autorizado.
 - GitHub Actions solo pruebas y gates de calidad, despliegue completamente manual previa autorización. No workflows de deploy (incluido workflow_dispatch), no credenciales AWS de producción en CI, no aplicar Terraform, publicar imágenes/frontend ni ejecutar migraciones de producción desde CI. Monorepo confirmado v1.30; identidad/ruta del repositorio privado existente (v1.53), runner, AMI concreta y procedimiento manual pendientes.
 - EC2 Ubuntu Server 24.04 LTS ARM64; verificar AMI oficial/compatibilidad y recursos t4g.small candidata, dos volúmenes gp3 de 10 GB, us-east-1, 24/7. CloudWatch básico y healthchecks internos sujetos a presupuesto AWS 18 USD/mes; logs operativos 15 días, sin secretos ni datos jurídicos. Umbrales técnicos y destinatarios pendientes; alertas técnicas por Resend y healthchecks cada 5 minutos confirmados v1.30; no alterar retención de auditoría (365 días), historial NLU (30 días) ni respaldos (30 días). RTO objetivo máximo 8 h confirmado v1.52; validación pendiente. Ver `docs/operacion/ENTREGA-MANUAL-Y-OBSERVABILIDAD.md`.

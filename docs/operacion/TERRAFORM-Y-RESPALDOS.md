@@ -1,5 +1,7 @@
 # Terraform, Graviton y respaldos — v1.26
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** P52, P58 y el [ADR R](../decisiones/ADR-RPO-AUTORIDAD-ESCRITURA.md) permiten diseño y validación local aislada en la fase futura. Estado real, apply, credenciales, restauración productiva y gasto quedan fuera. T-029 no modifica la autoridad del backend. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Consulta v2.0: `docs/vigente/05-AWS-Y-OPERACION.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 

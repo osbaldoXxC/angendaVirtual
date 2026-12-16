@@ -1,4 +1,36 @@
-# Preguntas abiertas — v1.53
+# Preguntas y resoluciones de Agenda Virtual
+
+## Resolución vigente del 15 de diciembre de 2026
+
+El propietario ratificó [L, R, H1–H6 y G condicionado](RATIFICACION-2026-12-15.md). La [matriz P1–P164](Matriz-P001-P164.csv) vincula cada pregunta original con su resolución, fuente, alcance, riesgo y condición de comprobación. Las líneas indicadas pertenecen al árbol `c6dc180`. La columna de origen es histórica. La fecha de ratificación corresponde a Guatemala.
+
+**Aplicación.** Las 13 decisiones técnicas de L se resuelven con evidencia sin autorización individual. Las 47 propuestas se adoptan en el alcance de cada bloque. H5 es diseño, los criterios V quedan sujetos a validación y X no autoriza operaciones. La ratificación de G resuelve la decisión de política de P162. La protección y las acciones remotas siguen condicionadas. El permiso de programación requiere una orden posterior. [Lista única de intervenciones humanas](RATIFICACION-2026-12-15.md#intervenciones-humanas).
+
+|Resultado documental|Preguntas|
+|---|---|
+|RATIFICADA · H1|P1, P2, P3, P15, P16, P30, P33, P35, P36, P38, P39, P41, P147|
+|RESUELTO POR DECISIÓN POSTERIOR|P4, P5, P11, P12, P14, P20, P68, P69, P80, P109, P114, P115, P122, P143, P150, P161, P164|
+|BLOQUEO EXCLUSIVO DE PRODUCCIÓN|P6, P56, P59, P66, P67, P116, P151, P155, P156|
+|RATIFICADA · H2|P7, P18, P21, P22, P25, P26, P29, P32|
+|CONFIRMADO|P8, P10, P37, P84, P86, P97, P154|
+|DUPLICADO|P9, P13, P44, P50, P54, P57, P61, P72, P73, P74, P92, P96, P103, P106, P111, P117, P124, P127, P134, P135, P138, P142, P145, P146, P160|
+|DISEÑO RATIFICADO · H5|P17, P46, P65|
+|PENDIENTE DE IMPLEMENTACIÓN|P19, P27, P47, P51, P62, P64, P82, P102, P105, P130, P158|
+|RATIFICADA · H4|P23, P24, P148|
+|RATIFICADA · H3|P28, P85, P141|
+|DELEGADA · L|P31, P34, P52, P55, P75, P79, P83, P87, P90, P98, P104, P108, P144|
+|RATIFICADA · H6|P40, P42, P43, P45, P48, P88, P123, P126, P131, P132, P133, P136, P137|
+|PENDIENTE DE EVIDENCIA|P49, P53, P60, P63, P70, P71, P76, P77, P78, P81, P89, P93, P94, P95, P99, P101, P107, P110, P112, P113, P120, P125, P129, P139, P140, P153, P157|
+|DISEÑO RATIFICADO · X SEPARADO|P58, P119|
+|RATIFICADA · L|P91|
+|MÉTODO RATIFICADO · VALIDACIÓN PENDIENTE|P100|
+|OBSOLETO|P118, P121|
+|PENDIENTE DE VALIDACIÓN HUMANA|P128, P149, P152, P159, P163|
+|G RATIFICADO · EJECUCIÓN CONDICIONADA|P162|
+
+## Archivo v1.53 y actualizaciones históricas
+
+Se preservan literalmente las 164 preguntas. Las menciones a esperas, duplicados y requisitos reemplazados de este archivo no reabren decisiones. Ante diferencias consultar el estado vigente de la fila correspondiente.
 
 > Consulta v2.0: `docs/vigente/INDICE.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
