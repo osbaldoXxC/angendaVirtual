@@ -38,30 +38,29 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 ## TODO
 
-### T-019 — ML01 — Contrato semántico
+### T-020 — ML02 — Piloto y corpus
 
-- **ID:** T-019
+- **ID:** T-020
 - **Assignee/Machine:** —
-- **Ficha de origen:** [ML01](docs/gobierno/tareas/ML01.md) · F05 · P0
-- **Objetivo:** Versionar el contrato semántico de intenciones, entidades y salidas y obtener la aprobación aplicable a producto.
+- **Ficha de origen:** [ML02](docs/gobierno/tareas/ML02.md) · F05 · P0
+- **Objetivo:** Preparar el piloto y el corpus sintético con procedencia de etiquetas, control de calidad y split por grupos.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/semantic_catalog.py`, `packages/agenda_nlu/src/agenda_nlu/semantic_bridge.py`, `packages/agenda_nlu/src/agenda_nlu/semantic_refinement.py`, `packages/agenda_nlu/tests/test_semantic_*.py` (derivado de ficha ML01).
-- **Contratos compartidos por confirmar:** Comprobar si la especificación se materializa en tipos exportados en `packages/**`.
-- **Dependencias:** T-005 (A01)
-- **Condiciones de la ficha:** El propietario aprobó el [inventario 0.2.0-candidate](docs/ml/CATALOGO-CANDIDATO-REVISION.md) de 28 intenciones y 38 entidades para anotación y entrenamiento. La decisión se limita a la versión verificada y deja pendientes los controles de producto y la revisión de ambigüedades.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Catálogo intenciones/entidades aprobado y contrato sin ejecución directa, especificación versionada.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/pilot*.py`, `packages/agenda_nlu/src/agenda_nlu/corpus5000.py`, `packages/agenda_nlu/src/agenda_nlu/grouped_split.py`, `packages/agenda_nlu/src/agenda_nlu/weak_labels.py`, `packages/agenda_nlu/src/agenda_nlu/preannotation.py`, `packages/agenda_nlu/tests/test_pilot.py` (derivado de ficha ML02). La ubicación del corpus versionado y del conjunto independiente queda sujeta a delimitar los artefactos aprobados.
+- **Dependencias:** T-019 (ML01)
+- **Condiciones de la ficha:** Revisión selectiva del propietario y verificación automática de cada ejemplo. Proporciones, herramientas y métricas seleccionadas con evidencia. Rige la decisión vigente sobre supervisión débil trazable y revisión selectiva del propietario.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Validación automática del corpus, procedencia de etiquetas y revisión selectiva del propietario, datos ficticios, conjunto de evaluación separado y versionado.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO.
+- **Estado:** TODO. Dependencias directas integradas.
 - **Subtareas de la ficha**
-  - ML01.01. Derivar opciones de catálogo sin aprobar por inferencia
-  - ML01.02. entidades y etiquetas
-  - ML01.03. schema y riesgos
-  - ML01.04. casos ambiguos/desconocidos
-  - ML01.05. solicitar aprobación
-- Autorizado: catálogo semántico 0.2.0-candidate para producto (28 intenciones y 38 entidades). No autorizado: uso de datos privados ni publicación productiva. Se mantienen los controles de producto y la revisión de ambigüedades.
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+  - ML02.01. Preparar la revisión selectiva del propietario
+  - ML02.02. comparar estrategias y Label Studio/JSONL
+  - ML02.03. piloto 500 y evaluación de calidad de anotación
+  - ML02.04. Corpus de 5000 y revisión selectiva del propietario
+  - ML02.05. split por grupos y hash
+- Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ## IN_PROGRESS
 
@@ -380,30 +379,6 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - S02.03. versiones/idempotencia
   - S02.04. conflicto manual y borradores
   - S02.05. purga y reintentos
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
-### T-020 — ML02 — Piloto y corpus
-
-- **ID:** T-020
-- **Assignee/Machine:** —
-- **Ficha de origen:** [ML02](docs/gobierno/tareas/ML02.md) · F05 · P0
-- **Objetivo:** Preparar el piloto y el corpus sintético con procedencia de etiquetas, control de calidad y split por grupos.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/pilot*.py`, `packages/agenda_nlu/src/agenda_nlu/corpus5000.py`, `packages/agenda_nlu/src/agenda_nlu/grouped_split.py`, `packages/agenda_nlu/src/agenda_nlu/weak_labels.py`, `packages/agenda_nlu/src/agenda_nlu/preannotation.py`, `packages/agenda_nlu/tests/test_pilot.py` (derivado de ficha ML02). La ubicación del corpus versionado y del conjunto independiente queda sujeta a delimitar los artefactos aprobados.
-- **Dependencias:** T-019 (ML01)
-- **Condiciones de la ficha:** Revisión selectiva del propietario y verificación automática de cada ejemplo. Proporciones, herramientas y métricas seleccionadas con evidencia. Rige la decisión vigente sobre supervisión débil trazable y revisión selectiva del propietario.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Validación automática del corpus, procedencia de etiquetas y revisión selectiva del propietario, datos ficticios, conjunto de evaluación separado y versionado.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-019.
-- **Subtareas de la ficha**
-  - ML02.01. Preparar la revisión selectiva del propietario
-  - ML02.02. comparar estrategias y Label Studio/JSONL
-  - ML02.03. piloto 500 y evaluación de calidad de anotación
-  - ML02.04. Corpus de 5000 y revisión selectiva del propietario
-  - ML02.05. split por grupos y hash
-- Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-021 — ML03 — Baseline clásico
@@ -766,6 +741,31 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - A01.03. contrastar decisiones y contratos
   - A01.04. clasificar AP y pendientes
   - A01.05. proponer alcance A02
+
+### T-019 — ML01 — Contrato semántico
+
+- **ID:** T-019
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML01](docs/gobierno/tareas/ML01.md) · F05 · P0
+- **Objetivo:** Versionar el contrato semántico de intenciones, entidades y salidas y obtener la aprobación aplicable a producto.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/semantic_catalog.py`, `packages/agenda_nlu/src/agenda_nlu/semantic_bridge.py`, `packages/agenda_nlu/src/agenda_nlu/semantic_refinement.py`, `packages/agenda_nlu/tests/test_semantic_*.py` (derivado de ficha ML01).
+- **Contratos compartidos por confirmar:** Comprobar si la especificación se materializa en tipos exportados en `packages/**`.
+- **Dependencias:** T-005 (A01)
+- **Condiciones de la ficha:** El propietario aprobó el [inventario 0.2.0-candidate](docs/ml/CATALOGO-CANDIDATO-REVISION.md) de 28 intenciones y 38 entidades para anotación y entrenamiento. La decisión se limita a la versión verificada y deja pendientes los controles de producto y la revisión de ambigüedades.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Catálogo intenciones/entidades aprobado y contrato sin ejecución directa, especificación versionada.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** DONE. Catálogo 0.2.0-candidate aprobado para producto, con 28 intenciones y 38 entidades. pnpm verify, 17 pruebas Python dirigidas y CI Linux/Windows PASS. [PR #75](https://github.com/osbaldoXxC/angendaVirtual/pull/75), squash a0766a3.
+- **Subtareas de la ficha**
+  - ML01.01. Derivar opciones de catálogo sin aprobar por inferencia
+  - ML01.02. entidades y etiquetas
+  - ML01.03. schema y riesgos
+  - ML01.04. casos ambiguos/desconocidos
+  - ML01.05. solicitar aprobación
+- Autorizado: catálogo semántico 0.2.0-candidate para producto (28 intenciones y 38 entidades). No autorizado: uso de datos privados ni publicación productiva. Se mantienen los controles de producto y la revisión de ambigüedades.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ## Plantilla de ticket
 

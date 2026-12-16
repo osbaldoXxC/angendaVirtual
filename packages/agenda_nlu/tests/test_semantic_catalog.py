@@ -7,6 +7,19 @@ from agenda_nlu.semantic_catalog import assess_batch, assess_instruction, load_c
 
 
 class SemanticCatalogTest(unittest.TestCase):
+    def test_product_approval_is_bound_to_the_reviewed_inventory(self):
+        catalog = load_catalog(require_product_approval=True)
+        self.assertEqual(catalog['version'], '0.2.0-candidate')
+        self.assertEqual(len(catalog['intents']), 28)
+        self.assertEqual(len(catalog['entities']), 38)
+        catalog['intents']['CREATE_EVENT']['description'] = 'Descripción modificada'
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'catalog.json'
+            path.write_text(json.dumps(catalog), encoding='utf-8')
+            self.assertEqual(load_catalog(path)['version'], catalog['version'])
+            with self.assertRaisesRegex(ValueError, 'no recorded product approval'):
+                load_catalog(path, require_product_approval=True)
+
     def test_catalog_and_invalid_reference(self):
         catalog = load_catalog()
         self.assertIn('APPROVE_CHANGE_REQUEST', catalog['intents'])

@@ -1,12 +1,21 @@
-"""Candidate semantic inventory and pure clarification rules; never authorization."""
+"""Versioned semantic inventory and pure clarification rules."""
 import json
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 from typing import Mapping, Sequence
 
 
-def load_catalog(path: Path | None = None) -> dict:
-    """Load and validate the candidate inventory, rejecting duplicate labels."""
+# T-019 records product approval for this exact inventory (28 intents, 38 entities).
+_APPROVED_CATALOG_SHA256 = '28129f29ae6016e9f7dd9130d628b9a4af2eadf127a6dfc5b8dec04334809635'
+
+
+def load_catalog(path: Path | None = None, *, require_product_approval: bool = False) -> dict:
+    """Validate the inventory and optionally require the approved 0.2.0-candidate file.
+
+    Approval covers the labels and their definitions. Operation permissions,
+    confirmation, and ambiguity review remain the responsibility of the caller.
+    """
     def unique(pairs):
         result = {}
         for key, value in pairs:
@@ -14,8 +23,10 @@ def load_catalog(path: Path | None = None) -> dict:
                 raise ValueError('Duplicate catalog key: ' + key)
             result[key] = value
         return result
-    with (path or Path(__file__).with_name('semantic_catalog.json')).open(encoding='utf-8') as source:
-        catalog = json.load(source, object_pairs_hook=unique)
+    source = (path or Path(__file__).with_name('semantic_catalog.json')).read_bytes()
+    if require_product_approval and sha256(source).hexdigest() != _APPROVED_CATALOG_SHA256:
+        raise ValueError('Semantic catalog file has no recorded product approval')
+    catalog = json.loads(source.decode('utf-8'), object_pairs_hook=unique)
     if not isinstance(catalog, dict) or catalog.get('status') != 'candidate' or not catalog.get('version'):
         raise ValueError('Invalid catalog metadata')
     intents, entities = catalog.get('intents'), catalog.get('entities')
