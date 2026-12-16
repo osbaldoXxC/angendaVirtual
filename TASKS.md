@@ -511,21 +511,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
-### T-032 — Seguridad — Autoridad durable de escritura
-
-- **ID:** T-032
-- **Assignee/Machine:** Máquina A.
-- **Ficha de origen:** [ADR R](docs/decisiones/ADR-RPO-AUTORIDAD-ESCRITURA.md) · transversal A03/A04 e I01. No añade un módulo ni un PR por subtarea.
-- **Objetivo:** Verificar protección local mediante copia, cadena WAL, identidad, generación, vigencia y revocación transaccional.
-- **No objetivos:** Habilitar producción, eludir denegación, modificar seguridad ajena al ADR, aplicar infraestructura o restaurar datos reales.
-- **Archivos permitidos:** `apps/backend/src/rpo-write-authority.ts`, `apps/backend/src/rpo-evidence.ts`, `apps/backend/tests/rpo-*.test.ts`, `infra/recovery/local/**` y `docs/operacion/runbooks/autoridad-rpo.md`. Con leases separados, `apps/backend/prisma/schema.prisma` y una migración nueva aditiva en `apps/backend/prisma/migrations/**`. No reescribir migraciones anteriores.
-- **Dependencias:** T-007 y T-008 integrados localmente. Esperar contrato local verificable de T-029 (I01.04) con SHA, entorno y custodia separados. No exigir SKU, DNS, financiación AWS ni el cierre productivo de I01.
-- **Criterios de aceptación:** G01–G07 aplicables y ensayo local G11 según ADR. Evidencia de denegación, carrera, caducidad durante espera, PITR, reconciliación y commit positivo ficticio sin dobles del guard. Producción se valida en I01/I02. Los parámetros candidatos requieren medición.
-- **Comando de verificación:** `pnpm verify` y pruebas del ADR en entorno aislado durante la fase autorizada. NO EJECUTADO.
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol.
-- **Estado:** IN_PROGRESS para el alcance local aprobado. T-007 y T-008 integrados. El [contrato I01.04](docs/operacion/runbooks/recuperacion-local.md) está en `296c621` y aporta el ensayo `66eb9f2`. Las reservas de contratos, los criterios transaccionales y el cierre operativo conservan sus condiciones.
-- **Reserva:** Máquina A creó `refs/heads/lease/T-032` el 2026-12-16T05:17:48Z en `296c621a2c342dbe5028dc674e4575b6f2c7ba4c`. Git confirmó `[new branch]`.
-
 ## BLOCKED
 
 ### T-024 — ML06 — Calibración y calidad
@@ -616,6 +601,21 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 - **Contrato de I01.04:** [runbook de recuperación local](docs/operacion/runbooks/recuperacion-local.md) entrega copia y WAL verificables desde custodia local separada. Este corte se integra como excepción por la dependencia técnica de T-032. G11 operativo y el cierre del módulo siguen pendientes.
+
+### T-032 — Seguridad — Autoridad durable de escritura
+
+- **ID:** T-032
+- **Assignee/Machine:** Máquina A.
+- **Ficha de origen:** [ADR R](docs/decisiones/ADR-RPO-AUTORIDAD-ESCRITURA.md) · transversal A03/A04 e I01. No añade un módulo ni un PR por subtarea.
+- **Objetivo:** Verificar protección local mediante copia, cadena WAL, identidad, generación, vigencia y revocación transaccional.
+- **No objetivos:** Habilitar producción, eludir denegación, modificar seguridad ajena al ADR, aplicar infraestructura o restaurar datos reales.
+- **Archivos permitidos:** `apps/backend/src/rpo-write-authority.ts`, `apps/backend/src/rpo-evidence.ts`, `apps/backend/tests/rpo-*.test.ts`, `infra/recovery/local/**` y `docs/operacion/runbooks/autoridad-rpo.md`. Con leases separados, `apps/backend/prisma/schema.prisma` y una migración nueva aditiva en `apps/backend/prisma/migrations/**`. No reescribir migraciones anteriores.
+- **Dependencias:** T-007 y T-008 integrados localmente. Esperar contrato local verificable de T-029 (I01.04) con SHA, entorno y custodia separados. No exigir SKU, DNS, financiación AWS ni el cierre productivo de I01.
+- **Criterios de aceptación:** G01–G07 aplicables y ensayo local G11 según ADR. Evidencia de denegación, carrera, caducidad durante espera, PITR, reconciliación y commit positivo ficticio sin dobles del guard. Producción se valida en I01/I02. Los parámetros candidatos requieren medición.
+- **Comando de verificación:** `pnpm verify` y pruebas del ADR en entorno aislado. Consultar [evidencia y límites](docs/operacion/runbooks/autoridad-rpo.md).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol.
+- **Estado:** BLOCKED para el cierre del alcance local. Evidencia PARTIAL sobre `ebafad8`: firma y revocación serializada pasan. Falta una cota verificable hasta el commit durable y el ensayo positivo con reconciliación. El backend conserva la denegación y Máquina A conserva el lease. T-007 y T-008 integrados. El [contrato I01.04](docs/operacion/runbooks/recuperacion-local.md) está en `296c621` y aporta el ensayo `66eb9f2`. Las reservas de contratos, los criterios transaccionales y el cierre operativo conservan sus condiciones.
+- **Reserva:** Máquina A creó `refs/heads/lease/T-032` el 2026-12-16T05:17:48Z en `296c621a2c342dbe5028dc674e4575b6f2c7ba4c`. Git confirmó `[new branch]`.
 
 ## DONE
 
