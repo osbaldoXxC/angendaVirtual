@@ -1,13 +1,47 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from unittest import TestCase
 
+from agenda_nlu.spanish_dates import normalize_spanish_date
 from agenda_nlu.spanish_temporal import resolve_mentions
+from agenda_nlu.spanish_times import normalize_time
 
 
 class SpanishTemporalTests(TestCase):
     def request(self, day="mañana", zone="America/Guatemala", kind="TIMED", **fields):
         return resolve_mentions(kind, day=day, zone=zone,
                                 reference=datetime(2026, 12, 13, 1, tzinfo=timezone.utc), **fields)
+
+    def test_weekday_requires_a_matching_explicit_date(self):
+        reference = datetime(2026, 12, 13, 1, tzinfo=timezone.utc)
+        for expression in ("martes", "el martes", "próximo martes", "martes 15 de diciembre"):
+            with self.subTest(expression=expression):
+                result = normalize_spanish_date(expression, reference, "America/Guatemala")
+                self.assertEqual(result.status, "clarification_required")
+                self.assertIsNone(result.start)
+        confirmed = normalize_spanish_date("martes 15 de diciembre de 2026", reference, "America/Guatemala")
+        self.assertEqual(confirmed.start, date(2026, 12, 15))
+        mismatch = normalize_spanish_date("lunes 15 de diciembre de 2026", reference, "America/Guatemala")
+        self.assertEqual(mismatch.status, "clarification_required")
+        self.assertIsNone(mismatch.start)
+
+    def test_time_boundaries_and_unqualified_twelve(self):
+        self.assertEqual(normalize_time("al mediodía").value, time(12))
+        self.assertEqual(normalize_time("a la medianoche").value, time(0))
+        for malformed in ("000", "012", "023", "023 y media", "24:00"):
+            self.assertEqual(normalize_time(malformed).status, "invalid")
+        ambiguous = normalize_time("a las doce")
+        self.assertEqual(ambiguous.status, "ambiguous")
+        self.assertIsNone(ambiguous.value)
+        self.assertEqual(ambiguous.candidates, (time(0), time(12)))
+
+    def test_no_zone_fallback(self):
+        reference = datetime(2026, 12, 13, 1, tzinfo=timezone.utc)
+        missing = normalize_spanish_date("mañana", reference, "")
+        unknown = normalize_spanish_date("15 de diciembre de 2026", reference, "Unknown/Zone")
+        self.assertEqual(missing.status, "invalid")
+        self.assertEqual(unknown.status, "unavailable")
+        self.assertIsNone(missing.start)
+        self.assertIsNone(unknown.start)
 
     def test_local_date_and_elapsed_duration(self):
         result = self.request(start="a las cuatro de la tarde", duration="una hora").result
