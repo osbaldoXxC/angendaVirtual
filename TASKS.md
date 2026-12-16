@@ -603,9 +603,10 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** BLOCKED. PARTIAL. Corte 04 en 4568a55. Comparación de base, servidor y borrador por texto autorizado. Cada conflicto exige elección. Seis fixtures Node y matriz de ocho operaciones, format:check y pnpm verify PASS. P24, AP166 y AP1125 parciales. Integración pendiente de T-017, T-011 y H4. Lease de B retenido.
+- **Estado:** BLOCKED. PARTIAL. Corte 04 en 4568a55. Comparación de base, servidor y borrador por texto autorizado. Cada conflicto exige elección. Seis fixtures Node y matriz de ocho operaciones, format:check y pnpm verify PASS. P24, AP166 y AP1125 parciales. Ampliación en 8fa74a8. AP226/AP228 parciales, cuatro pruebas Vitest y seis Node PASS. Las selecciones se validan contra los permisos actuales antes de leer los valores. Integración pendiente de T-017, T-011 y H4. Lease de B retenido.
 - **Programación independiente:** 04 · Comparación por campo y propuestas manuales en memoria ficticia.
 - **Rutas del corte:** `apps/mobile/src/offline/conflict.ts`, `apps/mobile/src/offline/preparation.ts`.
+- **Ampliación local de B:** S02.04 · AP166/AP226/AP228/AP1125. En conflict.ts validar combinaciones manuales por campo autorizado y rechazar elecciones duplicadas o revocadas. Pruebas ficticias de la unidad en apps/mobile/src/offline/conflict.test.ts. Sin envío, persistencia ni nuevas operaciones.
 - **Aceptación local:** Dos ediciones en conflicto exigen elección explícita. No superar las ocho operaciones.
 - **Integración y validación:** H4. T-017 y T-011 antes de persistir o enviar. Contrato de lotes, OTP en línea, versión, idempotencia y RPO para aplicar.
 - **Subtareas de la ficha**
