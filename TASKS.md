@@ -603,9 +603,10 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** BLOCKED. PARTIAL. Corte 04 en f8df8b6. Manifiesto local ficticio, verificación SHA-256 y selección de versiones protegidas. Cuatro pruebas Python y pnpm verify PASS. Integración pendiente de T-024, evaluación ARM64 y aprobación de activación. Lease de B retenido.
+- **Estado:** BLOCKED. PARTIAL. Corte 04 en f8df8b6. Manifiesto local ficticio, verificación SHA-256 y selección de versiones protegidas. Cuatro pruebas Python y pnpm verify PASS. Ampliación en de331e5. Seis pruebas Python PASS de integridad y retención local con entradas ficticias. Integración pendiente de T-024, evaluación ARM64 y aprobación de activación. Lease de B retenido.
 - **Programación independiente:** 04 · Validar esquema local de manifiesto y digest con artefacto ficticio.
 - **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/artifact_manifest.py` (ruta futura), `packages/agenda_nlu/tests/test_artifact_manifest.py` (ruta futura).
+- **Ampliación local de B en las mismas rutas:** ML07.04 · AP933/AP935/AP951/AP953. Comprobar el hash de cada manifiesto frente a una referencia independiente, vincular el ID esperado y verificar componentes compartidos del conjunto protegido. Pruebas con JSON y bytes ficticios, sin activación, borrado ni S3.
 - **Aceptación local:** Rechazar digest alterado y proteger versiones activa y de retorno. Sin subir objetos.
 - **Integración y validación:** T-024 para optimizar candidato real. Medir ONNX, precisión y ARM, margen 20 % en sustitución. Activación y S3 separados.
 - **Subtareas de la ficha**
