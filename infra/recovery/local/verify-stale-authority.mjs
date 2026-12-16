@@ -49,6 +49,9 @@ const image =
 const appProbe = fileURLToPath(
   new URL("./verify-restored-routes.mts", import.meta.url),
 );
+const custodyProbe = fileURLToPath(
+  new URL("./verify-custody-publication.mts", import.meta.url),
+);
 const backendSrc = fileURLToPath(
   new URL("../../../apps/backend/src", import.meta.url),
 );
@@ -63,6 +66,8 @@ const tokens = {
 };
 const tokenDigest = (token) => createHash("sha256").update(token).digest("hex");
 const routePassword = randomBytes(24).toString("hex");
+const custodyPassword = randomBytes(24).toString("hex");
+const sourcePassword = randomBytes(24).toString("hex");
 const reminderSql = fileURLToPath(
   new URL("./reconcile-restored-reminders.sql", import.meta.url),
 );
@@ -174,21 +179,23 @@ function removeRecovery() {
   recoveryId = undefined;
 }
 
-async function waitForRouteSocket() {
-  const until = performance.now() + 120_000;
+async function waitForProbe(container, ready) {
+  const until = performance.now() + 240_000;
   while (performance.now() < until) {
-    const running = containerState(recoveryId) === "running";
-    const logs = spawnSync("docker", ["logs", recoveryId], {
+    const running = containerState(container) === "running";
+    const logs = spawnSync("docker", ["logs", container], {
       encoding: "utf8",
     });
     if (logs.error) throw logs.error;
     assert(running && logs.status === 0, logs.stderr || logs.stdout);
-    if (logs.stdout.split(/\r?\n/).includes("AUTHORITY_ROUTE_SOCKET_READY")) {
+    if (
+      logs.stdout.split(/\r?\n/).some((line) => line.split(" ")[0] === ready)
+    ) {
       return logs.stdout;
     }
     await setTimeout(500);
   }
-  throw new Error("Recovery did not open the application test socket");
+  throw new Error("Fixture did not reach " + ready);
 }
 
 function runRouteProbe(socketMount, replayedAt) {
@@ -206,10 +213,18 @@ function runRouteProbe(socketMount, replayedAt) {
     RPO_FIXTURE_PUSH_EXPLICIT: fixture.RPO_FIXTURE_PUSH_EXPLICIT,
     RPO_FIXTURE_PUSH_CONTROL: fixture.RPO_FIXTURE_PUSH_CONTROL,
   };
+  return runAppProbe(appProbe, "verify-restored-routes.mts", routeEnvironment, [
+    "--mount",
+    socketMount + ",readonly",
+  ]);
+}
+
+function runAppProbe(probePath, filename, env, mounts) {
   assert(appPlatform);
-  const environment = Object.entries(routeEnvironment).flatMap(
-    ([key, value]) => ["--env", key + "=" + value],
-  );
+  const environment = Object.entries(env).flatMap(([key, value]) => [
+    "--env",
+    key + "=" + value,
+  ]);
   return docker([
     "run",
     "--rm",
@@ -225,23 +240,24 @@ function runRouteProbe(socketMount, replayedAt) {
     appPlatform,
     "--workdir",
     "/workspace/apps/backend",
-    "--mount",
-    socketMount + ",readonly",
+    ...mounts,
     "--mount",
     "type=bind,source=" +
       backendSrc +
       ",target=/workspace/apps/backend/src,readonly",
     "--mount",
     "type=bind,source=" +
-      appProbe +
-      ",target=/workspace/apps/backend/verify-restored-routes.mts,readonly",
+      probePath +
+      ",target=/workspace/apps/backend/" +
+      filename +
+      ",readonly",
     ...environment,
     "--entrypoint",
     "node",
     appImage,
     "--import",
     "tsx",
-    "verify-restored-routes.mts",
+    filename,
   ]);
 }
 
@@ -254,6 +270,9 @@ function removeSource() {
     sourceId,
   ]);
   assert.equal(label, runId);
+  if (containerState(sourceId) === "running") {
+    docker(["container", "stop", "-t", "12", sourceId]);
+  }
   docker(["container", "rm", sourceId]);
   sourceId = undefined;
 }
@@ -291,43 +310,32 @@ function verifyJournal(raw, expected, publicKey) {
   return envelope.record;
 }
 
-function verifyOldEvidence(source, restored, external, privateKey, publicKey) {
-  const oldIdentity = {
+function fixtureIdentity(systemIdentifier, timeline) {
+  return {
     deploymentId: "authority-recovery-test",
     databaseName: "agenda_test",
-    systemIdentifier: source.systemIdentifier,
-    timeline: Number.parseInt(source.timeline, 16),
+    systemIdentifier,
+    timeline: Number.parseInt(timeline, 16),
     repositoryId: "local-vault",
     issuer: "ephemeral-issuer",
     keyId: "ephemeral-key",
     epoch: fixture.RPO_FIXTURE_EVIDENCE_EPOCH,
   };
-  const payload = {
-    policy: "agenda-rpo-local-v1",
-    environment: "local-test",
-    identity: oldIdentity,
-    generation: source.previousGeneration,
-    // An old recovery point reissued while an external checkpoint already exists.
-    sequence: "2",
-    baseManifestSha256: source.manifestHash,
-    walChainSha256: source.walHash,
-    recoverableLsn: source.restoreLsn,
-    recoverableAtMs: Number(source.recoverableAt),
-    observedAtMs: Number(source.recoverableAt),
-    expiresAtMs: Number(source.recoverableAt) + 8 * 60_000,
-    restoreProofId: fixture.RPO_FIXTURE_RECOVERY_MARKER,
-  };
+}
+
+function signAttestation(payload, privateKey) {
+  const identity = payload.identity;
   const fields = [
     payload.policy,
     payload.environment,
-    oldIdentity.deploymentId,
-    oldIdentity.databaseName,
-    oldIdentity.systemIdentifier,
-    oldIdentity.timeline,
-    oldIdentity.repositoryId,
-    oldIdentity.issuer,
-    oldIdentity.keyId,
-    oldIdentity.epoch,
+    identity.deploymentId,
+    identity.databaseName,
+    identity.systemIdentifier,
+    identity.timeline,
+    identity.repositoryId,
+    identity.issuer,
+    identity.keyId,
+    identity.epoch,
     payload.generation,
     payload.sequence,
     payload.baseManifestSha256,
@@ -338,12 +346,160 @@ function verifyOldEvidence(source, restored, external, privateKey, publicKey) {
     payload.expiresAtMs,
     payload.restoreProofId,
   ];
-  const signature = sign(
-    null,
-    Buffer.from(JSON.stringify(fields)),
+  return {
+    payload,
+    signature: sign(
+      null,
+      Buffer.from(JSON.stringify(fields)),
+      privateKey,
+    ).toString("base64url"),
+  };
+}
+
+function runCustodyProbe(sourceLog, socketMount, journalMount) {
+  const fields = marker(sourceLog, "AUTHORITY_CUSTODY_READY");
+  assert.equal(fields.length, 10);
+  const [
+    systemIdentifier,
+    timeline,
+    generation,
+    previousLsn,
+    previousAt,
+    recoverableLsn,
+    recoveredAt,
+    observedAt,
+    baseManifestSha256,
+    walChainSha256,
+  ] = fields;
+  const identity = fixtureIdentity(systemIdentifier, timeline);
+  const issuer = generateKeyPairSync("ed25519");
+  const custody = generateKeyPairSync("ed25519");
+  const observedAtMs = Number(observedAt);
+  const evidence = signAttestation(
+    {
+      policy: "agenda-rpo-local-v1",
+      environment: "local-test",
+      identity,
+      generation,
+      sequence: "2",
+      baseManifestSha256,
+      walChainSha256,
+      recoverableLsn,
+      recoverableAtMs: Number(recoveredAt),
+      observedAtMs,
+      expiresAtMs: observedAtMs + 8 * 60_000,
+      restoreProofId: fixture.RPO_FIXTURE_RECOVERY_MARKER,
+    },
+    issuer.privateKey,
+  );
+  const verified = verifyLocalRpoEvidence(
+    evidence,
+    { identity, publicKey: issuer.publicKey },
+    observedAtMs,
+  );
+  assert(verified);
+  const previous = {
+    epoch: identity.epoch,
+    generation,
+    sequence: "1",
+    recoverableAtMs: Number(previousAt),
+    recoverableLsn: previousLsn,
+  };
+  const payload = {
+    policy: "agenda-rpo-local-custody-v1",
+    previous,
+    attestationDigest: verified.digest,
+  };
+  const receipt = {
+    payload,
+    signature: sign(
+      null,
+      Buffer.from(
+        JSON.stringify([
+          payload.policy,
+          previous.epoch,
+          previous.generation,
+          previous.sequence,
+          previous.recoverableAtMs,
+          previous.recoverableLsn,
+          payload.attestationDigest,
+        ]),
+      ),
+      custody.privateKey,
+    ).toString("base64url"),
+  };
+
+  docker(
+    [
+      "run",
+      "--rm",
+      "-i",
+      ...common,
+      "--mount",
+      journalMount,
+      "--entrypoint",
+      "bash",
+      image,
+      "-ec",
+      "umask 022; set -o noclobber; cat >/journal/publication.json; chmod 444 /journal/publication.json; sync -f /journal/publication.json",
+    ],
+    JSON.stringify({ evidence, receipt }),
+  );
+  const output = runAppProbe(
+    custodyProbe,
+    "verify-custody-publication.mts",
+    {
+      RPO_FIXTURE_CUSTODY_PASSWORD: custodyPassword,
+      RPO_FIXTURE_CUSTODY_IDENTITY: JSON.stringify(identity),
+      RPO_FIXTURE_ISSUER_PUBLIC_KEY: issuer.publicKey
+        .export({ format: "der", type: "spki" })
+        .toString("base64"),
+      RPO_FIXTURE_CUSTODY_PUBLIC_KEY: custody.publicKey
+        .export({ format: "der", type: "spki" })
+        .toString("base64"),
+    },
+    [
+      "--mount",
+      socketMount + ",readonly",
+      "--mount",
+      journalMount + ",readonly",
+    ],
+  );
+  const recorded = marker(output, "AUTHORITY_CUSTODY_PUBLICATION");
+  assert.deepEqual(recorded, [
+    "stored=2",
+    "duplicate=denied",
+    "altered=denied",
+    "business=denied",
+  ]);
+  console.log(
+    "AUTHORITY_CUSTODY_PUBLICATION",
+    platform,
+    "lsn=" + recoverableLsn,
+    ...recorded,
+  );
+}
+
+function verifyOldEvidence(source, restored, external, privateKey, publicKey) {
+  const oldIdentity = fixtureIdentity(source.systemIdentifier, source.timeline);
+  const evidence = signAttestation(
+    {
+      policy: "agenda-rpo-local-v1",
+      environment: "local-test",
+      identity: oldIdentity,
+      generation: source.previousGeneration,
+      // An old recovery point reissued while an external checkpoint already exists.
+      sequence: "2",
+      baseManifestSha256: source.manifestHash,
+      walChainSha256: source.walHash,
+      recoverableLsn: source.restoreLsn,
+      recoverableAtMs: Number(source.recoverableAt),
+      observedAtMs: Number(source.recoverableAt),
+      expiresAtMs: Number(source.recoverableAt) + 8 * 60_000,
+      restoreProofId: fixture.RPO_FIXTURE_RECOVERY_MARKER,
+    },
     privateKey,
-  ).toString("base64url");
-  const evidence = { payload, signature };
+  );
   const serverTimeMs = Number(restored.at);
   const oldTrust = { identity: oldIdentity, publicKey };
   const oldScope = verifyLocalRpoEvidence(evidence, oldTrust, serverTimeMs);
@@ -397,6 +553,11 @@ try {
   const journal = createVolume("journal");
   const archiveMount = "type=volume,source=" + evidence + ",target=/evidence";
   const journalMount = "type=volume,source=" + journal + ",target=/journal";
+  const custodySocketMount = appImage
+    ? "type=volume,source=" +
+      createVolume("custody-socket") +
+      ",target=/custody-socket"
+    : null;
   const postgresProbe = [
     "--tmpfs",
     "/work:rw,size=950m,mode=1777",
@@ -421,8 +582,14 @@ try {
       "20261216000100_rpo_evidence_cursor",
       "/evidence-cursor.sql",
     ),
-    ...(appImage
+    ...(custodySocketMount
       ? [
+          "--mount",
+          custodySocketMount,
+          "--env",
+          "RPO_FIXTURE_SOURCE_PASSWORD=" + sourcePassword,
+          "--env",
+          "RPO_FIXTURE_CUSTODY_PASSWORD=" + custodyPassword,
           "--mount",
           "type=bind,source=" + migrations + ",target=/migrations,readonly",
           "--mount",
@@ -433,12 +600,22 @@ try {
       : []),
     image,
     "-ec",
-    'chown postgres:postgres /evidence; chmod 700 /evidence; install -d -o postgres -g postgres -m 700 /evidence/wal; exec gosu postgres bash -ec "$1" _ source',
+    'chown postgres:postgres /evidence; chmod 700 /evidence; install -d -o postgres -g postgres -m 700 /evidence/wal; if [ -d /custody-socket ]; then chown postgres:postgres /custody-socket; chmod 755 /custody-socket; fi; exec gosu postgres bash -ec "$1" _ source',
     "_",
     shell,
   ]);
   assert.match(sourceId, /^[0-9a-f]{64}$/);
-  const sourceOutput = docker(["start", "--attach", sourceId]);
+  let sourceOutput;
+  if (custodySocketMount) {
+    docker(["start", sourceId]);
+    const sourceLog = await waitForProbe(sourceId, "AUTHORITY_CUSTODY_READY");
+    runCustodyProbe(sourceLog, custodySocketMount, journalMount);
+    docker(["exec", sourceId, "touch", "/work/custody-probe.finished"]);
+    assert.equal(docker(["wait", sourceId]), "0", docker(["logs", sourceId]));
+    sourceOutput = docker(["logs", sourceId]);
+  } else {
+    sourceOutput = docker(["start", "--attach", sourceId]);
+  }
   const sourceMarker = marker(sourceOutput, "AUTHORITY_SOURCE");
   assert.equal(sourceMarker.length, 11);
   const [
@@ -659,6 +836,8 @@ try {
       "--env",
       "RPO_FIXTURE_ROUTE_PASSWORD=" + routePassword,
       "--env",
+      "RPO_FIXTURE_SOURCE_PASSWORD=" + sourcePassword,
+      "--env",
       "RPO_FIXTURE_EXPIRED_DUE_MS=" + revoked.reminders.expiredDueMs,
       "--env",
       "RPO_FIXTURE_REMINDER_ATTEMPTED_MS=" + revoked.reminders.attemptedMs,
@@ -680,7 +859,7 @@ try {
     ]);
     assert.match(recoveryId, /^[0-9a-f]{64}$/);
     docker(["start", recoveryId]);
-    output = await waitForRouteSocket();
+    output = await waitForProbe(recoveryId, "AUTHORITY_ROUTE_SOCKET_READY");
     const replayedAt = marker(output, "AUTHORITY_PITR")[4];
     assert.match(replayedAt, /^[0-9]{13}$/);
     const reminderResult = [

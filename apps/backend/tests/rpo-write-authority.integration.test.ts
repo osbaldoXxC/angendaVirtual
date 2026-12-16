@@ -155,16 +155,21 @@ function signFixtureEvidence(
   return {
     evidence: { payload, signature },
     trust: { identity, publicKey },
+    issuerKey: privateKey,
   };
 }
 
 async function createFixturePublication({
   maximumAgeMs = 30_000,
   observedAtMs,
+  attestationDigest,
+  reuseIssuerKey = false,
   overrides,
 }: {
   maximumAgeMs?: number;
   observedAtMs?: number;
+  attestationDigest?: string;
+  reuseIssuerKey?: boolean;
   overrides?: { systemIdentifier?: string; recoverableLsn?: string };
 } = {}) {
   const generation = await currentGeneration(prisma);
@@ -178,7 +183,7 @@ async function createFixturePublication({
   `;
   if (!server) throw new Error("Missing isolated cluster identity");
   const { currentMs } = await databaseClock(prisma);
-  const { evidence, trust } = signFixtureEvidence(
+  const { evidence, trust, issuerKey } = signFixtureEvidence(
     generation,
     observedAtMs ?? currentMs,
     currentMs + maximumAgeMs,
@@ -193,15 +198,39 @@ async function createFixturePublication({
   if (!verified) throw new Error("Could not sign an isolated attestation");
   const previous = {
     epoch: trust.identity.epoch,
-    generation,
-    sequence: 1n,
+    generation: String(generation),
+    sequence: "1",
     recoverableAtMs: verified.recoverableAtMs - 1,
     recoverableLsn: "0/1",
   };
+  const payload = {
+    policy: "agenda-rpo-local-custody-v1",
+    previous,
+    attestationDigest: attestationDigest ?? verified.digest,
+  };
+  const custody = reuseIssuerKey
+    ? { privateKey: issuerKey, publicKey: trust.publicKey }
+    : generateKeyPairSync("ed25519");
+  const signature = sign(
+    null,
+    Buffer.from(
+      JSON.stringify([
+        payload.policy,
+        previous.epoch,
+        previous.generation,
+        previous.sequence,
+        previous.recoverableAtMs,
+        previous.recoverableLsn,
+        payload.attestationDigest,
+      ]),
+    ),
+    custody.privateKey,
+  ).toString("base64url");
   return {
     envelope: evidence,
     trust,
-    previous,
+    receipt: { payload, signature },
+    custodyKey: custody.publicKey,
     published: { ...verified, epoch: previous.epoch },
   };
 }
@@ -353,14 +382,29 @@ describe("RPO authority serialization in PostgreSQL", () => {
     const futureWal = await createFixturePublication({
       overrides: { recoverableLsn: "FFFFFFFF/FFFFFFFF" },
     });
+    const wrongDigest = await createFixturePublication({
+      attestationDigest: "0".repeat(64),
+    });
+    const sameSigner = await createFixturePublication({ reuseIssuerKey: true });
     await prisma.$transaction(async (tx) => {
       await fixtureConnection(tx);
       expect(await recordLocalRpoEvidence(tx, wrongCluster)).toBe(false);
       expect(await recordLocalRpoEvidence(tx, futureWal)).toBe(false);
+      expect(await recordLocalRpoEvidence(tx, wrongDigest)).toBe(false);
+      expect(await recordLocalRpoEvidence(tx, sameSigner)).toBe(false);
       expect(
         await recordLocalRpoEvidence(tx, {
           ...publication,
-          published: { ...published, digest: "0".repeat(64) },
+          receipt: {
+            ...publication.receipt,
+            payload: {
+              ...publication.receipt.payload,
+              previous: {
+                ...publication.receipt.payload.previous,
+                sequence: "3",
+              },
+            },
+          },
         }),
       ).toBe(false);
     });

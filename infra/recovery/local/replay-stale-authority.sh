@@ -25,7 +25,9 @@ trap cleanup EXIT
 
 sql() { psql -X -At -v ON_ERROR_STOP=1 "$@"; }
 start() {
-    pg_ctl -D "$data" -l "$log" -o "-c listen_addresses='' -k $work -p $PGPORT" -t 40 -w start >/dev/null
+    local sockets="$work"
+    if [ -d /custody-socket ]; then sockets="$work,/custody-socket"; fi
+    pg_ctl -D "$data" -l "$log" -o "-c listen_addresses='' -k $sockets -p $PGPORT" -t 40 -w start >/dev/null
 }
 generation() { sql -c 'SELECT generation FROM rpo_write_authority WHERE singleton'; }
 system_id() { sql -c 'SELECT system_identifier FROM pg_control_system()'; }
@@ -238,7 +240,16 @@ reject_broken_wal_chains() {
 }
 
 create_source() {
-    initdb -D "$data" --no-locale --auth=trust --wal-segsize=16 >/dev/null
+    if [ -d /custody-socket ]; then
+        umask 077
+        printf '%s\n' "$RPO_FIXTURE_SOURCE_PASSWORD" >"$work/initdb-password"
+        initdb -D "$data" --no-locale --auth=scram-sha-256 --wal-segsize=16 \
+            --pwfile="$work/initdb-password" >/dev/null
+        rm "$work/initdb-password"
+        export PGPASSWORD="$RPO_FIXTURE_SOURCE_PASSWORD"
+    else
+        initdb -D "$data" --no-locale --auth=trust --wal-segsize=16 >/dev/null
+    fi
     cat >>"$data/postgresql.auto.conf" <<EOF
 archive_mode = on
 archive_command = 'cp %p $archive/%f'
@@ -340,7 +351,13 @@ SQL
     test "$newer_at" -gt "$recoverable_at"
     test "$(read_recovery_marker "$RPO_FIXTURE_NEWER_MARKER")" = "$original_generation|$newer_at"
     newer_flush_lsn=$(sql -c 'SELECT pg_current_wal_flush_lsn()')
-    store_fixture_cursor 2 "$newer_at"
+    if [ -d /custody-socket ]; then
+        await_evidence_recording "$original_id" "$original_timeline" "$original_generation" \
+            "$restore_lsn" "$recoverable_at" "$newer_flush_lsn" "$newer_at" "$newer_xid"
+        test "$(fixture_cursor)" = "$RPO_FIXTURE_EVIDENCE_EPOCH $original_generation 2 $newer_at"
+    else
+        store_fixture_cursor 2 "$newer_at"
+    fi
     local external_cursor
     external_cursor=$(fixture_cursor)
 
@@ -357,7 +374,8 @@ WITH revoked_session AS (
       AND status = 'ACTIVE' AND EXISTS (SELECT 1 FROM revoked_session)
     RETURNING revision
 ), revoked_authority AS (
-    UPDATE rpo_write_authority SET generation = generation + 1, revoked_at = clock_timestamp()
+    UPDATE rpo_write_authority SET generation = generation + 1, revoked_at = clock_timestamp(),
+        evidence_digest = NULL, evidence_deadline_ms = NULL
     WHERE singleton AND EXISTS (SELECT 1 FROM revoked_link)
     RETURNING generation
 )
@@ -420,6 +438,43 @@ SQL
     fi
 }
 
+await_evidence_recording() {
+    local id="$1" timeline_id="$2" original_generation="$3" previous_lsn="$4" previous_at="$5"
+    local newer_lsn="$6" newer_at="$7" newer_xid="$8" newer_segment
+    local start_lsn start_segment segments records manifest_hash wal_hash
+    newer_segment=$(sql -c "SELECT pg_walfile_name('$newer_lsn'::pg_lsn)")
+    pg_switch
+    for _ in $(seq 1 45); do
+        if [ -s "$archive/$newer_segment" ]; then break; fi
+        sleep 1
+    done
+    test -s "$archive/$newer_segment"
+    read -r start_lsn start_segment <<<"$(backup_wal_start)"
+    segments=$(wal_chain_segments "$start_segment" "$newer_segment")
+    read_wal_chain "$archive" "$start_lsn" "$start_segment" "$newer_lsn"
+    records=$(marker_commit_records "$previous_lsn" "$newer_lsn" "$timeline_id" "$newer_xid")
+    grep -qF 'desc: COMMIT ' <<<"$records"
+    manifest_hash=$(sha256sum "$backup/backup_manifest" | cut -d' ' -f1)
+    wal_hash=$(wal_chain_digest "$archive" "$segments")
+
+    sql -q -v operatorPassword="$RPO_FIXTURE_CUSTODY_PASSWORD" <<'SQL'
+CREATE ROLE rpo_fixture_operator LOGIN NOSUPERUSER PASSWORD :'operatorPassword';
+GRANT SELECT ON rpo_write_authority TO rpo_fixture_operator;
+GRANT UPDATE (evidence_epoch, evidence_sequence, evidence_recoverable_at_ms,
+              evidence_digest, evidence_deadline_ms)
+    ON rpo_write_authority TO rpo_fixture_operator;
+GRANT EXECUTE ON FUNCTION pg_control_system() TO rpo_fixture_operator;
+SQL
+    printf 'AUTHORITY_CUSTODY_READY %s %s %s %s %s %s %s %s %s %s\n' \
+        "$id" "$timeline_id" "$original_generation" "$previous_lsn" "$previous_at" \
+        "$newer_lsn" "$newer_at" "$(server_time)" "$manifest_hash" "$wal_hash"
+    for _ in $(seq 1 120); do
+        if [ -e /work/custody-probe.finished ]; then return; fi
+        sleep 1
+    done
+    return 1
+}
+
 reconcile_revocations() {
     sql -v owner="$RPO_FIXTURE_OWNER" -v target="$RPO_FIXTURE_TARGET" \
         -v link="$RPO_FIXTURE_LINK" -v assistant="$RPO_FIXTURE_ASSISTANT" \
@@ -476,6 +531,9 @@ recovery_target_timeline = 'current'
 recovery_target_action = 'promote'
 archive_mode = off
 EOF
+    if [ -n "${RPO_FIXTURE_SOURCE_PASSWORD:-}" ]; then
+        export PGPASSWORD="$RPO_FIXTURE_SOURCE_PASSWORD"
+    fi
     start
     export PGDATABASE=agenda_test
     local ready=false

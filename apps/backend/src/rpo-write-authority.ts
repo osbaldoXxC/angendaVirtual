@@ -1,26 +1,36 @@
+import type { KeyObject } from "node:crypto";
+
 import type { Prisma } from "@prisma/client";
 
 import {
+  verifyLocalRpoCustodyReceipt,
   verifyLocalRpoEvidenceAdvance,
-  type LocalRpoEvidenceCheckpoint,
   type LocalRpoEvidenceTrust,
 } from "./rpo-evidence.js";
 
 type LocalRpoEvidencePublication = Readonly<{
   envelope: unknown;
   trust: LocalRpoEvidenceTrust;
-  previous: LocalRpoEvidenceCheckpoint;
-  published: LocalRpoEvidenceCheckpoint & { digest: string };
+  receipt: unknown;
+  custodyKey: KeyObject;
 }>;
 
 /**
- * Record the evidence cursor after the isolated verifier authenticates both
- * checkpoints from independent custody. All business writes remain denied.
+ * Record evidence independently acknowledged by the isolated repository.
+ * All business writes remain denied.
  */
 export async function recordLocalRpoEvidence(
   tx: Prisma.TransactionClient,
   publication: LocalRpoEvidencePublication,
 ): Promise<boolean> {
+  const { envelope, trust, receipt, custodyKey } = publication;
+  const custody = verifyLocalRpoCustodyReceipt(
+    receipt,
+    custodyKey,
+    trust.publicKey,
+  );
+  if (!custody) return false;
+
   const [authority] = await tx.$queryRaw<
     Array<{
       generation: bigint;
@@ -35,7 +45,6 @@ export async function recordLocalRpoEvidence(
   `;
   if (!authority) return false;
 
-  const { envelope, trust, previous, published } = publication;
   const [server] = await tx.$queryRaw<
     Array<{
       databaseName: string;
@@ -74,23 +83,13 @@ export async function recordLocalRpoEvidence(
     envelope,
     trust,
     Number(server.nowMs),
-    { generation: authority.generation, database, external: previous },
+    { generation: authority.generation, database, external: custody.previous },
   );
-  if (
-    !evidence ||
-    published.epoch !== trust.identity.epoch ||
-    published.digest !== evidence.digest ||
-    published.generation !== evidence.generation ||
-    published.sequence !== evidence.sequence ||
-    published.recoverableAtMs !== evidence.recoverableAtMs ||
-    published.recoverableLsn !== evidence.recoverableLsn
-  ) {
-    return false;
-  }
+  if (!evidence || custody.attestationDigest !== evidence.digest) return false;
 
   const updated = await tx.$executeRaw`
     UPDATE rpo_write_authority
-    SET evidence_epoch = ${published.epoch}, evidence_sequence = ${evidence.sequence},
+    SET evidence_epoch = ${custody.previous.epoch}, evidence_sequence = ${evidence.sequence},
         evidence_recoverable_at_ms = ${BigInt(evidence.recoverableAtMs)},
         evidence_digest = ${evidence.digest}, evidence_deadline_ms = ${BigInt(evidence.deadlineMs)}
     WHERE singleton = TRUE

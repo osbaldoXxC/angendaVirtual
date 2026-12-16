@@ -20,6 +20,7 @@ const epochMillis = z.number().int().min(0).max(8_640_000_000_000_000);
 const walPosition = z
   .string()
   .regex(/^(?:0|[1-9A-F][0-9A-F]{0,7})\/(?:0|[1-9A-F][0-9A-F]{0,7})$/);
+const signature = z.string().regex(/^[A-Za-z0-9_-]{86}$/);
 
 const evidenceIdentity = z.strictObject({
   deploymentId: identifier,
@@ -49,7 +50,22 @@ const evidencePayload = z.strictObject({
 
 const evidenceEnvelope = z.strictObject({
   payload: evidencePayload,
-  signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
+  signature,
+});
+
+const custodyReceipt = z.strictObject({
+  payload: z.strictObject({
+    policy: z.literal("agenda-rpo-local-custody-v1"),
+    previous: z.strictObject({
+      epoch: identifier,
+      generation: nonnegativeCounter,
+      sequence: positiveCounter,
+      recoverableAtMs: epochMillis,
+      recoverableLsn: walPosition,
+    }),
+    attestationDigest: digest,
+  }),
+  signature,
 });
 
 type EvidenceIdentity = z.infer<typeof evidenceIdentity>;
@@ -75,7 +91,7 @@ type EvidenceCursor = Readonly<{
   recoverableAtMs: number;
 }>;
 
-export type LocalRpoEvidenceCheckpoint = EvidenceCursor &
+type LocalRpoEvidenceCheckpoint = EvidenceCursor &
   Readonly<{
     generation: bigint;
     recoverableLsn: string;
@@ -113,6 +129,63 @@ function serializeEvidence(payload: EvidencePayload): string {
   ]);
 }
 
+function isEd25519PublicKey(key: KeyObject): boolean {
+  return key.type === "public" && key.asymmetricKeyType === "ed25519";
+}
+
+function verifiesSignature(
+  message: string,
+  signature: string,
+  key: KeyObject,
+): boolean {
+  const bytes = Buffer.from(signature, "base64url");
+  return (
+    bytes.length === 64 &&
+    bytes.toString("base64url") === signature &&
+    verify(null, Buffer.from(message), key, bytes)
+  );
+}
+
+/** Authenticate a publication receipt read from the isolated evidence repository. */
+export function verifyLocalRpoCustodyReceipt(
+  input: unknown,
+  custodyKey: KeyObject,
+  issuerKey: KeyObject,
+): {
+  previous: LocalRpoEvidenceCheckpoint;
+  attestationDigest: string;
+} | null {
+  if (
+    !isEd25519PublicKey(custodyKey) ||
+    !isEd25519PublicKey(issuerKey) ||
+    custodyKey.equals(issuerKey)
+  ) {
+    return null;
+  }
+  const result = custodyReceipt.safeParse(input);
+  if (!result.success) return null;
+  const { payload, signature } = result.data;
+  const { previous, attestationDigest } = payload;
+  const message = JSON.stringify([
+    payload.policy,
+    previous.epoch,
+    previous.generation,
+    previous.sequence,
+    previous.recoverableAtMs,
+    previous.recoverableLsn,
+    attestationDigest,
+  ]);
+  if (!verifiesSignature(message, signature, custodyKey)) return null;
+  return {
+    previous: {
+      ...previous,
+      generation: BigInt(previous.generation),
+      sequence: BigInt(previous.sequence),
+    },
+    attestationDigest,
+  };
+}
+
 /** Verify evidence for the isolated test environment. The caller supplies trusted server time. */
 export function verifyLocalRpoEvidence(
   input: unknown,
@@ -121,8 +194,7 @@ export function verifyLocalRpoEvidence(
 ): VerifiedLocalRpoEvidence | null {
   if (
     !epochMillis.safeParse(serverTimeMs).success ||
-    trust.publicKey.type !== "public" ||
-    trust.publicKey.asymmetricKeyType !== "ed25519"
+    !isEd25519PublicKey(trust.publicKey)
   ) {
     return null;
   }
@@ -150,15 +222,8 @@ export function verifyLocalRpoEvidence(
   );
   if (serverTimeMs >= deadlineMs) return null;
 
-  const signatureBytes = Buffer.from(signature, "base64url");
   const message = serializeEvidence(payload);
-  if (
-    signatureBytes.length !== 64 ||
-    signatureBytes.toString("base64url") !== signature ||
-    !verify(null, Buffer.from(message), trust.publicKey, signatureBytes)
-  ) {
-    return null;
-  }
+  if (!verifiesSignature(message, signature, trust.publicKey)) return null;
 
   return Object.freeze({
     digest: createHash("sha256").update(message).digest("hex"),
