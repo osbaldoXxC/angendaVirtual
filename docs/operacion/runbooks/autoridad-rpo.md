@@ -101,6 +101,51 @@ restaurada 0 y generación externa 1. ARM64 se ejecutó con emulación.
   del fixture usa la secuencia SQL sobre la tabla migrada. La prueba
   transaccional anterior cubre el uso real del guard y su función de revocación.
 
+## Orden de bloqueos y superficie de operaciones
+
+Inventario diferencial del código de aplicación en `296c621`. Las pruebas
+y herramientas del laboratorio quedan fuera del recuento. Hay 46 llamadas
+directas en 36 archivos bajo `apps/backend/src`. Las referencias de esta
+tabla corresponden a esa base.
+
+| Área | Llamadas | Archivo y líneas de la llamada |
+| --- | --- | --- |
+| Agenda y recurrencias · A05/A05-T | 20 | `appointment-completion.ts:118`, `appointment-soft-delete.ts:138`, `categories.ts:72,189,267`, `civil-appointment-dates.ts:76`, `civil-appointment-deletion.ts:64`, `civil-appointment-edit.ts:90`, `civil-appointment-privacy.ts:69`, `civil-appointment-service.ts:107`, `civil-cancellation.ts:58`, `civil-completion.ts:61`, `civil-historical-correction.ts:78`, `civil-series-drafts.ts:63,203,279`, `custom-modalities.ts:72`, `historical-correction.ts:81`, `timed-appointment-mutation.ts:172`, `timed-appointment-service.ts:150` |
+| Colaboración y aprobación · A06 | 15 | `appointment-assignment-removal.ts:80`, `appointment-assignments.ts:79`, `appointment-change-requests.ts:141,279`, `appointment-comments.ts:197`, `appointment-privacy.ts:143,307`, `approval-challenges.ts:446`, `approval-text-mutation.ts:100`, `assignment-acknowledgments.ts:181`, `assignment-completion.ts:123`, `assistant-invitations.ts:83,157`, `delegated-appointment-create.ts:67`, `delegated-civil-create.ts:54` |
+| Avisos y registro de dispositivos · A06/M02 | 8 | `assignment-reminder-confirmation.ts:125`, `general-reminder-preferences.ts:57`, `initial-reminder-batch.ts:61`, `push-devices.ts:60`, `reminder-service.ts:103,216`, `reminder-worker.ts:196,238` |
+| Sesión · A04 | 1 | `session-http.ts:288` |
+| Coordinación NLU · ML08 | 2 | `ml-coordinator.ts:78,127` |
+
+En 35 llamadas hay bloqueos SQL explícitos anteriores en el mismo
+cuerpo de función. Ocho adquieren los bloqueos mediante `lockScope`,
+`lockRows`, `lockContext`, `lockWork` o `authorizedScope`.
+Las otras tres pasan por `authenticateAccessToken`, que bloquea
+`auth_sessions` y actualiza `last_activity_at`. Dentro del total,
+`applyApprovedTextChange` vuelve a solicitar el guard en la
+transacción cuyo validador externo ya lo adquirió. La adquisición inicial
+de autoridad queda detrás de bloqueos en las otras 45 entradas directas.
+Antes de habilitar escrituras, revisar el orden por consumidor y distinguir
+la identificación preliminar de la revalidación de sesión que toma bloqueo.
+
+| Camino revisado fuera de las llamadas directas | Hallazgo y cobertura |
+| --- | --- |
+| Autenticación y lectura condicional | La búsqueda del detalle consulta la fila por titular y revalida la sesión antes de evaluar la etiqueta. Se verificó 200 y 304 para el titular, 404 para otra cuenta y 401 tras la revocación. No hay evidencia de restauración de sesiones o vínculos de terceros en este caso. |
+| Actividad de sesión al denegar una creación | En el ensayo ficticio la creación quedó denegada, sin cita, recibo, auditoría, recordatorio ni outbox. La hora de actividad de la sesión avanzó de 18:00 a 18:01 UTC y los vencimientos no cambiaron. La actualización sucede en la autenticación previa de la misma transacción. Resolver su tratamiento con A04 antes de acreditar la condición de ausencia completa de mutaciones. |
+| Cierre y revocación de sesiones y de dispositivos push | Son caminos separados de contención. La inspección confirmó llamadas de revocación independientes del guard de negocio. Queda verificar operación y reconciliación de esas revocaciones tras un restore. |
+| Emisión, reenvío e invalidación de aprobaciones | Inspección estática. La configuración de aprobación del servidor es condicional. La emisión y el reenvío escriben el estado del desafío y pueden solicitar el envío fuera de su transacción. La confirmación de negocio sí consulta la autoridad. Falta validar las tres operaciones previas con el contrato de A06 y simular la caída de protección sin proveedores reales. |
+| Reservas y envío de recordatorios | Reserva y revalidación toman los bloqueos de trabajo antes del guard. La revalidación termina en `dispatch-unavailable` si la reserva es válida. Queda la prueba de entrega incierta y deduplicación tras recuperación. |
+| NLU y sincronización | Admisión y cancelación NLU consultan la autoridad después del bloqueo del ámbito. El acceso a efectos de ejecución y la cobertura de sincronización requieren verificación con sus módulos. |
+
+El 16 de diciembre de 2026 UTC se ejecutó en Windows con PostgreSQL 18.7,
+Docker AMD64 y ARM64 emulado, después de aplicar 74 migraciones en cada
+base sintética. El ensayo aislado verificó las dos rutas de agenda de
+`8736db3cbbad2718fdca9302fd53cf93fb5069d2`. Se observó el avance de
+actividad con un diagnóstico temporal que se retiró de la prueba versionada.
+
+```powershell
+pnpm test:integration -- apps/backend/tests/rpo-agenda-boundary.integration.test.ts --reporter=verbose
+```
+
 ## Cierre pendiente
 
 PostgreSQL 18.7 suspende las interrupciones y desactiva
