@@ -164,3 +164,67 @@ test("speech selection is silent without fresh verified permission or consent", 
     );
   }
 });
+
+test("each consent combination selects only its own fields and rechecks revocation", async () => {
+  const { selectLocalSpeech } = await load({});
+  const fields = ["name", "case", "address", "time", "reason"];
+  const parts = fields.map((field) => ({ field, text: "fixture-" + field }));
+  const preferences = { notices: true };
+  const context = {
+    source: "voice",
+    authorizationVerified: true,
+    visible: true,
+    preferences,
+  };
+  for (let mask = 0; mask < 2 ** fields.length; mask++) {
+    const selected = [];
+    for (const [index, field] of fields.entries()) {
+      preferences[field] = Boolean(mask & (1 << index));
+      if (preferences[field]) selected.push("fixture-" + field);
+    }
+    assert.equal(selectLocalSpeech(parts, context), selected.join(" ") || null);
+    context.authorizationVerified = false;
+    assert.equal(selectLocalSpeech(parts, context), null);
+    context.authorizationVerified = true;
+  }
+  preferences.case = false;
+  assert.equal(
+    selectLocalSpeech(parts, context),
+    "fixture-name fixture-address fixture-time fixture-reason",
+  );
+  assert.equal(parts[1].text, "fixture-case");
+});
+
+test("inherited values cannot stand in for verified consent", async () => {
+  const { selectLocalSpeech } = await load({});
+  const parts = [{ field: "case", text: "Expediente ficticio" }];
+  const base = { source: "voice", authorizationVerified: true, visible: true };
+  const preferences = { notices: true, case: true };
+  for (const context of [
+    {
+      ...base,
+      preferences: Object.assign(Object.create({ case: true }), {
+        notices: true,
+      }),
+    },
+    {
+      ...base,
+      preferences: Object.assign(Object.create({ notices: true }), {
+        case: true,
+      }),
+    },
+    Object.assign(Object.create(base), { preferences }),
+    Object.assign(Object.create({ preferences }), base),
+  ]) {
+    assert.equal(selectLocalSpeech(parts, context), null);
+  }
+  const verified = { ...base, preferences };
+  const privateFragment = {
+    field: "case",
+    get text() {
+      throw new Error("must not read getter");
+    },
+  };
+  assert.equal(selectLocalSpeech([privateFragment], verified), null);
+  assert.equal(selectLocalSpeech([Object.create(parts[0])], verified), null);
+});

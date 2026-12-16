@@ -29,6 +29,12 @@ const notices: Record<VoiceNotice, string> = {
 const sensitiveFields = ["name", "case", "address", "time", "reason"] as const;
 type SensitiveField = (typeof sensitiveFields)[number];
 
+// Only explicit data properties of this snapshot count as consent.
+function ownValue(value: unknown, key: string): unknown {
+  if (typeof value !== "object" || value === null) return undefined;
+  return Object.getOwnPropertyDescriptor(value, key)?.value;
+}
+
 export function selectLocalSpeech(
   fragments: readonly { field: string; text: string }[],
   context: {
@@ -38,25 +44,22 @@ export function selectLocalSpeech(
     preferences?: Pick<VoicePreferences, SensitiveField | "notices">;
   },
 ): string | null {
+  const preferences = ownValue(context, "preferences");
   if (
-    context.source !== "voice" ||
-    context.authorizationVerified !== true ||
-    context.visible !== true ||
-    context.preferences?.notices !== true
-  ) {
+    ownValue(context, "source") !== "voice" ||
+    ownValue(context, "authorizationVerified") !== true ||
+    ownValue(context, "visible") !== true ||
+    ownValue(preferences, "notices") !== true
+  )
     return null;
-  }
+
   const parts: string[] = [];
-  for (const { field, text } of fragments) {
+  for (const fragment of fragments) {
+    const field = ownValue(fragment, "field");
     const knownField = sensitiveFields.find((allowed) => allowed === field);
-    if (
-      knownField &&
-      context.preferences[knownField] === true &&
-      typeof text === "string" &&
-      text.trim()
-    ) {
-      parts.push(text.trim());
-    }
+    if (!knownField || ownValue(preferences, knownField) !== true) continue;
+    const text = ownValue(fragment, "text");
+    if (typeof text === "string" && text.trim()) parts.push(text.trim());
   }
   return parts.length ? parts.join(" ") : null;
 }
