@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -9,6 +9,8 @@ import {
   holdRpoWriteAuthority,
   revokeRpoWriteAuthority,
 } from "../src/rpo-write-authority.js";
+
+import { verifyLocalRpoEvidence } from "../src/rpo-evidence.js";
 
 const url = process.env.DATABASE_URL;
 if (!url || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1") {
@@ -82,6 +84,73 @@ async function currentGeneration(tx: Prisma.TransactionClient) {
   return row.generation;
 }
 
+async function databaseClock(tx: Prisma.TransactionClient) {
+  const [row] = await tx.$queryRaw<
+    Array<{ currentMs: bigint; transactionMs: bigint }>
+  >`
+    SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS "currentMs",
+           floor(extract(epoch FROM transaction_timestamp()) * 1000)::bigint AS "transactionMs"
+  `;
+  if (!row) throw new Error("Missing PostgreSQL clock");
+  return {
+    currentMs: Number(row.currentMs),
+    transactionMs: Number(row.transactionMs),
+  };
+}
+
+function signFixtureEvidence(
+  generation: bigint,
+  observedAtMs: number,
+  expiresAtMs: number,
+) {
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const identity = {
+    deploymentId: "authority-lock-test",
+    databaseName: "agenda_test",
+    systemIdentifier: "123",
+    timeline: 1,
+    repositoryId: "fixture-vault",
+    issuer: "fixture-issuer",
+    keyId: "fixture-key",
+    epoch: "fixture-epoch",
+  };
+  const payload = {
+    policy: "agenda-rpo-local-v1",
+    environment: "local-test",
+    identity,
+    generation: String(generation),
+    sequence: "1",
+    baseManifestSha256: "a".repeat(64),
+    walChainSha256: "b".repeat(64),
+    recoverableLsn: "0/1",
+    recoverableAtMs: observedAtMs,
+    observedAtMs,
+    expiresAtMs,
+    restoreProofId: "fixture-restore",
+  };
+  const message = JSON.stringify([
+    payload.policy,
+    payload.environment,
+    ...Object.values(identity),
+    payload.generation,
+    payload.sequence,
+    payload.baseManifestSha256,
+    payload.walChainSha256,
+    payload.recoverableLsn,
+    payload.recoverableAtMs,
+    payload.observedAtMs,
+    payload.expiresAtMs,
+    payload.restoreProofId,
+  ]);
+  const signature = sign(null, Buffer.from(message), privateKey).toString(
+    "base64url",
+  );
+  return {
+    evidence: { payload, signature },
+    trust: { identity, publicKey },
+  };
+}
+
 describe("RPO authority serialization in PostgreSQL", () => {
   it.each([false, true])(
     "orders guard and revoke without admitting writes (revoker first: %s)",
@@ -124,4 +193,73 @@ describe("RPO authority serialization in PostgreSQL", () => {
     },
     12_000,
   );
+
+  it("rejects evidence that expires while PostgreSQL waits for the authority row", async () => {
+    const generation = await currentGeneration(prisma);
+    const holderPid = Promise.withResolvers<number>();
+    const contender = Promise.withResolvers<{
+      pid: number;
+      deadline: number;
+    }>();
+    const release = Promise.withResolvers<void>();
+    const options = { timeout: lockTimeoutMs, maxWait: 3_000 };
+
+    const holder = prisma.$transaction(async (tx) => {
+      const pid = await fixtureConnection(tx);
+      await tx.$queryRaw`
+        SELECT singleton FROM rpo_write_authority WHERE singleton = TRUE FOR UPDATE
+      `;
+      holderPid.resolve(pid);
+      await release.promise;
+    }, options);
+    void holder.catch(holderPid.reject);
+
+    const waiting = prisma.$transaction(async (tx) => {
+      await holderPid.promise;
+      const pid = await fixtureConnection(tx);
+      const before = await databaseClock(tx);
+      const deadline = before.currentMs + 1_500;
+      const { evidence, trust } = signFixtureEvidence(
+        generation,
+        before.transactionMs,
+        deadline,
+      );
+      expect(
+        verifyLocalRpoEvidence(evidence, trust, before.currentMs),
+      ).toMatchObject({
+        generation,
+        deadlineMs: deadline,
+      });
+      contender.resolve({ pid, deadline });
+
+      expect(await holdRpoWriteAuthority(tx)).toBe(false);
+      const after = await databaseClock(tx);
+      expect(after.transactionMs).toBe(before.transactionMs);
+      expect(after.currentMs).toBeGreaterThanOrEqual(deadline);
+      expect(
+        verifyLocalRpoEvidence(evidence, trust, after.transactionMs),
+      ).toMatchObject({ generation });
+      expect(
+        verifyLocalRpoEvidence(evidence, trust, after.currentMs),
+      ).toBeNull();
+      expect(await currentGeneration(tx)).toBe(generation);
+    }, options);
+    void waiting.catch(contender.reject);
+
+    try {
+      const { pid, deadline } = await contender.promise;
+      await waitForBlock(pid, await holderPid.promise);
+      await prisma.$queryRaw`
+        SELECT 1 AS waited FROM pg_sleep(
+          GREATEST(0, ${deadline}::double precision / 1000 - extract(epoch FROM clock_timestamp())) + 0.01
+        )
+      `;
+      await waitForBlock(pid, await holderPid.promise);
+      release.resolve();
+      await Promise.all([holder, waiting]);
+    } finally {
+      release.resolve();
+      await Promise.allSettled([holder, waiting]);
+    }
+  }, 12_000);
 });
