@@ -1,5 +1,7 @@
 # D18 — Offline cifrado y sincronización posterior (v1.14)
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** En zona efectiva, incluir por solapamiento los 30 días anteriores, hoy y los 90 días posteriores completos. Usar [inicio civil de hoy−30, inicio civil de hoy+91), con 121 fechas, sin sumar horas UTC. Incluir el día +90 completo y excluir el inicio del +91. Una cita que acaba justo en el inicio de la ventana no se solapa. Mantener 168 h máximas desde validación de servidor, independientes del calendario. Ante reloj incierto bloquear. Cifrar, revalidar y purgar al vencer, cerrar sesión o perder acceso. Resolver conflictos manualmente. El borrador fuera de ventana solo procede para una creación local permitida y no amplía la descarga. Solo un conflicto autorizado justifica conservar la propuesta hasta resolución o vencimiento. No reenviar rechazos definitivos. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Consulta v2.0: `docs/vigente/03-CLIENTES-CACHE-Y-CALIDAD.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 Estado: capacidad y políticas v1.12–v1.14 confirmadas por usuario (D18); mecanismos técnicos candidatos. No implementación. Autoridad: ../gobierno/DECISIONES.md y PREGUNTAS.md.

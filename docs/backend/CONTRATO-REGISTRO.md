@@ -1,5 +1,7 @@
 # A04 — contrato HTTP de registro seguro
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** T-008 cerró el alcance HTTP local. Para inicialización de códigos prevalece [el contrato de recuperación](CONTRATO-RECUPERACION-HTTP.md) sobre las menciones históricas de cuerpo y respuesta pendientes. El registro no emite sesión ni entrega códigos de recuperación. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 ## Límites con LOGIN y recuperación
 
 Las decisiones D1/D2/D3 aprobadas el 2026-12-06 no cambian este contrato HTTP de

@@ -1,5 +1,7 @@
 # Acuerdo de anotaciones, contexto y margen RAM — v1.45
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** Una conversación activa por sesión. Cambiar de hilo descarta el contexto anterior sin borrar el historial. Solo interacción válida renueva los 30 minutos. Comparar Redis y memoria sin rehidratar contexto vencido. El propietario realiza la revisión selectiva AP1218. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Decisión vigente ML01–ML10: se autoriza supervisión débil trazable para entrenamiento automático; registrar origen, versión y método de cada etiqueta y nunca presentarla como revisión humana. El propietario revisa casos ambiguos, críticos o de baja confianza y una evaluación independiente selectiva. Mantener control de calidad y seguridad, separación por grupos entre train/validación/test y holdout, calibración solo con validación y ninguna publicación ni despliegue automático. Esta decisión sustituye los requisitos anteriores de revisión humana de cada frase y consenso.
 
 

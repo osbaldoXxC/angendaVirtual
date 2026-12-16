@@ -1,5 +1,7 @@
 # Sistema visual y navegación adaptativa — v1.49
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** H3 prioriza acceso, calendario, detalle y edición. Adaptar al espacio y al rol. Web mantiene preferencias en memoria de sesión. Móvil las conserva por instalación según sensibilidad. Push según instalación consentida, correo según idioma explícito de la operación o es-MX. Las pruebas físicas y de accesibilidad condicionan la certificación. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Consulta v2.0: `docs/vigente/03-CLIENTES-CACHE-Y-CALIDAD.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 

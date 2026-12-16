@@ -1,5 +1,22 @@
 # Registro de decisiones (ADR)
 
+## Ratificación del propietario · 2026-12-15 · Guatemala
+
+Se adoptan la revisión de `c6dc180`, sus documentos 00 a 05 y la matriz, con las precisiones del propietario recogidas en la [resolución](RATIFICACION-2026-12-15.md). Se conserva el histórico. Las siguientes decisiones sustituyen solo los puntos incompatibles. La [matriz vigente](Matriz-P001-P164.csv) identifica el efecto por ID original.
+
+- **L.** Autonomía local futura para decisiones técnicas reversibles, delimitación de subtareas, pruebas y dependencias auditadas del stack autorizado. Registrar evidencia, respetar contratos y separar los cinco momentos del plan. La ratificación no inicia programación.
+- **R.** [ADR de autoridad durable](../decisiones/ADR-RPO-AUTORIDAD-ESCRITURA.md) aprobado como diseño. T-032 reservado en el plan como ID de seguridad sin reclamo remoto. Mantener fail-closed y validar parámetros en pruebas aisladas futuras.
+- **H1 y H2.** Aplicar restauración privada con historia, reapertura explícita, cancelación al privatizar, reglas de catálogos, filtros, fechas civiles, deduplicación y recordatorios. Ver V01 y P1–P46 por tema.
+- **H3 y H4.** Aplicar preferencias seguras por dispositivo e idiomas. En zona efectiva, incluir por solapamiento los 30 días anteriores, hoy y los 90 días posteriores completos. Usar [inicio civil de hoy−30, inicio civil de hoy+91), con 121 fechas, sin sumar horas UTC. Incluir el día +90 completo y excluir el inicio del +91. Una cita que acaba justo en el inicio de la ventana no se solapa. Mantener 168 h máximas desde validación de servidor, independientes del calendario. Ante reloj incierto bloquear. Cifrar, revalidar y purgar al vencer, cerrar sesión o perder acceso. Resolver conflictos manualmente.
+- **H5.** Diseño de identidad y retención. Tras el primer LOGIN, acción autenticada para emitir códigos de recuperación. P149 y P152 conservan las condiciones de habilitación.
+- **H6.** Una conversación activa por sesión. Límite de audio de 10 000 000 bytes y 60 s. Experimentos locales sintéticos con procedencia y revisión selectiva. Los motores y parámetros por comparar no se declaran ganadores.
+- **G.** [G1–G3 y G4 condicionado](GIT-FLOW.md) para la fase futura. Objetivo de visibilidad privada y protección de main y develop. Sin autorización de configuración ni eliminación. [Liberación propia](ORQUESTA.md) solo propuesta.
+- **V y X.** Conservar verificación y autorizaciones independientes, incluidas las intervenciones humanas consolidadas en la resolución.
+
+## Registro anterior a la ratificación
+
+Las menciones históricas a dos revisores, consenso, catálogo pendiente, límites de commits, privacidad supuesta o permisos antiguos no son instrucciones de ejecución.
+
 > Consulta v2.0: `docs/vigente/INDICE.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 Estados: CONFIRMADA por usuario, PROPUESTA técnica, PENDIENTE. El usuario puede cambiar una decisión mediante ADR explícito; nunca por inferencia del agente.

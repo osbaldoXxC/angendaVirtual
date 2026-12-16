@@ -1,5 +1,7 @@
 # Fuentes vigentes — Agenda Virtual v2.1
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** Primera lectura para esta fase junto con [TASKS](../../TASKS.md). L, R y H1–H6 aprobados en su alcance. [Matriz P1–P164](../gobierno/Matriz-P001-P164.csv), [ADR R](../decisiones/ADR-RPO-AUTORIDAD-ESCRITURA.md) y [G1–G4](../gobierno/GIT-FLOW.md) prevalecen sobre antecedentes incompatibles. Programación y ejecución remota en pausa hasta orden posterior.
+
 Leer solo este índice, la ficha de tarea y los documentos de su módulo. Aplicar auditoría diferencial reutilizando evidencia válida y no cargar el archivo histórico ni bitácoras no pertinentes por defecto.
 
 ## Precedencia y alcance
@@ -23,4 +25,4 @@ Leer solo este índice, la ficha de tarea y los documentos de su módulo. Aplica
 | Auditoría | [Informe](../gobierno/AUDITORIA-V2.md) | A01 |
 | Codex | [Prompt inicial](../agentes/A01-PROMPT-INICIAL.md), [prompts y checkpoints](../agentes/PROMPTS-CODEX.md) | A01 y siguientes |
 
-Todos los detalles experimentales y decisiones materiales residuales que requieran Categoría B/C conservan su exigencia de evidencia o autorización. Dentro de una tarea autorizada se permiten operaciones locales ordinarias (Categoría A) sin nuevas preguntas.
+Las decisiones técnicas L requieren evidencia proporcional. V y X conservan sus controles. Dentro de una tarea autorizada se permiten operaciones locales ordinarias (Categoría A) sin nuevas preguntas.
