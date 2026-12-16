@@ -66,6 +66,44 @@ export function classifyPendingReminders(
   return outcomes;
 }
 
+type ReminderAppointment = Readonly<{
+  version: number;
+  startsAt: Date;
+  cancelledAt: Date | null;
+  deletedAt: Date | null;
+  completedAt: Date | null;
+}>;
+
+/** Reconcile one revision after an interruption. This never authorizes delivery. */
+export function reconcilePendingReminders(
+  reminders: readonly PendingReminder[],
+  scheduledRevision: number,
+  current: ReminderAppointment | null,
+  currentRecipientIds: ReadonlySet<string>,
+  now: Date,
+) {
+  const rows = classifyPendingReminders(reminders, currentRecipientIds, now);
+  const startsAt = current?.startsAt.getTime();
+  const eligible =
+    current !== null &&
+    Number.isSafeInteger(scheduledRevision) &&
+    scheduledRevision > 0 &&
+    scheduledRevision === current.version &&
+    current.cancelledAt === null &&
+    current.deletedAt === null &&
+    current.completedAt === null &&
+    startsAt !== undefined &&
+    startsAt > now.getTime();
+  return rows.map(({ recipientId, dueAt, disposition }) => ({
+    recipientId,
+    dueAt: new Date(dueAt.getTime()),
+    disposition:
+      disposition === "pending" && (!eligible || dueAt.getTime() >= startsAt)
+        ? ("withdrawn" as const)
+        : disposition,
+  }));
+}
+
 /**
  * Creates confirmed initial reminders for a currently authorized recipient.
  * No transport worker is enabled. Vencidos, changing recipients, and
