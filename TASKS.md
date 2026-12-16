@@ -40,30 +40,6 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
 
-### T-009 — A05 — Agenda manual
-
-- **ID:** T-009
-- **Assignee/Machine:** —
-- **Ficha de origen:** [A05](docs/gobierno/tareas/A05.md) · F03 · P0
-- **Objetivo:** Completar la agenda manual personal y laboral, con operaciones sobre citas, búsqueda, historial y restauración.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/backend/src/calendar-repository.ts`, `apps/backend/src/owned-agenda-http.ts`, `apps/backend/src/owned-appointment-search-http.ts`, `apps/backend/src/tolerant-search-http.ts`, `apps/backend/src/categories*.ts`, `apps/backend/src/custom-modalities*.ts`, `apps/backend/src/timed-appointment-http.ts`, `apps/backend/src/timed-appointment-mutation.ts`, `apps/backend/src/timed-appointment-service.ts`, `apps/backend/src/civil-appointment-service.ts`, `apps/backend/src/recoverable-appointments.ts`, `apps/backend/src/appointment-soft-delete.ts` (derivado de ficha A05).
-- **Contratos compartidos por confirmar:** Comprobar si el wire o los índices requieren Prisma o `apps/backend/src/application-http.ts`.
-- **Dependencias:** T-008 (A04)
-- **Condiciones de la ficha:** Wire, índices, validación temporal mínima. Sin introducir suposiciones sobre campos pendientes.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) CRUD autorizado, restauración sin reactivar asignaciones/avisos, búsqueda aislada, correcciones históricas auditadas.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
-- **Subtareas de la ficha**
-  - A05.01. Agenda personal/laboral
-  - A05.02. CRUD y privacidad
-  - A05.03. categorías/modalidades
-  - A05.04. filtros y búsqueda
-  - A05.05. histórico, restauración y eliminación lógica
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ### T-015 — M01 — Móvil base seguro
 
 - **ID:** T-015
@@ -118,6 +94,31 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
 
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+
+### T-009 — A05 — Agenda manual
+
+- **ID:** T-009
+- **Assignee/Machine:** A
+- **Ficha de origen:** [A05](docs/gobierno/tareas/A05.md) · F03 · P0
+- **Objetivo:** Completar la agenda manual personal y laboral, con operaciones sobre citas, búsqueda, historial y restauración.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/backend/src/calendar-repository.ts`, `apps/backend/src/owned-agenda-http.ts`, `apps/backend/src/owned-appointment-search-http.ts`, `apps/backend/src/tolerant-search-http.ts`, `apps/backend/src/categories*.ts`, `apps/backend/src/custom-modalities*.ts`, `apps/backend/src/timed-appointment-http.ts`, `apps/backend/src/timed-appointment-mutation.ts`, `apps/backend/src/timed-appointment-service.ts`, `apps/backend/src/civil-appointment-service.ts`, `apps/backend/src/recoverable-appointments.ts`, `apps/backend/src/appointment-soft-delete.ts` (derivado de ficha A05).
+- **Contratos compartidos por confirmar:** Comprobar si el wire o los índices requieren Prisma o `apps/backend/src/application-http.ts`.
+- **Dependencias:** T-008 (A04)
+- **Condiciones de la ficha:** Wire, índices, validación temporal mínima. Sin introducir suposiciones sobre campos pendientes.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) CRUD autorizado, restauración sin reactivar asignaciones/avisos, búsqueda aislada, correcciones históricas auditadas.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** IN_PROGRESS. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
+- **Subtareas de la ficha**
+  - A05.01. Agenda personal/laboral
+  - A05.02. CRUD y privacidad
+  - A05.03. categorías/modalidades
+  - A05.04. filtros y búsqueda
+  - A05.05. histórico, restauración y eliminación lógica
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- Lease confirmado por A en `origin` el 2026-12-16T01:35:58Z sobre `c6dc180`.
 
 ## BLOCKED
 
