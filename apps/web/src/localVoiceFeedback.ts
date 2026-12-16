@@ -1,3 +1,5 @@
+import type { VoicePreferences } from "./VoicePrivacyPanel";
+
 /** Fixed public Spanish notices played only by an on-device browser voice. */
 export type VoiceNotice =
   | "review"
@@ -23,6 +25,41 @@ const notices: Record<VoiceNotice, string> = {
   discarded: "La propuesta se descartó.",
   overlap: "Hay un cruce de horario para revisar.",
 };
+
+const sensitiveFields = ["name", "case", "address", "time", "reason"] as const;
+type SensitiveField = (typeof sensitiveFields)[number];
+
+export function selectLocalSpeech(
+  fragments: readonly { field: string; text: string }[],
+  context: {
+    source: "voice" | "text";
+    authorizationVerified: boolean;
+    visible: boolean;
+    preferences?: Pick<VoicePreferences, SensitiveField | "notices">;
+  },
+): string | null {
+  if (
+    context.source !== "voice" ||
+    context.authorizationVerified !== true ||
+    context.visible !== true ||
+    context.preferences?.notices !== true
+  ) {
+    return null;
+  }
+  const parts: string[] = [];
+  for (const { field, text } of fragments) {
+    const knownField = sensitiveFields.find((allowed) => allowed === field);
+    if (
+      knownField &&
+      context.preferences[knownField] === true &&
+      typeof text === "string" &&
+      text.trim()
+    ) {
+      parts.push(text.trim());
+    }
+  }
+  return parts.length ? parts.join(" ") : null;
+}
 
 export function createLocalVoiceFeedback(onState: (state: Playback) => void) {
   let current: SpeechSynthesisUtterance | undefined;
