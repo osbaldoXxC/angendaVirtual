@@ -56,7 +56,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Objetivo:** Completar el modelo físico y la persistencia, con restricciones relacionales, migraciones aisladas y pruebas transaccionales.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
 - **Archivos permitidos:** `apps/backend/prisma/schema.prisma`, `apps/backend/prisma/migrations/**`, `apps/backend/tests/persistence.integration.test.ts`, `apps/backend/tests/links.integration.test.ts` (derivado de ficha A03).
-- **Contratos compartidos por confirmar:** `apps/backend/prisma/schema.prisma` y `apps/backend/prisma/migrations/**` para el modelo físico pendiente, sujetos a la lista de rutas autorizada.
+- **Contratos compartidos:** A reservó `apps/backend/prisma/schema.prisma` para T-007. Las 74 migraciones de `apps/backend/prisma/migrations/**` se conservaron sin cambios.
 - **Dependencias:** T-005 (A01), T-006 (A02)
 - **Condiciones de la ficha:** Modelo físico existente aprobado el 2026-12-15. Retención residual y contratos de API por aprobar antes de las operaciones afectadas.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G11) Agenda única por propietario, referencias y aislamiento comprobados, migración y restauración ensayadas sin datos reales.
