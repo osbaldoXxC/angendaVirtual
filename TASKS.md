@@ -603,9 +603,10 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** BLOCKED. PARTIAL. Corte 02/05 en dbdeb8a. Cuadrícula mensual desde lunes, lista adaptable, navegación accesible y tokens existentes. Edge con fixtures bilingües y tema en RAM, format:check y pnpm verify PASS. AP310/AP329/AP331/AP749 parciales. Integración pendiente de T-009 y H3. Lease de B retenido.
+- **Estado:** BLOCKED. PARTIAL. Corte 02/05 en dbdeb8a. Cuadrícula mensual desde lunes, lista adaptable, navegación accesible y tokens existentes. Edge con fixtures bilingües y tema en RAM, format:check y pnpm verify PASS. AP310/AP329/AP331/AP749 parciales. Ampliación en da107ff. AP310/AP331/AP749 parciales. Edge PASS para navegación por teclado desde mes y semana, cruce de mes, foco visible e idiomas en 360 y 1600 px. Integración pendiente de T-009 y H3. Lease de B retenido.
 - **Programación independiente:** 02/05 · Tokens, i18n y navegación adaptable con estado en memoria.
 - **Rutas del corte:** `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`.
+- **Ampliación local de B:** W01.02/05 · AP310/AP331/AP749. Prueba en apps/web/tests/calendar-navigation.test.cjs. En CalendarViews.tsx y agenda.css permitir abrir un día desde mes o semana y mantener el foco en la navegación. Probar con teclado y fechas ficticias en Edge en ambos idiomas, sin conectar datos reales.
 - **Aceptación local:** Vista mensual desde lunes, ambos idiomas, foco visible y cambio de tema sin almacenamiento web.
 - **Integración y validación:** H3 y auditoría de dependencias antes de instalar. Agenda real y editor esperan T-009 y verificación de contratos.
 - **Subtareas de la ficha**
