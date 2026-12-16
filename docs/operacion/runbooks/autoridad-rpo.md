@@ -572,6 +572,35 @@ La prueba firma atestaciones ficticias y suministra los puntos de la
 custodia. Queda pendiente conectar la lectura autenticada de esa custodia
 al proceso operativo del verificador.
 
+## Registro desde una custodia autenticada
+
+El cambio `3e9fafa82ebcbde6d3220f6e6f0c142f07237bd9`, base `1e9bf20`,
+exige dos claves Ed25519 distintas. El emisor firma la atestación y la
+custodia firma el punto anterior y el digest de la atestación publicada.
+PostgreSQL registra el punto después de verificar ambas firmas, la
+continuidad de la evidencia y la vigencia bajo bloqueo exclusivo. Un recibo
+alterado, otro digest y el uso de una sola clave se rechazan.
+
+El 16 de diciembre de 2026 UTC se ejecutó
+`node infra/recovery/local/verify-stale-authority.mjs <plataforma> <imagen-local-del-verificador>`.
+PostgreSQL 18.7 aplicó 75 migraciones, verificó el respaldo,
+comprobó en el WAL el commit de un marcador ficticio y archivó los segmentos
+hasta su posición. Un contenedor separado leyó la publicación de un volumen
+de solo lectura y recibió las claves públicas por separado. Un rol SQL
+desechable registró la secuencia 2 al LSN `0/50000F0` en AMD64 y ARM64
+emulado. La firma alterada y el registro repetido se rechazaron. La fila
+conservó la revocación y el guard denegó escrituras de negocio.
+La recuperación con rutas HTTP pasó en AMD64 al LSN `0/4010DE0` y en ARM64
+emulado al LSN `0/400E660`. En ambos se recuperó la secuencia 1, se rechazó
+reutilizar la 2 y pasaron los controles de sesiones, vínculos y avisos.
+En AMD64 pasaron también el modo de recuperación sin imagen y los 28 casos
+de las tres suites de integración de autoridad, agenda y reversión de
+actividad de sesión.
+
+El ensayo usa un archivo firmado y volúmenes separados en el mismo host.
+Quedan pendientes la renovación sostenida de la evidencia, el commit de
+negocio y la validación operativa de G11.
+
 ## Cierre pendiente
 
 PostgreSQL 18.7 suspende las interrupciones y desactiva
