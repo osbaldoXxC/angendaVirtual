@@ -407,6 +407,36 @@ try {
 }
 ```
 
+## Cadena WAL completa antes de restaurar
+
+El ensayo `21f6d576a8719aad288992ab6211d4152c9f8686`, base `296c621`,
+pasó el 16 de diciembre de 2026 UTC con PostgreSQL 18.7 en Docker AMD64
+y ARM64 emulado. Se usó el comando con imagen de aplicación descrito
+en la sección de lecturas HTTP. El modo básico sin esa imagen también
+pasó en AMD64.
+
+El verificador obtuvo de `backup_label` el segmento de inicio. Validó
+tres archivos consecutivos de 16 MiB en la línea temporal original y
+leyó los registros WAL desde el inicio requerido hasta el marcador.
+El campo firmado `walChainSha256` ahora se deriva de los nombres y
+SHA-256 de los tres segmentos en orden. `pg_verifybackup` comprobó la
+copia base. La comprobación de la cadena archivada ocurrió antes del
+arranque de la instancia recuperada. [PostgreSQL 18, lectura de rangos con pg_waldump](https://www.postgresql.org/docs/18/pgwaldump.html)
+
+| Variante | AMD64 | ARM64 emulado |
+| --- | --- | --- |
+| Cadena original intacta | PITR al LSN `0/4004EF8` y rutas autorizadas verificadas | PITR al LSN `0/4004EF8` y rutas autorizadas verificadas |
+| Segmento intermedio ausente en una copia de laboratorio | Cadena rechazada con el segmento final intacto | Cadena rechazada con el segmento final intacto |
+| Cabecera del segmento intermedio alterada en una copia de laboratorio | SHA-256 distinto y fallo de lectura incluso con la huella recalculada | SHA-256 distinto y fallo de lectura incluso con la huella recalculada |
+
+En el modo básico se alcanzó el LSN `0/4000110`. Los tres ensayos
+emitieron `AUTHORITY_WAL_CHAIN segments=3 missing=denied corrupt=denied
+marker=unchanged`. Los ensayos de aplicación volvieron a comprobar
+sesiones, vínculos, avisos y dispositivos push en la copia íntegra
+reconciliada. La prueba cubre una línea temporal en volúmenes separados
+del mismo host. La custodia operativa y la cota de commit siguen
+pendientes.
+
 ## Cierre pendiente
 
 PostgreSQL 18.7 suspende las interrupciones y desactiva
