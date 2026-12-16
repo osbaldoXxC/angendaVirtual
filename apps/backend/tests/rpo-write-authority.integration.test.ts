@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   holdRpoWriteAuthority,
+  recordLocalRpoEvidence,
   revokeRpoWriteAuthority,
 } from "../src/rpo-write-authority.js";
 
@@ -102,13 +103,19 @@ function signFixtureEvidence(
   generation: bigint,
   observedAtMs: number,
   expiresAtMs: number,
+  overrides?: {
+    systemIdentifier: string;
+    timeline: number;
+    sequence: string;
+    recoverableLsn: string;
+  },
 ) {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   const identity = {
     deploymentId: "authority-lock-test",
     databaseName: "agenda_test",
-    systemIdentifier: "123",
-    timeline: 1,
+    systemIdentifier: overrides?.systemIdentifier ?? "123",
+    timeline: overrides?.timeline ?? 1,
     repositoryId: "fixture-vault",
     issuer: "fixture-issuer",
     keyId: "fixture-key",
@@ -119,10 +126,10 @@ function signFixtureEvidence(
     environment: "local-test",
     identity,
     generation: String(generation),
-    sequence: "1",
+    sequence: overrides?.sequence ?? "1",
     baseManifestSha256: "a".repeat(64),
     walChainSha256: "b".repeat(64),
-    recoverableLsn: "0/1",
+    recoverableLsn: overrides?.recoverableLsn ?? "0/1",
     recoverableAtMs: observedAtMs,
     observedAtMs,
     expiresAtMs,
@@ -148,6 +155,54 @@ function signFixtureEvidence(
   return {
     evidence: { payload, signature },
     trust: { identity, publicKey },
+  };
+}
+
+async function createFixturePublication({
+  maximumAgeMs = 30_000,
+  observedAtMs,
+  overrides,
+}: {
+  maximumAgeMs?: number;
+  observedAtMs?: number;
+  overrides?: { systemIdentifier?: string; recoverableLsn?: string };
+} = {}) {
+  const generation = await currentGeneration(prisma);
+  const [server] = await prisma.$queryRaw<
+    Array<{ systemIdentifier: string; timelineHex: string; flushLsn: string }>
+  >`
+    SELECT system_identifier::text AS "systemIdentifier",
+           left(pg_walfile_name(pg_current_wal_insert_lsn()), 8) AS "timelineHex",
+           pg_current_wal_flush_lsn()::text AS "flushLsn"
+    FROM pg_control_system()
+  `;
+  if (!server) throw new Error("Missing isolated cluster identity");
+  const { currentMs } = await databaseClock(prisma);
+  const { evidence, trust } = signFixtureEvidence(
+    generation,
+    observedAtMs ?? currentMs,
+    currentMs + maximumAgeMs,
+    {
+      sequence: "2",
+      systemIdentifier: overrides?.systemIdentifier ?? server.systemIdentifier,
+      timeline: Number.parseInt(server.timelineHex, 16),
+      recoverableLsn: overrides?.recoverableLsn ?? server.flushLsn,
+    },
+  );
+  const verified = verifyLocalRpoEvidence(evidence, trust, currentMs);
+  if (!verified) throw new Error("Could not sign an isolated attestation");
+  const previous = {
+    epoch: trust.identity.epoch,
+    generation,
+    sequence: 1n,
+    recoverableAtMs: verified.recoverableAtMs - 1,
+    recoverableLsn: "0/1",
+  };
+  return {
+    envelope: evidence,
+    trust,
+    previous,
+    published: { ...verified, epoch: previous.epoch },
   };
 }
 
@@ -224,12 +279,12 @@ describe("RPO authority serialization in PostgreSQL", () => {
       await holderPid.promise;
       const pid = await fixtureConnection(tx);
       const before = await databaseClock(tx);
-      const deadline = before.currentMs + 1_500;
-      const { evidence, trust } = signFixtureEvidence(
-        generation,
-        before.transactionMs,
-        deadline,
-      );
+      const publication = await createFixturePublication({
+        maximumAgeMs: 1_500,
+        observedAtMs: before.transactionMs,
+      });
+      const { envelope: evidence, trust, published } = publication;
+      const deadline = published.deadlineMs;
       expect(
         verifyLocalRpoEvidence(evidence, trust, before.currentMs),
       ).toMatchObject({
@@ -238,7 +293,7 @@ describe("RPO authority serialization in PostgreSQL", () => {
       });
       contender.resolve({ pid, deadline });
 
-      expect(await holdRpoWriteAuthority(tx)).toBe(false);
+      expect(await recordLocalRpoEvidence(tx, publication)).toBe(false);
       const after = await databaseClock(tx);
       expect(after.transactionMs).toBe(before.transactionMs);
       expect(after.currentMs).toBeGreaterThanOrEqual(deadline);
@@ -287,6 +342,75 @@ describe("RPO authority serialization in PostgreSQL", () => {
     ).rejects.toThrow("RPO write authority revocation could not be confirmed");
 
     expect(await currentGeneration(prisma)).toBe(previousGeneration);
+  });
+
+  it("records an independently published cursor once and keeps business writes closed", async () => {
+    const publication = await createFixturePublication();
+    const { published } = publication;
+    const wrongCluster = await createFixturePublication({
+      overrides: { systemIdentifier: "1" },
+    });
+    const futureWal = await createFixturePublication({
+      overrides: { recoverableLsn: "FFFFFFFF/FFFFFFFF" },
+    });
+    await prisma.$transaction(async (tx) => {
+      await fixtureConnection(tx);
+      expect(await recordLocalRpoEvidence(tx, wrongCluster)).toBe(false);
+      expect(await recordLocalRpoEvidence(tx, futureWal)).toBe(false);
+      expect(
+        await recordLocalRpoEvidence(tx, {
+          ...publication,
+          published: { ...published, digest: "0".repeat(64) },
+        }),
+      ).toBe(false);
+    });
+    const results = await Promise.all(
+      [publication, publication].map((record) =>
+        prisma.$transaction(async (tx) => {
+          await fixtureConnection(tx);
+          return recordLocalRpoEvidence(tx, record);
+        }),
+      ),
+    );
+    expect(results.filter(Boolean)).toHaveLength(1);
+    await prisma.$transaction(async (tx) => {
+      await fixtureConnection(tx);
+      expect(await holdRpoWriteAuthority(tx)).toBe(false);
+      expect(
+        await tx.$queryRaw`
+          SELECT generation, evidence_epoch, evidence_sequence,
+                 evidence_recoverable_at_ms, evidence_digest, evidence_deadline_ms
+          FROM rpo_write_authority WHERE singleton = TRUE
+        `,
+      ).toEqual([
+        {
+          generation: published.generation,
+          evidence_epoch: published.epoch,
+          evidence_sequence: published.sequence,
+          evidence_recoverable_at_ms: BigInt(published.recoverableAtMs),
+          evidence_digest: published.digest,
+          evidence_deadline_ms: BigInt(published.deadlineMs),
+        },
+      ]);
+      await revokeRpoWriteAuthority(tx);
+    });
+    await prisma.$transaction(async (tx) => {
+      await fixtureConnection(tx);
+      expect(await recordLocalRpoEvidence(tx, publication)).toBe(false);
+      expect(await currentGeneration(tx)).toBe(published.generation + 1n);
+      expect(
+        await tx.$queryRaw`
+          SELECT evidence_sequence, evidence_digest, evidence_deadline_ms
+          FROM rpo_write_authority WHERE singleton = TRUE
+        `,
+      ).toEqual([
+        {
+          evidence_sequence: published.sequence,
+          evidence_digest: null,
+          evidence_deadline_ms: null,
+        },
+      ]);
+    });
   });
 
   it.each([

@@ -75,15 +75,16 @@ type EvidenceCursor = Readonly<{
   recoverableAtMs: number;
 }>;
 
+export type LocalRpoEvidenceCheckpoint = EvidenceCursor &
+  Readonly<{
+    generation: bigint;
+    recoverableLsn: string;
+  }>;
+
 type EvidenceContinuity = Readonly<{
   generation: bigint;
   database: EvidenceCursor | null;
-  external:
-    | (EvidenceCursor & {
-        generation: bigint;
-        recoverableLsn: string;
-      })
-    | null;
+  external: LocalRpoEvidenceCheckpoint | null;
 }>;
 
 // The versioned array fixes field order for the isolated issuer and verifier.

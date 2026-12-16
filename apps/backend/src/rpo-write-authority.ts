@@ -1,5 +1,105 @@
 import type { Prisma } from "@prisma/client";
 
+import {
+  verifyLocalRpoEvidenceAdvance,
+  type LocalRpoEvidenceCheckpoint,
+  type LocalRpoEvidenceTrust,
+} from "./rpo-evidence.js";
+
+type LocalRpoEvidencePublication = Readonly<{
+  envelope: unknown;
+  trust: LocalRpoEvidenceTrust;
+  previous: LocalRpoEvidenceCheckpoint;
+  published: LocalRpoEvidenceCheckpoint & { digest: string };
+}>;
+
+/**
+ * Record the evidence cursor after the isolated verifier authenticates both
+ * checkpoints from independent custody. All business writes remain denied.
+ */
+export async function recordLocalRpoEvidence(
+  tx: Prisma.TransactionClient,
+  publication: LocalRpoEvidencePublication,
+): Promise<boolean> {
+  const [authority] = await tx.$queryRaw<
+    Array<{
+      generation: bigint;
+      epoch: string | null;
+      sequence: bigint | null;
+      recoverableAtMs: bigint | null;
+    }>
+  >`
+    SELECT generation, evidence_epoch AS epoch, evidence_sequence AS sequence,
+           evidence_recoverable_at_ms AS "recoverableAtMs"
+    FROM rpo_write_authority WHERE singleton = TRUE FOR UPDATE
+  `;
+  if (!authority) return false;
+
+  const { envelope, trust, previous, published } = publication;
+  const [server] = await tx.$queryRaw<
+    Array<{
+      databaseName: string;
+      systemIdentifier: string;
+      timelineHex: string;
+      nowMs: bigint;
+    }>
+  >`
+    SELECT current_database()::text AS "databaseName",
+           system_identifier::text AS "systemIdentifier",
+           left(pg_walfile_name(pg_current_wal_insert_lsn()), 8) AS "timelineHex",
+           floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS "nowMs"
+    FROM pg_control_system()
+  `;
+  if (
+    !server ||
+    server.databaseName !== trust.identity.databaseName ||
+    server.systemIdentifier !== trust.identity.systemIdentifier ||
+    Number.parseInt(server.timelineHex, 16) !== trust.identity.timeline
+  ) {
+    return false;
+  }
+
+  // PostgreSQL requires the cursor columns to be either all null or all set.
+  const database =
+    authority.epoch !== null &&
+    authority.sequence !== null &&
+    authority.recoverableAtMs !== null
+      ? {
+          epoch: authority.epoch,
+          sequence: authority.sequence,
+          recoverableAtMs: Number(authority.recoverableAtMs),
+        }
+      : null;
+  const evidence = verifyLocalRpoEvidenceAdvance(
+    envelope,
+    trust,
+    Number(server.nowMs),
+    { generation: authority.generation, database, external: previous },
+  );
+  if (
+    !evidence ||
+    published.epoch !== trust.identity.epoch ||
+    published.digest !== evidence.digest ||
+    published.generation !== evidence.generation ||
+    published.sequence !== evidence.sequence ||
+    published.recoverableAtMs !== evidence.recoverableAtMs ||
+    published.recoverableLsn !== evidence.recoverableLsn
+  ) {
+    return false;
+  }
+
+  const updated = await tx.$executeRaw`
+    UPDATE rpo_write_authority
+    SET evidence_epoch = ${published.epoch}, evidence_sequence = ${evidence.sequence},
+        evidence_recoverable_at_ms = ${BigInt(evidence.recoverableAtMs)},
+        evidence_digest = ${evidence.digest}, evidence_deadline_ms = ${BigInt(evidence.deadlineMs)}
+    WHERE singleton = TRUE
+      AND floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint < ${BigInt(evidence.deadlineMs)}
+      AND pg_current_wal_flush_lsn() >= ${evidence.recoverableLsn}::pg_lsn
+  `;
+  return updated === 1;
+}
+
 /**
  * Hold the shared authority lock until the caller's transaction ends. The
  * exclusive revocation lock therefore waits for previously admitted writes.
