@@ -2,7 +2,15 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+
+import torch
+
 from agenda_nlu import weak_training as w
+from agenda_nlu.bio_alignment import EntitySpan
+from agenda_nlu.models import ModelOutput
+from agenda_nlu.tokenizers import TokenSpan
+from agenda_nlu.training_comparison import _score
+from agenda_nlu.training_components import BatchConfig
 
 class WeakTrainingTest(unittest.TestCase):
     def rows(self):
@@ -46,3 +54,24 @@ class WeakTrainingTest(unittest.TestCase):
             self.assertIn('REJECT_ACTION',names)
             self.assertEqual(len(names),28)
             self.assertEqual((len(tags)-1)//2,38)
+
+    def test_comparison_counts_invalid_bio_as_missed_gold(self):
+        tags = {"O": 0, "B-ASSIGNEE": 1, "I-ASSIGNEE": 2}
+        validation = [
+            (w.Record(str(i), name, "validation", str(i), "ASSIGN_EVENT",
+                      (EntitySpan(0, len(name), "ASSIGNEE"),), "synthetic"),
+             (TokenSpan(name, 0, len(name), 1),), (1,), 0, (1,))
+            for i, name in enumerate(("ana", "eva"))
+        ]
+
+        def predict(_tokens, mask):
+            return ModelOutput(
+                torch.tensor([[1.0, 0.0], [0.0, 1.0]]),
+                torch.tensor([[[0.0, 1.0, 0.0]], [[0.0, 0.0, 1.0]]]),
+                mask,
+            )
+
+        result = _score(predict, validation, BatchConfig(2, 0, 2, 3, 1, 2), tags)
+        self.assertEqual(result["intent_accuracy"], 0.5)
+        self.assertEqual(result["exact_entity_micro_f1"], 2 / 3)
+        self.assertEqual(result["invalid_bio_sequences"], 1)
