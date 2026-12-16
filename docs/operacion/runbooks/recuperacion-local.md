@@ -90,3 +90,49 @@ foreach ($platform in @('linux/amd64','linux/arm64')) {
     if ($LASTEXITCODE -ne 0) { throw "Falló la medición en $platform" }
 }
 ```
+
+## Pérdida del origen y tiempo hasta la lectura verificada
+
+El modo `-MeasureIncident` comprueba que el origen ficticio confirmó las
+filas 1, 2 y 3. Las primeras dos quedan antes del punto archivado y la
+tercera después. El origen usa almacenamiento temporal. El controlador
+confirma la identidad de su contenedor y termina ese proceso con
+`SIGKILL`. El destino en otro contenedor verifica la copia y el WAL en modo
+de solo lectura, restaura al punto elegido y acredita las filas 1 y 2
+mediante SQL. [Terminación del contenedor](https://docs.docker.com/reference/cli/docker/container/kill/) ·
+[Comportamiento de tmpfs al detener un contenedor](https://docs.docker.com/engine/storage/tmpfs/)
+
+Se registran tres medidas distintas.
+
+- `excluded` cuenta las filas confirmadas que quedaron fuera del punto
+  restaurado. El conjunto esperado se verifica antes y después del fallo.
+- `commit_gap_ms` mide el intervalo entre los commits de las filas 2 y 3.
+  El origen lo consulta con `pg_xact_commit_timestamp`. El intervalo
+  corresponde a esos dos cambios y se registra por separado de la edad
+  del punto recuperable en el momento del incidente.
+  [Marca de commit de PostgreSQL](https://www.postgresql.org/docs/18/functions-info.html#FUNCTIONS-COMMIT-TIMESTAMP)
+- `to_verified_read_ms` mide con un reloj monotónico del controlador
+  desde que se solicita la interrupción hasta que llega el resultado
+  validado. Incluye arranque, validación, copia, replay y el chequeo SQL.
+
+El 16 de diciembre de 2026 UTC, el cambio `e7e69a0` sobre `1e9bf20`
+pasó en PostgreSQL 18.7 y Docker Engine 28.5.1 en Windows. AMD64 y ARM64
+emulado usaron el mismo host. Las cifras corresponden a una observación
+por plataforma y al punto de cada ensayo.
+
+| Plataforma | LSN recuperado | Filas confirmadas / recuperadas / excluidas | Intervalo entre commits (ms) | Hasta lectura verificada (ms) |
+| --- | --- | --- | ---: | ---: |
+| AMD64 | `0/4004EE0` | 3 / 2 / 1 | 167 | 5 856 |
+| ARM64 emulado | `0/5004EE0` | 3 / 2 / 1 | 13 361 | 15 508 |
+
+La prueba aporta evidencia parcial a AP1178, AP1185 y AP1188. G11
+operativo exige medir detección, escalamiento, aprovisionamiento seguro,
+custodia independiente, reconciliación de permisos y borrados, y lectura
+autorizada de la agenda manual. Los objetivos de una hora de RPO y ocho
+horas de RTO siguen sujetos a ese ensayo.
+
+```powershell
+$probe = './infra/terraform/agenda/scripts/recovery-local/verify.ps1'
+& $probe -Platform linux/amd64 -MeasureIncident
+& $probe -Platform linux/arm64 -MeasureIncident
+```
