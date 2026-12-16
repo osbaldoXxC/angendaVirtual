@@ -50,6 +50,34 @@ WHERE id = :'link'::uuid AND owner_id = :'owner'::uuid
 SQL
 }
 
+seed_reminders() {
+    sql -v owner="$RPO_FIXTURE_OWNER" -v appointment="$RPO_FIXTURE_APPOINTMENT" \
+        -v expired="$RPO_FIXTURE_EXPIRED_REMINDER" -v uncertain="$RPO_FIXTURE_UNCERTAIN_REMINDER" \
+        -v future="$RPO_FIXTURE_FUTURE_REMINDER" <<'SQL' >/dev/null
+INSERT INTO scheduled_reminders(id, owner_id, appointment_id, revision, recipient_id, due_at, created_at, confirmed_at)
+SELECT id, :'owner'::uuid, :'appointment'::uuid, 1, :'owner'::uuid,
+       current_timestamp + delay, current_timestamp, current_timestamp
+FROM (VALUES (:'expired'::uuid, interval '5 seconds'), (:'uncertain'::uuid, interval '1 hour'),
+             (:'future'::uuid, interval '2 hours')) AS fixture(id, delay);
+INSERT INTO reminder_outbox(id, reminder_id, created_at)
+SELECT id, id, current_timestamp FROM scheduled_reminders
+WHERE id IN (:'expired'::uuid, :'uncertain'::uuid, :'future'::uuid);
+SQL
+}
+
+record_uncertain_reminder() {
+    sql -v expired="$RPO_FIXTURE_EXPIRED_REMINDER" -v uncertain="$RPO_FIXTURE_UNCERTAIN_REMINDER" <<'SQL'
+WITH touched AS (
+    UPDATE reminder_outbox SET delivery_attempted_at = clock_timestamp()
+    WHERE id = :'uncertain'::uuid AND dispatched_at IS NULL AND delivery_attempted_at IS NULL
+    RETURNING delivery_attempted_at
+)
+SELECT floor(extract(epoch FROM r.due_at) * 1000)::bigint || ' ' ||
+       floor(extract(epoch FROM touched.delivery_attempted_at) * 1000)::bigint
+FROM scheduled_reminders r CROSS JOIN touched WHERE r.id = :'expired'::uuid;
+SQL
+}
+
 create_source() {
     initdb -D "$data" --no-locale --auth=trust >/dev/null
     cat >>"$data/postgresql.auto.conf" <<EOF
@@ -121,6 +149,7 @@ SQL
     pg_basebackup -D "$backup" -X stream --checkpoint=fast --no-password
     pg_verifybackup "$backup" >/dev/null
     pg_switch
+    if [ -d /migrations ]; then seed_reminders; fi
     local original_id original_timeline original_generation recoverable_at
     local restore_lsn restore_segment revoked_generation revoked_at link_revision revocation_segment
     local marker_dump manifest_hash wal_hash
@@ -163,6 +192,12 @@ SQL
     test "$revoked_generation" -eq "$((original_generation + 1))"
     test "$(session_count "$RPO_FIXTURE_TARGET")" = 0
     test "$(session_count "$RPO_FIXTURE_CONTROL")" = 1
+    local due_ms attempted_ms
+    if [ -d /migrations ]; then
+        read -r due_ms attempted_ms <<<"$(record_uncertain_reminder)"
+        test "$due_ms" -gt "$recoverable_at"
+        test "$attempted_ms" -ge "$recoverable_at"
+    fi
     revocation_segment=$(sql -c 'SELECT pg_walfile_name(pg_current_wal_insert_lsn())')
     test "$revocation_segment" != "$restore_segment"
     pg_switch
@@ -181,6 +216,12 @@ SQL
         "$(uname -m)" "$original_id" "$original_timeline" "$original_generation" \
         "$restore_lsn" "$restore_segment" "$recoverable_at" "$revoked_generation" \
         "$revoked_at" "$link_revision" "$manifest_hash/$wal_hash"
+    if [ -d /migrations ]; then
+        sql -v expireMs="$due_ms" <<'SQL' >/dev/null
+SELECT pg_sleep_until(to_timestamp(:'expireMs'::numeric / 1000) + interval '1 millisecond');
+SQL
+        printf 'AUTHORITY_REMINDER_EVENTS %s %s\n' "$due_ms" "$attempted_ms"
+    fi
 }
 
 reconcile_revocations() {
@@ -277,6 +318,43 @@ EOF
     printf 'AUTHORITY_LINK_RECONCILED target=revoked:2 unchanged=active:1 mismatch=denied replay=0\n'
 }
 
+reminder_snapshot() {
+    sql -v owner="$RPO_FIXTURE_OWNER" -v appointment="$RPO_FIXTURE_APPOINTMENT" \
+        -v expired="$RPO_FIXTURE_EXPIRED_REMINDER" -v uncertain="$RPO_FIXTURE_UNCERTAIN_REMINDER" \
+        -v future="$RPO_FIXTURE_FUTURE_REMINDER" -v restoredMs="$1" <<'SQL'
+SELECT string_agg(
+    (r.cancelled_at IS NOT NULL)::integer::text || (o.cancelled_at IS NOT NULL)::integer::text ||
+    (o.delivery_attempted_at IS NOT NULL)::integer::text || (o.dispatched_at IS NOT NULL)::integer::text ||
+    (r.cancelled_at IS NULL AND r.processed_at IS NULL AND o.cancelled_at IS NULL
+       AND o.delivery_attempted_at IS NULL AND o.dispatched_at IS NULL
+       AND r.due_at > to_timestamp(:'restoredMs'::numeric / 1000))::integer::text,
+    '|' ORDER BY CASE r.id WHEN :'expired'::uuid THEN 1 WHEN :'uncertain'::uuid THEN 2 ELSE 3 END
+)
+FROM scheduled_reminders r JOIN reminder_outbox o ON o.reminder_id = r.id
+WHERE r.owner_id = :'owner'::uuid AND r.appointment_id = :'appointment'::uuid
+  AND r.id IN (:'expired'::uuid, :'uncertain'::uuid, :'future'::uuid);
+SQL
+}
+
+apply_reminder_reconciliation() {
+    sql -v owner="$RPO_FIXTURE_OWNER" -v appointment="$RPO_FIXTURE_APPOINTMENT" \
+        -v expired="$RPO_FIXTURE_EXPIRED_REMINDER" -v uncertain="$RPO_FIXTURE_UNCERTAIN_REMINDER" \
+        -v expiredDueMs="$1" -v attemptedMs="$RPO_FIXTURE_REMINDER_ATTEMPTED_MS" \
+        -v restoredMs="$2" -f /reconcile-reminders.sql
+}
+
+reconcile_reminders() {
+    local restored_ms
+    restored_ms=$(server_time)
+    test "$(reminder_snapshot "$restored_ms")" = '00000|00001|00001'
+    test "$(apply_reminder_reconciliation "$((RPO_FIXTURE_EXPIRED_DUE_MS + 1))" "$restored_ms")" = 'false|0|0'
+    test "$(reminder_snapshot "$restored_ms")" = '00000|00001|00001'
+    test "$(apply_reminder_reconciliation "$RPO_FIXTURE_EXPIRED_DUE_MS" "$restored_ms")" = 'true|1|2'
+    test "$(reminder_snapshot "$restored_ms")" = '11000|00100|00001'
+    test "$(apply_reminder_reconciliation "$RPO_FIXTURE_EXPIRED_DUE_MS" "$restored_ms")" = 'true|0|0'
+    printf 'AUTHORITY_REMINDERS_RECONCILED expired=cancelled uncertain=attempted future=eligible replay=0\n'
+}
+
 serve_reconciled_database() {
     sql -v fixturePassword="$RPO_FIXTURE_ROUTE_PASSWORD" <<'SQL' >/dev/null
 ALTER ROLE postgres PASSWORD :'fixturePassword';
@@ -297,6 +375,7 @@ case "$mode" in
     recover) recover_database ;;
     recover-routes)
         recover_database
+        reconcile_reminders
         serve_reconciled_database
         ;;
     *) exit 2 ;;

@@ -50,6 +50,9 @@ const tokens = {
 };
 const tokenDigest = (token) => createHash("sha256").update(token).digest("hex");
 const routePassword = randomBytes(24).toString("hex");
+const reminderSql = fileURLToPath(
+  new URL("./reconcile-restored-reminders.sql", import.meta.url),
+);
 const runId = randomUUID();
 const prefix = "agenda-t032-" + runId;
 const volumeLabel = "agenda.rpo.probe=" + runId;
@@ -65,6 +68,9 @@ const fixture = {
   RPO_FIXTURE_APPOINTMENT: randomUUID(),
   RPO_FIXTURE_ASSISTANT_SESSION: randomUUID(),
   RPO_FIXTURE_CONTROL_ASSISTANT_SESSION: randomUUID(),
+  RPO_FIXTURE_EXPIRED_REMINDER: randomUUID(),
+  RPO_FIXTURE_UNCERTAIN_REMINDER: randomUUID(),
+  RPO_FIXTURE_FUTURE_REMINDER: randomUUID(),
   RPO_FIXTURE_TARGET_DIGEST: tokenDigest(tokens.target),
   RPO_FIXTURE_CONTROL_DIGEST: tokenDigest(tokens.control),
   RPO_FIXTURE_ASSISTANT_DIGEST: tokenDigest(tokens.assistant),
@@ -380,10 +386,8 @@ try {
     shell,
   ]);
   assert.match(sourceId, /^[0-9a-f]{64}$/);
-  const sourceMarker = marker(
-    docker(["start", "--attach", sourceId]),
-    "AUTHORITY_SOURCE",
-  );
+  const sourceOutput = docker(["start", "--attach", sourceId]);
+  const sourceMarker = marker(sourceOutput, "AUTHORITY_SOURCE");
   assert.equal(sourceMarker.length, 11);
   const [
     sourceArchitecture,
@@ -419,8 +423,27 @@ try {
 
   const { privateKey: journalKey, publicKey: journalPublicKey } =
     generateKeyPairSync("ed25519");
+  let reminders = null;
+  if (appImage) {
+    const [expiredDueMs, attemptedMs, extra] = marker(
+      sourceOutput,
+      "AUTHORITY_REMINDER_EVENTS",
+    );
+    assert(
+      !extra && /^\d{13}$/.test(expiredDueMs) && /^\d{13}$/.test(attemptedMs),
+    );
+    assert(Number(expiredDueMs) > Number(recoverableAt));
+    assert(Number(attemptedMs) >= Number(recoverableAt));
+    reminders = {
+      appointmentId: fixture.RPO_FIXTURE_APPOINTMENT,
+      expiredId: fixture.RPO_FIXTURE_EXPIRED_REMINDER,
+      uncertainId: fixture.RPO_FIXTURE_UNCERTAIN_REMINDER,
+      expiredDueMs,
+      attemptedMs,
+    };
+  }
   const record = {
-    version: 2,
+    version: 3,
     runId,
     systemIdentifier,
     timeline,
@@ -431,6 +454,7 @@ try {
     linkRevision,
     generation: revokedGeneration,
     revokedAt,
+    reminders,
   };
   const signature = sign(
     null,
@@ -506,6 +530,7 @@ try {
   ];
   let output;
   if (appImage) {
+    assert(revoked.reminders);
     const socket = createVolume("route-socket");
     const socketMount =
       "type=volume,source=" + socket + ",target=/route-socket";
@@ -516,6 +541,14 @@ try {
       socketMount,
       "--env",
       "RPO_FIXTURE_ROUTE_PASSWORD=" + routePassword,
+      "--env",
+      "RPO_FIXTURE_EXPIRED_DUE_MS=" + revoked.reminders.expiredDueMs,
+      "--env",
+      "RPO_FIXTURE_REMINDER_ATTEMPTED_MS=" + revoked.reminders.attemptedMs,
+      "--mount",
+      "type=bind,source=" +
+        reminderSql +
+        ",target=/reconcile-reminders.sql,readonly",
       image,
       "-ec",
       'chown postgres:postgres /route-socket; chmod 755 /route-socket; exec gosu postgres bash -ec "$1" _ recover-routes',
@@ -527,6 +560,17 @@ try {
     output = await waitForRouteSocket();
     const replayedAt = marker(output, "AUTHORITY_PITR")[4];
     assert.match(replayedAt, /^[0-9]{13}$/);
+    const reminderResult = [
+      "expired=cancelled",
+      "uncertain=attempted",
+      "future=eligible",
+      "replay=0",
+    ];
+    assert.deepEqual(
+      marker(output, "AUTHORITY_REMINDERS_RECONCILED"),
+      reminderResult,
+    );
+    console.log("AUTHORITY_REMINDERS_RECONCILED", platform, ...reminderResult);
     const routes = runRouteProbe(socketMount, replayedAt);
     assert(
       routes
