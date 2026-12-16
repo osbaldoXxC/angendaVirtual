@@ -58,16 +58,16 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Archivos permitidos:** `apps/backend/prisma/schema.prisma`, `apps/backend/prisma/migrations/**`, `apps/backend/tests/persistence.integration.test.ts`, `apps/backend/tests/links.integration.test.ts` (derivado de ficha A03).
 - **Contratos compartidos por confirmar:** `apps/backend/prisma/schema.prisma` y `apps/backend/prisma/migrations/**` para el modelo físico pendiente, sujetos a la lista de rutas autorizada.
 - **Dependencias:** T-005 (A01), T-006 (A02)
-- **Condiciones de la ficha:** Modelo físico, retención residual y contratos de wire por aprobar antes de tareas afectadas.
+- **Condiciones de la ficha:** Modelo físico existente aprobado el 2026-12-15. Retención residual y contratos de API por aprobar antes de las operaciones afectadas.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G11) Agenda única por propietario, referencias y aislamiento comprobados, migración y restauración ensayadas sin datos reales.
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Paridad Prisma corregida en `53d9291`. El cierre requiere aprobación del modelo físico y resolución de retención y contratos wire en las operaciones afectadas, además de la evidencia de recuperación de G11. A conserva los leases del ticket y de `contract-schema-prisma`.
-- **Siguiente paso de A:** registrar las decisiones sobre el [ADR A03](docs/decisiones/ADR-A03-PROPUESTA.md) y completar la reconciliación de bajas, revocaciones y vencimientos tras restaurar. Se mantienen habilitadas las dos rutas documentales del ADR y [A03-EVIDENCIA](docs/operacion/A03-EVIDENCIA.md). Reservar el contrato de migraciones antes de cualquier edición de SQL.
+- **Estado:** BLOCKED. Paridad Prisma corregida en `53d9291`. A03.02 aprobado. El cierre depende de la retención residual, los contratos de API de las operaciones afectadas y la evidencia de recuperación de G11. A conserva los leases del ticket y de `contract-schema-prisma`.
+- **Siguiente paso de A:** completar la reconciliación de bajas, revocaciones y vencimientos cuando se defina la fuente durable independiente del respaldo. Se mantienen habilitadas las dos rutas documentales del ADR y [A03-EVIDENCIA](docs/operacion/A03-EVIDENCIA.md). Reservar el contrato de migraciones antes de cualquier edición de SQL.
 - **Subtareas de la ficha**
   - A03.01. Revisar modelo lógico
-  - A03.02. aprobar ADR constraints y relaciones
+  - A03.02. DONE. El usuario aprobó el 2026-12-15 el modelo físico de las 74 migraciones, incluidas las claves por propietario y las restricciones de PostgreSQL. Ver [ADR A03](docs/decisiones/ADR-A03-PROPUESTA.md).
   - A03.03. preparar migraciones aisladas
   - A03.04. fixtures ficticios
   - A03.05. probar transacciones, rollback e índices
