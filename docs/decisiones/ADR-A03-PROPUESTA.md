@@ -41,6 +41,25 @@ restricciones implementadas y sus límites de verificación.
 Las comparaciones, los escenarios AP y los resultados de PostgreSQL se registran
 en [A03-EVIDENCIA](../operacion/A03-EVIDENCIA.md).
 
+## Correspondencia de Prisma con las migraciones
+
+En `53d9291`, el cliente de Prisma representa las 47 referencias que faltaban
+y conserva los nombres de 11 claves foráneas y cuatro índices mediante `map`.
+La corrección mantiene las columnas, la nulabilidad, las acciones referenciales
+y el ámbito de propietario de la base migrada. No requiere una migración nueva.
+
+PostgreSQL sigue aplicando los `CHECK`, los triggers, los índices parciales o
+de expresión y el carácter diferido de `civil_series_current_revision_fkey`.
+Este último permite insertar una serie antes de su primera revisión en la
+misma transacción. Prisma expone `currentFor` como colección inversa porque
+la unicidad física está en el ID de la serie. Ese ID limita la colección a
+una fila. Añadir otra clave única compuesta cambiaría el esquema físico.
+
+La comprobación de paridad se ejecuta contra una base creada con
+`prisma migrate deploy` y se repite tras restaurar el respaldo. Un resultado
+vacío solo cubre los elementos que Prisma compara. El catálogo de PostgreSQL
+y las pruebas de transacciones verifican la restricción diferida por separado.
+
 ## Pendientes y límites
 
 - Nombres y tipos físicos exactos, representación de estado/identidad, aprovisionamiento de cuenta verificada, rol de base de datos, migraciones, retención y contrato wire requieren revisión antes de cerrar la decisión. RLS es candidata, no reemplazo de autorización ni decisión aprobada.

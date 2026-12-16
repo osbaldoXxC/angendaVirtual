@@ -125,7 +125,38 @@ de autorización de extremo a extremo para AP1083–AP1088 quedan pendientes en
 el alcance de este ensayo. La restauración fue estructural y aislada. G11
 sigue pendiente de reconciliación y medición de RPO/RTO en el entorno aplicable.
 
-Para cerrar A03 falta acordar qué restricciones permanecen gestionadas en SQL
-y cuáles se representan en Prisma, preservando las referencias de propietario.
-Las decisiones de retención residual y contrato wire aplican a las operaciones
-afectadas.
+## T-007 — paridad tras corregir el esquema Prisma
+
+Código y pruebas en `53d9291`. La incorporación de `4bc7cec` en `b19379a`
+conserva los mismos archivos de persistencia. Se usó el entorno Windows y
+PostgreSQL 18.7 del ensayo anterior, con bases efímeras en loopback, datos
+ficticios y el mismo digest de imagen en ambas arquitecturas.
+
+| Comprobación | Resultado |
+|---|---|
+| `pnpm --filter @agenda-virtual/backend exec prisma validate` y `generate` | PASS con Prisma 7.10.1. |
+| `prisma migrate deploy` y `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` desde el backend | PASS en ARM64 emulado. 74 migraciones sin cambios y código 0. Ninguna baja o renombre propuesto. |
+| `pnpm test:integration apps/backend/tests/persistence.integration.test.ts apps/backend/tests/links.integration.test.ts` | PASS en ARM64 emulado, 17 de 17. |
+| `pnpm test:integration --no-file-parallelism` | PASS en AMD64, 157 de 157 en 22 archivos. |
+| `pg_dump -Fc`, `pg_restore --exit-on-error` en otra base y repetición de `migrate diff` | PASS en ARM64. Dos usuarios, una agenda, un vínculo y código 0 tras restaurar. |
+| Consulta de `pg_constraint` en el esquema público restaurado | PASS, 125 FK validadas. La FK `civil_series_current_revision_fkey` conserva `condeferrable` y `condeferred`. |
+
+Los casos nuevos crean una serie y su revisión en una transacción, adelantan
+la comprobación de la FK diferida mediante `SET CONSTRAINTS` y leen la revisión
+desde Prisma. El ensayo rechaza la agenda de otra cuenta (AP1088, capa de
+persistencia). Para AP1085 acepta la categoría del propietario y rechaza la
+de otra cuenta con el mismo nombre. Se comprueba el error `P2003` en cada
+inserción inválida y se verifica la reversión de las escrituras de prueba.
+
+La paridad anterior queda resuelta para los elementos que Prisma compara.
+Las pruebas de persistencia aportan evidencia parcial para AP1083–AP1088.
+La autorización por API, la privacidad de las categorías y el cambio de
+contexto completo requieren pruebas de sus recorridos. Permanecen pendientes
+la aprobación del modelo físico, las decisiones residuales de retención y
+contrato wire, y la demostración de reconciliación y RPO/RTO de G11.
+
+El [procedimiento de recuperación](RECUPERACION-PUNTUAL-Y-STAGING.md)
+requiere una fuente durable independiente para contrastar las revocaciones y
+bajas posteriores al punto restaurado. Su diseño está pendiente. La copia
+sintética por sí sola no contiene esos cambios. El ensayo terminó con la base
+aislada y se retiró el contenedor sin conectar usuarios ni reproducir avisos.
