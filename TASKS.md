@@ -317,33 +317,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - S02.05. purga y reintentos
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
-### T-023 — ML05 — Motor temporal y diálogo
-
-- **ID:** T-023
-- **Assignee/Machine:** —
-- **Ficha de origen:** [ML05](docs/gobierno/tareas/ML05.md) · F05 · P1
-- **Objetivo:** Resolver el tiempo de forma determinista y gestionar aclaraciones, contexto y propuestas por cuenta, sesión y ámbito.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/spanish_dates.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_times.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_temporal.py`, `packages/agenda_nlu/src/agenda_nlu/temporal_*.py`, `packages/agenda_nlu/src/agenda_nlu/civil_context.py`, `packages/agenda_nlu/src/agenda_nlu/dialogue_turn.py`, `apps/backend/src/nlu-explicit-date.ts`, `apps/backend/src/nlu-proposal-turn.ts`, `packages/agenda_nlu/tests/test_spanish_temporal.py`, `packages/agenda_nlu/tests/test_temporal_features.py` (derivado de ficha ML05).
-- **Dependencias:** T-019 (ML01), T-010 (A05-T)
-- **Condiciones de la ficha:** Una conversación activa por sesión. Medir límites y almacenamiento.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09) No inventar fechas/citas, autorización de alternativas y separación por cuenta/sesión/ámbito.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-010. T-019 integrado.
-- **Programación independiente:** 01/02 · Interpretar expresiones españolas con reloj fijo y catálogo ML01.
-- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/spanish_dates.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_times.py`, `packages/agenda_nlu/tests/test_spanish_temporal.py`.
-- **Aceptación local:** Devolver ambigüedad sin inventar zona, fecha ni identificador.
-- **Integración y validación:** T-019 integrado. H2/H6 y T-010 para resolver equivalencia temporal. Medir contexto antes de integrar el diálogo.
-- **Subtareas de la ficha**
-  - ML05.01. Resolución temporal determinista
-  - ML05.02. ambigüedad
-  - ML05.03. contexto 30 min
-  - ML05.04. comparar Redis/RAM y límite turnos
-  - ML05.05. propuestas 5 min
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ### T-024a — ML06 — Propuesta de umbrales y métricas
 
 - **ID:** T-024a
@@ -537,6 +510,33 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ## IN_PROGRESS
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
+
+### T-023 — ML05 — Motor temporal y diálogo
+
+- **ID:** T-023
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML05](docs/gobierno/tareas/ML05.md) · F05 · P1
+- **Objetivo:** Resolver el tiempo de forma determinista y gestionar aclaraciones, contexto y propuestas por cuenta, sesión y ámbito.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/spanish_dates.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_times.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_temporal.py`, `packages/agenda_nlu/src/agenda_nlu/temporal_*.py`, `packages/agenda_nlu/src/agenda_nlu/civil_context.py`, `packages/agenda_nlu/src/agenda_nlu/dialogue_turn.py`, `apps/backend/src/nlu-explicit-date.ts`, `apps/backend/src/nlu-proposal-turn.ts`, `packages/agenda_nlu/tests/test_spanish_temporal.py`, `packages/agenda_nlu/tests/test_temporal_features.py` (derivado de ficha ML05).
+- **Dependencias:** T-019 (ML01), T-010 (A05-T)
+- **Condiciones de la ficha:** Una conversación activa por sesión. Medir límites y almacenamiento.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09) No inventar fechas/citas, autorización de alternativas y separación por cuenta/sesión/ámbito.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** IN_PROGRESS. Corte parcial 01/02 de la máquina B. Lease adquirido UTC=2026-12-16T05:10:34Z. Integración pendiente de T-010.
+- **Programación independiente:** 01/02 · Interpretar expresiones españolas con reloj fijo y catálogo ML01.
+- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/spanish_dates.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_times.py`, `packages/agenda_nlu/tests/test_spanish_temporal.py`.
+- **Aceptación local:** Devolver ambigüedad sin inventar zona, fecha ni identificador.
+- **Integración y validación:** T-019 integrado. H2/H6 y T-010 para resolver equivalencia temporal. Medir contexto antes de integrar el diálogo.
+- **Subtareas de la ficha**
+  - ML05.01. Resolución temporal determinista
+  - ML05.02. ambigüedad
+  - ML05.03. contexto 30 min
+  - ML05.04. comparar Redis/RAM y límite turnos
+  - ML05.05. propuestas 5 min
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ## BLOCKED
 
