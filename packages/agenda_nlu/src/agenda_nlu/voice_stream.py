@@ -1,6 +1,7 @@
 """Server-side candidate STT adapter. No storage, uploads, auto-acceptance or NLU actions."""
 from collections.abc import Callable, Iterable
 import json
+from math import isfinite
 from struct import Struct
 from time import monotonic
 from typing import Protocol
@@ -45,21 +46,32 @@ def transcribe_pcm_wav(scope: TemporalScope, chunks: Iterable[bytes], *,
     Reject unsupported chunks and any mismatch between real byte count and header.
     The stricter WAV duration limit bounds the complete stream below 10 MB.
     """
-    if not _valid_scope(scope):
-        return ReviewOutcome("invalid")
     header, tail, pieces = bytearray(), b"", []
     recognizer = None
     declared = None
     actual = 0
-    start = clock()
-
-    def allowed():
-        return clock() - start < 60 and active() is True
 
     try:
-        if not allowed():
-            return ReviewOutcome("unavailable")
-        for data in chunks:
+        if not _valid_scope(scope):
+            return ReviewOutcome("invalid")
+        start = previous = clock()
+
+        def allowed():
+            nonlocal previous
+            now = clock()
+            if not isfinite(now) or not previous <= now or not now - start < 60:
+                return False
+            previous = now
+            return active() is True
+
+        source = iter(chunks)
+        while True:
+            if not allowed():
+                return ReviewOutcome("unavailable")
+            try:
+                data = next(source)
+            except StopIteration:
+                break
             if not allowed():
                 return ReviewOutcome("unavailable")
             if not isinstance(data, bytes) or not 0 < len(data) <= CHUNK_LIMIT:
@@ -93,7 +105,7 @@ def transcribe_pcm_wav(scope: TemporalScope, chunks: Iterable[bytes], *,
         if not allowed():
             return ReviewOutcome("unavailable")
         return begin_transcript_review(scope, " ".join(p for p in pieces if p))
-    except (ValueError, TypeError, RuntimeError, OSError, ImportError, TimeoutError):
+    except (ValueError, TypeError, RuntimeError, OSError, ImportError, StopIteration, OverflowError):
         return ReviewOutcome("unavailable")
     finally:
         pieces.clear()

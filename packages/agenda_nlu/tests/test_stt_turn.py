@@ -7,7 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from agenda_nlu.stt_turn import transcribe
-from agenda_nlu.voice_stream import RATE
+from agenda_nlu.temporal_dialogue import TemporalScope
+from agenda_nlu.voice_stream import CHUNK_LIMIT, MAX_SAMPLES, RATE, transcribe_pcm_wav
 
 
 def wav(pcm):
@@ -15,6 +16,61 @@ def wav(pcm):
 
 
 class SttTurnTest(unittest.TestCase):
+    scope = TemporalScope(*("00000000-0000-0000-0000-000000000001",) * 4)
+
+    def test_cancellation_before_the_next_read_resets_and_closes(self):
+        events = []
+
+        class Recognizer:
+            def AcceptWaveform(self, data):
+                events.append("accepted")
+                return False
+
+            def Reset(self):
+                events.append("reset")
+
+        def chunks():
+            try:
+                yield wav(b"\0\0")
+                self.fail("Cancellation must prevent another read")
+            finally:
+                events.append("closed")
+
+        outcome = transcribe_pcm_wav(
+            self.scope, chunks(), create=Recognizer,
+            active=lambda: "accepted" not in events, clock=lambda: 0,
+        )
+        self.assertEqual(outcome.status, "unavailable")
+        self.assertIsNone(outcome.review)
+        self.assertEqual(events, ["accepted", "reset", "closed"])
+
+    def test_rejects_claimed_overlong_audio_and_oversize_chunks(self):
+        header = bytearray(wav(b"\0\0")[:44])
+        declared = (MAX_SAMPLES + 1) * 2
+        struct.pack_into("<I", header, 4, declared + 36)
+        struct.pack_into("<I", header, 40, declared)
+        for chunk in (bytes(header), b"\0" * (CHUNK_LIMIT + 1)):
+            result = transcribe_pcm_wav(
+                self.scope, [chunk], create=lambda: self.fail("Invalid audio reached recognizer"),
+                active=lambda: True, clock=lambda: 0,
+            )
+            self.assertEqual(result.status, "invalid")
+            self.assertIsNone(result.review)
+
+    def test_backwards_clock_fails_before_reading_audio(self):
+        ticks = iter((10, 9))
+
+        def chunks():
+            self.fail("Untrusted clock must prevent reading")
+            yield b""
+
+        result = transcribe_pcm_wav(
+            self.scope, chunks(), create=lambda: self.fail("Recognizer should not start"),
+            active=lambda: True, clock=lambda: next(ticks),
+        )
+        self.assertEqual(result.status, "unavailable")
+        self.assertIsNone(result.review)
+
     def test_pipe_contract_with_dummy_recognizer(self):
         code='''
 import json
