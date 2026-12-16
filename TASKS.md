@@ -496,35 +496,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
-### T-011 — A06 — Colaboración y avisos
-
-- **ID:** T-011
-- **Assignee/Machine:** B
-- **Ficha de origen:** [A06](docs/gobierno/tareas/A06.md) · F03 · P0
-- **Objetivo:** Completar la delegación, los acuses y las solicitudes sobre citas, con aprobación transaccional y avisos sujetos a consentimiento y revocación.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/backend/src/appointment-assignment*.ts`, `apps/backend/src/appointment-change-requests*.ts`, `apps/backend/src/appointment-comments*.ts`, `apps/backend/src/appointment-completion.ts`, `apps/backend/src/appointment-privacy.ts`, `apps/backend/src/assigned-agenda*.ts`, `apps/backend/src/collaboration-queries.ts`, `apps/backend/src/delegated-*-create.ts`, `apps/backend/src/reminder-*.ts`, `apps/backend/src/push-devices*.ts` (derivado de ficha A06).
-- **Contratos compartidos por confirmar:** Comprobar si las asignaciones, el outbox o los endpoints requieren Prisma o `apps/backend/src/application-http.ts`.
-- **Dependencias:** T-009 (A05), T-010 (A05-T)
-- **Condiciones de la ficha:** Contratos de estados, reintentos de entrega y reglas residuales OP06.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Asistente no muta cita existente sin dueño original, carreras no duplican, acuses por versión, avisos revocados no se envían.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** IN_PROGRESS. Corte 05 de B. Lease adquirido UTC=2026-12-16T05:31:51Z.
-- **Programación independiente:** 05 · Clasificar vencimiento y destinatarios de avisos ficticios sin despacho.
-- **Rutas del corte:** `apps/backend/src/reminder-service.ts`.
-- **Aceptación local:** Un aviso vencido o con destinatario retirado no resulta enviable, duplicados colapsan.
-- **Integración y validación:** H1/H2/H5. Esperar revisiones de A05 y A05-T, RPO y contrato de aprobación para outbox y mutaciones. Probar OP06.
-- **Subtareas de la ficha**
-  - A06.01. Delegar y acuses
-  - A06.02. solicitudes y expiración 7 días
-  - A06.03. aprobación OTP transaccional
-  - A06.04. finalización y comentarios
-  - A06.05. outbox/avisos/consentimiento
-  - A06.06. revocación/privatización
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ## BLOCKED
 
 ### T-024 — ML06 — Calibración y calidad
@@ -615,6 +586,35 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 - **Contrato de I01.04:** [runbook de recuperación local](docs/operacion/runbooks/recuperacion-local.md) entrega copia y WAL verificables desde custodia local separada. Este corte se integra como excepción por la dependencia técnica de T-032. G11 operativo y el cierre del módulo siguen pendientes.
+
+### T-011 — A06 — Colaboración y avisos
+
+- **ID:** T-011
+- **Assignee/Machine:** B
+- **Ficha de origen:** [A06](docs/gobierno/tareas/A06.md) · F03 · P0
+- **Objetivo:** Completar la delegación, los acuses y las solicitudes sobre citas, con aprobación transaccional y avisos sujetos a consentimiento y revocación.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/backend/src/appointment-assignment*.ts`, `apps/backend/src/appointment-change-requests*.ts`, `apps/backend/src/appointment-comments*.ts`, `apps/backend/src/appointment-completion.ts`, `apps/backend/src/appointment-privacy.ts`, `apps/backend/src/assigned-agenda*.ts`, `apps/backend/src/collaboration-queries.ts`, `apps/backend/src/delegated-*-create.ts`, `apps/backend/src/reminder-*.ts`, `apps/backend/src/push-devices*.ts` (derivado de ficha A06).
+- **Contratos compartidos por confirmar:** Comprobar si las asignaciones, el outbox o los endpoints requieren Prisma o `apps/backend/src/application-http.ts`.
+- **Dependencias:** T-009 (A05), T-010 (A05-T)
+- **Condiciones de la ficha:** Contratos de estados, reintentos de entrega y reglas residuales OP06.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Asistente no muta cita existente sin dueño original, carreras no duplican, acuses por versión, avisos revocados no se envían.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** BLOCKED. PARTIAL. Corte 05 en 6bc97b7. Clasificación pura de pendientes, vencidos y retirados con deduplicación por instante y destinatario. Seis fixtures Node, eslint dirigido y pnpm verify PASS. Evidencia local parcial AP138/AP1119/AP1193. Integración pendiente de T-009, T-010, H1/H2/H5, RPO y OP06. Lease de B retenido.
+- **Programación independiente:** 05 · Clasificar vencimiento y destinatarios de avisos ficticios sin despacho.
+- **Rutas del corte:** `apps/backend/src/reminder-service.ts`.
+- **Aceptación local:** Un aviso vencido o con destinatario retirado no resulta enviable, duplicados colapsan.
+- **Integración y validación:** H1/H2/H5. Esperar revisiones de A05 y A05-T, RPO y contrato de aprobación para outbox y mutaciones. Probar OP06.
+- **Subtareas de la ficha**
+  - A06.01. Delegar y acuses
+  - A06.02. solicitudes y expiración 7 días
+  - A06.03. aprobación OTP transaccional
+  - A06.04. finalización y comentarios
+  - A06.05. outbox/avisos/consentimiento
+  - A06.06. revocación/privatización
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ## DONE
 
