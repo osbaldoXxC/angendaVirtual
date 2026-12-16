@@ -88,3 +88,44 @@ Esto amplía la evidencia local de restauración relacional; no demuestra RPO/RT
 backups externos, operación, ni acceso autorizado por API. AP1083–AP1088 siguen
 parciales o NO EJECUTADOS como flujos de usuario; G05 y G11 no se aprueban con
 este ensayo.
+
+## T-007 — contraste del modelo integrado en PostgreSQL ARM64
+
+Base integrada `8534ee3`. Host Windows con Node 24.22.3 y pnpm 11.25.0.
+Se levantó PostgreSQL 18.7 con el digest fijado en `verify.yml`, plataforma
+`linux/arm64` (`uname -m` devolvió `aarch64`) emulada desde un host x86_64,
+base `agenda_test`, puerto loopback efímero y datos ficticios. Prisma se
+ejecutó en el host Windows.
+
+| Comprobación | Resultado |
+|---|---|
+| `pnpm --filter @agenda-virtual/backend exec prisma migrate deploy` | PASS, 74 migraciones en una base vacía. |
+| `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` | FAIL como comprobación de paridad, código 2. La comparación de solo lectura mostró diferencias en 33 tablas, incluidas 47 bajas de claves foráneas y 15 renombres de índices o restricciones. |
+| `pnpm test:integration apps/backend/tests/persistence.integration.test.ts apps/backend/tests/links.integration.test.ts` | PASS, 14 de 14. |
+| `pg_dump -Fc` y `pg_restore --exit-on-error` en otra base vacía | PASS, con dos usuarios, una agenda y un vínculo restaurados. |
+
+Las migraciones crean relaciones que no están representadas de la misma forma
+en Prisma. Por ejemplo, la comparación quitaría la referencia de serie civil
+a agenda por `(calendar_id, owner_id)`, la de alta delegada a vínculo por
+`(owner_id, assistant_id)` y la de cita con hora a modalidad por
+`(custom_modality_id, owner_id)`. El ensayo dejó intactas esas relaciones y
+retiró el contenedor con sus bases y la copia sintética al terminar.
+
+En el catálogo de PostgreSQL, `relrowsecurity` fue falso en `users`, `calendars`,
+`owner_assistant_links`, `timed_appointments`, `civil_appointments` y
+`appointment_comment_revisions`. El aislamiento en la API depende del backend
+y del ámbito que usa al consultar. Las FK compuestas conservan el ámbito entre
+filas relacionadas. Las revisiones de comentario lo heredan del comentario
+padre.
+
+AP1083 y AP1084 tienen evidencia de unicidad en PostgreSQL. AP1086 y AP1087
+tienen evidencia estructural de agenda propia y dos vínculos, y AP1088 tiene
+evidencia de filtrado por propietario en repositorio. AP1085 y la verificación
+de autorización de extremo a extremo para AP1083–AP1088 quedan pendientes en
+el alcance de este ensayo. La restauración fue estructural y aislada. G11
+sigue pendiente de reconciliación y medición de RPO/RTO en el entorno aplicable.
+
+Para cerrar A03 falta acordar qué restricciones permanecen gestionadas en SQL
+y cuáles se representan en Prisma, preservando las referencias de propietario.
+Las decisiones de retención residual y contrato wire aplican a las operaciones
+afectadas.

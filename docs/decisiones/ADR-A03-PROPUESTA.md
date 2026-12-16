@@ -25,6 +25,22 @@ Estado: PROPUESTA; no habilita migraciones ni implica que las decisiones pendien
 3. Restricciones y autorización de propietario se prueban por separado; consultas sin ámbito quedan prohibidas por el repositorio de backend. Las pruebas de acceso real e IDOR quedan pendientes de A04/API (AP1085–AP1088).
 4. Migración en PostgreSQL local aislado, transacción con rollback y restauración de una copia sintética; registrar versión, comandos y resultado. No extrapolar RPO/RTO a producción.
 
+## Contraste con el esquema integrado
+
+En `8534ee3`, el esquema integrado amplía el corte inicial con credenciales,
+sesiones, vínculos, citas y recursos asociados. El cuadro registra las
+restricciones implementadas y sus límites de verificación.
+
+| Ámbito | Esquema integrado | Control de aislamiento pendiente de demostrar |
+|---|---|---|
+| Identidad y agenda propia | `User`, `UserCredential` y `AuthSession` separan identidad técnica, credenciales y sesiones. `Calendar.owner_id` es obligatorio y único, con FK restrictiva a `users.id`. El registro crea usuario y agenda en una transacción. | Las restricciones impiden duplicar la agenda y referenciar un propietario inexistente. El servidor debe comprobar sesión, actor y propietario antes de consultar la agenda. |
+| Vínculos de asistencia | `OwnerAssistantLink` usa FK restrictivas, unicidad por pareja y CHECK de cuentas distintas y revisión positiva. El trigger conserva la identidad de la pareja y exige un incremento unitario de revisión. `AssistantLinkAudit` registra operaciones por vínculo y actor. | El estado y la revisión vigentes deben comprobarse al autorizar cada operación. La fila del vínculo no acredita un permiso sobre una cita concreta. |
+| Citas y relaciones | Las citas con hora y civiles usan FK compuesta `(calendar_id, owner_id)` hacia la agenda. Asignaciones, comentarios y solicitudes de cambio enlazan una cita con su propietario mediante referencias compuestas. | Cada lectura o mutación requiere autorización por recurso. Las referencias preservan coherencia entre filas, mientras que visibilidad, revocación y revisión vigente se comprueban en el backend. |
+| Historial y restauración | Las revisiones de comentario heredan el ámbito mediante el comentario padre. Las FK revisadas restringen el borrado de los padres. | Falta demostrar la política residual de retención y purga por relación y la reconciliación de revocaciones, bajas y vencimientos tras restaurar. |
+
+Las comparaciones, los escenarios AP y los resultados de PostgreSQL se registran
+en [A03-EVIDENCIA](../operacion/A03-EVIDENCIA.md).
+
 ## Pendientes y límites
 
 - Nombres y tipos físicos exactos, representación de estado/identidad, aprovisionamiento de cuenta verificada, rol de base de datos, migraciones, retención y contrato wire requieren revisión antes de cerrar la decisión. RLS es candidata, no reemplazo de autorización ni decisión aprobada.
