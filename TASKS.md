@@ -63,8 +63,8 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** IN_PROGRESS. A reconcilia el esquema Prisma con las restricciones instaladas por las migraciones. Se mantiene el lease de T-007.
-- **Siguiente paso de A:** contrastar el esquema integrado con el [ADR A03](docs/decisiones/ADR-A03-PROPUESTA.md) y registrar las diferencias en [A03-EVIDENCIA](docs/operacion/A03-EVIDENCIA.md). Se habilitan estas dos rutas documentales para ese trabajo. Reservar los contratos antes de editar Prisma. Separar cambios que requieran decisiones nuevas sobre modelo, retención o wire. Esas decisiones y G11 siguen pendientes para el cierre.
+- **Estado:** BLOCKED. Paridad Prisma corregida en `53d9291`. El cierre requiere aprobación del modelo físico y resolución de retención y contratos wire en las operaciones afectadas, además de la evidencia de recuperación de G11. A conserva los leases del ticket y de `contract-schema-prisma`.
+- **Siguiente paso de A:** registrar las decisiones sobre el [ADR A03](docs/decisiones/ADR-A03-PROPUESTA.md) y completar la reconciliación de bajas, revocaciones y vencimientos tras restaurar. Se mantienen habilitadas las dos rutas documentales del ADR y [A03-EVIDENCIA](docs/operacion/A03-EVIDENCIA.md). Reservar el contrato de migraciones antes de cualquier edición de SQL.
 - **Subtareas de la ficha**
   - A03.01. Revisar modelo lógico
   - A03.02. aprobar ADR constraints y relaciones
@@ -75,6 +75,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - Lease confirmado en `origin` por A a las `2026-12-16T00:10:44+00:00` sobre `d559de53e10ba6b50afcc25317d90f68391421e1`.
 - Evidencia sobre `d559de5`, Windows y PostgreSQL 18.7 ficticio en Docker Linux/amd64: `prisma migrate deploy` PASS (74 migraciones); `pnpm test:integration` limitado a `persistence.integration.test.ts` y `links.integration.test.ts` PASS (14/14); `pg_dump -Fc` y `pg_restore --exit-on-error` PASS (2 usuarios, 1 agenda y 1 vínculo). AP1083–AP1088 conservan cobertura parcial de extremo a extremo y G11 queda pendiente. El contenedor desechable se retiró al terminar.
 - Evidencia adicional sobre `8534ee3`: PostgreSQL 18.7 en Docker ARM64 emulado, 74 migraciones, 14/14 pruebas de persistencia y vínculos y restauración sintética PASS. `prisma migrate diff --exit-code` devolvió 2 y enumeró 47 bajas de claves foráneas al comparar hacia Prisma. La comparación fue de solo lectura. Ver [A03-EVIDENCIA](docs/operacion/A03-EVIDENCIA.md).
+- Corrección verificada en `53d9291` sin modificar migraciones. En ARM64, comparación Prisma sin diferencias antes y después de restaurar, 125 FK validadas y 17/17 pruebas de persistencia y vínculos. Integración completa en AMD64, 157/157. AP1085 y AP1088 tienen evidencia de aislamiento en PostgreSQL.
 
 ### T-008 — A04 — Identidad y autorización
 
