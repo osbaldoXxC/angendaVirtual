@@ -29,7 +29,7 @@ Quedan excluidos los datos privados en ML, las acciones destructivas, el consumo
 
 | Archivo o ruta | Ticket responsable | Estado |
 |---|---|---|
-| `apps/backend/prisma/schema.prisma` | — | Libre. T-007 requiere reserva previa a la edición del esquema. |
+| `apps/backend/prisma/schema.prisma` | — | T-007 cerró su revisión del esquema. Verificar la referencia en `origin` antes de una nueva reserva. |
 | `apps/backend/prisma/migrations/**` | — | Libre. T-007 requiere reserva previa a la edición de migraciones. |
 | Tipos exportados en `packages/**` | — | Libre. Validar las rutas al delimitar los contratos de cada ticket. |
 | `apps/backend/src/application-http.ts` | — | Libre. Validar necesidad al delimitar los tickets con composición HTTP. |
@@ -39,41 +39,6 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 ## TODO
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
-
-## IN_PROGRESS
-
-Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
-
-Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
-
-### T-007 — A03 — Modelo físico y persistencia
-
-- **ID:** T-007
-- **Assignee/Machine:** A
-- **Ficha de origen:** [A03](docs/gobierno/tareas/A03.md) · F02 · P0
-- **Objetivo:** Completar el modelo físico y la persistencia, con restricciones relacionales, migraciones aisladas y pruebas transaccionales.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/backend/prisma/schema.prisma`, `apps/backend/prisma/migrations/**`, `apps/backend/tests/persistence.integration.test.ts`, `apps/backend/tests/links.integration.test.ts` (derivado de ficha A03).
-- **Contratos compartidos por confirmar:** `apps/backend/prisma/schema.prisma` y `apps/backend/prisma/migrations/**` para el modelo físico pendiente, sujetos a la lista de rutas autorizada.
-- **Dependencias:** T-005 (A01), T-006 (A02)
-- **Condiciones de la ficha:** Modelo físico, retención residual y contratos de wire por aprobar antes de tareas afectadas.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G11) Agenda única por propietario, referencias y aislamiento comprobados, migración y restauración ensayadas sin datos reales.
-- **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** IN_PROGRESS. A conserva el lease de `d559de5` registrado en `fe521a8` y retoma el trabajo en `feature/T-007-modelo-fisico`. El bloqueo global de A03.02 queda levantado para documentar las restricciones y relaciones ya integradas, identificar brechas de aislamiento y completar la evidencia local con datos ficticios.
-- **Siguiente paso de A:** contrastar el esquema integrado con el [ADR A03](docs/decisiones/ADR-A03-PROPUESTA.md) y registrar las diferencias en [A03-EVIDENCIA](docs/operacion/A03-EVIDENCIA.md). Se habilitan estas dos rutas documentales para ese trabajo. Reservar los contratos antes de editar Prisma. Separar cambios que requieran decisiones nuevas sobre modelo, retención o wire. Esas decisiones y G11 siguen pendientes para el cierre.
-- **Subtareas de la ficha**
-  - A03.01. Revisar modelo lógico
-  - A03.02. aprobar ADR constraints y relaciones
-  - A03.03. preparar migraciones aisladas
-  - A03.04. fixtures ficticios
-  - A03.05. probar transacciones, rollback e índices
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-- Lease confirmado en `origin` por A a las `2026-12-16T00:10:44+00:00` sobre `d559de53e10ba6b50afcc25317d90f68391421e1`.
-- Evidencia sobre `d559de5`, Windows y PostgreSQL 18.7 ficticio en Docker Linux/amd64: `prisma migrate deploy` PASS (74 migraciones); `pnpm test:integration` limitado a `persistence.integration.test.ts` y `links.integration.test.ts` PASS (14/14); `pg_dump -Fc` y `pg_restore --exit-on-error` PASS (2 usuarios, 1 agenda y 1 vínculo). AP1083–AP1088 conservan cobertura parcial de extremo a extremo y G11 queda pendiente. El contenedor desechable se retiró al terminar.
-
-## BLOCKED
 
 ### T-008 — A04 — Identidad y autorización
 
@@ -90,7 +55,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-007. La ficha mantiene A04 en PARTIAL. T-004 aporta evidencia de integración de fixtures.
+- **Estado:** TODO. T-007 integrado. A04 permanece PARTIAL y puede avanzar con el flujo local ficticio autorizado. T-004 aporta evidencia de integración de fixtures.
 - **Subtareas de la ficha**
   - A04.01. Registro/verificación e invitaciones
   - A04.02. contraseña y LOGIN OTP
@@ -99,6 +64,14 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - A04.05. recuperación y operaciones sensibles
 - Autorizado: procedimiento excepcional, criptografía y topología de sesión en el flujo local ficticio no afectado. No autorizado: tratamiento de datos reales. Verificación jurídica para datos reales: pendiente decisión humana.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+
+## IN_PROGRESS
+
+Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
+
+Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+
+## BLOCKED
 
 ### T-009 — A05 — Agenda manual
 
@@ -581,6 +554,35 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - I03.06. verificación y reporte
 
 ## DONE
+
+### T-007 — A03 — Modelo físico y persistencia
+
+- **ID:** T-007
+- **Assignee/Machine:** A
+- **Ficha de origen:** [A03](docs/gobierno/tareas/A03.md) · F02 · P0
+- **Objetivo:** Completar el modelo físico y la persistencia, con restricciones relacionales, migraciones aisladas y pruebas transaccionales.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/backend/prisma/schema.prisma`, `apps/backend/prisma/migrations/**`, `apps/backend/tests/persistence.integration.test.ts`, `apps/backend/tests/links.integration.test.ts` (derivado de ficha A03).
+- **Contratos compartidos:** A reservó `apps/backend/prisma/schema.prisma` para T-007. Las 74 migraciones de `apps/backend/prisma/migrations/**` se conservaron sin cambios.
+- **Dependencias:** T-005 (A01), T-006 (A02)
+- **Condiciones de la ficha:** Modelo físico y cierre local aprobados el 2026-12-15. Respaldos 30 días, logs 15 y auditoría 365. Cada módulo aprueba la retención residual y los contratos de API antes de la operación afectada.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G11) Agenda única por propietario, referencias y aislamiento comprobados, migración y restauración ensayadas sin datos reales.
+- **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo ejecutor:** GPT-6.2 Sol. Revisión y pruebas consolidadas con GPT-6 Luna.
+- **Estado:** DONE. Modelo físico, paridad Prisma, aislamiento relacional y recuperación local verificados. G11 operativo se valida en T-029/I01 y T-030/I02. Ver [A03-EVIDENCIA](docs/operacion/A03-EVIDENCIA.md) y [PR #77](https://github.com/osbaldoXxC/angendaVirtual/pull/77).
+- **Subtareas de la ficha**
+  - A03.01. DONE. Revisar modelo lógico
+  - A03.02. DONE. El usuario aprobó el 2026-12-15 el modelo físico de las 74 migraciones, incluidas las claves por propietario y las restricciones de PostgreSQL. Ver [ADR A03](docs/decisiones/ADR-A03-PROPUESTA.md).
+  - A03.03. DONE. preparar migraciones aisladas
+  - A03.04. DONE. fixtures ficticios
+  - A03.05. DONE. probar transacciones, rollback e índices
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- Lease confirmado en `origin` por A a las `2026-12-16T00:10:44+00:00` sobre `d559de53e10ba6b50afcc25317d90f68391421e1`.
+- Evidencia sobre `d559de5`, Windows y PostgreSQL 18.7 ficticio en Docker Linux/amd64: `prisma migrate deploy` PASS (74 migraciones); `pnpm test:integration` limitado a `persistence.integration.test.ts` y `links.integration.test.ts` PASS (14/14); `pg_dump -Fc` y `pg_restore --exit-on-error` PASS (2 usuarios, 1 agenda y 1 vínculo). AP1083–AP1088 conservan cobertura parcial de extremo a extremo y G11 queda pendiente. El contenedor desechable se retiró al terminar.
+- Evidencia adicional sobre `8534ee3`: PostgreSQL 18.7 en Docker ARM64 emulado, 74 migraciones, 14/14 pruebas de persistencia y vínculos y restauración sintética PASS. `prisma migrate diff --exit-code` devolvió 2 y enumeró 47 bajas de claves foráneas al comparar hacia Prisma. La comparación fue de solo lectura. Ver [A03-EVIDENCIA](docs/operacion/A03-EVIDENCIA.md).
+- Corrección verificada en `53d9291` sin modificar migraciones. En ARM64, comparación Prisma sin diferencias antes y después de restaurar, 125 FK validadas y 17/17 pruebas de persistencia y vínculos. Integración completa en AMD64, 157/157. AP1085 y AP1088 tienen evidencia de aislamiento en PostgreSQL.
+- PITR local en ARM64 con WAL archivado y copia física verificada. Pérdida temporal 12 818 ms y recuperación 8574 ms. Revocaciones, baja lógica, expiración y repetición verificadas con datos ficticios.
 
 ### T-020 — ML02 — Piloto y corpus
 

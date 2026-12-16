@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
+import { type Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findOwnedCalendar } from "../src/calendar-repository.js";
 
@@ -27,6 +27,41 @@ const calendars = [
   randomUUID(),
   randomUUID(),
 ];
+
+async function createSeries(
+  tx: Prisma.TransactionClient,
+  id: string,
+  ownerId: string,
+) {
+  const calendarId = randomUUID();
+  await tx.user.create({
+    data: { id: ownerId, calendar: { create: { id: calendarId } } },
+  });
+  const createdAt = new Date();
+  await tx.civilRecurrenceSeries.create({
+    data: {
+      id,
+      ownerId,
+      calendarId,
+      currentRevision: 1,
+      createdBy: ownerId,
+      createdAt,
+    },
+  });
+  await tx.civilRecurrenceRevision.create({
+    data: {
+      seriesId: id,
+      ownerId,
+      revision: 1,
+      effectiveFromOrdinal: 0,
+      template: {},
+      rule: {},
+      actorId: ownerId,
+      createdAt,
+    },
+  });
+  await tx.$executeRaw`SET CONSTRAINTS civil_series_current_revision_fkey IMMEDIATE`;
+}
 
 beforeAll(async () => {
   await prisma.user.createMany({ data: owners.map((id) => ({ id })) });
@@ -102,6 +137,101 @@ describe("PostgreSQL persistence constraints", () => {
         data: { id: calendars[2], ownerId: randomUUID() },
       }),
     ).rejects.toMatchObject({ code: "P2003" });
+  });
+
+  it("rejects a series on another owner's calendar before commit", async () => {
+    const calendarId = randomUUID();
+    const ownerId = randomUUID();
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await tx.user.create({
+          data: { id: randomUUID(), calendar: { create: { id: calendarId } } },
+        });
+        await tx.user.create({ data: { id: ownerId } });
+        await expect(
+          tx.civilRecurrenceSeries.create({
+            data: {
+              id: randomUUID(),
+              ownerId,
+              calendarId,
+              currentRevision: 1,
+              createdBy: ownerId,
+              createdAt: new Date(),
+            },
+          }),
+        ).rejects.toMatchObject({ code: "P2003" });
+        throw new Error("rollback foreign series");
+      }),
+    ).rejects.toThrow("rollback foreign series");
+    expect(
+      await prisma.calendar.findUnique({ where: { id: calendarId } }),
+    ).toBeNull();
+  });
+
+  it("resolves the deferred current revision within the same owner scope", async () => {
+    const ownerId = randomUUID();
+    const id = randomUUID();
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await createSeries(tx, id, ownerId);
+        const series = await tx.civilRecurrenceSeries.findUniqueOrThrow({
+          where: { id },
+          select: {
+            calendar: { select: { ownerId: true } },
+            current: {
+              select: { seriesId: true, ownerId: true, revision: true },
+            },
+          },
+        });
+        expect(series).toEqual({
+          calendar: { ownerId },
+          current: { seriesId: id, ownerId, revision: 1 },
+        });
+        throw new Error("rollback synthetic series");
+      }),
+    ).rejects.toThrow("rollback synthetic series");
+    expect(
+      await prisma.civilRecurrenceSeries.findUnique({ where: { id } }),
+    ).toBeNull();
+  });
+
+  it("keeps categories from another owner out of a series revision", async () => {
+    const id = randomUUID();
+    const ownerId = randomUUID();
+    const otherId = randomUUID();
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await createSeries(tx, id, ownerId);
+        await tx.user.create({ data: { id: otherId } });
+        const revision = { seriesId: id, ownerId, revision: 1 };
+        const [own, foreign] = [randomUUID(), randomUUID()];
+        const category = {
+          name: "Synthetic",
+          color: "#123456",
+          createdAt: new Date(),
+        };
+        await tx.category.createMany({
+          data: [
+            { ...category, id: own, ownerId },
+            { ...category, id: foreign, ownerId: otherId },
+          ],
+        });
+        await tx.civilRecurrenceRevisionCategory.create({
+          data: { ...revision, categoryId: own },
+        });
+        await expect(
+          tx.civilRecurrenceRevisionCategory.create({
+            data: { ...revision, categoryId: foreign },
+          }),
+        ).rejects.toMatchObject({ code: "P2003" });
+        throw new Error("rollback foreign category");
+      }),
+    ).rejects.toThrow("rollback foreign category");
+    expect(
+      await prisma.category.count({
+        where: { ownerId: { in: [ownerId, otherId] } },
+      }),
+    ).toBe(0);
   });
 
   it("rolls back a transaction completely after an error", async () => {
