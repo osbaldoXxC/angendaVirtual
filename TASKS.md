@@ -124,35 +124,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - A06.06. revocación/privatización
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
-### T-012 — A07 — Caché y revalidación
-
-- **ID:** T-012
-- **Assignee/Machine:** —
-- **Ficha de origen:** [A07](docs/gobierno/tareas/A07.md) · F03 · P1
-- **Objetivo:** Completar claves, ETag, invalidación y revalidación en clientes, con degradación segura ante fallos de Redis.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/backend/src/owned-agenda-http.ts`, `apps/backend/src/timed-appointment-http.ts`, `apps/web/src/http.ts`, `apps/web/src/private-web-transport.mjs` (derivado de ficha A07).
-- **Rutas ratificadas del módulo:** `apps/backend/src/cache/agenda-keys.ts`, `apps/backend/src/cache/redis-adapter.ts` y `apps/backend/tests/cache-*.test.ts`. Solo caché revalidada. Ninguna autoridad de permisos ni cola ML.
-- **Contratos compartidos por confirmar:** Comprobar si la revalidación afecta tipos exportados en `packages/**` o la composición HTTP.
-- **Dependencias:** T-011 (A06)
-- **Condiciones de la ficha:** TTL/claves, matriz de degradación y pruebas de atomicidad.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G10) 200/304 autorizados, permisos revocados nunca leídos de caché, fallo Redis no omite seguridad.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-011.
-- **Programación independiente:** 01/05 · Claves de caché por identidad y matriz de degradación sin Redis real.
-- **Rutas del corte:** `apps/backend/src/cache/agenda-keys.ts` (ruta futura), `apps/backend/src/cache/redis-adapter.ts` (ruta futura).
-- **Aceptación local:** Los cambios de sesión, representación o vínculo no comparten clave. Fallo no concede lectura.
-- **Integración y validación:** T-011 fija invalidaciones. Integrar 304 solo tras autorización, sin competir con A05 en rutas HTTP ni W02 en transporte.
-- **Subtareas de la ficha**
-  - A07.01. Claves por alcance
-  - A07.02. ETag tras auth
-  - A07.03. invalidación por versión
-  - A07.04. revalidación clientes
-  - A07.05. degradación Redis
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
 ### T-013 — W01 — Web base
 
 - **ID:** T-013
@@ -524,6 +495,35 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ## IN_PROGRESS
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
+
+### T-012 — A07 — Caché y revalidación
+
+- **ID:** T-012
+- **Assignee/Machine:** B
+- **Ficha de origen:** [A07](docs/gobierno/tareas/A07.md) · F03 · P1
+- **Objetivo:** Completar claves, ETag, invalidación y revalidación en clientes, con degradación segura ante fallos de Redis.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/backend/src/owned-agenda-http.ts`, `apps/backend/src/timed-appointment-http.ts`, `apps/web/src/http.ts`, `apps/web/src/private-web-transport.mjs` (derivado de ficha A07).
+- **Rutas ratificadas del módulo:** `apps/backend/src/cache/agenda-keys.ts`, `apps/backend/src/cache/redis-adapter.ts` y `apps/backend/tests/cache-*.test.ts`. Solo caché revalidada. Ninguna autoridad de permisos ni cola ML.
+- **Contratos compartidos por confirmar:** Comprobar si la revalidación afecta tipos exportados en `packages/**` o la composición HTTP.
+- **Dependencias:** T-011 (A06)
+- **Condiciones de la ficha:** TTL/claves, matriz de degradación y pruebas de atomicidad.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G10) 200/304 autorizados, permisos revocados nunca leídos de caché, fallo Redis no omite seguridad.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** IN_PROGRESS. Corte 01/05 de B. Lease adquirido UTC=2026-12-16T05:41:28Z.
+- **Programación independiente:** 01/05 · Claves de caché por identidad y matriz de degradación sin Redis real.
+- **Rutas del corte:** `apps/backend/src/cache/agenda-keys.ts` (ruta futura), `apps/backend/src/cache/redis-adapter.ts` (ruta futura).
+- **Aceptación local:** Los cambios de sesión, representación o vínculo no comparten clave. Fallo no concede lectura.
+- **Integración y validación:** T-011 fija invalidaciones. Integrar 304 solo tras autorización, sin competir con A05 en rutas HTTP ni W02 en transporte.
+- **Subtareas de la ficha**
+  - A07.01. Claves por alcance
+  - A07.02. ETag tras auth
+  - A07.03. invalidación por versión
+  - A07.04. revalidación clientes
+  - A07.05. degradación Redis
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ## BLOCKED
 
