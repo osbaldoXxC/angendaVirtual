@@ -765,6 +765,29 @@ El 16 de diciembre de 2026 UTC pasó en PostgreSQL 18.7 Docker AMD64
 y ARM64 emulado, al restaurar `0/3006EB8`. Ambos ensayos terminaron con
 una escritura, un comprobante y una entrada de outbox.
 
+## Reconciliación archivada tras una interrupción
+
+En `75e3669`, el destino volvió a validar las decisiones firmadas después
+de reiniciar PostgreSQL. Para cada XID cotejó el GID, el propietario y la
+base si seguía preparado. Para reconocer un commit ya aplicado, exigió
+el estado confirmado de PostgreSQL, la fila ficticia, un comprobante del
+mismo XID y su entrada de outbox.
+
+El primer reinicio dejó el rollback resuelto y el commit pendiente. El
+segundo recuperó el commit ya aplicado. El reproceso final preservó una
+sola escritura, un comprobante y una entrada de outbox. En otro destino
+desechable se confirmó adrede la transacción cuya decisión firmada
+ordenaba revertir. La divergencia detuvo la reconciliación y la otra
+transacción siguió preparada. En el comando siguiente, el modo
+`archived` ejecuta ambos casos en destinos separados.
+
+El 16 de diciembre de 2026 UTC pasaron el ensayo archivado y la
+regresión del modo `pending` en PostgreSQL 18.7 Docker AMD64, con PITR a
+`0/3006EB8`. El ensayo nuevo quedó sin ejecutar en ARM64 porque el
+motor local devolvió `exec format error` antes de arrancar la imagen.
+Se usaron datos ficticios, un solo escritor en el destino y volúmenes
+del mismo host. La cota hasta el commit durable sigue pendiente.
+
 ## Decisión local previa al commit del origen
 
 El ensayo `4453a61`, base `1e9bf20`, detiene el origen con ambas
@@ -828,6 +851,10 @@ try {
   }
   docker run @containerArgs @grant --user postgres --env "RPO_PREPARE_TRUSTED_KEY=$key" --mount "type=volume,source=$vault,target=/vault,readonly" --mount "type=volume,source=$decisions,target=/decisions,readonly" $pg -ec $start _ restore
   if ($LASTEXITCODE -ne 0) { throw 'Falló el destino desechable' }
+  if ($mode -eq 'archived') {
+    docker run @containerArgs --user postgres --env "RPO_PREPARE_TRUSTED_KEY=$key" --mount "type=volume,source=$vault,target=/vault,readonly" --mount "type=volume,source=$decisions,target=/decisions,readonly" $pg -ec $start _ restore-conflict
+    if ($LASTEXITCODE -ne 0) { throw 'Falló la prueba de desenlace contradictorio' }
+  }
 } finally {
   foreach ($volume in $created) {
     $owner=docker volume inspect --format '{{index .Labels "agenda.rpo.probe"}}' $volume
