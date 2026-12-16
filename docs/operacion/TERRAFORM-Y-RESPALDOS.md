@@ -130,6 +130,40 @@ El caso local usa un directorio temporal con ese `main.tf`.
 | `terraform plan -input=false -lock=false -detailed-exitcode -var=budget_total_usd=18` | Código 2. Plan de un recurso sintético. |
 | Mismo plan con `-var=budget_total_usd=18.01` | Código 1 por la precondición de presupuesto. |
 
+#### Ensayo de exclusión de estado (AP568)
+
+El 16 de diciembre de 2026 UTC se ejecutó `c7ad0cd` sobre `1e9bf20`
+en Windows AMD64 con Python 3.12 y Terraform 1.17.3. Se comprobó la
+firma del manifiesto con la huella publicada de HashiCorp
+`C874011F0AB405110D02105534365D9472D7468F` y el SHA-256 del ZIP
+`21755094fca331f6e29c07f8cb43fbf2827416ed35798eea32fcf6dade10b1b9`.
+El binario se ejecutó desde un directorio temporal. Terraform 1.9.5,
+la versión instalada, rechazó el argumento `use_lockfile`. La función
+se introdujo en Terraform 1.10. [Archivos de Terraform 1.17.3](https://releases.hashicorp.com/terraform/1.17.3/) ·
+[Clave de firma](https://www.hashicorp.com/en/trust/security#pgp-public-key) ·
+[Notas de Terraform 1.10](https://github.com/hashicorp/terraform/releases/tag/v1.10.0)
+
+El ensayo genera dos configuraciones ficticias y un servidor en
+`127.0.0.1` con credenciales de prueba. El servidor espera la lectura
+del estado con el primer plan ya bloqueado, y solo admite crear el
+objeto `.tflock` si falta. El segundo `plan` recibe una precondición
+incumplida y conserva intacto el bloqueo del primero. Una vez que
+termina el primero, el reintento adquiere y libera su propio bloqueo.
+Los dos planes exitosos proponen un `terraform_data` y el verificador
+rechaza peticiones de escritura sobre el objeto de estado.
+
+```powershell
+python ./infra/terraform/agenda/scripts/verify-state-lock.py $terraformVerificado --legacy (Get-Command terraform).Source
+```
+
+El comando espera la ruta del ejecutable verificado en
+`$terraformVerificado`. Los archivos del ensayo viven en un directorio
+temporal y la configuración apunta al servidor local. Se verificó el
+comportamiento del cliente con respuestas simuladas. Quedan pendientes
+AP569, la prueba en un bucket autorizado con versionado y cifrado,
+los permisos IAM reales y la selección de la versión operativa.
+[Backend S3 y permisos de bloqueo](https://developer.hashicorp.com/terraform/language/backend/s3#state-locking)
+
 ### Red y condiciones de staging
 
 La verificación local usa el Dockerfile de pruebas con usuario sin privilegios,
