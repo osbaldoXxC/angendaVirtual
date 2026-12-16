@@ -94,6 +94,8 @@ Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el table
 
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
 
+## BLOCKED
+
 ### T-029 — I01 — Infraestructura local y diseño AWS
 
 - **ID:** T-029
@@ -108,7 +110,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** IN_PROGRESS. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
+- **Estado:** BLOCKED. El plan local de Terraform y los ensayos de cadena WAL pasan. El subtotal de referencia con IPv4 pública es 17,8192 USD para 744 horas antes de impuestos, respaldos y otros servicios. Faltan un presupuesto completo dentro del límite, el diseño operativo de ingreso y estado, y la validación ARM nativa y G11 en un entorno autorizado. A conserva el lease.
 - **Subtareas de la ficha**
   - I01.01. Auditar Docker/ARM
   - I01.02. Terraform plan y estado
@@ -119,8 +121,8 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica. Pendiente decisión humana.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 - Lease confirmado por A en `origin` el 2026-12-16T01:24:15Z sobre `c6dc180`.
+- Evidencia local sobre `c6dc180`: Terraform 1.9.5 planifica el fixture de 18 USD y rechaza 18,01 USD. PostgreSQL 18.7 AMD64 y ARM64 emulado rechaza el punto al faltar WAL y recupera las filas esperadas con la cadena completa. Ver [Terraform y respaldos](docs/operacion/TERRAFORM-Y-RESPALDOS.md) y [Presupuesto](docs/operacion/PRESUPUESTO-Y-GATES.md).
 
-## BLOCKED
 
 ### T-010 — A05-T — Temporal y recurrencias
 
