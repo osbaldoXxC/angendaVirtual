@@ -50,6 +50,25 @@ ARM64 emulado, después de aplicar las 74 migraciones al laboratorio.
 El commit autorizado de una cita, la reconciliación completa y G11 operativo
 siguen pendientes de ejecución.
 
+## Caducidad durante el bloqueo de la fila
+
+En el ensayo local de `ff044926992420ebbef77ad1c9a67c043174db03`, base
+`296c621`, una conexión mantuvo un bloqueo exclusivo sin cambiar la
+generación. La otra verificó una atestación con 1.500 ms de vigencia y
+esperó al ejecutar `holdRpoWriteAuthority`. Una tercera conexión observó
+la espera en `pg_blocking_pids` antes y después del vencimiento. Tras
+liberar la fila, la atestación fue rechazada con `clock_timestamp()`.
+Al evaluarla con `transaction_timestamp()` habría pasado con la misma
+firma y generación. El guard denegó el acceso.
+
+El 16 de diciembre de 2026 UTC pasaron los tres casos de
+`pnpm test:integration -- apps/backend/tests/rpo-write-authority.integration.test.ts --reporter=verbose`
+en PostgreSQL 18.7 AMD64 y ARM64 emulado, con 74 migraciones aplicadas por
+instancia. El resultado cubre el caso de bloqueo prolongado del ADR R
+hasta la adquisición del bloqueo. La prueba ejecuta la verificación de
+evidencia de forma explícita en el laboratorio. La decisión positiva del
+guard y la cota hasta commit durable siguen pendientes.
+
 ## Restauración y evidencia de una generación anterior
 
 El siguiente ensayo aplica la migración real de la tabla de autoridad dentro de
