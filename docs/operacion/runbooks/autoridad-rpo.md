@@ -550,6 +550,28 @@ rechazó en ambas arquitecturas y emitió
 época de laboratorio y volúmenes separados en el mismo host. El
 guard de escritura conserva la denegación.
 
+## Registro transaccional de evidencia publicada
+
+El cambio `7c4fa7067a4601458c6ddccd441867eb27fe2592`, base `1e9bf20`,
+registra la atestación local solo cuando coincide con el punto ya publicado
+en custodia externa. Toma el bloqueo exclusivo antes de leer identidad,
+generación y hora de PostgreSQL. Comprueba la firma, la continuidad con el
+punto anterior, el digest publicado, la vigencia y el límite del WAL local
+sincronizado. Conserva la revocación de la fila y la denegación de escrituras
+de negocio. [Identidad del clúster](https://www.postgresql.org/docs/18/functions-info.html#FUNCTIONS-CONTROLDATA) · [Controles WAL de PostgreSQL](https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-ADMIN-BACKUP)
+
+El 16 de diciembre de 2026 UTC,
+`pnpm test:integration -- apps/backend/tests/rpo-write-authority.integration.test.ts apps/backend/tests/rpo-agenda-boundary.integration.test.ts apps/backend/tests/agenda-rpo-rollback.integration.test.ts`
+pasó 28 casos en Docker AMD64 y ARM64 emulado, con PostgreSQL 18.7,
+75 migraciones y datos ficticios. El ensayo dirigido rechaza un clúster ajeno,
+un digest distinto y un WAL posterior al sincronizado.
+También rechaza una atestación que caducó mientras esperaba el bloqueo.
+Dos conexiones que registran el mismo punto obtienen una sola actualización.
+Al revocar se invalida el digest y se rechaza la generación anterior.
+La prueba firma atestaciones ficticias y suministra los puntos de la
+custodia. Queda pendiente conectar la lectura autenticada de esa custodia
+al proceso operativo del verificador.
+
 ## Cierre pendiente
 
 PostgreSQL 18.7 suspende las interrupciones y desactiva
