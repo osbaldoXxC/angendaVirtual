@@ -40,39 +40,6 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
 
-### T-008 — A04 — Identidad y autorización
-
-- **ID:** T-008
-- **Assignee/Machine:** —
-- **Ficha de origen:** [A04](docs/gobierno/tareas/A04.md) · F02 · P0
-- **Objetivo:** Completar registro, inicio de sesión, sesiones, revocación y recuperación, reutilizando la evidencia integrada.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/backend/src/registration-*.ts`, `apps/backend/src/login-*.ts`, `apps/backend/src/complete-login.ts`, `apps/backend/src/password-*.ts`, `apps/backend/src/session-http.ts`, `apps/backend/src/session-refresh.ts`, `apps/backend/src/session-revocation.ts`, `apps/backend/src/recovery-*.ts`, `apps/backend/tests/registration-*.integration.test.ts`, `apps/backend/tests/login-*.integration.test.ts`, `apps/backend/tests/complete-login.integration.test.ts`, `apps/backend/tests/session-*.integration.test.ts`, `apps/backend/tests/recovery-*.integration.test.ts` (derivado de ficha A04).
-- **Contratos compartidos por confirmar:** Comprobar si la persistencia o la composición HTTP pendientes requieren Prisma o `apps/backend/src/application-http.ts`.
-- **Dependencias:** T-007 (A03)
-- **Condiciones de la ficha:** Procedimiento excepcional, criptografía, topología de sesión y verificación jurídica para datos reales. No bloquear flujo local ficticio no afectado.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Pruebas de aislamiento multiowner, revocación, single-flight, recuperación segura y límites OTP. Ningún acceso sin autorización.
-- **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
-- **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. T-007 integrado. A04 permanece PARTIAL y puede avanzar con el flujo local ficticio autorizado. T-004 aporta evidencia de integración de fixtures.
-- **Subtareas de la ficha**
-  - A04.01. Registro/verificación e invitaciones
-  - A04.02. contraseña y LOGIN OTP
-  - A04.03. sesiones/refresh/CSRF
-  - A04.04. revocación y permisos
-  - A04.05. recuperación y operaciones sensibles
-- Autorizado: procedimiento excepcional, criptografía y topología de sesión en el flujo local ficticio no afectado. No autorizado: tratamiento de datos reales. Verificación jurídica para datos reales: pendiente decisión humana.
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
-## IN_PROGRESS
-
-Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
-
-Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
-
-## BLOCKED
-
 ### T-009 — A05 — Agenda manual
 
 - **ID:** T-009
@@ -88,7 +55,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-008.
+- **Estado:** TODO. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
 - **Subtareas de la ficha**
   - A05.01. Agenda personal/laboral
   - A05.02. CRUD y privacidad
@@ -96,6 +63,63 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - A05.04. filtros y búsqueda
   - A05.05. histórico, restauración y eliminación lógica
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+
+### T-015 — M01 — Móvil base seguro
+
+- **ID:** T-015
+- **Assignee/Machine:** —
+- **Ficha de origen:** [M01](docs/gobierno/tareas/M01.md) · F04 · P1
+- **Objetivo:** Completar la base móvil con navegación, sesión segura, bloqueo en segundo plano y biometría.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/mobile/App.tsx`, `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/SessionManager.tsx`, `apps/mobile/src/session/**`, `apps/mobile/src/session-messages.ts`, `apps/mobile/src/strings.ts` (derivado de ficha M01). Quedan por delimitar las rutas de navegación y biometría que la ficha deja para auditoría.
+- **Dependencias:** T-008 (A04)
+- **Condiciones de la ficha:** Android mínimo por auditoría, iOS mínimo pendiente, capacidad dispositivos.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sesiones y cambios de estado seguros en dispositivos físicos, sin credenciales inseguras.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** TODO. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
+- **Subtareas de la ficha**
+  - M01.01. Auditar Expo y NativeWind
+  - M01.02. React Navigation
+  - M01.03. login y SecureStore
+  - M01.04. bloqueo segundo plano
+  - M01.05. biometría y preferencias
+- Autorizado: trabajo de biometría en Android mínimo. iOS y dispositivos físicos quedan pendientes de auditoría.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+
+### T-029 — I01 — Infraestructura local y diseño AWS
+
+- **ID:** T-029
+- **Assignee/Machine:** —
+- **Ficha de origen:** [I01](docs/gobierno/tareas/I01.md) · F06 · P0
+- **Objetivo:** Verificar la infraestructura local y diseñar red, estado Terraform, respaldos, capacidad y operación para AWS.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `docs/operacion/TERRAFORM-Y-RESPALDOS.md`, `docs/operacion/PRESUPUESTO-Y-GATES.md` (derivado de ficha I01). Quedan por delimitar las rutas Terraform y los runbooks específicos de recuperación.
+- **Dependencias:** T-006 (A02), T-008 (A04)
+- **Condiciones de la ficha:** Dominios, SKU, precios, DNS, backup/lock/secretos y autorizaciones facturables.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G10, G11, G12) Diseño reproducible, staging aislado, presupuesto <=18 USD incl impuestos/pruebas, RPO/RTO ensayables. Cualquier apply requiere autorización.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** TODO. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
+- **Subtareas de la ficha**
+  - I01.01. Auditar Docker/ARM
+  - I01.02. Terraform plan y estado
+  - I01.03. red y TLS
+  - I01.04. backup WAL/PITR
+  - I01.05. costos y capacidad
+  - I01.06. runbooks de operación
+- Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica. Pendiente decisión humana.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+
+## IN_PROGRESS
+
+Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
+
+Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+
+## BLOCKED
 
 ### T-010 — A05-T — Temporal y recurrencias
 
@@ -184,7 +208,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-008, T-009.
+- **Estado:** BLOCKED · T-009. T-008 integrado en alcance local.
 - **Subtareas de la ficha**
   - W01.01. Auditar Tailwind/shadcn/router
   - W01.02. tokens índigo e i18n
@@ -214,30 +238,6 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - W02.03. preferencias
   - W02.04. revalidación y errores
   - W02.05. E2E y axe-core
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
-### T-015 — M01 — Móvil base seguro
-
-- **ID:** T-015
-- **Assignee/Machine:** —
-- **Ficha de origen:** [M01](docs/gobierno/tareas/M01.md) · F04 · P1
-- **Objetivo:** Completar la base móvil con navegación, sesión segura, bloqueo en segundo plano y biometría.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/mobile/App.tsx`, `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/SessionManager.tsx`, `apps/mobile/src/session/**`, `apps/mobile/src/session-messages.ts`, `apps/mobile/src/strings.ts` (derivado de ficha M01). Quedan por delimitar las rutas de navegación y biometría que la ficha deja para auditoría.
-- **Dependencias:** T-008 (A04)
-- **Condiciones de la ficha:** Android mínimo por auditoría, iOS mínimo pendiente, capacidad dispositivos.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sesiones y cambios de estado seguros en dispositivos físicos, sin credenciales inseguras.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-008.
-- **Subtareas de la ficha**
-  - M01.01. Auditar Expo y NativeWind
-  - M01.02. React Navigation
-  - M01.03. login y SecureStore
-  - M01.04. bloqueo segundo plano
-  - M01.05. biometría y preferencias
-- Autorizado: trabajo de biometría en Android mínimo. iOS y dispositivos físicos quedan pendientes de auditoría.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-016 — M02 — Móvil agenda
@@ -479,31 +479,6 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - ML10.06. fallback texto
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
-### T-029 — I01 — Infraestructura local y diseño AWS
-
-- **ID:** T-029
-- **Assignee/Machine:** —
-- **Ficha de origen:** [I01](docs/gobierno/tareas/I01.md) · F06 · P0
-- **Objetivo:** Verificar la infraestructura local y diseñar red, estado Terraform, respaldos, capacidad y operación para AWS.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `docs/operacion/TERRAFORM-Y-RESPALDOS.md`, `docs/operacion/PRESUPUESTO-Y-GATES.md` (derivado de ficha I01). Quedan por delimitar las rutas Terraform y los runbooks específicos de recuperación.
-- **Dependencias:** T-006 (A02), T-008 (A04)
-- **Condiciones de la ficha:** Dominios, SKU, precios, DNS, backup/lock/secretos y autorizaciones facturables.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G10, G11, G12) Diseño reproducible, staging aislado, presupuesto <=18 USD incl impuestos/pruebas, RPO/RTO ensayables. Cualquier apply requiere autorización.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-008. T-006 integrado.
-- **Subtareas de la ficha**
-  - I01.01. Auditar Docker/ARM
-  - I01.02. Terraform plan y estado
-  - I01.03. red y TLS
-  - I01.04. backup WAL/PITR
-  - I01.05. costos y capacidad
-  - I01.06. runbooks de operación
-- Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica. Pendiente decisión humana.
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
 ### T-030 — I02 — Integración y gates
 
 - **ID:** T-030
@@ -554,6 +529,35 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - I03.06. verificación y reporte
 
 ## DONE
+
+### T-008 — A04 — Identidad y autorización
+
+- **ID:** T-008
+- **Assignee/Machine:** A
+- **Ficha de origen:** [A04](docs/gobierno/tareas/A04.md) · F02 · P0
+- **Objetivo:** Completar registro, inicio de sesión, sesiones, revocación y recuperación, reutilizando la evidencia integrada.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/backend/src/registration-*.ts`, `apps/backend/src/login-*.ts`, `apps/backend/src/complete-login.ts`, `apps/backend/src/password-*.ts`, `apps/backend/src/session-http.ts`, `apps/backend/src/session-refresh.ts`, `apps/backend/src/session-revocation.ts`, `apps/backend/src/recovery-*.ts`, `apps/backend/tests/registration-*.integration.test.ts`, `apps/backend/tests/login-*.integration.test.ts`, `apps/backend/tests/complete-login.integration.test.ts`, `apps/backend/tests/session-*.integration.test.ts`, `apps/backend/tests/recovery-*.integration.test.ts` (derivado de ficha A04).
+- **Contratos compartidos por confirmar:** Comprobar si la persistencia o la composición HTTP pendientes requieren Prisma o `apps/backend/src/application-http.ts`.
+- **Dependencias:** T-007 (A03)
+- **Condiciones de la ficha:** Procedimiento excepcional, criptografía, topología de sesión y verificación jurídica para datos reales. No bloquear flujo local ficticio no afectado.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Pruebas de aislamiento multiowner, revocación, single-flight, recuperación segura y límites OTP. Ningún acceso sin autorización.
+- **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
+- **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** DONE. Cierre del alcance HTTP local aprobado el 2026-12-15. Registro, LOGIN, sesiones, emisión y regeneración de códigos y recuperación ordinaria verificados con datos ficticios.
+- **Subtareas de la ficha**
+  - A04.01. Registro/verificación e invitaciones
+  - A04.02. contraseña y LOGIN OTP
+  - A04.03. sesiones/refresh/CSRF
+  - A04.04. revocación y permisos
+  - A04.05. recuperación y operaciones sensibles
+- Autorizado: procedimiento excepcional, criptografía y topología de sesión en el flujo local ficticio no afectado. No autorizado: tratamiento de datos reales. Verificación jurídica para datos reales: pendiente decisión humana.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- Lease confirmado por A en `origin` el 2026-12-16T01:12:26Z sobre `f3203e1`.
+- Ejecutor GPT-6.2 Sol, revisión y gates con GPT-6 Luna. Código verificado en el commit `c183569` (base `f3203e1`). PostgreSQL 18.7, 74 migraciones, 158/158 integración AMD64 y 5/5 recuperación HTTP ARM64 emulado. AP109/AP1131 aportan evidencia de emisión única y digests, AP1132 de rotación y rechazo de comprobante ajeno, AP110 y AP489 de consumo concurrente, revocación y LOGIN posterior. El ensayo no instrumentó logs operativos.
+- Contrato local `POST /api/v1/auth/password/recover` con cuerpo estricto `{email, code, password}`. Requiere inyección de admisión por identidad e IP antes de hash y consulta. Devuelve `202` vacío para solicitudes bien formadas, incluidas cuenta ausente, código inválido y admisión denegada. Entradas inválidas tienen `400` y fallos del servicio `503`. La transacción consume el código bajo lock de cuenta, cambia el hash e invalida sesiones, desafíos y comprobantes de esa cuenta. LOGIN completo emite las nuevas cookies.
+- Alcance aprobado. La recuperación excepcional permanece deshabilitada. Antes de habilitar cada operación se conservan el cambio de correo y contraseña desde sesión, la conexión a la admisión operativa y verificación de tiempos de respuesta, y los controles para datos reales. El flujo local usó admisión y correo ficticios, sin cambios de esquema ni contrato de sesiones.
 
 ### T-007 — A03 — Modelo físico y persistencia
 
