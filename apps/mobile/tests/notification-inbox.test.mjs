@@ -1,9 +1,9 @@
-const assert = require("node:assert/strict");
-const { createRequire } = require("node:module");
-const { join } = require("node:path");
-const { test } = require("node:test");
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { test } from "vitest";
 
-const project = join(__dirname, "../../..");
+const project = join(import.meta.dirname, "../../..");
 const web = join(project, "apps/web");
 const requireWeb = createRequire(join(web, "package.json"));
 const esbuild = requireWeb("esbuild");
@@ -66,7 +66,9 @@ const fixture = `
   </>);
   window.show("en-US");
 `;
-test("inbox survives push denial and drops stale details on session change, background and revocation", async () => {
+const scenario =
+  "inbox survives push denial and drops stale details on session change, background and revocation";
+test(scenario, { timeout: 60000 }, async () => {
   const build = await esbuild.build({
     stdin: { contents: fixture, resolveDir: web, loader: "tsx" },
     jsx: "automatic",
@@ -96,7 +98,10 @@ test("inbox survives push denial and drops stale details on session change, back
       },
     ],
   });
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch({
+    channel: "msedge",
+    headless: true,
+  });
   try {
     const page = await browser.newPage();
     const errors = [];
@@ -126,7 +131,10 @@ test("inbox survives push denial and drops stale details on session change, back
     });
     await details.click();
     await page.getByText(/Authorized fixture/).waitFor();
-    const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+    const refresh = page.getByRole("button", {
+      name: "Refresh",
+      exact: true,
+    });
     await page.evaluate(() => window.switchSession());
     await details.waitFor({ state: "hidden" });
     assert.equal(await page.getByText(/Authorized fixture/).count(), 0);
