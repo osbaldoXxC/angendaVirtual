@@ -1,0 +1,151 @@
+import { createHash, verify, type KeyObject } from "node:crypto";
+import { z } from "zod";
+
+const localEvidencePolicy = "agenda-rpo-local-v1";
+const maxObservationAgeMs = 10 * 60_000;
+const maxRecoverableAgeMs = 45 * 60_000;
+
+const identifier = z
+  .string()
+  .min(1)
+  .max(128)
+  .regex(/^[a-zA-Z0-9._-]+$/);
+const nonnegativeCounter = z
+  .string()
+  .regex(/^(0|[1-9][0-9]{0,18})$/)
+  .refine((value) => value.length < 19 || value <= "9223372036854775807");
+const positiveCounter = nonnegativeCounter.refine((value) => value !== "0");
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const epochMillis = z.number().int().min(0).max(8_640_000_000_000_000);
+const walPosition = z
+  .string()
+  .regex(/^(?:0|[1-9A-F][0-9A-F]{0,7})\/(?:0|[1-9A-F][0-9A-F]{0,7})$/);
+
+const evidenceIdentity = z.strictObject({
+  deploymentId: identifier,
+  databaseName: identifier,
+  systemIdentifier: z.string().regex(/^[1-9][0-9]{0,19}$/),
+  timeline: z.number().int().min(1).max(0xffff_ffff),
+  repositoryId: identifier,
+  issuer: identifier,
+  keyId: identifier,
+  epoch: identifier,
+});
+
+const evidencePayload = z.strictObject({
+  policy: z.literal(localEvidencePolicy),
+  environment: z.literal("local-test"),
+  identity: evidenceIdentity,
+  generation: nonnegativeCounter,
+  sequence: positiveCounter,
+  baseManifestSha256: digest,
+  walChainSha256: digest,
+  recoverableLsn: walPosition,
+  recoverableAtMs: epochMillis,
+  observedAtMs: epochMillis,
+  expiresAtMs: epochMillis,
+  restoreProofId: identifier,
+});
+
+const evidenceEnvelope = z.strictObject({
+  payload: evidencePayload,
+  signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
+});
+
+type EvidenceIdentity = z.infer<typeof evidenceIdentity>;
+type EvidencePayload = z.infer<typeof evidencePayload>;
+
+export type LocalRpoEvidenceTrust = Readonly<{
+  identity: Readonly<EvidenceIdentity>;
+  publicKey: KeyObject;
+}>;
+
+export type VerifiedLocalRpoEvidence = Readonly<{
+  digest: string;
+  generation: bigint;
+  sequence: bigint;
+  recoverableAtMs: number;
+  deadlineMs: number;
+}>;
+
+// The versioned array fixes field order for the isolated issuer and verifier.
+function serializeEvidence(payload: EvidencePayload): string {
+  const identity = payload.identity;
+  return JSON.stringify([
+    payload.policy,
+    payload.environment,
+    identity.deploymentId,
+    identity.databaseName,
+    identity.systemIdentifier,
+    identity.timeline,
+    identity.repositoryId,
+    identity.issuer,
+    identity.keyId,
+    identity.epoch,
+    payload.generation,
+    payload.sequence,
+    payload.baseManifestSha256,
+    payload.walChainSha256,
+    payload.recoverableLsn,
+    payload.recoverableAtMs,
+    payload.observedAtMs,
+    payload.expiresAtMs,
+    payload.restoreProofId,
+  ]);
+}
+
+/** Verify evidence for the isolated test environment. The caller supplies trusted server time. */
+export function verifyLocalRpoEvidence(
+  input: unknown,
+  trust: LocalRpoEvidenceTrust,
+  serverTimeMs: number,
+): VerifiedLocalRpoEvidence | null {
+  if (
+    !epochMillis.safeParse(serverTimeMs).success ||
+    trust.publicKey.type !== "public" ||
+    trust.publicKey.asymmetricKeyType !== "ed25519"
+  ) {
+    return null;
+  }
+
+  const result = evidenceEnvelope.safeParse(input);
+  if (!result.success) return null;
+
+  const { payload, signature } = result.data;
+  const identityMatches = Object.keys(evidenceIdentity.shape).every((key) => {
+    const field = key as keyof EvidenceIdentity;
+    return payload.identity[field] === trust.identity[field];
+  });
+  if (
+    !identityMatches ||
+    payload.recoverableAtMs > payload.observedAtMs ||
+    payload.observedAtMs > serverTimeMs
+  ) {
+    return null;
+  }
+
+  const deadlineMs = Math.min(
+    payload.expiresAtMs,
+    payload.observedAtMs + maxObservationAgeMs,
+    payload.recoverableAtMs + maxRecoverableAgeMs,
+  );
+  if (serverTimeMs >= deadlineMs) return null;
+
+  const signatureBytes = Buffer.from(signature, "base64url");
+  const message = serializeEvidence(payload);
+  if (
+    signatureBytes.length !== 64 ||
+    signatureBytes.toString("base64url") !== signature ||
+    !verify(null, Buffer.from(message), trust.publicKey, signatureBytes)
+  ) {
+    return null;
+  }
+
+  return Object.freeze({
+    digest: createHash("sha256").update(message).digest("hex"),
+    generation: BigInt(payload.generation),
+    sequence: BigInt(payload.sequence),
+    recoverableAtMs: payload.recoverableAtMs,
+    deadlineMs,
+  });
+}
