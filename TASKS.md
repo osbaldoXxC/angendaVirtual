@@ -362,34 +362,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Aceptación local:** Informe preliminar reproducible con hash de validación, sin tocar test ni reserva independiente.
 - **Integración y validación:** Recalcular al incorporar T-023. La propuesta final requiere SHA en la rama padre. Los umbrales siguen candidatos.
 
-### T-025 — ML07 — Optimización y registro
-
-- **ID:** T-025
-- **Assignee/Machine:** —
-- **Ficha de origen:** [ML07](docs/gobierno/tareas/ML07.md) · F05 · P2
-- **Objetivo:** Comparar candidatos optimizados en ARM64 y preparar su registro, activación y reversión con evidencia.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/weak_onnx.py`, `packages/agenda_nlu/src/agenda_nlu/int8_turn.py`, `packages/agenda_nlu/src/agenda_nlu/cpu_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/compact_benchmark.py`, `packages/agenda_nlu/tests/test_weak_onnx.py` (derivado de ficha ML07).
-- **Rutas ratificadas del módulo:** `packages/agenda_nlu/src/agenda_nlu/artifact_manifest.py`, `packages/agenda_nlu/src/agenda_nlu/artifact_registry.py` y tests homónimos con prefijo `test_` en `packages/agenda_nlu/tests/`. Metadatos y registro local ficticio, sin pesos o carga S3.
-- **Dependencias:** T-024 (ML06)
-- **Condiciones de la ficha:** Compatibilidad real, método de activación y alternativa autorizada.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10, G12) Candidato seleccionado con evidencia, S3 privado sujeto a presupuesto, últimas tres versiones y activo/rollback protegidos, reserva RAM 20%.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-024.
-- **Programación independiente:** 04 · Validar esquema local de manifiesto y digest con artefacto ficticio.
-- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/artifact_manifest.py` (ruta futura), `packages/agenda_nlu/tests/test_artifact_manifest.py` (ruta futura).
-- **Aceptación local:** Rechazar digest alterado y proteger versiones activa y de retorno. Sin subir objetos.
-- **Integración y validación:** T-024 para optimizar candidato real. Medir ONNX, precisión y ARM, margen 20 % en sustitución. Activación y S3 separados.
-- **Subtareas de la ficha**
-  - ML07.01. Evaluar ONNX ARM64
-  - ML07.02. comparar FP32 FP16 INT8
-  - ML07.03. medir paridad/CPU/RAM
-  - ML07.04. manifest/hash
-  - ML07.05. plan de activación y rollback
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
 ### T-026 — ML08 — NLU textual
 
 - **ID:** T-026
@@ -524,6 +496,34 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ## IN_PROGRESS
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
+
+### T-025 — ML07 — Optimización y registro
+
+- **ID:** T-025
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML07](docs/gobierno/tareas/ML07.md) · F05 · P2
+- **Objetivo:** Comparar candidatos optimizados en ARM64 y preparar su registro, activación y reversión con evidencia.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/weak_onnx.py`, `packages/agenda_nlu/src/agenda_nlu/int8_turn.py`, `packages/agenda_nlu/src/agenda_nlu/cpu_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/compact_benchmark.py`, `packages/agenda_nlu/tests/test_weak_onnx.py` (derivado de ficha ML07).
+- **Rutas ratificadas del módulo:** `packages/agenda_nlu/src/agenda_nlu/artifact_manifest.py`, `packages/agenda_nlu/src/agenda_nlu/artifact_registry.py` y tests homónimos con prefijo `test_` en `packages/agenda_nlu/tests/`. Metadatos y registro local ficticio, sin pesos o carga S3.
+- **Dependencias:** T-024 (ML06)
+- **Condiciones de la ficha:** Compatibilidad real, método de activación y alternativa autorizada.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10, G12) Candidato seleccionado con evidencia, S3 privado sujeto a presupuesto, últimas tres versiones y activo/rollback protegidos, reserva RAM 20%.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** IN_PROGRESS. Corte 04 de B. Lease adquirido UTC=2026-12-16T05:18:46Z.
+- **Programación independiente:** 04 · Validar esquema local de manifiesto y digest con artefacto ficticio.
+- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/artifact_manifest.py` (ruta futura), `packages/agenda_nlu/tests/test_artifact_manifest.py` (ruta futura).
+- **Aceptación local:** Rechazar digest alterado y proteger versiones activa y de retorno. Sin subir objetos.
+- **Integración y validación:** T-024 para optimizar candidato real. Medir ONNX, precisión y ARM, margen 20 % en sustitución. Activación y S3 separados.
+- **Subtareas de la ficha**
+  - ML07.01. Evaluar ONNX ARM64
+  - ML07.02. comparar FP32 FP16 INT8
+  - ML07.03. medir paridad/CPU/RAM
+  - ML07.04. manifest/hash
+  - ML07.05. plan de activación y rollback
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ## BLOCKED
 
