@@ -781,12 +781,14 @@ ordenaba revertir. La divergencia detuvo la reconciliación y la otra
 transacción siguió preparada. En el comando siguiente, el modo
 `archived` ejecuta ambos casos en destinos separados.
 
-El 16 de diciembre de 2026 UTC pasaron el ensayo archivado y la
-regresión del modo `pending` en PostgreSQL 18.7 Docker AMD64, con PITR a
-`0/3006EB8`. El ensayo nuevo quedó sin ejecutar en ARM64 porque el
-motor local devolvió `exec format error` antes de arrancar la imagen.
-Se usaron datos ficticios, un solo escritor en el destino y volúmenes
-del mismo host. La cota hasta el commit durable sigue pendiente.
+El 16 de diciembre de 2026 UTC pasaron el ensayo archivado, el rechazo
+del desenlace contradictorio y la regresión del modo `pending` en
+PostgreSQL 18.7 Docker AMD64 y ARM64 emulado, con PITR a `0/3006EB8`.
+El primer intento en ARM64 devolvió `exec format error` antes de iniciar
+la imagen. Tras reiniciar Docker Desktop, la imagen volvió a ejecutar
+`uname -m` como `aarch64` y completó ambos ensayos. Se usaron datos
+ficticios, un solo escritor en el destino y volúmenes del mismo host.
+La cota hasta el commit durable sigue pendiente.
 
 ## Decisión local previa al commit del origen
 
