@@ -119,6 +119,9 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - Autorizado: trabajo de biometría en Android mínimo. iOS y dispositivos físicos quedan pendientes de auditoría.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 - Lease confirmado por A en `origin` el 2026-12-16T01:39:42Z sobre `c6dc180`.
+- Evidencia sobre `3130f1e`, base `c6dc180`. Reproducción inicial con dos pruebas rojas de lectura privada estando bloqueada. Tras corregir el transporte, seis pruebas con `pnpm exec vitest run apps/mobile/src/session/mobile-session.test.ts` pasan, incluidas respuesta tardía, bloqueo de arranque y reanudación explícita. AP1164 en capa JS. Access permanece en RAM y refresh en SecureStore.
+- `pnpm --filter @agenda-virtual/mobile exec expo export --platform android` generó el bundle Hermes con Expo 58.1.2/RN 0.88.2. El manifiesto de RN exige `compileSdk=37` y `targetSdk=36`, con mínimo técnico 24. El entorno no tiene plataforma válida 37 ni imagen usable API 34. SecureStore, biometría y suspensión nativas quedan NO EJECUTADOS. AP696/AP765 pendientes.
+
 
 ## BLOCKED
 
