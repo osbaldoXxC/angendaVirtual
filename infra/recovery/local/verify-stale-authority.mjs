@@ -79,6 +79,8 @@ const fixture = {
   RPO_FIXTURE_PUSH_EXPLICIT: randomUUID(),
   RPO_FIXTURE_PUSH_CONTROL: randomUUID(),
   RPO_FIXTURE_PUSH_AUDIT: randomUUID(),
+  RPO_FIXTURE_RECOVERY_MARKER: randomUUID(),
+  RPO_FIXTURE_NEWER_MARKER: randomUUID(),
   RPO_FIXTURE_TARGET_DIGEST: tokenDigest(tokens.target),
   RPO_FIXTURE_CONTROL_DIGEST: tokenDigest(tokens.control),
   RPO_FIXTURE_ASSISTANT_DIGEST: tokenDigest(tokens.assistant),
@@ -305,7 +307,7 @@ function verifyOldEvidence(source, restored, privateKey, publicKey) {
     recoverableAtMs: Number(source.recoverableAt),
     observedAtMs: Number(source.recoverableAt),
     expiresAtMs: Number(source.recoverableAt) + 8 * 60_000,
-    restoreProofId: "fixture-restore-point",
+    restoreProofId: fixture.RPO_FIXTURE_RECOVERY_MARKER,
   };
   const fields = [
     payload.policy,
@@ -425,6 +427,15 @@ try {
   assert.match(hashes, /^[0-9a-f]{64}\/[0-9a-f]{64}$/);
   assert.equal(BigInt(revokedGeneration), BigInt(previousGeneration) + 1n);
   assert(Number(recoverableAt) <= Number(revokedAt));
+  const [newerAt, ...originMarkerChecks] = marker(
+    sourceOutput,
+    "AUTHORITY_MARKER_ORIGIN",
+  );
+  assert.match(recoverableAt, /^[0-9]{13}$/);
+  assert.match(newerAt, /^[0-9]{13}$/);
+  assert(Number(newerAt) > Number(recoverableAt));
+  assert(Number(newerAt) <= Number(revokedAt));
+  assert.deepEqual(originMarkerChecks, ["confirmed=1", "newer=outside"]);
   assert.equal(linkRevision, "2");
   const [manifestHash, walHash] = hashes.split("/");
   const source = {
@@ -565,6 +576,8 @@ try {
     "--env",
     "RPO_FIXTURE_RESTORE_LSN=" + restoreLsn,
     "--env",
+    "RPO_FIXTURE_RECOVERABLE_AT=" + recoverableAt,
+    "--env",
     "RPO_FIXTURE_MANIFEST_HASH=" + manifestHash,
     "--env",
     "RPO_FIXTURE_WAL_HASH=" + walHash,
@@ -687,6 +700,16 @@ try {
     "marker=unchanged",
   ]);
   console.log("AUTHORITY_WAL_CHAIN", platform, chainLength, ...chainChecks);
+  assert.deepEqual(marker(output, "AUTHORITY_MARKER_RECOVERED"), [
+    recoverableAt,
+    "confirmed=1",
+    "newer=unavailable",
+  ]);
+  console.log(
+    "AUTHORITY_RECOVERABLE_MARKER",
+    platform,
+    "confirmed=1 newer=outside",
+  );
   const fields = marker(output, "AUTHORITY_PITR");
   assert.equal(fields.length, 5);
   const [

@@ -166,6 +166,31 @@ verify_wal_chain() {
     read_wal_chain "$directory" "$start_lsn" "$start_segment" "$end_lsn"
 }
 
+write_recovery_marker() {
+    sql -q -v marker="$1" <<'SQL'
+BEGIN;
+SET LOCAL synchronous_commit = 'local';
+INSERT INTO rpo_fixture_recovery_markers (id, generation, recorded_at_ms)
+SELECT :'marker'::uuid, generation, floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint
+FROM rpo_write_authority WHERE singleton
+RETURNING recorded_at_ms || ' ' || pg_current_xact_id();
+COMMIT;
+SQL
+}
+
+read_recovery_marker() {
+    sql -v marker="$1" <<'SQL'
+SELECT generation || '|' || recorded_at_ms
+FROM rpo_fixture_recovery_markers WHERE id = :'marker'::uuid;
+SQL
+}
+
+marker_commit_records() {
+    local first_lsn="$1" last_lsn="$2" timeline_id="$3" xid="$4"
+    pg_waldump --path="$archive" --start="$first_lsn" --end="$last_lsn" --timeline="0x$timeline_id" \
+        --rmgr=Transaction --xid="$xid"
+}
+
 reject_broken_wal_chains() {
     local segments="$1" start_lsn="$2" start_segment="$3" end_lsn="$4"
     local end_segment="$5" digest="$6"
@@ -266,24 +291,39 @@ SQL
         seed_push_devices
     fi
 
+    sql <<'SQL' >/dev/null
+CREATE TABLE rpo_fixture_recovery_markers (
+    id uuid PRIMARY KEY,
+    generation bigint NOT NULL,
+    recorded_at_ms bigint NOT NULL
+);
+SQL
     pg_basebackup -D "$backup" -X stream --checkpoint=fast --no-password
     pg_verifybackup "$backup" >/dev/null
     pg_switch
     sql -c "SELECT pg_create_restore_point('authority_chain_intermediate')" >/dev/null
     pg_switch
-    if [ -d /migrations ]; then seed_reminders; fi
-    local original_id original_timeline original_generation recoverable_at
+    local original_id original_timeline original_generation recoverable_at marker_xid
+    local newer_at newer_xid newer_flush_lsn records
     local restore_lsn restore_segment revoked_generation revoked_at link_revision revocation_segment
     local marker_dump manifest_hash wal_hash start_lsn start_segment segments
     original_id=$(system_id)
     original_timeline=$(timeline)
     original_generation=$(generation)
-    recoverable_at=$(server_time)
+    read -r recoverable_at marker_xid <<<"$(write_recovery_marker "$RPO_FIXTURE_RECOVERY_MARKER")"
+    [[ "$marker_xid" =~ ^[0-9]+$ ]]
+    if [ -d /migrations ]; then seed_reminders; fi
     read -r restore_lsn restore_segment <<<"$(sql -c "
         WITH marker AS MATERIALIZED (SELECT pg_create_restore_point('authority_before_revocation') AS lsn)
         SELECT lsn || ' ' || pg_walfile_name(lsn) FROM marker
     ")"
     pg_switch
+
+    read -r newer_at newer_xid <<<"$(write_recovery_marker "$RPO_FIXTURE_NEWER_MARKER")"
+    [[ "$newer_xid" =~ ^[0-9]+$ ]]
+    test "$newer_at" -gt "$recoverable_at"
+    test "$(read_recovery_marker "$RPO_FIXTURE_NEWER_MARKER")" = "$original_generation|$newer_at"
+    newer_flush_lsn=$(sql -c 'SELECT pg_current_wal_flush_lsn()')
 
     read -r revoked_generation revoked_at link_revision <<<"$(
         sql -v owner="$RPO_FIXTURE_OWNER" -v target="$RPO_FIXTURE_TARGET" \
@@ -337,6 +377,12 @@ SQL
     segments=$(wal_chain_segments "$start_segment" "$restore_segment")
     marker_dump=$(pg_waldump --path="$archive" --start="$start_lsn" --end="$restore_lsn" --timeline="0x${start_segment:0:8}" --rmgr=XLOG)
     grep -qF 'RESTORE_POINT authority_before_revocation' <<<"$marker_dump"
+    records=$(marker_commit_records "$start_lsn" "$restore_lsn" "$original_timeline" "$marker_xid")
+    grep -qF 'desc: COMMIT ' <<<"$records"
+    records=$(marker_commit_records "$start_lsn" "$restore_lsn" "$original_timeline" "$newer_xid")
+    test -z "$records"
+    records=$(marker_commit_records "$restore_lsn" "$newer_flush_lsn" "$original_timeline" "$newer_xid")
+    grep -qF 'desc: COMMIT ' <<<"$records"
     manifest_hash=$(sha256sum "$backup/backup_manifest" | cut -d' ' -f1)
     wal_hash=$(wal_chain_digest "$archive" "$segments")
 
@@ -344,6 +390,7 @@ SQL
         "$(uname -m)" "$original_id" "$original_timeline" "$original_generation" \
         "$restore_lsn" "$restore_segment" "$recoverable_at" "$revoked_generation" \
         "$revoked_at" "$link_revision" "$manifest_hash/$wal_hash"
+    printf 'AUTHORITY_MARKER_ORIGIN %s confirmed=1 newer=outside\n' "$newer_at"
     if [ -d /migrations ]; then
         sql -v expireMs="$due_ms" <<'SQL' >/dev/null
 SELECT pg_sleep_until(to_timestamp(:'expireMs'::numeric / 1000) + interval '1 millisecond');
@@ -430,6 +477,12 @@ EOF
     test "$restored_id" = "$RPO_FIXTURE_SYSTEM_ID"
     test "$restored_timeline" != "$RPO_FIXTURE_SOURCE_TIMELINE"
     test "$RPO_FIXTURE_REVOKED_GENERATION" -eq "$((restored_generation + 1))"
+
+    local recovered_marker
+    recovered_marker=$(read_recovery_marker "$RPO_FIXTURE_RECOVERY_MARKER")
+    test "$recovered_marker" = "$restored_generation|$RPO_FIXTURE_RECOVERABLE_AT"
+    test -z "$(read_recovery_marker "$RPO_FIXTURE_NEWER_MARKER")"
+    printf 'AUTHORITY_MARKER_RECOVERED %s confirmed=1 newer=unavailable\n' "${recovered_marker#*|}"
 
     test "$(session_count "$RPO_FIXTURE_TARGET")" = 1
     test "$(session_count "$RPO_FIXTURE_CONTROL")" = 1
