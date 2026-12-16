@@ -29,7 +29,7 @@ Quedan excluidos los datos privados en ML, las acciones destructivas, el consumo
 
 | Archivo o ruta | Ticket responsable | Estado |
 |---|---|---|
-| `apps/backend/prisma/schema.prisma` | — | Libre. T-007 requiere reserva previa a la edición del esquema. |
+| `apps/backend/prisma/schema.prisma` | T-007 · A | Reservado en `origin` desde 2026-12-16T00:41:45Z sobre `42fd3c1`. |
 | `apps/backend/prisma/migrations/**` | — | Libre. T-007 requiere reserva previa a la edición de migraciones. |
 | Tipos exportados en `packages/**` | — | Libre. Validar las rutas al delimitar los contratos de cada ticket. |
 | `apps/backend/src/application-http.ts` | — | Libre. Validar necesidad al delimitar los tickets con composición HTTP. |
@@ -87,7 +87,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Contraste documental y evidencia local completados. Para cerrar el modelo físico falta revisar la paridad entre migraciones y Prisma preservando las claves foráneas de aislamiento. Retención residual, contratos de wire y G11 siguen pendientes en las operaciones afectadas. A conserva el lease del ticket.
+- **Estado:** IN_PROGRESS. A reconcilia el esquema Prisma con las restricciones instaladas por las migraciones. Se mantiene el lease de T-007.
 - **Siguiente paso de A:** contrastar el esquema integrado con el [ADR A03](docs/decisiones/ADR-A03-PROPUESTA.md) y registrar las diferencias en [A03-EVIDENCIA](docs/operacion/A03-EVIDENCIA.md). Se habilitan estas dos rutas documentales para ese trabajo. Reservar los contratos antes de editar Prisma. Separar cambios que requieran decisiones nuevas sobre modelo, retención o wire. Esas decisiones y G11 siguen pendientes para el cierre.
 - **Subtareas de la ficha**
   - A03.01. Revisar modelo lógico
