@@ -57,5 +57,14 @@ int fdatasync(int fd)
     for (int attempt = 0; attempt < 800 && access(release, F_OK) != 0; attempt++)
         nanosleep(&pause, NULL);
 
+    length = snprintf(release, sizeof(release), "%s/sync-started", work);
+    if (length <= 0 || (size_t) length >= sizeof(release)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    FILE *started = fopen(release, "w");
+    if (started == NULL || fclose(started) != 0)
+        return -1;
+
     return (int) syscall(SYS_fdatasync, fd);
 }
