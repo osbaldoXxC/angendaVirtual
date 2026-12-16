@@ -494,37 +494,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
-### T-030 — I02 — Integración y gates
-
-- **ID:** T-030
-- **Assignee/Machine:** B
-- **Ficha de origen:** [I02](docs/gobierno/tareas/I02.md) · F06 · P0
-- **Objetivo:** Consolidar la regresión integral, la cobertura, la accesibilidad, la seguridad y la evidencia operativa de los gates.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `coverage.config.mjs`, `vitest.full-coverage.config.mjs`, `experiments/coverage-*.mjs`, `experiments/coverage-*.d.mts`, `tests/coverage-aggregate.test.ts` (derivado de ficha I02).
-- **Rutas ratificadas del módulo:** `infra/quality/k6/**`, `infra/quality/scans/**` y `docs/operacion/evidencias/I02/**`. Metodología, fixtures locales y reportes depurados. Sin cambios CI ni escaneos externos.
-- **Dependencias:** T-029 (I01), T-014 (W02), T-016 (M02), T-018 (S02), T-028 (ML10)
-- **Condiciones de la ficha:** Umbrales de rendimiento, revisión legal y riesgo, herramientas auditadas, evidencia de recuperación.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12) Todos críticos PASS, cada cobertura >=80%, sin altos/críticos, RPO<=1h RTO<=8h demostrados, evidencia completa.
-- **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
-- **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** IN_PROGRESS. Corte 02 de B. Lease adquirido UTC=2026-12-16T05:29:10Z.
-- **Programación independiente:** 02 · Fixtures para agregación y trazabilidad AP763 sin certificar cobertura.
-- **Rutas del corte:** `tests/coverage-aggregate.test.ts`, `experiments/coverage-*.mjs`.
-- **Aceptación local:** Detectar archivos omitidos, doble conteo y métricas incompatibles con datos sintéticos.
-- **Integración y validación:** T-029/014/016/018/028 antes de campaña integral. E2E físicos, cuatro métricas, seguridad, p95, costo, G11 y riesgo jurídico antes de salida.
-- **Subtareas de la ficha**
-  - I02.01. Regresión integral
-  - I02.02. agregación V8/Istanbul
-  - I02.03. ZAP/Semgrep/Gitleaks/Trivy
-  - I02.04. axe y pruebas físicas
-  - I02.05. k6 y ARM
-  - I02.06. ensayo RPO/RTO y presupuesto
-  - I02.07. revisión legal/riesgo
-- Autorizado: proponer umbrales y métricas con justificación técnica y documentar las herramientas de escaneo. No autorizado: declarar aprobados los umbrales o métricas ni publicar. Estado de umbrales y métricas: propuestos, pendientes de validación humana. La revisión legal y de riesgo sigue pendiente.
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
 ## BLOCKED
 
 ### T-024 — ML06 — Calibración y calidad
@@ -615,6 +584,37 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 - **Contrato de I01.04:** [runbook de recuperación local](docs/operacion/runbooks/recuperacion-local.md) entrega copia y WAL verificables desde custodia local separada. Este corte se integra como excepción por la dependencia técnica de T-032. G11 operativo y el cierre del módulo siguen pendientes.
+
+### T-030 — I02 — Integración y gates
+
+- **ID:** T-030
+- **Assignee/Machine:** B
+- **Ficha de origen:** [I02](docs/gobierno/tareas/I02.md) · F06 · P0
+- **Objetivo:** Consolidar la regresión integral, la cobertura, la accesibilidad, la seguridad y la evidencia operativa de los gates.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `coverage.config.mjs`, `vitest.full-coverage.config.mjs`, `experiments/coverage-*.mjs`, `experiments/coverage-*.d.mts`, `tests/coverage-aggregate.test.ts` (derivado de ficha I02).
+- **Rutas ratificadas del módulo:** `infra/quality/k6/**`, `infra/quality/scans/**` y `docs/operacion/evidencias/I02/**`. Metodología, fixtures locales y reportes depurados. Sin cambios CI ni escaneos externos.
+- **Dependencias:** T-029 (I01), T-014 (W02), T-016 (M02), T-018 (S02), T-028 (ML10)
+- **Condiciones de la ficha:** Umbrales de rendimiento, revisión legal y riesgo, herramientas auditadas, evidencia de recuperación.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12) Todos críticos PASS, cada cobertura >=80%, sin altos/críticos, RPO<=1h RTO<=8h demostrados, evidencia completa.
+- **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
+- **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** BLOCKED. PARTIAL. Corte 02 en b0ea96d. Cinco pruebas sintéticas de agregación V8/Istanbul y pnpm verify PASS. AP763 conserva el gate de escenarios críticos. Integración pendiente de T-029, T-014, T-016, T-018 y T-028. Lease de B retenido.
+- **Programación independiente:** 02 · Fixtures para agregación y trazabilidad AP763 sin certificar cobertura.
+- **Rutas del corte:** `tests/coverage-aggregate.test.ts`, `experiments/coverage-*.mjs`.
+- **Aceptación local:** Detectar archivos omitidos, doble conteo y métricas incompatibles con datos sintéticos.
+- **Integración y validación:** T-029/014/016/018/028 antes de campaña integral. E2E físicos, cuatro métricas, seguridad, p95, costo, G11 y riesgo jurídico antes de salida.
+- **Subtareas de la ficha**
+  - I02.01. Regresión integral
+  - I02.02. agregación V8/Istanbul
+  - I02.03. ZAP/Semgrep/Gitleaks/Trivy
+  - I02.04. axe y pruebas físicas
+  - I02.05. k6 y ARM
+  - I02.06. ensayo RPO/RTO y presupuesto
+  - I02.07. revisión legal/riesgo
+- Autorizado: proponer umbrales y métricas con justificación técnica y documentar las herramientas de escaneo. No autorizado: declarar aprobados los umbrales o métricas ni publicar. Estado de umbrales y métricas: propuestos, pendientes de validación humana. La revisión legal y de riesgo sigue pendiente.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ## DONE
 
