@@ -169,6 +169,8 @@ Los pasos usan las herramientas nativas descritas en
 La evidencia base de restauración y reconciliación está en
 [A03-EVIDENCIA](A03-EVIDENCIA.md).
 
+El [runbook I01.04](runbooks/recuperacion-local.md) define la evidencia de copias y WAL para T-032 y permite repetir la lectura desde custodia local separada.
+
 ### Ensayo de integridad de la cadena (AP539, AP540 y AP543)
 
 Se usó el commit `c6dc180` y PostgreSQL 18.7 con la imagen de CI,
