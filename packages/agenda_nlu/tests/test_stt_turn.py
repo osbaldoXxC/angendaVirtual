@@ -44,6 +44,81 @@ class SttTurnTest(unittest.TestCase):
         self.assertIsNone(outcome.review)
         self.assertEqual(events, ["accepted", "reset", "closed"])
 
+    def test_cancellation_during_creation_or_decode_stops_before_the_next_call(self):
+        for cancel_at in ("create", "decode"):
+            with self.subTest(cancel_at=cancel_at):
+                events = []
+
+                class Recognizer:
+                    def __init__(self):
+                        events.append("create")
+
+                    def AcceptWaveform(self, data):
+                        events.append("decode")
+                        return True
+
+                    def Result(self):
+                        raise AssertionError("Cancelled decoding must not collect text")
+
+                    def Reset(self):
+                        events.append("reset")
+
+                class Stream:
+                    def __iter__(self):
+                        try:
+                            yield wav(bytes(2))
+                        finally:
+                            events.append("iterator closed")
+
+                    def close(self):
+                        events.append("stream closed")
+
+                stream = Stream()
+                outcome = transcribe_pcm_wav(
+                    self.scope, stream, create=Recognizer,
+                    active=lambda: cancel_at not in events, clock=lambda: 0,
+                )
+                self.assertEqual(outcome.status, "unavailable")
+                self.assertIsNone(outcome.review)
+                expected = ["create"] if cancel_at == "create" else ["create", "decode"]
+                self.assertEqual(events, expected + ["reset", "iterator closed", "stream closed"])
+
+    def test_cleanup_failure_withholds_text_and_still_closes_input(self):
+        events = []
+
+        class Recognizer:
+            def AcceptWaveform(self, data):
+                return False
+
+            def FinalResult(self):
+                return json.dumps({"text": "cita ficticia"})
+
+            def Reset(self):
+                events.append("reset")
+                raise RuntimeError("synthetic failure")
+
+        class Stream:
+            def __iter__(self):
+                yield wav(bytes(2))
+
+            def close(self):
+                events.append("closed")
+
+        outcome = transcribe_pcm_wav(
+            self.scope, Stream(), create=Recognizer, active=lambda: True, clock=lambda: 0,
+        )
+        self.assertEqual(events, ["reset", "closed"])
+        self.assertEqual(outcome.status, "unavailable")
+        self.assertIsNone(outcome.review)
+
+    def test_first_frame_larger_than_declared_never_starts_decoder(self):
+        outcome = transcribe_pcm_wav(
+            self.scope, [wav(bytes(2)) + bytes(2)], active=lambda: True,
+            create=lambda: self.fail("Overrun reached decoder"), clock=lambda: 0,
+        )
+        self.assertEqual(outcome.status, "invalid")
+        self.assertIsNone(outcome.review)
+
     def test_rejects_claimed_overlong_audio_and_oversize_chunks(self):
         header = bytearray(wav(b"\0\0")[:44])
         declared = (MAX_SAMPLES + 1) * 2

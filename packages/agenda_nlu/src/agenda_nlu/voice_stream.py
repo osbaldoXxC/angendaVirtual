@@ -1,5 +1,6 @@
 """Server-side candidate STT adapter. No storage, uploads, auto-acceptance or NLU actions."""
 from collections.abc import Callable, Iterable
+from contextlib import ExitStack
 import json
 from math import isfinite
 from struct import Struct
@@ -46,6 +47,17 @@ def transcribe_pcm_wav(scope: TemporalScope, chunks: Iterable[bytes], *,
     Reject unsupported chunks and any mismatch between real byte count and header.
     The stricter WAV duration limit bounds the complete stream below 10 MB.
     """
+    try:
+        with ExitStack() as cleanup:
+            closer = getattr(chunks, "close", None)
+            if callable(closer):
+                cleanup.callback(closer)
+            return _consume(scope, chunks, create, active, clock, cleanup)
+    except (ValueError, TypeError, RuntimeError, OSError, ImportError, StopIteration, OverflowError):
+        return ReviewOutcome("unavailable")
+
+
+def _consume(scope, chunks, create, active, clock, cleanup: ExitStack) -> ReviewOutcome:
     header, tail, pieces = bytearray(), b"", []
     recognizer = None
     declared = None
@@ -65,6 +77,11 @@ def transcribe_pcm_wav(scope: TemporalScope, chunks: Iterable[bytes], *,
             return active() is True
 
         source = iter(chunks)
+        # An iterable can own an independent generator holding the last frame.
+        if source is not chunks:
+            closer = getattr(source, "close", None)
+            if callable(closer):
+                cleanup.callback(closer)
         while True:
             if not allowed():
                 return ReviewOutcome("unavailable")
@@ -87,7 +104,12 @@ def transcribe_pcm_wav(scope: TemporalScope, chunks: Iterable[bytes], *,
                 if (not 0 < declared <= MAX_SAMPLES * 2 or declared % 2 or fields !=
                         (b"RIFF", declared + 36, b"WAVE", b"fmt ", 16, 1, 1, RATE, RATE * 2, 2, 16, b"data", declared)):
                     return ReviewOutcome("invalid")
+                if len(data) > declared:
+                    return ReviewOutcome("invalid")
                 recognizer = create()
+                cleanup.callback(recognizer.Reset)
+                if not allowed():
+                    return ReviewOutcome("unavailable")
             actual += len(data)
             if actual > declared:
                 return ReviewOutcome("invalid")
@@ -96,6 +118,8 @@ def transcribe_pcm_wav(scope: TemporalScope, chunks: Iterable[bytes], *,
             if tail:
                 data = data[:-1]
             if data and recognizer.AcceptWaveform(data):
+                if not allowed():
+                    return ReviewOutcome("unavailable")
                 pieces.append(_read_text(recognizer.Result()))
         if actual != declared or tail or not recognizer:
             return ReviewOutcome("invalid")
@@ -105,17 +129,7 @@ def transcribe_pcm_wav(scope: TemporalScope, chunks: Iterable[bytes], *,
         if not allowed():
             return ReviewOutcome("unavailable")
         return begin_transcript_review(scope, " ".join(p for p in pieces if p))
-    except (ValueError, TypeError, RuntimeError, OSError, ImportError, StopIteration, OverflowError):
-        return ReviewOutcome("unavailable")
     finally:
         pieces.clear()
         header.clear()
         tail = data = b""
-        if recognizer is not None:
-            try:
-                recognizer.Reset()
-            except (RuntimeError, OSError):
-                pass
-        closer = getattr(chunks, "close", None)
-        if callable(closer):
-            closer()
