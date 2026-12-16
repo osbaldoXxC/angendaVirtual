@@ -68,6 +68,8 @@ Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el table
 
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
 
+## BLOCKED
+
 ### T-007 — A03 — Modelo físico y persistencia
 
 - **ID:** T-007
@@ -83,7 +85,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** IN_PROGRESS. La ficha mantiene A03 en PARTIAL pese a la persistencia inicial integrada.
+- **Estado:** BLOCKED. Falta aprobar el ADR integral de restricciones y relaciones de A03.02. `docs/decisiones/ADR-A03-PROPUESTA.md` mantiene pendientes el modelo físico, la retención y el contrato wire de las operaciones afectadas. Se conserva el lease del ticket.
 - **Subtareas de la ficha**
   - A03.01. Revisar modelo lógico
   - A03.02. aprobar ADR constraints y relaciones
@@ -92,8 +94,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - A03.05. probar transacciones, rollback e índices
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 - Lease confirmado en `origin` por A a las `2026-12-16T00:10:44+00:00` sobre `d559de53e10ba6b50afcc25317d90f68391421e1`.
-
-## BLOCKED
+- Evidencia sobre `d559de5`, Windows y PostgreSQL 18.7 ficticio en Docker Linux/amd64: `prisma migrate deploy` PASS (74 migraciones); `pnpm test:integration` limitado a `persistence.integration.test.ts` y `links.integration.test.ts` PASS (14/14); `pg_dump -Fc` y `pg_restore --exit-on-error` PASS (2 usuarios, 1 agenda y 1 vínculo). AP1083–AP1088 conservan cobertura parcial de extremo a extremo y G11 queda pendiente. El contenedor desechable se retiró al terminar.
 
 ### T-008 — A04 — Identidad y autorización
 
