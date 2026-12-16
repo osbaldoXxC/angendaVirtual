@@ -601,6 +601,40 @@ El ensayo usa un archivo firmado y volúmenes separados en el mismo host.
 Quedan pendientes la renovación sostenida de la evidencia, el commit de
 negocio y la validación operativa de G11.
 
+## Renovación local y orden de revocación
+
+El cambio `0c017e49f55b73e4fead60fb73f16dc86ce3419a`, base `1e9bf20`,
+enlaza el recibo con el digest de la publicación anterior. El registrador
+comprueba ese digest cuando coincide con el punto que conserva PostgreSQL.
+Una vigencia previa agotada impide modificar sus metadatos.
+
+El publicador de laboratorio conserva cada archivo de evidencia en el volumen
+externo. Bajo bloqueo de archivos comprueba el predecesor, sincroniza los
+datos y sustituye por renombrado el enlace a la publicación vigente. El lector
+opera sobre el volumen de solo lectura. En un ensayo con dos publicadores
+concurrentes, solo uno instaló la secuencia 2. La secuencia 3 se publicó a
+continuación y se conservó el archivo anterior. Al simular una interrupción
+entre guardar un archivo y actualizar el enlace, se rechazó un reintento con
+otro contenido y se completó el reintento idéntico.
+
+El 16 de diciembre de 2026 UTC
+`pnpm test:integration -- apps/backend/tests/rpo-write-authority.integration.test.ts apps/backend/tests/rpo-agenda-boundary.integration.test.ts apps/backend/tests/agenda-rpo-rollback.integration.test.ts`
+pasó 31 casos en PostgreSQL 18.7 Docker AMD64, con 75 migraciones y datos
+ficticios. Con conexiones separadas y espera observada en PostgreSQL, si la
+renovación obtuvo el bloqueo primero, la revocación posterior invalidó la
+evidencia y conservó la secuencia 3. Si la revocación entró primero, la
+renovación se rechazó y se conservó la secuencia 2. También se rechazaron
+un digest previo diferente y una renovación tras caducar el punto anterior.
+
+El ensayo `node infra/recovery/local/verify-stale-authority.mjs <plataforma> <imagen-local-del-verificador>`
+registró las secuencias 2 y 3 desde dos marcadores archivados en Docker AMD64
+y ARM64 emulado. El punto de la secuencia 3 fue `0/6000368` y `0/7000330`,
+respectivamente. Se rechazó la secuencia 2 una vez sustituida y se conservó
+la denegación de escrituras de negocio. Tras el PITR a `0/4010DE0` y
+`0/50530D0`, la base volvió a la secuencia 1 y el registro externo
+conservó la 3. Pasaron el rechazo de la atestación anterior y los
+controles HTTP de sesiones, vínculos y avisos en ambas arquitecturas.
+
 ## Cierre pendiente
 
 PostgreSQL 18.7 suspende las interrupciones y desactiva
