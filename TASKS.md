@@ -603,9 +603,10 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** BLOCKED. PARTIAL. Corte 02/03 en 6e3a71b. Buzón independiente de push y limpieza al revocar detalle o denegar buzón. Fixture Edge con Expo y sesión simulados, sin generar tokens. Format:check y pnpm verify PASS. AP24 y AP1076 parciales. Integración pendiente de T-015, T-011, T-012, H2/H3 y validación nativa. Lease de B retenido.
+- **Estado:** BLOCKED. PARTIAL. Corte 02/03 en 6e3a71b. Buzón independiente de push y limpieza al revocar detalle o denegar buzón. Fixture Edge con Expo y sesión simulados, sin generar tokens. Format:check y pnpm verify PASS. AP24 y AP1076 parciales. Ampliación en 913b8f5. AP1076/AP1164 parciales. Edge PASS con sesión simulada, salida a segundo plano y respuesta tardía. Sin registro de tokens. Integración pendiente de T-015, T-011, T-012, H2/H3 y validación nativa. Lease de B retenido.
 - **Programación independiente:** 02/03 · Panel de consentimiento y estados de aviso sin registrar token.
 - **Rutas del corte:** `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/NotificationInbox.tsx`.
+- **Ampliación local de B:** M02.02/03 · AP1076/AP1164. Prueba local en apps/mobile/tests/notification-inbox.test.cjs. En NotificationInbox.tsx descartar la vista y respuestas tardías del buzón al cambiar de sesión o salir del primer plano. Probar en Edge con sesión, eventos de aplicación y datos ficticios. Sin registrar tokens ni modificar el transporte.
 - **Aceptación local:** Denegar push conserva aviso interno. Revocar limpia vista sin filtrar contenido.
 - **Integración y validación:** H2/H3, sesión M01, API A06 y revalidación A07. Maestro, TalkBack, VoiceOver y conexión irregular antes de cierre.
 - **Subtareas de la ficha**
