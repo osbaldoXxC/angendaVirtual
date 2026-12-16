@@ -182,6 +182,47 @@ verificación por las rutas reales de la aplicación antes de abrir acceso,
 la reconciliación integral de relaciones y avisos, y la validación
 operativa. AP546, AP1154 y G11 operativo siguen NO EJECUTADOS.
 
+### Lecturas HTTP desde PostgreSQL restaurado
+
+El modo de verificación de aplicación usa la copia ya reconciliada.
+Durante el replay PostgreSQL escucha en un socket privado del contenedor.
+Después de reconciliar, reinicia con un socket Unix compartido con el
+verificador y autenticación SCRAM de laboratorio. Docker conserva la red
+deshabilitada y las rutas HTTP escuchan únicamente en el loopback del
+verificador. La prueba usa como reloj fijo la hora observada en la base
+recién restaurada.
+
+```powershell
+$verificador = docker image inspect agenda-t029-verify:arm64-c6dc180 --format '{{.Id}}'
+node infra/recovery/local/verify-stale-authority.mjs linux/amd64 $verificador
+node infra/recovery/local/verify-stale-authority.mjs linux/arm64 $verificador
+```
+
+El 16 de diciembre de 2026 UTC el ensayo pasó sobre
+`7781664dd1d5a10bffe33607708920e57ae05d2a`, base `296c621`, PostgreSQL
+18.7 Docker AMD64 y ARM64 emulado. Ambos restauraron al LSN `0/3002048`. El modo de aplicación ejecutó las 74
+migraciones SQL del repositorio. Se usó la imagen local ARM64 del
+verificador `sha256:066e6a37b8baf101abd51d5884db83fa5719af5367661fc95db963ae6db2d6dc`
+en ambas ejecuciones. Los archivos de backend se montaron desde el
+checkout probado en modo de solo lectura. Se comprobó la coincidencia
+del esquema, las migraciones y el archivo de bloqueo con la base de la
+imagen del verificador.
+
+- La sesión revocada devolvió 401 al pedir su lista de sesiones. La
+  sesión de control del mismo titular devolvió 200 y una sola sesión
+  activa.
+- La sesión del asistente desvinculado devolvió 200 en su lista de
+  sesiones y 404 sin cuerpo en la lista y detalle de la agenda asignada.
+  El otro asistente devolvió 200 y obtuvo la cita ficticia que seguía
+  asignada.
+- Las dos ejecuciones emitieron `AUTHORITY_RECOVERED_ROUTES_DENIED`.
+  También se verificó en AMD64 el modo anterior sin imagen de aplicación.
+
+AP545 queda verificado en esos flujos locales de sesiones y vínculos con
+los routers del backend. La recuperación completa, la reapertura
+operativa, la custodia en otro host y la cota hasta el commit durable
+siguen pendientes. Se retiraron los recursos ficticios del ensayo.
+
 ## Orden de bloqueos y superficie de operaciones
 
 Inventario diferencial del código de aplicación en `296c621`. Las pruebas
