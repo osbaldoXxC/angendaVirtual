@@ -159,6 +159,29 @@ Las tres marcas de resultado son `AUTHORITY_PITR_STALE_PROOF_REJECTED`,
 `AUTHORITY_SESSION_RECONCILED`. El ensayo retiró los contenedores y
 volúmenes ficticios que creó.
 
+### Reconciliación del vínculo de colaboración
+
+La extensión de `077bfb64059f762d38895eb6f616c80fd6bddb57`, base
+`296c621`, aplica también la migración de vínculos y su restricción de
+revisión. Se ejecutó el 16 de diciembre de 2026 UTC mediante los dos
+comandos del ensayo anterior en PostgreSQL 18.7 Docker AMD64 y ARM64
+emulado. Ambos produjeron `AUTHORITY_LINK_RECONCILED`.
+
+El comprobante firmado incorpora la identidad del vínculo, el propietario,
+el asistente y la revisión revocada. El arranque restaurado recuperó la
+sesión activa y el vínculo activo de revisión 1. Antes de reaplicar el
+comprobante, se ensayó una revisión incompatible. La reconciliación denegó
+el cambio y afectó cero sesiones y cero vínculos. Con la revisión válida
+reaplicó ambas revocaciones en PostgreSQL, dejó el vínculo destinatario en
+`REVOKED:2`, y conservó el vínculo de control en `ACTIVE:1`. La repetición
+volvió a afectar cero filas. La aplicación siguió fuera del entorno
+restaurado.
+
+AP545 conserva evidencia local parcial para sesiones y vínculos. Quedan la
+verificación por las rutas reales de la aplicación antes de abrir acceso,
+la reconciliación integral de relaciones y avisos, y la validación
+operativa. AP546, AP1154 y G11 operativo siguen NO EJECUTADOS.
+
 ## Orden de bloqueos y superficie de operaciones
 
 Inventario diferencial del código de aplicación en `296c621`. Las pruebas
