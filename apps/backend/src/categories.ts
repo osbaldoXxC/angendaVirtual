@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { runAgendaMutation } from "./calendar-repository.js";
 import { civilSeriesReferenceMightBeActive } from "./civil-series-reference.js";
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
@@ -51,7 +51,7 @@ export async function mutateCategory(
   const digest = createHash("sha256")
     .update(JSON.stringify({ operation, categoryId: target.data, input }))
     .digest("hex");
-  return prisma.$transaction(async (tx) => {
+  return runAgendaMutation(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" as const };
     const [calendar] = await tx.$queryRaw<
@@ -69,8 +69,7 @@ export async function mutateCategory(
       SELECT name, color, version, retired_at FROM categories WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!category) return { status: "not-found" as const };
-    if (!(await holdRpoWriteAuthority(tx)))
-      return { status: "unavailable" as const };
+    await admit();
     const [prior] = await tx.$queryRaw<
       Array<{
         category_id: string;
@@ -179,15 +178,14 @@ export async function createCategory(
   if (!parsed.success) return { status: "invalid" as const };
   const data = parsed.data,
     digest = createHash("sha256").update(JSON.stringify(data)).digest("hex");
-  return prisma.$transaction(async (tx) => {
+  return runAgendaMutation(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" as const };
     const [calendar] = await tx.$queryRaw<
       Array<{ id: string }>
     >`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
     if (!calendar) return { status: "not-found" as const };
-    if (!(await holdRpoWriteAuthority(tx)))
-      return { status: "unavailable" as const };
+    await admit();
     const [prior] = await tx.$queryRaw<
       Array<{
         category_id: string;
@@ -245,7 +243,7 @@ export async function setTimedAppointmentCategories(
       }),
     )
     .digest("hex");
-  return prisma.$transaction(async (tx) => {
+  return runAgendaMutation(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" as const };
     const [calendar] = await tx.$queryRaw<
@@ -264,8 +262,7 @@ export async function setTimedAppointmentCategories(
       SELECT version, starts_at, deleted_at, cancelled_at, completed_at FROM timed_appointments WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!appointment) return { status: "not-found" as const };
-    if (!(await holdRpoWriteAuthority(tx)))
-      return { status: "unavailable" as const };
+    await admit();
     const [prior] = await tx.$queryRaw<
       Array<{
         operation: string;

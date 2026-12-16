@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { runAgendaMutation } from "./calendar-repository.js";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const bodySchema = z.strictObject({
@@ -113,7 +113,7 @@ export async function changeAppointmentDeletion(
       JSON.stringify({ appointmentId: target.data, action, ...parsed.data }),
     )
     .digest("hex");
-  return prisma.$transaction(async (tx): Promise<Result> => {
+  return runAgendaMutation<Result>(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
     const [calendar] = await tx.$queryRaw<
@@ -135,7 +135,7 @@ export async function changeAppointmentDeletion(
       WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!appointment) return { status: "not-found" };
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     const [prior] = await tx.$queryRaw<
       Array<{
         operation: string;
