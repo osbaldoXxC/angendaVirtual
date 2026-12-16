@@ -420,33 +420,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - ML08.06. historial/feedback/títulos
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
-### T-027 — ML09 — STT autoalojado
-
-- **ID:** T-027
-- **Assignee/Machine:** —
-- **Ficha de origen:** [ML09](docs/gobierno/tareas/ML09.md) · F05 · P1
-- **Objetivo:** Evaluar e integrar el STT autoalojado con buffers en memoria y revisión de transcripciones.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/stt_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/stt_turn.py`, `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/src/agenda_nlu/transcription_review.py`, `apps/backend/src/stt-python-worker.ts`, `apps/backend/src/stt-running-job.ts`, `packages/agenda_nlu/tests/test_stt_benchmark.py`, `packages/agenda_nlu/tests/test_stt_turn.py` (derivado de ficha ML09).
-- **Dependencias:** T-019 (ML01), T-015 (M01)
-- **Condiciones de la ficha:** Motor, formatos, buffers, normalización y compatibilidad medidos.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10) Máximo 60 s/10 MB, audio no persistido, eliminación inmediata, incertidumbre requiere aclaración y cancelación segura.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-015. T-019 integrado.
-- **Programación independiente:** 04 · Admisión y limpieza de flujos de bytes sintéticos sin micrófono.
-- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/tests/test_stt_turn.py`.
-- **Aceptación local:** Rechazar exceso de bytes o duración sin persistir audio ni dejar buffers al cancelar.
-- **Integración y validación:** H6. T-019 integrado. Esperar T-015 para captura, autorización y formatos reales. Evaluar Vosk, revisión y carga ARM.
-- **Subtareas de la ficha**
-  - ML09.01. Evaluar Vosk español/ARM64
-  - ML09.02. formatos compatibles
-  - ML09.03. normalización
-  - ML09.04. streaming y buffers
-  - ML09.05. revisión de transcripción
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ### T-028 — ML10 — Voz y TTS
 
 - **ID:** T-028
@@ -524,6 +497,33 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ## IN_PROGRESS
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
+
+### T-027 — ML09 — STT autoalojado
+
+- **ID:** T-027
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML09](docs/gobierno/tareas/ML09.md) · F05 · P1
+- **Objetivo:** Evaluar e integrar el STT autoalojado con buffers en memoria y revisión de transcripciones.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/stt_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/stt_turn.py`, `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/src/agenda_nlu/transcription_review.py`, `apps/backend/src/stt-python-worker.ts`, `apps/backend/src/stt-running-job.ts`, `packages/agenda_nlu/tests/test_stt_benchmark.py`, `packages/agenda_nlu/tests/test_stt_turn.py` (derivado de ficha ML09).
+- **Dependencias:** T-019 (ML01), T-015 (M01)
+- **Condiciones de la ficha:** Motor, formatos, buffers, normalización y compatibilidad medidos.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10) Máximo 60 s/10 MB, audio no persistido, eliminación inmediata, incertidumbre requiere aclaración y cancelación segura.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** IN_PROGRESS. Corte 04 de B. Lease adquirido UTC=2026-12-16T05:23:50Z.
+- **Programación independiente:** 04 · Admisión y limpieza de flujos de bytes sintéticos sin micrófono.
+- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/tests/test_stt_turn.py`.
+- **Aceptación local:** Rechazar exceso de bytes o duración sin persistir audio ni dejar buffers al cancelar.
+- **Integración y validación:** H6. T-019 integrado. Esperar T-015 para captura, autorización y formatos reales. Evaluar Vosk, revisión y carga ARM.
+- **Subtareas de la ficha**
+  - ML09.01. Evaluar Vosk español/ARM64
+  - ML09.02. formatos compatibles
+  - ML09.03. normalización
+  - ML09.04. streaming y buffers
+  - ML09.05. revisión de transcripción
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ## BLOCKED
 
