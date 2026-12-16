@@ -618,6 +618,7 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - Lease confirmado por A en `origin` el 2026-12-16T01:35:58Z sobre `c6dc180`.
 - Evidencia sobre `c6dc180`, Windows, Node 24.22.3 y PostgreSQL 18.7 en Docker AMD64 con 74 migraciones. Fixtures descartables con dos cuentas y tres citas. El ensayo `node --experimental-transform-types --import <resolver> <fixture>` contra HTTP local devolvió 200 en lista y búsqueda propias excluyendo citas ajenas y eliminadas, 400 en cursor de agenda ajena, 404 en vista previa ajena y 401 para sesión revocada con ETag anterior. AP1088 con evidencia del alcance comprobado.
 - Borrado y restauración devolvieron 503 `TRANSITION_UNAVAILABLE` y conservaron versiones, baja lógica y ausencia de recibos. Evidencia del bloqueo seguro al faltar protección de RPO. AP1098/AP1099 de restauración efectiva y reactivación permanecen NO EJECUTADOS.
+- **Revalidación ARM64:** sobre `ca11dd2`, base `296c621`, Node 24.22.3 y PostgreSQL 18.7 en Docker ARM64 emulado con 74 migraciones. La búsqueda HTTP repitió las mismas páginas de 50 y 2 citas propias ficticias, no incluyó la cita privada ajena y devolvió 400 al recibir su cursor. Una consulta con texto presente solo en un comentario devolvió cero coincidencias. AP285 y AP1088 tienen evidencia local de estos casos. La prueba volvió a observar 503 sin mutación en borrado/restauración y 401 al revalidar después de revocar la sesión. AP1098/AP1099 de restauración efectiva quedan NO EJECUTADOS hasta disponer de autoridad verificable en T-032.
 
 ## DONE
 
