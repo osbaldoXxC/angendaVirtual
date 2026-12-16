@@ -359,6 +359,54 @@ foreach ($platform in 'linux/amd64', 'linux/arm64') {
 }
 ```
 
+## Demora en la sincronización del WAL local
+
+El ensayo `9f61cb944a0f8b3187f10c4e2d7b1012266ebadb`, base `296c621`,
+pasó el 16 de diciembre de 2026 UTC con PostgreSQL 18.7 en Docker AMD64
+y ARM64 emulado. Usó `fsync=on`, `wal_sync_method=fdatasync`,
+`synchronous_commit=local` y cero réplicas. Una biblioteca de prueba
+demoró `fdatasync` para un solo escritor y solo para un archivo
+de `pg_wal`. Todos los datos fueron ficticios y la red quedó deshabilitada.
+
+| Caso | AMD64 | ARM64 emulado |
+| --- | --- | --- |
+| Control antes del commit con `transaction_timeout=300ms` | Timeout y rollback | Timeout y rollback |
+| `COMMIT` con `transaction_timeout=2s` | `WalSync` a 2.019 ms de transacción, WAL pendiente y fila invisible | `WalSync` a 2.445 ms de transacción, WAL pendiente y fila invisible |
+| Liberar la sincronización y reiniciar PostgreSQL sin checkpoint | `COMMIT` en WAL hasta `0/17A1210`, fila recuperada | `COMMIT` en WAL hasta `0/17A1218`, fila recuperada |
+
+El tiempo se midió desde el inicio de la transacción. En ambos casos
+el commit local completó después de su timeout, incluso sin espera de
+réplica. PostgreSQL reinició en el mismo `tmpfs`. La prueba cubre el
+comportamiento del timeout ante una demora inducida. No mide latencia
+de almacenamiento físico ni establece un límite de commit.
+[PostgreSQL 18.7, sincronización del WAL](https://github.com/postgres/postgres/blob/REL_18_7/src/backend/access/transam/xlog.c#L8158-L8200)
+
+```powershell
+$compilers = [ordered]@{
+    'linux/amd64' = 'gcc:14-bookworm@sha256:a689e29bc3adf4663ef9a141d23081252764d1319c63f591a027bd6fd676f4c1'
+    'linux/arm64' = 'gcc:14-bookworm@sha256:66035d353338cb93b64f621393dc6fecde85258651ca454f0cf36ff2639b1352'
+}
+$postgres = 'postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a'
+$source = (Resolve-Path -LiteralPath 'infra/recovery/local/wal-flush-delay.c').Path
+$probe = (Resolve-Path -LiteralPath 'infra/recovery/local/verify-local-wal-flush.sh').Path
+$scratch = Join-Path ([System.IO.Path]::GetTempPath()) ('agenda-t032-flush-' + [guid]::NewGuid())
+[System.IO.Directory]::CreateDirectory($scratch) | Out-Null
+$binary = Join-Path $scratch 'wal-flush-delay.so'
+try {
+    foreach ($platform in $compilers.Keys) {
+        docker pull --platform $platform $compilers[$platform]
+        if ($LASTEXITCODE -ne 0) { throw "No se obtuvo el compilador para $platform" }
+        docker run --rm --label 'agenda.ticket=T-032' --platform $platform --network none --pull never --mount "type=bind,source=$source,target=/wal-flush-delay.c,readonly" --mount "type=bind,source=$scratch,target=/out" --entrypoint gcc $compilers[$platform] -std=c17 -Wall -Wextra -Werror -O2 -fPIC -shared -o /out/wal-flush-delay.so /wal-flush-delay.c
+        if ($LASTEXITCODE -ne 0) { throw "Falló la compilación en $platform" }
+        docker run --rm --label 'agenda.ticket=T-032' --platform $platform --network none --pull never --user postgres --tmpfs '/work:rw,size=512m,mode=1777' --mount "type=bind,source=$binary,target=/wal-flush-delay.so,readonly" --mount "type=bind,source=$probe,target=/probe.sh,readonly" --entrypoint bash $postgres -ec 'set -o pipefail; tr -d "\r" </probe.sh | bash'
+        if ($LASTEXITCODE -ne 0) { throw "Falló el ensayo en $platform" }
+    }
+} finally {
+    if (Test-Path -LiteralPath $binary) { Remove-Item -LiteralPath $binary }
+    Remove-Item -LiteralPath $scratch
+}
+```
+
 ## Cierre pendiente
 
 PostgreSQL 18.7 suspende las interrupciones y desactiva
