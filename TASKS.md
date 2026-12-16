@@ -40,34 +40,6 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
 
-### T-021a — ML03 — Clasificadores clásicos
-
-- **ID:** T-021a
-- **Assignee/Machine:** B
-- **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · hijo de T-021. Hereda sus restricciones y gates.
-- **Objetivo:** ML03.01–03.03. Preparar TF-IDF, regresión logística y CRF sobre las particiones de ML02.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/baselines.py`, `packages/agenda_nlu/src/agenda_nlu/weak_classic.py`, `packages/agenda_nlu/src/agenda_nlu/role_baselines.py`, `packages/agenda_nlu/tests/test_role_baselines.py`.
-- **Dependencias:** T-020 (ML02)
-- **Criterios de aceptación:** Ajustar vocabulario y modelos solo en entrenamiento. Documentar las cinco semillas antes de la campaña y conservar la huella de las particiones.
-- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
-- **Lease:** `refs/heads/lease/T-021a` al reclamar.
-- **Estado:** TODO. Independiente de T-021b.
-
-### T-021b — ML03 — Validación y reporte reproducible
-
-- **ID:** T-021b
-- **Assignee/Machine:** B
-- **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · hijo de T-021. Hereda sus restricciones y gates.
-- **Objetivo:** ML03.04–03.05. Preparar controles de fuga y reportes con las interfaces ya integradas.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/baseline_validation.py`, `packages/agenda_nlu/src/agenda_nlu/seed_experiment.py`, `packages/agenda_nlu/src/agenda_nlu/entity_report.py`, `packages/agenda_nlu/tests/test_baseline_validation.py`.
-- **Dependencias:** T-020 (ML02)
-- **Criterios de aceptación:** Detectar cruces de grupos y calcular media y dispersión por intención y entidad. Usar las mismas particiones y semillas que T-021a en la consolidación.
-- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
-- **Modelo asignado por el orquestador:** subagente `tester` de B con GPT-6 Luna.
-- **Lease:** `refs/heads/lease/T-021b` al reclamar.
-- **Estado:** TODO. Preparación paralela a T-021a. El padre combina ambos resultados.
-
 ## IN_PROGRESS
 
 Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
@@ -124,6 +96,34 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - ML03.05. reporte por intención/entidad
 - Autorizado: proponer la ubicación del corpus y parámetros experimentales con justificación técnica. No autorizado: usar datos privados ni servicios facturables.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+
+### T-021a — ML03 — Clasificadores clásicos
+
+- **ID:** T-021a
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · hijo de T-021. Hereda sus restricciones y gates.
+- **Objetivo:** ML03.01–03.03. Preparar TF-IDF, regresión logística y CRF sobre las particiones de ML02.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/baselines.py`, `packages/agenda_nlu/src/agenda_nlu/weak_classic.py`, `packages/agenda_nlu/src/agenda_nlu/role_baselines.py`, `packages/agenda_nlu/tests/test_role_baselines.py`.
+- **Dependencias:** T-020 (ML02)
+- **Criterios de aceptación:** Ajustar vocabulario y modelos solo en entrenamiento. Documentar las cinco semillas antes de la campaña y conservar la huella de las particiones.
+- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Lease:** `refs/heads/lease/T-021a` al reclamar.
+- **Estado:** IN_PROGRESS. Lease confirmado por la máquina B. Clasificadores en su rama independiente. Registro UTC 2026-12-16T00:25:52Z.
+
+### T-021b — ML03 — Validación y reporte reproducible
+
+- **ID:** T-021b
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML03](docs/gobierno/tareas/ML03.md) · hijo de T-021. Hereda sus restricciones y gates.
+- **Objetivo:** ML03.04–03.05. Preparar controles de fuga y reportes con las interfaces ya integradas.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/baseline_validation.py`, `packages/agenda_nlu/src/agenda_nlu/seed_experiment.py`, `packages/agenda_nlu/src/agenda_nlu/entity_report.py`, `packages/agenda_nlu/tests/test_baseline_validation.py`.
+- **Dependencias:** T-020 (ML02)
+- **Criterios de aceptación:** Detectar cruces de grupos y calcular media y dispersión por intención y entidad. Usar las mismas particiones y semillas que T-021a en la consolidación.
+- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Lease:** `refs/heads/lease/T-021b` al reclamar.
+- **Estado:** IN_PROGRESS. Lease confirmado por la máquina B. Validación y reporte a cargo del tester en su rama independiente. Registro UTC 2026-12-16T00:25:52Z.
 
 ## BLOCKED
 
