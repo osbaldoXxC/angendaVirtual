@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export LC_ALL=C
 export PATH="$(pg_config --bindir):$PATH"
 work=$(mktemp -d /work/authority.XXXXXX)
 export PGHOST="$work" PGPORT=55432 PGDATABASE=postgres PGUSER=postgres
@@ -120,8 +121,84 @@ FROM scheduled_reminders r CROSS JOIN touched WHERE r.id = :'expired'::uuid;
 SQL
 }
 
+backup_wal_start() {
+    sed -nE 's@^START WAL LOCATION: ([0-9A-F]+/[0-9A-F]+) \(file ([0-9A-F]{24})\)$@\1 \2@p' "$backup/backup_label"
+}
+
+wal_chain_segments() {
+    local first="$1" last="$2"
+    [[ "$first" =~ ^[[:xdigit:]]{24}$ && "$last" =~ ^[[:xdigit:]]{24}$ ]] || return 1
+    [[ "${first:0:8}" == "${last:0:8}" ]] || return 1
+    local first_slot=$((16#${first:16:8})) last_slot=$((16#${last:16:8}))
+    # The disposable cluster always starts with 16 MiB WAL segments.
+    (( first_slot < 256 && last_slot < 256 )) || return 1
+    local start=$((16#${first:8:8} * 256 + first_slot)) end=$((16#${last:8:8} * 256 + last_slot))
+    (( end >= start + 2 && end - start < 16 )) || return 1
+    local position
+    for ((position = start; position <= end; position++)); do
+        printf '%s%08X%08X\n' "${first:0:8}" "$((position / 256))" "$((position % 256))"
+    done
+}
+
+wal_chain_digest() {
+    local directory="$1" segments="$2"
+    (
+        cd -- "$directory" || exit 1
+        local segment
+        while IFS= read -r segment; do
+            test -f "$segment" || exit 1
+            test "$(stat -c '%s' -- "$segment")" = 16777216 || exit 1
+            sha256sum -- "$segment" || exit 1
+        done <<<"$segments"
+    ) | sha256sum | cut -d' ' -f1
+}
+
+read_wal_chain() {
+    local directory="$1" start_lsn="$2" start_segment="$3" end_lsn="$4"
+    pg_waldump --quiet --path="$directory" --start="$start_lsn" --end="$end_lsn" --timeline="0x${start_segment:0:8}"
+}
+
+verify_wal_chain() {
+    local directory="$1" digest="$2" segments="$3" start_lsn="$4" start_segment="$5" end_lsn="$6"
+    local actual
+    actual=$(wal_chain_digest "$directory" "$segments") || return 1
+    test "$actual" = "$digest" || return 1
+    read_wal_chain "$directory" "$start_lsn" "$start_segment" "$end_lsn"
+}
+
+reject_broken_wal_chains() {
+    local segments="$1" start_lsn="$2" start_segment="$3" end_lsn="$4"
+    local end_segment="$5" digest="$6"
+    local variant="$work/broken-wal" actual
+    local -a files
+    mapfile -t files <<<"$segments"
+    mkdir "$variant"
+    local segment
+    for segment in "${files[@]}"; do
+        if [ "$segment" != "${files[1]}" ]; then
+            cp --reflink=auto -- "$archive/$segment" "$variant/$segment"
+        fi
+    done
+    cmp -- "$archive/$end_segment" "$variant/$end_segment"
+    if verify_wal_chain "$variant" "$digest" "$segments" "$start_lsn" "$start_segment" "$end_lsn" >/dev/null 2>&1; then
+        return 1
+    fi
+
+    cp --reflink=auto -- "$archive/${files[1]}" "$variant/${files[1]}"
+    verify_wal_chain "$variant" "$digest" "$segments" "$start_lsn" "$start_segment" "$end_lsn"
+    printf '\377' | dd of="$variant/${files[1]}" bs=1 count=1 conv=notrunc status=none
+    cmp -- "$archive/$end_segment" "$variant/$end_segment"
+    actual=$(wal_chain_digest "$variant" "$segments")
+    test "$actual" != "$digest"
+    if verify_wal_chain "$variant" "$actual" "$segments" "$start_lsn" "$start_segment" "$end_lsn" >/dev/null 2>&1; then
+        return 1
+    fi
+
+    printf 'AUTHORITY_WAL_CHAIN segments=%s missing=denied corrupt=denied marker=unchanged\n' "${#files[@]}"
+}
+
 create_source() {
-    initdb -D "$data" --no-locale --auth=trust >/dev/null
+    initdb -D "$data" --no-locale --auth=trust --wal-segsize=16 >/dev/null
     cat >>"$data/postgresql.auto.conf" <<EOF
 archive_mode = on
 archive_command = 'cp %p $archive/%f'
@@ -192,10 +269,12 @@ SQL
     pg_basebackup -D "$backup" -X stream --checkpoint=fast --no-password
     pg_verifybackup "$backup" >/dev/null
     pg_switch
+    sql -c "SELECT pg_create_restore_point('authority_chain_intermediate')" >/dev/null
+    pg_switch
     if [ -d /migrations ]; then seed_reminders; fi
     local original_id original_timeline original_generation recoverable_at
     local restore_lsn restore_segment revoked_generation revoked_at link_revision revocation_segment
-    local marker_dump manifest_hash wal_hash
+    local marker_dump manifest_hash wal_hash start_lsn start_segment segments
     original_id=$(system_id)
     original_timeline=$(timeline)
     original_generation=$(generation)
@@ -254,10 +333,12 @@ SQL
     done
     test -s "$archive/$restore_segment"
     test -s "$archive/$revocation_segment"
-    marker_dump=$(pg_waldump -p "$archive" --rmgr=XLOG "$restore_segment")
+    read -r start_lsn start_segment <<<"$(backup_wal_start)"
+    segments=$(wal_chain_segments "$start_segment" "$restore_segment")
+    marker_dump=$(pg_waldump --path="$archive" --start="$start_lsn" --end="$restore_lsn" --timeline="0x${start_segment:0:8}" --rmgr=XLOG)
     grep -qF 'RESTORE_POINT authority_before_revocation' <<<"$marker_dump"
     manifest_hash=$(sha256sum "$backup/backup_manifest" | cut -d' ' -f1)
-    wal_hash=$(sha256sum "$archive/$restore_segment" | cut -d' ' -f1)
+    wal_hash=$(wal_chain_digest "$archive" "$segments")
 
     printf 'AUTHORITY_SOURCE %s %s %s %s %s %s %s %s %s %s %s\n' \
         "$(uname -m)" "$original_id" "$original_timeline" "$original_generation" \
@@ -311,7 +392,12 @@ recover_database() {
     test ! -w "$archive/$RPO_FIXTURE_RESTORE_SEGMENT"
     pg_verifybackup "$backup" >/dev/null
     test "$(sha256sum "$backup/backup_manifest" | cut -d' ' -f1)" = "$RPO_FIXTURE_MANIFEST_HASH"
-    test "$(sha256sum "$archive/$RPO_FIXTURE_RESTORE_SEGMENT" | cut -d' ' -f1)" = "$RPO_FIXTURE_WAL_HASH"
+    local start_lsn start_segment segments
+    read -r start_lsn start_segment <<<"$(backup_wal_start)"
+    segments=$(wal_chain_segments "$start_segment" "$RPO_FIXTURE_RESTORE_SEGMENT")
+    verify_wal_chain "$archive" "$RPO_FIXTURE_WAL_HASH" "$segments" "$start_lsn" "$start_segment" "$RPO_FIXTURE_RESTORE_LSN"
+    reject_broken_wal_chains "$segments" "$start_lsn" "$start_segment" "$RPO_FIXTURE_RESTORE_LSN" \
+        "$RPO_FIXTURE_RESTORE_SEGMENT" "$RPO_FIXTURE_WAL_HASH"
     cp -R "$backup" "$data"
     chmod 700 "$data"
     chmod -R u+rwX "$data"

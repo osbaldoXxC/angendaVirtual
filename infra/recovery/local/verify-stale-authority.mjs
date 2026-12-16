@@ -420,6 +420,7 @@ try {
   assert.equal(sourceArchitecture, architecture);
   assert.match(systemIdentifier, /^[0-9]{1,20}$/);
   assert.match(timeline, /^[0-9A-F]{8}$/);
+  assert.match(restoreLsn, /^[0-9A-F]{1,8}\/[0-9A-F]{1,8}$/);
   assert.match(restoreSegment, /^[0-9A-F]{24}$/);
   assert.match(hashes, /^[0-9a-f]{64}\/[0-9a-f]{64}$/);
   assert.equal(BigInt(revokedGeneration), BigInt(previousGeneration) + 1n);
@@ -562,6 +563,8 @@ try {
     "--env",
     "RPO_FIXTURE_RESTORE_SEGMENT=" + restoreSegment,
     "--env",
+    "RPO_FIXTURE_RESTORE_LSN=" + restoreLsn,
+    "--env",
     "RPO_FIXTURE_MANIFEST_HASH=" + manifestHash,
     "--env",
     "RPO_FIXTURE_WAL_HASH=" + walHash,
@@ -676,6 +679,14 @@ try {
       "recover",
     ]);
   }
+  const [chainLength, ...chainChecks] = marker(output, "AUTHORITY_WAL_CHAIN");
+  assert.match(chainLength, /^segments=(?:[3-9]|1[0-6])$/);
+  assert.deepEqual(chainChecks, [
+    "missing=denied",
+    "corrupt=denied",
+    "marker=unchanged",
+  ]);
+  console.log("AUTHORITY_WAL_CHAIN", platform, chainLength, ...chainChecks);
   const fields = marker(output, "AUTHORITY_PITR");
   assert.equal(fields.length, 5);
   const [
