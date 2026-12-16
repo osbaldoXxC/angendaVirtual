@@ -43,7 +43,9 @@ export function classifyPendingReminders(
   if (!Number.isFinite(nowMs)) throw new RangeError("Invalid reminder clock");
 
   const seen = new Set<string>();
-  const outcomes: Array<PendingReminder & { disposition: ReminderDisposition }> = [];
+  const outcomes: Array<
+    PendingReminder & { disposition: ReminderDisposition }
+  > = [];
   for (const reminder of reminders) {
     const dueMs = reminder.dueAt.getTime();
     if (!Number.isFinite(dueMs)) {
@@ -56,7 +58,8 @@ export function classifyPendingReminders(
     seen.add(key);
 
     let disposition: ReminderDisposition = "pending";
-    if (!currentRecipientIds.has(reminder.recipientId)) disposition = "withdrawn";
+    if (!currentRecipientIds.has(reminder.recipientId))
+      disposition = "withdrawn";
     else if (dueMs <= nowMs) disposition = "expired";
     outcomes.push({ ...reminder, disposition });
   }
