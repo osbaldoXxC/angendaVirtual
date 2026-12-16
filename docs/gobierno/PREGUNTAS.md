@@ -4,7 +4,7 @@
 
 El propietario ratificó [L, R, H1–H6 y G condicionado](RATIFICACION-2026-12-15.md). La [matriz P1–P164](Matriz-P001-P164.csv) vincula cada pregunta original con su resolución, fuente, alcance, riesgo y condición de comprobación. Las líneas indicadas pertenecen al árbol `c6dc180`. La columna de origen es histórica. La fecha de ratificación corresponde a Guatemala.
 
-**Aplicación.** Las 13 decisiones técnicas de L se resuelven con evidencia sin autorización individual. Las 47 propuestas se adoptan en el alcance de cada bloque. H5 es diseño, los criterios V quedan sujetos a validación y X no autoriza operaciones. La ratificación de G resuelve la decisión de política de P162. La protección y las acciones remotas siguen condicionadas. El permiso de programación requiere una orden posterior. [Lista única de intervenciones humanas](RATIFICACION-2026-12-15.md#intervenciones-humanas).
+**Aplicación.** Las 13 decisiones técnicas de L se resuelven con evidencia sin autorización individual. Las 47 propuestas se adoptan en el alcance de cada bloque. H5 es diseño, los criterios V quedan sujetos a validación y X no autoriza operaciones. La ratificación de G resuelve la política de P162. Una decisión posterior del propietario retira el requisito de visibilidad privada de P161. La protección y las acciones remotas siguen condicionadas. El permiso de programación requiere una orden posterior. [Lista única de intervenciones humanas](RATIFICACION-2026-12-15.md#intervenciones-humanas).
 
 |Resultado documental|Preguntas|
 |---|---|

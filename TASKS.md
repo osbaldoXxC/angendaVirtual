@@ -809,7 +809,7 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación. Implementación, instalación y modificaciones del repositorio.
 - **Archivos permitidos:** `docs/operacion/AUDITORIA-A01.md` (nuevo). El código de aplicación es de solo lectura.
 - **Dependencias:** Ninguna.
-- **Condiciones de la ficha:** Identidad/ruta del repositorio privado existente y acceso autorizado. No inventar develop ni remotos.
+- **Condiciones de la ficha:** Identidad y ruta del repositorio existente, con acceso autorizado según Git Flow. No inventar develop ni remotos.
 - **Criterios de aceptación:** (G01, G02, G06, G07) Ruta y base SHA verificadas, inventario sin modificaciones, discrepancias y preguntas clasificadas, aprobación de alcance posterior. Informe escrito en `docs/operacion/AUDITORIA-A01.md` con hallazgos, riesgos y recomendaciones; `pnpm verify` verde; sin cambios en código de aplicación.
 - **Comando de verificación:** `pnpm verify`. Referencia del tablero. Para A01 corresponde solo la comprobación documental de los gates de la ficha.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
