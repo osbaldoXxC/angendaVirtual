@@ -8,22 +8,23 @@ Las 27 fichas enumeran 142 subtareas propuestas y definen una salida por módulo
 
 T-001, T-002, T-003 y T-004 cubren aportes a A05-T, W01, S01 y A04, respectivamente. Los cierres de módulo siguen sujetos a sus criterios y dependencias.
 
-Antes de reclamar un ticket, verificar el cierre integrado de sus dependencias, la autorización y las rutas permitidas. Los tickets con ficha incompleta permanecen en BLOCKED hasta completar esa lista, incluso si se cerraron sus dependencias. Trazar AP y resultados con SHA, comando y entorno. G05 se aplica por etapas cuando corresponde. I02 verifica la agregación global. Las pruebas y los gates que requieren AWS quedan sujetos a autorización. Consultar [pendientes por gate](docs/gobierno/PENDIENTES-POR-GATE.md).
+**Ratificación del 2026-12-15. Programación en pausa hasta orden expresa.** Consultar [política y límites](docs/gobierno/RATIFICACION-2026-12-15.md), [orquesta](docs/gobierno/ORQUESTA.md) y [gates](docs/gobierno/PENDIENTES-POR-GATE.md). No reclamar, programar, probar ni publicar por la sola presencia de TODO.
 
-Autorización humana vigente: rutas editables autorizadas para T-006 a T-030 (enumeradas y adicionales dentro del módulo del ticket). Catálogo ML aprobado para producto (T-019). Datos reales (T-008) y apply AWS (T-029) NO autorizados.
+|Etapa|Criterio|
+|---|---|
+|Diseño|Identificar contrato y AP del corte. Una pregunta resuelta en la matriz no se vuelve a elevar.|
+|Programación|Tras la orden, TODO con corte parcial permite trabajar solo en su unidad aislada con entradas estables o ficticias y lease propio. Para el resto, exigir dependencias completas.|
+|Integración|La línea **Dependencias** de cada ticket se conserva para integrar el módulo. Exigir SHA, contratos y pruebas reales. T-032 condiciona las escrituras protegidas.|
+|Validación|El criterio local se suma a los del padre. Registrar AP, SHA, entorno, comando, resultados y límites. Los dispositivos, umbrales y gates se verifican en su etapa.|
+|Producción|Cerrada hasta cumplir I02, G13 y permisos específicos de cada acción.|
 
-### Autorizaciones específicas del paso 2
+**Corte histórico de reservas.** El 16 de diciembre a las 01:59 UTC se observaron T-009, T-015 y T-029 con lease y PR en borrador. Se conserva su estado TODO en la base. Verificar titularidad y reanudar únicamente en la rama propia, sin duplicar PR. La nueva fase deberá volver a consultar origin. Las 15 filas con corte pasan de BLOCKED a TODO parcial. T-024, T-024b y T-031 esperan. T-032 se añade sin ejecutar. Total de 38 filas, 18 TODO, 0 IN_PROGRESS declarados en esta base, 4 BLOCKED y los mismos 16 DONE.
 
-Las rutas enumeradas se autorizan para T-006 a T-030. La ampliación a rutas adicionales se limita exclusivamente a T-012, T-014, T-015, T-016, T-018, T-020, T-025, T-026, T-028, T-029 y T-030 cuando sean necesarias para el objetivo del ticket y pertenezcan a su módulo. Fuera de estos límites, detenerse y reportar. Se mantienen los leases de contratos compartidos.
+### Archivos y contratos
 
-- Backend: `apps/backend/src/**`, `apps/backend/tests/**` y `apps/backend/prisma/**` solo si el ticket lo indica.
-- Web: `apps/web/src/**`, `apps/web/tests/**`.
-- Mobile: `apps/mobile/**`.
-- Python/ML: `packages/agenda_nlu/**`.
-- Infra: `docs/operacion/**`, `infra/**`, `.github/workflows/**`.
-- Sync: `apps/backend/src/sync*`, `apps/mobile/src/offline/**`.
+Conservar el permiso por archivo de T-006 a T-030 y la ampliación específica del paso 2 para T-012, T-014, T-015, T-016, T-018, T-020, T-025, T-026, T-028, T-029 y T-030. T-020 sigue cerrado. Aplicar L a cambios futuros necesarios dentro del módulo, documentando antes archivo concreto, motivo, pruebas y escritor único en la ficha del ticket. Las rutas de integración quedan fuera de un corte parcial hasta reunir sus dependencias. No ampliar a seguridad, contratos compartidos ni áreas ajenas por inferencia.
 
-Quedan excluidos los datos privados en ML, las acciones destructivas, el consumo real de AWS y la publicación productiva. Los umbrales y métricas requieren validación humana para declararse aprobados.
+Serializar A05 antes de A07 en `owned-agenda-http.ts` y `timed-appointment-http.ts`, A05 antes de A05-T en `timed-appointment-service.ts`, A07 antes de W02 en `apps/web/src/http.ts` y ML08 antes de ML10 en `NluConversation.tsx`. Los leases formales se mantienen. Sin datos reales, AWS facturable, publicación ni cambios destructivos. El catálogo ML01 conserva su aprobación.
 
 ## Contratos compartidos congelados
 
@@ -48,6 +49,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Objetivo:** Completar la agenda manual personal y laboral, con operaciones sobre citas, búsqueda, historial y restauración.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
 - **Archivos permitidos:** `apps/backend/src/calendar-repository.ts`, `apps/backend/src/owned-agenda-http.ts`, `apps/backend/src/owned-appointment-search-http.ts`, `apps/backend/src/tolerant-search-http.ts`, `apps/backend/src/categories*.ts`, `apps/backend/src/custom-modalities*.ts`, `apps/backend/src/timed-appointment-http.ts`, `apps/backend/src/timed-appointment-mutation.ts`, `apps/backend/src/timed-appointment-service.ts`, `apps/backend/src/civil-appointment-service.ts`, `apps/backend/src/recoverable-appointments.ts`, `apps/backend/src/appointment-soft-delete.ts` (derivado de ficha A05).
+- **Rutas ratificadas del módulo:** `apps/backend/src/historical-correction.ts`, `apps/backend/src/civil-historical-correction.ts` y sus pruebas homónimas. Solo para correcciones históricas auditadas.
 - **Contratos compartidos por confirmar:** Comprobar si el wire o los índices requieren Prisma o `apps/backend/src/application-http.ts`.
 - **Dependencias:** T-008 (A04)
 - **Condiciones de la ficha:** Wire, índices, validación temporal mínima. Sin introducir suposiciones sobre campos pendientes.
@@ -56,6 +58,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
 - **Estado:** TODO. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
+- **Reserva observada:** PR #82 en borrador. Revalidar lease y avance antes de continuar.
 - **Subtareas de la ficha**
   - A05.01. Agenda personal/laboral
   - A05.02. CRUD y privacidad
@@ -63,67 +66,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - A05.04. filtros y búsqueda
   - A05.05. histórico, restauración y eliminación lógica
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
-### T-029 — I01 — Infraestructura local y diseño AWS
-
-- **ID:** T-029
-- **Assignee/Machine:** —
-- **Ficha de origen:** [I01](docs/gobierno/tareas/I01.md) · F06 · P0
-- **Objetivo:** Verificar la infraestructura local y diseñar red, estado Terraform, respaldos, capacidad y operación para AWS.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `docs/operacion/TERRAFORM-Y-RESPALDOS.md`, `docs/operacion/PRESUPUESTO-Y-GATES.md` (derivado de ficha I01). Quedan por delimitar las rutas Terraform y los runbooks específicos de recuperación.
-- **Dependencias:** T-006 (A02), T-008 (A04)
-- **Condiciones de la ficha:** Dominios, SKU, precios, DNS, backup/lock/secretos y autorizaciones facturables.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G10, G11, G12) Diseño reproducible, staging aislado, presupuesto <=18 USD incl impuestos/pruebas, RPO/RTO ensayables. Cualquier apply requiere autorización.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
-- **Subtareas de la ficha**
-  - I01.01. Auditar Docker/ARM
-  - I01.02. Terraform plan y estado
-  - I01.03. red y TLS
-  - I01.04. backup WAL/PITR
-  - I01.05. costos y capacidad
-  - I01.06. runbooks de operación
-- Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica. Pendiente decisión humana.
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
-## IN_PROGRESS
-
-Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
-
-Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
-
-### T-015 — M01 — Móvil base seguro
-
-- **ID:** T-015
-- **Assignee/Machine:** A
-- **Ficha de origen:** [M01](docs/gobierno/tareas/M01.md) · F04 · P1
-- **Objetivo:** Completar la base móvil con navegación, sesión segura, bloqueo en segundo plano y biometría.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/mobile/App.tsx`, `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/SessionManager.tsx`, `apps/mobile/src/session/**`, `apps/mobile/src/session-messages.ts`, `apps/mobile/src/strings.ts` (derivado de ficha M01). Quedan por delimitar las rutas de navegación y biometría que la ficha deja para auditoría.
-- **Dependencias:** T-008 (A04)
-- **Condiciones de la ficha:** Android 14/API 34 aprobado por el usuario el 2026-12-15 como mínimo de producto a validar. iOS, equipos físicos y revisión de parches siguen sujetos a su propia evidencia.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sesiones y cambios de estado seguros en dispositivos físicos, sin credenciales inseguras.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** IN_PROGRESS. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
-- **Subtareas de la ficha**
-  - M01.01. Auditar Expo y NativeWind
-  - M01.02. React Navigation
-  - M01.03. login y SecureStore
-  - M01.04. bloqueo segundo plano
-  - M01.05. biometría y preferencias
-- Autorizado: trabajo de biometría en Android mínimo. iOS y dispositivos físicos quedan pendientes de auditoría.
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-- Lease confirmado por A en `origin` el 2026-12-16T01:39:42Z sobre `c6dc180`.
-- Evidencia sobre `3130f1e`, base `c6dc180`. Reproducción inicial con dos pruebas rojas de lectura privada estando bloqueada. Tras corregir el transporte, seis pruebas con `pnpm exec vitest run apps/mobile/src/session/mobile-session.test.ts` pasan, incluidas respuesta tardía, bloqueo de arranque y reanudación explícita. AP1164 en capa JS. Access permanece en RAM y refresh en SecureStore.
-- `pnpm --filter @agenda-virtual/mobile exec expo export --platform android` generó el bundle Hermes con Expo 58.1.2/RN 0.88.2. El manifiesto de RN exige `compileSdk=37` y `targetSdk=36`, con mínimo técnico 24. Se autorizó la instalación oficial de API 37 y de la imagen API 34 para el ensayo local. SecureStore, biometría y suspensión nativas quedan NO EJECUTADOS. AP696/AP765 pendientes.
-
-
-## BLOCKED
 
 ### T-010 — A05-T — Temporal y recurrencias
 
@@ -135,12 +77,16 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Archivos permitidos:** `apps/backend/src/civil-temporal.ts`, `apps/backend/src/civil-appointment-dates.ts`, `apps/backend/src/civil-recurrence.ts`, `apps/backend/src/civil-series-*.ts`, `apps/backend/src/timed-appointment-service.ts`, `apps/backend/src/timed-appointment-service.test.ts`, `apps/backend/src/civil-appointment-edit.ts` (derivado de ficha A05-T).
 - **Contratos compartidos por confirmar:** Comprobar si las recurrencias requieren cambios en Prisma o en la composición HTTP.
 - **Dependencias:** T-009 (A05)
-- **Condiciones de la ficha:** Resolver límites de expansión, extremos exactos y diálogo DST antes de cada caso afectado.
+- **Condiciones de la ficha:** Aplicar H2 y medir el límite de expansión antes de integrar.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Extremos inclusivo/exclusivo, DST explícito, día completo ocupado por defecto, conteo y preservación de ocurrencias pasadas.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-009.
+- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-009.
+- **Programación independiente:** 01/03 · Calendario civil, zona y expansión acotada en funciones puras.
+- **Rutas del corte:** `apps/backend/src/civil-temporal.ts`, `apps/backend/src/civil-recurrence.ts`.
+- **Aceptación local:** Nominal 29/02 recuperado, intervalos semiabiertos, DST exige elección y sin duplicar conteo.
+- **Integración y validación:** H2 y T-009 para persistir, validar series y proteger historia. timed-appointment-service.ts se serializa con A05.
 - **Subtareas de la ficha**
   - A05-T.01. Zona efectiva y DST
   - A05-T.02. eventos sin hora/all-day
@@ -164,7 +110,11 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-009, T-010.
+- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-009, T-010.
+- **Programación independiente:** 05 · Clasificar vencimiento y destinatarios de avisos ficticios sin despacho.
+- **Rutas del corte:** `apps/backend/src/reminder-service.ts`.
+- **Aceptación local:** Un aviso vencido o con destinatario retirado no resulta enviable, duplicados colapsan.
+- **Integración y validación:** H1/H2/H5. Esperar revisiones de A05 y A05-T, RPO y contrato de aprobación para outbox y mutaciones. Probar OP06.
 - **Subtareas de la ficha**
   - A06.01. Delegar y acuses
   - A06.02. solicitudes y expiración 7 días
@@ -181,7 +131,8 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [A07](docs/gobierno/tareas/A07.md) · F03 · P1
 - **Objetivo:** Completar claves, ETag, invalidación y revalidación en clientes, con degradación segura ante fallos de Redis.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/backend/src/owned-agenda-http.ts`, `apps/backend/src/timed-appointment-http.ts`, `apps/web/src/http.ts`, `apps/web/src/private-web-transport.mjs` (derivado de ficha A07). Queda por delimitar el adaptador Redis.
+- **Archivos permitidos:** `apps/backend/src/owned-agenda-http.ts`, `apps/backend/src/timed-appointment-http.ts`, `apps/web/src/http.ts`, `apps/web/src/private-web-transport.mjs` (derivado de ficha A07).
+- **Rutas ratificadas del módulo:** `apps/backend/src/cache/agenda-keys.ts`, `apps/backend/src/cache/redis-adapter.ts` y `apps/backend/tests/cache-*.test.ts`. Solo caché revalidada. Ninguna autoridad de permisos ni cola ML.
 - **Contratos compartidos por confirmar:** Comprobar si la revalidación afecta tipos exportados en `packages/**` o la composición HTTP.
 - **Dependencias:** T-011 (A06)
 - **Condiciones de la ficha:** TTL/claves, matriz de degradación y pruebas de atomicidad.
@@ -189,7 +140,11 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-011.
+- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-011.
+- **Programación independiente:** 01/05 · Claves de caché por identidad y matriz de degradación sin Redis real.
+- **Rutas del corte:** `apps/backend/src/cache/agenda-keys.ts` (ruta futura), `apps/backend/src/cache/redis-adapter.ts` (ruta futura).
+- **Aceptación local:** Los cambios de sesión, representación o vínculo no comparten clave. Fallo no concede lectura.
+- **Integración y validación:** T-011 fija invalidaciones. Integrar 304 solo tras autorización, sin competir con A05 en rutas HTTP ni W02 en transporte.
 - **Subtareas de la ficha**
   - A07.01. Claves por alcance
   - A07.02. ETag tras auth
@@ -212,7 +167,11 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-009. T-008 integrado en alcance local.
+- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-009. T-008 integrado en alcance local.
+- **Programación independiente:** 02/05 · Tokens, i18n y navegación adaptable con estado en memoria.
+- **Rutas del corte:** `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`.
+- **Aceptación local:** Vista mensual desde lunes, ambos idiomas, foco visible y cambio de tema sin almacenamiento web.
+- **Integración y validación:** H3 y auditoría de dependencias antes de instalar. Agenda real y editor esperan T-009 y verificación de contratos.
 - **Subtareas de la ficha**
   - W01.01. Auditar Tailwind/shadcn/router
   - W01.02. tokens índigo e i18n
@@ -228,14 +187,19 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [W02](docs/gobierno/tareas/W02.md) · F04 · P1
 - **Objetivo:** Completar bandejas, acuses, avisos, búsqueda y preferencias web, con revalidación y pruebas de accesibilidad.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/web/src/Collaboration*.tsx`, `apps/web/src/NotificationInbox.tsx`, `apps/web/src/SharedAcknowledge.tsx`, `apps/web/src/AppointmentSearch.tsx`, `apps/web/src/ReminderPreferences.tsx`, `apps/web/src/http.ts` (derivado de ficha W02). Quedan por delimitar las rutas propias de E2E y axe-core de colaboración.
+- **Archivos permitidos:** `apps/web/src/Collaboration*.tsx`, `apps/web/src/NotificationInbox.tsx`, `apps/web/src/SharedAcknowledge.tsx`, `apps/web/src/AppointmentSearch.tsx`, `apps/web/src/ReminderPreferences.tsx`, `apps/web/src/http.ts` (derivado de ficha W02).
+- **Rutas ratificadas del módulo:** `apps/web/tests/collaboration/**`. Solo flujos E2E, fixtures y axe de colaboración.
 - **Dependencias:** T-013 (W01), T-011 (A06), T-012 (A07)
 - **Condiciones de la ficha:** Versiones estables vigentes, Safari real, auditoría de componentes.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Playwright/axe-core, WCAG 2.2 AA manual, permisos y estados accesibles. Navegadores reales según alcance.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-013, T-011, T-012.
+- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-013, T-011, T-012.
+- **Programación independiente:** 01/05 · Estados vacíos, denegados y de error de bandeja con fixtures.
+- **Rutas del corte:** `apps/web/src/NotificationInbox.tsx`, `apps/web/tests/collaboration/notification-inbox.test.tsx` (ruta futura).
+- **Aceptación local:** No quedan datos al revocar. Operable con teclado y mensajes bilingües.
+- **Integración y validación:** H3, contratos de W01/A06/A07, navegador real y axe. Reservar http.ts tras T-012.
 - **Subtareas de la ficha**
   - W02.01. Bandejas y acuses
   - W02.02. avisos y búsqueda
@@ -244,6 +208,35 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - W02.05. E2E y axe-core
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
+### T-015 — M01 — Móvil base seguro
+
+- **ID:** T-015
+- **Assignee/Machine:** A
+- **Ficha de origen:** [M01](docs/gobierno/tareas/M01.md) · F04 · P1
+- **Objetivo:** Completar la base móvil con navegación, sesión segura, bloqueo en segundo plano y biometría.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/mobile/App.tsx`, `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/SessionManager.tsx`, `apps/mobile/src/session/**`, `apps/mobile/src/session-messages.ts`, `apps/mobile/src/strings.ts` (derivado de ficha M01).
+- **Rutas ratificadas del módulo:** `apps/mobile/src/navigation/**` y `apps/mobile/src/session/biometrics.ts`. Navegación y bloqueo Android. iOS tras auditoría.
+- **Dependencias:** T-008 (A04)
+- **Condiciones de la ficha:** Android 14/API 34 aprobado por el usuario el 2026-12-15 como mínimo de producto a validar. iOS, equipos físicos y revisión de parches siguen sujetos a su propia evidencia.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sesiones y cambios de estado seguros en dispositivos físicos, sin credenciales inseguras.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** IN_PROGRESS. T-008 integrado para desarrollo local. Ensayo Android de la sesión en curso.
+- **Reserva propia revalidada:** PR #83 en borrador. A conserva la reserva.
+- **Subtareas de la ficha**
+  - M01.01. Auditar Expo y NativeWind
+  - M01.02. React Navigation
+  - M01.03. login y SecureStore
+  - M01.04. bloqueo segundo plano
+  - M01.05. biometría y preferencias
+- Autorizado: trabajo de biometría en Android mínimo. iOS y dispositivos físicos quedan pendientes de auditoría.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+- Lease confirmado por A en `origin` el 2026-12-16T01:39:42Z sobre `c6dc180`.
+- Evidencia sobre `3130f1e`, base `c6dc180`. Reproducción inicial con dos pruebas rojas de lectura privada estando bloqueada. Tras corregir el transporte, seis pruebas con `pnpm exec vitest run apps/mobile/src/session/mobile-session.test.ts` pasan, incluidas respuesta tardía, bloqueo de arranque y reanudación explícita. AP1164 en capa JS. Access permanece en RAM y refresh en SecureStore.
+- `pnpm --filter @agenda-virtual/mobile exec expo export --platform android` generó el bundle Hermes con Expo 58.1.2/RN 0.88.2. El manifiesto de RN exige `compileSdk=37` y `targetSdk=36`, con mínimo técnico 24. Se autorizó la instalación oficial de API 37 y de la imagen API 34 para el ensayo local. SecureStore, biometría y suspensión nativas quedan NO EJECUTADOS. AP696/AP765 pendientes.
+
 ### T-016 — M02 — Móvil agenda
 
 - **ID:** T-016
@@ -251,14 +244,19 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [M02](docs/gobierno/tareas/M02.md) · F04 · P1
 - **Objetivo:** Completar la agenda móvil con calendario, editor, colaboración y avisos, con pruebas nativas y de conectividad.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/mobile/src/CalendarViews.tsx`, `apps/mobile/src/AppointmentEditor.tsx`, `apps/mobile/src/Collaboration*.tsx`, `apps/mobile/src/NotificationInbox.tsx`, `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/Reminder*.tsx`, `apps/mobile/src/useCivilCalendar.ts`, `apps/mobile/src/useTimedCalendar.ts` (derivado de ficha M02). Queda por delimitar la ruta de Maestro.
+- **Archivos permitidos:** `apps/mobile/src/CalendarViews.tsx`, `apps/mobile/src/AppointmentEditor.tsx`, `apps/mobile/src/Collaboration*.tsx`, `apps/mobile/src/NotificationInbox.tsx`, `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/Reminder*.tsx`, `apps/mobile/src/useCivilCalendar.ts`, `apps/mobile/src/useTimedCalendar.ts` (derivado de ficha M02).
+- **Rutas ratificadas del módulo:** `apps/mobile/.maestro/agenda/**`. Flujos de agenda y consentimiento con datos ficticios.
 - **Dependencias:** T-015 (M01), T-011 (A06), T-012 (A07)
 - **Condiciones de la ficha:** Matriz plataformas y dispositivos, auditoría dependencias.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Maestro y pruebas físicas, TalkBack/VoiceOver, consentimiento y permisos.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-015, T-011, T-012.
+- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-015, T-011, T-012.
+- **Programación independiente:** 02/03 · Panel de consentimiento y estados de aviso sin registrar token.
+- **Rutas del corte:** `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/NotificationInbox.tsx`.
+- **Aceptación local:** Denegar push conserva aviso interno. Revocar limpia vista sin filtrar contenido.
+- **Integración y validación:** H2/H3, sesión M01, API A06 y revalidación A07. Maestro, TalkBack, VoiceOver y conexión irregular antes de cierre.
 - **Subtareas de la ficha**
   - M02.01. Calendario y editor
   - M02.02. delegación y avisos
@@ -281,7 +279,11 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-016, T-012.
+- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-016, T-012.
+- **Programación independiente:** 02/04 · Política pura de vencimiento y ventana con tiempo inyectado en pruebas.
+- **Rutas del corte:** `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/offline-gate.ts`.
+- **Aceptación local:** Bloqueo si el reloj es dudoso. Purga antes de leer a 168 h. Desbloquear no extiende el plazo.
+- **Integración y validación:** H4. Integrar solo con M02 y A07, validar cifrado de archivos auxiliares, Keystore/Keychain y reinstalación en equipos reales.
 - **Subtareas de la ficha**
   - S01.01. Auditar almacenamiento/llaves
   - S01.02. ventana 30/90 días por solapamiento
@@ -297,14 +299,19 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [S02](docs/gobierno/tareas/S02.md) · F04 · P1
 - **Objetivo:** Completar la sincronización offline con cola cifrada, revalidación, idempotencia y resolución manual de conflictos.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/mobile/src/offline/preparation.ts`, `apps/mobile/src/offline/sync-coordinator.ts`, `apps/mobile/src/offline/conflict.ts` (derivado de ficha S02). Queda por delimitar la ruta del endpoint de sincronización según el contrato pendiente.
+- **Archivos permitidos:** `apps/mobile/src/offline/preparation.ts`, `apps/mobile/src/offline/sync-coordinator.ts`, `apps/mobile/src/offline/conflict.ts` (derivado de ficha S02).
+- **Rutas ratificadas del módulo:** `apps/backend/src/sync-http.ts`, `apps/backend/src/sync-batch.ts` y `apps/mobile/src/offline/sync-*.ts`. Endpoint y lotes. Añadir `apps/backend/tests/sync-*.test.ts` mediante L. Composición HTTP y tipos aparte.
 - **Dependencias:** T-017 (S01), T-011 (A06)
 - **Condiciones de la ficha:** Contrato sync y manejo de rechazos/transacciones antes de ejecutar.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin overwrites ni bypass, borradores autorizados hasta resolución/vencimiento, recuperación y revocación probadas.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-017, T-011.
+- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-017, T-011.
+- **Programación independiente:** 04 · Comparación por campo y propuestas manuales en memoria ficticia.
+- **Rutas del corte:** `apps/mobile/src/offline/conflict.ts`, `apps/mobile/src/offline/preparation.ts`.
+- **Aceptación local:** Dos ediciones en conflicto exigen elección explícita. No superar las ocho operaciones.
+- **Integración y validación:** H4. T-017 y T-011 antes de persistir o enviar. Contrato de lotes, OTP en línea, versión, idempotencia y RPO para aplicar.
 - **Subtareas de la ficha**
   - S02.01. Cola cifrada
   - S02.02. revalidación y reautenticación
@@ -322,42 +329,22 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
 - **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/spanish_dates.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_times.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_temporal.py`, `packages/agenda_nlu/src/agenda_nlu/temporal_*.py`, `packages/agenda_nlu/src/agenda_nlu/civil_context.py`, `packages/agenda_nlu/src/agenda_nlu/dialogue_turn.py`, `apps/backend/src/nlu-explicit-date.ts`, `apps/backend/src/nlu-proposal-turn.ts`, `packages/agenda_nlu/tests/test_spanish_temporal.py`, `packages/agenda_nlu/tests/test_temporal_features.py` (derivado de ficha ML05).
 - **Dependencias:** T-019 (ML01), T-010 (A05-T)
-- **Condiciones de la ficha:** Conversaciones simultáneas pendiente, límites y almacenamiento por benchmarking.
+- **Condiciones de la ficha:** Una conversación activa por sesión. Medir límites y almacenamiento.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09) No inventar fechas/citas, autorización de alternativas y separación por cuenta/sesión/ámbito.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-010. T-019 integrado.
+- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-010. T-019 integrado.
+- **Programación independiente:** 01/02 · Interpretar expresiones españolas con reloj fijo y catálogo ML01.
+- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/spanish_dates.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_times.py`, `packages/agenda_nlu/tests/test_spanish_temporal.py`.
+- **Aceptación local:** Devolver ambigüedad sin inventar zona, fecha ni identificador.
+- **Integración y validación:** T-019 integrado. H2/H6 y T-010 para resolver equivalencia temporal. Medir contexto antes de integrar el diálogo.
 - **Subtareas de la ficha**
   - ML05.01. Resolución temporal determinista
   - ML05.02. ambigüedad
   - ML05.03. contexto 30 min
   - ML05.04. comparar Redis/RAM y límite turnos
   - ML05.05. propuestas 5 min
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
-### T-024 — ML06 — Calibración y calidad
-
-- **ID:** T-024
-- **Assignee/Machine:** —
-- **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · F05 · P1
-- **Objetivo:** Calibrar en validación, evaluar el rechazo seguro y medir el candidato por tipo de operación y riesgo.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`, `packages/agenda_nlu/src/agenda_nlu/validation_evaluation.py`, `packages/agenda_nlu/src/agenda_nlu/quality_report.py`, `packages/agenda_nlu/src/agenda_nlu/blind_evaluation.py`, `packages/agenda_nlu/tests/test_family_calibration.py` (derivado de ficha ML06).
-- **Dependencias:** T-022 (ML04), T-023 (ML05)
-- **Condiciones de la ficha:** Umbrales, métricas y método de detección por evaluar.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Rechazo seguro, no contaminación, informe por intención/entidad/operación/riesgo sin umbrales inventados.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-023. B coordina T-024a y T-024b. El cierre de ML06 requiere ambos resultados, validación humana de los umbrales y prueba congelada. T-022 integrado.
-- **Subtareas de la ficha**
-  - ML06.01. Comparar detección desconocidos
-  - ML06.02. calibrar en validación
-  - ML06.03. medir por riesgo
-  - ML06.04. fijar umbrales con aprobación
-  - ML06.05. prueba congelada
-- Autorizado: proponer umbrales y métricas con justificación técnica y documentar las herramientas de escaneo. No autorizado: declarar aprobados los umbrales o métricas ni publicar. Estado de umbrales y métricas: propuestos, pendientes de validación humana. Pendiente decisión humana.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-024a — ML06 — Propuesta de umbrales y métricas
@@ -372,21 +359,11 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
 - **Lease:** `refs/heads/lease/T-024a` al reclamar.
-- **Estado:** BLOCKED · T-023. T-022 integrado.
-
-### T-024b — ML06 — Evaluación de la propuesta
-
-- **ID:** T-024b
-- **Assignee/Machine:** B
-- **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · hijo de T-024. Hereda sus restricciones y gates.
-- **Objetivo:** ML06.03 y preparación de ML06.05. Evaluar la propuesta de T-024a en validación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/validation_evaluation.py`, `packages/agenda_nlu/src/agenda_nlu/quality_report.py`, `packages/agenda_nlu/src/agenda_nlu/blind_evaluation.py`, `packages/agenda_nlu/tests/test_family_calibration.py`.
-- **Dependencias:** T-022 (ML04), T-023 (ML05), propuesta versionada de T-024a en la rama del módulo
-- **Criterios de aceptación:** Registrar SHA de la propuesta y resultados por intención, entidad, operación y riesgo. Mantener cerrados test y holdout hasta la aprobación de ML06.04.
-- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
-- **Modelo asignado por el orquestador:** subagente `tester` de B con GPT-6 Luna.
-- **Lease:** `refs/heads/lease/T-024b` al reclamar.
-- **Estado:** BLOCKED · T-023, propuesta de T-024a. T-022 integrado.
+- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-023. T-022 integrado.
+- **Programación independiente:** 01/02 · Preparar comparación OOD y calibración preliminar no temporal con validación T-022.
+- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`.
+- **Aceptación local:** Informe preliminar reproducible con hash de validación, sin tocar test ni reserva independiente.
+- **Integración y validación:** Recalcular al incorporar T-023. La propuesta final requiere SHA en la rama padre. Los umbrales siguen candidatos.
 
 ### T-025 — ML07 — Optimización y registro
 
@@ -395,14 +372,19 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [ML07](docs/gobierno/tareas/ML07.md) · F05 · P2
 - **Objetivo:** Comparar candidatos optimizados en ARM64 y preparar su registro, activación y reversión con evidencia.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/weak_onnx.py`, `packages/agenda_nlu/src/agenda_nlu/int8_turn.py`, `packages/agenda_nlu/src/agenda_nlu/cpu_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/compact_benchmark.py`, `packages/agenda_nlu/tests/test_weak_onnx.py` (derivado de ficha ML07). Quedan por delimitar el manifiesto y la ruta del registro de artefactos.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/weak_onnx.py`, `packages/agenda_nlu/src/agenda_nlu/int8_turn.py`, `packages/agenda_nlu/src/agenda_nlu/cpu_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/compact_benchmark.py`, `packages/agenda_nlu/tests/test_weak_onnx.py` (derivado de ficha ML07).
+- **Rutas ratificadas del módulo:** `packages/agenda_nlu/src/agenda_nlu/artifact_manifest.py`, `packages/agenda_nlu/src/agenda_nlu/artifact_registry.py` y tests homónimos con prefijo `test_` en `packages/agenda_nlu/tests/`. Metadatos y registro local ficticio, sin pesos o carga S3.
 - **Dependencias:** T-024 (ML06)
 - **Condiciones de la ficha:** Compatibilidad real, método de activación y alternativa autorizada.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10, G12) Candidato seleccionado con evidencia, S3 privado sujeto a presupuesto, últimas tres versiones y activo/rollback protegidos, reserva RAM 20%.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-024.
+- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-024.
+- **Programación independiente:** 04 · Validar esquema local de manifiesto y digest con artefacto ficticio.
+- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/artifact_manifest.py` (ruta futura), `packages/agenda_nlu/tests/test_artifact_manifest.py` (ruta futura).
+- **Aceptación local:** Rechazar digest alterado y proteger versiones activa y de retorno. Sin subir objetos.
+- **Integración y validación:** T-024 para optimizar candidato real. Medir ONNX, precisión y ARM, margen 20 % en sustitución. Activación y S3 separados.
 - **Subtareas de la ficha**
   - ML07.01. Evaluar ONNX ARM64
   - ML07.02. comparar FP32 FP16 INT8
@@ -418,7 +400,8 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [ML08](docs/gobierno/tareas/ML08.md) · F05 · P1
 - **Objetivo:** Completar la integración del NLU textual, con coordinador global, cuotas, reintentos, confirmaciones e historial privado.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/backend/src/nlu-running-job.ts`, `apps/backend/src/nlu-text-turn.ts`, `apps/backend/src/nlu-proposal-confirmation.ts`, `apps/backend/tests/nlu-text-turn.test.ts`, `apps/backend/tests/nlu-proposal-confirmation.test.ts`, `apps/web/src/NluConversation.tsx` (derivado de ficha ML08). Quedan por delimitar el coordinador Redis y el almacenamiento de historial y feedback.
+- **Archivos permitidos:** `apps/backend/src/nlu-running-job.ts`, `apps/backend/src/nlu-text-turn.ts`, `apps/backend/src/nlu-proposal-confirmation.ts`, `apps/backend/tests/nlu-text-turn.test.ts`, `apps/backend/tests/nlu-proposal-confirmation.test.ts`, `apps/web/src/NluConversation.tsx` (derivado de ficha ML08).
+- **Rutas ratificadas del módulo:** `apps/backend/src/nlu-queue-policy.ts`, `apps/backend/src/nlu-redis-coordinator.ts`, `apps/backend/src/ml-coordinator.ts`, `apps/backend/src/nlu-history.ts`, `apps/backend/src/nlu-feedback.ts` y `apps/backend/tests/nlu-*.test.ts` del alcance. No reemplazar unilateralmente coordinación SQL, ni cambiar retenciones o esquema.
 - **Contratos compartidos por confirmar:** Comprobar si la integración textual requiere `apps/backend/src/application-http.ts` o tipos exportados en `packages/**`.
 - **Dependencias:** T-025 (ML07), T-011 (A06), T-012 (A07)
 - **Condiciones de la ficha:** Lua y equidad por evaluar, acceso feedback pendiente, límites de texto y contexto.
@@ -426,7 +409,11 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-025, T-011, T-012.
+- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-025, T-011, T-012.
+- **Programación independiente:** 01/03 · Simular política de equidad y cuotas, sin crear cola activa.
+- **Rutas del corte:** `apps/backend/src/nlu-queue-policy.ts` (ruta futura), `apps/backend/tests/nlu-queue-policy.test.ts` (ruta futura).
+- **Aceptación local:** Límite global 1, pendientes 20/5, tiempos independientes, ningún trabajo duplicado al vencer.
+- **Integración y validación:** H6. Con T-025/A06/A07 probar Lua y fencing. Resolver transición desde ml-coordinator.ts sin dos autoridades de admisión y reservar integración HTTP.
 - **Subtareas de la ficha**
   - ML08.01. Coordinador Redis
   - ML08.02. cuotas 20/5 y una activa
@@ -450,7 +437,11 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-015. T-019 integrado.
+- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-015. T-019 integrado.
+- **Programación independiente:** 04 · Admisión y limpieza de flujos de bytes sintéticos sin micrófono.
+- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/tests/test_stt_turn.py`.
+- **Aceptación local:** Rechazar exceso de bytes o duración sin persistir audio ni dejar buffers al cancelar.
+- **Integración y validación:** H6. T-019 integrado. Esperar T-015 para captura, autorización y formatos reales. Evaluar Vosk, revisión y carga ARM.
 - **Subtareas de la ficha**
   - ML09.01. Evaluar Vosk español/ARM64
   - ML09.02. formatos compatibles
@@ -466,14 +457,19 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [ML10](docs/gobierno/tareas/ML10.md) · F05 · P1
 - **Objetivo:** Completar la interacción de texto y voz, con TTS local candidato, controles de reproducción y alternativa textual.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/local_speech.py`, `packages/agenda_nlu/src/agenda_nlu/voice_preview.py`, `apps/web/src/VoicePrivacyPanel.tsx`, `apps/web/src/localVoiceFeedback.ts`, `apps/web/src/NluConversation.tsx`, `apps/web/tests/local-voice-feedback.test.cjs`, `apps/web/tests/nlu-conversation.test.cjs`, `packages/agenda_nlu/tests/test_local_speech.py` (derivado de ficha ML10). Queda por delimitar la integración de Piper si se aprueba la evaluación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/local_speech.py`, `packages/agenda_nlu/src/agenda_nlu/voice_preview.py`, `apps/web/src/VoicePrivacyPanel.tsx`, `apps/web/src/localVoiceFeedback.ts`, `apps/web/src/NluConversation.tsx`, `apps/web/tests/local-voice-feedback.test.cjs`, `apps/web/tests/nlu-conversation.test.cjs`, `packages/agenda_nlu/tests/test_local_speech.py` (derivado de ficha ML10).
+- **Rutas ratificadas del módulo:** `packages/agenda_nlu/src/agenda_nlu/piper_adapter.py` y `packages/agenda_nlu/tests/test_piper_adapter.py`. Solo evaluación local tras auditoría. Integración nativa o web adicional requiere matriz compatible y rutas propias.
 - **Dependencias:** T-026 (ML08), T-027 (ML09)
 - **Condiciones de la ficha:** Piper licencias/compatibilidad y rendimiento por evaluar, configuración privacidad.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10) Flujo E2E sin acceso indebido, voz automática solo entrada voz, permisos por tipo, alternativa textual.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-026, T-027.
+- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-026, T-027.
+- **Programación independiente:** 03/06 · Filtro de voz y retorno a texto sin sintetizador.
+- **Rutas del corte:** `apps/web/src/localVoiceFeedback.ts`, `apps/web/tests/local-voice-feedback.test.cjs`.
+- **Aceptación local:** Todos los tipos sensibles apagados inicialmente y silencio si no se verifica el permiso.
+- **Integración y validación:** H6. Esperar T-026/027, licencia y evaluación de Piper por plataforma. Serializar NluConversation.tsx con T-026.
 - **Subtareas de la ficha**
   - ML10.01. Integrar texto/voz
   - ML10.02. Piper local candidato
@@ -490,14 +486,19 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [I02](docs/gobierno/tareas/I02.md) · F06 · P0
 - **Objetivo:** Consolidar la regresión integral, la cobertura, la accesibilidad, la seguridad y la evidencia operativa de los gates.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `coverage.config.mjs`, `vitest.full-coverage.config.mjs`, `experiments/coverage-*.mjs`, `experiments/coverage-*.d.mts`, `tests/coverage-aggregate.test.ts` (derivado de ficha I02). Quedan por delimitar rutas de k6, herramientas de escaneo y evidencia de ensayos.
+- **Archivos permitidos:** `coverage.config.mjs`, `vitest.full-coverage.config.mjs`, `experiments/coverage-*.mjs`, `experiments/coverage-*.d.mts`, `tests/coverage-aggregate.test.ts` (derivado de ficha I02).
+- **Rutas ratificadas del módulo:** `infra/quality/k6/**`, `infra/quality/scans/**` y `docs/operacion/evidencias/I02/**`. Metodología, fixtures locales y reportes depurados. Sin cambios CI ni escaneos externos.
 - **Dependencias:** T-029 (I01), T-014 (W02), T-016 (M02), T-018 (S02), T-028 (ML10)
 - **Condiciones de la ficha:** Umbrales de rendimiento, revisión legal y riesgo, herramientas auditadas, evidencia de recuperación.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12) Todos críticos PASS, cada cobertura >=80%, sin altos/críticos, RPO<=1h RTO<=8h demostrados, evidencia completa.
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-029, T-014, T-016, T-018, T-028.
+- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-029, T-014, T-016, T-018, T-028.
+- **Programación independiente:** 02 · Fixtures para agregación y trazabilidad AP763 sin certificar cobertura.
+- **Rutas del corte:** `tests/coverage-aggregate.test.ts`, `experiments/coverage-*.mjs`.
+- **Aceptación local:** Detectar archivos omitidos, doble conteo y métricas incompatibles con datos sintéticos.
+- **Integración y validación:** T-029/014/016/018/028 antes de campaña integral. E2E físicos, cuatro métricas, seguridad, p95, costo, G11 y riesgo jurídico antes de salida.
 - **Subtareas de la ficha**
   - I02.01. Regresión integral
   - I02.02. agregación V8/Istanbul
@@ -506,8 +507,66 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - I02.05. k6 y ARM
   - I02.06. ensayo RPO/RTO y presupuesto
   - I02.07. revisión legal/riesgo
-- Autorizado: proponer umbrales y métricas con justificación técnica y documentar las herramientas de escaneo. No autorizado: declarar aprobados los umbrales o métricas ni publicar. Estado de umbrales y métricas: propuestos, pendientes de validación humana. Pendiente decisión humana. La revisión legal y de riesgo sigue pendiente.
+- Autorizado: proponer umbrales y métricas con justificación técnica y documentar las herramientas de escaneo. No autorizado: declarar aprobados los umbrales o métricas ni publicar. Estado de umbrales y métricas: propuestos, pendientes de validación humana. La revisión legal y de riesgo sigue pendiente.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+
+### T-032 — Seguridad — Autoridad durable de escritura
+
+- **ID:** T-032
+- **Assignee/Machine:** —. A para la parte Docker/ARM. Responsable de seguridad y revisión independiente por asignar.
+- **Ficha de origen:** [ADR R](docs/decisiones/ADR-RPO-AUTORIDAD-ESCRITURA.md) · transversal A03/A04 e I01. No añade un módulo ni un PR por subtarea.
+- **Objetivo:** Verificar protección local mediante copia, cadena WAL, identidad, generación, vigencia y revocación transaccional.
+- **No objetivos:** Habilitar producción, eludir denegación, modificar seguridad ajena al ADR, aplicar infraestructura o restaurar datos reales.
+- **Archivos permitidos:** `apps/backend/src/rpo-write-authority.ts`, `apps/backend/src/rpo-evidence.ts`, `apps/backend/tests/rpo-*.test.ts`, `infra/recovery/local/**` y `docs/operacion/runbooks/autoridad-rpo.md`. Con leases separados, `apps/backend/prisma/schema.prisma` y una migración nueva aditiva en `apps/backend/prisma/migrations/**`. No reescribir migraciones anteriores.
+- **Dependencias:** T-007 y T-008 integrados localmente. Esperar contrato local verificable de T-029 (I01.04) con SHA, entorno y custodia separados. No exigir SKU, DNS, financiación AWS ni el cierre productivo de I01.
+- **Criterios de aceptación:** G01–G07 aplicables y ensayo local G11 según ADR. Evidencia de denegación, carrera, caducidad durante espera, PITR, reconciliación y commit positivo ficticio sin dobles del guard. Producción se valida en I01/I02. Los parámetros candidatos requieren medición.
+- **Comando de verificación:** `pnpm verify` y pruebas del ADR en entorno aislado durante la fase autorizada. NO EJECUTADO.
+- **Modelo asignado por el orquestador:** pendiente.
+- **Estado:** TODO para el alcance local aprobado. T-007 y T-008 integrados. El [contrato local I01.04](docs/operacion/runbooks/recuperacion-local.md) aporta el ensayo `66eb9f2` y su evidencia. Confirmar que ambos figuran en `origin/develop` antes de reclamar. Las reservas de contratos, los criterios transaccionales y el cierre operativo conservan sus condiciones.
+
+## IN_PROGRESS
+
+Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
+
+## BLOCKED
+
+### T-024 — ML06 — Calibración y calidad
+
+- **ID:** T-024
+- **Assignee/Machine:** —
+- **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · F05 · P1
+- **Objetivo:** Calibrar en validación, evaluar el rechazo seguro y medir el candidato por tipo de operación y riesgo.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`, `packages/agenda_nlu/src/agenda_nlu/validation_evaluation.py`, `packages/agenda_nlu/src/agenda_nlu/quality_report.py`, `packages/agenda_nlu/src/agenda_nlu/blind_evaluation.py`, `packages/agenda_nlu/tests/test_family_calibration.py` (derivado de ficha ML06).
+- **Dependencias:** T-022 (ML04), T-023 (ML05)
+- **Condiciones de la ficha:** Umbrales, métricas y método de detección por evaluar.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Rechazo seguro, no contaminación, informe por intención/entidad/operación/riesgo sin umbrales inventados.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED · T-023. B coordina T-024a y T-024b. El corte preliminar de T-024a se habilita por separado. No reclamar el padre para ejecutar el corte. El cierre de ML06 requiere ambos resultados, validación humana de los umbrales y prueba congelada. T-022 integrado.
+- **Subtareas de la ficha**
+  - ML06.01. Comparar detección desconocidos
+  - ML06.02. calibrar en validación
+  - ML06.03. medir por riesgo
+  - ML06.04. fijar umbrales con aprobación
+  - ML06.05. prueba congelada
+- Autorizado: proponer umbrales y métricas con justificación técnica y documentar las herramientas de escaneo. No autorizado: declarar aprobados los umbrales o métricas ni publicar. Estado de umbrales y métricas: propuestos, pendientes de validación humana.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+
+### T-024b — ML06 — Evaluación de la propuesta
+
+- **ID:** T-024b
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · hijo de T-024. Hereda sus restricciones y gates.
+- **Objetivo:** ML06.03 y preparación de ML06.05. Evaluar la propuesta de T-024a en validación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/validation_evaluation.py`, `packages/agenda_nlu/src/agenda_nlu/quality_report.py`, `packages/agenda_nlu/src/agenda_nlu/blind_evaluation.py`, `packages/agenda_nlu/tests/test_family_calibration.py`.
+- **Dependencias:** T-022 (ML04), T-023 (ML05), propuesta versionada de T-024a en la rama del módulo
+- **Criterios de aceptación:** Registrar SHA de la propuesta y resultados por intención, entidad, operación y riesgo. Mantener cerrados test y holdout hasta la aprobación de ML06.04.
+- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
+- **Modelo asignado por el orquestador:** subagente `tester` de B con GPT-6 Luna.
+- **Lease:** `refs/heads/lease/T-024b` al reclamar.
+- **Estado:** BLOCKED · T-023, propuesta de T-024a. T-022 integrado.
 
 ### T-031 — I03 — Entrega manual autorizada
 
@@ -516,14 +575,14 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **Ficha de origen:** [I03](docs/gobierno/tareas/I03.md) · F07 · P0
 - **Objetivo:** Preparar la entrega manual mediante autorizaciones independientes y comprobaciones de versión, respaldo, rollback y operación.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** pendiente de ficha: La ficha indica verificación y reporte de entrega, pero no ubica el reporte editable ni autoriza ejecutar la publicación.
+- **Archivos permitidos:** `docs/operacion/ENTREGA-I03.md` exclusivamente para el informe futuro tras T-030 y autorización de entrega.
 - **Dependencias:** T-030 (I02)
 - **Condiciones de la ficha:** Dominios y roles operativos, gates productivos y autorización expresa. No ejecutar esta planificación.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13) Autorizaciones independientes, SHA/digest y rollback comprobados, admin/suplente designados, gates productivos antes de publicación.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-030 (I02). Ficha incompleta: rutas editables por autorizar.
+- **Estado:** BLOCKED. Bloqueado por T-030 (I02). Ruta de informe delimitada. G13 y autorización de cada operación pendientes.
 - **Subtareas de la ficha**
   - I03.01. Aprobar entregable develop a main
   - I03.02. verificar backup y rollback
@@ -531,6 +590,34 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
   - I03.04. ventana/aviso
   - I03.05. publicación manual
   - I03.06. verificación y reporte
+
+### T-029 — I01 — Infraestructura local y diseño AWS
+
+- **ID:** T-029
+- **Assignee/Machine:** A
+- **Ficha de origen:** [I01](docs/gobierno/tareas/I01.md) · F06 · P0
+- **Objetivo:** Verificar la infraestructura local y diseñar red, estado Terraform, respaldos, capacidad y operación para AWS.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `docs/operacion/TERRAFORM-Y-RESPALDOS.md`, `docs/operacion/PRESUPUESTO-Y-GATES.md` (derivado de ficha I01).
+- **Rutas ratificadas del módulo:** `infra/terraform/agenda/**`, `docs/operacion/runbooks/recuperacion-local.md` y `docs/operacion/runbooks/contencion.md`. Sin estado, claves, ejecución remota ni guard del backend.
+- **Dependencias:** T-006 (A02), T-008 (A04)
+- **Condiciones de la ficha:** Dominios, SKU, precios, DNS, backup/lock/secretos y autorizaciones facturables.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G10, G11, G12) Diseño reproducible, staging aislado, presupuesto <=18 USD incl impuestos/pruebas, RPO/RTO ensayables. Cualquier apply requiere autorización.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** BLOCKED para el cierre del módulo. I01.04 tiene evidencia local PARTIAL en `66eb9f2` sobre PostgreSQL 18.7 AMD64 y ARM64 emulado. Quedan el presupuesto completo, ingreso y estado operativo, ARM nativo y los gates G10–G12 aplicables. A conserva el lease.
+- **Reserva propia revalidada:** A creó el lease el 2026-12-16T01:24:15Z sobre `c6dc180`. Continúa en el PR #81.
+- **Subtareas de la ficha**
+  - I01.01. Auditar Docker/ARM
+  - I01.02. Terraform plan y estado
+  - I01.03. red y TLS
+  - I01.04. backup WAL/PITR
+  - I01.05. costos y capacidad
+  - I01.06. runbooks de operación
+- Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+- **Contrato de I01.04:** [runbook de recuperación local](docs/operacion/runbooks/recuperacion-local.md) entrega copia y WAL verificables desde custodia local separada. Este corte se integra como excepción por la dependencia técnica de T-032. G11 operativo y el cierre del módulo siguen pendientes.
 
 ## DONE
 
@@ -726,7 +813,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación. Implementación, instalación y modificaciones del repositorio.
 - **Archivos permitidos:** `docs/operacion/AUDITORIA-A01.md` (nuevo). El código de aplicación es de solo lectura.
 - **Dependencias:** Ninguna.
-- **Condiciones de la ficha:** Identidad/ruta del repositorio privado existente y acceso autorizado. No inventar develop ni remotos.
+- **Condiciones de la ficha:** Identidad y ruta del repositorio existente, con acceso autorizado según Git Flow. No inventar develop ni remotos.
 - **Criterios de aceptación:** (G01, G02, G06, G07) Ruta y base SHA verificadas, inventario sin modificaciones, discrepancias y preguntas clasificadas, aprobación de alcance posterior. Informe escrito en `docs/operacion/AUDITORIA-A01.md` con hallazgos, riesgos y recomendaciones; `pnpm verify` verde; sin cambios en código de aplicación.
 - **Comando de verificación:** `pnpm verify`. Referencia del tablero. Para A01 corresponde solo la comprobación documental de los gates de la ficha.
 - **Modelo sugerido:** GPT-6.2 Sol (high).

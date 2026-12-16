@@ -1,5 +1,7 @@
 # API REST — borrador contractual v1
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** Respetar los contratos HTTP especializados de A04 antes de los ejemplos de este borrador. P75 y P144 delegan detalles compatibles con prueba de consumidor y proveedor. P31 fija AND entre tipos y OR interno. La integración de escrituras protegidas requiere T-032. Ninguna ruta candidata habilita por sí misma un endpoint. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Consulta v2.0: `docs/vigente/01-DOMINIO-Y-DATOS.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 Endpoints propuestos, no implementados. Definir documentación REST en Markdown y esquemas compartidos Zod en A01 (v1.32), prefijo versionado por ADR. Listados con límites, filtros por intervalo, orden estable y paginación. Actor y tenant se derivan de sesión y autorización; no confiar en body.

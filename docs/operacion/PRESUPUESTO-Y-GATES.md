@@ -107,3 +107,38 @@ v1.52 — decisiones OP01–OP09 vigentes; referencia canónica: `docs/operacion
 - **OP04 — RTO:** Objetivo máximo 8 horas para restablecer la agenda manual segura tras incidente grave; medir desde inicio del incidente o primera evidencia fiable de indisponibilidad hasta restauración operativa autorizada con datos, permisos, revocaciones y borrados reconciliados. Incluir detección, escalamiento, aprovisionamiento autorizado, restauración y comprobaciones. No equivale a RPO, SLA ni máximo de indisponibilidad garantizado; objetivo de restablecimiento ML y definición detallada de SLO permanecen pendientes. Si no se demuestra RTO, no aprobar gate productivo.
 - **OP05 — Pérdida de protección RPO:** RPO objetivo máximo 1 hora. Cuando no pueda demostrarse protección recuperable externa reciente, bloquear nuevas escrituras de negocio y mantener solo consultas autorizadas cuando sean seguras hasta recuperar protección. Evaluar punto duradero consistente y cadena de backup/WAL verificable, no antigüedad de último objeto. No encolar ni confirmar mutaciones, aprobaciones, sincronizaciones o reintentos como si se hubieran aplicado; no retornar 304 ni lecturas si seguridad no puede comprobarse. Mantener contención, revocación y bloqueo de acceso como controles de seguridad, sin reabrir escrituras ordinarias; diseño de evidencia durable de seguridad y operaciones indispensables para reparar protección pendiente. Restablecer escrituras únicamente tras comprobar protección, integridad y autorización operativa; alertar y auditar sin secretos. Umbrales preventivos, señal, reloj, gates transaccionales y excepciones técnicas requieren diseño y pruebas.
 - **OP08 — Responsabilidad:** Un administrador técnico autorizado y responsable suplente designado antes de producción. Identidades, canales, escalamiento, horarios de disponibilidad, permisos y pruebas de handover pendientes. Cuentas individuales, mínimo privilegio, sin acceso ordinario a agendas/expedientes/conversaciones ni credenciales compartidas. Si falta suplente o procedimiento verificable, no habilitar producción.
+
+## T-029 — evaluación de presupuesto para 744 horas
+
+Escenario de diseño en `us-east-1` al 2026-12-15. Se calcula un mes
+de 31 días, Linux bajo demanda, una `t4g.small` candidata, 20 GiB gp3 al
+rendimiento base y una IPv4 pública durante todas las horas. Los importes
+se calculan antes de impuestos, sin créditos promocionales.
+
+| Importe base | Operación | USD |
+|---|---|---:|
+| EC2 `t4g.small` | 744 × 0,0168 | 12,4992 |
+| EBS gp3 | 20 × 0,08 | 1,6000 |
+| IPv4 pública | 744 × 0,005 | 3,7200 |
+| **Subtotal modelado** | | **17,8192** |
+| **Margen frente a 18,00** | | **0,1808** |
+
+Fuentes de tarifas de referencia. [EC2 Linux en Virginia, datos de la lista pública de AWS](https://www.cloudroutehq.com/aws/ec2-pricing),
+[tarifas de EBS gp3](https://aws.amazon.com/ebs/pricing/) y
+[tarifa de IPv4 pública](https://aws.amazon.com/vpc/pricing/).
+Para créditos de CPU, consultar la sección T4g Unlimited de la
+[tarifa bajo demanda de EC2](https://aws.amazon.com/ec2/pricing/on-demand/).
+
+El subtotal deja fuera copias y WAL, S3 y CloudFront, estado de Terraform,
+logs, transferencia, créditos de CPU, DNS, impuestos y pruebas. El gate
+G12 queda pendiente. El diseño necesita entradas verificadas de demanda,
+almacenamiento y facturación. Antes de elegir la topología, comparar el
+escenario anterior con una alternativa que evite una IPv4 facturable y
+mantenga HTTPS, alcance de usuarios, aislamiento e independencia del
+respaldo. La decisión sobre red, instancia y gastos corresponde a la
+autorización de aprovisionamiento.
+
+En un escenario donde el ingreso pueda prescindir de esa IPv4, el subtotal
+de EC2 y discos sería **14,0992 USD**. Quedarían **3,9008 USD** para los
+demás servicios, impuestos y pruebas. Ese margen sirve para evaluar un
+diseño de ingreso concreto con clientes compatibles y DNS/TLS verificables.

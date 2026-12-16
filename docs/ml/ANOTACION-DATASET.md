@@ -1,5 +1,7 @@
 # ML02 — guía de anotación y datos
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** Rige T-020, opción B. Los 500 del piloto se incluyen en los 5 000 y la reserva independiente contiene 502 casos. Supervisión débil con origen y versión, sin atribuir revisión humana. AP1218 selectiva solo por el propietario sustituye el consenso y la doble revisión. No entrenar en esta fase. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Decisión vigente ML01–ML10: se autoriza supervisión débil trazable para entrenamiento automático; registrar origen, versión y método de cada etiqueta y nunca presentarla como revisión humana. El propietario revisa casos ambiguos, críticos o de baja confianza y una evaluación independiente selectiva. Mantener control de calidad y seguridad, separación por grupos entre train/validación/test y holdout, calibración solo con validación y ninguna publicación ni despliegue automático. Esta decisión sustituye los requisitos anteriores de revisión humana de cada frase y consenso.
 
 

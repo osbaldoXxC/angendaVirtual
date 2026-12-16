@@ -1,4 +1,36 @@
-# Preguntas abiertas — v1.53
+# Preguntas y resoluciones de Agenda Virtual
+
+## Resolución vigente del 15 de diciembre de 2026
+
+El propietario ratificó [L, R, H1–H6 y G condicionado](RATIFICACION-2026-12-15.md). La [matriz P1–P164](Matriz-P001-P164.csv) vincula cada pregunta original con su resolución, fuente, alcance, riesgo y condición de comprobación. Las líneas indicadas pertenecen al árbol `c6dc180`. La columna de origen es histórica. La fecha de ratificación corresponde a Guatemala.
+
+**Aplicación.** Las 13 decisiones técnicas de L se resuelven con evidencia sin autorización individual. Las 47 propuestas se adoptan en el alcance de cada bloque. H5 es diseño, los criterios V quedan sujetos a validación y X no autoriza operaciones. La ratificación de G resuelve la política de P162. Las decisiones posteriores del propietario retiran el requisito de visibilidad privada de P161 y el de protección de ramas de P162. Las operaciones remotas siguen sujetas a Git Flow. El permiso de programación requiere una orden posterior. [Lista única de intervenciones humanas](RATIFICACION-2026-12-15.md#intervenciones-humanas).
+
+|Resultado documental|Preguntas|
+|---|---|
+|RATIFICADA · H1|P1, P2, P3, P15, P16, P30, P33, P35, P36, P38, P39, P41, P147|
+|RESUELTO POR DECISIÓN POSTERIOR|P4, P5, P11, P12, P14, P20, P68, P69, P80, P109, P114, P115, P122, P143, P150, P161, P164|
+|BLOQUEO EXCLUSIVO DE PRODUCCIÓN|P6, P56, P59, P66, P67, P116, P151, P155, P156|
+|RATIFICADA · H2|P7, P18, P21, P22, P25, P26, P29, P32|
+|CONFIRMADO|P8, P10, P37, P84, P86, P97, P154|
+|DUPLICADO|P9, P13, P44, P50, P54, P57, P61, P72, P73, P74, P92, P96, P103, P106, P111, P117, P124, P127, P134, P135, P138, P142, P145, P146, P160|
+|DISEÑO RATIFICADO · H5|P17, P46, P65|
+|PENDIENTE DE IMPLEMENTACIÓN|P19, P27, P47, P51, P62, P64, P82, P102, P105, P130, P158|
+|RATIFICADA · H4|P23, P24, P148|
+|RATIFICADA · H3|P28, P85, P141|
+|DELEGADA · L|P31, P34, P52, P55, P75, P79, P83, P87, P90, P98, P104, P108, P144|
+|RATIFICADA · H6|P40, P42, P43, P45, P48, P88, P123, P126, P131, P132, P133, P136, P137|
+|PENDIENTE DE EVIDENCIA|P49, P53, P60, P63, P70, P71, P76, P77, P78, P81, P89, P93, P94, P95, P99, P101, P107, P110, P112, P113, P120, P125, P129, P139, P140, P153, P157|
+|DISEÑO RATIFICADO · X SEPARADO|P58, P119|
+|RATIFICADA · L|P91|
+|MÉTODO RATIFICADO · VALIDACIÓN PENDIENTE|P100|
+|OBSOLETO|P118, P121|
+|PENDIENTE DE VALIDACIÓN HUMANA|P128, P149, P152, P159, P163|
+|G RATIFICADO · EJECUCIÓN CONDICIONADA|P162|
+
+## Archivo v1.53 y actualizaciones históricas
+
+Se preservan literalmente las 164 preguntas. Las menciones a esperas, duplicados y requisitos reemplazados de este archivo no reabren decisiones. Ante diferencias consultar el estado vigente de la fila correspondiente.
 
 > Consulta v2.0: `docs/vigente/INDICE.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
@@ -347,13 +379,13 @@ v1.52 — decisiones OP01–OP09 vigentes; referencia canónica: `docs/operacion
 
 
 ### Reglas de organización vigentes (actualización v2.1 sobre v1.53)
-- Repositorio privado **existente** y `develop` activos con avances parciales integrados; preservar cambios ajenos.
+- El repositorio existente y `develop` están activos con avances parciales integrados. Para visibilidad, protección e integración rige [Git Flow](GIT-FLOW.md).
 - Integración en `develop` por módulo funcional verificado mediante merge expresamente autorizado, con las excepciones parciales documentadas en Git Flow; promoción de entregables verificados a `main` mediante autorización independiente. Las features parten de un SHA limpio y verificado de `develop` que incluya dependencias integradas. Fast-forward de ramas locales solo si seguro y autorizado, sin modificar historial ajeno. Sin commits directos en `main` ni `develop`, ni push, PR, merge, rebase, tag, release o despliegue sin autorización específica. Política vigente de commits: cambio lógico, coherente, verificable y revisable sin límite obligatorio de líneas (sustituye al límite histórico de 200 líneas). Integración no autoriza publicación ni producción.
 - Designar dos revisores humanos independientes antes de iniciar ML02; no se han designado. Doble revisión del 100% del piloto de 500 y corpus inicial de 5,000; consenso documentado. No sustituir revisores por IA, no usar datos privados, no generar piloto ni entrenar sin autorización. No bloquea agenda manual.
 - Plan maestro canónico de ejecución: `docs/gobierno/PLAN-MAESTRO.md`; antecedentes y requisitos de dominio conservados. Las fichas son documentación operativa, no issues creadas ni autorizaciones automáticas. Los pendientes reales siguen en `docs/gobierno/PREGUNTAS.md`; solo bloquear tareas afectadas.
 
-161. Repositorio privado existente confirmado; nombre/organización/ruta, acceso autorizado, remotos, SHA y existencia de develop pendientes (A01). No crear repositorio.
-162. Integración develop y promoción main confirmadas; política de protección real, método de merge, responsables y evidencias de autorización pendientes (A01/A02). No ejecutar integración ni publicar por inferencia.
+161. El repositorio existente puede ser público. Verificar remoto, permisos de acceso y SHA de `develop` en G1.
+162. La integración autorizada es por PR y squash a `develop` con revisión independiente, CI y gates acreditados sobre el SHA final. `main` y `develop` pueden estar sin protección. La promoción a `main` requiere autorización específica.
 163. La revisión de ML02 corresponde exclusivamente al usuario; registrar su decisión por ejemplo. El protocolo y la ejecución de esa revisión están pendientes.
 164. Consolidación v2.0: auditar precedencia y duplicados, compactar AGENTS sin perder reglas, verificar trazabilidad y clasificar pendientes; conservar P1–P160, no declarar ejecución.
 

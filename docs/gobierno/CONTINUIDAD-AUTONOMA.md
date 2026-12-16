@@ -1,5 +1,7 @@
 # Continuidad autónoma
 
+> **[Ratificación del 2026-12-15](RATIFICACION-2026-12-15.md).** Este documento es un antecedente de otra rama. Las órdenes de ejecución y prohibiciones de entonces no definen la fase actual. La programación sigue en pausa hasta orden expresa. Después, aplicar ORQUESTA, GIT-FLOW y las verificaciones del alcance. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 Base: `origin/develop` ccaf2fe; rama local `codex/implementacion-intensiva`.
 El usuario solicita implementación continua y prohíbe pruebas, verificaciones,
 compilación y aplicación de migraciones durante esta etapa. Ningún cambio de

@@ -1,5 +1,7 @@
 # Consolidación de infraestructura y operación — v1.52
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** OP04–06 se complementan con el [ADR R](../decisiones/ADR-RPO-AUTORIDAD-ESCRITURA.md). T-029 entrega el contrato local de respaldo a T-032 sin depender de AWS. Mantener denegación de escritura hasta demostrar la protección. Las medidas locales no demuestran G11 ni G12. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Consulta v2.0: `docs/vigente/05-AWS-Y-OPERACION.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 Estado: decisiones de política aprobadas; implementación, tarifas, capacidad y ensayos pendientes. No aprovisionar, aplicar Terraform, publicar ni restaurar producción por esta versión.

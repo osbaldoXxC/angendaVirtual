@@ -1,5 +1,7 @@
 # D19/D20 — Citas sin hora, día completo y recurrencias
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** H2 conserva la fecha civil y la zona. Expandir por ventanas acotadas. Ajustar al último día válido y recuperar el nominal, incluido el 29 de febrero. Intersectar día semanal tras ajustar y deduplicar antes de contar. La cancelación posterior no descuenta una generación. Conservar iniciadas o realizadas. Ante DST ambiguo solicitar elección y ante hora inexistente pedir una válida. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Consulta v2.0: `docs/vigente/01-DOMINIO-Y-DATOS.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 Estado: capacidades confirmadas; contrato técnico candidato, P25–P26 y P29/P32 pendientes en detalles; decisiones v1.15 vigentes.
