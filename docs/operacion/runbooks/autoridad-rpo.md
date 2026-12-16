@@ -519,10 +519,36 @@ combinaciones inválidas. El ensayo de revocación confirmó el aumento
 de generación, la invalidación y la conservación de los tres campos.
 La admisión siguió denegada incluso con una fila de prueba completa.
 
-Este registro local prepara la comprobación monotónica. Quedan
-pendientes su comparación con la secuencia externa, el flujo de
-instalación y renovación, y la garantía hasta el commit durable.
-El ensayo no otorga permisos ni cambia roles.
+Este registro local se usa en el ensayo de continuidad. La instalación
+y renovación de evidencia y la garantía hasta el commit durable
+siguen pendientes.
+
+## Continuidad de la evidencia tras restaurar una copia anterior
+
+El cambio `0514b8f361e822aa305cac820fc5cb15df4c3a60`, base
+`1e9bf20`, compara la atestación firmada con el último punto
+conservado fuera de la base. Exige coincidencia de época y generación,
+una secuencia estrictamente superior y una hora y posición WAL que
+no retrocedan. Un registro externo ausente o incompatible impide
+verificar la continuidad. La misma secuencia nunca prolonga la vigencia.
+
+El 16 de diciembre de 2026 UTC pasó
+`pnpm exec vitest run apps/backend/tests/rpo-evidence.test.ts`
+con 29 casos. También pasó
+`node infra/recovery/local/verify-stale-authority.mjs <plataforma>`
+en PostgreSQL 18.7 Docker AMD64 y ARM64 emulado, con PITR a
+`0/40078B8`. La base restauró la secuencia 1. El registro firmado,
+leído de su volumen después de retirar el origen, conservó la
+secuencia 2 y la posición del marcador posterior. Alterar la
+secuencia del registro invalidó su firma.
+
+Una atestación con firma válida reutilizaba el punto antiguo bajo la
+secuencia 2. Compararla solo con la referencia restaurada la habría
+validado. Al contrastarla con el registro externo, el verificador la
+rechazó en ambas arquitecturas y emitió
+`AUTHORITY_EXTERNAL_CURSOR_REPLAY_DENIED`. Este ensayo usa una
+época de laboratorio y volúmenes separados en el mismo host. El
+guard de escritura conserva la denegación.
 
 ## Cierre pendiente
 
