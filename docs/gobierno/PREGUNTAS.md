@@ -379,13 +379,13 @@ v1.52 — decisiones OP01–OP09 vigentes; referencia canónica: `docs/operacion
 
 
 ### Reglas de organización vigentes (actualización v2.1 sobre v1.53)
-- Repositorio privado **existente** y `develop` activos con avances parciales integrados; preservar cambios ajenos.
+- El repositorio existente y `develop` están activos con avances parciales integrados. Para visibilidad, protección e integración rige [Git Flow](GIT-FLOW.md).
 - Integración en `develop` por módulo funcional verificado mediante merge expresamente autorizado, con las excepciones parciales documentadas en Git Flow; promoción de entregables verificados a `main` mediante autorización independiente. Las features parten de un SHA limpio y verificado de `develop` que incluya dependencias integradas. Fast-forward de ramas locales solo si seguro y autorizado, sin modificar historial ajeno. Sin commits directos en `main` ni `develop`, ni push, PR, merge, rebase, tag, release o despliegue sin autorización específica. Política vigente de commits: cambio lógico, coherente, verificable y revisable sin límite obligatorio de líneas (sustituye al límite histórico de 200 líneas). Integración no autoriza publicación ni producción.
 - Designar dos revisores humanos independientes antes de iniciar ML02; no se han designado. Doble revisión del 100% del piloto de 500 y corpus inicial de 5,000; consenso documentado. No sustituir revisores por IA, no usar datos privados, no generar piloto ni entrenar sin autorización. No bloquea agenda manual.
 - Plan maestro canónico de ejecución: `docs/gobierno/PLAN-MAESTRO.md`; antecedentes y requisitos de dominio conservados. Las fichas son documentación operativa, no issues creadas ni autorizaciones automáticas. Los pendientes reales siguen en `docs/gobierno/PREGUNTAS.md`; solo bloquear tareas afectadas.
 
-161. Repositorio privado existente confirmado; nombre/organización/ruta, acceso autorizado, remotos, SHA y existencia de develop pendientes (A01). No crear repositorio.
-162. Integración develop y promoción main confirmadas; política de protección real, método de merge, responsables y evidencias de autorización pendientes (A01/A02). No ejecutar integración ni publicar por inferencia.
+161. El repositorio existente puede ser público. Verificar remoto, permisos de acceso y SHA de `develop` en G1.
+162. La integración autorizada es por PR y squash a `develop` con revisión independiente, CI y gates acreditados sobre el SHA final. `main` y `develop` pueden estar sin protección. La promoción a `main` requiere autorización específica.
 163. La revisión de ML02 corresponde exclusivamente al usuario; registrar su decisión por ejemplo. El protocolo y la ejecución de esa revisión están pendientes.
 164. Consolidación v2.0: auditar precedencia y duplicados, compactar AGENTS sin perder reglas, verificar trazabilidad y clasificar pendientes; conservar P1–P160, no declarar ejecución.
 

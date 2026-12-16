@@ -1,6 +1,6 @@
 # Agenda Virtual Inteligente — v2.1
 
-Agenda colaborativa privada, web React/TypeScript/Vite y móvil Expo, operación offline móvil cifrada y asistente AgendaNLU propio en español. El repositorio privado ya está activo en `develop` con avances parciales integrados (ver `docs/gobierno/PLAN-MAESTRO.md`, fichas `A03.md`/`A04.md` y evidencias en `docs/operacion/`); no equivale a aplicación completa ni autorización productiva.
+Agenda colaborativa privada, web React/TypeScript/Vite y móvil Expo, operación offline móvil cifrada y asistente AgendaNLU propio en español. El repositorio ya está activo en `develop` con avances parciales integrados (ver `docs/gobierno/PLAN-MAESTRO.md`, fichas `A03.md`/`A04.md` y evidencias en `docs/operacion/`); no equivale a aplicación completa ni autorización productiva.
 
 ## Comenzar
 1. Leer [AGENTS.md](AGENTS.md) (reglas vigentes v2.1: autorizaciones A/B/C, auditoría diferencial, commits lógicos y paralelismo) y [fuentes vigentes](docs/vigente/INDICE.md).

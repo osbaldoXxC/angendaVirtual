@@ -23,7 +23,7 @@ Ver `.agents/skills/` y `config/skills-manifest.json`. scope-guard, feature-audi
 
 
 ### Reglas de organización vigentes (actualización v2.1 sobre v1.53)
-- Repositorio privado existente y `develop` activos con avances parciales integrados; preservar cambios ajenos.
+- El repositorio existente y `develop` están activos con avances parciales integrados. Para visibilidad, consultar [Git Flow](../gobierno/GIT-FLOW.md).
 - Integración en `develop` por módulo funcional verificado mediante merge expresamente autorizado, con las excepciones parciales documentadas en Git Flow; promoción de entregables verificados a `main` mediante autorización independiente. Las features parten de un SHA limpio y verificado de `develop` que incluya dependencias integradas. Fast-forward de ramas locales solo si seguro y autorizado, sin modificar historial ajeno. Sin commits directos en `main` ni `develop`, ni push, PR, merge, rebase, tag, release o despliegue sin autorización específica. Política de commits: cambio lógico, coherente, verificable y revisable sin límite obligatorio de líneas (sustituye al límite histórico de 200 líneas). Integración no autoriza publicación ni producción.
 - El propietario revisa casos ambiguos, críticos o de baja confianza y evaluación independiente selectiva; la supervisión débil no equivale a revisión humana. La IA no sustituye al usuario; no usar datos privados ni generar piloto o entrenar sin autorización. No bloquea agenda manual.
 - Plan maestro canónico de ejecución: `docs/gobierno/PLAN-MAESTRO.md`; antecedentes y requisitos de dominio conservados. Las fichas son documentación operativa, no issues creadas ni autorizaciones automáticas; los pendientes siguen en `docs/gobierno/PREGUNTAS.md` sin bloquear trabajo independiente.
