@@ -496,6 +496,34 @@ por su clave de idempotencia antes de repetirla. La terminación del
 proceso por sí sola deja pendiente la cota y el aborto seguro exigidos
 para la admisión. [PostgreSQL 18, recuperación tras la caída de un proceso](https://www.postgresql.org/docs/18/runtime-config-error-handling.html#GUC-RESTART-AFTER-CRASH)
 
+## Estado de evidencia conservado al revocar
+
+El cambio `e71f2d153dbeea497fc3183a64624b34ca0f7fb3`, base
+`1e9bf20`, añade una migración para conservar la época, la secuencia y
+la hora recuperable de la última evidencia. El digest y su vencimiento
+se guardan juntos y requieren ese conjunto. La revocación elimina
+ambos campos e incrementa la generación en una sola operación
+transaccional, conservando la época, la secuencia y la hora recuperable.
+
+El 16 de diciembre de 2026 UTC, en Docker AMD64 y ARM64 emulado con
+PostgreSQL 18.7, se probó la migración sobre una fila ficticia con
+generación 7 y revocación anterior. Conservó los dos valores y los
+campos nuevos quedaron vacíos. En una base nueva, `prisma migrate deploy`
+aplicó 75 migraciones y
+`prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`
+confirmó la paridad de Prisma.
+
+`pnpm test:integration -- apps/backend/tests/rpo-write-authority.integration.test.ts apps/backend/tests/rpo-agenda-boundary.integration.test.ts apps/backend/tests/agenda-rpo-rollback.integration.test.ts`
+pasó los 27 casos en cada arquitectura. PostgreSQL rechazó ocho
+combinaciones inválidas. El ensayo de revocación confirmó el aumento
+de generación, la invalidación y la conservación de los tres campos.
+La admisión siguió denegada incluso con una fila de prueba completa.
+
+Este registro local prepara la comprobación monotónica. Quedan
+pendientes su comparación con la secuencia externa, el flujo de
+instalación y renovación, y la garantía hasta el commit durable.
+El ensayo no otorga permisos ni cambia roles.
+
 ## Cierre pendiente
 
 PostgreSQL 18.7 suspende las interrupciones y desactiva
