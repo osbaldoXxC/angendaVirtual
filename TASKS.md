@@ -38,30 +38,6 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 ## TODO
 
-### T-007 — A03 — Modelo físico y persistencia
-
-- **ID:** T-007
-- **Assignee/Machine:** —
-- **Ficha de origen:** [A03](docs/gobierno/tareas/A03.md) · F02 · P0
-- **Objetivo:** Completar el modelo físico y la persistencia, con restricciones relacionales, migraciones aisladas y pruebas transaccionales.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/backend/prisma/schema.prisma`, `apps/backend/prisma/migrations/**`, `apps/backend/tests/persistence.integration.test.ts`, `apps/backend/tests/links.integration.test.ts` (derivado de ficha A03).
-- **Contratos compartidos por confirmar:** `apps/backend/prisma/schema.prisma` y `apps/backend/prisma/migrations/**` para el modelo físico pendiente, sujetos a la lista de rutas autorizada.
-- **Dependencias:** T-005 (A01), T-006 (A02)
-- **Condiciones de la ficha:** Modelo físico, retención residual y contratos de wire por aprobar antes de tareas afectadas.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G11) Agenda única por propietario, referencias y aislamiento comprobados, migración y restauración ensayadas sin datos reales.
-- **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. La ficha mantiene A03 en PARTIAL pese a la persistencia inicial integrada.
-- **Subtareas de la ficha**
-  - A03.01. Revisar modelo lógico
-  - A03.02. aprobar ADR constraints y relaciones
-  - A03.03. preparar migraciones aisladas
-  - A03.04. fixtures ficticios
-  - A03.05. probar transacciones, rollback e índices
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ### T-020 — ML02 — Piloto y corpus
 
 - **ID:** T-020
@@ -91,6 +67,31 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
 
 Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+
+### T-007 — A03 — Modelo físico y persistencia
+
+- **ID:** T-007
+- **Assignee/Machine:** A
+- **Ficha de origen:** [A03](docs/gobierno/tareas/A03.md) · F02 · P0
+- **Objetivo:** Completar el modelo físico y la persistencia, con restricciones relacionales, migraciones aisladas y pruebas transaccionales.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/backend/prisma/schema.prisma`, `apps/backend/prisma/migrations/**`, `apps/backend/tests/persistence.integration.test.ts`, `apps/backend/tests/links.integration.test.ts` (derivado de ficha A03).
+- **Contratos compartidos por confirmar:** `apps/backend/prisma/schema.prisma` y `apps/backend/prisma/migrations/**` para el modelo físico pendiente, sujetos a la lista de rutas autorizada.
+- **Dependencias:** T-005 (A01), T-006 (A02)
+- **Condiciones de la ficha:** Modelo físico, retención residual y contratos de wire por aprobar antes de tareas afectadas.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G11) Agenda única por propietario, referencias y aislamiento comprobados, migración y restauración ensayadas sin datos reales.
+- **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** IN_PROGRESS. La ficha mantiene A03 en PARTIAL pese a la persistencia inicial integrada.
+- **Subtareas de la ficha**
+  - A03.01. Revisar modelo lógico
+  - A03.02. aprobar ADR constraints y relaciones
+  - A03.03. preparar migraciones aisladas
+  - A03.04. fixtures ficticios
+  - A03.05. probar transacciones, rollback e índices
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- Lease confirmado en `origin` por A a las `2026-12-16T00:10:44+00:00` sobre `d559de53e10ba6b50afcc25317d90f68391421e1`.
 
 ## BLOCKED
 
