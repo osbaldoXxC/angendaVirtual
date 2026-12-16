@@ -142,3 +142,63 @@ En un escenario donde el ingreso pueda prescindir de esa IPv4, el subtotal
 de EC2 y discos sería **14,0992 USD**. Quedarían **3,9008 USD** para los
 demás servicios, impuestos y pruebas. Ese margen sirve para evaluar un
 diseño de ingreso concreto con clientes compatibles y DNS/TLS verificables.
+
+### T-029 · Ingreso privado y salida operativa
+
+El 16 de diciembre de 2026 UTC se confirmaron en listas públicas de AWS
+para `us-east-1` las tarifas Linux bajo demanda de `t4g.small`
+(0,0168 USD/h), gp3 (0,08 USD/GB-mes), IPv4 pública (0,005 USD/h),
+NAT zonal (0,045 USD/h más datos) y un endpoint de interfaz
+(0,01 USD/h por zona más datos). Se verificaron los SKU
+`9GWX7R3VJUG9P8Y8`, `JG3KUJMBRGHV3N8G`,
+`4GQUNXTFWVSGPUZK`, `M2YSHUBETB3JX4M4` y `EN2N5TATXE673A3B`,
+respectivamente. [Lista EC2 20261216174247](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261216174247/us-east-1/index.csv) ·
+[Lista VPC 20261214171413](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonVPC/20261214171413/us-east-1/index.csv)
+
+| Escenario para 744 h | Costos fijos incluidos, USD antes de impuestos | Resultado frente a 18 USD |
+| --- | ---: | --- |
+| EC2 y gp3 con una IPv4 pública permanente | 17,8192 | Margen de 0,1808 antes de los servicios restantes |
+| EC2 y gp3 sin IPv4 pública | 14,0992 | Margen de 3,9008 antes de los servicios restantes |
+| Base privada y NAT público zonal permanente con una IPv4 | 51,2992 | Excede el tope antes de transferencias y datos procesados |
+| Base privada y un endpoint de interfaz permanente de 0,01 USD/h | 21,5392 | Excede el tope antes de datos procesados |
+| Base privada y plan fijo CloudFront Business para una distribución | 214,0992 | Excede el tope mensual |
+
+Los planes fijos Free y Pro de CloudFront carecen de VPC Origins.
+Business es el primer plan fijo listado con esa función. AWS también
+describe VPC Origins para CloudFront facturado por uso, sin recargo por
+la función. Antes de presupuestar esa modalidad hay que contabilizar
+solicitudes, transferencia, DNS y los servicios que la cuenta consuma.
+Un endpoint de tipo gateway para S3 no tiene cargo propio. Siguen
+aplicando almacenamiento, solicitudes, retención y transferencias de S3.
+[Planes CloudFront](https://aws.amazon.com/cloudfront/pricing/) ·
+[AWS sobre VPC Origins](https://docs.aws.amazon.com/pdfs/whitepapers/latest/aws-best-practices-ddos-resiliency/aws-best-practices-ddos-resiliency.pdf#page=46) ·
+[Endpoint gateway de S3](https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html)
+
+El candidato sin IPv4 pública usaría CloudFront hacia una EC2 con IPv4
+privada en una subred compatible. Para evaluarlo se debe preservar la
+separación de los subdominios web y API, probar HTTPS hasta el origen y
+verificar que cookies, CORS, CSRF, credenciales de API, revalidación y
+errores conservan su contrato con la caché de API deshabilitada. Falta
+aprobar la topología y los nombres. [Requisitos de VPC Origins](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html) ·
+[Certificado HTTPS del origen](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-https-cloudfront-to-custom-origin.html) ·
+[Reenvío de autorización](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/add-origin-custom-headers.html)
+
+En esta máquina, `Resolve-DnsName -DnsOnly` devolvió un registro A y
+ningún AAAA para `ghcr.io`. La misma consulta devolvió registros AAAA para
+`pkg-containers.githubusercontent.com`, `api.resend.com` y
+`logs.us-east-1.api.aws`. Es evidencia DNS local. Una salida solo IPv6
+aún no acredita acceso al registro privado, instalación de parches ni
+restauración desde una EC2 vacía. Antes de elegir el ingreso, se debe
+validar el flujo autorizado de obtención del digest, parches e
+instalación desde cero. Cualquier egress temporal facturable debe
+sumarse con su duración, IPv4, bytes y retiro de recursos al total del
+mes. [Tarifas de NAT e IPv4](https://aws.amazon.com/vpc/pricing/) ·
+[Tarifas por interfaz](https://aws.amazon.com/privatelink/pricing/)
+
+**AP1173 y AP1175 · evidencia parcial de escritorio.** El tope de 18 USD
+incluye el impuesto aplicable, respaldos y WAL, estado y bloqueo,
+observabilidad, transferencia, créditos CPU y ensayos temporales.
+Quedan pendientes las cantidades de uso y los cargos compartidos de la
+cuenta. G10 requiere la carga representativa de hasta diez usuarios.
+G11 requiere recuperación operativa, y G12 permanece pendiente del
+total inclusivo. La revisión no utilizó credenciales ni creó recursos.

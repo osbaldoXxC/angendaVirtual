@@ -588,6 +588,7 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
   - I01.06. runbooks de operación
 - Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+- **Evaluación I01.03/I01.05:** se verificaron precios públicos de Virginia y salida DNS desde el laboratorio. NAT zonal permanente, un endpoint de interfaz permanente y el plan fijo CloudFront con origen privado superan el tope en los escenarios documentados. El ingreso privado con cobro por uso sigue condicionado a validar la salida a GHCR, recuperación, cargos e impuestos. AP1173/AP1175 conservan evidencia parcial.
 - **Contrato de I01.04:** [runbook de recuperación local](docs/operacion/runbooks/recuperacion-local.md) entrega copia y WAL verificables desde custodia local separada. Este corte se integra como excepción por la dependencia técnica de T-032. G11 operativo y el cierre del módulo siguen pendientes.
 
 ### T-009 — A05 — Agenda manual
