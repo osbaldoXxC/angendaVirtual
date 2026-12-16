@@ -635,6 +635,33 @@ la denegación de escrituras de negocio. Tras el PITR a `0/4010DE0` y
 conservó la 3. Pasaron el rechazo de la atestación anterior y los
 controles HTTP de sesiones, vínculos y avisos en ambas arquitecturas.
 
+## Reconciliación del borrado lógico de una cita
+
+El cambio `c6d6387cd583e5197e2fa2499d53e490da8f3f06`, base `1e9bf20`,
+introduce un caso local con una cita objetivo y otra de control. En el clúster
+ficticio, la cita objetivo se elimina después del punto de restauración.
+El diario firmado conserva identificadores, versión, hora y digest de la
+solicitud, sin contenido de la cita. El orquestador del ensayo rechaza un
+cambio de cita en el diario antes de crear el destino de recuperación.
+
+La copia restaurada devuelve inicialmente la versión 1 compartida con
+la asignación y el aviso pendientes. La reconciliación vuelve a aplicar
+el borrado lógico como versión 2 privada, retira la asignación, cancela
+el aviso pendiente y reconstruye la auditoría, el comprobante y la
+revisión. Rechaza un titular, una versión o un aviso incompatibles.
+La segunda aplicación del mismo evento conserva una sola auditoría
+de cada tipo, un comprobante y una revisión. Tras reconciliar, la
+ruta de detalle devuelve 404 al asistente autorizado y el listado
+solo conserva la cita de control, cuyo detalle devuelve 200.
+
+El 16 de diciembre de 2026 UTC,
+`node infra/recovery/local/verify-stale-authority.mjs <plataforma> <imagen-local-del-verificador>`
+pasó con PostgreSQL 18.7 y 75 migraciones. El PITR fue a `0/400EF98` en
+AMD64 y a `0/50103C0` en ARM64 emulado.
+También pasó el modo básico AMD64 sin imagen. Es evidencia local parcial
+de AP1154 sobre una cita ficticia. Quedan las bajas de cuentas, otros
+tipos de cita, la reapertura y G11 operativo.
+
 ## Cierre pendiente
 
 PostgreSQL 18.7 suspende las interrupciones y desactiva
