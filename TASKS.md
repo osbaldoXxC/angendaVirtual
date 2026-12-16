@@ -104,7 +104,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
 - **Archivos permitidos:** `apps/mobile/App.tsx`, `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/SessionManager.tsx`, `apps/mobile/src/session/**`, `apps/mobile/src/session-messages.ts`, `apps/mobile/src/strings.ts` (derivado de ficha M01). Quedan por delimitar las rutas de navegación y biometría que la ficha deja para auditoría.
 - **Dependencias:** T-008 (A04)
-- **Condiciones de la ficha:** Android mínimo por auditoría, iOS mínimo pendiente, capacidad dispositivos.
+- **Condiciones de la ficha:** Android 14/API 34 aprobado por el usuario el 2026-12-15 como mínimo de producto a validar. iOS, equipos físicos y revisión de parches siguen sujetos a su propia evidencia.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sesiones y cambios de estado seguros en dispositivos físicos, sin credenciales inseguras.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
@@ -120,7 +120,7 @@ Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto an
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 - Lease confirmado por A en `origin` el 2026-12-16T01:39:42Z sobre `c6dc180`.
 - Evidencia sobre `3130f1e`, base `c6dc180`. Reproducción inicial con dos pruebas rojas de lectura privada estando bloqueada. Tras corregir el transporte, seis pruebas con `pnpm exec vitest run apps/mobile/src/session/mobile-session.test.ts` pasan, incluidas respuesta tardía, bloqueo de arranque y reanudación explícita. AP1164 en capa JS. Access permanece en RAM y refresh en SecureStore.
-- `pnpm --filter @agenda-virtual/mobile exec expo export --platform android` generó el bundle Hermes con Expo 58.1.2/RN 0.88.2. El manifiesto de RN exige `compileSdk=37` y `targetSdk=36`, con mínimo técnico 24. El entorno no tiene plataforma válida 37 ni imagen usable API 34. SecureStore, biometría y suspensión nativas quedan NO EJECUTADOS. AP696/AP765 pendientes.
+- `pnpm --filter @agenda-virtual/mobile exec expo export --platform android` generó el bundle Hermes con Expo 58.1.2/RN 0.88.2. El manifiesto de RN exige `compileSdk=37` y `targetSdk=36`, con mínimo técnico 24. Se autorizó la instalación oficial de API 37 y de la imagen API 34 para el ensayo local. SecureStore, biometría y suspensión nativas quedan NO EJECUTADOS. AP696/AP765 pendientes.
 
 
 ## BLOCKED
