@@ -223,6 +223,36 @@ los routers del backend. La recuperación completa, la reapertura
 operativa, la custodia en otro host y la cota hasta el commit durable
 siguen pendientes. Se retiraron los recursos ficticios del ensayo.
 
+### Avisos vencidos y resultado de entrega incierto
+
+El modo con verificador de aplicación ejecuta también este caso. Se probó el
+16 de diciembre de 2026 UTC sobre
+`47be11db0d27e146e38b139ab9d6a3e8cc498a56`, con la misma base, imagen de
+verificación y 74 migraciones del ensayo HTTP. PostgreSQL 18.7 en Docker
+AMD64 y ARM64 emulado restauró una cola ficticia con tres avisos. El LSN
+fue `0/3004EF8` en AMD64 y `0/4004EF8` en ARM64 emulado. Uno
+venció durante el ensayo. Otro tenía registrado un intento de entrega
+posterior al punto restaurado, con resultado desconocido. El tercero
+seguía pendiente y futuro.
+
+- El comprobante firmado conserva la fecha del primer vencimiento y la
+  marca del intento incierto asociadas a sus identificadores. Una fecha
+  incompatible fue rechazada sin alterar la cola.
+- El aviso vencido conservó su fila y quedó cancelado tanto en
+  `scheduled_reminders` como en `reminder_outbox`. El aviso de resultado
+  incierto recuperó `delivery_attempted_at` y quedó sin marca de
+  entrega confirmada. El aviso futuro de control quedó pendiente.
+- Repetir la reconciliación afectó cero filas. Los dos primeros avisos
+  quedaron fuera del conjunto preliminar de candidatos del ensayo. La
+  aplicación solamente verificó rutas de lectura después de
+  reconciliar. El proveedor de avisos quedó fuera del entorno de prueba.
+
+Ambas ejecuciones emitieron `AUTHORITY_REMINDERS_RECONCILED` y
+`AUTHORITY_RECOVERED_ROUTES_DENIED`. AP1193 queda verificado para este
+ensayo local de vencimiento. Siguen pendientes la deduplicación con un
+proveedor, la reapertura operativa, AP546, AP1154 y G11. El ensayo retiró
+sus contenedores y volúmenes ficticios.
+
 ## Orden de bloqueos y superficie de operaciones
 
 Inventario diferencial del código de aplicación en `296c621`. Las pruebas
