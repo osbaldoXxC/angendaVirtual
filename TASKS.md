@@ -600,9 +600,10 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** BLOCKED. PARTIAL. Corte 02 en b0ea96d. Cinco pruebas sintéticas de agregación V8/Istanbul y pnpm verify PASS. AP763 conserva el gate de escenarios críticos. Integración pendiente de T-029, T-014, T-016, T-018 y T-028. Lease de B retenido.
+- **Estado:** BLOCKED. PARTIAL. Corte 02 en b0ea96d. Cinco pruebas sintéticas de agregación V8/Istanbul y pnpm verify PASS. AP763 conserva el gate de escenarios críticos. Ampliación en 83d1596. Ocho pruebas Vitest PASS con evidencia sintética. Integración pendiente de T-029, T-014, T-016, T-018 y T-028. Lease de B retenido.
 - **Programación independiente:** 02 · Fixtures para agregación y trazabilidad AP763 sin certificar cobertura.
 - **Rutas del corte:** `tests/coverage-aggregate.test.ts`, `experiments/coverage-*.mjs`.
+- **Ampliación local de B:** I02.02 · AP763. Vincular resultados críticos ficticios a la revisión agregada en experiments/coverage-aggregate.mjs y su declaración permitida experiments/coverage-aggregate.d.mts. En tests/coverage-aggregate.test.ts rechazar ausencias, duplicados, fallos y revisiones distintas incluso con cobertura sintética plena. Sin cambiar gates, CI ni umbrales.
 - **Aceptación local:** Detectar archivos omitidos, doble conteo y métricas incompatibles con datos sintéticos.
 - **Integración y validación:** T-029/014/016/018/028 antes de campaña integral. E2E físicos, cuatro métricas, seguridad, p95, costo, G11 y riesgo jurídico antes de salida.
 - **Subtareas de la ficha**
