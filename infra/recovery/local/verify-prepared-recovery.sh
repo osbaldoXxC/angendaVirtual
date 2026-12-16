@@ -7,6 +7,7 @@ data="$work/data"
 log="$work/postgres.log"
 backup=/vault/base
 archive=/vault/wal
+decisions=/decisions
 export PGHOST="$work" PGDATABASE=postgres PGUSER=postgres PGPORT=55435
 
 cleanup() {
@@ -47,7 +48,7 @@ SQL
 }
 
 check_archived_prepare() {
-    local stop_lsn="$1" commit_xid="$2" reject_xid="$3" start_lsn segment
+    local stop_lsn="$1" rollback_xid="$2" commit_xid="$3" start_lsn segment
     read -r start_lsn segment < <(
         sed -nE 's@^START WAL LOCATION: ([0-9A-F]+/[0-9A-F]+) \(file ([0-9A-F]{24})\)$@\1 \2@p' \
             "$backup/backup_label"
@@ -55,7 +56,7 @@ check_archived_prepare() {
     pg_waldump --quiet --path="$archive" --start="$start_lsn" --end="$stop_lsn" \
         --timeline="0x${segment:0:8}"
     local records xid
-    for xid in "$commit_xid:commit" "$reject_xid:reject"; do
+    for xid in "${rollback_xid}:rollback" "${commit_xid}:commit"; do
         records=$(pg_waldump --path="$archive" --start="$start_lsn" --end="$stop_lsn" \
             --timeline="0x${segment:0:8}" --rmgr=Transaction --xid="${xid%:*}")
         grep -qF "desc: PREPARE gid rpo-pitr-${xid#*:}:" <<<"$records"
@@ -82,12 +83,97 @@ SQL
 }
 
 check_archived_source_outcomes() {
-    local stop_lsn="$1" source_end_lsn="$2" timeline="$3" commit_xid="$4" reject_xid="$5"
+    local stop_lsn="$1" source_end_lsn="$2" timeline="$3" rollback_xid="$4" commit_xid="$5"
     local records
     records=$(pg_waldump --path="$archive" --start="$stop_lsn" --end="$source_end_lsn" \
         --timeline="0x$timeline" --rmgr=Transaction)
-    grep -qF "desc: ABORT_PREPARED $commit_xid:" <<<"$records"
-    grep -qF "desc: COMMIT_PREPARED $reject_xid:" <<<"$records"
+    grep -qF "desc: ABORT_PREPARED $rollback_xid:" <<<"$records"
+    grep -qF "desc: COMMIT_PREPARED $commit_xid:" <<<"$records"
+}
+
+load_prepare_proof() {
+    read -r origin_id stop_lsn stop_segment rollback_xid commit_xid source_end_lsn </vault/prepare-proof
+    [[ "$origin_id" =~ ^[0-9]+$ && "$stop_lsn" =~ ^[0-9A-F]+/[0-9A-F]+$ ]]
+    [[ "$source_end_lsn" =~ ^[0-9A-F]+/[0-9A-F]+$ ]]
+    [[ "$stop_segment" =~ ^[0-9A-F]{24}$ && "$rollback_xid" =~ ^[0-9]+$ && "$commit_xid" =~ ^[0-9]+$ ]]
+    [[ "${RPO_PREPARE_RUN_ID:-}" =~ ^[0-9a-f]{32}$ ]]
+    pg_verifybackup "$backup" >/dev/null
+    check_archived_prepare "$stop_lsn" "$rollback_xid" "$commit_xid"
+    check_archived_source_outcomes "$stop_lsn" "$source_end_lsn" "${stop_segment:0:8}" "$rollback_xid" "$commit_xid"
+    archive_digest=$(
+        cd /vault
+        sha256sum -- prepare-proof base/backup_manifest wal/[0-9A-F]* | sha256sum | cut -d' ' -f1
+    )
+}
+
+decision_payload() {
+    printf '%s\n' 'agenda-rpo-local-prepared-v1' "$RPO_PREPARE_RUN_ID" "$origin_id" \
+        "${stop_segment:0:8}" "$stop_lsn" "$archive_digest" "$1" "$2" "$3"
+}
+
+sign_decision() {
+    local label="$1" action="$2" gid="$3" xid="$4"
+    local output="$decisions/$label"
+    ( set -o noclobber; decision_payload "$action" "$gid" "$xid" >"$output" )
+    openssl pkeyutl -sign -rawin -inkey "$work/operator.pem" -in "$output" -out "$output.sig"
+}
+
+sign_decisions() {
+    load_prepare_proof
+    openssl genpkey -algorithm ED25519 -out "$work/operator.pem"
+    ( set -o noclobber; openssl pkey -in "$work/operator.pem" -pubout >"$decisions/operator.pub" )
+
+    # Translate only the fixture outcomes confirmed in the archived source WAL.
+    sign_decision rollback rollback rpo-pitr-rollback "$rollback_xid"
+    sign_decision commit commit rpo-pitr-commit "$commit_xid"
+    sign_decision wrong-xid rollback rpo-pitr-rollback "$commit_xid"
+    sync -f "$decisions"
+    printf 'RPO_PREPARE_TRUSTED_KEY %s\n' "$(sha256sum "$decisions/operator.pub" | cut -d' ' -f1)"
+}
+
+matches_signed_decision() {
+    local file="$1" signature="$2" action="$3" gid="$4" xid="$5"
+    [ -f "$file" ] && [ -f "$signature" ] &&
+        openssl pkeyutl -verify -rawin -pubin -inkey "$decisions/operator.pub" \
+            -in "$file" -sigfile "$signature" >/dev/null 2>&1 &&
+        cmp -s -- "$file" <(decision_payload "$action" "$gid" "$xid")
+}
+
+assert_prepared_binding() {
+    local gid="$1" xid="$2"
+    # The disposable fixture uses a fresh cluster, with XIDs in its initial epoch.
+    test "$(sql -v gid="$gid" <<'SQL'
+SELECT transaction FROM pg_prepared_xacts
+WHERE gid = :'gid' AND owner = current_user AND database = current_database();
+SQL
+)" = "$xid"
+}
+
+resolve_signed_decisions() {
+    local trusted_key="${RPO_PREPARE_TRUSTED_KEY:-}"
+    local another_run=00000000000000000000000000000001
+    if [ "$RPO_PREPARE_RUN_ID" = "$another_run" ]; then another_run=00000000000000000000000000000002; fi
+    [[ "$trusted_key" =~ ^[0-9a-f]{64}$ ]]
+    test "$(sha256sum "$decisions/operator.pub" | cut -d' ' -f1)" = "$trusted_key"
+    (cat "$decisions/rollback"; printf '\n') >"$work/tampered"
+    if matches_signed_decision "$work/tampered" "$decisions/rollback.sig" rollback rpo-pitr-rollback "$rollback_xid" ||
+        matches_signed_decision "$decisions/wrong-xid" "$decisions/wrong-xid.sig" rollback rpo-pitr-rollback "$rollback_xid" ||
+        matches_signed_decision "$work/missing" "$decisions/rollback.sig" rollback rpo-pitr-rollback "$rollback_xid" ||
+        RPO_PREPARE_RUN_ID="$another_run" matches_signed_decision "$decisions/rollback" "$decisions/rollback.sig" rollback rpo-pitr-rollback "$rollback_xid"
+    then
+        printf 'An invalid decision was accepted\n' >&2
+        return 1
+    fi
+    test "$(prepared_gids)" = $'rpo-pitr-commit\nrpo-pitr-rollback'
+    test "$(effects 1)" = '0|0|0'
+    test "$(effects 2)" = '0|0|0'
+    matches_signed_decision "$decisions/rollback" "$decisions/rollback.sig" rollback rpo-pitr-rollback "$rollback_xid"
+    matches_signed_decision "$decisions/commit" "$decisions/commit.sig" commit rpo-pitr-commit "$commit_xid"
+    assert_prepared_binding rpo-pitr-rollback "$rollback_xid"
+    assert_prepared_binding rpo-pitr-commit "$commit_xid"
+    sql -c "ROLLBACK PREPARED 'rpo-pitr-rollback'" >/dev/null
+    sql -c "COMMIT PREPARED 'rpo-pitr-commit'" >/dev/null
+    printf 'RPO_PREPARE_SIGNED_DECISION arch=%s altered=denied wrong_xid=denied missing=denied other_run=denied key=pinned\n' "$(uname -m)"
 }
 
 source_backup() {
@@ -109,39 +195,32 @@ SQL
     pg_basebackup -D "$backup" -X stream --checkpoint=fast --no-password
     pg_verifybackup "$backup" >/dev/null
 
-    local commit_xid reject_xid stop_lsn stop_segment source_end_lsn
-    commit_xid=$(prepare_request 1 rpo-pitr-commit)
-    reject_xid=$(prepare_request 2 rpo-pitr-reject)
-    [[ "$commit_xid" =~ ^[0-9]+$ && "$reject_xid" =~ ^[0-9]+$ ]]
+    local rollback_xid commit_xid stop_lsn stop_segment source_end_lsn
+    rollback_xid=$(prepare_request 1 rpo-pitr-rollback)
+    commit_xid=$(prepare_request 2 rpo-pitr-commit)
+    [[ "$rollback_xid" =~ ^[0-9]+$ && "$commit_xid" =~ ^[0-9]+$ ]]
     test "$(effects 1)" = '0|0|0'
     test "$(effects 2)" = '0|0|0'
     stop_lsn=$(sql -c "SELECT pg_create_restore_point('rpo_after_prepare')")
     stop_segment=$(archive_through "$stop_lsn")
-    check_archived_prepare "$stop_lsn" "$commit_xid" "$reject_xid"
+    check_archived_prepare "$stop_lsn" "$rollback_xid" "$commit_xid"
 
-    # Give the source outcomes opposite to the adjudications on the restored copy.
-    sql -c "ROLLBACK PREPARED 'rpo-pitr-commit'" >/dev/null
-    sql -c "COMMIT PREPARED 'rpo-pitr-reject'" >/dev/null
+    # Record definitive source outcomes after the recovery target.
+    sql -c "ROLLBACK PREPARED 'rpo-pitr-rollback'" >/dev/null
+    sql -c "COMMIT PREPARED 'rpo-pitr-commit'" >/dev/null
     test "$(effects 1)" = '0|0|0'
     test "$(effects 2)" = '1|1|1'
     source_end_lsn=$(sql -c 'SELECT pg_current_wal_flush_lsn()')
     archive_through "$source_end_lsn" >/dev/null
-    check_archived_source_outcomes "$stop_lsn" "$source_end_lsn" "${stop_segment:0:8}" "$commit_xid" "$reject_xid"
+    check_archived_source_outcomes "$stop_lsn" "$source_end_lsn" "${stop_segment:0:8}" "$rollback_xid" "$commit_xid"
     printf '%s %s %s %s %s %s\n' "$(cluster_id)" "$stop_lsn" "$stop_segment" \
-        "$commit_xid" "$reject_xid" "$source_end_lsn" >/vault/prepare-proof
+        "$rollback_xid" "$commit_xid" "$source_end_lsn" >/vault/prepare-proof
     sync -f /vault
     printf 'RPO_PREPARE_ARCHIVED arch=%s stop_lsn=%s source_outcomes=rollback,commit\n' "$(uname -m)" "$stop_lsn"
 }
 
 restore_backup() {
-    local origin_id stop_lsn stop_segment commit_xid reject_xid source_end_lsn
-    read -r origin_id stop_lsn stop_segment commit_xid reject_xid source_end_lsn </vault/prepare-proof
-    [[ "$origin_id" =~ ^[0-9]+$ && "$stop_lsn" =~ ^[0-9A-F]+/[0-9A-F]+$ ]]
-    [[ "$source_end_lsn" =~ ^[0-9A-F]+/[0-9A-F]+$ ]]
-    [[ "$stop_segment" =~ ^[0-9A-F]{24}$ && "$commit_xid" =~ ^[0-9]+$ && "$reject_xid" =~ ^[0-9]+$ ]]
-    pg_verifybackup "$backup" >/dev/null
-    check_archived_prepare "$stop_lsn" "$commit_xid" "$reject_xid"
-    check_archived_source_outcomes "$stop_lsn" "$source_end_lsn" "${stop_segment:0:8}" "$commit_xid" "$reject_xid"
+    load_prepare_proof
     cp -R -- "$backup" "$data"
     chmod 700 "$data"
     chmod -R u+rwX "$data"
@@ -168,25 +247,24 @@ EOF
     local timeline
     timeline=$(sql -c 'SELECT left(pg_walfile_name(pg_current_wal_insert_lsn()), 8)')
     test "$timeline" != "${stop_segment:0:8}"
-    test "$(prepared_gids)" = $'rpo-pitr-commit\nrpo-pitr-reject'
+    test "$(prepared_gids)" = $'rpo-pitr-commit\nrpo-pitr-rollback'
     test "$(effects 1)" = '0|0|0'
     test "$(effects 2)" = '0|0|0'
 
     pg_ctl -D "$data" -m immediate -w -t 20 stop >/dev/null
     start
-    test "$(prepared_gids)" = $'rpo-pitr-commit\nrpo-pitr-reject'
+    test "$(prepared_gids)" = $'rpo-pitr-commit\nrpo-pitr-rollback'
     test "$(effects 1)" = '0|0|0'
     test "$(effects 2)" = '0|0|0'
     printf 'RPO_PREPARE_RECOVERED arch=%s stop_lsn=%s timeline=%s prepared=2 visible=0 restart=preserved\n' \
         "$(uname -m)" "$stop_lsn" "$timeline"
 
-    sql -c "COMMIT PREPARED 'rpo-pitr-commit'" >/dev/null
-    sql -c "ROLLBACK PREPARED 'rpo-pitr-reject'" >/dev/null
+    resolve_signed_decisions
     test -z "$(prepared_gids)"
-    test "$(effects 1)" = '1|1|1'
-    test "$(effects 2)" = '0|0|0'
-    test "$(sql -c 'SELECT xid FROM rpo_prepared_receipt WHERE request_id = 1')" = "$commit_xid"
-    test "$(sql -v xid="$reject_xid" <<'SQL'
+    test "$(effects 1)" = '0|0|0'
+    test "$(effects 2)" = '1|1|1'
+    test "$(sql -c 'SELECT xid FROM rpo_prepared_receipt WHERE request_id = 2')" = "$commit_xid"
+    test "$(sql -v xid="$rollback_xid" <<'SQL'
 SELECT pg_xact_status(:'xid'::xid8);
 SQL
 )" = aborted
@@ -195,6 +273,7 @@ SQL
 
 case "$1" in
     source) source_backup ;;
+    sign) sign_decisions ;;
     restore) restore_backup ;;
     *) exit 2 ;;
 esac
