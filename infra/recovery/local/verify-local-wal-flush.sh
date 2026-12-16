@@ -25,7 +25,7 @@ sql() { psql -X -At -v ON_ERROR_STOP=1 "$@"; }
 start() {
     AGENDA_RPO_WAL_PROBE_DIR="$work" LD_PRELOAD=/wal-flush-delay.so \
         pg_ctl -D "$data" -l "$log" \
-        -o "-c listen_addresses='' -k $work -p $PGPORT -c fsync=on -c wal_sync_method=fdatasync -c synchronous_commit=local" \
+        -o "-c listen_addresses='' -k $work -p $PGPORT -c fsync=on -c wal_sync_method=fdatasync -c synchronous_commit=local -c max_prepared_transactions=4" \
         -t 60 -w start >/dev/null
 }
 
@@ -39,7 +39,8 @@ SELECT floor(extract(epoch FROM clock_timestamp() - xact_start) * 1000)::bigint 
        (SELECT count(*) FROM rpo_local_wal_outbox WHERE request_id = :'row'::integer)
 FROM pg_stat_activity
 WHERE datname = current_database() AND application_name = 'rpo_wal_flush_writer'
-  AND query = 'COMMIT;' AND wait_event_type = 'IO' AND wait_event = 'WalSync';
+  AND (query = 'COMMIT;' OR query LIKE 'COMMIT PREPARED %')
+  AND wait_event_type = 'IO' AND wait_event = 'WalSync';
 SQL
 }
 
@@ -116,7 +117,28 @@ assert_wal_commit_record() {
     xid=$(probe_xid "$output")
     records=$(pg_waldump --path="$data/pg_wal" --start="$first_lsn" --end="$last_lsn" \
         --rmgr=Transaction --xid="$xid")
-    grep -qF 'desc: COMMIT' <<<"$records"
+    grep -qF 'desc: COMMIT ' <<<"$records"
+}
+
+prepare_probe() {
+    {
+        cat <<'SQL'
+BEGIN;
+SELECT singleton FROM rpo_prepared_authority WHERE singleton = TRUE FOR SHARE;
+SQL
+        write_probe_rows
+        printf '%s\n' "PREPARE TRANSACTION :'gid';"
+    } | sql -v row="$1" -v gid="$2"
+}
+
+assert_revocation_waits() {
+    if sql -c 'SELECT singleton FROM rpo_prepared_authority WHERE singleton = TRUE FOR UPDATE NOWAIT' \
+        >"$work/prepared-lock.out" 2>"$work/prepared-lock.err"
+    then
+        printf 'Prepared writer released the authority lock early\n' >&2
+        return 1
+    fi
+    grep -qF 'could not obtain lock on row' "$work/prepared-lock.err"
 }
 
 test -r /wal-flush-delay.so
@@ -228,3 +250,59 @@ test "$(reconcile_probe 1 "$control_xid" synthetic-payload)" = rolled-back
 test "$(timeline=00000002 reconcile_probe 3 "$ambiguous_xid" synthetic-payload)" = unresolved
 test "$(sql -c 'SELECT count(*) FROM rpo_local_wal_outbox WHERE request_id = 3')" = 1
 printf 'RPO_WAL_OUTCOME_RECONCILED arch=%s interrupted=confirmed aborted=rolled-back payload=conflict missing=unresolved timeline=unresolved outbox=1\n' "$(uname -m)"
+
+sql <<'SQL' >/dev/null
+CREATE TABLE rpo_prepared_authority (singleton boolean PRIMARY KEY CHECK (singleton));
+INSERT INTO rpo_prepared_authority VALUES (TRUE);
+SQL
+prepare_probe 4 rpo-expiring >"$work/prepared-expiring.out"
+rollback_xid=$(probe_xid "$work/prepared-expiring.out")
+test "$(sql -c "SELECT gid FROM pg_prepared_xacts WHERE gid = 'rpo-expiring'")" = rpo-expiring
+test "$(reconcile_probe 4 "$rollback_xid" synthetic-payload)" = unresolved
+assert_revocation_waits
+sql -c "SELECT pg_sleep_until(prepared + interval '1 second') FROM pg_prepared_xacts WHERE gid = 'rpo-expiring'" >/dev/null
+test "$(sql -c "SELECT clock_timestamp() >= prepared + interval '1 second' FROM pg_prepared_xacts WHERE gid = 'rpo-expiring'")" = t
+sql -c "ROLLBACK PREPARED 'rpo-expiring'" >/dev/null
+test "$(reconcile_probe 4 "$rollback_xid" synthetic-payload)" = rolled-back
+test "$(sql -c 'SELECT singleton FROM rpo_prepared_authority WHERE singleton = TRUE FOR UPDATE NOWAIT')" = t
+printf 'RPO_PREPARED_EXPIRED arch=%s rolled_back=1 visible_rows=0 authority_released=1\n' "$(uname -m)"
+
+prepare_probe 5 rpo-in-flight >"$work/prepared-in-flight.out"
+prepared_xid=$(probe_xid "$work/prepared-in-flight.out")
+start_lsn=$(sql -c 'SELECT pg_current_wal_insert_lsn()')
+rm -f -- "$work/hold.pid" "$work/sync-started"
+PGAPPNAME=rpo_wal_flush_writer sql -v marker="$work/hold.pid" \
+    >"$work/prepared-commit.out" 2>"$work/prepared-commit.err" <<'SQL' &
+SET statement_timeout = '2s';
+COPY (SELECT pg_backend_pid()) TO :'marker';
+COMMIT PREPARED 'rpo-in-flight';
+SQL
+writer=$!
+read -r age_ms backend <<<"$(wait_for_stalled_writer 5 "$writer")"
+[[ "$age_ms" =~ ^[0-9]+$ && "$backend" =~ ^[0-9]+$ ]]
+test "$(cat "$work/hold.pid")" = "$backend"
+test "$(reconcile_probe 5 "$prepared_xid" synthetic-payload)" = unresolved
+test ! -e "$work/sync-started"
+assert_revocation_waits
+touch "$work/release"
+if wait "$writer"; then
+    grep -qxF 'COMMIT PREPARED' "$work/prepared-commit.out"
+    client_result=confirmed
+else
+    grep -qF 'statement timeout' "$work/prepared-commit.err"
+    client_result=timeout
+fi
+test -f "$work/sync-started"
+flush_lsn=$(sql -c 'SELECT pg_current_wal_flush_lsn()')
+prepared_records=$(pg_waldump --path="$data/pg_wal" --start="$start_lsn" --end="$flush_lsn" --rmgr=Transaction)
+if ! grep -qF "desc: COMMIT_PREPARED $prepared_xid:" <<<"$prepared_records"; then
+    printf 'Missing prepared commit for XID %s\n%s\n' "$prepared_xid" "$prepared_records" >&2
+    exit 1
+fi
+test "$(sql -c 'SELECT count(*) FROM pg_prepared_xacts')" = 0
+test "$(sql -c 'SELECT singleton FROM rpo_prepared_authority WHERE singleton = TRUE FOR UPDATE NOWAIT')" = t
+pg_ctl -D "$data" -m immediate -w -t 20 stop >/dev/null
+start
+test "$(reconcile_probe 5 "$prepared_xid" synthetic-payload)" = confirmed
+printf 'RPO_PREPARED_LATE_COMMIT arch=%s age_ms=%s client=%s recovered_row=5 flush_lsn=%s\n' \
+    "$(uname -m)" "$age_ms" "$client_result" "$flush_lsn"
