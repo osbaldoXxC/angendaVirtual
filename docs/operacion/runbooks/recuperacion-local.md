@@ -49,3 +49,44 @@ El acceso de PostgreSQL en el laboratorio usa el socket dentro de cada
 contenedor y datos ficticios. El ensayo deshabilita TCP y Docker no
 publica puertos ni habilita red. Este esquema no concede credenciales
 ni habilita tráfico o escrituras de aplicaciones.
+
+## Huella de almacenamiento del ensayo
+
+El 16 de diciembre de 2026 UTC se ejecutó `5f1e241` sobre la base
+`1e9bf20`. PostgreSQL 18.7 corrió en Docker Engine 28.5.1, con un límite
+por contenedor de dos CPU y 2 GiB de RAM, disco temporal y red
+deshabilitada. ARM64 se ejecutó con emulación. La fixture actualizó una
+revisión y guardó auditoría y outbox en cada transacción. Verificó 1 001
+revisiones, 1 001 filas de auditoría y 1 001 filas de outbox. El segundo
+lote usó diez clientes y dos hilos de `pgbench` con cien transacciones por
+cliente. El cliente recibió un ID separado para elegir su fila.
+[Variables de pgbench](https://www.postgresql.org/docs/18/pgbench.html#PGBENCH-AUTOMATIC-VARIABLES)
+
+| Resultado en bytes | AMD64 | ARM64 emulado |
+| --- | ---: | ---: |
+| WAL generado, una transacción | 35 784 | 35 784 |
+| Segmento archivado, una transacción | 16 777 216 | 16 777 216 |
+| Segmento tras `gzip -n -6`, una transacción | 22 075 | 22 076 |
+| WAL generado, mil transacciones | 429 400 | 469 864 |
+| Segmento archivado, mil transacciones | 16 777 216 | 16 777 216 |
+| Segmento tras `gzip -n -6`, mil transacciones | 161 368 | 162 449 |
+| Copia base verificada, TAR | 41 758 720 | 41 789 440 |
+| Copia base verificada, TAR con `gzip -n -6` | 3 227 946 | 3 230 847 |
+
+El ensayo fuerza el cambio de segmento tras cada lote y comprueba que
+el archivador marcó el segmento como terminado. El almacenamiento es
+desechable. Los tamaños corresponden a datos ficticios y pueden
+variar entre ejecuciones. `gzip` mide el efecto de la compresión sobre
+estos archivos. La cadencia, el formato de custodia y su herramienta
+operativa siguen pendientes. Esta medición contribuye a AP1173 y
+AP1175. La carga de API, la capacidad ARM nativa y G10–G12 requieren
+sus propias pruebas.
+
+```powershell
+$probe=(Resolve-Path -LiteralPath 'infra/terraform/agenda/scripts/recovery-local/measure-wal-footprint.sh').Path
+$image='postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a'
+foreach ($platform in @('linux/amd64','linux/arm64')) {
+    docker run --rm --pull never --platform $platform --network none --cpus 2 --memory 2g --label 'agenda.ticket=T-029' --user postgres --tmpfs '/work:rw,size=512m,mode=1777' --mount "type=bind,source=$probe,target=/probe.sh,readonly" --entrypoint bash $image -ec 'set -o pipefail; tr -d "\r" </probe.sh | bash'
+    if ($LASTEXITCODE -ne 0) { throw "Falló la medición en $platform" }
+}
+```

@@ -202,3 +202,34 @@ Quedan pendientes las cantidades de uso y los cargos compartidos de la
 cuenta. G10 requiere la carga representativa de hasta diez usuarios.
 G11 requiere recuperación operativa, y G12 permanece pendiente del
 total inclusivo. La revisión no utilizó credenciales ni creó recursos.
+
+#### Sensibilidad al tamaño y número de objetos WAL
+
+El [ensayo local de almacenamiento](runbooks/recuperacion-local.md#huella-de-almacenamiento-del-ensayo)
+archivó segmentos de 16 MiB tras una y tras mil transacciones ficticias.
+Al estimar almacenamiento se deben contar los bytes de los objetos
+retenidos y el número de operaciones, además del WAL generado por la base.
+PostgreSQL conserva el tamaño del segmento cuando fuerza su cierre antes
+de llenarlo. [Archivado de PostgreSQL 18](https://www.postgresql.org/docs/18/runtime-config-wal.html#GUC-ARCHIVE-TIMEOUT)
+
+La [lista pública S3 de Virginia 20261214230727](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/20261214230727/us-east-1/index.csv)
+publica 0,023 USD por GiB-mes, para el primer tramo de S3 Standard
+(`WP9ANXZGBYYSGJEA`), y 0,005 USD por mil solicitudes PUT/COPY/POST/LIST
+(`E9YHNFENF4XQBZR6`). La siguiente sensibilidad supone un objeto de
+16 MiB sin comprimir por intervalo, un PUT por objeto y una ventana
+estabilizada de 30 días. [Unidades de facturación y tarifas S3](https://aws.amazon.com/s3/pricing/#pricing-details)
+
+| Intervalo hipotético con actividad | Objetos/30 días | GiB retenidos | Almacenamiento y PUT en USD |
+| --- | ---: | ---: | ---: |
+| 60 min | 720 | 11,25 | 0,26235 |
+| 5 min | 8 640 | 135 | 3,14820 |
+| 1 min | 43 200 | 675 | 15,74100 |
+
+Son escenarios de costo antes de impuestos, copias base, lecturas,
+reintentos, replicación y transferencia. El intervalo se usa para
+comparar gastos. La política de archivado debe comprobar el punto
+recuperable, la continuidad de la cadena y el retraso hasta la custodia
+independiente. Una restauración depende de la base y del WAL requerido.
+La compresión observada en datos ficticios deja pendiente medir objetos
+reales representativos con la configuración aprobada y sus costos
+completos. G11 y G12 siguen pendientes.
