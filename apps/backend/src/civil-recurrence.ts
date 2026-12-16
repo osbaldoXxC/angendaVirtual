@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { civilDate } from "./civil-temporal.js";
 
+const maxOrdinal = 2_147_483_647;
+
 /** Calendar-only recurrence. Ordinal zero is the original occurrence. */
 export const civilRecurrenceRuleSchema = z
   .strictObject({
@@ -12,7 +14,7 @@ export const civilRecurrenceRuleSchema = z
       z.strictObject({ type: z.literal("UNTIL"), date: civilDate }),
       z.strictObject({
         type: z.literal("COUNT"),
-        count: z.number().int().positive().max(2147483647),
+        count: z.number().int().positive().max(maxOrdinal),
       }),
     ]),
   })
@@ -24,7 +26,7 @@ export const civilRecurrenceWindowSchema = z
   .strictObject({
     start: civilDate,
     end: civilDate,
-    nextOrdinal: z.number().int().min(0).max(2147483647),
+    nextOrdinal: z.number().int().min(0).max(maxOrdinal),
     // Both limits are supplied by the caller; no product horizon is invented here.
     maxOccurrences: z.number().int().min(1).max(1000),
     maxScanned: z.number().int().min(1).max(10000),
@@ -42,10 +44,44 @@ function daysInMonth(year: number, month: number): number {
   ];
 }
 
+function formatCivilDate(year: number, month: number, day: number): string {
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+const civilMonthSelection = z.strictObject({
+  year: z.number().int().min(1).max(9999),
+  month: z.number().int().min(1).max(12),
+  nominalDays: z.array(z.number().int().min(1).max(31)).min(1),
+  isoWeekdays: z.array(z.number().int().min(1).max(7)).min(1).optional(),
+});
+
+/** Resolve one civil month before applying a recurrence's count. */
+export function resolveCivilMonthDates(
+  selection: z.input<typeof civilMonthSelection>,
+): string[] {
+  const { year, month, nominalDays, isoWeekdays } =
+    civilMonthSelection.parse(selection);
+  const lastDay = daysInMonth(year, month);
+  const allowedWeekdays = isoWeekdays && new Set(isoWeekdays);
+  const days = new Set(nominalDays.map((day) => Math.min(day, lastDay)));
+
+  return [...days]
+    .sort((left, right) => left - right)
+    .map((day) => formatCivilDate(year, month, day))
+    .filter((date) => {
+      if (!allowedWeekdays) return true;
+      const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+      return allowedWeekdays.has(weekday === 0 ? 7 : weekday);
+    });
+}
+
 export function dateForOrdinal(
   rule: z.output<typeof civilRecurrenceRuleSchema>,
   ordinal: number,
 ): string | null {
+  if (!Number.isInteger(ordinal) || ordinal < 0 || ordinal > maxOrdinal)
+    return null;
+
   const year = Number(rule.startDate.slice(0, 4));
   const month = Number(rule.startDate.slice(5, 7));
   const day = Number(rule.startDate.slice(8, 10));
@@ -75,7 +111,7 @@ export function dateForOrdinal(
     resultDay = value.getUTCDate();
     if (resultYear > 9999 || resultYear < 1) return null;
   }
-  return `${String(resultYear).padStart(4, "0")}-${String(resultMonth).padStart(2, "0")}-${String(resultDay).padStart(2, "0")}`;
+  return formatCivilDate(resultYear, resultMonth, resultDay);
 }
 
 /**
@@ -110,7 +146,7 @@ export function expandCivilRecurrence(
       return { occurrences, nextOrdinal: null };
     }
     if (date >= window.start) occurrences.push({ ordinal, date });
-    if (ordinal === 2147483647) return { occurrences, nextOrdinal: null };
+    if (ordinal === maxOrdinal) return { occurrences, nextOrdinal: null };
     ordinal++;
     scanned++;
   }
