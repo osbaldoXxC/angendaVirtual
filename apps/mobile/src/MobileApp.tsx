@@ -138,10 +138,12 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     const response = await transport.read("/api/v1/auth/sessions");
     if (turn !== generation.current) return;
     if (!response || response.status === 401) {
+      transport.lock();
       setStage("login");
       return;
     }
     if (!response.ok) {
+      transport.lock();
       setNotice("offline");
       setStage("locked");
       return;
@@ -149,6 +151,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     const data = await response.json();
     if (turn !== generation.current) return;
     if (typeof data.currentSessionId !== "string") {
+      transport.lock();
       setNotice("error");
       setStage("locked");
       return;
@@ -217,6 +220,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     if (stage === "agenda") void loadAppointments();
   }, [stage, transport]);
   async function unlock() {
+    if (AppState.currentState !== "active") return;
     if (!transport) {
       setNotice("config");
       return;
@@ -228,14 +232,24 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
       const result = await LocalAuthentication.authenticateAsync({
         disableDeviceFallback: false,
       });
-      if (turn !== generation.current) return;
+      if (turn !== generation.current || AppState.currentState !== "active")
+        return;
       if (!result.success) {
         setNotice("unlockFailed");
         return;
       }
+      const resumed = await transport.resumeAfterDeviceAuthentication();
+      if (turn !== generation.current) return;
+      if (!resumed) {
+        setStage("login");
+        return;
+      }
       await loadSession(turn);
     } catch {
-      if (turn === generation.current) setNotice("offline");
+      if (turn === generation.current) {
+        transport.lock();
+        setNotice("offline");
+      }
     } finally {
       if (turn === generation.current) setBusy(false);
     }
