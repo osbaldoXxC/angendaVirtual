@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from hashlib import sha256
+import json
 import re
 
 
@@ -61,3 +62,43 @@ def protected_releases(
                 raise ValueError(f"Unknown {name} release")
             protected.add(version)
     return frozenset(protected)
+
+
+def _unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate manifest field")
+        result[key] = value
+    return result
+
+
+def verify_protected_artifacts(
+    approvals: Sequence[str], *, active: str | None, rollback: str | None,
+    trusted_manifest_hashes: Mapping[str, str], manifests: Mapping[str, bytes],
+    artifacts_by_hash: Mapping[str, bytes],
+) -> frozenset[str]:
+    """Verify all protected local bundles and return the union of component hashes.
+
+    Pins are independent inputs, never derived from the candidate manifests here.
+    A failed check aborts the entire inventory. Absence from this set does not
+    authorize deletion. No files are loaded, published or activated.
+    """
+    protected = protected_releases(approvals, active=active, rollback=rollback)
+    components = set()
+    for release in sorted(protected):
+        raw = manifests.get(release)
+        pin = trusted_manifest_hashes.get(release)
+        if (not isinstance(raw, bytes) or not isinstance(pin, str)
+                or not _DIGEST.fullmatch(pin) or sha256(raw).hexdigest() != pin):
+            raise ValueError("Missing or mismatched manifest digest")
+        manifest = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_fields)
+        if not isinstance(manifest, dict) or manifest.get("release") != release:
+            raise ValueError("Manifest does not identify the expected release")
+        hashes = manifest.get("sha256")
+        if not isinstance(hashes, dict) or not all(isinstance(h, str) for h in hashes.values()):
+            raise ValueError("Invalid component references")
+        artifacts = {name: artifacts_by_hash.get(digest, b"") for name, digest in hashes.items()}
+        verify_manifest(manifest, artifacts)
+        components.update(hashes.values())
+    return frozenset(components)

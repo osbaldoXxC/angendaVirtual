@@ -1,7 +1,8 @@
+import json
 from hashlib import sha256
 from unittest import TestCase
 
-from agenda_nlu.artifact_manifest import protected_releases, verify_manifest
+from agenda_nlu.artifact_manifest import protected_releases, verify_manifest, verify_protected_artifacts
 
 
 class ArtifactManifestTests(TestCase):
@@ -38,3 +39,49 @@ class ArtifactManifestTests(TestCase):
             protected_releases(("v1", "v2"), active="v1", rollback="v3")
         with self.assertRaisesRegex(ValueError, "duplicate"):
             protected_releases(("v1", "v1"), active="v1", rollback=None)
+
+    def inventory(self):
+        releases = [f"v{i}" for i in range(6)]
+        objects = {sha256(data).hexdigest(): data for data in self.artifacts.values()}
+        manifests = {}
+        for release in releases:
+            model = release.encode()
+            digest = sha256(model).hexdigest()
+            objects[digest] = model
+            hashes = dict(self.manifest["sha256"], model=digest)
+            manifests[release] = json.dumps(dict(self.manifest, release=release, sha256=hashes)).encode()
+        return dict(approvals=releases, active="v0", rollback="v1", artifacts_by_hash=objects,
+                    manifests=manifests, trusted_manifest_hashes={
+                        name: sha256(raw).hexdigest() for name, raw in manifests.items()
+                    })
+
+    def test_shared_components_and_old_rollback_are_verified_together(self):
+        inventory = self.inventory()
+        del inventory["manifests"]["v2"]  # outside this protection set
+        expected = {sha256(name.encode()).hexdigest() for name in (
+            "tokenizer", "labels", "configuration", "v0", "v1", "v3", "v4", "v5"
+        )}
+        self.assertEqual(verify_protected_artifacts(**inventory), expected)
+        for raw in (b"v1", b"tokenizer"):
+            with self.subTest(component=raw):
+                broken = self.inventory()
+                broken["artifacts_by_hash"][sha256(raw).hexdigest()] = b"modified"
+                with self.assertRaisesRegex(ValueError, "integrity"):
+                    verify_protected_artifacts(**broken)
+
+    def test_manifest_is_pinned_before_decoding_and_bound_to_the_release(self):
+        inventory = self.inventory()
+        inventory["manifests"]["v0"] = b"not json"
+        with self.assertRaisesRegex(ValueError, "digest"):
+            verify_protected_artifacts(**inventory)
+        for raw, message in (
+            (inventory["manifests"]["v3"], "expected release"),
+            (inventory["manifests"]["v1"].replace(b'{', b'{"release":"v1",', 1), "Duplicate"),
+            (inventory["manifests"]["v1"].replace(b'"model":', b'"model":"ignored","model":'), "Duplicate"),
+        ):
+            with self.subTest(reason=message):
+                fixture = self.inventory()
+                fixture["manifests"]["v1"] = raw
+                fixture["trusted_manifest_hashes"]["v1"] = sha256(raw).hexdigest()
+                with self.assertRaisesRegex(ValueError, message):
+                    verify_protected_artifacts(**fixture)
