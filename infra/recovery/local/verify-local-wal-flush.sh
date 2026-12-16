@@ -34,21 +34,66 @@ waiter_snapshot() {
 SELECT floor(extract(epoch FROM clock_timestamp() - xact_start) * 1000)::bigint || ' ' ||
        pid || ' ' ||
        (pg_current_wal_flush_lsn() < pg_current_wal_insert_lsn())::text || ' ' ||
-       (SELECT count(*) FROM rpo_local_wal_probe WHERE id = :'row'::integer)
+       (SELECT count(*) FROM rpo_local_wal_probe WHERE id = :'row'::integer) || ' ' ||
+       (SELECT count(*) FROM rpo_local_wal_receipts WHERE request_id = :'row'::integer) || ' ' ||
+       (SELECT count(*) FROM rpo_local_wal_outbox WHERE request_id = :'row'::integer)
 FROM pg_stat_activity
 WHERE datname = current_database() AND application_name = 'rpo_wal_flush_writer'
   AND query = 'COMMIT;' AND wait_event_type = 'IO' AND wait_event = 'WalSync';
 SQL
 }
 
+write_probe_rows() {
+    cat <<'SQL'
+INSERT INTO rpo_local_wal_probe VALUES (:'row'::integer);
+INSERT INTO rpo_local_wal_receipts VALUES (:'row'::integer, pg_current_xact_id(), 'synthetic-payload');
+INSERT INTO rpo_local_wal_outbox VALUES (:'row'::integer);
+SELECT 'PROBE_XID ' || pg_current_xact_id();
+SQL
+}
+
 write_probe() {
-    PGAPPNAME=rpo_wal_flush_writer sql -v marker="$work/hold.pid" -v row="$1" <<'SQL'
+    {
+        cat <<'SQL'
 BEGIN;
 SET LOCAL transaction_timeout = '2s';
-INSERT INTO rpo_local_wal_probe VALUES (:'row'::integer);
-SELECT 'PROBE_XID ' || pg_current_xact_id();
+SQL
+        write_probe_rows
+        cat <<'SQL'
 COPY (SELECT pg_backend_pid()) TO :'marker';
 COMMIT;
+SQL
+    } | PGAPPNAME=rpo_wal_flush_writer sql -v marker="$work/hold.pid" -v row="$1"
+}
+
+probe_xid() {
+    local xid
+    xid=$(awk '$1 == "PROBE_XID" { print $2 }' "$1")
+    [[ "$xid" =~ ^[0-9]+$ ]]
+    printf '%s\n' "$xid"
+}
+
+reconcile_probe() {
+    sql -v row="$1" -v xid="$2" -v payload="$3" -v systemId="$system_id" -v timeline="$timeline" <<'SQL'
+WITH scope AS MATERIALIZED (
+    SELECT system_identifier = :'systemId'::bigint
+       AND left(pg_walfile_name(pg_current_wal_insert_lsn()), 8) = :'timeline' AS matches
+    FROM pg_control_system()
+), tx AS (
+    SELECT pg_xact_status(:'xid'::xid8) AS status FROM scope WHERE matches
+), state AS (
+    SELECT EXISTS (SELECT 1 FROM rpo_local_wal_probe WHERE id = :'row'::integer) AS present,
+           EXISTS (SELECT 1 FROM rpo_local_wal_outbox WHERE request_id = :'row'::integer) AS queued,
+           (SELECT request_xid FROM rpo_local_wal_receipts WHERE request_id = :'row'::integer) AS receipt_xid,
+           (SELECT payload FROM rpo_local_wal_receipts WHERE request_id = :'row'::integer) AS payload
+)
+SELECT CASE
+  WHEN status = 'committed' AND receipt_xid = :'xid'::xid8 AND present AND queued
+    THEN CASE WHEN payload = :'payload' THEN 'confirmed' ELSE 'conflict' END
+  WHEN status = 'aborted' AND receipt_xid IS NULL AND NOT present AND NOT queued THEN 'rolled-back'
+  ELSE 'unresolved'
+END
+FROM state LEFT JOIN tx ON TRUE;
 SQL
 }
 
@@ -56,7 +101,7 @@ wait_for_stalled_writer() {
     local row="$1" writer="$2" snapshot
     for _ in $(seq 1 160); do
         snapshot=$(waiter_snapshot "$row")
-        if [[ "$snapshot" =~ ^([0-9]+)\ ([0-9]+)\ true\ 0$ ]] && (( BASH_REMATCH[1] > 2000 )); then
+        if [[ "$snapshot" =~ ^([0-9]+)\ ([0-9]+)\ true\ 0\ 0\ 0$ ]] && (( BASH_REMATCH[1] > 2000 )); then
             printf '%s %s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
             return
         fi
@@ -68,8 +113,7 @@ wait_for_stalled_writer() {
 
 assert_wal_commit_record() {
     local first_lsn="$1" last_lsn="$2" output="$3" xid records
-    xid=$(awk '$1 == "PROBE_XID" { print $2 }' "$output")
-    [[ "$xid" =~ ^[0-9]+$ ]]
+    xid=$(probe_xid "$output")
     records=$(pg_waldump --path="$data/pg_wal" --start="$first_lsn" --end="$last_lsn" \
         --rmgr=Transaction --xid="$xid")
     grep -qF 'desc: COMMIT' <<<"$records"
@@ -82,22 +126,41 @@ test "$(sql -c 'SHOW fsync')" = on
 test "$(sql -c 'SHOW wal_sync_method')" = fdatasync
 test "$(sql -c 'SHOW synchronous_commit')" = local
 test "$(sql -c 'SELECT count(*) FROM pg_stat_replication')" = 0
-sql -c 'CREATE TABLE rpo_local_wal_probe (id integer PRIMARY KEY)' >/dev/null
+sql <<'SQL' >/dev/null
+CREATE TABLE rpo_local_wal_probe (id integer PRIMARY KEY);
+CREATE TABLE rpo_local_wal_receipts (
+    request_id integer PRIMARY KEY REFERENCES rpo_local_wal_probe,
+    request_xid xid8 NOT NULL,
+    payload text NOT NULL
+);
+CREATE TABLE rpo_local_wal_outbox (
+    request_id integer PRIMARY KEY REFERENCES rpo_local_wal_receipts
+);
+SQL
+system_id=$(sql -c 'SELECT system_identifier FROM pg_control_system()')
+timeline=$(sql -c 'SELECT left(pg_walfile_name(pg_current_wal_insert_lsn()), 8)')
+[[ "$system_id" =~ ^[0-9]{1,20}$ && "$timeline" =~ ^[0-9A-F]{8}$ ]]
 
 # Establish that the configured timeout aborts a transaction before it reaches COMMIT.
-if sql >"$work/control.out" 2>"$work/control.err" <<'SQL'
+if {
+    cat <<'SQL'
 BEGIN;
-SET LOCAL transaction_timeout = '300ms';
-INSERT INTO rpo_local_wal_probe VALUES (1);
-SELECT pg_sleep(1);
+SET LOCAL transaction_timeout = '2s';
+SQL
+    write_probe_rows
+    cat <<'SQL'
+SELECT pg_sleep(4);
 COMMIT;
 SQL
+} | sql -v row=1 >"$work/control.out" 2>"$work/control.err"
 then
     printf 'The transaction timeout did not reject the control\n' >&2
     exit 1
 fi
 grep -qF 'terminating connection due to transaction timeout' "$work/control.err"
 test "$(sql -c 'SELECT count(*) FROM rpo_local_wal_probe')" = 0
+control_xid=$(probe_xid "$work/control.out")
+test "$(reconcile_probe 1 "$control_xid" synthetic-payload)" = rolled-back
 printf 'RPO_WAL_FLUSH_CONTROL arch=%s rolled_back=1\n' "$(uname -m)"
 
 start_lsn=$(sql -c 'SELECT pg_current_wal_insert_lsn()')
@@ -132,7 +195,9 @@ test "$(cat "$work/hold.pid")" = "$backend"
 insert_lsn=$(sql -c 'SELECT pg_current_wal_insert_lsn()')
 assert_wal_commit_record "$start_lsn" "$insert_lsn" "$work/disconnected.out"
 snapshot=$(waiter_snapshot 3)
-[[ "$snapshot" =~ ^[0-9]+\ "$backend"\ true\ 0$ ]]
+[[ "$snapshot" =~ ^[0-9]+\ "$backend"\ true\ 0\ 0\ 0$ ]]
+ambiguous_xid=$(probe_xid "$work/disconnected.out")
+test "$(reconcile_probe 3 "$ambiguous_xid" synthetic-payload)" = unresolved
 test ! -e "$work/release"
 kill -KILL "$backend"
 if wait "$writer"; then
@@ -154,3 +219,12 @@ grep -qF "(PID $backend) was terminated by signal 9:" "$log"
 test ! -e "$work/sync-started"
 test "$recovered" = '{2,3}'
 printf 'RPO_WAL_FLUSH_DISCONNECTED arch=%s age_ms=%s sync_started=0 client_commit=0 recovered_row=3\n' "$(uname -m)" "$age_ms"
+
+test "$(reconcile_probe 3 "$ambiguous_xid" synthetic-payload)" = confirmed
+test "$(reconcile_probe 3 "$ambiguous_xid" synthetic-payload)" = confirmed
+test "$(reconcile_probe 3 "$ambiguous_xid" different-payload)" = conflict
+test "$(reconcile_probe 4 "$ambiguous_xid" synthetic-payload)" = unresolved
+test "$(reconcile_probe 1 "$control_xid" synthetic-payload)" = rolled-back
+test "$(timeline=00000002 reconcile_probe 3 "$ambiguous_xid" synthetic-payload)" = unresolved
+test "$(sql -c 'SELECT count(*) FROM rpo_local_wal_outbox WHERE request_id = 3')" = 1
+printf 'RPO_WAL_OUTCOME_RECONCILED arch=%s interrupted=confirmed aborted=rolled-back payload=conflict missing=unresolved timeline=unresolved outbox=1\n' "$(uname -m)"
