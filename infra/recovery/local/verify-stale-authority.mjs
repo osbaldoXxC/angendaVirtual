@@ -11,7 +11,10 @@ import { setTimeout } from "node:timers/promises";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { verifyLocalRpoEvidence } from "../../../apps/backend/src/rpo-evidence.ts";
+import {
+  verifyLocalRpoEvidence,
+  verifyLocalRpoEvidenceAdvance,
+} from "../../../apps/backend/src/rpo-evidence.ts";
 
 const platform = process.argv[2];
 const appImage = process.argv[3];
@@ -26,6 +29,16 @@ assert(
   platform === "linux/amd64" || platform === "linux/arm64",
   "Expected linux/amd64 or linux/arm64",
 );
+const appPlatform = appImage
+  ? docker([
+      "image",
+      "inspect",
+      "--format",
+      "{{.Os}}/{{.Architecture}}",
+      appImage,
+    ])
+  : null;
+if (appPlatform) assert.match(appPlatform, /^linux\/(?:amd64|arm64)$/);
 const architecture = platform === "linux/amd64" ? "x86_64" : "aarch64";
 const probe = fileURLToPath(
   new URL("./replay-stale-authority.sh", import.meta.url),
@@ -81,6 +94,7 @@ const fixture = {
   RPO_FIXTURE_PUSH_AUDIT: randomUUID(),
   RPO_FIXTURE_RECOVERY_MARKER: randomUUID(),
   RPO_FIXTURE_NEWER_MARKER: randomUUID(),
+  RPO_FIXTURE_EVIDENCE_EPOCH: randomUUID(),
   RPO_FIXTURE_TARGET_DIGEST: tokenDigest(tokens.target),
   RPO_FIXTURE_CONTROL_DIGEST: tokenDigest(tokens.control),
   RPO_FIXTURE_ASSISTANT_DIGEST: tokenDigest(tokens.assistant),
@@ -192,14 +206,7 @@ function runRouteProbe(socketMount, replayedAt) {
     RPO_FIXTURE_PUSH_EXPLICIT: fixture.RPO_FIXTURE_PUSH_EXPLICIT,
     RPO_FIXTURE_PUSH_CONTROL: fixture.RPO_FIXTURE_PUSH_CONTROL,
   };
-  const imagePlatform = docker([
-    "image",
-    "inspect",
-    "--format",
-    "{{.Os}}/{{.Architecture}}",
-    appImage,
-  ]);
-  assert.match(imagePlatform, /^linux\/(?:amd64|arm64)$/);
+  assert(appPlatform);
   const environment = Object.entries(routeEnvironment).flatMap(
     ([key, value]) => ["--env", key + "=" + value],
   );
@@ -215,7 +222,7 @@ function runRouteProbe(socketMount, replayedAt) {
     "--label",
     volumeLabel,
     "--platform",
-    imagePlatform,
+    appPlatform,
     "--workdir",
     "/workspace/apps/backend",
     "--mount",
@@ -284,7 +291,7 @@ function verifyJournal(raw, expected, publicKey) {
   return envelope.record;
 }
 
-function verifyOldEvidence(source, restored, privateKey, publicKey) {
+function verifyOldEvidence(source, restored, external, privateKey, publicKey) {
   const oldIdentity = {
     deploymentId: "authority-recovery-test",
     databaseName: "agenda_test",
@@ -293,14 +300,15 @@ function verifyOldEvidence(source, restored, privateKey, publicKey) {
     repositoryId: "local-vault",
     issuer: "ephemeral-issuer",
     keyId: "ephemeral-key",
-    epoch: randomUUID(),
+    epoch: fixture.RPO_FIXTURE_EVIDENCE_EPOCH,
   };
   const payload = {
     policy: "agenda-rpo-local-v1",
     environment: "local-test",
     identity: oldIdentity,
     generation: source.previousGeneration,
-    sequence: "1",
+    // An old recovery point reissued while an external checkpoint already exists.
+    sequence: "2",
     baseManifestSha256: source.manifestHash,
     walChainSha256: source.walHash,
     recoverableLsn: source.restoreLsn,
@@ -337,12 +345,35 @@ function verifyOldEvidence(source, restored, privateKey, publicKey) {
   ).toString("base64url");
   const evidence = { payload, signature };
   const serverTimeMs = Number(restored.at);
-  const oldScope = verifyLocalRpoEvidence(
-    evidence,
-    { identity: oldIdentity, publicKey },
-    serverTimeMs,
-  );
+  const oldTrust = { identity: oldIdentity, publicKey };
+  const oldScope = verifyLocalRpoEvidence(evidence, oldTrust, serverTimeMs);
   assert.equal(oldScope?.generation, BigInt(restored.generation));
+  const continuity = {
+    generation: BigInt(restored.generation),
+    database: restored.cursor,
+    external: {
+      epoch: external.epoch,
+      generation: BigInt(external.generation),
+      sequence: BigInt(external.sequence),
+      recoverableAtMs: Number(external.recoverableAtMs),
+      recoverableLsn: external.recoverableLsn,
+    },
+  };
+  assert.equal(
+    verifyLocalRpoEvidenceAdvance(evidence, oldTrust, serverTimeMs, {
+      ...continuity,
+      external: {
+        ...restored.cursor,
+        generation: continuity.generation,
+        recoverableLsn: source.restoreLsn,
+      },
+    })?.sequence,
+    2n,
+  );
+  assert.equal(
+    verifyLocalRpoEvidenceAdvance(evidence, oldTrust, serverTimeMs, continuity),
+    null,
+  );
   const newEpoch = randomUUID();
   const newTimeline = Number.parseInt(restored.timeline, 16);
   for (const scope of [
@@ -386,6 +417,10 @@ try {
     ...bindMigration("20261204000300_auth_sessions", "/sessions.sql"),
     ...bindMigration("20261204000100_owner_assistant_links", "/links.sql"),
     ...bindMigration("20261211000400_rpo_write_authority", "/authority.sql"),
+    ...bindMigration(
+      "20261216000100_rpo_evidence_cursor",
+      "/evidence-cursor.sql",
+    ),
     ...(appImage
       ? [
           "--mount",
@@ -436,6 +471,20 @@ try {
   assert(Number(newerAt) > Number(recoverableAt));
   assert(Number(newerAt) <= Number(revokedAt));
   assert.deepEqual(originMarkerChecks, ["confirmed=1", "newer=outside"]);
+  const externalCursorFields = marker(
+    sourceOutput,
+    "AUTHORITY_EXTERNAL_CURSOR",
+  );
+  assert.equal(externalCursorFields.length, 5);
+  const [epoch, cursorGeneration, cursorSequence, cursorTime, cursorLsn] =
+    externalCursorFields;
+  assert.deepEqual(externalCursorFields.slice(0, 4), [
+    fixture.RPO_FIXTURE_EVIDENCE_EPOCH,
+    previousGeneration,
+    "2",
+    newerAt,
+  ]);
+  assert.match(cursorLsn, /^[0-9A-F]{1,8}\/[0-9A-F]{1,8}$/);
   assert.equal(linkRevision, "2");
   const [manifestHash, walHash] = hashes.split("/");
   const source = {
@@ -483,7 +532,7 @@ try {
     };
   }
   const record = {
-    version: 4,
+    version: 5,
     runId,
     systemIdentifier,
     timeline,
@@ -494,6 +543,13 @@ try {
     linkRevision,
     generation: revokedGeneration,
     revokedAt,
+    evidenceCursor: {
+      epoch,
+      generation: cursorGeneration,
+      sequence: cursorSequence,
+      recoverableAtMs: cursorTime,
+      recoverableLsn: cursorLsn,
+    },
     reminders,
     pushDevice,
   };
@@ -535,6 +591,13 @@ try {
   tampered.record.linkId = fixture.RPO_FIXTURE_CONTROL_LINK;
   assert.throws(
     () => verifyJournal(JSON.stringify(tampered), record, journalPublicKey),
+    /Invalid revocation journal signature/,
+  );
+  const modifiedCursor = JSON.parse(stored);
+  modifiedCursor.record.evidenceCursor.sequence = "1";
+  assert.throws(
+    () =>
+      verifyJournal(JSON.stringify(modifiedCursor), record, journalPublicKey),
     /Invalid revocation journal signature/,
   );
   if (pushDevice) {
@@ -724,6 +787,13 @@ try {
   assert.notEqual(restoredTimeline, revoked.timeline);
   assert.equal(restoredGeneration, previousGeneration);
   assert(Number(revoked.revokedAt) <= Number(replayedAt));
+  const cursorFields = marker(output, "AUTHORITY_RESTORED_CURSOR");
+  assert.deepEqual(cursorFields, [
+    fixture.RPO_FIXTURE_EVIDENCE_EPOCH,
+    restoredGeneration,
+    "1",
+    recoverableAt,
+  ]);
 
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   verifyOldEvidence(
@@ -732,9 +802,20 @@ try {
       timeline: restoredTimeline,
       generation: restoredGeneration,
       at: replayedAt,
+      cursor: {
+        epoch: cursorFields[0],
+        sequence: BigInt(cursorFields[2]),
+        recoverableAtMs: Number(cursorFields[3]),
+      },
     },
+    revoked.evidenceCursor,
     privateKey,
     publicKey,
+  );
+  console.log(
+    "AUTHORITY_EXTERNAL_CURSOR_REPLAY_DENIED",
+    platform,
+    "restored_sequence=1 external_sequence=2",
   );
   console.log(
     "AUTHORITY_PITR_STALE_PROOF_REJECTED",

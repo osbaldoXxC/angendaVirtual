@@ -185,6 +185,21 @@ FROM rpo_fixture_recovery_markers WHERE id = :'marker'::uuid;
 SQL
 }
 
+store_fixture_cursor() {
+    sql -q -v epoch="$RPO_FIXTURE_EVIDENCE_EPOCH" -v sequence="$1" -v recoveredMs="$2" <<'SQL'
+UPDATE rpo_write_authority
+SET evidence_epoch = :'epoch', evidence_sequence = :'sequence'::bigint,
+    evidence_recoverable_at_ms = :'recoveredMs'::bigint
+WHERE singleton AND generation = 0;
+SQL
+}
+
+fixture_cursor() {
+    sql -F ' ' -c '
+SELECT evidence_epoch, generation, evidence_sequence, evidence_recoverable_at_ms
+FROM rpo_write_authority WHERE singleton'
+}
+
 marker_commit_records() {
     local first_lsn="$1" last_lsn="$2" timeline_id="$3" xid="$4"
     pg_waldump --path="$archive" --start="$first_lsn" --end="$last_lsn" --timeline="0x$timeline_id" \
@@ -236,7 +251,7 @@ EOF
             sql -q -f "$migration" >/dev/null
         done
     else
-        sql -f /users.sql -f /sessions.sql -f /links.sql -f /authority.sql >/dev/null
+        sql -f /users.sql -f /sessions.sql -f /links.sql -f /authority.sql -f /evidence-cursor.sql >/dev/null
     fi
     sql -v owner="$RPO_FIXTURE_OWNER" -v target="$RPO_FIXTURE_TARGET" \
         -v control="$RPO_FIXTURE_CONTROL" -v link="$RPO_FIXTURE_LINK" \
@@ -312,6 +327,7 @@ SQL
     original_generation=$(generation)
     read -r recoverable_at marker_xid <<<"$(write_recovery_marker "$RPO_FIXTURE_RECOVERY_MARKER")"
     [[ "$marker_xid" =~ ^[0-9]+$ ]]
+    store_fixture_cursor 1 "$recoverable_at"
     if [ -d /migrations ]; then seed_reminders; fi
     read -r restore_lsn restore_segment <<<"$(sql -c "
         WITH marker AS MATERIALIZED (SELECT pg_create_restore_point('authority_before_revocation') AS lsn)
@@ -324,6 +340,9 @@ SQL
     test "$newer_at" -gt "$recoverable_at"
     test "$(read_recovery_marker "$RPO_FIXTURE_NEWER_MARKER")" = "$original_generation|$newer_at"
     newer_flush_lsn=$(sql -c 'SELECT pg_current_wal_flush_lsn()')
+    store_fixture_cursor 2 "$newer_at"
+    local external_cursor
+    external_cursor=$(fixture_cursor)
 
     read -r revoked_generation revoked_at link_revision <<<"$(
         sql -v owner="$RPO_FIXTURE_OWNER" -v target="$RPO_FIXTURE_TARGET" \
@@ -391,6 +410,7 @@ SQL
         "$restore_lsn" "$restore_segment" "$recoverable_at" "$revoked_generation" \
         "$revoked_at" "$link_revision" "$manifest_hash/$wal_hash"
     printf 'AUTHORITY_MARKER_ORIGIN %s confirmed=1 newer=outside\n' "$newer_at"
+    printf 'AUTHORITY_EXTERNAL_CURSOR %s %s\n' "$external_cursor" "$newer_flush_lsn"
     if [ -d /migrations ]; then
         sql -v expireMs="$due_ms" <<'SQL' >/dev/null
 SELECT pg_sleep_until(to_timestamp(:'expireMs'::numeric / 1000) + interval '1 millisecond');
@@ -483,6 +503,7 @@ EOF
     test "$recovered_marker" = "$restored_generation|$RPO_FIXTURE_RECOVERABLE_AT"
     test -z "$(read_recovery_marker "$RPO_FIXTURE_NEWER_MARKER")"
     printf 'AUTHORITY_MARKER_RECOVERED %s confirmed=1 newer=unavailable\n' "${recovered_marker#*|}"
+    printf 'AUTHORITY_RESTORED_CURSOR %s\n' "$(fixture_cursor)"
 
     test "$(session_count "$RPO_FIXTURE_TARGET")" = 1
     test "$(session_count "$RPO_FIXTURE_CONTROL")" = 1

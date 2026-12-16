@@ -65,7 +65,25 @@ export type VerifiedLocalRpoEvidence = Readonly<{
   generation: bigint;
   sequence: bigint;
   recoverableAtMs: number;
+  recoverableLsn: string;
   deadlineMs: number;
+}>;
+
+type EvidenceCursor = Readonly<{
+  epoch: string;
+  sequence: bigint;
+  recoverableAtMs: number;
+}>;
+
+type EvidenceContinuity = Readonly<{
+  generation: bigint;
+  database: EvidenceCursor | null;
+  external:
+    | (EvidenceCursor & {
+        generation: bigint;
+        recoverableLsn: string;
+      })
+    | null;
 }>;
 
 // The versioned array fixes field order for the isolated issuer and verifier.
@@ -146,6 +164,56 @@ export function verifyLocalRpoEvidence(
     generation: BigInt(payload.generation),
     sequence: BigInt(payload.sequence),
     recoverableAtMs: payload.recoverableAtMs,
+    recoverableLsn: payload.recoverableLsn,
     deadlineMs,
   });
+}
+
+function walOffset(position: string): bigint {
+  const [high, low] = position.split("/");
+  return (BigInt("0x" + high) << 32n) + BigInt("0x" + low);
+}
+
+/** Verify a successor against an authenticated checkpoint held outside the database. */
+export function verifyLocalRpoEvidenceAdvance(
+  input: unknown,
+  trust: LocalRpoEvidenceTrust,
+  serverTimeMs: number,
+  continuity: EvidenceContinuity,
+): VerifiedLocalRpoEvidence | null {
+  const { generation, database, external } = continuity;
+  if (
+    !external ||
+    external.epoch !== trust.identity.epoch ||
+    external.generation !== generation ||
+    external.sequence < 1n ||
+    !epochMillis.safeParse(external.recoverableAtMs).success ||
+    external.recoverableAtMs > serverTimeMs ||
+    !walPosition.safeParse(external.recoverableLsn).success
+  ) {
+    return null;
+  }
+  if (
+    database &&
+    (database.epoch !== external.epoch ||
+      database.sequence < 1n ||
+      database.sequence > external.sequence ||
+      !epochMillis.safeParse(database.recoverableAtMs).success ||
+      database.recoverableAtMs > external.recoverableAtMs ||
+      (database.sequence === external.sequence &&
+        database.recoverableAtMs !== external.recoverableAtMs))
+  ) {
+    return null;
+  }
+  const evidence = verifyLocalRpoEvidence(input, trust, serverTimeMs);
+  if (
+    !evidence ||
+    evidence.generation !== generation ||
+    evidence.sequence <= external.sequence ||
+    evidence.recoverableAtMs < external.recoverableAtMs ||
+    walOffset(evidence.recoverableLsn) < walOffset(external.recoverableLsn)
+  ) {
+    return null;
+  }
+  return evidence;
 }

@@ -2,6 +2,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   verifyLocalRpoEvidence,
+  verifyLocalRpoEvidenceAdvance,
   type LocalRpoEvidenceTrust,
 } from "../src/rpo-evidence.js";
 
@@ -72,6 +73,7 @@ describe("local RPO evidence verification", () => {
       generation: 0n,
       sequence: 2n,
       recoverableAtMs: payload.recoverableAtMs,
+      recoverableLsn: payload.recoverableLsn,
       deadlineMs: payload.expiresAtMs,
     });
     expect(
@@ -156,5 +158,71 @@ describe("local RPO evidence verification", () => {
     expect(
       verifyLocalRpoEvidence({ ...evidence, authorized: true }, trust, now),
     ).toBeNull();
+  });
+});
+
+describe("continuity of local RPO evidence", () => {
+  const database = {
+    epoch: identity.epoch,
+    sequence: 1n,
+    recoverableAtMs: payload.recoverableAtMs - 1,
+  };
+  const external = {
+    ...database,
+    generation: 0n,
+    sequence: 2n,
+    recoverableAtMs: payload.recoverableAtMs,
+    recoverableLsn: "0/FFFFFFFF",
+  };
+  const continuity = { generation: 0n, database, external };
+  const successor = { sequence: "3", recoverableLsn: "1/0" };
+
+  it("accepts a successor even after the database cursor regresses in a restore", () => {
+    expect(
+      verifyLocalRpoEvidenceAdvance(
+        signedEvidence(successor),
+        trust,
+        now,
+        continuity,
+      ),
+    ).toMatchObject({ sequence: 3n, recoverableLsn: "1/0" });
+  });
+
+  it.each([
+    { sequence: "1" },
+    { sequence: "2", expiresAtMs: now + 60_000 },
+    { ...successor, generation: "1" },
+    { ...successor, recoverableLsn: "0/FFFFFFFE" },
+    { ...successor, recoverableAtMs: payload.recoverableAtMs - 1 },
+    { ...successor, expiresAtMs: now },
+  ])(
+    "rejects a signed candidate that does not advance safely (%j)",
+    (change) => {
+      expect(
+        verifyLocalRpoEvidenceAdvance(
+          signedEvidence(change),
+          trust,
+          now,
+          continuity,
+        ),
+      ).toBeNull();
+    },
+  );
+
+  it("fails closed without a matching, consistent external checkpoint", () => {
+    const evidence = signedEvidence(successor);
+    for (const state of [
+      { ...continuity, external: null },
+      { ...continuity, external: { ...external, epoch: "different" } },
+      { ...continuity, external: { ...external, generation: 1n } },
+      { ...continuity, external: { ...external, recoverableLsn: "invalid" } },
+      { ...continuity, external: { ...external, recoverableAtMs: now + 1 } },
+      { ...continuity, database: { ...database, sequence: 3n } },
+      { ...continuity, database: { ...database, sequence: external.sequence } },
+    ]) {
+      expect(
+        verifyLocalRpoEvidenceAdvance(evidence, trust, now, state),
+      ).toBeNull();
+    }
   });
 });
