@@ -1,6 +1,6 @@
 import { ReassignmentProposal } from "./ReassignmentProposal";
-import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { useLayoutEffect, useRef, useState } from "react";
+import { AppState, Pressable, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
 import type { Locale } from "./strings";
 import { MyReminders } from "./MyReminders";
@@ -23,15 +23,39 @@ type Item = {
 };
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-export function NotificationInbox({
-  locale,
-  session,
-  onUnauthorized,
-}: {
+type InboxProps = {
   locale: Locale;
   session: ReturnType<typeof createMobileSession>;
   onUnauthorized(): void;
-}) {
+};
+
+export function NotificationInbox(props: InboxProps) {
+  const [foreground, setForeground] = useState(
+    AppState.currentState === "active",
+  );
+  const [boundary, setBoundary] = useState({
+    session: props.session,
+    epoch: 0,
+  });
+  useLayoutEffect(() => {
+    const listener = AppState.addEventListener("change", (state) => {
+      setForeground(state === "active");
+      // Invalidate the previous view even if background and resume are batched.
+      if (state !== "active") {
+        setBoundary((previous) => ({ ...previous, epoch: previous.epoch + 1 }));
+      }
+    });
+    setForeground(AppState.currentState === "active");
+    return () => listener.remove();
+  }, []);
+  if (boundary.session !== props.session) {
+    setBoundary({ session: props.session, epoch: boundary.epoch + 1 });
+    return null;
+  }
+  return foreground ? <SessionInbox key={boundary.epoch} {...props} /> : null;
+}
+
+function SessionInbox({ locale, session, onUnauthorized }: InboxProps) {
   const es = locale === "es-MX";
   const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -67,7 +91,7 @@ export function NotificationInbox({
   } | null>(null);
   const flight = useRef(false);
   const generation = useRef(0);
-  useEffect(
+  useLayoutEffect(
     () => () => {
       generation.current++;
     },
