@@ -40,10 +40,16 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
 
+## IN_PROGRESS
+
+Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
+
+Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+
 ### T-008 — A04 — Identidad y autorización
 
 - **ID:** T-008
-- **Assignee/Machine:** —
+- **Assignee/Machine:** A
 - **Ficha de origen:** [A04](docs/gobierno/tareas/A04.md) · F02 · P0
 - **Objetivo:** Completar registro, inicio de sesión, sesiones, revocación y recuperación, reutilizando la evidencia integrada.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
@@ -55,7 +61,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. T-007 integrado. A04 permanece PARTIAL y puede avanzar con el flujo local ficticio autorizado. T-004 aporta evidencia de integración de fixtures.
+- **Estado:** IN_PROGRESS. T-007 integrado. A04 permanece PARTIAL y puede avanzar con el flujo local ficticio autorizado. T-004 aporta evidencia de integración de fixtures.
 - **Subtareas de la ficha**
   - A04.01. Registro/verificación e invitaciones
   - A04.02. contraseña y LOGIN OTP
@@ -64,12 +70,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - A04.05. recuperación y operaciones sensibles
 - Autorizado: procedimiento excepcional, criptografía y topología de sesión en el flujo local ficticio no afectado. No autorizado: tratamiento de datos reales. Verificación jurídica para datos reales: pendiente decisión humana.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
-## IN_PROGRESS
-
-Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
-
-Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+- Lease confirmado por A en `origin` el 2026-12-16T01:12:26Z sobre `f3203e1`.
 
 ## BLOCKED
 
