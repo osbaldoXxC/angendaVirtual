@@ -7,14 +7,14 @@
 |---|---|
 | pnpm | Confirmado |
 | Workspaces nativos pnpm, sin orquestador adicional | Confirmado |
-| Repositorio GitHub privado | Confirmado |
+| Visibilidad del repositorio GitHub | Puede ser público según [Git Flow](../gobierno/GIT-FLOW.md) |
 | Prisma ORM para PostgreSQL | Confirmado |
 | PyTorch para entrenamiento desde cero | Confirmado |
 | ONNX para inferencia | Evaluación, no selección definitiva |
 | GHCR privado | Últimas 3 versiones estables, activa protegida; publicación manual |
 
 ## Workspaces y reproducibilidad
-- Confirmado v1.31: pnpm como gestor de paquetes JavaScript/TypeScript, workspaces nativos de pnpm sin Turborepo, Nx ni otro orquestador adicional. Repositorio GitHub privado. No crear repo, instalar dependencias externas ni publicar por inferencia. Node.js 24 LTS confirmado v1.32 (parche pendiente), versión de pnpm, nombre y organización del repo, configuración exacta de workspaces y scripts pendientes. Usar lockfile versionado, instalaciones reproducibles con `pnpm install --frozen-lockfile` en CI una vez creado el lockfile, y filtros de workspace para limitar tarea y consumo; Python y Terraform mantienen gestión de dependencias independiente. Separar paquetes web, móvil, backend y compartidos del ML Python e IaC. No incorporar secretos ni datos reales aunque el repo sea privado. CI exclusivamente pruebas y entrega manual autorizada.
+- Confirmado v1.31: pnpm como gestor de paquetes JavaScript/TypeScript, workspaces nativos de pnpm sin Turborepo, Nx ni otro orquestador adicional. Para la visibilidad del repositorio rige Git Flow. No crear repo, instalar dependencias externas ni publicar por inferencia. Node.js 24 LTS confirmado v1.32 (parche pendiente), versión de pnpm, nombre y organización del repo, configuración exacta de workspaces y scripts pendientes. Usar lockfile versionado, instalaciones reproducibles con `pnpm install --frozen-lockfile` en CI una vez creado el lockfile, y filtros de workspace para limitar tarea y consumo; Python y Terraform mantienen gestión de dependencias independiente. Separar paquetes web, móvil, backend y compartidos del ML Python e IaC. Prohibido incorporar secretos o datos reales al repositorio. CI exclusivamente pruebas y entrega manual autorizada.
 
 Diseño candidato: `pnpm-workspace.yaml` y `pnpm-lock.yaml` en raíz; incluir paquetes JS/TS explícitos, no tratar Python ni Terraform como paquetes Node salvo adaptador deliberado. Auditar compatibilidad de symlinks, Metro/Expo, dependencias nativas y aislamiento de scripts antes de fijar versiones. CI ejecuta instalación congelada después de crear lockfile, lint, typecheck, pruebas y builds de verificación; usar filtros solo si no omiten tests de dependientes o contratos relevantes. No crear un segundo lockfile JS por módulo sin aprobación. No añadir Nx/Turbo ni servicios extra. El nombre y layout definitivo quedan pendientes.
 

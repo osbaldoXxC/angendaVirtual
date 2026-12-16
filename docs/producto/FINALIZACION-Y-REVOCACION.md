@@ -1,5 +1,7 @@
 # Finalización de citas y revocación de asistentes — v1.10
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** H1 mantiene cierre manual por dueño si no hay responsables. Una corrección conserva el estado terminal. Reabrir solo por acto explícito y auditado del dueño, con nueva revisión y acuses. Al revocar devolver lo pendiente una sola vez y cancelar las solicitudes del vínculo. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Consulta v2.0: `docs/vigente/01-DOMINIO-Y-DATOS.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 Estado: reglas de producto confirmadas; detalles técnicos candidatos.

@@ -1,5 +1,7 @@
 # D19–D24 — Categorías, búsqueda y disponibilidad
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** H1 fija NFC, recorte exterior y comparación sin distinguir mayúsculas por dueño. Reutilizar nombres retirados con ID nuevo. Preservar referencias históricas y distinguir permisos de categoría y modalidad. Filtros AND entre tipos y OR dentro del mismo tipo. Búsqueda offline básica sobre proyección autorizada, nunca comentarios. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Consulta v2.0: `docs/vigente/01-DOMINIO-Y-DATOS.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 Estado: requisitos v1.15 y v1.16 confirmados; diseño técnico candidato. No implementación.

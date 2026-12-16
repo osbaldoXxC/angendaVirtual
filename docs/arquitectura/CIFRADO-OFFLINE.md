@@ -1,10 +1,12 @@
 # Diseño candidato de cifrado offline móvil
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** En zona efectiva, incluir por solapamiento los 30 días anteriores, hoy y los 90 días posteriores completos. Usar [inicio civil de hoy−30, inicio civil de hoy+91), con 121 fechas, sin sumar horas UTC. Incluir el día +90 completo y excluir el inicio del +91. Una cita que acaba justo en el inicio de la ventana no se solapa. Mantener 168 h máximas desde validación de servidor, independientes del calendario. Ante reloj incierto bloquear. Cifrar, revalidar y purgar al vencer, cerrar sesión o perder acceso. Resolver conflictos manualmente. SQLCipher y la custodia de llaves por el SO siguen sujetos a validación nativa. Probar −30, +90, +91, solapamientos, cambios DST, reinstalación y caducidad durante suspensión. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 T-003 documenta el diseño candidato y su plan de pruebas para S01. La decisión de habilitar almacenamiento offline sigue sujeta a los gates de [S01](../gobierno/tareas/S01.md), a la autorización de implementación y a las pruebas en dispositivos físicos. Se aplican [D18 y sus actualizaciones](09-OFFLINE-CIFRADO.md) y las [decisiones vigentes de seguridad y privacidad](../vigente/02-SEGURIDAD-Y-PRIVACIDAD.md).
 
 ## Alcance de los datos
 
-Android e iOS podrán conservar una copia cifrada de las citas autorizadas que intersecten los últimos 30 días y los próximos 90 según la zona efectiva, con inicio inclusivo y fin exclusivo para intervalos. El snapshot excluye citas privadas ajenas. Los borradores autorizados irán en una cola cifrada y se mostrarán como pendientes y sin verificación en línea. PostgreSQL conserva el estado oficial y el backend revalida sesión, actor, propietario, vínculo, objeto y revisión antes de leer o aplicar cada operación sincronizada. Web conserva únicamente las vistas revalidadas en RAM. [Decisiones vigentes de clientes y caché](../vigente/03-CLIENTES-CACHE-Y-CALIDAD.md)
+Android e iOS podrán conservar una copia cifrada de las citas autorizadas que intersecten [inicio civil de hoy−30, inicio civil de hoy+91) en la zona efectiva, con inicio inclusivo y fin exclusivo para intervalos. El snapshot excluye citas privadas ajenas. Los borradores autorizados irán en una cola cifrada y se mostrarán como pendientes y sin verificación en línea. PostgreSQL conserva el estado oficial y el backend revalida sesión, actor, propietario, vínculo, objeto y revisión antes de leer o aplicar cada operación sincronizada. Web conserva únicamente las vistas revalidadas en RAM. [Decisiones vigentes de clientes y caché](../vigente/03-CLIENTES-CACHE-Y-CALIDAD.md)
 
 ## Amenazas y límites
 

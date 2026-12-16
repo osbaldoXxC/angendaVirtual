@@ -1,5 +1,7 @@
 # Expo Push y recordatorios — v1.10
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** H2 conserva avisos internos y push móvil consentido. Unir y deduplicar por destinatario hasta 20, sin intervalos iniciales ni repetición implícita. Silencio opcional suprime el push sin diferirlo. Registrar vencidos sin reenvío. Una cita sin hora requiere hora individual sobre la fecha civil inicial. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Consulta v2.0: `docs/vigente/01-DOMINIO-Y-DATOS.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 Estado: proveedor y dos niveles de configuración confirmados; contratos candidatos.

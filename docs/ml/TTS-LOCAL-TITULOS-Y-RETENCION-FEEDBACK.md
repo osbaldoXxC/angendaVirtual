@@ -1,5 +1,7 @@
 # TTS local, títulos y retención de feedback — v1.48
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** H6 fija título por intención sin campos sensibles, genérico si hay varias o ninguna, respetando la edición. Priorizar agregados con supresión de grupos pequeños. Feedback voluntario, 30 días desde creación sin renovación por edición. Confirmar destinatarios y privacidad antes de acceso real. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Decisión vigente ML01–ML10: se autoriza supervisión débil trazable para entrenamiento automático; registrar origen, versión y método de cada etiqueta y nunca presentarla como revisión humana. El propietario revisa casos ambiguos, críticos o de baja confianza y una evaluación independiente selectiva. Mantener control de calidad y seguridad, separación por grupos entre train/validación/test y holdout, calibración solo con validación y ninguna publicación ni despliegue automático. Esta decisión sustituye los requisitos anteriores de revisión humana de cada frase y consenso.
 
 

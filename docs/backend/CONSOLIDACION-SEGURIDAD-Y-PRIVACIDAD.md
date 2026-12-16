@@ -1,5 +1,7 @@
 # Consolidación de seguridad y privacidad — v1.51
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** H5 se ratifica como diseño. Iniciar los diez códigos mediante acción autenticada explícita tras el primer LOGIN. Verificar el registro devuelve 204 sin sesión. Para APPROVAL consumir una vez, dentro de la transacción y sin comprobante transferible. La excepción manual y la eliminación de cuenta requieren completar P149 y P152 antes de activarse. Sin datos reales. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Consulta v2.0: `docs/vigente/02-SEGURIDAD-Y-PRIVACIDAD.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 

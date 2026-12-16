@@ -1,5 +1,7 @@
 # Consolidación dominio, modelo lógico y API — v1.50
 
+> **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** H1/H2 rigen restauración, privacidad, catálogos, búsqueda, fechas y avisos. Conservar historial y revisiones por actor y dueño. P1–3, P15–16, P21–26, P29–41 y P145–147 prevalecen sobre los pendientes históricos. P75 y P144 se verifican con cada consumidor. Prevalece sobre cualquier antecedente incompatible de este archivo.
+
 > Consulta v2.0: `docs/vigente/01-DOMINIO-Y-DATOS.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 Estado: decisiones de negocio aprobadas. Modelo lógico y contrato técnico consolidados como diseño candidato verificable; no SQL, código, instalación ni migración. Este documento prevalece sobre referencias históricas incompatibles exclusivamente en las 15 decisiones aquí cerradas. Remanentes de seguridad y operación siguen en PREGUNTAS.md.
