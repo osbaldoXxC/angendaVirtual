@@ -88,10 +88,16 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - Autorizado: trabajo de biometría en Android mínimo. iOS y dispositivos físicos quedan pendientes de auditoría.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
+## IN_PROGRESS
+
+Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
+
+Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+
 ### T-029 — I01 — Infraestructura local y diseño AWS
 
 - **ID:** T-029
-- **Assignee/Machine:** —
+- **Assignee/Machine:** A
 - **Ficha de origen:** [I01](docs/gobierno/tareas/I01.md) · F06 · P0
 - **Objetivo:** Verificar la infraestructura local y diseñar red, estado Terraform, respaldos, capacidad y operación para AWS.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
@@ -102,7 +108,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
+- **Estado:** IN_PROGRESS. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
 - **Subtareas de la ficha**
   - I01.01. Auditar Docker/ARM
   - I01.02. Terraform plan y estado
@@ -112,12 +118,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - I01.06. runbooks de operación
 - Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica. Pendiente decisión humana.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
-## IN_PROGRESS
-
-Tras confirmar la creación del lease remoto, registra `IN_PROGRESS` en el tablero de trabajo. Puedes anotar la máquina en `Assignee/Machine` para facilitar la auditoría.
-
-Guarda cualquier cambio de `TASKS.md` en un commit separado y haz push cuanto antes, con las autorizaciones y verificaciones vigentes, para evitar conflictos entre máquinas.
+- Lease confirmado por A en `origin` el 2026-12-16T01:24:15Z sobre `c6dc180`.
 
 ## BLOCKED
 
