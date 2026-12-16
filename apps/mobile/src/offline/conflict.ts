@@ -53,8 +53,10 @@ export function compareOfflineTextFields(
 ): TextComparison[] | null {
   const result: TextComparison[] = [];
   const seen = new Set<OfflineTextField>();
-  for (const { field, base, server, draft } of snapshots) {
+  for (const snapshot of snapshots) {
+    const { field } = snapshot;
     if (!textFields.includes(field) || !allowedFields.has(field)) continue;
+    const { base, server, draft } = snapshot;
     if (
       seen.has(field) ||
       !isTextValue(base) ||
@@ -116,21 +118,36 @@ export function prepareManualTextProposal(
 export function chooseConflictDisposition(
   choice: ConflictChoice | null,
   stillAuthorized: boolean,
+  allowedFields?: ReadonlySet<OfflineTextField>,
 ): ConflictDisposition {
-  if (!stillAuthorized || choice === null) return { state: "blocked" };
+  if (stillAuthorized !== true || choice === null) return { state: "blocked" };
   switch (choice.kind) {
     case "keepServer":
       return { state: "discardLocalAfterRevalidation" };
     case "proposeLocal":
-      return { state: "requiresServerRevalidation", choice };
-    case "combineManually":
+      return {
+        state: "requiresServerRevalidation",
+        choice: { kind: "proposeLocal" },
+      };
+    case "combineManually": {
       if (
-        choice.selectedFields.length === 0 ||
-        choice.selectedFields.some((field) => !field)
-      ) {
+        !allowedFields ||
+        !Array.isArray(choice.selectedFields) ||
+        !choice.selectedFields.length
+      )
         return { state: "blocked" };
+      const selected = new Set<OfflineTextField>();
+      for (const name of choice.selectedFields) {
+        const field = textFields.find((candidate) => candidate === name);
+        if (!field || !allowedFields.has(field) || selected.has(field))
+          return { state: "blocked" };
+        selected.add(field);
       }
-      return { state: "requiresServerRevalidation", choice };
+      return {
+        state: "requiresServerRevalidation",
+        choice: { kind: "combineManually", selectedFields: [...selected] },
+      };
+    }
     default:
       return { state: "blocked" };
   }
