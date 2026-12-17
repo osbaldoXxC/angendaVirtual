@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { civilDate } from "./civil-temporal.js";
+import { civilDate, civilTimeZone } from "./civil-temporal.js";
 
 const maxOrdinal = 2_147_483_647;
 
@@ -7,6 +7,7 @@ const maxOrdinal = 2_147_483_647;
 export const civilRecurrenceRuleSchema = z
   .strictObject({
     startDate: civilDate,
+    timeZone: civilTimeZone.optional(),
     frequency: z.enum(["DAILY", "WEEKLY", "MONTHLY", "YEARLY"]),
     interval: z.number().int().min(1).max(10000),
     end: z.discriminatedUnion("type", [
