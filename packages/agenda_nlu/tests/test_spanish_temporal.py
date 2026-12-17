@@ -1,9 +1,75 @@
+from dataclasses import replace
 from datetime import date, datetime, time, timedelta, timezone
 from unittest import TestCase
 
 from agenda_nlu.spanish_dates import normalize_spanish_date
 from agenda_nlu.spanish_temporal import resolve_mentions
 from agenda_nlu.spanish_times import normalize_time
+from agenda_nlu.temporal_context import begin_temporal_context, clarify_temporal_context, inspect_temporal_context
+from agenda_nlu.temporal_dialogue import TemporalScope
+from agenda_nlu.temporal_preparation import CivilDay, LocalEndpoint, TemporalInput
+
+
+class TemporalContextTests(TestCase):
+    def setUp(self):
+        self.scope = TemporalScope(*(f"00000000-0000-4000-8000-{i:012d}" for i in range(1, 5)))
+        self.now = datetime(2026, 10, 31, 12, tzinfo=timezone.utc)
+        self.zone = "America/New_York"
+        self.start = LocalEndpoint(CivilDay(date(2026, 11, 1)), time(1, 30))
+        source = TemporalInput("TIMED", self.zone, self.now, timed_start=self.start)
+        result = begin_temporal_context(self.scope, source, self.now)
+        self.assertEqual(result.status, "clarification_required")
+        self.context = result.context
+
+    def test_inspection_retries_and_bad_offsets_do_not_extend_context(self):
+        later = self.now + timedelta(minutes=29)
+        checked = inspect_temporal_context(self.context, self.scope, 1, later, self.zone)
+        self.assertEqual(checked.context.last_valid_interaction, self.now)
+        for attempt in (self.start, replace(self.start, selected_offset=timedelta(hours=-6))):
+            with self.subTest(attempt=attempt):
+                reply = clarify_temporal_context(checked.context, self.scope, 1, later, self.zone,
+                                                 "timed_start", attempt)
+                self.assertEqual(reply.status, "clarification_required")
+                self.assertEqual(reply.context.last_valid_interaction, self.now)
+                self.assertEqual(reply.context.draft.revision, 1)
+                expired = inspect_temporal_context(reply.context, self.scope, 1,
+                                                   self.now + timedelta(minutes=30), self.zone)
+                self.assertEqual(expired.status, "expired")
+                self.assertIsNone(expired.context)
+
+    def test_new_nonexistent_time_needs_a_new_answer_without_extending_expiry(self):
+        gap = LocalEndpoint(CivilDay(date(2027, 3, 14)), time(2, 30))
+        reply = clarify_temporal_context(self.context, self.scope, 1, self.now + timedelta(minutes=29),
+                                         self.zone, "timed_start", gap)
+        self.assertEqual(reply.status, "clarification_required")
+        self.assertEqual(reply.context.draft.result.reason, "nonexistent")
+        self.assertEqual(reply.context.draft.revision, 2)
+        self.assertEqual(reply.context.last_valid_interaction, self.now)
+
+    def test_revalidate_scope_and_revision_before_accepting_offset(self):
+        later = self.now + timedelta(minutes=29)
+        choice = replace(self.start, selected_offset=timedelta(hours=-5))
+        for field in ("actor_id", "owner_id", "session_id", "dialogue_id"):
+            other = replace(self.scope, **{field: "00000000-0000-4000-8000-000000000009"})
+            reply = clarify_temporal_context(self.context, other, 1, later, self.zone, "timed_start", choice)
+            self.assertEqual(reply.status, "stale")
+            self.assertIsNone(reply.context)
+        valid = clarify_temporal_context(self.context, self.scope, 1, later, self.zone, "timed_start", choice)
+        self.assertEqual(valid.status, "ready")
+        self.assertEqual(valid.context.last_valid_interaction, later)
+        self.assertEqual(valid.context.draft.revision, 2)
+        retry = clarify_temporal_context(valid.context, self.scope, 1, later, self.zone, "timed_start", choice)
+        self.assertEqual(retry.status, "stale")
+        self.assertIsNone(retry.context)
+
+    def test_midnight_requires_review_without_refreshing_inactivity(self):
+        before = datetime(2026, 12, 17, 5, 59, tzinfo=timezone.utc)
+        source = TemporalInput("DATE_ONLY", "America/Guatemala", before, civil_start=CivilDay(relative="tomorrow"))
+        initial = begin_temporal_context(self.scope, source, before).context
+        result = inspect_temporal_context(initial, self.scope, 1, before + timedelta(minutes=1), source.zone)
+        self.assertEqual(result.status, "changed")
+        self.assertEqual(result.context.draft.result.civil_start, date(2026, 12, 18))
+        self.assertEqual(result.context.last_valid_interaction, before)
 
 
 class SpanishTemporalTests(TestCase):
