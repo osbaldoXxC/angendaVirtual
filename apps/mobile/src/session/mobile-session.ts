@@ -182,6 +182,34 @@ export function createMobileSession(origin: string, store: RefreshStore) {
       return response;
     },
     read,
+    async loadCurrentSession(): Promise<
+      | { status: "active"; id: string }
+      | { status: "login" | "offline" | "error" | "stale" }
+    > {
+      const turn = generation;
+      const fail = (status: "login" | "offline" | "error") => {
+        if (turn !== generation) return { status: "stale" } as const;
+        locked();
+        return { status };
+      };
+      let response: Response | null;
+      try {
+        response = await read("/api/v1/auth/sessions");
+      } catch {
+        return fail("offline");
+      }
+      if (!response || response.status === 401) return fail("login");
+      if (!response.ok) return fail("offline");
+      try {
+        const data = await response.json();
+        if (turn !== generation) return { status: "stale" };
+        const id = data?.currentSessionId;
+        if (typeof id !== "string" || !id.trim()) return fail("error");
+        return { status: "active", id };
+      } catch {
+        return fail("error");
+      }
+    },
     async write(path: string, body: object) {
       const turn = generation;
       const token = accessToken;

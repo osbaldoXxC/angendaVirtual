@@ -135,28 +135,19 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
   }, [transport]);
   async function loadSession(turn: number) {
     if (!transport) return;
-    const response = await transport.read("/api/v1/auth/sessions");
-    if (turn !== generation.current) return;
-    if (!response || response.status === 401) {
-      transport.lock();
-      setStage("login");
+    const result = await transport.loadCurrentSession();
+    if (turn !== generation.current || result.status === "stale") return;
+    if (result.status !== "active") {
+      clearPrivate();
+      if (result.status === "login") {
+        setStage("login");
+      } else {
+        setNotice(result.status);
+        setStage("locked");
+      }
       return;
     }
-    if (!response.ok) {
-      transport.lock();
-      setNotice("offline");
-      setStage("locked");
-      return;
-    }
-    const data = await response.json();
-    if (turn !== generation.current) return;
-    if (typeof data.currentSessionId !== "string") {
-      transport.lock();
-      setNotice("error");
-      setStage("locked");
-      return;
-    }
-    setCurrentSession(data.currentSessionId);
+    setCurrentSession(result.id);
     setStage("agenda");
   }
   async function loadAppointments(next?: string) {

@@ -231,3 +231,66 @@ describe("T-015: return to foreground and credential errors", () => {
     },
   );
 });
+
+describe("T-015: current session validation after LOGIN", () => {
+  it.each([
+    ["network", "offline"],
+    ["json", "error"],
+    ["empty", "error"],
+    ["unavailable", "offline"],
+    ["unauthorized", "login"],
+  ])(
+    "locks reads and writes when validation fails (%s)",
+    async (failure, status) => {
+      const { session, request } = fixture();
+      await session.verify(loginProof);
+      if (failure === "network")
+        request.mockRejectedValueOnce(new Error("offline"));
+      if (failure === "json") request.mockResolvedValueOnce(new Response("{"));
+      if (failure === "empty")
+        request.mockResolvedValueOnce(Response.json({ currentSessionId: "" }));
+      if (failure === "unavailable")
+        request.mockResolvedValueOnce(new Response(null, { status: 503 }));
+      if (failure === "unauthorized") {
+        request
+          .mockResolvedValueOnce(new Response(null, { status: 401 }))
+          .mockResolvedValueOnce(new Response(null, { status: 401 }));
+      }
+      await expect(session.loadCurrentSession()).resolves.toEqual({ status });
+      request.mockClear();
+      await expect(session.read(privatePath)).resolves.toBeNull();
+      await expect(session.write(privatePath, {})).resolves.toBeNull();
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
+
+  it("accepts the current session after device authentication", async () => {
+    const { session, request } = fixture();
+    await session.resumeAfterDeviceAuthentication();
+    request.mockResolvedValueOnce(
+      Response.json({ currentSessionId: "synthetic" }),
+    );
+    await expect(session.loadCurrentSession()).resolves.toEqual({
+      status: "active",
+      id: "synthetic",
+    });
+    await expect(session.read(privatePath)).resolves.toBeInstanceOf(Response);
+  });
+
+  it("does not lock a newer LOGIN on a late validation error", async () => {
+    const { session, request } = fixture();
+    await session.verify(loginProof);
+    let fail!: (error: Error) => void;
+    request.mockReturnValueOnce(
+      new Promise<Response>((_, reject) => {
+        fail = reject;
+      }),
+    );
+    const pending = session.loadCurrentSession();
+    session.lock();
+    await session.verify(loginProof);
+    fail(new Error("stale"));
+    await expect(pending).resolves.toEqual({ status: "stale" });
+    await expect(session.read(privatePath)).resolves.toBeInstanceOf(Response);
+  });
+});
