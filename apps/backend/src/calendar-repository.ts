@@ -1,5 +1,25 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import {
+  holdRpoWriteAuthority,
+  runLocalRpoAgendaTransaction,
+} from "./rpo-write-authority.js";
+
+type LocalCoordinator = Parameters<typeof runLocalRpoAgendaTransaction>[1];
+const clients = new WeakMap<
+  PrismaClient,
+  { database: PrismaClient; coordinator: LocalCoordinator }
+>();
+
+/** Scope the local coordinator to agenda services without changing the shared
+ * client's transactions, read paths, workers or ordinary application startup. */
+export function localAgendaClient(
+  database: PrismaClient,
+  coordinator: LocalCoordinator,
+) {
+  const client = new Proxy(database, {});
+  clients.set(client, { database, coordinator });
+  return client;
+}
 
 /** The caller must derive ownerId from authenticated server-side context. */
 export function findOwnedCalendar(
@@ -20,11 +40,18 @@ export async function runAgendaMutation<Result>(
 ): Promise<Result | { status: "unavailable" }> {
   const denied = new Error("Agenda write authority denied");
   try {
-    return await database.$transaction((tx) =>
+    const operation = (tx: Prisma.TransactionClient) =>
       mutate(tx, async () => {
         if (!(await holdRpoWriteAuthority(tx))) throw denied;
-      }),
-    );
+      });
+    const scoped = clients.get(database);
+    return scoped
+      ? await runLocalRpoAgendaTransaction(
+          scoped.database,
+          scoped.coordinator,
+          operation,
+        )
+      : await database.$transaction(operation);
   } catch (error) {
     if (error !== denied) throw error;
     return { status: "unavailable" };

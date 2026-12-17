@@ -1069,6 +1069,11 @@ model RpoWriteAuthority {
   singleton Boolean @id @default(true)
   generation BigInt @default(0)
   revokedAt DateTime @default(now()) @map("revoked_at") @db.Timestamptz(3)
+  evidenceEpoch String? @map("evidence_epoch") @db.VarChar(128)
+  evidenceSequence BigInt? @map("evidence_sequence")
+  evidenceRecoverableAtMs BigInt? @map("evidence_recoverable_at_ms")
+  evidenceDigest String? @map("evidence_digest") @db.Char(64)
+  evidenceDeadlineMs BigInt? @map("evidence_deadline_ms")
 
   @@map("rpo_write_authority")
 }
