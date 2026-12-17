@@ -237,3 +237,59 @@ export async function expireCivilReminders(
     },
   );
 }
+
+/** A civil reminder belongs only to its owner. Use the same appointment
+ * lock and original occurrence zone as creation and cancellation. */
+export async function lockCivilDelivery(
+  tx: Prisma.TransactionClient,
+  civilReminderId: string,
+  sessionId: string,
+  now: Date,
+) {
+  const [session] = await tx.$queryRaw<
+    Array<{ user_id: string; expires_at: Date }>
+  >`
+    SELECT user_id,expires_at FROM auth_sessions WHERE id=${sessionId}::uuid
+      AND revoked_at IS NULL AND expires_at>${now} FOR UPDATE`;
+  if (!session) return null;
+  const scope = await tx.civilReminder.findFirst({
+    where: { id: civilReminderId, ownerId: session.user_id },
+    select: { appointmentId: true },
+  });
+  if (!scope) return null;
+  const appointment = await lockAppointment(
+    tx,
+    session.user_id,
+    scope.appointmentId,
+  );
+  if (
+    !appointment ||
+    appointment.cancelledAt ||
+    appointment.deletedAt ||
+    appointment.completedAt
+  )
+    return null;
+  const [row] = await tx.$queryRaw<Array<{ due_at: Date; time_zone: string }>>`
+    SELECT due_at,time_zone FROM civil_reminders
+    WHERE id=${civilReminderId}::uuid AND owner_id=${session.user_id}::uuid
+      AND appointment_id=${scope.appointmentId}::uuid AND revision=${appointment.version}
+      AND expired_at IS NULL AND cancelled_at IS NULL AND confirmed_at<=${now}
+      AND to_char(due_at AT TIME ZONE time_zone,'YYYY-MM-DD')=${appointment.startDate}
+    FOR UPDATE`;
+  if (
+    !row ||
+    (appointment.recurring && appointment.zone !== row.time_zone) ||
+    session.expires_at <= row.due_at
+  )
+    return null;
+  const [credential] = await tx.$queryRaw<Array<{ user_id: string }>>`
+    SELECT user_id FROM user_credentials WHERE user_id=${session.user_id}::uuid
+      AND verified_at<=${now} FOR SHARE`;
+  if (!credential) return null;
+  return {
+    dueAt: row.due_at,
+    consentBy: now,
+    validUntil: session.expires_at.getTime(),
+    attemptedAt: null,
+  };
+}

@@ -5,8 +5,9 @@ import { mutateCollaboration } from "./collaboration-mutation.js";
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/** A future adapter must be authorized separately. This module never calls it. */
+/** Bound to one consent record. No provider credentials are exposed by the worker. */
 export interface ReminderDeliveryProvider {
+  readonly registrationId: string;
   send(input: {
     opaqueReference: string;
     idempotencyKey: string;
@@ -161,7 +162,7 @@ async function lockWork(
   };
 }
 
-function isCurrent(work: Locked, now: Date): boolean {
+function isAuthorized(work: Locked, now: Date): boolean {
   return (
     !work.session_revoked &&
     work.session_expires > now &&
@@ -177,8 +178,12 @@ function isCurrent(work: Locked, now: Date): boolean {
     !work.completed_at &&
     work.revision === work.version &&
     work.due_at < work.starts_at &&
-    work.due_at > now
+    work.starts_at > now
   );
+}
+
+function isCurrent(work: Locked, now: Date): boolean {
+  return isAuthorized(work, now) && work.due_at > now;
 }
 
 /** Reserve future work only. Expired reservations can be reclaimed only while
@@ -406,9 +411,60 @@ async function checkReservation(
       work.reserved_until <= now
     )
       return { status: "denied" as const };
-    // No provider call. A sender still needs a durable contract, live checks
-    // and an approved scheduling boundary before dispatch.
+    // A preflight alone cannot dispatch.
     return { status: "reservation-current" as const };
   });
   return result.status === "reservation-current";
+}
+
+/** Recheck the whole timed source under lock. Only the live scheduler may
+ * carry the original reservation across its due boundary. Its digest binds
+ * the work, but does not grant authority to dispatch an expired reservation. */
+export async function lockTimedDelivery(
+  tx: Prisma.TransactionClient,
+  outboxId: string,
+  sessionId: string,
+  reservation: string,
+  now: Date,
+) {
+  let digest: string;
+  try {
+    digest = digestOpaqueToken(reservation);
+  } catch {
+    return null;
+  }
+  const work = await lockWork(tx, outboxId, sessionId);
+  if (
+    !work ||
+    !isAuthorized(work, now) ||
+    work.reservation_digest !== digest ||
+    work.reservation_session_id !== sessionId ||
+    !work.reserved_at ||
+    work.reserved_at > now ||
+    work.reserved_until?.getTime() !== work.due_at.getTime() ||
+    work.session_expires <= work.due_at
+  )
+    return null;
+  const offset = BigInt(work.starts_at.getTime() - work.due_at.getTime());
+  const [preference] = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT r.id FROM scheduled_reminders r JOIN reminder_outbox o ON o.reminder_id=r.id
+    WHERE o.id=${outboxId}::uuid AND (
+      EXISTS (SELECT 1 FROM appointment_reminder_preferences p
+        WHERE p.owner_id=r.owner_id AND p.appointment_id=r.appointment_id
+          AND p.recipient_id=r.recipient_id AND p.offset_ms=${offset}
+          AND p.confirmed_at<=${now} FOR SHARE)
+      OR EXISTS (SELECT 1 FROM general_reminder_preferences g
+        WHERE g.user_id=r.recipient_id AND g.offset_ms=${offset} FOR SHARE)
+    )
+  `;
+  if (!preference) return null;
+  return {
+    dueAt: work.due_at,
+    consentBy: work.reserved_at,
+    validUntil: Math.min(
+      work.session_expires.getTime(),
+      work.starts_at.getTime(),
+    ),
+    attemptedAt: work.delivery_attempted_at,
+  };
 }
