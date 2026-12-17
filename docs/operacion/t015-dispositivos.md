@@ -10,8 +10,14 @@ El usuario autorizó instalar y abrir el laboratorio en su Android de pruebas y 
 | --- | --- | --- |
 | AP1163 | PASS unitario | Al fallar la limpieza se bloquea el transporte. Ante pérdida de red o fallo de lectura, el cierre no afirma revocación remota. |
 | AP1164 y AP1165 | PARTIAL | En AOSP 14/API 34 x86_64 se denegó el acceso sin credencial. Con huella virtual, LOGIN mostró la cita 1. Tras Inicio y regreso apareció la pantalla bloqueada. La autenticación permitió ver la cita 2. Tras detener y reabrir el proceso se exigió autenticación y apareció la cita 3. Tras cerrar sesión y repetir el reinicio se exigió LOGIN. Renovación simulada con almacenamiento nativo. Sin prueba de vigencia offline. |
-| AP696, AP765 y AP1166 | NO EJECUTADO en hardware | ADB devolvió `NO_DEVICE`. Faltan transiciones y vistas previas del sistema, biometría y almacenamiento reales, permisos y suspensión. También quedan TalkBack, VoiceOver, micrófono, push y pruebas de offline cifrado según alcance. |
+| AP696, AP765 y AP1166 | NO EJECUTADO en hardware | ADB detectó un Android por USB. El APK ARM64 es incompatible con el nivel de API y las ABI disponibles. Faltan transiciones y vistas previas del sistema, biometría y almacenamiento reales, permisos y suspensión. También quedan TalkBack, VoiceOver, micrófono, push y pruebas de offline cifrado según alcance. |
 | AP766 | PARTIAL | Revisión estática de iOS y exportación Hermes. Mínimo de producto pendiente. |
+
+## Comprobación física de compatibilidad · 17 de diciembre de 2026
+
+Con el código de `e59734b`, `node apps/mobile/tests/t015/physical-check.mjs` detectó un único teléfono autorizado por USB. PASS de conexión. Resultado `UNSUPPORTED_API`, `arm64: false`, `OLDER_THAN_REFERENCE` y sesión `NOT_RUN`. El sistema informa Android 10/API 29 y admite únicamente aplicaciones ARM de 32 bits. El nivel de parche es de 2020. El modelo no figura en las listas mensuales ni trimestrales consultadas en el boletín del fabricante para México. Esto no determina si existe una actualización puntual. El informe público omite identificadores y el modelo del equipo.
+
+El comando `aapt dump badging` confirmó que el APK ARM64 exige API 34 y `arm64-v8a`. No se intentó instalar ese APK. Una prueba automatizada adicional con datos sintéticos cubre ambas incompatibilidades simultáneas. El mínimo de producto permanece en Android 14 y la evidencia física de esa versión o posterior sigue pendiente. PASS de las 26 pruebas dirigidas con el comando Vitest de la sección de regresiones, TypeScript del diagnóstico, `pnpm format:check` y `pnpm verify`.
 
 ## Prueba física Android
 
@@ -50,7 +56,7 @@ Se sustituyó el bundle de las bases de laboratorio ARM64 y x86_64, retirando la
 
 ## Parches y regresiones
 
-- Comparar el nivel Android con el [boletín de diciembre](https://source.android.com/docs/security/bulletin/2026/2026-12-01) y el boletín aplicable del fabricante. La fecha 2026-12-05 es una referencia de esta auditoría. El emulador usa 2023-09-05, anterior a esa referencia. Falta el nivel del teléfono. Para iOS, contrastar versión y compilación con [actualizaciones de Apple](https://support.apple.com/en-us/100100) según el modelo soportado. No se instalaron parches.
+- Comparar el nivel Android con el [boletín de diciembre](https://source.android.com/docs/security/bulletin/2026/2026-12-01) y el boletín aplicable del fabricante. La fecha 2026-12-05 es una referencia de esta auditoría. El emulador usa 2023-09-05, anterior a esa referencia. El teléfono examinado declara un parche anterior a la referencia. Falta verificar un equipo compatible y contrastarlo con el fabricante. Para iOS, contrastar versión y compilación con [actualizaciones de Apple](https://support.apple.com/en-us/100100) según el modelo soportado. No se instalaron parches.
 - `pnpm audit --prod --json` devolvió dos avisos moderados, cero altos y cero críticos. `minimatch@10.2.6` llega por `@expo/fingerprint@0.22.0`. No se observó uso de [optimización de nivel 2](https://github.com/advisories/GHSA-g3hv-75wg-m249) ni de [escape](https://github.com/advisories/GHSA-c859-jr93-m5j4) en el código revisado de fingerprint. Los avisos siguen abiertos. Evaluar actualización compatible del padre antes de forzar un salto mayor.
 - PASS de `pnpm verify` (Vitest 226 pasaron y 30 omitidas, web 5 pasaron), `pnpm format:check`, `pnpm --filter @agenda-virtual/mobile exec tsc --noEmit` y TypeScript estricto específico de la entrada y las pruebas. Se completaron cuatro etiquetas de sesión en español e inglés que faltaban en el chequeo móvil.
 - PASS de 25 pruebas con `pnpm exec vitest run apps/mobile/tests/t015/physical-check.test.ts apps/mobile/src/session/mobile-session.test.ts --coverage --coverage.reportsDirectory=coverage/t015-local --coverage.include=apps/mobile/src/session/mobile-session.ts`. V8 de ese archivo únicamente, 87.17 % sentencias, 84.33 % ramas, 80.76 % funciones y 94.94 % líneas. G05 agregado permanece parcial.

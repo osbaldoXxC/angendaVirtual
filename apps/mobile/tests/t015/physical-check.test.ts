@@ -48,6 +48,20 @@ test("rechaza emulador, API anterior y arquitectura incompatible", () => {
     "ABI_MISMATCH",
   );
 });
+test("API 29 con solo ARM de 32 bits no admite el APK de producto", () => {
+  expect(
+    probe({
+      "ro.build.version.sdk": "29",
+      "ro.product.cpu.abilist": "armeabi-v7a,armeabi",
+      "ro.build.version.security_patch": "2020-01-01",
+    }),
+  ).toMatchObject({
+    status: "UNSUPPORTED_API",
+    arm64: false,
+    patchReview: "OLDER_THAN_REFERENCE",
+    physicalSession: "NOT_RUN",
+  });
+});
 test("un parche viejo, futuro, malformado o ausente requiere revisión", () => {
   const field = "ro.build.version.security_patch";
   expect(probe({ [field]: "2023-09-05" }).patchReview).toBe(
