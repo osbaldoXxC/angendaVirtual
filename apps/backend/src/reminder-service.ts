@@ -3,6 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { mutateCollaboration } from "./collaboration-mutation.js";
+import { civilReminderAnchor } from "./civil-temporal.js";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const createInput = z.strictObject({
@@ -66,19 +67,75 @@ export function classifyPendingReminders(
   return outcomes;
 }
 
-type ReminderAppointment = Readonly<{
+type ReminderRevision = Readonly<{
   version: number;
-  startsAt: Date;
   cancelledAt: Date | null;
   deletedAt: Date | null;
   completedAt: Date | null;
 }>;
 
+function activeRevision(current: ReminderRevision, scheduledRevision: number) {
+  return (
+    Number.isSafeInteger(scheduledRevision) &&
+    scheduledRevision > 0 &&
+    scheduledRevision === current.version &&
+    current.cancelledAt === null &&
+    current.deletedAt === null &&
+    current.completedAt === null
+  );
+}
+
+/** Civil appointments have no start instant. Resolve each chosen time on
+ * the initial civil date, never against midnight or the host time zone. */
+export function reconcileCivilReminders(
+  reminders: readonly { recipientId: string; anchor?: string | null }[],
+  scheduledRevision: number,
+  current: (ReminderRevision & { startDate: string; timeZone: string }) | null,
+  currentRecipientIds: ReadonlySet<string>,
+  now: Date,
+) {
+  if (!Number.isFinite(now.getTime()))
+    throw new RangeError("Invalid reminder clock");
+  const rows: Array<{
+    recipientId: string;
+    dueAt: Date | null;
+    disposition: "pending" | "expired" | "choice-required" | "withdrawn";
+  }> = [];
+  const seen = new Set<string>();
+  for (const { recipientId, anchor } of reminders) {
+    if (
+      !current ||
+      !activeRevision(current, scheduledRevision) ||
+      !currentRecipientIds.has(recipientId)
+    ) {
+      rows.push({ recipientId, dueAt: null, disposition: "withdrawn" });
+      continue;
+    }
+    const result = civilReminderAnchor(
+      { date: current.startDate, timeZone: current.timeZone, anchor },
+      now,
+    );
+    if (result.status === "choice-required") {
+      rows.push({ recipientId, dueAt: null, disposition: result.status });
+      continue;
+    }
+    const key = JSON.stringify([recipientId, result.instant.getTime()]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push({
+      recipientId,
+      dueAt: result.instant,
+      disposition: result.status === "ready" ? "pending" : "expired",
+    });
+  }
+  return rows;
+}
+
 /** Reconcile one revision after an interruption. This never authorizes delivery. */
 export function reconcilePendingReminders(
   reminders: readonly PendingReminder[],
   scheduledRevision: number,
-  current: ReminderAppointment | null,
+  current: (ReminderRevision & { startsAt: Date }) | null,
   currentRecipientIds: ReadonlySet<string>,
   now: Date,
 ) {
@@ -86,12 +143,7 @@ export function reconcilePendingReminders(
   const startsAt = current?.startsAt.getTime();
   const eligible =
     current !== null &&
-    Number.isSafeInteger(scheduledRevision) &&
-    scheduledRevision > 0 &&
-    scheduledRevision === current.version &&
-    current.cancelledAt === null &&
-    current.deletedAt === null &&
-    current.completedAt === null &&
+    activeRevision(current, scheduledRevision) &&
     startsAt !== undefined &&
     startsAt > now.getTime();
   return rows.map(({ recipientId, dueAt, disposition }) => ({
