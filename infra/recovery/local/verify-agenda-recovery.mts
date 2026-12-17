@@ -14,6 +14,7 @@ import { once } from "node:events";
 import { createRequire } from "node:module";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { createCivilSeriesDraftRouter } from "../../../apps/backend/src/civil-series-drafts-http.ts";
 import { createTimedAppointmentRouter } from "../../../apps/backend/src/timed-appointment-http.ts";
 import { issueAuthenticatedSession } from "../../../apps/backend/src/session-tokens.ts";
 import {
@@ -182,6 +183,15 @@ async function listen(client, token) {
       clock: () => new Date(),
       channel: { kind: "web", origin },
     });
+  app.use(
+    "/api/v1/civil-series-drafts",
+    createCivilSeriesDraftRouter({
+      prisma: client,
+      clock: () => new Date(),
+      channel: { kind: "web", origin },
+      localSeries: true,
+    }),
+  );
   app.use(router(client));
   server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -498,6 +508,12 @@ try {
       await import("../../../apps/backend/tests/agenda-protected.fixture.ts");
     verifyAgenda = await exerciseAgenda(db, guarded, post, id);
   }
+  let verifySeries;
+  if (process.argv[4] === "series" || process.env.VITEST) {
+    const { exerciseSeries } =
+      await import("../../../apps/backend/tests/civil-series.fixture.ts");
+    verifySeries = await exerciseSeries(db, post);
+  }
   const agendaDecisions = confirmed.length - priorDecisions;
   const assistant = randomUUID(),
     reminder = randomUUID();
@@ -652,6 +668,7 @@ try {
   assert.deepEqual(await db.$queryRaw`SELECT gid FROM pg_prepared_xacts`, []);
   assert.deepEqual(await snapshot(), expected);
   if (verifyAgenda) await verifyAgenda(db);
+  if (verifySeries) await verifySeries(db);
   const restored = await listen(db, session.accessToken);
   assert.deepEqual(await restored("/" + id, 200), original);
   await restored("/", 503, creation);
