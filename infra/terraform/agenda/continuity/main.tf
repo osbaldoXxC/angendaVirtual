@@ -4,12 +4,12 @@ terraform {
 }
 
 variable "storage_gib" {
-  description = "Illustrative gp3 split, not an approved capacity."
+  description = "Approved initial gp3 split in GiB. Capacity still requires measurement."
   type = object({
     boot = number
     data = number
   })
-  default  = { boot = 8, data = 12 }
+  default  = { boot = 10, data = 10 }
   nullable = false
   validation {
     condition     = alltrue([for n in values(var.storage_gib) : try(n >= 1 && n <= 65536 && n == floor(n), false)])
