@@ -41,34 +41,6 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
 
-### T-010 — A05-T — Temporal y recurrencias
-
-- **ID:** T-010
-- **Assignee/Machine:** —
-- **Ficha de origen:** [A05-T](docs/gobierno/tareas/A05-T.md) · F03 · P1
-- **Objetivo:** Completar las reglas de fecha, hora y zona efectiva, las recurrencias, su edición por ámbito y los cruces temporales.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/backend/src/civil-temporal.ts`, `apps/backend/src/civil-appointment-dates.ts`, `apps/backend/src/civil-recurrence.ts`, `apps/backend/src/civil-series-*.ts`, `apps/backend/src/timed-appointment-service.ts`, `apps/backend/src/timed-appointment-service.test.ts`, `apps/backend/src/civil-appointment-edit.ts` (derivado de ficha A05-T).
-- **Contratos compartidos por confirmar:** Comprobar si las recurrencias requieren cambios en Prisma o en la composición HTTP.
-- **Dependencias:** T-009 (A05)
-- **Condiciones de la ficha:** Aplicar H2 y medir el límite de expansión antes de integrar.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Extremos inclusivo/exclusivo, DST explícito, día completo ocupado por defecto, conteo y preservación de ocurrencias pasadas.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · DESBLOQUEADO para Máquina A. T-009 integrado en alcance local. Continuar en la reserva y PR #91 existentes.
-- **Programación independiente:** 01/03 · Calendario civil, zona y expansión acotada en funciones puras.
-- **Rutas del corte:** `apps/backend/src/civil-temporal.ts`, `apps/backend/src/civil-recurrence.ts`.
-- **Aceptación local:** Nominal 29/02 recuperado, intervalos semiabiertos, DST exige elección y sin duplicar conteo.
-- **Integración y validación:** Aplicar H2 para persistir, validar series y proteger historia sobre la base de A05.
-- **Subtareas de la ficha**
-  - A05-T.01. Zona efectiva y DST
-  - A05-T.02. eventos sin hora/all-day
-  - A05-T.03. recurrencias y excepciones
-  - A05-T.04. edición por ámbito
-  - A05-T.05. cruces y recordatorios temporales
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ### T-011 — A06 — Colaboración y avisos
 
 - **ID:** T-011
@@ -84,11 +56,11 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. T-009 integrado localmente. Integración pendiente de T-010.
+- **Estado:** TODO · DESBLOQUEADO para Máquina B. T-009 y T-010 integrados en alcance local. Mantener la reserva de T-011.
 - **Programación independiente:** 05 · Clasificar vencimiento y destinatarios de avisos ficticios sin despacho.
 - **Rutas del corte:** `apps/backend/src/reminder-service.ts`.
 - **Aceptación local:** Un aviso vencido o con destinatario retirado no resulta enviable, duplicados colapsan.
-- **Integración y validación:** H1/H2/H5. Esperar revisiones de A05 y A05-T, RPO y contrato de aprobación para outbox y mutaciones. Probar OP06.
+- **Integración y validación:** H1/H2/H5. Verificar integración de revisiones A05 y A05-T, RPO y contrato de aprobación para outbox y mutaciones. Probar OP06.
 - **Subtareas de la ficha**
   - A06.01. Delegar y acuses
   - A06.02. solicitudes y expiración 7 días
@@ -305,11 +277,11 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-010. T-019 integrado.
+- **Estado:** TODO · DESBLOQUEADO para Máquina B. T-019 y T-010 integrados en alcance local. Mantener la reserva de T-023.
 - **Programación independiente:** 01/02 · Interpretar expresiones españolas con reloj fijo y catálogo ML01.
 - **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/spanish_dates.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_times.py`, `packages/agenda_nlu/tests/test_spanish_temporal.py`.
 - **Aceptación local:** Devolver ambigüedad sin inventar zona, fecha ni identificador.
-- **Integración y validación:** T-019 integrado. H2/H6 y T-010 para resolver equivalencia temporal. Medir contexto antes de integrar el diálogo.
+- **Integración y validación:** Aplicar H2/H6 con T-019 y T-010 para resolver equivalencia temporal. Medir contexto antes de integrar el diálogo.
 - **Subtareas de la ficha**
   - ML05.01. Resolución temporal determinista
   - ML05.02. ambigüedad
@@ -577,6 +549,40 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Contrato de I01.04:** [runbook de recuperación local](docs/operacion/runbooks/recuperacion-local.md) entrega copia y WAL verificables desde custodia local separada. Este corte se integra como excepción por la dependencia técnica de T-032. G11 operativo y el cierre del módulo siguen pendientes.
 
 ## DONE
+
+### T-010 — A05-T — Temporal y recurrencias
+
+- **ID:** T-010
+- **Assignee/Machine:** A
+- **Ficha de origen:** [A05-T](docs/gobierno/tareas/A05-T.md) · F03 · P1
+- **Objetivo:** Completar las reglas de fecha, hora y zona efectiva, las recurrencias, su edición por ámbito y los cruces temporales.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/backend/src/civil-temporal.ts`, `apps/backend/src/civil-appointment-dates.ts`, `apps/backend/src/civil-recurrence.ts`, `apps/backend/src/civil-series-*.ts`, `apps/backend/src/timed-appointment-service.ts`, `apps/backend/src/timed-appointment-service.test.ts`, `apps/backend/src/civil-appointment-edit.ts` (derivado de ficha A05-T).
+- **Contratos compartidos por confirmar:** Comprobar si las recurrencias requieren cambios en Prisma o en la composición HTTP.
+- **Dependencias:** T-009 (A05)
+- **Condiciones de la ficha:** Aplicar H2 y medir el límite de expansión antes de integrar.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Extremos inclusivo/exclusivo, DST explícito, día completo ocupado por defecto, conteo y preservación de ocurrencias pasadas.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol.
+- **Estado:** DONE local sobre T-009 (`f624dd7`). Contrato de propietario autorizado y limitado al [laboratorio de series](docs/producto/TEMPORAL-Y-RECURRENCIAS.md#contrato-local-de-series-civiles-de-t-010). El servicio ordinario conserva la denegación sin custodia. Verificar integración de clientes por separado.
+- **Evidencia funcional.** En `d0c41ed`, Windows y Node 24.22.3, `pnpm exec vitest run apps/backend/tests/civil-series.test.ts --coverage` pasó 5 casos. AP169–176 y AP252–256 en el alcance local de intervalos, nominal, ventana, DST y ancla individual. En una ejecución se expandieron 1000 fechas en 1,003 ms y se comprobó el corte al explorar 10 000 posiciones sin coincidencias. Medición local sin umbral de producto. La regresión independiente de series, citas temporizadas y creación civil NLU pasó 17/17 en `7567c72`.
+- **Persistencia y protección.** PostgreSQL 18.7 en Docker AMD64 con 76 migraciones. `pnpm exec vitest run --config infra/recovery/local/vitest.rpo.config.mjs --coverage` pasó 65/65 en `d0c41ed`. Se retiró el borrador activado de sus rutas tras detectar que aún se podía editar. AP177, AP179, AP256, AP1189 y AP1191 en el flujo local de propietario con acceso ajeno rechazado, confirmación renovada ante cruce, tres ámbitos, excepción movida y reintento idempotente. Tras retirar el origen se recuperaron cinco ocurrencias, cinco revisiones de serie, diez de cita y categoría y seis recibos. La matriz inicial ARM64 emulada `pnpm --filter @agenda-virtual/backend exec tsx ../../infra/recovery/local/verify-agenda-recovery.mts linux/arm64 after series` recuperó cinco ocurrencias, nueve revisiones de cita y cinco recibos antes de ampliar la prueba de movimiento individual. Cero confirmaciones perdidas en ambos ensayos.
+- **G05 incremental.** V8 de ambas campañas con `--coverage.include` para las ocho fuentes TypeScript modificadas. Se combinaron contadores por posición sin duplicar fuentes. Líneas nuevas frente a `f624dd7` según inicio del contador, 205/228 sentencias, 143/175 ramas, 29/29 funciones y 193/208 líneas. Archivos completos 72,96 %, 65,16 %, 93,55 % y 76,53 % respectivamente. Agregación global PARTIAL hasta I02.
+- **Límites.** La edición de serie abarca título, motivo y lugar. La selección mensual personalizada se valida por separado. A06 verifica aprobación de asistente, acuses AP178 y entrega de avisos. Ninguna de estas operaciones se activa al editar una serie. La comparación de citas antiguas sin zona sigue siendo conservadora. G11 operativo y publicación pendientes.
+- **Programación independiente:** 01/03 · Calendario civil, zona y expansión acotada en funciones puras.
+- **Rutas del corte:** `apps/backend/src/civil-temporal.ts`, `apps/backend/src/civil-recurrence.ts`.
+- **Aceptación local:** Nominal 29/02 recuperado, intervalos semiabiertos, DST exige elección y sin duplicar conteo.
+- **Integración y validación:** Aplicar H2 sobre A05 para persistir, validar series y proteger historia.
+- **Subtareas de la ficha**
+  - A05-T.01. Zona efectiva y DST
+  - A05-T.02. eventos sin hora/all-day
+  - A05-T.03. recurrencias y excepciones
+  - A05-T.04. edición por ámbito
+  - A05-T.05. cruces y recordatorios temporales
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- **Reserva:** Máquina A creó `refs/heads/lease/T-010` el 2026-12-16T05:27:00Z sobre `296c621a2c342dbe5028dc674e4575b6f2c7ba4c`. Git confirmó `[new branch]`.
+- **Ampliación L.** A05-T.01–05, único escritor Máquina A. Autorizado el contrato local de activación y edición por propietario con confirmación, versión, idempotencia y ventanas acotadas. En `apps/backend/src/`, usar `civil-series-operations.ts`, `civil-series-drafts.ts`, `civil-series-drafts-http.ts`, `civil-series-change-plan.ts`, `civil-series-projection.ts`, `civil-series-inspection.ts` (excluir borradores activados), `civil-recurrence.ts`, `civil-temporal.ts` y `civil-appointment-dates.ts`. Pruebas propias en `apps/backend/tests/civil-series.fixture.ts`, `apps/backend/tests/civil-series.test.ts` y composición del consumidor en `infra/recovery/local/verify-agenda-recovery.mts`. Documentar el contrato en `docs/producto/TEMPORAL-Y-RECURRENCIAS.md`. AP169–179, AP252–255 y AP1189/1191 en PostgreSQL local, sin cambiar la autoridad RPO ni contratos compartidos. Medir expansión, preservar historia, exigir sesión y titular y validar con datos ficticios. Sin activar avisos de A06, servicio ordinario ni producción.
 
 ### T-009 — A05 — Agenda manual
 
