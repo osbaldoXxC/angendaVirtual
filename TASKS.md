@@ -542,6 +542,8 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Corte independiente A07.01/05 de B (AP59, AP80, AP119, AP688)**. En `apps/backend/src/cache/redis-adapter.ts` agrupar solo lecturas simultáneas de la misma clave y revalidar por solicitante. Ante fallo o ausencia, exigir una lectura autorizada de la fuente con la misma revisión. Probar concurrencia, aislamiento y degradación en `apps/backend/tests/cache-revalidation.test.ts`. Sin conectar Redis, 304 ni el transporte compartido.
+- **Evidencia local B en 5e46250**. Windows, `vitest run apps/backend/tests/cache-revalidation.test.ts` PASS 7/7, comprobación TypeScript dirigida y `pnpm verify` PASS. Lecturas simultáneas aisladas y descarte tras cambio de sesión, vínculo o revisión incluso con caída simulada de caché. Integración bloqueada por T-011, Redis real y 304 autorizado.
 - **Estado:** BLOCKED. PARTIAL. Corte 01/05 en 4c4196b. Clave opaca por alcance autorizado y degradación simulada sin payload tras fallo. Cinco fixtures Node, Prettier con LF, eslint y pnpm verify PASS. AP688 parcial. Ampliación en 41f420e. Tres pruebas Vitest y cinco fixtures Node PASS de revalidación simulada. Integración pendiente de T-011, 304 autorizado y Redis real. Lease de B retenido.
 - **Programación independiente:** 01/05 · Claves de caché por identidad y matriz de degradación sin Redis real.
 - **Rutas del corte:** `apps/backend/src/cache/agenda-keys.ts` (ruta futura), `apps/backend/src/cache/redis-adapter.ts` (ruta futura).
