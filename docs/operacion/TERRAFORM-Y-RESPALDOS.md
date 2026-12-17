@@ -470,3 +470,44 @@ zona. Faltan identidad y permisos definitivos, egreso para actualizaciones y
 correo, imágenes y arranque del servicio, custodia independiente, restauración
 y retención operativa. No se añadió una caducidad automática que pudiera
 eliminar WAL necesario. G10–G12 y la publicación siguen pendientes.
+
+## T-029 · Prueba temporal en AWS y arranque de la aplicación local
+
+El 17 de diciembre de 2026, el titular autorizó hasta 1 USD para una prueba
+temporal dentro del límite mensual de 18 USD. El ensayo de infraestructura
+usó el commit `0d6d252`, Terraform 1.17.3 y el proveedor AWS 6.75.0 en
+`us-east-1`. El plan local partió de estado vacío, con una etiqueta exclusiva
+de la prueba. Se verificó la AMI ARM64 publicada por Canonical, se cotejó
+`cloudformation validate-template` y se revisaron las 16 altas del plan
+guardado antes de aplicarlo. El plan se limitó a recursos temporales.
+
+| Control | Resultado |
+| --- | --- |
+| `terraform apply` | PASS. 16 altas, cero cambios y cero bajas. EC2 t4g.small privada, IMDSv2, dos subredes, endpoint Gateway de S3 y dos gp3 cifrados de 10 GiB. |
+| Frontend en S3 | PASS. Tres objetos coinciden con los SHA-256 de la compilación. Cifrado SSE-S3 y bloqueo de acceso público. Una consulta anónima desde la EC2 obtuvo HTTP 403 por el endpoint Gateway. |
+| ARM nativo | PASS de arranque de Ubuntu ARM64, dos vCPU y lectura del volumen de datos. Queda pendiente medir concurrencia de aplicación, PostgreSQL y voz. |
+| EBS en dos zonas | PASS. Cloud Control devolvió `multi-az-1` con una zona en espera. EC2 informó `in-sync` y `ready` durante la baja, después de desconectar el volumen. No se ensayó la conmutación ni la restauración de PostgreSQL. |
+| Retirada | PASS. El plan de baja coincidió con las 16 direcciones del plan de alta. Terraform eliminó las 16. AWS confirmó cero volúmenes, endpoints, buckets y VPC privadas de la prueba. La EC2 quedó en estado `terminated`. |
+
+El cálculo previo fue inferior a 0,10 USD. El cargo definitivo debe
+conciliarse cuando AWS publique la factura. La prueba no usó IP pública,
+NAT, balanceador administrado, registros DNS ni tráfico de usuarios.
+
+`2a887aa` añade la prueba [staging-local](../../infra/terraform/agenda/scripts/staging-local/verify.ps1)
+a GitHub Actions. Inicia un PostgreSQL desechable en loopback, aplica las 76
+migraciones, compila la web y arranca el servidor real y la vista previa
+por HTTPS. Las sesiones sin credencial devolvieron 401 y un origen ajeno
+403, ambas respuestas con `Cache-Control: no-store`. La web y su archivo
+JavaScript devolvieron 200. La integración de PostgreSQL pasó con 189
+pruebas al ejecutar un archivo a la vez. En dos ejecuciones paralelas
+fallaron dos pruebas de cuota de inicio de sesión en la base compartida.
+La prueba de staging las ejecuta en serie. El comportamiento de la suite
+paralela queda pendiente de aislar. Las pruebas de staging usan datos y
+certificados sintéticos y no ejercen el proveedor de correo.
+
+Para probar el recorrido AWS completo falta un nombre de origen y un
+certificado de una CA aceptada por CloudFront para ese nombre, además del
+artefacto de aplicación ARM64 y su configuración de ejecución, migración
+y custodia. El titular reservó los cambios de DNS.
+[Requisitos HTTPS entre CloudFront y el origen](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-https-cloudfront-to-custom-origin.html).
+G10–G12 siguen parciales y el pipeline de GitHub valida sin credenciales AWS.
