@@ -172,7 +172,6 @@ function isCurrent(work: Locked, now: Date): boolean {
     !work.processed_at &&
     !work.outbox_cancelled &&
     !work.dispatched_at &&
-    !work.delivery_attempted_at &&
     !work.deleted_at &&
     !work.cancelled_at &&
     !work.completed_at &&
@@ -204,6 +203,7 @@ export async function reserveReminder(
     await admit();
     const now = clock();
     if (
+      work.delivery_attempted_at !== null ||
       !isCurrent(work, now) ||
       reservedUntil <= now ||
       reservedUntil > work.due_at ||
@@ -225,6 +225,63 @@ export async function reserveReminder(
     : null;
 }
 
+type Destination =
+  { kind: "internal" } | { kind: "push"; registrationId: string };
+
+// Trusted attempt evidence and provider contract only. A delivery timestamp,
+// a ticket ID, or a client assertion alone cannot establish deduplication.
+type RetryEvidence = Readonly<{
+  attempt: {
+    outcome: "uncertain";
+    outboxId: string;
+    registrationId: string;
+    attemptedAt: Date;
+    providerScope: string;
+    idempotencyKey: string;
+  };
+  guarantee: {
+    providerScope: string;
+    idempotencyKey: string;
+    deduplicates: boolean;
+    validFrom: Date;
+    validUntil: Date;
+  } | null;
+}>;
+
+function sameProtectedAttempt(
+  work: Locked,
+  outboxId: string,
+  destination: Destination,
+  evidence: RetryEvidence,
+  now: Date,
+): boolean {
+  const { attempt, guarantee } = evidence;
+  const attemptedAt = work.delivery_attempted_at;
+  return (
+    destination.kind === "push" &&
+    attemptedAt !== null &&
+    work.reserved_at !== null &&
+    attemptedAt >= work.reserved_at &&
+    attemptedAt <= now &&
+    attempt?.outcome === "uncertain" &&
+    attempt.attemptedAt instanceof Date &&
+    attempt.attemptedAt.getTime() === attemptedAt.getTime() &&
+    attempt.outboxId === outboxId &&
+    attempt.registrationId === destination.registrationId &&
+    guarantee?.deduplicates === true &&
+    typeof attempt.providerScope === "string" &&
+    attempt.providerScope.trim().length > 0 &&
+    guarantee.providerScope === attempt.providerScope &&
+    typeof attempt.idempotencyKey === "string" &&
+    attempt.idempotencyKey.trim().length > 0 &&
+    guarantee.idempotencyKey === attempt.idempotencyKey &&
+    guarantee.validFrom instanceof Date &&
+    guarantee.validUntil instanceof Date &&
+    guarantee.validFrom <= attemptedAt &&
+    guarantee.validUntil > now
+  );
+}
+
 /** A push destination is a single consent record, not a reusable device ID.
  * Internal notices remain independent of device permission. Neither path
  * grants permission to dispatch or returns a token to the caller. */
@@ -234,11 +291,52 @@ export async function revalidateReminderReservation(
   sessionId: string,
   reservation: unknown,
   clock: () => Date,
-  destination:
-    { kind: "internal" } | { kind: "push"; registrationId: string } = {
-    kind: "internal",
-  },
+  destination: Destination = { kind: "internal" },
 ): Promise<"denied" | "dispatch-unavailable"> {
+  const current = await checkReservation(
+    prisma,
+    outboxId,
+    sessionId,
+    reservation,
+    clock,
+    destination,
+    null,
+  );
+  return current ? "dispatch-unavailable" : "denied";
+}
+
+/** OP06 preflight only. Eligibility cannot authorize a send or renew a reservation. */
+export async function assessUncertainReminderRetry(
+  prisma: PrismaClient,
+  outboxId: string,
+  sessionId: string,
+  reservation: unknown,
+  clock: () => Date,
+  registrationId: string,
+  evidence: RetryEvidence,
+): Promise<"denied" | "retry-eligible"> {
+  if (!evidence?.guarantee) return "denied";
+  const result = await checkReservation(
+    prisma,
+    outboxId,
+    sessionId,
+    reservation,
+    clock,
+    { kind: "push", registrationId },
+    structuredClone(evidence),
+  );
+  return result ? "retry-eligible" : "denied";
+}
+
+async function checkReservation(
+  prisma: PrismaClient,
+  outboxId: string,
+  sessionId: string,
+  reservation: unknown,
+  clock: () => Date,
+  destination: Destination,
+  retry: RetryEvidence | null,
+): Promise<boolean> {
   if (
     !UUID.test(outboxId) ||
     !UUID.test(sessionId) ||
@@ -246,12 +344,12 @@ export async function revalidateReminderReservation(
     (destination.kind !== "internal" &&
       (destination.kind !== "push" || !UUID.test(destination.registrationId)))
   )
-    return "denied";
+    return false;
   let digest: string;
   try {
     digest = digestOpaqueToken(reservation);
   } catch {
-    return "denied";
+    return false;
   }
   const result = await mutateCollaboration(prisma, async (tx, admit) => {
     const work = await lockWork(tx, outboxId, sessionId);
@@ -272,6 +370,9 @@ export async function revalidateReminderReservation(
     const now = clock();
     if (
       !isCurrent(work, now) ||
+      (retry === null
+        ? work.delivery_attempted_at !== null
+        : !sameProtectedAttempt(work, outboxId, destination, retry, now)) ||
       work.reservation_session_id !== sessionId.toLowerCase() ||
       work.reservation_digest !== digest ||
       !work.reserved_at ||
@@ -282,9 +383,9 @@ export async function revalidateReminderReservation(
       work.reserved_until <= now
     )
       return { status: "denied" as const };
-    // No provider call. Dispatch still requires its own live checks,
-    // scheduling boundary and approved handling of uncertain outcomes.
-    return { status: "dispatch-unavailable" as const };
+    // No provider call. A sender still needs a durable contract, live checks
+    // and an approved scheduling boundary before dispatch.
+    return { status: "reservation-current" as const };
   });
-  return result.status === "dispatch-unavailable" ? result.status : "denied";
+  return result.status === "reservation-current";
 }

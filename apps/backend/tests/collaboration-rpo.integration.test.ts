@@ -37,6 +37,7 @@ import {
   cancelOwnedReminder,
 } from "../src/reminder-service.js";
 import {
+  assessUncertainReminderRetry,
   reserveReminder,
   revalidateReminderReservation,
 } from "../src/reminder-worker.js";
@@ -687,12 +688,91 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
         });
         expect(await check(replacement.id)).toBe("denied");
         expect(await check(original.id)).toBe("denied");
+        type Evidence = Parameters<typeof assessUncertainReminderRetry>[6];
+        const attempt: Evidence["attempt"] = {
+          outcome: "uncertain" as const,
+          outboxId: work,
+          registrationId: second.id,
+          attemptedAt: now(),
+          providerScope: "synthetic-provider/account",
+          idempotencyKey: randomUUID(),
+        };
+        const guarantee: NonNullable<Evidence["guarantee"]> = {
+          providerScope: attempt.providerScope,
+          idempotencyKey: attempt.idempotencyKey,
+          deduplicates: true,
+          validFrom: at(61),
+          validUntil: at(100),
+        };
+        const retry = (
+          contract: typeof guarantee | null = guarantee,
+          record = attempt,
+          target = second.id,
+        ) =>
+          assessUncertainReminderRetry(
+            guarded,
+            work,
+            sessionId,
+            first.reservation,
+            now,
+            target,
+            { attempt: record, guarantee: contract },
+          );
+        expect(await retry()).toBe("denied");
         await db.reminderOutbox.update({
           where: { id: work },
           data: { deliveryAttemptedAt: now() },
         });
         expect(await check(second.id)).toBe("denied");
+        expect(await retry(null)).toBe("denied");
+        expect(await retry()).toBe("retry-eligible");
+        for (const mismatch of [
+          { deduplicates: false },
+          { idempotencyKey: randomUUID() },
+          { providerScope: "another-provider" },
+          { validFrom: at(63) },
+          { validUntil: now() },
+          { validUntil: new Date(NaN) },
+        ])
+          expect(await retry({ ...guarantee, ...mismatch })).toBe("denied");
+        for (const mismatch of [
+          { attemptedAt: at(61) },
+          { outboxId: randomUUID() },
+          { registrationId: original.id },
+        ])
+          expect(await retry(guarantee, { ...attempt, ...mismatch })).toBe(
+            "denied",
+          );
+        expect(
+          await retry(
+            { ...guarantee, idempotencyKey: "" },
+            { ...attempt, idempotencyKey: "" },
+          ),
+        ).toBe("denied");
+        expect(
+          await retry(
+            guarantee,
+            { ...attempt, registrationId: original.id },
+            original.id,
+          ),
+        ).toBe("denied");
+        seconds = 99;
+        expect(await retry()).toBe("retry-eligible");
+        seconds = 100;
+        expect(await retry()).toBe("denied");
+        const longGuarantee = { ...guarantee, validUntil: at(2000) };
+        expect(await retry(longGuarantee)).toBe("retry-eligible");
+        await db.reminderOutbox.update({
+          where: { id: work },
+          data: { cancelledAt: now() },
+        });
+        expect(await retry(longGuarantee)).toBe("denied");
+        await db.reminderOutbox.update({
+          where: { id: work },
+          data: { cancelledAt: null },
+        });
         seconds = 121;
+        expect(await retry(longGuarantee)).toBe("denied");
         expect(
           await reserveReminder(guarded, work, sessionId, at(160), now),
         ).toBeNull();
@@ -703,6 +783,8 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
           dispatchedAt: null,
           reservedUntil: at(120),
         });
+        seconds = 1751;
+        expect(await retry(longGuarantee)).toBe("denied");
       });
     } finally {
       await db.pushDeviceAudit.deleteMany({ where: { pushDevice: where } });
