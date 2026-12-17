@@ -945,9 +945,37 @@ coordinador en las rutas reales.
 & ./infra/recovery/local/verify-prisma-preparation.ps1 -VerifierImage sha256:58a96f4fcb2c2b7ce468db63f6311c1088d743ba7f50c398d48ee44a4743bfb4
 ```
 
-## Cierre pendiente
+## Confirmación HTTP y recuperación de agenda
 
-Los ensayos con timeouts muestran el límite de acotar la sincronización local. Ese hallazgo motivó la confirmación desde custodia independiente. El guard ordinario conserva la denegación hasta integrar y verificar el protocolo en el CRUD. El cierre requiere también revisar el orden de sus bloqueos y completar la reconciliación aplicable.
+El ensayo `a1a8567` usa las rutas HTTP de agenda, los servicios y el guard reales con datos ficticios. El host de laboratorio inyecta Prisma con el coordinador solo para las mutaciones. El servidor ordinario sigue cerrado. No hay interruptor de aplicación, cambio de contrato HTTP ni despliegue. Se conservan RPO de una hora y G11 operativo en I01/I02.
+
+En la raíz del repositorio, con Node 24.22.3, pnpm 11.25.0 y la imagen PostgreSQL 18.7 fijada por digest disponible en Docker, ejecutar las cuatro combinaciones.
+
+```powershell
+foreach ($platform in 'linux/amd64','linux/arm64') {
+  foreach ($order in 'before','after') {
+    pnpm --filter @agenda-virtual/backend exec tsx ../../infra/recovery/local/verify-agenda-recovery.mts $platform $order
+    if ($LASTEXITCODE -ne 0) { throw 'Falló el ensayo de recuperación' }
+  }
+}
+```
+
+El proceso monta las 75 migraciones y abre PostgreSQL solo en loopback con credencial aleatoria. El custodio aislado sin red copia la base y los segmentos desde un volumen de entrada de solo lectura a su propio volumen. Comprueba el manifiesto, los hashes, la continuidad y el PREPARE del XID y GID concretos antes de aceptar la decisión firmada. Serializa decisión y revocación con un bloqueo de archivo y conserva el índice firmado. El origen carece de acceso al volumen de custodia. Solo se exportan base, cadena y WAL al destino. Docker y el anfitrión siguen siendo un dominio de fallo común. La prueba no certifica aislamiento entre máquinas ni claves operativas.
+
+Las diez entradas de A05 que usan `runAgendaMutation` comparten el guard. En el laboratorio el coordinador toma primero la fila de autoridad, comprueba el cursor, la atestación, el sistema, la línea temporal, la generación y el reloj. El guard comprueba la identidad de la transacción antes de preparar. Una transacción ordinaria continúa denegada incluso con el cursor instalado. La actividad de sesión previa a una denegación se revierte desde `1e9bf20`. Los otros consumidores del inventario conservan la denegación hasta su propia integración.
+
+| PostgreSQL | Orden de la revocación | Edad de la última decisión al incidente (ms) | Hasta comprobación de lectura segura (ms) | Confirmadas perdidas |
+| --- | --- | ---: | ---: | ---: |
+| AMD64 | antes | 2132 | 4825 | 0 |
+| AMD64 | después | 603 | 4111 | 0 |
+| ARM64 emulado | antes | 17025 | 22496 | 0 |
+| ARM64 emulado | después | 4790 | 21505 | 0 |
+
+- AP1189 y AP1191, PASS para el CRUD ensayado. Una firma alterada provoca 503 con la preparación aún invisible. La lectura auténtica permite resolverla y repetir la solicitud sin duplicar. En ambos órdenes se observó contención real en custodia y un revocador SQL bloqueado por la preparación. Si gana la revocación, el segundo escritor no entra y se exige prueba firmada de descarte antes de revertir. Si gana la decisión, se conserva su resolución. Tras revocar, la generación cambia y otra escritura recibe 503.
+- AP543 y AP1098, PASS local. Se retira el contenedor de origen. Se revalida el índice, las firmas y la cadena. El destino recupera la versión 3 eliminada con la restauración todavía preparada. Solo tras reconciliar el GID y XID aparece la versión 4 privada. Se verifican cuatro revisiones, cuatro auditorías, una solicitud de alta y tres comprobantes de mutación. La asignación sigue retirada, el acuse permanece en la revisión 2 y el aviso y su outbox permanecen cancelados. La lectura HTTP coincide con el origen. Una escritura sin autoridad devuelve 503.
+- AP1185–1188 y G11 operativo quedan pendientes. Se mide la edad de la última decisión, la pérdida observada y el tiempo automatizado de recuperación. Este laboratorio conserva el controlador y sus anclas y simula la pérdida del primario. Faltan operación externa, escala, detección humana, autorizaciones y reapertura productiva. No se ejecutó purga ni se usaron datos reales.
+
+La campaña de `625907a` requiere además PostgreSQL desechable migrado en 127.0.0.1, base `agenda_test`, credencial efímera en `DATABASE_URL` y `AGENDA_ALLOW_SYNTHETIC_DB=1`. Ejecutar `pnpm exec vitest run --config infra/recovery/local/vitest.rpo.config.mjs --coverage`. Pasaron 65 casos en seis archivos. Cobertura V8 de ambas fuentes de T-032 en una misma ejecución, 96.25 % de sentencias, 96 % de ramas, 100 % de funciones y 98.62 % de líneas. Cada archivo supera 93 % por indicador. La agregación global queda para I02.
 
 Fuente de la secuencia de commit:
 [PostgreSQL 18.7, `CommitTransaction`](https://github.com/postgres/postgres/blob/REL_18_7/src/backend/access/transam/xact.c#L2199-L2222).
