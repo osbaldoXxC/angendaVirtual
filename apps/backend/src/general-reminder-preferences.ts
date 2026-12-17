@@ -1,7 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { mutateCollaboration } from "./collaboration-mutation.js";
 
 const inputSchema = z.strictObject({
   offsetsMs: z.array(z.number().int().min(60000).max(31536000000)).max(1000),
@@ -51,10 +51,10 @@ export async function replaceGeneralReminderPreferences(
   if (!parsed.success) return { status: "invalid" };
   const offsetsMs = [...new Set(parsed.data.offsetsMs)].sort((a, b) => a - b);
   if (offsetsMs.length > 20) return { status: "too-many" };
-  return prisma.$transaction(async (tx): Promise<Result> => {
+  return mutateCollaboration(prisma, async (tx, admit): Promise<Result> => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" };
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     // The scheduling path takes the same user lock before reading preferences,
     // including when the preference set is empty.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${actor.userId}::uuid FOR UPDATE`;

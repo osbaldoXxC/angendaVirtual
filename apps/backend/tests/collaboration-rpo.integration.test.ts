@@ -3,6 +3,14 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { mutateCollaboration } from "../src/collaboration-mutation.js";
+import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
+import { createApprovalChallengeService } from "../src/approval-challenges.js";
+import { applyApprovedChange } from "../src/approval-text-mutation.js";
+import { acknowledgeOwnAssignment } from "../src/assignment-acknowledgments.js";
+import { completeOwnAssignment } from "../src/assignment-completion.js";
+import { confirmAssignmentReminders } from "../src/assignment-reminder-confirmation.js";
+import { createInitialReminderBatch } from "../src/initial-reminder-batch.js";
+import { replaceGeneralReminderPreferences } from "../src/general-reminder-preferences.js";
 import { queryOwnChangeRequests } from "../src/collaboration-queries.js";
 import { assignAppointment } from "../src/appointment-assignments.js";
 import { removeAppointmentAssignment } from "../src/appointment-assignment-removal.js";
@@ -167,6 +175,66 @@ const confirmed = () => ({
   confirmed: true,
 });
 const attempts: [string, () => Promise<{ status: string }>][] = [
+  [
+    "approval",
+    async () => ({
+      status: await createApprovalChallengeService({
+        prisma: db,
+        clock,
+        hmacKey: randomBytes(32),
+        admit: async () => false,
+        provider: async () => {
+          throw new Error("Unexpected mail");
+        },
+        apply: applyApprovedChange,
+      }).approve(owner, requestId, randomUUID(), randomUUID(), ""),
+    }),
+  ],
+  [
+    "general reminder preferences",
+    () =>
+      replaceGeneralReminderPreferences(
+        db,
+        assistant,
+        { offsetsMs: [60000] },
+        clock,
+      ),
+  ],
+  [
+    "initial batch",
+    () =>
+      createInitialReminderBatch(
+        db,
+        owner,
+        {
+          requestKey: randomUUID(),
+          appointmentId,
+          revision: 1,
+          recipientIds: [ownerId],
+          observedRecipientIds: [ownerId],
+          customOffsetMs: [60000],
+          confirmed: true,
+        },
+        clock,
+      ),
+  ],
+  [
+    "assignment reminder decision",
+    () =>
+      confirmAssignmentReminders(
+        db,
+        owner,
+        {
+          requestKey: randomUUID(),
+          assignmentId: randomUUID(),
+          revision: 1,
+          mode: "NONE",
+          customOffsetMs: [],
+          confirmed: true,
+        },
+        clock,
+      ),
+  ],
   [
     "assign",
     () =>
@@ -438,3 +506,295 @@ it("cannot reserve or publish a reminder without verified write authority", asyn
   ).toBe("denied");
   await unchanged();
 });
+
+async function withAssignment(run: (id: string) => Promise<void>) {
+  const id = randomUUID();
+  await db.appointmentAssignment.create({
+    data: {
+      id,
+      ownerId,
+      appointmentId,
+      assigneeId: assistantId,
+      linkRevision: 1,
+      createdAt,
+      acknowledgments: { create: { revision: 1, createdAt } },
+    },
+  });
+  const where = { assignmentId: id };
+  try {
+    await run(id);
+  } finally {
+    await db.internalNotificationOutbox.deleteMany({
+      where: { notification: where },
+    });
+    await db.internalNotification.deleteMany({ where });
+    await db.appointmentAssignmentAudit.deleteMany({ where });
+    await db.appointmentAcknowledgment.deleteMany({ where });
+    await db.appointmentAssignment.delete({ where: { id } });
+  }
+}
+it("rolls back a denied acknowledgment and personal completion", async () => {
+  await withAssignment(async (id) => {
+    expect(
+      await acknowledgeOwnAssignment(db, assistant, id, { revision: 1 }, clock),
+    ).toEqual({ status: "unavailable" });
+    await unchanged();
+    expect(
+      await completeOwnAssignment(
+        db,
+        assistant,
+        id,
+        { revision: 1, confirmed: true },
+        clock,
+      ),
+    ).toEqual({ status: "unavailable" });
+    await unchanged();
+    expect(
+      await db.appointmentAcknowledgment.findFirst({
+        where: { assignmentId: id },
+      }),
+    ).toMatchObject({ acknowledgedAt: null });
+    expect(
+      await db.appointmentAssignmentAudit.count({
+        where: { assignmentId: id },
+      }),
+    ).toBe(0);
+  });
+});
+
+it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
+  "admits one acknowledgment per revision with synthetic custody, without completing a pending change",
+  async () => {
+    await withAssignment(async (id) => {
+      await withSyntheticCustody(async (guarded) => {
+        expect(
+          await acknowledgeOwnAssignment(
+            guarded,
+            owner,
+            id,
+            { revision: 1 },
+            clock,
+          ),
+        ).toEqual({ status: "not-found" });
+        expect(
+          await acknowledgeOwnAssignment(
+            guarded,
+            assistant,
+            id,
+            { revision: 2 },
+            clock,
+          ),
+        ).toEqual({ status: "version-conflict" });
+        await unchanged();
+        for (const second of [60, 61]) {
+          expect(
+            await acknowledgeOwnAssignment(
+              guarded,
+              assistant,
+              id,
+              { revision: 1 },
+              () => at(second),
+            ),
+          ).toEqual({
+            status: "acknowledged",
+            revision: 1,
+            acknowledgedAt: clock(),
+          });
+        }
+        const where = { assignmentId: id };
+        expect(await db.appointmentAssignmentAudit.count({ where })).toBe(1);
+        expect(
+          await db.internalNotification.findMany({
+            where,
+            include: { outbox: true },
+          }),
+        ).toMatchObject([
+          {
+            kind: "ASSIGNMENT_ACKNOWLEDGED",
+            recipientId: ownerId,
+            appointmentRevision: 1,
+            outbox: { createdAt: clock() },
+          },
+        ]);
+        expect(
+          await completeOwnAssignment(
+            guarded,
+            assistant,
+            id,
+            { revision: 1, confirmed: true },
+            () => at(62),
+          ),
+        ).toEqual({ status: "unavailable" });
+        expect(
+          await db.appointmentAssignment.findUnique({ where: { id } }),
+        ).toMatchObject({ completedAt: null });
+        expect(
+          await db.authSession.findFirst({ where: { userId: assistantId } }),
+        ).toMatchObject({ lastActivityAt: at(61) });
+      });
+    });
+  },
+);
+
+it
+  .runIf(process.env.AGENDA_TEST_PREPARED === "1")
+  .each(["valid", "expired", "locked", "revoked"])(
+  "protects the owner's approval and receipt with a %s challenge",
+  async (scenario) => {
+    const appointment = randomUUID(),
+      request = randomUUID(),
+      key = randomUUID();
+    const source = await db.appointmentChangeRequest.findUniqueOrThrow({
+      where: { id: requestId },
+    });
+    const requesterId = scenario === "revoked" ? randomUUID() : assistantId;
+    await db.timedAppointment.create({
+      data: {
+        ...sample,
+        id: appointment,
+        ownerId,
+        calendarId,
+        visibility: "SHARED",
+        timeZone: "UTC",
+        startsAt: at(7200),
+        createdAt: requestCreatedAt,
+      },
+    });
+    try {
+      if (scenario === "revoked") {
+        await db.user.create({ data: { id: requesterId } });
+        await db.ownerAssistantLink.create({
+          data: {
+            id: randomUUID(),
+            ownerId,
+            assistantId: requesterId,
+            status: "ACTIVE",
+            revision: 1,
+          },
+        });
+      }
+      await db.appointmentChangeRequest.create({
+        data: {
+          ...source,
+          requesterId,
+          id: request,
+          createdAt,
+          expiresAt: at(7 * 24 * 3600),
+          appointmentId: appointment,
+          requestKey: randomUUID(),
+          patch: { title: "Nuevo" },
+        },
+      });
+      await withSyntheticCustody(async (guarded) => {
+        let code = "",
+          second = 60;
+        const service = createApprovalChallengeService({
+          prisma: guarded,
+          clock: () => at(second),
+          hmacKey: randomBytes(32),
+          admit: async () => true,
+          provider: async (mail) => {
+            code = mail.code;
+            return "accepted";
+          },
+          apply: applyApprovedChange,
+        });
+        const challenge = await service.start(owner, request, randomUUID());
+        if (challenge?.status !== "created" || !code)
+          throw new Error("Missing synthetic challenge");
+        const challengeId = challenge.challengeId;
+        const approve = (token: string, value: string) =>
+          service.approve(token, request, challengeId, key, value);
+        const wrong = (code[0] === "A" ? "B" : "A") + code.slice(1);
+        expect(await approve(assistant, code)).toBe("denied");
+        expect(await approve(owner, wrong)).toBe("denied");
+        expect(
+          await db.approvalChallenge.findUnique({ where: { id: challengeId } }),
+        ).toMatchObject({ attemptCount: 1, invalidatedAt: null });
+        expect(
+          await db.timedAppointment.findUnique({ where: { id: appointment } }),
+        ).toMatchObject({ version: 1, title: sample.title });
+        if (scenario === "locked") {
+          for (let i = 1; i < 5; i++)
+            expect(await approve(owner, wrong)).toBe("denied");
+          expect(
+            await db.approvalChallenge.findUnique({
+              where: { id: challengeId },
+            }),
+          ).toMatchObject({ attemptCount: 5 });
+        }
+        if (scenario === "revoked") {
+          await db.ownerAssistantLink.update({
+            where: {
+              ownerId_assistantId: { ownerId, assistantId: requesterId },
+            },
+            data: { revision: 2, status: "REVOKED" },
+          });
+        }
+        second = scenario === "expired" ? 240 : 239;
+        if (scenario !== "valid") {
+          expect(await approve(owner, code)).toBe("denied");
+          expect(
+            await db.approvalReceipt.count({ where: { requestId: request } }),
+          ).toBe(0);
+          expect(
+            await db.timedAppointment.findUnique({
+              where: { id: appointment },
+            }),
+          ).toMatchObject({ version: 1, title: sample.title });
+          expect(
+            await db.appointmentChangeRequest.findUnique({
+              where: { id: request },
+            }),
+          ).toMatchObject({ status: "PENDING" });
+          return;
+        }
+        expect(await approve(owner, code)).toBe("applied");
+        expect(await approve(owner, code)).toBe("replayed");
+        expect(await approve(owner, wrong)).toBe("idempotency-conflict");
+        expect(
+          await db.approvalReceipt.count({ where: { requestId: request } }),
+        ).toBe(1);
+        expect(
+          await db.timedAppointment.findUnique({ where: { id: appointment } }),
+        ).toMatchObject({ version: 2, title: "Nuevo" });
+        expect(
+          await db.appointmentChangeRequest.findUnique({
+            where: { id: request },
+          }),
+        ).toMatchObject({ status: "APPLIED", resolvedBy: ownerId });
+        expect(
+          await db.internalNotification.count({
+            where: { changeRequestId: request, recipientId: assistantId },
+          }),
+        ).toBe(1);
+      });
+    } finally {
+      const where = { requestId: request };
+      await db.approvalReceipt.deleteMany({ where });
+      await db.approvalStartReceipt.deleteMany({ where });
+      await db.approvalChallenge.deleteMany({ where });
+      await db.internalNotificationOutbox.deleteMany({
+        where: { notification: { changeRequestId: request } },
+      });
+      await db.internalNotification.deleteMany({
+        where: { changeRequestId: request },
+      });
+      await db.appointmentChangeRequestAudit.deleteMany({ where });
+      await db.appointmentChangeRequest.deleteMany({ where: { id: request } });
+      if (scenario === "revoked") {
+        await db.ownerAssistantLink.deleteMany({
+          where: { ownerId, assistantId: requesterId },
+        });
+        await db.user.deleteMany({ where: { id: requesterId } });
+      }
+      await db.timedAppointmentRevision.deleteMany({
+        where: { appointmentId: appointment },
+      });
+      await db.timedAppointmentAudit.deleteMany({
+        where: { appointmentId: appointment },
+      });
+      await db.timedAppointment.delete({ where: { id: appointment } });
+    }
+  },
+);

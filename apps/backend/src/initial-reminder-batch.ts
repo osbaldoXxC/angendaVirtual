@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { mutateCollaboration } from "./collaboration-mutation.js";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const inputSchema = z.strictObject({
@@ -51,14 +51,14 @@ export async function createInitialReminderBatch(
   if (!parsed.success) return { status: "invalid" };
   const input = parsed.data,
     digest = createHash("sha256").update(JSON.stringify(input)).digest("hex");
-  return prisma.$transaction(async (tx): Promise<Result> => {
+  return mutateCollaboration(prisma, async (tx, admit): Promise<Result> => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" };
     const [calendar] = await tx.$queryRaw<
       Array<{ id: string }>
     >`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
     if (!calendar) return { status: "not-found" };
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     const current = await authenticateAccessToken(tx, token, clock);
     if (!current || current.sessionId !== actor.sessionId)
       return { status: "unauthorized" };

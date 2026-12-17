@@ -4,12 +4,15 @@ import { runAgendaMutation } from "./calendar-repository.js";
 // Only these A06 outcomes can commit. In particular, a refusal before
 // admission must also roll back authenticateAccessToken's activity update.
 const accepted = new Set([
+  "acknowledged",
+  "ok", // General reminder preferences.
   "assigned",
   "removed",
   "created",
   "resolved",
   "completed",
   "applied",
+  "approval-attempt-recorded",
   "registered",
   "cancelled",
   "reserved",
