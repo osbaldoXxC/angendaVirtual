@@ -896,16 +896,44 @@ lectura se hace con las rutas del backend. Quedan pendientes la
 confirmación del CRUD bajo el guard ordinario y la cota hasta el commit
 durable exigida por el ADR. El ensayo usa volúmenes del mismo host.
 
+## Confirmación con WAL y decisión en custodia
+
+El criterio autorizado mantiene el RPO de una hora y exige verificar
+la escritura y su decisión en custodia independiente antes de responder
+éxito. Los commits `b3be31e` y `bcfbe31` prueban el protocolo en
+contenedores de laboratorio. El origen termina después de preparar.
+El firmante verifica la copia y el WAL archivado y publica decisiones
+vinculadas al GID y XID. Un custodio con clave distinta vuelve a leer el
+archivo y las decisiones en volúmenes de solo lectura, firma la
+confirmación y relee su propio comprobante después de sincronizarlo.
+
+Las pruebas exigen el mismo XID, GID, línea temporal, huella WAL,
+generación y plazo. La ruta aislada devuelve 503 sin el comprobante,
+con un documento alterado, con generación incompatible o con evidencia
+vencida. Devuelve 201 tras verificar ambas firmas y comprobar que el
+destino recuperó la escritura, el comprobante y una entrada de outbox.
+Otro destino recupera esa misma decisión emitida en plazo con un reloj
+de ensayo situado después del vencimiento. La ruta sigue devolviendo
+503 para una confirmación nueva a esa hora.
+
+Se ejecuta con la imagen PostgreSQL 18.7 indicada por el verificador.
+
+```powershell
+node infra/recovery/local/verify-write-confirmation.mjs linux/amd64
+node infra/recovery/local/verify-write-confirmation.mjs linux/arm64
+pnpm exec vitest run apps/backend/tests/rpo-write-confirmation.test.ts
+```
+
+Los tres roles del ensayo comparten host y usan claves efímeras. Quedan
+pendientes conectar el coordinador al CRUD real de T-009, acreditar la
+serialización entre publicación y revocación concurrentes y validar el
+cierre de preparaciones tras fallos. En producción G11 conserva la
+custodia independiente y su ensayo operativo.
+[Preparación de transacciones en PostgreSQL](https://www.postgresql.org/docs/18/sql-prepare-transaction.html)
+
 ## Cierre pendiente
 
-PostgreSQL 18.7 suspende las interrupciones y desactiva
-`transaction_timeout` antes de la fase de commit durable. Medir el tiempo
-hasta un trigger diferido o acotar un bloqueo anterior cubre solo la fase
-previa a ese tramo. El ADR exige demostrar una cota hasta el commit.
-El guard ordinario se mantiene cerrado mientras se resuelve esa
-condición. El cierre también exige revisar el orden de bloqueos en los
-consumidores y probar recuperación con reconciliación. La firma del
-fixture acredita únicamente la verificación local del formato.
+Los ensayos con timeouts muestran el límite de acotar la sincronización local. Ese hallazgo motivó la confirmación desde custodia independiente. El guard ordinario conserva la denegación hasta integrar y verificar el protocolo en el CRUD. El cierre requiere también revisar el orden de sus bloqueos y completar la reconciliación aplicable.
 
 Fuente de la secuencia de commit:
 [PostgreSQL 18.7, `CommitTransaction`](https://github.com/postgres/postgres/blob/REL_18_7/src/backend/access/transam/xact.c#L2199-L2222).
