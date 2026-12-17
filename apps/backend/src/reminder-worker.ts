@@ -366,6 +366,29 @@ async function checkReservation(
         FOR UPDATE
       `;
       if (!device) return { status: "denied" as const };
+      if (retry) {
+        const [original] = await tx.$queryRaw<
+          Array<{
+            idempotency_key: string;
+            provider_scope: string;
+            attempted_at: Date;
+            outcome: string;
+          }>
+        >`
+          SELECT idempotency_key, provider_scope, attempted_at, outcome
+          FROM reminder_delivery_attempts WHERE outbox_id=${outboxId}::uuid
+            AND registration_id=${destination.registrationId}::uuid FOR SHARE
+        `;
+        if (
+          !original ||
+          original.outcome !== "uncertain" ||
+          original.idempotency_key !== retry.attempt?.idempotencyKey ||
+          original.provider_scope !== retry.attempt.providerScope ||
+          original.attempted_at.getTime() !==
+            work.delivery_attempted_at?.getTime()
+        )
+          return { status: "denied" as const };
+      }
     }
     const now = clock();
     if (

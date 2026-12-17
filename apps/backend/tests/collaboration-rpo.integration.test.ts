@@ -725,6 +725,20 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
         });
         expect(await check(second.id)).toBe("denied");
         expect(await retry(null)).toBe("denied");
+        expect(await retry()).toBe("denied");
+        await db.reminderDeliveryAttempt.create({ data: attempt });
+        const otherKey = randomUUID();
+        await expect(
+          db.reminderDeliveryAttempt.create({
+            data: { ...attempt, idempotencyKey: otherKey },
+          }),
+        ).rejects.toMatchObject({ code: "P2002" });
+        expect(
+          await retry(
+            { ...guarantee, idempotencyKey: otherKey },
+            { ...attempt, idempotencyKey: otherKey },
+          ),
+        ).toBe("denied");
         expect(await retry()).toBe("retry-eligible");
         for (const mismatch of [
           { deduplicates: false },
@@ -762,6 +776,16 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
         expect(await retry()).toBe("denied");
         const longGuarantee = { ...guarantee, validUntil: at(2000) };
         expect(await retry(longGuarantee)).toBe("retry-eligible");
+        const keyWhere = { idempotencyKey: attempt.idempotencyKey };
+        await db.reminderDeliveryAttempt.update({
+          where: keyWhere,
+          data: { outcome: "accepted" },
+        });
+        expect(await retry(longGuarantee)).toBe("denied");
+        await db.reminderDeliveryAttempt.update({
+          where: keyWhere,
+          data: { outcome: "uncertain" },
+        });
         await db.reminderOutbox.update({
           where: { id: work },
           data: { cancelledAt: now() },
@@ -787,6 +811,9 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
         expect(await retry(longGuarantee)).toBe("denied");
       });
     } finally {
+      await db.reminderDeliveryAttempt.deleteMany({
+        where: { outboxId: work },
+      });
       await db.pushDeviceAudit.deleteMany({ where: { pushDevice: where } });
       await db.pushDeviceReceipt.deleteMany({ where });
       await db.pushDevice.deleteMany({ where });

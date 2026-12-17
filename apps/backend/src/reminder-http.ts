@@ -1,4 +1,5 @@
 import { createInitialReminderBatch } from "./initial-reminder-batch.js";
+import { changeCivilReminders, listCivilReminders } from "./reminder-civil.js";
 import {
   confirmAssignmentReminders,
   listAssignmentReminderConfirmations,
@@ -680,7 +681,44 @@ export function createReminderRouter({
         }
       },
     );
-  for (const action of ["create", "cancel"] as const) {
+  router
+    .route("/civil/appointment/:appointmentId")
+    .options(handleAuthPreflight(origin, "GET"))
+    .get(protectAuthRequest(origin, "GET"), async (request, response) => {
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) {
+        response.status(401).end();
+        return;
+      }
+      try {
+        const result = await listCivilReminders(
+          prisma,
+          token,
+          request.params.appointmentId,
+          clock,
+        );
+        if (result.status === "ok")
+          sendAuthJson(response, 200, { items: result.items });
+        else
+          response
+            .status(
+              result.status === "invalid"
+                ? 400
+                : result.status === "unauthorized"
+                  ? 401
+                  : 404,
+            )
+            .end();
+      } catch {
+        response.status(503).end();
+      }
+    });
+  for (const action of [
+    "create",
+    "cancel",
+    "civil/create",
+    "civil/cancel",
+  ] as const) {
     const execute: RequestHandler = async (request, response) => {
       const token = readAppointmentAccessToken(request, channel);
       if (!token) {
@@ -689,12 +727,35 @@ export function createReminderRouter({
       }
       try {
         const result =
-          action === "create"
-            ? await createConfirmedReminders(prisma, token, request.body, clock)
-            : await cancelOwnedReminder(prisma, token, request.body, clock);
+          action === "civil/create" || action === "civil/cancel"
+            ? await changeCivilReminders(
+                prisma,
+                token,
+                action === "civil/create" ? "create" : "cancel",
+                request.body,
+                clock,
+              )
+            : action === "create"
+              ? await createConfirmedReminders(
+                  prisma,
+                  token,
+                  request.body,
+                  clock,
+                )
+              : await cancelOwnedReminder(prisma, token, request.body, clock);
         switch (result.status) {
           case "created":
+          case "replayed":
             sendAuthJson(response, 200, { status: "scheduled" });
+            return;
+          case "expired":
+          case "state-conflict":
+            sendAuthJson(response, 409, {
+              code:
+                result.status === "expired"
+                  ? "REMINDER_EXPIRED"
+                  : "STATE_CONFLICT",
+            });
             return;
           case "cancelled":
             response.status(204).end();
