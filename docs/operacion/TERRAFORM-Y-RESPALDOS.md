@@ -583,3 +583,37 @@ Faltan probar el balanceador con las réplicas reales, entregar y montar
 certificados y artefactos en EC2 por un canal autorizado, medir carga y
 realizar la recuperación con PostgreSQL en AWS. Esta evidencia cubre
 I01.01 y AP532 de forma parcial.
+
+## T-029 · TLS y reparto de réplicas con Nginx en laboratorio
+
+El titular autorizó la imagen oficial Nginx 1.30.9-alpine para la prueba
+local. El [ensayo](../../infra/terraform/agenda/runtime/verify.ps1)
+`a08814f` fija su digest
+`sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce`.
+En Docker 28.5.1 con ARM64 emulado se usó la imagen de backend de
+`406b2a3d782efd5b04a40590b062fe544c9c6808` y PostgreSQL 18.7.
+Las 76 migraciones y los controles de integración se ejecutaron con
+datos ficticios y una red interna sin puertos publicados.
+
+```powershell
+& ./infra/terraform/agenda/runtime/verify.ps1 -Image $image -Revision $sha -WithProxy -OpenSsl openssl
+```
+
+El proxy y las dos réplicas comparten la interfaz local. Los backends
+siguen escuchando exclusivamente en loopback y reciben el origen HTTPS
+exterior del ensayo. Nginx comprueba certificado, nombre y cadena del
+upstream. Su configuración no monta credenciales de la aplicación.
+La ruta de lectura puede pasar al backend restante cuando falla una
+réplica. La ruta de cierre de sesión desactiva los reintentos. Ambas rutas
+devuelven `Cache-Control: no-store`.
+
+Se verificó el aislamiento de las dos sesiones a través de ambos
+upstreams, el cierre de sesión con un solo intento y que el token
+revocado queda rechazado mientras la segunda cuenta sigue vigente.
+Tras detener A, B respondió todas las lecturas de la fase de fallo.
+El montaje y el origen del proxy se revisaron de forma independiente
+y se corrigieron las observaciones sobre el origen y la prueba de
+cierre de sesión durante una caída. No se habilitan TLS de producción,
+fusión de canales, acceso público, publicación de imágenes ni despliegue.
+Quedan pendientes el balanceador y el certificado real en AWS,
+capacidad bajo carga, red de salida y G11 operativo.
