@@ -8,6 +8,11 @@ export const sessionMessages = {
     retry: "Reintentar",
     current: "Esta sesión",
     unnamed: "Dispositivo sin nombre",
+    deviceLabel: "Nombre del dispositivo",
+    labelHelp:
+      "Usa hasta 100 caracteres. Deja el campo vacío para quitar el nombre.",
+    editLabel: "Editar nombre del dispositivo",
+    saveLabel: "Guardar nombre",
     created: "Inicio",
     activity: "Última actividad",
     closeOther: "Cerrar sesión",
@@ -33,6 +38,11 @@ export const sessionMessages = {
     retry: "Retry",
     current: "This session",
     unnamed: "Unnamed device",
+    deviceLabel: "Device name",
+    labelHelp:
+      "Use up to 100 characters. Leave the field blank to remove the name.",
+    editLabel: "Edit device name",
+    saveLabel: "Save name",
     created: "Started",
     activity: "Last activity",
     closeOther: "Close session",

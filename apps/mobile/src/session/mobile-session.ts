@@ -17,11 +17,13 @@ export function createMobileSession(origin: string, store: RefreshStore) {
   )
     throw new TypeError("HTTPS API origin required");
   let accessToken: string | null = null;
+  let privateAccess = false;
   let generation = 0;
   let refreshInFlight: Promise<boolean> | null = null;
   let writes = Promise.resolve();
   const locked = () => {
     generation++;
+    privateAccess = false;
     accessToken = null;
   };
   const serialize = <T>(work: () => Promise<T>) => {
@@ -103,6 +105,7 @@ export function createMobileSession(origin: string, store: RefreshStore) {
       )
     )
       throw new TypeError("Invalid read");
+    if (!privateAccess) return null;
     const turn = generation;
     if (!accessToken && !(await refresh())) return null;
     if (generation !== turn || !accessToken) return null;
@@ -123,6 +126,19 @@ export function createMobileSession(origin: string, store: RefreshStore) {
   }
   return {
     lock: locked,
+    /** Called only after the foreground device authentication succeeds. */
+    async resumeAfterDeviceAuthentication() {
+      const turn = generation;
+      try {
+        const resumed = await refresh();
+        if (!resumed || generation !== turn) return false;
+        privateAccess = true;
+        return true;
+      } catch (error) {
+        if (generation !== turn) return false;
+        throw error;
+      }
+    },
     /** Public registration routes are fixed; no bearer token or automatic retry. */
     async registerAccount(email: string) {
       return request("/api/v1/auth/register", {
@@ -161,13 +177,43 @@ export function createMobileSession(origin: string, store: RefreshStore) {
       });
       if (response.status !== 200) return response;
       await install(await response.json(), turn);
+      if (generation !== turn) throw new Error("Session locked");
+      privateAccess = true;
       return response;
     },
     read,
+    async loadCurrentSession(): Promise<
+      | { status: "active"; id: string }
+      | { status: "login" | "offline" | "error" | "stale" }
+    > {
+      const turn = generation;
+      const fail = (status: "login" | "offline" | "error") => {
+        if (turn !== generation) return { status: "stale" } as const;
+        locked();
+        return { status };
+      };
+      let response: Response | null;
+      try {
+        response = await read("/api/v1/auth/sessions");
+      } catch {
+        return fail("offline");
+      }
+      if (!response || response.status === 401) return fail("login");
+      if (!response.ok) return fail("offline");
+      try {
+        const data = await response.json();
+        if (turn !== generation) return { status: "stale" };
+        const id = data?.currentSessionId;
+        if (typeof id !== "string" || !id.trim()) return fail("error");
+        return { status: "active", id };
+      } catch {
+        return fail("error");
+      }
+    },
     async write(path: string, body: object) {
       const turn = generation;
       const token = accessToken;
-      if (!token) return null;
+      if (!privateAccess || !token) return null;
       const response = await request(path, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },

@@ -599,6 +599,12 @@ export function createTimedAppointmentRouter(
             clock,
           );
           switch (result.status) {
+            case "overlap":
+              sendAuthJson(response, 409, {
+                code: "OVERLAP_CONFIRMATION_REQUIRED",
+                confirmationToken: result.confirmationToken,
+              });
+              return;
             case "applied":
             case "replayed":
               sendAuthJson(response, 200, { version: result.version });
@@ -2365,6 +2371,12 @@ export function createTimedAppointmentRouter(
             clock,
           );
           switch (result.status) {
+            case "overlap":
+              sendAuthJson(response, 409, {
+                code: "OVERLAP_CONFIRMATION_REQUIRED",
+                confirmationToken: result.confirmationToken,
+              });
+              return;
             case "applied":
             case "replayed":
               sendAuthJson(response, 200, { version: result.version });
