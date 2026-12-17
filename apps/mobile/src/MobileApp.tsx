@@ -135,25 +135,19 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
   }, [transport]);
   async function loadSession(turn: number) {
     if (!transport) return;
-    const response = await transport.read("/api/v1/auth/sessions");
-    if (turn !== generation.current) return;
-    if (!response || response.status === 401) {
-      setStage("login");
+    const result = await transport.loadCurrentSession();
+    if (turn !== generation.current || result.status === "stale") return;
+    if (result.status !== "active") {
+      clearPrivate();
+      if (result.status === "login") {
+        setStage("login");
+      } else {
+        setNotice(result.status);
+        setStage("locked");
+      }
       return;
     }
-    if (!response.ok) {
-      setNotice("offline");
-      setStage("locked");
-      return;
-    }
-    const data = await response.json();
-    if (turn !== generation.current) return;
-    if (typeof data.currentSessionId !== "string") {
-      setNotice("error");
-      setStage("locked");
-      return;
-    }
-    setCurrentSession(data.currentSessionId);
+    setCurrentSession(result.id);
     setStage("agenda");
   }
   async function loadAppointments(next?: string) {
@@ -217,6 +211,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     if (stage === "agenda") void loadAppointments();
   }, [stage, transport]);
   async function unlock() {
+    if (AppState.currentState !== "active") return;
     if (!transport) {
       setNotice("config");
       return;
@@ -228,14 +223,24 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
       const result = await LocalAuthentication.authenticateAsync({
         disableDeviceFallback: false,
       });
-      if (turn !== generation.current) return;
+      if (turn !== generation.current || AppState.currentState !== "active")
+        return;
       if (!result.success) {
         setNotice("unlockFailed");
         return;
       }
+      const resumed = await transport.resumeAfterDeviceAuthentication();
+      if (turn !== generation.current) return;
+      if (!resumed) {
+        setStage("login");
+        return;
+      }
       await loadSession(turn);
     } catch {
-      if (turn === generation.current) setNotice("offline");
+      if (turn === generation.current) {
+        transport.lock();
+        setNotice("offline");
+      }
     } finally {
       if (turn === generation.current) setBusy(false);
     }
