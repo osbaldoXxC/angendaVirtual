@@ -108,6 +108,26 @@ export async function exerciseSeries(db: PrismaClient, post: Http) {
   assert.deepEqual(await request(200, apply), { revision: 1 });
   await request(409, { ...apply, limit: 2 });
   await request(409, { ...activate, requestKey: randomUUID() });
+  // The original key may only replay activation. It cannot revive the draft.
+  await post(url, 409, draft, session.accessToken);
+  await post(url + id, 404, undefined, session.accessToken);
+  await post(url + id + "/inspection", 404, undefined, session.accessToken);
+  assert.deepEqual(
+    await post(url + "list", 200, undefined, session.accessToken),
+    { items: [], nextCursor: null },
+  );
+  await post(
+    url + id + "/edit",
+    404,
+    { ...draft, requestKey: randomUUID(), baseVersion: 1 },
+    session.accessToken,
+  );
+  await post(
+    url + id + "/discard",
+    404,
+    { requestKey: randomUUID(), baseVersion: 1, confirmed: true },
+    session.accessToken,
+  );
   const rows = (client: PrismaClient) =>
     client.civilRecurrenceOccurrence.findMany({
       where: { ownerId },
