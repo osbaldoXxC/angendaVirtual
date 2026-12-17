@@ -344,3 +344,111 @@ test("calendar states, keyboard detail, and editor reflow stay consistent across
     await browser.close();
   }
 });
+
+test("late editor callbacks cannot sign out or reload a newer session", async () => {
+  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  try {
+    for (const status of [401, 200]) {
+      const page = await browser.newPage();
+      page.setDefaultTimeout(8000);
+      const origin = "https://agenda-fixture.test";
+      const current = {
+        id: "22222222-2222-4222-8222-222222222222",
+        calendarId: "11111111-1111-4111-8111-111111111111",
+        title: "Anterior",
+        timeZone: "UTC",
+        startsAt: "2028-04-01T09:00:00Z",
+        endsAt: null,
+        reason: "Prueba",
+        place: "Sala",
+        modality: "VIRTUAL",
+        priority: "NORMAL",
+        visibility: "PRIVATE",
+        version: 1,
+        cancelledAt: null,
+        completedAt: null,
+      };
+      let session = "first",
+        reloads = 0;
+      const edit = "/api/v1/appointments/" + current.id + "/edit";
+      const held = Promise.withResolvers();
+      await page.route(origin + "/**", async (route) => {
+        const path = new URL(route.request().url()).pathname;
+        if (path === "/")
+          return route.fulfill({ contentType: "text/html", body: html });
+        if (path === "/api/v1/auth/sessions")
+          return route.fulfill({ json: { currentSessionId: session } });
+        if (path === "/api/v1/appointments/list") {
+          if (session === "second") reloads++;
+          return route.fulfill({
+            json: {
+              calendarId: current.calendarId,
+              items: [
+                {
+                  ...current,
+                  title: session === "first" ? "Anterior" : "Actual",
+                },
+              ],
+              nextCursor: null,
+            },
+          });
+        }
+        if (path === "/api/v1/appointments/" + current.id)
+          return route.fulfill({ json: current });
+        if (path === edit) {
+          await held.promise;
+          return route.fulfill({
+            status,
+            json: status === 200 ? { version: 2 } : {},
+          });
+        }
+        return route.fulfill({ json: { items: [], nextCursor: null } });
+      });
+      await page.goto(origin);
+      await page.addScriptTag({ content: bundle.outputFiles[0].text });
+      const list = page.locator(".agenda-list");
+      await list.getByRole("button", { name: /^Anterior ·/ }).click();
+      await page
+        .getByRole("button", { name: "Editar cita", exact: true })
+        .click();
+      const editor = page.locator(".editor");
+      await editor.getByRole("checkbox", { name: /Acepto/ }).check();
+      await editor
+        .getByLabel("Título", { exact: true })
+        .fill("Cambio anterior");
+      const started = page.waitForRequest(origin + edit);
+      await editor.getByRole("button", { name: "Guardar" }).click();
+      await started;
+      session = "second";
+      await page.evaluate(() =>
+        document.dispatchEvent(new Event("visibilitychange")),
+      );
+      const active = list.getByRole("button", { name: /^Actual ·/ });
+      await active.waitFor();
+      assert.equal(await editor.count(), 0);
+      const response = page.waitForResponse(origin + edit);
+      held.resolve();
+      await (await response).finished();
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+      );
+      assert.equal(
+        await active.count(),
+        1,
+        "a stale " + status + " displaced the active session",
+      );
+      assert.equal(reloads, 1, "a previous session reloaded the current list");
+      assert.equal(await page.locator('input[type="password"]').count(), 0);
+      assert.deepEqual(
+        await page.evaluate(() => [localStorage.length, sessionStorage.length]),
+        [0, 0],
+      );
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});

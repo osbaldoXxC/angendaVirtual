@@ -222,6 +222,7 @@ async function exerciseEditor(guarded) {
   });
   const server = app.listen(0, "127.0.0.1");
   let browser;
+  let page;
   try {
     await once(server, "listening");
     const base = "http://127.0.0.1:" + server.address().port;
@@ -256,7 +257,7 @@ async function exerciseEditor(guarded) {
       jsx: "automatic",
     }).outputFiles[0].text;
     browser = await chromium.launch({ channel: "msedge", headless: true });
-    const page = await browser.newPage({ timezoneId: "Asia/Tokyo" });
+    page = await browser.newPage({ timezoneId: "Asia/Tokyo" });
     await page.context().addCookies([
       {
         name: "__Host-agenda_access",
@@ -376,9 +377,14 @@ async function exerciseEditor(guarded) {
       0,
     );
   } finally {
-    server.closeAllConnections();
-    server.close();
-    await browser?.close();
+    // Reloads started by the editor may still be using the local API.
+    try {
+      await page?.unrouteAll({ behavior: "wait" });
+    } finally {
+      server.close();
+      server.closeAllConnections();
+      await browser?.close();
+    }
     try {
       await prisma.$transaction([
         prisma.timedAppointmentMutationReceipt.deleteMany({

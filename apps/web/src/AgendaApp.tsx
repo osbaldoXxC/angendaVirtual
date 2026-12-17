@@ -120,6 +120,8 @@ export function AgendaApp({
     "loading",
   );
   const generation = useRef(0);
+  const [activeTurn, setActiveTurn] = useState(0);
+  const listRequest = useRef(0);
   const detailCache = useRef(
     new Map<string, { etag: string; body: Appointment }>(),
   );
@@ -127,6 +129,8 @@ export function AgendaApp({
   const detailRequest = useRef(0);
 
   const clearPrivate = useCallback(() => {
+    generation.current++;
+    setBusy(false);
     setNluOpen(false);
     detailEpoch.current++;
     detailCache.current.clear();
@@ -150,9 +154,8 @@ export function AgendaApp({
     setSelected("");
   }, []);
   const checkSession = useCallback(async () => {
-    const turn = ++generation.current;
     clearPrivate();
-    setBusy(false);
+    const turn = generation.current;
     setStage("checking");
     try {
       const response = await getWithSession("/api/v1/auth/sessions");
@@ -178,6 +181,7 @@ export function AgendaApp({
         setStage("offline");
         return;
       }
+      setActiveTurn(turn);
       setCurrentSession(data.currentSessionId);
       setNotice(null);
       setStage("ready");
@@ -190,7 +194,6 @@ export function AgendaApp({
     const onVisibility = () => {
       if (document.visibilityState === "visible") void checkSession();
       else {
-        generation.current++;
         clearPrivate();
         setStage("checking");
       }
@@ -202,9 +205,28 @@ export function AgendaApp({
     };
   }, [checkSession, clearPrivate]);
 
+  // Child operations can settle after revalidation, even for the same account.
+  const expireSession = useCallback(() => {
+    if (activeTurn !== generation.current) return;
+    clearPrivate();
+    setStage("login");
+    setNotice("sessionExpired");
+  }, [activeTurn, clearPrivate]);
+
+  function forActiveSession<Args extends unknown[]>(
+    action: (...args: Args) => void,
+  ) {
+    return (...args: Args) => {
+      if (activeTurn === generation.current) action(...args);
+    };
+  }
+
   const loadAppointments = useCallback(
     async (next?: string) => {
-      const turn = generation.current;
+      if (activeTurn !== generation.current) return;
+      const request = ++listRequest.current;
+      const current = () =>
+        activeTurn === generation.current && request === listRequest.current;
       setListStatus("loading");
       if (!next) {
         setAppointments([]);
@@ -213,13 +235,8 @@ export function AgendaApp({
       }
       try {
         const response = await listAppointments(next);
-        if (turn !== generation.current) return;
-        if (response.status === 401) {
-          clearPrivate();
-          setStage("login");
-          setNotice("sessionExpired");
-          return;
-        }
+        if (response.status === 401) return expireSession();
+        if (!current()) return;
         if (!response.ok) {
           setAppointments([]);
           setAppointment(null);
@@ -229,7 +246,7 @@ export function AgendaApp({
           return;
         }
         const data = await response.json();
-        if (turn !== generation.current) return;
+        if (!current()) return;
         if (
           !Array.isArray(data.items) ||
           typeof data.calendarId !== "string" ||
@@ -247,7 +264,7 @@ export function AgendaApp({
         setAppointments((old) => (next ? [...old, ...data.items] : data.items));
         setListStatus("ready");
       } catch {
-        if (turn === generation.current) {
+        if (current()) {
           setAppointments([]);
           setAppointment(null);
           setCalendarId("");
@@ -256,7 +273,7 @@ export function AgendaApp({
         }
       }
     },
-    [clearPrivate],
+    [activeTurn, expireSession],
   );
   useEffect(() => {
     if (stage === "ready") void loadAppointments();
@@ -269,8 +286,8 @@ export function AgendaApp({
     const turn = generation.current;
     try {
       const response = await post("/api/v1/auth/login", { email, password });
-      setPassword("");
       if (turn !== generation.current) return;
+      setPassword("");
       if (response.status !== 202) {
         setNotice("invalid");
         return;
@@ -393,10 +410,7 @@ export function AgendaApp({
         if (!current()) return;
       }
       if (response.status === 401) {
-        clearPrivate();
-        setBusy(false);
-        setStage("login");
-        setNotice("sessionExpired");
+        expireSession();
         return;
       }
       if (response.status === 403 || response.status === 404) {
@@ -449,8 +463,8 @@ export function AgendaApp({
     }
   }
   async function signOut() {
-    const turn = ++generation.current;
     clearPrivate();
+    const turn = generation.current;
     setStage("login");
     setNotice(null);
     try {
@@ -675,12 +689,8 @@ export function AgendaApp({
                     transport={nluTransport}
                     sessionKey={currentSession}
                     locale={locale}
-                    onClose={() => setNluOpen(false)}
-                    onUnauthorized={() => {
-                      clearPrivate();
-                      setStage("login");
-                      setNotice("sessionExpired");
-                    }}
+                    onClose={forActiveSession(() => setNluOpen(false))}
+                    onUnauthorized={expireSession}
                   />
                 ) : (
                   <button type="button" onClick={() => setNluOpen(true)}>
@@ -701,15 +711,11 @@ export function AgendaApp({
                 shareOpen ||
                 remindersOpen
               }
-              onOpen={(id) => {
+              onOpen={forActiveSession((id) => {
                 setIdentifier(id);
                 void find(null, id);
-              }}
-              onUnauthorized={() => {
-                clearPrivate();
-                setStage("login");
-                setNotice("sessionExpired");
-              }}
+              })}
+              onUnauthorized={expireSession}
             />
             <section className="agenda-list" aria-labelledby="list-title">
               <h2 id="list-title" tabIndex={-1}>
@@ -1008,18 +1014,14 @@ export function AgendaApp({
                     locale={locale}
                     appointmentId={appointment.id}
                     appointmentVersion={appointment.version}
-                    onUnauthorized={() => {
-                      clearPrivate();
-                      setStage("login");
-                      setNotice("sessionExpired");
-                    }}
-                    onScopeLost={() => {
+                    onUnauthorized={expireSession}
+                    onScopeLost={forActiveSession(() => {
                       detailEpoch.current++;
                       detailCache.current.clear();
                       setBusy(false);
                       setAppointment(null);
                       setNotice("noAccess");
-                    }}
+                    })}
                   />
                 </article>
               )}
@@ -1032,15 +1034,11 @@ export function AgendaApp({
                     key={appointment.id}
                     locale={locale}
                     appointment={appointment}
-                    onChanged={() => {
+                    onChanged={forActiveSession(() => {
                       setAppointment(null);
                       void loadAppointments();
-                    }}
-                    onUnauthorized={() => {
-                      clearPrivate();
-                      setStage("login");
-                      setNotice("sessionExpired");
-                    }}
+                    })}
+                    onUnauthorized={expireSession}
                   />
                 )}
               {appointment && (
@@ -1048,11 +1046,7 @@ export function AgendaApp({
                   key={appointment.id}
                   locale={locale}
                   appointmentId={appointment.id}
-                  onUnauthorized={() => {
-                    clearPrivate();
-                    setStage("login");
-                    setNotice("sessionExpired");
-                  }}
+                  onUnauthorized={expireSession}
                 />
               )}
               {remindersOpen && appointment && (
@@ -1061,12 +1055,8 @@ export function AgendaApp({
                   locale={locale}
                   appointmentId={appointment.id}
                   revision={appointment.version}
-                  onClose={() => setRemindersOpen(false)}
-                  onUnauthorized={() => {
-                    clearPrivate();
-                    setStage("login");
-                    setNotice("sessionExpired");
-                  }}
+                  onClose={forActiveSession(() => setRemindersOpen(false))}
+                  onUnauthorized={expireSession}
                 />
               )}
               {shareOpen && appointment && (
@@ -1075,17 +1065,13 @@ export function AgendaApp({
                   locale={locale}
                   appointmentId={appointment.id}
                   version={appointment.version}
-                  onClose={() => setShareOpen(false)}
-                  onUnauthorized={() => {
-                    clearPrivate();
-                    setStage("login");
-                    setNotice("sessionExpired");
-                  }}
-                  onChanged={() => {
+                  onClose={forActiveSession(() => setShareOpen(false))}
+                  onUnauthorized={expireSession}
+                  onChanged={forActiveSession(() => {
                     setShareOpen(false);
                     setAppointment(null);
                     void loadAppointments();
-                  }}
+                  })}
                 />
               )}
               {privacyOpen && appointment && (
@@ -1093,17 +1079,13 @@ export function AgendaApp({
                   key={appointment.id}
                   locale={locale}
                   appointmentId={appointment.id}
-                  onClose={() => setPrivacyOpen(false)}
-                  onUnauthorized={() => {
-                    clearPrivate();
-                    setStage("login");
-                    setNotice("sessionExpired");
-                  }}
-                  onChanged={() => {
+                  onClose={forActiveSession(() => setPrivacyOpen(false))}
+                  onUnauthorized={expireSession}
+                  onChanged={forActiveSession(() => {
                     setPrivacyOpen(false);
                     setAppointment(null);
                     void loadAppointments();
-                  }}
+                  })}
                 />
               )}
               {assignOpen && appointment && (
@@ -1111,18 +1093,14 @@ export function AgendaApp({
                   locale={locale}
                   appointmentId={appointment.id}
                   baseVersion={appointment.version}
-                  onClose={() => setAssignOpen(false)}
-                  onUnauthorized={() => {
-                    clearPrivate();
-                    setStage("login");
-                    setNotice("sessionExpired");
-                  }}
-                  onChanged={() => {
+                  onClose={forActiveSession(() => setAssignOpen(false))}
+                  onUnauthorized={expireSession}
+                  onChanged={forActiveSession(() => {
                     setAssignOpen(false);
                     setAppointment(null);
                     setNotice("assignmentComplete");
                     void loadAppointments();
-                  }}
+                  })}
                 />
               )}
               {editor && (
@@ -1132,16 +1110,12 @@ export function AgendaApp({
                   mode={editor}
                   calendarId={calendarId}
                   appointment={editor === "create" ? null : appointment}
-                  onClose={() => setEditor(null)}
-                  onUnauthorized={() => {
-                    clearPrivate();
-                    setStage("login");
-                    setNotice("sessionExpired");
-                  }}
-                  onChanged={() => {
+                  onClose={forActiveSession(() => setEditor(null))}
+                  onUnauthorized={expireSession}
+                  onChanged={forActiveSession(() => {
                     setAppointment(null);
                     void loadAppointments();
-                  }}
+                  })}
                 />
               )}
             </aside>
@@ -1155,15 +1129,11 @@ export function AgendaApp({
                 shareOpen ||
                 remindersOpen
               }
-              onOpenTimed={(id) => {
+              onOpenTimed={forActiveSession((id) => {
                 setIdentifier(id);
                 void find(null, id);
-              }}
-              onUnauthorized={() => {
-                clearPrivate();
-                setStage("login");
-                setNotice("sessionExpired");
-              }}
+              })}
+              onUnauthorized={expireSession}
             />
             <DateRangeSearch
               locale={locale}
@@ -1175,32 +1145,17 @@ export function AgendaApp({
                 shareOpen ||
                 remindersOpen
               }
-              onOpenTimed={(id) => {
+              onOpenTimed={forActiveSession((id) => {
                 setIdentifier(id);
                 void find(null, id);
-              }}
-              onUnauthorized={() => {
-                clearPrivate();
-                setStage("login");
-                setNotice("sessionExpired");
-              }}
+              })}
+              onUnauthorized={expireSession}
             />
-            <CustomModalities
-              locale={locale}
-              onUnauthorized={() => {
-                clearPrivate();
-                setStage("login");
-                setNotice("sessionExpired");
-              }}
-            />
+            <CustomModalities locale={locale} onUnauthorized={expireSession} />
             <Categories
               locale={locale}
-              onUnauthorized={() => {
-                clearPrivate();
-                setStage("login");
-                setNotice("sessionExpired");
-              }}
-              onChanged={() => {
+              onUnauthorized={expireSession}
+              onChanged={forActiveSession(() => {
                 if (
                   !editor &&
                   !assignOpen &&
@@ -1210,87 +1165,36 @@ export function AgendaApp({
                 )
                   setAppointment(null);
                 void loadAppointments();
-              }}
+              })}
             />
             <CivilAppointments
               locale={locale}
               calendarId={calendarId}
-              onUnauthorized={() => {
-                clearPrivate();
-                setStage("login");
-                setNotice("sessionExpired");
-              }}
+              onUnauthorized={expireSession}
             />
-            <NotificationInbox
-              locale={locale}
-              onUnauthorized={() => {
-                clearPrivate();
-                setStage("login");
-                setNotice("sessionExpired");
-              }}
-            />
+            <NotificationInbox locale={locale} onUnauthorized={expireSession} />
             <ReminderPreferences
               locale={locale}
-              onUnauthorized={() => {
-                clearPrivate();
-                setStage("login");
-                setNotice("sessionExpired");
-              }}
+              onUnauthorized={expireSession}
             />
-            <Collaboration
-              locale={locale}
-              onUnauthorized={() => {
-                clearPrivate();
-                setStage("login");
-                setNotice("sessionExpired");
-              }}
-            />
-            <RecoveryCodes
-              locale={locale}
-              onUnauthorized={() => {
-                clearPrivate();
-                setStage("login");
-                setNotice("sessionExpired");
-              }}
-            />
+            <Collaboration locale={locale} onUnauthorized={expireSession} />
+            <RecoveryCodes locale={locale} onUnauthorized={expireSession} />
             <SessionManager
               locale={locale}
-              onRevocation={() => {
+              onRevocation={forActiveSession(() => {
                 setNluOpen(false);
                 detailEpoch.current++;
                 detailCache.current.clear();
                 setBusy(false);
-              }}
-              onUnauthorized={() => {
-                clearPrivate();
-                setStage("login");
-                setNotice("sessionExpired");
-              }}
+              })}
+              onUnauthorized={expireSession}
             />
-            <Availability
-              locale={locale}
-              onUnauthorized={() => {
-                clearPrivate();
-                setStage("login");
-                setNotice("sessionExpired");
-              }}
-            />
-            <SharedAgenda
-              locale={locale}
-              onUnauthorized={() => {
-                clearPrivate();
-                setStage("login");
-                setNotice("sessionExpired");
-              }}
-            />
+            <Availability locale={locale} onUnauthorized={expireSession} />
+            <SharedAgenda locale={locale} onUnauthorized={expireSession} />
             <AssignmentPanel
               locale={locale}
-              onUnauthorized={() => {
-                clearPrivate();
-                setStage("login");
-                setNotice("sessionExpired");
-              }}
-              onChanged={() => {
+              onUnauthorized={expireSession}
+              onChanged={forActiveSession(() => {
                 if (
                   !editor &&
                   !assignOpen &&
@@ -1300,15 +1204,11 @@ export function AgendaApp({
                 )
                   setAppointment(null);
                 void loadAppointments();
-              }}
+              })}
             />
             <DeletedAppointments
               locale={locale}
-              onUnauthorized={() => {
-                clearPrivate();
-                setStage("login");
-                setNotice("sessionExpired");
-              }}
+              onUnauthorized={expireSession}
               onChanged={() => void loadAppointments()}
             />
           </>
