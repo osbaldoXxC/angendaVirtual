@@ -30,8 +30,8 @@ Serializar A05 antes de A07 en `owned-agenda-http.ts` y `timed-appointment-http.
 
 | Archivo o ruta | Ticket responsable | Estado |
 |---|---|---|
-| `apps/backend/prisma/schema.prisma` | — | Libre tras integrar T-032 en `6ad168a` y liberar su lease. |
-| `apps/backend/prisma/migrations/**` | — | T-009 finaliza la migración local de privacidad. Verificar la liberación remota tras la fusión antes de reclamar. |
+| `apps/backend/prisma/schema.prisma` | T-011a | B conserva el lease para avisos civiles de A06. |
+| `apps/backend/prisma/migrations/**` | T-011a | B conserva el lease para avisos civiles de A06. |
 | Tipos exportados en `packages/**` | — | Libre. Validar las rutas al delimitar los contratos de cada ticket. |
 | `apps/backend/src/application-http.ts` | — | Libre. Validar necesidad al delimitar los tickets con composición HTTP. |
 
@@ -446,6 +446,21 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
   - A06.05. outbox/avisos/consentimiento
   - A06.06. revocación/privatización
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+
+### T-011a — A06.05 — Persistencia de avisos de citas sin hora
+
+- **ID:** T-011a
+- **Padre:** T-011
+- **Assignee/Machine:** B
+- **Reclamo:** 2026-12-17T19:52:58+00:00 sobre `2cb8e10`. Reservas `T-011a`, `contract-migrations` y `contract-schema-prisma` verificadas en origin.
+- **Dependencias:** T-010 y T-032.
+- **Objetivo:** Ampliación aditiva autorizada por el propietario para la fecha inicial, hora y zona individual elegidas, revisión, cancelación y vencimiento de avisos civiles. Conservar la clave original de un intento incierto por destino para OP06.
+- **No objetivos:** Producción, envío, credenciales, datos reales o cambio de las tablas históricas de citas.
+- **Archivos permitidos:** `apps/backend/prisma/schema.prisma`, `apps/backend/prisma/migrations/20261217000100_civil_reminders/migration.sql` y `apps/backend/tests/reminder-storage.integration.test.ts`. La integración de servicio y rutas se realiza en el padre.
+- **Criterios de aceptación:** AP172/175/218, AP1193–1196. Validar propiedad, unicidad y vencimiento en PostgreSQL temporal. Conservar los avisos con hora y denegar intentos duplicados. G01–G07 y revisión G4 del PR de T-011.
+- **Comando de verificación:** Prisma validate y generate, migrate deploy en agenda_test temporal, Vitest dirigido y `pnpm verify`.
+- **Evidencia local B en 5d82377**. Windows y PostgreSQL temporal en localhost. Prisma validate, generate y migrate deploy PASS desde cero y desde la migración anterior con un recordatorio de prueba con hora. Se conservaron los datos del aviso y su salida pendiente. Segunda ejecución sin migraciones pendientes, sin diferencias nuevas en migrate diff. Vitest reminder-storage.integration PASS 3/3, TypeScript y ESLint dirigidos y `pnpm verify` PASS. Sin ejecución en producción.
+- **Estado:** IN_PROGRESS. Estructura probada en laboratorio local. La revisión y el cierre se consolidan en el PR de T-011. B mantiene las tres reservas.
 
 ## BLOCKED
 
