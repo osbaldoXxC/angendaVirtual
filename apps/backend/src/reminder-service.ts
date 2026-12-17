@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { mutateCollaboration } from "./collaboration-mutation.js";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const createInput = z.strictObject({
@@ -118,7 +118,7 @@ export async function createConfirmedReminders(
   const parsed = createInput.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
   const input = parsed.data;
-  return prisma.$transaction(async (tx): Promise<Result> => {
+  return mutateCollaboration<Result>(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
     const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`
@@ -178,7 +178,7 @@ export async function createConfirmedReminders(
         AND x.assignee_id = ${input.recipientId}::uuid AND x.removed_at IS NULL FOR UPDATE OF p
     `;
     if (pendingConfirmation) return { status: "unavailable" };
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     const [batch] = await tx.$queryRaw<
       Array<{ request_key: string }>
     >`SELECT request_key FROM initial_reminder_batches WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${input.appointmentId}::uuid AND revision = ${input.revision}`;
@@ -273,7 +273,7 @@ export async function cancelOwnedReminder(
 ): Promise<Result> {
   const parsed = cancelInput.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
-  return prisma.$transaction(async (tx): Promise<Result> => {
+  return mutateCollaboration<Result>(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
     const [calendar] = await tx.$queryRaw<
@@ -291,7 +291,7 @@ export async function cancelOwnedReminder(
       WHERE id = ${parsed.data.reminderId}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!reminder) return { status: "not-found" };
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     const [outbox] = await tx.$queryRaw<
       Array<{ dispatched_at: Date | null; delivery_attempted_at: Date | null }>
     >`

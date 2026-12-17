@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { digestOpaqueToken, generateOpaqueToken } from "./opaque-token.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { mutateCollaboration } from "./collaboration-mutation.js";
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -31,6 +31,7 @@ type Locked = {
   delivery_attempted_at: Date | null;
   reservation_digest: string | null;
   reservation_session_id: string | null;
+  reserved_at: Date | null;
   reserved_until: Date | null;
   session_expires: Date;
   session_revoked: Date | null;
@@ -124,10 +125,11 @@ async function lockWork(
       delivery_attempted_at: Date | null;
       reservation_digest: string | null;
       reservation_session_id: string | null;
+      reserved_at: Date | null;
       reserved_until: Date | null;
     }>
   >`
-    SELECT cancelled_at, dispatched_at, delivery_attempted_at, reservation_digest, reservation_session_id, reserved_until
+    SELECT cancelled_at, dispatched_at, delivery_attempted_at, reservation_digest, reservation_session_id, reserved_at, reserved_until
     FROM reminder_outbox WHERE id = ${outboxId}::uuid FOR UPDATE
   `;
   const [credential] = await tx.$queryRaw<Array<{ verified_at: Date }>>`
@@ -151,6 +153,7 @@ async function lockWork(
     delivery_attempted_at: outbox.delivery_attempted_at,
     reservation_digest: outbox.reservation_digest,
     reservation_session_id: outbox.reservation_session_id,
+    reserved_at: outbox.reserved_at,
     reserved_until: outbox.reserved_until,
     session_expires: session.expires_at,
     session_revoked: session.revoked_at,
@@ -195,9 +198,10 @@ export async function reserveReminder(
     !Number.isFinite(reservedUntil.getTime())
   )
     return null;
-  return prisma.$transaction(async (tx) => {
+  const result = await mutateCollaboration(prisma, async (tx, admit) => {
     const work = await lockWork(tx, outboxId, sessionId);
-    if (!work || !(await holdRpoWriteAuthority(tx))) return null;
+    if (!work) return { status: "unavailable" as const };
+    await admit();
     const now = clock();
     if (
       !isCurrent(work, now) ||
@@ -206,15 +210,19 @@ export async function reserveReminder(
       reservedUntil > work.session_expires ||
       (work.reserved_until !== null && work.reserved_until > now)
     )
-      return null;
+      return { status: "unavailable" as const };
     const reservation = generateOpaqueToken();
-    await tx.$executeRaw`
+    const count = await tx.$executeRaw`
       UPDATE reminder_outbox SET reservation_digest = ${digestOpaqueToken(reservation)},
         reservation_session_id = ${sessionId}::uuid, reserved_at = ${now}, reserved_until = ${reservedUntil}
       WHERE id = ${outboxId}::uuid
     `;
-    return { reservation };
+    if (count !== 1) return { status: "unavailable" as const };
+    return { status: "reserved" as const, reservation };
   });
+  return result.status === "reserved"
+    ? { reservation: result.reservation }
+    : null;
 }
 
 /** Revalidates a reservation but intentionally cannot authorize dispatch. */
@@ -237,20 +245,26 @@ export async function revalidateReminderReservation(
   } catch {
     return "denied";
   }
-  return prisma.$transaction(async (tx) => {
+  const result = await mutateCollaboration(prisma, async (tx, admit) => {
     const work = await lockWork(tx, outboxId, sessionId);
-    if (!work || !(await holdRpoWriteAuthority(tx))) return "denied";
+    if (!work) return { status: "denied" as const };
+    await admit();
     const now = clock();
     if (
       !isCurrent(work, now) ||
       work.reservation_session_id !== sessionId.toLowerCase() ||
       work.reservation_digest !== digest ||
+      !work.reserved_at ||
+      work.reserved_at > now ||
       !work.reserved_until ||
+      work.reserved_until > work.due_at ||
+      work.reserved_until > work.session_expires ||
       work.reserved_until <= now
     )
-      return "denied";
+      return { status: "denied" as const };
     // Scheduling boundary, provider idempotency, delivery uncertainty, device
     // consent and reauthorization at dispatch have not been approved.
-    return "dispatch-unavailable";
+    return { status: "dispatch-unavailable" as const };
   });
+  return result.status === "dispatch-unavailable" ? result.status : "denied";
 }
