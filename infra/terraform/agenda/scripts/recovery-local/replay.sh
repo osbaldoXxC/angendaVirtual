@@ -16,16 +16,44 @@ read -r segment lsn manifest_digest wal_digest system_id extra <<< "${receipt[0]
 test "$(id -u)" -eq 65534
 test "$(id -g)" -eq "$1"
 test ! -w /evidence
-test ! -w "/evidence/wal/$segment"
-test ! -e /var/lib/postgresql/18/docker/PG_VERSION
-test "$(sha256sum /evidence/base/backup_manifest | cut -d' ' -f1)" = "$manifest_digest"
-test "$(sha256sum "/evidence/wal/$segment" | cut -d' ' -f1)" = "$wal_digest"
-pg_verifybackup /evidence/base
-pg_waldump -p /evidence/wal --rmgr=XLOG "$segment" | grep -F 'RESTORE_POINT agenda_t029_custody'
 work=$(mktemp -d /tmp/t029-readback.XXXXXX)
+evidence=/evidence
+case "${3:-plain}" in
+    plain) test ! -w "/evidence/wal/$segment" ;;
+    gzip)
+        test ! -e /evidence/base
+        test ! -e /evidence/wal
+        evidence="$work/decoded"
+        mkdir -p "$evidence/base" "$evidence/wal"
+        # Reject a missing trailer even if gzip can emit the entire payload.
+        decode() { gzip -dc -- "$1" > "$2"; }
+        for artifact in /evidence/base.tar.gz "/evidence/$segment.gz"; do
+            test -s "$artifact"
+            head -c -1 "$artifact" > "$work/truncated.gz"
+            if decode "$work/truncated.gz" /dev/null 2>"$work/truncated.log"; then
+                echo 'CUSTODY_TRUNCATED_ACCEPTED' >&2
+                exit 1
+            fi
+        done
+        decode /evidence/base.tar.gz "$work/base.tar"
+        tar -xf "$work/base.tar" -C "$evidence/base" --no-same-owner --no-same-permissions
+        for file in /evidence/*.gz; do
+            name=$(basename "$file" .gz)
+            [[ "$name" =~ ^[0-9A-F]{24}$ ]] || continue
+            decode "$file" "$evidence/wal/$name"
+        done
+        printf 'CUSTODY_GZIP_DECODED original_hidden=yes truncated_base=refused truncated_wal=refused\n'
+        ;;
+    *) exit 2 ;;
+esac
+test ! -e /var/lib/postgresql/18/docker/PG_VERSION
+test "$(sha256sum "$evidence/base/backup_manifest" | cut -d' ' -f1)" = "$manifest_digest"
+test "$(sha256sum "$evidence/wal/$segment" | cut -d' ' -f1)" = "$wal_digest"
+pg_verifybackup "$evidence/base"
+pg_waldump -p "$evidence/wal" --rmgr=XLOG "$segment" | grep -F 'RESTORE_POINT agenda_t029_custody'
 if [ "$mode" = custody ]; then
     mkdir "$work/no-wal"
-    cp -R /evidence/base "$work/replay"
+    cp -R "$evidence/base" "$work/replay"
     chmod 700 "$work/replay"
     chmod -R u+rwX "$work/replay"
     touch "$work/replay/recovery.signal"
@@ -44,12 +72,12 @@ EOF
     grep -F 'recovery ended before configured recovery target was reached' "$work/incomplete.log"
     if pg_isready -h "$work" -p 55432 -q; then exit 1; fi
 fi
-cp -R /evidence/base "$work/complete"
+cp -R "$evidence/base" "$work/complete"
 chmod 700 "$work/complete"
 chmod -R u+rwX "$work/complete"
 touch "$work/complete/recovery.signal"
 cat >> "$work/complete/postgresql.auto.conf" <<EOF
-restore_command = 'cp /evidence/wal/%f %p'
+restore_command = 'cp $evidence/wal/%f %p'
 recovery_target_name = 'agenda_t029_custody'
 recovery_target_timeline = 'current'
 recovery_target_action = 'promote'

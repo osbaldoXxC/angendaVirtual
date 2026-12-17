@@ -1,7 +1,8 @@
 
 param(
   [Parameter(Mandatory)] [ValidateSet('linux/amd64','linux/arm64')] [string] $Platform,
-  [switch] $MeasureIncident
+  [switch] $MeasureIncident,
+  [switch] $Compressed
 )
 $ErrorActionPreference = 'Stop'
 $lab = $PSScriptRoot
@@ -38,6 +39,14 @@ try {
   if (-not $ready) { throw 'No inició el archivado PostgreSQL' }
   docker exec --user postgres $sourceId bash -ec 'tr -d "\r" </lab/source.sh | bash'
   if ($LASTEXITCODE -ne 0) { throw 'Falló la creación de evidencia' }
+  $format = 'plain'
+  $readMount = "$archiveMount,readonly"
+  if ($Compressed) {
+    docker exec --user postgres $sourceId bash -ec 'set -o pipefail; tr -d "\r" </lab/compress.sh | bash'
+    if ($LASTEXITCODE -ne 0) { throw 'Falló la compresión de la copia o del WAL' }
+    $format = 'gzip'
+    $readMount = "$archiveMount,volume-subpath=compressed,readonly"
+  }
   $replayMode = 'custody'
   if ($MeasureIncident) {
     $sourceQuery = @"
@@ -67,7 +76,7 @@ FROM custody_fixture;
     docker stop -t 12 $sourceId
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo apagar el origen antes de verificar' }
   }
-  docker run --rm @engine --name $verifier --mount "$archiveMount,readonly" --mount $labMount --user "65534:${group}" --entrypoint bash $image -ec 'set -o pipefail; tr -d "\r" </lab/replay.sh | bash -s -- "$1" "$2"' _ $group $replayMode | ForEach-Object {
+  docker run --rm @engine --name $verifier --mount $readMount --mount $labMount --user "65534:${group}" --entrypoint bash $image -ec 'set -o pipefail; tr -d "\r" </lab/replay.sh | bash -s -- "$1" "$2" "$3"' _ $group $replayMode $format | ForEach-Object {
     if ($MeasureIncident -and $_ -ceq 'CUSTODY_INCIDENT_VERIFIED rows=f|{1,2}') {
       $verifiedReadMs = $incidentClock.ElapsedMilliseconds
     }
