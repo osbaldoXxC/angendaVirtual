@@ -26,8 +26,9 @@ const bundle = esbuild.buildSync({
   write: false,
 });
 const css = readFileSync(join(web, "src/agenda.css"), "utf8");
-const html =
-  '<meta name="viewport" content="width=device-width,initial-scale=1"><div id="app"></div>';
+const html = readFileSync(join(web, "index.html"), "utf8")
+  .replace('id="root"', 'id="app"')
+  .replace(/<script[^>]*><\/script>/, "");
 
 test("monthly navigation localizes weekdays, uses memory-only theme and adapts without dropping dates", async () => {
   const browser = await chromium.launch({ channel: "msedge", headless: true });
@@ -161,6 +162,183 @@ test("monthly navigation localizes weekdays, uses memory-only theme and adapts w
       true,
     );
     await openDate("2026-04-03", /April/);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("calendar states, keyboard detail, and editor reflow stay consistent across locales", async () => {
+  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 320, height: 680 },
+      timezoneId: "America/New_York",
+      colorScheme: "light",
+    });
+    page.setDefaultTimeout(7000);
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.clock.setFixedTime(new Date("2026-03-08T12:00:00Z"));
+    const event = {
+      id: "22222222-2222-4222-8222-222222222222",
+      title: "Visita",
+      timeZone: "America/New_York",
+      startsAt: "2026-03-08T06:30:00Z",
+      endsAt: "2026-03-08T07:30:00Z",
+      reason: "Prueba",
+      place: "Sala",
+      modality: "VIRTUAL",
+      priority: "URGENT",
+      visibility: "PRIVATE",
+      version: 1,
+      cancelledAt: null,
+      completedAt: null,
+    };
+    const origin = "https://agenda-fixture.test";
+    const requests = [];
+    const pending = Promise.withResolvers();
+    let detailStatus = 200;
+    await page.route(origin + "/**", async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/")
+        return route.fulfill({ contentType: "text/html", body: html });
+      if (path === "/api/v1/appointments/" + event.id)
+        return route.fulfill({
+          status: detailStatus,
+          json: detailStatus === 200 ? event : {},
+        });
+      if (path === "/api/v1/appointment-search/") {
+        const query = route.request().postDataJSON();
+        if (
+          query.type === "TIMED" &&
+          query.rangeStart?.startsWith("2026-03-08")
+        ) {
+          requests.push(query);
+          if (requests.length === 1) {
+            await pending.promise;
+            return route.fulfill({ status: 503 });
+          }
+          return route.fulfill({
+            json: query.cursor
+              ? { items: [], nextCursor: null }
+              : { items: [event], nextCursor: "more" },
+          });
+        }
+      }
+      return route.fulfill({
+        json: {
+          currentSessionId: "test-session",
+          calendarId: "test-calendar",
+          items: [],
+          nextCursor: null,
+        },
+      });
+    });
+    await page.goto(origin);
+    await page.addStyleTag({ content: css });
+    await page.addScriptTag({ content: bundle.outputFiles[0].text });
+    const calendar = page.locator(".calendar-views");
+    const status = calendar.getByRole("status");
+    const nav = page.locator(".agenda-shortcuts");
+    const scheme = () =>
+      page
+        .locator(".agenda-app")
+        .evaluate((el) => getComputedStyle(el).colorScheme);
+    const checkWidth = async () =>
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+      );
+    const jump = async (name, id) => {
+      await nav.getByRole("link", { name, exact: true }).press("Enter");
+      await page.locator("#" + id + ":focus").waitFor();
+    };
+    await status.getByText("No hay citas en este período.").waitFor();
+    await checkWidth();
+    assert.equal(await scheme(), "light");
+    await page.emulateMedia({ colorScheme: "dark" });
+    assert.equal(await scheme(), "dark");
+    await page.getByLabel(/^Tema/).selectOption("light");
+    assert.equal(await scheme(), "light");
+    await jump("Citas cargadas", "list-title");
+    await jump("Calendario", "calendar-title");
+    await calendar.locator('button[aria-current="date"]').press("Enter");
+    await status.getByText("Cargando citas…").waitFor();
+    pending.resolve();
+    await calendar.getByRole("alert").waitFor();
+    assert.match(await status.innerText(), /No se pudieron cargar/);
+    await calendar.getByRole("button", { name: "Reintentar" }).press("Enter");
+    await status.getByText(/Vista parcial/).waitFor();
+    await page.getByLabel(/^Idioma/).selectOption("en-US");
+    assert.match(await status.innerText(), /Partial view/);
+    assert.match(await calendar.innerText(), /Time zone: America\/New_York/);
+    assert.match(await calendar.innerText(), /1:30 AM.*3:30 AM/);
+    await calendar
+      .getByRole("button", { name: "More timed appointments" })
+      .click();
+    await calendar.locator('ul[aria-busy="false"]').waitFor();
+    assert.equal(await status.innerText(), "");
+    assert.equal(requests.length, 3);
+    assert.deepEqual(requests[0], {
+      type: "TIMED",
+      rangeStart: "2026-03-08T05:00:00.000Z",
+      rangeEnd: "2026-03-09T04:00:00.000Z",
+    });
+    assert.deepEqual(requests[1], requests[0]);
+    assert.deepEqual(requests[2], { ...requests[0], cursor: "more" });
+    const open = calendar.getByRole("button", { name: event.title });
+    await open.press("Enter");
+    await page.locator(".appointment h3:focus").waitFor();
+    await checkWidth();
+    const create = page
+      .locator(".detail")
+      .getByRole("button", { name: "Create appointment", exact: true });
+    await create.press("Enter");
+    await page.locator("#editor-title:focus").waitFor();
+    const editor = page.locator(".editor");
+    const title = editor.getByLabel("Title", { exact: true });
+    await title.fill("Draft");
+    for (const width of [1280, 768, 320]) {
+      await page.setViewportSize({ width, height: 720 });
+      await checkWidth();
+      assert.equal(
+        await title.evaluate((el) => el === document.activeElement),
+        true,
+      );
+      assert.equal(await title.inputValue(), "Draft");
+    }
+    await jump("Back to editor", "editor-title");
+    await editor
+      .getByRole("button", { name: "Back", exact: true })
+      .press("Enter");
+    await page.locator(".detail > button:focus").waitFor();
+    assert.equal(
+      await create.evaluate((el) => el === document.activeElement),
+      true,
+    );
+    for (const code of [403, 404]) {
+      detailStatus = code;
+      await open.press("Enter");
+      await page
+        .locator(".detail")
+        .getByText("No appointment is available for this account.")
+        .waitFor();
+      assert.equal(await page.locator(".appointment").count(), 0);
+    }
+    detailStatus = 401;
+    await open.press("Enter");
+    await page
+      .getByText("Your session is no longer available. Sign in again.")
+      .waitFor();
+    assert.equal(await calendar.count(), 0);
+    assert.equal(await page.getByText("Visita").count(), 0);
+    assert.deepEqual(
+      await page.evaluate(() => [localStorage.length, sessionStorage.length]),
+      [0, 0],
+    );
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

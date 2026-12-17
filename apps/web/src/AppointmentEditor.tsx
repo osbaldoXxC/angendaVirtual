@@ -1,6 +1,6 @@
 import { CreateCategorySelector } from "./CreateCategorySelector";
 import { CustomModalitySelector } from "./CustomModalitySelector";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { getWithSession, post } from "./http";
 import { editorMessages } from "./editor-messages";
 import type { Locale } from "./messages";
@@ -125,6 +125,10 @@ export function AppointmentEditor({
   onChanged(): void;
 }) {
   const t = editorMessages[locale];
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
   const timeZoneListId = useId();
   const [draft, setDraft] = useState<Draft>(() => ({
     calendarId: appointment?.calendarId ?? calendarId,
@@ -452,7 +456,7 @@ export function AppointmentEditor({
   }
   return (
     <section className="editor" aria-labelledby="editor-title">
-      <h2 id="editor-title">
+      <h2 id="editor-title" ref={heading} tabIndex={-1}>
         {mode === "create"
           ? t.newAppointment
           : mode === "edit"

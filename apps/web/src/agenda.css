@@ -1,5 +1,6 @@
 .agenda-app {
   color-scheme: light;
+  overflow-wrap: anywhere;
   --ink: #1e1b4b;
   --muted: #555b71;
   --canvas: #f8fafc;
@@ -153,11 +154,13 @@
 }
 .agenda-app form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   margin-top: 1.5rem;
 }
 .agenda-app form label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.4rem;
   font-weight: 600;
 }
@@ -197,6 +200,30 @@
   grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
   gap: 1.5rem;
   align-items: start;
+}
+.workspace > *,
+.agenda-app input,
+.agenda-app select {
+  min-width: 0;
+}
+.agenda-app button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.agenda-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+}
+.agenda-shortcuts a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  text-underline-offset: 0.22em;
+}
+.workspace [tabindex="-1"] {
+  scroll-margin-block: 1rem;
 }
 .workspace-heading {
   grid-column: 1 / -1;
@@ -260,6 +287,12 @@
   color: var(--accent);
   background: var(--canvas);
   text-align: left;
+}
+.calendar-days [aria-current="date"] {
+  color: var(--accent);
+  border-color: currentColor;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 .calendar-open-day:hover {
   border-color: currentColor;
@@ -339,12 +372,15 @@
     justify-content: start;
   }
   .workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .workspace-heading {
     grid-column: auto;
     flex-direction: column;
     align-items: start;
+  }
+  .appointment dl {
+    grid-template-columns: minmax(0, 1fr);
   }
   .calendar td {
     height: 3rem;
@@ -364,6 +400,7 @@
   padding: 0;
   margin: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   min-width: 0;
 }

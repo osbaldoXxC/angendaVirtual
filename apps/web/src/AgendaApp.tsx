@@ -86,8 +86,30 @@ export function AgendaApp({
   const [editor, setEditor] = useState<
     "create" | "edit" | "cancel" | "complete" | "delete" | null
   >(null);
+  const editorTrigger = useRef<HTMLButtonElement | null>(null);
+  const detailHeading = useRef<HTMLHeadingElement>(null);
+  const appointmentHeading = useRef<HTMLHeadingElement>(null);
+  function openEditor(
+    action: NonNullable<typeof editor>,
+    trigger: HTMLButtonElement,
+  ) {
+    editorTrigger.current = trigger;
+    setEditor(action);
+  }
+  useEffect(() => {
+    if (!editor && editorTrigger.current) {
+      const trigger = editorTrigger.current;
+      editorTrigger.current = null;
+      if (trigger.isConnected && !trigger.disabled) trigger.focus();
+      else detailHeading.current?.focus();
+    }
+  }, [editor]);
   const [identifier, setIdentifier] = useState("");
   const [appointment, setAppointment] = useState<Appointment | null>(null);
+  useEffect(() => {
+    if (appointment && document.activeElement === detailHeading.current)
+      appointmentHeading.current?.focus();
+  }, [appointment]);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [remindersOpen, setRemindersOpen] = useState(false);
@@ -333,6 +355,7 @@ export function AgendaApp({
   }
   async function find(event: FormEvent | null, target = identifier) {
     event?.preventDefault();
+    detailHeading.current?.focus();
     setAppointment(null);
     setNotice(null);
     setBusy(true);
@@ -629,6 +652,18 @@ export function AgendaApp({
               <div>
                 <p className="eyebrow">{t.app}</p>
                 <h1>{t.agenda}</h1>
+                <nav className="agenda-shortcuts" aria-label={t.agenda}>
+                  <a href="#calendar-title">{t.calendar}</a>
+                  <a href="#list-title">{t.listTitle}</a>
+                  <a href="#detail-title">{t.detail}</a>
+                  {editor && (
+                    <a href="#editor-title">
+                      {locale === "es-MX"
+                        ? "Volver al editor"
+                        : "Back to editor"}
+                    </a>
+                  )}
+                </nav>
               </div>
               <p className="muted">{t.sessionProtected}</p>
             </div>
@@ -677,7 +712,9 @@ export function AgendaApp({
               }}
             />
             <section className="agenda-list" aria-labelledby="list-title">
-              <h2 id="list-title">{t.listTitle}</h2>
+              <h2 id="list-title" tabIndex={-1}>
+                {t.listTitle}
+              </h2>
               {listStatus === "loading" && <p role="status">{t.loadingList}</p>}
               {listStatus === "error" && (
                 <>
@@ -736,7 +773,9 @@ export function AgendaApp({
               )}
             </section>
             <aside className="detail" aria-labelledby="detail-title">
-              <h2 id="detail-title">{t.detail}</h2>
+              <h2 id="detail-title" ref={detailHeading} tabIndex={-1}>
+                {t.detail}
+              </h2>
               <button
                 className="primary"
                 type="button"
@@ -747,7 +786,7 @@ export function AgendaApp({
                   shareOpen ||
                   remindersOpen
                 }
-                onClick={() => setEditor("create")}
+                onClick={(event) => openEditor("create", event.currentTarget)}
               >
                 {editorMessages[locale].create}
               </button>
@@ -781,7 +820,9 @@ export function AgendaApp({
               )}
               {appointment && (
                 <article className="appointment">
-                  <h3>{appointment.title}</h3>
+                  <h3 ref={appointmentHeading} tabIndex={-1}>
+                    {appointment.title}
+                  </h3>
                   {appointment.cancelledAt && <p>{t.cancelled}</p>}
                   {appointment.completedAt && <p>{t.completed}</p>}
                   <dl>
@@ -909,7 +950,9 @@ export function AgendaApp({
                           shareOpen ||
                           remindersOpen
                         }
-                        onClick={() => setEditor("complete")}
+                        onClick={(event) =>
+                          openEditor("complete", event.currentTarget)
+                        }
                       >
                         {editorMessages[locale].complete}
                       </button>
@@ -922,7 +965,9 @@ export function AgendaApp({
                           shareOpen ||
                           remindersOpen
                         }
-                        onClick={() => setEditor("edit")}
+                        onClick={(event) =>
+                          openEditor("edit", event.currentTarget)
+                        }
                       >
                         {editorMessages[locale].edit}
                       </button>
@@ -935,7 +980,9 @@ export function AgendaApp({
                           shareOpen ||
                           remindersOpen
                         }
-                        onClick={() => setEditor("cancel")}
+                        onClick={(event) =>
+                          openEditor("cancel", event.currentTarget)
+                        }
                       >
                         {editorMessages[locale].cancel}
                       </button>
@@ -948,7 +995,9 @@ export function AgendaApp({
                           shareOpen ||
                           remindersOpen
                         }
-                        onClick={() => setEditor("delete")}
+                        onClick={(event) =>
+                          openEditor("delete", event.currentTarget)
+                        }
                       >
                         {editorMessages[locale].delete}
                       </button>

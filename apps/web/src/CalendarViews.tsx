@@ -60,6 +60,17 @@ export function CalendarViews({
     appointments,
     onUnauthorized,
   );
+  const loading = timed.state === "loading" || civil.state === "loading";
+  const failed = timed.state === "error" || civil.state === "error";
+  const hasMore = Boolean(timed.cursor || civil.cursor);
+  const empty = !timed.items.length && !civil.items.length;
+  const periodFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+  const timeFormat = new Intl.DateTimeFormat(locale, {
+    dateStyle: "short",
+    timeStyle: "short",
+    hour12: true,
+  });
+  const today = dateKey(new Date());
   function move(n: number) {
     setAnchor((current) =>
       mode === "month"
@@ -68,8 +79,13 @@ export function CalendarViews({
     );
   }
   return (
-    <section className="calendar calendar-views">
-      <h2>{es ? "Calendario" : "Calendar"}</h2>
+    <section
+      className="calendar calendar-views"
+      aria-labelledby="calendar-title"
+    >
+      <h2 id="calendar-title" tabIndex={-1}>
+        {es ? "Calendario" : "Calendar"}
+      </h2>
       <div
         className="calendar-controls"
         role="group"
@@ -92,41 +108,46 @@ export function CalendarViews({
             {label}
           </button>
         ))}
-        <button
-          type="button"
-          aria-label={es ? "Período anterior" : "Previous period"}
-          onClick={() => move(-1)}
-        >
-          ‹
+        <button type="button" onClick={() => move(-1)}>
+          {es ? "Período anterior" : "Previous period"}
         </button>
         <button type="button" onClick={() => setAnchor(dayStart(new Date()))}>
           {es ? "Hoy" : "Today"}
         </button>
-        <button
-          type="button"
-          aria-label={es ? "Período siguiente" : "Next period"}
-          onClick={() => move(1)}
-        >
-          ›
+        <button type="button" onClick={() => move(1)}>
+          {es ? "Período siguiente" : "Next period"}
         </button>
       </div>
-      <p aria-live="polite">
-        {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(start)}{" "}
-        –{" "}
-        {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
-          addDays(end, -1),
-        )}
+      <p aria-live="polite" aria-atomic="true">
+        {periodFormat.format(start)}
+        {mode !== "day" && ` – ${periodFormat.format(addDays(end, -1))}`}
+        {" · "}
+        {es ? "Zona horaria" : "Time zone"}:{" "}
+        {timeFormat.resolvedOptions().timeZone}
       </p>
-      {(timed.state !== "ready" ||
-        !!timed.cursor ||
-        civil.state !== "ready" ||
-        !!civil.cursor) && (
-        <p role="status">
-          {es
-            ? "Vista parcial: hay páginas pendientes o datos que no se pudieron cargar."
-            : "Partial view: pages remain or some data could not be loaded."}
-        </p>
-      )}
+      <div role="status" aria-atomic="true">
+        {loading ? (
+          <p>{es ? "Cargando citas…" : "Loading appointments…"}</p>
+        ) : failed ? (
+          <p>
+            {es
+              ? "No se pudieron cargar todas las citas."
+              : "Some appointments could not be loaded."}
+          </p>
+        ) : hasMore ? (
+          <p>
+            {es
+              ? "Vista parcial. Carga más citas al final del calendario."
+              : "Partial view. Load more appointments below the calendar."}
+          </p>
+        ) : empty ? (
+          <p>
+            {es
+              ? "No hay citas en este período."
+              : "No appointments in this period."}
+          </p>
+        ) : null}
+      </div>
       {mode === "month" && (
         <div className="calendar-weekdays" aria-hidden="true">
           {Array.from({ length: 7 }, (_, index) => {
@@ -140,12 +161,18 @@ export function CalendarViews({
           mode === "month" ? "calendar-days calendar-month" : "calendar-days"
         }
         role="list"
+        aria-busy={loading}
       >
         {dates.map((day, index) => {
           const key = dateKey(day);
           const next = addDays(day, 1);
           const dateLabel = (
-            <time dateTime={key}>
+            <time
+              dateTime={key}
+              aria-current={
+                mode === "day" && key === today ? "date" : undefined
+              }
+            >
               <strong className="calendar-date-full">
                 {fullDateFormat.format(day)}
               </strong>
@@ -170,6 +197,7 @@ export function CalendarViews({
                 <button
                   type="button"
                   className="calendar-open-day"
+                  aria-current={key === today ? "date" : undefined}
                   aria-label={
                     (es ? "Ver día, " : "View day, ") +
                     fullDateFormat.format(day)
@@ -209,14 +237,9 @@ export function CalendarViews({
                         ? " · Urgente"
                         : " · Urgent"
                       : ""}{" "}
-                    ·{" "}
-                    {new Intl.DateTimeFormat(locale, {
-                      dateStyle: "short",
-                      timeStyle: "short",
-                      hour12: true,
-                    }).format(new Date(item.startsAt))}
+                    · {timeFormat.format(new Date(item.startsAt))}
                     {item.endsAt
-                      ? ` – ${new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short", hour12: true }).format(new Date(item.endsAt))}`
+                      ? ` – ${timeFormat.format(new Date(item.endsAt))}`
                       : ""}
                     {item.cancelledAt
                       ? es
