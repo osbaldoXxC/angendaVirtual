@@ -539,3 +539,47 @@ tráfico, instalar y verificar el certificado, su cadena y el nombre de
 origen desde CloudFront. Conservar la clave privada fuera de Git y de
 los archivos de estado de Terraform. Ver [validación DNS de ACM](https://docs.aws.amazon.com/acm/latest/userguide/dns-validation.html)
 y [HTTPS hacia el origen](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-https-cloudfront-to-custom-origin.html).
+
+## T-029 · Certificados emitidos e imagen ARM64 de staging
+
+ACM emitió los dos certificados de staging. La comprobación de los
+certificados públicos verificó los nombres alternativos y la cadena.
+El certificado de navegador cubre la web y la API y el exportable
+cubre el origen privado. Ambos vencen el 3 de julio de 2027.
+
+`406b2a3` añade una [receta de imagen](../../infra/terraform/agenda/runtime/Dockerfile.backend)
+y un [constructor](../../infra/terraform/agenda/runtime/build.ps1). La
+receta fija la base Node, pnpm y el lockfile existentes. El contexto
+proviene de una lista explícita de archivos del commit, no del árbol
+de trabajo. La imagen conserva Node sin privilegios y el arranque
+HTTPS del backend limitado a loopback. El build Windows/Docker generó
+`linux/arm64` con ID local `sha256:7bd8c478a161b83626dd8200bc068da28c77be96c473d324abed66b3e0d29994`,
+1,05 GB informados por Docker y revisión `406b2a3d782efd5b04a40590b062fe544c9c6808`.
+
+`5ca41eb` añade el [ensayo de la imagen](../../infra/terraform/agenda/runtime/verify.ps1).
+En Docker Linux ARM64 emulado, con PostgreSQL 18.7 y credenciales ficticias,
+pasaron las 76 migraciones, el arranque de la API como UID 1000, HTTPS
+con un certificado de ensayo y los rechazos HTTP 401 y 403 con
+`Cache-Control: no-store`. Se rechazó un SHA incorrecto antes de crear
+contenedores. La segunda prueba cotejó el SHA esperado y retiró red,
+contenedores y archivos temporales. No se publicó la imagen.
+
+```powershell
+& ./infra/terraform/agenda/runtime/build.ps1 -Platform linux/arm64
+$sha = git rev-parse HEAD
+$image = "agenda-t029-backend:$($sha.Substring(0,12))-arm64"
+& ./infra/terraform/agenda/runtime/verify.ps1 -Image $image -Revision $sha -OpenSsl openssl
+```
+
+El ensayo requiere Docker, PostgreSQL 18.7 ya presente para ARM64 y
+OpenSSL local. En Windows se puede pasar la ruta de OpenSSL de Git.
+Prisma advirtió durante la generación y la migración que no detectó
+OpenSSL en la imagen y seleccionó su opción de compatibilidad. Las
+operaciones del ensayo completaron con éxito. La imagen de staging
+incluye las dependencias necesarias para ejecutar TypeScript y migraciones.
+Antes de publicación queda pendiente revisar tamaño, dependencias y parches.
+
+Faltan probar el balanceador con las réplicas reales, entregar y montar
+certificados y artefactos en EC2 por un canal autorizado, medir carga y
+realizar la recuperación con PostgreSQL en AWS. Esta evidencia cubre
+I01.01 y AP532 de forma parcial.
