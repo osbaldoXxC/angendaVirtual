@@ -9,7 +9,8 @@ if (
   process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1" ||
   new URL(url).hostname !== "127.0.0.1" ||
   new URL(url).pathname !== "/agenda_test" ||
-  new URL(url).search
+  !["postgresql:", "postgres:"].includes(new URL(url).protocol) ||
+  !["", "?schema=public"].includes(new URL(url).search)
 )
   throw new Error("Isolated synthetic agenda_test required");
 const db = new PrismaClient({
