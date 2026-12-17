@@ -242,9 +242,9 @@ El tope mensual de 18 USD incluye impuestos y pruebas. El tope por sí
 mismo no constituye una autorización de gasto.
 
 El [modelo de Terraform](../../infra/terraform/agenda/continuity/main.tf)
-compara 744 horas Linux bajo demanda en `us-east-1`. Reparte los 20 GiB
-del escenario anterior entre 8 de arranque y 12 de datos por servidor.
-Es una hipótesis de cálculo. Faltan mediciones de capacidad, espacio para
+compara 744 horas Linux bajo demanda en `us-east-1`. Desde `273c89d` se usan los
+10 GiB de arranque y 10 GiB de datos por servidor del [diseño inicial](../vigente/05-AWS-Y-OPERACION.md).
+El reparto ilustrativo 8 + 12 queda como regresión. Faltan mediciones de capacidad, espacio para
 WAL, restauración y margen operativo. El servidor de aplicación candidato
 es una `t4g.small`. En el escenario RDS solo conserva el disco de arranque.
 Una IPv4 pública en la columna derecha añade 3,72 USD al servidor de API.
@@ -253,10 +253,10 @@ La réplica se mantiene privada.
 | Alternativa | Base sin IPv4 pública (USD) | Con una IPv4 pública (USD) | Qué se recupera |
 | --- | ---: | ---: | --- |
 | Una EC2 con gp3 en una sola zona | 14,0992 | 17,8192 | Recrear desde copia y WAL si se pierde la zona |
-| Una EC2 con dos discos de datos en espejo local | 15,0592 | 18,7792 | Un disco si el espejo está configurado y sano. Sigue dependiendo del mismo host y zona |
-| Una EC2 y datos en un volumen gp3 Multi-AZ | 15,0592 | 18,7792 | Otra zona puede asumir el volumen. Se requiere cómputo, arranque y redirección de tráfico |
+| Una EC2 con dos discos de datos en espejo local | 14,8992 | 18,6192 | Un disco si el espejo está configurado y sano. Sigue dependiendo del mismo host y zona |
+| Una EC2 y datos en un volumen gp3 Multi-AZ | 14,8992 | 18,6192 | Otra zona puede asumir el volumen. Se requiere cómputo, arranque y redirección de tráfico |
 | Dos EC2 con PostgreSQL síncrono y dos juegos de discos | 28,1984 | 31,9184 | Otro proceso de PostgreSQL, sujeto a aislamiento del anterior y promoción segura |
-| Una EC2 de aplicación y RDS PostgreSQL Multi-AZ | 41,5472 | 45,2672 | Conmutación administrada de la base. La aplicación debe reconectar y sigue dependiendo de su EC2 |
+| Una EC2 de aplicación y RDS PostgreSQL Multi-AZ | 41,7072 | 45,4272 | Conmutación administrada de la base. La aplicación debe reconectar y sigue dependiendo de su EC2 |
 
 Las cifras son subtotales, sin descuentos, impuestos, egreso, CPU extra,
 monitoreo, ingreso TLS, copias, solicitudes S3, pruebas, cómputo de
@@ -266,10 +266,18 @@ La transmisión de WAL entre dos servidores requiere evaluar la red por
 separado. Con 20 GiB de arranque más 20 GiB de datos Multi-AZ se obtienen
 17,2992 USD sin IPv4 pública y 21,0192 USD con ella.
 
-La opción Multi-AZ de 8 + 12 GiB deja 2,9408 USD para el resto del mes
-sin IPv4 pública. El ejemplo de un archivo WAL bruto por cada cinco
-minutos de actividad continua cuesta por sí solo 3,14820 USD al mes.
-Bajo ese supuesto se llega a 18,2074 USD antes de los demás cargos.
+La opción Multi-AZ de 10 + 10 GiB deja 3,1008 USD para el resto del mes
+sin IPv4 pública. Con un segmento WAL bruto cada cinco minutos se retienen
+135 GiB durante 30 días y se pagan 8 928 PUT en un mes de 31 días.
+Son 3,14964 USD adicionales y 18,04884 USD antes de los demás cargos.
+
+En el otro extremo, si cada segmento ocupara los 162 449 bytes comprimidos
+del [lote sintético ARM64 emulado](runbooks/recuperacion-local.md#huella-de-almacenamiento-del-ensayo)
+y cada copia diaria 3 230 847 bytes, el mismo modelo con 30 copias y
+31 PUT de copia arrojaría 14,976137 USD en total, redondeando hacia arriba
+al microdólar. Faltan los demás cargos y el crecimiento de la base.
+La repetición de datos ficticios puede sobreestimar la compresión.
+La frecuencia del ejemplo tampoco garantiza la confirmación de T-032.
 No reducir protección, retención o frecuencia de custodia para ajustar
 el resultado. Medir el volumen comprimido y el patrón real antes de decidir.
 
@@ -296,8 +304,74 @@ terraform -chdir=infra/terraform/agenda/continuity plan -input=false -lock=false
 Solo el primer comando consulta AWS. El resto opera sobre un directorio
 aislado sin proveedores externos, recursos ni estado remoto. El uso de
 `-lock=false` se limita a este cálculo local. Se verificaron ambas
-versiones de Terraform, 1.9.5 y 1.17.3, con nueve pruebas de plan cada
+versiones de Terraform, 1.9.5 y 1.17.3, con doce pruebas de plan cada
 una. `additional_usd` permite introducir los demás cargos por alternativa.
 Los resultados distinguen costos desconocidos, exceso y necesidad de
 revisión. Ninguna salida habilita despliegue. AP549, AP1173 y AP1175
 siguen parciales. No se ejecutaron cambios en AWS ni en DNS.
+
+### Propuesta para diez usuarios · pendiente de validación
+
+| Trayecto | Diseño y criterio de seguridad |
+| --- | --- |
+| Web | CloudFront como única CDN. S3 privado con [OAC](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html), acceso público bloqueado, activos versionados con caché larga e HTML revalidado. No entregar credenciales al bucket. |
+| API | HTTPS y subdominio propio. [Origen VPC de CloudFront](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html) con EC2 privada y proxy local. [Caché desactivada](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-cache-policies.html), TTL de errores cero, sin sustitución por HTML. Preservar autorización, cookies, CSRF, validadores y consultas necesarios por canal. |
+| Aplicación | Dos réplicas por canal que deba tolerar un fallo de proceso. Distribuir solo a réplicas listas. Mantener límites compartidos, idempotencia y una cola global con una tarea activa de voz o ML. PostgreSQL y Redis sin puertos públicos. |
+| Persistencia | Arranque gp3 cifrado de 10 GiB recreable. Datos PostgreSQL en un gp3 Multi-AZ cifrado de 10 GiB, una identidad con réplica activa y otra en espera. Copia diaria, WAL y decisiones en custodia independiente. |
+
+El origen VPC permite evitar IPv4 pública en la instancia y un balanceador
+externo. Un ALB añadiría al menos 744 × 0,0225 = 16,74 USD más capacidad,
+según el SKU `37CUWUT8GSNQEPUV` de [ELB](https://aws.amazon.com/elasticloadbalancing/pricing/).
+Evaluar CloudFront por uso y revisar el consumo compartido de la cuenta.
+El [plan fijo gratuito](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html)
+no incluye orígenes VPC. Se requiere una puerta de enlace de Internet
+asociada a la VPC, sin ruta pública necesaria en la subred privada.
+Restringir el ingreso al grupo de CloudFront y validar certificado de origen.
+Presupuestar por separado salida para parches, GHCR, correo, administración
+y custodia. Un origen VPC solo resuelve el ingreso.
+
+Antes de habilitar el tráfico, resolver las rutas relativas y credenciales
+`same-origin` de [la web](../../apps/web/src/http.ts) con el dominio de API.
+Validar CORS, CSRF y cookies o encaminar expresamente las rutas de API
+del mismo origen al backend privado. Prohibir caché y caída a S3 en esas rutas.
+[El servidor](../../apps/backend/src/server.ts) solo escucha en loopback y
+elige un canal por proceso. Dos contenedores, uno web y uno móvil, no
+aportan redundancia. Cualquier cambio de escucha y confianza en el proxy
+requiere revisión de seguridad específica.
+
+#### Fallos y actualización
+
+- **Proceso caído.** Compose con `restart: unless-stopped` y Docker al arranque.
+  El [ensayo local](runbooks/recuperacion-local.md#t-029--dos-réplicas-http-sintéticas-en-compose)
+  verificó la salida del proceso. Para bloqueos persistentes se necesita
+  supervisión con umbral y espera entre reintentos. Retirar del reparto
+  ante pérdida de disponibilidad. Evitar reinicios en cascada si falla la base
+  y evitar reenvíos automáticos de escrituras.
+- **Actualización.** Probar parches de [Engine](https://docs.docker.com/engine/release-notes/29/),
+  Compose e imágenes ARM64 en staging, verificar firmas y digest, retirar una
+  réplica cada vez, comprobar salud y revertir si falla. Actualizar el motor
+  del único host puede interrumpir el servicio. Medir memoria, créditos de CPU,
+  latencia p95, escritura síncrona y carga de voz con una sola réplica sana.
+- **PostgreSQL detenido.** Confirmar montaje e identidad del volumen y del
+  clúster antes de reiniciar. Nunca inicializar una base en el directorio vacío.
+- **Pérdida de zona.** [EBS Multi-AZ](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-multi-az-volumes.html)
+  replica en la capa de almacenamiento. No exige otra EC2 activa ni conmuta
+  automáticamente. Aislar al escritor, comprobar `in-sync` y `FailoverReadiness`,
+  conmutar bajo autorización, levantar el host en la zona B, montar el volumen
+  correcto y recuperar PostgreSQL. Reconciliar decisiones, permisos, borrados
+  y avisos antes de reabrir el origen y medir RPO y RTO. Si falta protección
+  verificable, bloquear escrituras ordinarias. Conservar en todo momento
+  la comprobación de WAL y decisión independiente antes de confirmar éxito.
+  Para corrupción o borrado lógico usar restauración a un punto seguro.
+
+#### Compatibilidad observada el 17 de diciembre de 2026
+
+La CLI local 2.32.21 carece de la configuración Multi-AZ en su esquema
+de creación y rechaza [failover-volumes](https://docs.aws.amazon.com/cli/latest/reference/ec2/failover-volumes.html).
+Se comprobaron esquemas locales sin ejecutar operaciones sobre volúmenes.
+El [recurso aws_ebs_volume de hashicorp/aws v6.75.0](https://github.com/hashicorp/terraform-provider-aws/blob/v6.75.0/internal/service/ec2/ebs_volume.go)
+no expone la zona de espera. Multi-Attach es distinto e incompatible.
+Antes de aprovisionar hay que validar una CLI compatible y soporte declarativo
+del ciclo completo, incluida la lectura del estado tras la conmutación.
+El plan actual solo calcula costos. No crea infraestructura ni acepta
+sustituir la réplica entre zonas por dos volúmenes independientes.

@@ -246,3 +246,35 @@ El ensayo no implementa un detector de caídas, un mecanismo distribuido de
 exclusión ni un servicio de alta disponibilidad. AP545, AP546 y AP1178
 tienen solo evidencia de laboratorio con tablas sintéticas. G11 continúa
 abierto.
+
+## T-029 · Dos réplicas HTTP sintéticas en Compose
+
+`dadba14` · PASS local, Linux AMD64, Engine 28.5.1 y Compose 2.40.0.
+Ejecutar desde la raíz con Docker y la imagen Node fijada por digest ya
+presente. El [ensayo](../../../infra/terraform/agenda/scripts/replicas-local/verify.ps1)
+usa un proyecto aleatorio y red interna. No publica puertos, descarga imágenes
+ni monta el socket de Docker. El script retira su proyecto al terminar.
+
+```powershell
+& ./infra/terraform/agenda/scripts/replicas-local/verify.ps1
+```
+
+| Fase | A (200) | B (200) | HTTP 503 | Reinicios de A |
+| --- | ---: | ---: | ---: | ---: |
+| Ambas listas | 10 | 10 | 0 | 0 |
+| A viva pero fuera de servicio | 0 | 20 | 0 | 0 |
+| Ninguna lista | 0 | 0 | 20 | 0 |
+| B vuelve y A se recupera tras salir con código 17 | 10 | 10 | 0 | 1 |
+
+El distribuidor de prueba consulta la disponibilidad antes de cada GET
+y evita repetir peticiones. La prueba compara estados estables y recuentos,
+sin medir latencia ni solicitudes en vuelo durante la transición.
+Solo se prueba la política de [reinicio de Docker](https://docs.docker.com/engine/containers/start-containers-automatically/)
+ante salida del proceso. Un contenedor enfermo siguió ejecutándose.
+Faltan supervisión de bloqueos, carga real, API autenticada, ARM nativo,
+caída de host y conmutación de EBS. G10–G12 siguen abiertos.
+
+Se aplicó la guía [docker-compose-patterns de Docker](https://github.com/docker/skills/blob/8dda0341f9789928a2bc94d76b5fa822500ad830/skills/docker-compose-patterns/SKILL.md)
+en lectura, sin instalación. Revisión fijada por el enlace, licencia Apache-2.0,
+SHA-256 de la guía `01daf238e386084ecbfbcef4bbc1c17f5a09a24f4a17063f6e3d0b3593a2f489`.
+Se validó la configuración con `docker compose config --quiet`.
