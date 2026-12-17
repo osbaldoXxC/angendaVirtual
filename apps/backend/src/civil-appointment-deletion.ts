@@ -9,6 +9,10 @@ const schema = z.strictObject({
   requestKey: uuid,
   baseVersion: z.number().int().positive().max(2147483646),
   confirmed: z.literal(true),
+  overlapConfirmation: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
 });
 const retentionMs = 90 * 24 * 60 * 60_000;
 type Result =
@@ -22,7 +26,8 @@ type Result =
         | "state-conflict"
         | "idempotency-conflict";
     }
-  | { status: "applied" | "replayed"; version: number };
+  | { status: "applied" | "replayed"; version: number }
+  | { status: "overlap"; confirmationToken: string };
 
 /** Owner-only soft delete/restore. Shared appointments are deleted as private; no physical purge. */
 export async function changeCivilDeletion(
@@ -36,6 +41,8 @@ export async function changeCivilDeletion(
   const id = uuid.safeParse(appointmentId),
     parsed = schema.safeParse(body);
   if (!id.success || !parsed.success) return { status: "invalid" };
+  if (operation === "DELETE" && parsed.data.overlapConfirmation)
+    return { status: "invalid" };
   const input = parsed.data,
     digest = createHash("sha256")
       .update(JSON.stringify({ appointmentId: id.data, operation, input }))
@@ -92,16 +99,8 @@ export async function changeCivilDeletion(
     if (completionReceipt) return { status: "idempotency-conflict" };
     if (row.version !== input.baseVersion)
       return { status: "version-conflict" };
-    if (row.cancelled_at || row.completed_at)
-      return { status: "state-conflict" };
-    const now = clock(),
-      maximumLocalDate = new Date(now.getTime() + 14 * 60 * 60_000)
-        .toISOString()
-        .slice(0, 10);
-    if (
-      (operation === "RESTORE" && row.visibility !== "PRIVATE") ||
-      row.start_date <= maximumLocalDate
-    )
+    const now = clock();
+    if (operation === "RESTORE" && row.visibility !== "PRIVATE")
       return { status: "unavailable" };
     if (operation === "DELETE" && row.deleted_at !== null)
       return { status: "state-conflict" };
@@ -109,37 +108,46 @@ export async function changeCivilDeletion(
       if (!row.deleted_at) return { status: "state-conflict" };
       const age = now.getTime() - row.deleted_at.getTime();
       if (age < 0 || age >= retentionMs) return { status: "unavailable" };
-      // Screen out events provably outside the civil date envelope. Ambiguous
-      // overlaps remain unavailable until the cross-type rules are settled.
+      // Ask the owner to confirm potential collisions in the civil envelope.
       // The UTC envelope uses +/-14 h only as a conservative bound, not as an
       // appointment time or an inferred duration for a DATE_ONLY event.
-      const [conflict] = await tx.$queryRaw<Array<{ present: boolean }>>`
-        SELECT EXISTS (
-          SELECT 1 FROM civil_appointments candidate JOIN civil_appointments target ON target.id = ${id.data}::uuid AND target.owner_id = ${actor.userId}::uuid
+      const overlaps = await tx.$queryRaw<
+        Array<{ kind: string; id: string; version: number }>
+      >`
+          SELECT 'civil' AS kind, candidate.id,candidate.version FROM civil_appointments candidate JOIN civil_appointments target ON target.id = ${id.data}::uuid AND target.owner_id = ${actor.userId}::uuid
           WHERE candidate.owner_id = target.owner_id AND candidate.id <> target.id AND candidate.deleted_at IS NULL AND candidate.cancelled_at IS NULL
             AND candidate.start_date < COALESCE(target.end_date, target.start_date + 1)
             AND COALESCE(candidate.end_date, candidate.start_date + 1) > target.start_date
-        ) OR EXISTS (
-          SELECT 1 FROM timed_appointments candidate JOIN civil_appointments target ON target.id = ${id.data}::uuid AND target.owner_id = ${actor.userId}::uuid
+        UNION ALL
+          SELECT 'timed' AS kind, candidate.id,candidate.version FROM timed_appointments candidate JOIN civil_appointments target ON target.id = ${id.data}::uuid AND target.owner_id = ${actor.userId}::uuid
           WHERE candidate.owner_id = target.owner_id AND candidate.deleted_at IS NULL AND candidate.cancelled_at IS NULL
             AND candidate.starts_at < ((COALESCE(target.end_date, target.start_date + 1)::timestamp + interval '14 hours') AT TIME ZONE 'UTC')
             AND ((candidate.ends_at IS NULL AND candidate.starts_at >= ((target.start_date::timestamp - interval '14 hours') AT TIME ZONE 'UTC'))
               OR candidate.ends_at > ((target.start_date::timestamp - interval '14 hours') AT TIME ZONE 'UTC'))
-        ) AS present
+        ORDER BY kind,id
       `;
-      if (!conflict || conflict.present) return { status: "unavailable" };
+      if (!row.completed_at && !row.cancelled_at && overlaps.length) {
+        const confirmationToken = createHash("sha256")
+          .update(
+            JSON.stringify([
+              "restore-civil-v1",
+              actor.userId,
+              id.data,
+              input.requestKey,
+              input.baseVersion,
+              overlaps,
+            ]),
+          )
+          .digest("hex");
+        if (input.overlapConfirmation !== confirmationToken)
+          return { status: "overlap", confirmationToken };
+      } else if (input.overlapConfirmation)
+        return { status: "version-conflict" };
     }
     const finalActor = await authenticateAccessToken(tx, token, clock),
       commitTime = clock();
     if (!finalActor || finalActor.sessionId !== actor.sessionId)
       return { status: "unauthorized" };
-    if (
-      row.start_date <=
-      new Date(commitTime.getTime() + 14 * 60 * 60_000)
-        .toISOString()
-        .slice(0, 10)
-    )
-      return { status: "unavailable" };
     if (
       operation === "RESTORE" &&
       row.deleted_at &&
