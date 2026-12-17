@@ -931,6 +931,20 @@ cierre de preparaciones tras fallos. En producción G11 conserva la
 custodia independiente y su ensayo operativo.
 [Preparación de transacciones en PostgreSQL](https://www.postgresql.org/docs/18/sql-prepare-transaction.html)
 
+## Preparación con el adaptador de Prisma
+
+El ensayo usa Prisma con un adaptador PostgreSQL local. Una transacción
+de Prisma inserta una fila ficticia y se prepara. Otra conexión
+comprueba que la fila permanece invisible hasta `COMMIT PREPARED`.
+Al interrumpir una segunda transacción con un error, el adaptador
+revierte el cambio y deja cero preparaciones pendientes. El resultado
+verifica la frontera del adaptador para la integración posterior del
+coordinador en las rutas reales.
+
+```powershell
+& ./infra/recovery/local/verify-prisma-preparation.ps1 -VerifierImage sha256:58a96f4fcb2c2b7ce468db63f6311c1088d743ba7f50c398d48ee44a4743bfb4
+```
+
 ## Cierre pendiente
 
 Los ensayos con timeouts muestran el límite de acotar la sincronización local. Ese hallazgo motivó la confirmación desde custodia independiente. El guard ordinario conserva la denegación hasta integrar y verificar el protocolo en el CRUD. El cierre requiere también revisar el orden de sus bloqueos y completar la reconciliación aplicable.
