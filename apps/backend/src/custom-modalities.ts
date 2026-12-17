@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { runAgendaMutation } from "./calendar-repository.js";
 import { civilSeriesReferenceMightBeActive } from "./civil-series-reference.js";
 const uuid = z.uuid().transform((v) => v.toLowerCase()),
   name = z.string().trim().min(1).max(256);
@@ -53,7 +53,7 @@ export async function mutateCustomModality(
   )
     return { status: "invalid" };
   const input = parsed.data;
-  return prisma.$transaction(async (tx): Promise<Result> => {
+  return runAgendaMutation<Result>(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" };
     const ownerValue = owner?.success ? owner.data : actor.userId;
@@ -69,7 +69,7 @@ export async function mutateCustomModality(
       if (!link || link.status !== "ACTIVE") return { status: "not-found" };
       linkRevision = link.revision;
     }
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     const current = await authenticateAccessToken(tx, token, clock);
     if (!current || current.sessionId !== actor.sessionId)
       return { status: "unauthorized" };

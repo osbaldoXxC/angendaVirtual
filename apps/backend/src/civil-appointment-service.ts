@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { runAgendaMutation } from "./calendar-repository.js";
 import { civilDate } from "./civil-temporal.js";
 
 const text = z.string().trim().min(1).max(4096);
@@ -95,7 +95,7 @@ export async function createOwnedCivilAppointment(
   const digest = createHash("sha256")
     .update(JSON.stringify(input))
     .digest("hex");
-  return database.$transaction(async (tx): Promise<Result> => {
+  return runAgendaMutation<Result>(database, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" };
     const calendars = await tx.$queryRaw<Array<{ id: string }>>`
@@ -104,7 +104,7 @@ export async function createOwnedCivilAppointment(
     if (calendars.length !== 1) return { status: "calendar-not-found" };
     if (binding && !binding(actor, calendars[0].id, clock()))
       return { status: "unauthorized" };
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     const current = await authenticateAccessToken(tx, token, clock);
     if (!current || current.sessionId !== actor.sessionId)
       return { status: "unauthorized" };
