@@ -404,3 +404,69 @@ la instancia a servicios distintos de S3, incluidos GHCR, parches y correo,
 requiere una solución de salida presupuestada. La selección no añade NAT,
 otra distribución ni cambios en identidades. Las pruebas de red y permisos
 en AWS y los cambios DNS siguen sin ejecutar.
+
+## T-029 · Plan privado simulado y CI
+
+**17 de diciembre de 2026.** El titular autorizó el proveedor oficial,
+la CLI temporal y un flujo de comprobación automática sin credenciales AWS.
+`a7bd28d` añade el [modelo de infraestructura](../../infra/terraform/agenda/private)
+y `68c1484` el [flujo de GitHub](../../.github/workflows/terraform-check.yml).
+Aplica a PR y a cambios en `develop` que afecten la infraestructura o el flujo.
+El trabajo tiene lectura de contenido y no conserva credenciales del checkout.
+No solicita OIDC, no aplica planes y no publica artefactos de despliegue.
+
+### Verificación reproducible
+
+Desde la raíz con Terraform 1.17.3 y, para el último comando, Bash y AWS CLI
+2.43.7. El registro público de HashiCorp proporciona el proveedor durante la
+inicialización. No hace falta una sesión de AWS para estos comandos.
+
+```bash
+cd infra/terraform/agenda
+terraform fmt -check -recursive
+terraform -chdir=continuity init -backend=false
+terraform -chdir=continuity validate
+terraform -chdir=continuity test
+terraform -chdir=continuity plan -refresh=false -lock=false
+terraform -chdir=private init -backend=false -lockfile=readonly
+terraform -chdir=private validate
+terraform -chdir=private test
+bash scripts/verify-cli-offline.sh
+```
+
+| Alcance | Evidencia local | Pendiente |
+| --- | --- | --- |
+| AP520, AP1173, AP1175 | PASS de 17 pruebas y plan sin recursos en `continuity`. Seis precios públicos coinciden en Virginia. | Factura completa, impuestos, pruebas y carga real. |
+| AP508 e I01.03 | PASS del plan de `private` con [proveedor simulado](https://developer.hashicorp.com/terraform/language/tests/mocking) y de dos rechazos por zonas iguales o de otra región. Comprueba EC2 privada, ingreso HTTPS, S3, OAC, TTL de errores y política de API. | Certificado de origen, DNS, restricción por host y canal, pruebas de caché y seguridad reales. |
+| AP532 e I01.02 | Se comprobó el tamaño y cifrado del arranque y la plantilla del volumen de datos. La CLI temporal aceptó sin red los argumentos de creación, estado y conmutación. | No se probaron permisos de operación, creación, conexión, montaje ni conmutación reales. |
+
+El proveedor `hashicorp/aws` 6.75.0 está fijado en el archivo de bloqueo con
+hashes de Linux y Windows AMD64 obtenidos mediante `terraform providers lock`
+y firma de HashiCorp. La instancia, cuenta, roles, certificados, lista de
+prefijos y dominios son ficticios. La distribución se mantiene desactivada.
+Los planes de infraestructura usan exclusivamente `command = plan` bajo
+`terraform test`. El plan convencional corresponde solo a la calculadora.
+Las comprobaciones de CI fijan por SHA-256 los paquetes de Terraform y AWS
+CLI para Linux. Se validó localmente la firma de la [CLI de AWS](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)
+con la clave de AWS CLI Team antes de usar el archivo temporal en Docker
+sin red. La instalación de Windows 2.32.21 continúa sin cambios.
+
+### Multi-AZ y límites de la evidencia
+
+El [recurso de CloudFormation](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-properties-ec2-volume-multiavailabilityzoneconfiguration.html)
+permite declarar la réplica que falta en el recurso directo del proveedor.
+La [plantilla](../../infra/terraform/agenda/private/data-volume.json)
+conserva el volumen al eliminar o sustituir el recurso y exige dos zonas
+distintas. Terraform modela la conexión del volumen devuelto por la pila.
+Se cotejaron los nombres de los campos con el esquema regional y se confirmó
+su disponibilidad mediante `cloudformation describe-type` en modo lectura.
+La CLI autenticada también confirmó la oferta de t4g.small y las políticas
+administradas de CloudFront. Las consultas de catálogo no garantizan capacidad.
+
+El simulador no valida la ejecución de CloudFormation ni la deriva tras
+una conmutación. Antes de operar, reconciliar zona activa, identidad del volumen
+y estado de la pila. No reemplazar el disco para corregir una diferencia de
+zona. Faltan identidad y permisos definitivos, egreso para actualizaciones y
+correo, imágenes y arranque del servicio, custodia independiente, restauración
+y retención operativa. No se añadió una caducidad automática que pudiera
+eliminar WAL necesario. G10–G12 y la publicación siguen pendientes.
