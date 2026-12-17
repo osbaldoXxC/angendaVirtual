@@ -81,6 +81,14 @@ export function AgendaApp({
   const [currentSession, setCurrentSession] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<keyof Messages | null>(null);
+  const authTitle = useRef<HTMLHeadingElement>(null);
+  const previousStage = useRef(stage);
+  useEffect(() => {
+    const previous = previousStage.current;
+    previousStage.current = stage;
+    if (previous !== stage && previous !== "checking")
+      authTitle.current?.focus();
+  }, [stage]);
   const [assignOpen, setAssignOpen] = useState(false);
   const [nluOpen, setNluOpen] = useState(false);
   const [editor, setEditor] = useState<
@@ -538,7 +546,7 @@ export function AgendaApp({
         {(stage === "login" || stage === "code" || stage === "selection") && (
           <section className="auth-panel" aria-labelledby="auth-title">
             <p className="eyebrow">{t.app}</p>
-            <h1 id="auth-title">
+            <h1 id="auth-title" ref={authTitle} tabIndex={-1}>
               {stage === "login"
                 ? t.welcome
                 : stage === "code"

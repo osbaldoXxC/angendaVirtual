@@ -371,11 +371,68 @@ test("calendar states, keyboard detail, and editor reflow stay consistent across
       .waitFor();
     assert.equal(await calendar.count(), 0);
     assert.equal(await page.getByText("Visita").count(), 0);
+    assert.equal(await page.locator("#auth-title:focus").count(), 1);
+    await page.keyboard.press("Tab");
+    assert.equal(await page.locator('input[type="email"]:focus').count(), 1);
     assert.deepEqual(
       await page.evaluate(() => [localStorage.length, sessionStorage.length]),
       [0, 0],
     );
     assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("keyboard focus follows the sign-in steps and returns to email", async () => {
+  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(6000);
+    const origin = "https://agenda-fixture.test";
+    await page.route(origin + "/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/")
+        return route.fulfill({ contentType: "text/html", body: html });
+      if (path === "/api/v1/auth/login")
+        return route.fulfill({
+          status: 202,
+          json: { challengeId: "fixture", attemptToken: "fixture" },
+        });
+      if (path === "/api/v1/auth/login/verify")
+        return route.fulfill({
+          status: 409,
+          json: {
+            status: "selection-required",
+            sessions: [
+              {
+                id: "test",
+                deviceLabel: "Equipo",
+                lastActivityAt: "2026-01-01T00:00:00Z",
+              },
+            ],
+          },
+        });
+      return route.fulfill({ status: 401 });
+    });
+    await page.goto(origin);
+    await page.addScriptTag({ content: bundle.outputFiles[0].text });
+    const step = async (selector) => {
+      await page.locator("#auth-title:focus").waitFor();
+      await page.keyboard.press("Tab");
+      await page.locator(".auth-panel " + selector + ":focus").waitFor();
+    };
+    await page.locator('input[type="email"]').fill("fixture@example.invalid");
+    await page.locator('input[type="password"]').fill("synthetic");
+    await page.keyboard.press("Enter");
+    await step('input[autocomplete="one-time-code"]');
+    await page.keyboard.type("ABCDEFGH");
+    await page.keyboard.press("Enter");
+    await step("select");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await step('input[type="email"]');
+    assert.equal(await page.locator('input[type="password"]').inputValue(), "");
   } finally {
     await browser.close();
   }
