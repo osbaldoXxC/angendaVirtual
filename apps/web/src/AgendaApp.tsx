@@ -113,6 +113,7 @@ export function AgendaApp({
     }
   }, [editor]);
   const [identifier, setIdentifier] = useState("");
+  const [searchEpoch, setSearchEpoch] = useState(0);
   const [appointment, setAppointment] = useState<Appointment | null>(null);
   useEffect(() => {
     if (appointment && document.activeElement === detailHeading.current)
@@ -1028,7 +1029,18 @@ export function AgendaApp({
                       detailCache.current.clear();
                       setBusy(false);
                       setAppointment(null);
+                      setIdentifier("");
+                      setSearchEpoch((current) => current + 1);
+                      setEditor((action) =>
+                        action === "create" ? action : null,
+                      );
+                      setRemindersOpen(false);
+                      setShareOpen(false);
+                      setAssignOpen(false);
+                      setPrivacyOpen(false);
                       setNotice("noAccess");
+                      detailHeading.current?.focus();
+                      void loadAppointments();
                     })}
                   />
                 </article>
@@ -1128,6 +1140,7 @@ export function AgendaApp({
               )}
             </aside>
             <AppointmentSearch
+              key={`text-${searchEpoch}`}
               locale={locale}
               openDisabled={
                 busy ||
@@ -1144,6 +1157,7 @@ export function AgendaApp({
               onUnauthorized={expireSession}
             />
             <DateRangeSearch
+              key={`range-${searchEpoch}`}
               locale={locale}
               openDisabled={
                 busy ||

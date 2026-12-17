@@ -637,6 +637,68 @@ async function scenario(serve, exercise) {
   }
 }
 
+test("detail panels respect access loss during keyboard edits without any write", async () => {
+  for (const status of [403, 404]) {
+    const shared = status === 404;
+    const writes = [];
+    let revoked = false;
+    await scenario(
+      (path, request) => {
+        if (path === detailPath + "/comments") {
+          revoked = true;
+          return { status };
+        }
+        if (path === appointments + "list" && revoked)
+          return {
+            json: {
+              calendarId: fixture.calendarId,
+              items: [],
+              nextCursor: null,
+            },
+          };
+        if (path === detailPath && shared)
+          return { json: { ...fixture, visibility: "SHARED" } };
+        // Range searches are read-only POSTs, including the refresh after revocation.
+        if (
+          request.method() !== "GET" &&
+          path !== "/api/v1/appointment-search/" &&
+          path !== appointments + "list"
+        )
+          writes.push(path);
+      },
+      async (page) => {
+        await page.locator(".agenda-list li button").press("Enter");
+        const detail = page.locator(".detail");
+        const actions = detail.locator(".appointment-actions");
+        const edit = button(actions, "Editar cita");
+        for (const name of [
+          "Recordatorios",
+          "Asignar responsable",
+          shared ? "Hacer privada" : "Compartir cita",
+        ]) {
+          await button(actions, name).press("Enter");
+          assert.equal(await edit.isDisabled(), true);
+          await button(detail, "Cerrar").press("Enter");
+          await button(detail, "Cerrar").waitFor({ state: "detached" });
+          assert.equal(await edit.isEnabled(), true);
+        }
+        await edit.press("Enter");
+        await page.locator("#editor-title:focus").waitFor();
+        await button(detail, "Consultar comentarios").press("Enter");
+        await detail.locator(".notice[role=alert]").waitFor();
+        assert.equal(await detail.locator(".appointment, .editor").count(), 0);
+        assert.equal(await detail.locator("form input").inputValue(), "");
+        await page.locator("#detail-title:focus").waitFor();
+        await page
+          .locator(".agenda-list li button")
+          .waitFor({ state: "detached" });
+        assert.equal(await detail.locator(":scope > button").isEnabled(), true);
+        assert.deepEqual(writes, []);
+      },
+    );
+  }
+});
+
 test("creation rejects invalid local times and confirms an overlap only after explicit consent", async () => {
   const writes = [];
   const replies = [
