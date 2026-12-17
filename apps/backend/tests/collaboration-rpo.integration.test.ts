@@ -516,6 +516,204 @@ it("cannot reserve or publish a reminder without verified write authority", asyn
   await unchanged();
 });
 
+it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
+  "withdraws only the selected push consent and never retries uncertain delivery",
+  async () => {
+    const deviceId = randomUUID(),
+      id = randomUUID(),
+      work = randomUUID();
+    const input = {
+      deviceId,
+      token: "ExpoPushToken[synthetic]",
+      requestKey: randomUUID(),
+      consent: true,
+    };
+    const where = { sessionId };
+    await db.scheduledReminder.create({
+      data: {
+        id,
+        ownerId,
+        appointmentId,
+        recipientId: ownerId,
+        revision: 1,
+        createdAt,
+        confirmedAt: createdAt,
+        dueAt: at(1750),
+        outbox: { create: { id: work, createdAt } },
+      },
+    });
+    try {
+      await withSyntheticCustody(async (guarded) => {
+        let seconds = 60;
+        const now = () => at(seconds);
+        const service = createPushDeviceService({
+          prisma: guarded,
+          clock: now,
+          encryptionKey: randomBytes(32),
+          digestKey: randomBytes(32),
+        });
+        expect(
+          await service.register(owner, { ...input, consent: false }),
+        ).toEqual({ status: "invalid" });
+        expect(await db.pushDevice.count({ where })).toBe(0);
+        expect(await service.register(null, input)).toEqual({
+          status: "unauthorized",
+        });
+        expect(await service.revoke(null, { deviceId })).toEqual({
+          status: "unauthorized",
+        });
+        expect(await service.revoke(owner, { deviceId: "" })).toEqual({
+          status: "invalid",
+        });
+        expect(await service.register(owner, input)).toEqual({
+          status: "registered",
+        });
+        expect(await service.register(owner, input)).toEqual({
+          status: "replayed",
+        });
+        expect(
+          await service.register(owner, { ...input, deviceId: randomUUID() }),
+        ).toEqual({ status: "idempotency-conflict" });
+        expect(
+          await service.register(owner, { ...input, requestKey: randomUUID() }),
+        ).toEqual({ status: "state-conflict" });
+        const original = await db.pushDevice.findFirstOrThrow({
+          where,
+          select: { id: true },
+        });
+        const other = {
+          ...input,
+          deviceId: randomUUID(),
+          requestKey: randomUUID(),
+          token: "ExpoPushToken[second]",
+        };
+        expect(await service.register(owner, other)).toEqual({
+          status: "registered",
+        });
+        const second = await db.pushDevice.findFirstOrThrow({
+          where: { sessionId, deviceId: other.deviceId },
+          select: { id: true },
+        });
+        seconds++;
+        const reserve = () =>
+          reserveReminder(guarded, work, sessionId, at(120), now);
+        expect(
+          await reserveReminder(guarded, work, sessionId, new Date(NaN), now),
+        ).toBeNull();
+        expect(
+          await reserveReminder(guarded, work, randomUUID(), at(120), now),
+        ).toBeNull();
+        expect(
+          await reserveReminder(guarded, work, sessionId, at(1751), now),
+        ).toBeNull();
+        expect(
+          await revalidateReminderReservation(
+            guarded,
+            work,
+            sessionId,
+            generateOpaqueToken(),
+            now,
+            { kind: "push", registrationId: original.id },
+          ),
+        ).toBe("denied");
+        const first = await reserve();
+        if (!first) throw new Error("Expected an active reservation");
+        expect(await reserve()).toBeNull();
+        const check = (registrationId?: string) =>
+          revalidateReminderReservation(
+            guarded,
+            work,
+            sessionId,
+            first.reservation,
+            now,
+            registrationId === undefined
+              ? { kind: "internal" }
+              : { kind: "push", registrationId },
+          );
+        expect(await check(original.id)).toBe("dispatch-unavailable");
+        expect(await check("")).toBe("denied");
+        expect(
+          await revalidateReminderReservation(
+            guarded,
+            work,
+            sessionId,
+            "bad",
+            now,
+          ),
+        ).toBe("denied");
+        expect(
+          await revalidateReminderReservation(
+            guarded,
+            work,
+            sessionId,
+            generateOpaqueToken(),
+            now,
+          ),
+        ).toBe("denied");
+        expect(await check(randomUUID())).toBe("denied");
+        seconds++;
+        expect(await service.revoke(owner, { deviceId })).toEqual({
+          status: "revoked",
+        });
+        expect(await service.revoke(owner, { deviceId })).toEqual({
+          status: "revoked",
+        });
+        expect(await check(original.id)).toBe("denied");
+        expect(await check(second.id)).toBe("dispatch-unavailable");
+        expect(await check()).toBe("dispatch-unavailable");
+        expect(
+          await db.pushDevice.findUnique({ where: { id: original.id } }),
+        ).toMatchObject({
+          revokedAt: now(),
+          tokenDigest: null,
+          tokenCiphertext: null,
+          tokenNonce: null,
+          tokenTag: null,
+        });
+        expect(
+          await db.pushDeviceAudit.count({
+            where: { pushDeviceId: original.id, operation: "REVOKE" },
+          }),
+        ).toBe(1);
+        expect(await service.register(owner, input)).toEqual({
+          status: "state-conflict",
+        });
+        expect(
+          await service.register(owner, { ...input, requestKey: randomUUID() }),
+        ).toEqual({ status: "registered" });
+        const replacement = await db.pushDevice.findFirstOrThrow({
+          where: { deviceId, sessionId, revokedAt: null },
+          select: { id: true },
+        });
+        expect(await check(replacement.id)).toBe("denied");
+        expect(await check(original.id)).toBe("denied");
+        await db.reminderOutbox.update({
+          where: { id: work },
+          data: { deliveryAttemptedAt: now() },
+        });
+        expect(await check(second.id)).toBe("denied");
+        seconds = 121;
+        expect(
+          await reserveReminder(guarded, work, sessionId, at(160), now),
+        ).toBeNull();
+        expect(
+          await db.reminderOutbox.findUnique({ where: { id: work } }),
+        ).toMatchObject({
+          deliveryAttemptedAt: at(62),
+          dispatchedAt: null,
+          reservedUntil: at(120),
+        });
+      });
+    } finally {
+      await db.pushDeviceAudit.deleteMany({ where: { pushDevice: where } });
+      await db.pushDeviceReceipt.deleteMany({ where });
+      await db.pushDevice.deleteMany({ where });
+      await db.reminderOutbox.deleteMany({ where: { id: work } });
+      await db.scheduledReminder.deleteMany({ where: { id } });
+    }
+  },
+);
+
 async function withAssignment(
   run: (id: string) => Promise<void>,
   target = appointmentId,

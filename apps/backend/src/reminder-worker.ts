@@ -225,18 +225,26 @@ export async function reserveReminder(
     : null;
 }
 
-/** Revalidates a reservation but intentionally cannot authorize dispatch. */
+/** A push destination is a single consent record, not a reusable device ID.
+ * Internal notices remain independent of device permission. Neither path
+ * grants permission to dispatch or returns a token to the caller. */
 export async function revalidateReminderReservation(
   prisma: PrismaClient,
   outboxId: string,
   sessionId: string,
   reservation: unknown,
   clock: () => Date,
+  destination:
+    { kind: "internal" } | { kind: "push"; registrationId: string } = {
+    kind: "internal",
+  },
 ): Promise<"denied" | "dispatch-unavailable"> {
   if (
     !UUID.test(outboxId) ||
     !UUID.test(sessionId) ||
-    typeof reservation !== "string"
+    typeof reservation !== "string" ||
+    (destination.kind !== "internal" &&
+      (destination.kind !== "push" || !UUID.test(destination.registrationId)))
   )
     return "denied";
   let digest: string;
@@ -249,6 +257,18 @@ export async function revalidateReminderReservation(
     const work = await lockWork(tx, outboxId, sessionId);
     if (!work) return { status: "denied" as const };
     await admit();
+    if (destination.kind === "push") {
+      if (!work.reserved_at) return { status: "denied" as const };
+      // lockWork holds the recipient session lock. A later registration
+      // must not revive a reservation issued before that consent existed.
+      const [device] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM push_devices WHERE id = ${destination.registrationId}::uuid
+          AND session_id = ${sessionId}::uuid AND revoked_at IS NULL
+          AND consented_at <= ${work.reserved_at}
+        FOR UPDATE
+      `;
+      if (!device) return { status: "denied" as const };
+    }
     const now = clock();
     if (
       !isCurrent(work, now) ||
@@ -262,8 +282,8 @@ export async function revalidateReminderReservation(
       work.reserved_until <= now
     )
       return { status: "denied" as const };
-    // Scheduling boundary, provider idempotency, delivery uncertainty, device
-    // consent and reauthorization at dispatch have not been approved.
+    // No provider call. Dispatch still requires its own live checks,
+    // scheduling boundary and approved handling of uncertain outcomes.
     return { status: "dispatch-unavailable" as const };
   });
   return result.status === "dispatch-unavailable" ? result.status : "denied";
