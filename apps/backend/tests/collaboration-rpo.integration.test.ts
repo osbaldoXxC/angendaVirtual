@@ -6,11 +6,20 @@ import { mutateCollaboration } from "../src/collaboration-mutation.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 import { createApprovalChallengeService } from "../src/approval-challenges.js";
 import { applyApprovedChange } from "../src/approval-text-mutation.js";
-import { acknowledgeOwnAssignment } from "../src/assignment-acknowledgments.js";
+import {
+  acknowledgeOwnAssignment,
+  listAppointmentAssignments,
+} from "../src/assignment-acknowledgments.js";
 import { completeOwnAssignment } from "../src/assignment-completion.js";
-import { confirmAssignmentReminders } from "../src/assignment-reminder-confirmation.js";
+import {
+  confirmAssignmentReminders,
+  listAssignmentReminderConfirmations,
+} from "../src/assignment-reminder-confirmation.js";
 import { createInitialReminderBatch } from "../src/initial-reminder-batch.js";
-import { replaceGeneralReminderPreferences } from "../src/general-reminder-preferences.js";
+import {
+  replaceGeneralReminderPreferences,
+  getGeneralReminderPreferences,
+} from "../src/general-reminder-preferences.js";
 import { queryOwnChangeRequests } from "../src/collaboration-queries.js";
 import { assignAppointment } from "../src/appointment-assignments.js";
 import { removeAppointmentAssignment } from "../src/appointment-assignment-removal.js";
@@ -507,13 +516,16 @@ it("cannot reserve or publish a reminder without verified write authority", asyn
   await unchanged();
 });
 
-async function withAssignment(run: (id: string) => Promise<void>) {
+async function withAssignment(
+  run: (id: string) => Promise<void>,
+  target = appointmentId,
+) {
   const id = randomUUID();
   await db.appointmentAssignment.create({
     data: {
       id,
       ownerId,
-      appointmentId,
+      appointmentId: target,
       assigneeId: assistantId,
       linkRevision: 1,
       createdAt,
@@ -530,9 +542,235 @@ async function withAssignment(run: (id: string) => Promise<void>) {
     await db.internalNotification.deleteMany({ where });
     await db.appointmentAssignmentAudit.deleteMany({ where });
     await db.appointmentAcknowledgment.deleteMany({ where });
+    await db.assignmentReminderConfirmation.deleteMany({ where });
     await db.appointmentAssignment.delete({ where: { id } });
   }
 }
+
+it
+  .runIf(process.env.AGENDA_TEST_PREPARED === "1")
+  .each(["batch", "CONFIGURE", "NONE", "KEEP"])(
+  "keeps %s scheduling idempotent and cancels outstanding work on completion",
+  async (mode) => {
+    const target = randomUUID();
+    const where = { appointmentId: target };
+    await db.timedAppointment.create({
+      data: {
+        ...sample,
+        id: target,
+        ownerId,
+        calendarId,
+        visibility: "SHARED",
+        timeZone: "UTC",
+        startsAt: at(7200),
+        createdAt,
+      },
+    });
+    try {
+      await withAssignment(async (assignmentId) => {
+        await withSyntheticCustody(async (guarded) => {
+          const offsetsMs = [60000];
+          const replace = (values: number[]) =>
+            replaceGeneralReminderPreferences(
+              guarded,
+              assistant,
+              { offsetsMs: values },
+              clock,
+            );
+          expect(await replace([60000, 60000])).toEqual({
+            status: "ok",
+            offsetsMs,
+          });
+          expect(
+            await getGeneralReminderPreferences(db, assistant, clock),
+          ).toEqual({ status: "ok", offsetsMs });
+          const list = () =>
+            listAppointmentAssignments(db, assistant, target, null, clock);
+          expect(await list()).toMatchObject({
+            status: "ok",
+            items: [{ id: assignmentId, acknowledgment: "pending" }],
+          });
+          const complete = () =>
+            completeOwnAssignment(
+              guarded,
+              assistant,
+              assignmentId,
+              { revision: 1, confirmed: true },
+              clock,
+            );
+          expect(await complete()).toEqual({ status: "unavailable" });
+          const recipientIds = [ownerId, assistantId];
+          const batch = {
+            ...where,
+            requestKey: randomUUID(),
+            recipientIds,
+            observedRecipientIds: recipientIds,
+            revision: 1,
+            customOffsetMs: offsetsMs,
+            confirmed: true,
+          };
+          const schedule = (input: unknown) =>
+            createInitialReminderBatch(guarded, owner, input, clock);
+          if (mode === "batch") {
+            expect(
+              await schedule({ ...batch, observedRecipientIds: [ownerId] }),
+            ).toEqual({ status: "version-conflict" });
+            expect(await schedule(batch)).toEqual({ status: "created" });
+            expect(await schedule(batch)).toEqual({ status: "replayed" });
+            expect(await schedule({ ...batch, customOffsetMs: [] })).toEqual({
+              status: "idempotency-conflict",
+            });
+          } else {
+            await db.assignmentReminderConfirmation.create({
+              data: { ...where, assignmentId, ownerId, createdAt },
+            });
+            const pending = () =>
+              listAssignmentReminderConfirmations(db, owner, target, clock);
+            expect(await pending()).toMatchObject({
+              status: "ok",
+              items: [{ assignmentId, reminders: [] }],
+            });
+            expect(await schedule(batch)).toEqual({ status: "unavailable" });
+            expect(await db.scheduledReminder.count({ where })).toBe(0);
+            const existing = randomUUID();
+            if (mode === "KEEP") {
+              await db.scheduledReminder.create({
+                data: {
+                  ...where,
+                  ownerId,
+                  id: existing,
+                  recipientId: assistantId,
+                  revision: 1,
+                  dueAt: at(7140),
+                  confirmedAt: createdAt,
+                  createdAt,
+                  outbox: { create: { id: randomUUID(), createdAt } },
+                },
+              });
+              expect(await pending()).toMatchObject({
+                items: [
+                  {
+                    assignmentId,
+                    reminders: [{ id: existing, dueAt: at(7140) }],
+                  },
+                ],
+              });
+            }
+            const input = {
+              assignmentId,
+              mode,
+              revision: 1,
+              requestKey: randomUUID(),
+              customOffsetMs: mode === "CONFIGURE" ? offsetsMs : [],
+              ...(mode === "KEEP"
+                ? {
+                    observedReminders: [
+                      { id: existing, dueAt: at(7140).toISOString() },
+                    ],
+                  }
+                : {}),
+              confirmed: true,
+            };
+            const confirm = (body: unknown) =>
+              confirmAssignmentReminders(guarded, owner, body, clock);
+            expect(await confirm({ ...input, revision: 2 })).toEqual({
+              status: "version-conflict",
+            });
+            if (mode === "KEEP") {
+              expect(
+                await confirm({
+                  ...input,
+                  observedReminders: [
+                    { id: existing, dueAt: at(7141).toISOString() },
+                  ],
+                }),
+              ).toEqual({ status: "version-conflict" });
+              expect(
+                await confirm({
+                  ...input,
+                  mode: "NONE",
+                  observedReminders: [],
+                }),
+              ).toEqual({ status: "already-configured" });
+            }
+            expect(await confirm(input)).toEqual({ status: "created", mode });
+            expect(await confirm(input)).toEqual({ status: "replayed", mode });
+            expect(
+              await confirm({ ...input, requestKey: randomUUID() }),
+            ).toEqual({ status: "already-configured" });
+            expect(await pending()).toMatchObject({ status: "ok", items: [] });
+          }
+          const expected =
+            mode === "batch"
+              ? recipientIds
+              : mode === "NONE"
+                ? []
+                : [assistantId];
+          const reminders = await db.scheduledReminder.findMany({ where });
+          expect(reminders.map((row) => row.recipientId).sort()).toEqual(
+            [...expected].sort(),
+          );
+          for (const reminder of reminders)
+            expect(reminder.dueAt).toEqual(at(7140));
+          expect(await replace(offsetsMs)).toEqual({ status: "ok", offsetsMs });
+          if (expected.length)
+            expect(await replace([])).toEqual({ status: "pending-reminders" });
+          expect(
+            await acknowledgeOwnAssignment(
+              guarded,
+              assistant,
+              assignmentId,
+              { revision: 1 },
+              clock,
+            ),
+          ).toMatchObject({ status: "acknowledged" });
+          expect(await list()).toMatchObject({
+            status: "ok",
+            items: [{ acknowledgment: "acknowledged", completedAt: null }],
+          });
+          expect(await complete()).toMatchObject({
+            status: "completed",
+            appointmentCompleted: true,
+          });
+          expect(await complete()).toMatchObject({
+            status: "replayed",
+            appointmentCompleted: true,
+          });
+          expect(await list()).toMatchObject({
+            status: "ok",
+            items: [{ completedAt: clock() }],
+          });
+          expect(await db.timedAppointmentAudit.count({ where })).toBe(1);
+          expect(
+            await db.scheduledReminder.count({
+              where: { ...where, cancelledAt: clock() },
+            }),
+          ).toBe(expected.length);
+          expect(
+            await db.reminderOutbox.count({
+              where: {
+                reminder: where,
+                cancelledAt: clock(),
+                dispatchedAt: null,
+              },
+            }),
+          ).toBe(expected.length);
+          expect(await replace([])).toEqual({ status: "ok", offsetsMs: [] });
+        });
+      }, target);
+    } finally {
+      await db.reminderOutbox.deleteMany({ where: { reminder: where } });
+      await db.scheduledReminder.deleteMany({ where });
+      await db.appointmentReminderPreference.deleteMany({ where });
+      await db.initialReminderBatch.deleteMany({ where });
+      await db.generalReminderPreference.deleteMany({
+        where: { userId: assistantId },
+      });
+      await db.timedAppointmentAudit.deleteMany({ where });
+      await db.timedAppointment.delete({ where: { id: target } });
+    }
+  },
+);
 it("rolls back a denied acknowledgment and personal completion", async () => {
   await withAssignment(async (id) => {
     expect(
