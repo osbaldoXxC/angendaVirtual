@@ -354,6 +354,25 @@ test("calendar states, keyboard detail, and editor reflow stay consistent across
         true,
       );
       assert.equal(await title.inputValue(), "Draft");
+      await page.waitForFunction(
+        () => {
+          const active = document.activeElement;
+          if (!active?.closest(".editor")) return false;
+          const { top, bottom, left, right } = active.getBoundingClientRect();
+          const style = getComputedStyle(active);
+          const ring =
+            parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+          return (
+            ring > 0 &&
+            top >= ring &&
+            left >= ring &&
+            bottom + ring <= innerHeight &&
+            right + ring <= innerWidth
+          );
+        },
+        null,
+        { timeout: 3000 },
+      );
     }
     await jump("Back to editor", "editor-title");
     await editor

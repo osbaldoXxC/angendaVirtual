@@ -128,6 +128,15 @@ export function AppointmentEditor({
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
+    const editor = heading.current?.closest(".editor");
+    function keepFocusVisible() {
+      const active = document.activeElement;
+      if (active && editor?.contains(active)) {
+        active.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    }
+    window.addEventListener("resize", keepFocusVisible);
+    return () => window.removeEventListener("resize", keepFocusVisible);
   }, []);
   const timeZoneListId = useId();
   const [draft, setDraft] = useState<Draft>(() => ({
