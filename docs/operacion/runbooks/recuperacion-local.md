@@ -278,3 +278,41 @@ Se aplicó la guía [docker-compose-patterns de Docker](https://github.com/docke
 en lectura, sin instalación. Revisión fijada por el enlace, licencia Apache-2.0,
 SHA-256 de la guía `01daf238e386084ecbfbcef4bbc1c17f5a09a24f4a17063f6e3d0b3593a2f489`.
 Se validó la configuración con `docker compose config --quiet`.
+
+## T-029 · Recuperación desde objetos comprimidos
+
+`f8d8cdb` · 17 de diciembre de 2026 · AP526, AP539 y AP540 parciales.
+El ensayo usa la imagen fijada de PostgreSQL 18.7 en Docker Linux AMD64
+y ARM64 emulado. Requiere soporte para montar un subdirectorio de volumen
+(`volume-subpath`). Desde la raíz, con las imágenes ya disponibles, ejecutar
+
+```powershell
+$probe = './infra/terraform/agenda/scripts/recovery-local/verify.ps1'
+foreach ($platform in 'linux/amd64','linux/arm64') {
+  & $probe -Platform $platform -Compressed
+  & $probe -Platform $platform -Compressed -MeasureIncident
+}
+```
+
+El origen empaqueta la copia base y comprime por separado cada segmento
+terminado de la línea temporal del ensayo hasta el marcador. El consumidor
+monta únicamente el subdirectorio de comprimidos y su comprobante en modo
+de solo lectura. Exige que la base y los WAL originales sean inaccesibles.
+Comprueba que gzip rechaza una copia y un segmento objetivo truncados en
+un byte, descomprime los originales íntegros en almacenamiento temporal y
+verifica hashes, manifiesto, marcador, posición y clúster. En modo normal
+exige además el fallo de recuperación sin el WAL objetivo.
+
+| Plataforma | Apagado normal | Interrupción del origen | Hasta lectura comprobada tras interrupción |
+| --- | --- | --- | ---: |
+| Linux AMD64 | PASS | PASS | 3 754 ms |
+| Linux ARM64 emulado | PASS | PASS | 7 096 ms |
+
+Los cuatro ensayos recuperaron las filas 1 y 2 en `0/4004EE0`. La fila 3,
+posterior al marcador, queda deliberadamente fuera de esa restauración.
+La medición comienza después de comprimir y termina al comprobar la lectura.
+Excluye transferencia, aprovisionamiento, redirección de tráfico y
+reconciliación operativa. El comprobante comparte el laboratorio con los
+objetos. Este ejercicio no certifica la independencia de la custodia, la
+retención efectiva de 30 días, el control de confirmaciones de T-032, el
+cifrado en S3 ni los objetivos productivos de G11.

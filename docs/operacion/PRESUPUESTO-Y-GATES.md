@@ -304,20 +304,48 @@ terraform -chdir=infra/terraform/agenda/continuity plan -input=false -lock=false
 Solo el primer comando consulta AWS. El resto opera sobre un directorio
 aislado sin proveedores externos, recursos ni estado remoto. El uso de
 `-lock=false` se limita a este cálculo local. Se verificaron ambas
-versiones de Terraform, 1.9.5 y 1.17.3, con doce pruebas de plan cada
+versiones de Terraform, 1.9.5 y 1.17.3, con diecisiete pruebas de plan cada
 una. `additional_usd` permite introducir los demás cargos por alternativa.
 Los resultados distinguen costos desconocidos, exceso y necesidad de
 revisión. Ninguna salida habilita despliegue. AP549, AP1173 y AP1175
 siguen parciales. No se ejecutaron cambios en AWS ni en DNS.
 
-### Propuesta para diez usuarios · pendiente de validación
+### Diseño elegido para diez usuarios · 17 de diciembre de 2026
+
+El titular seleccionó la EC2 privada `t4g.small`, Docker Compose, balanceador
+local, gp3 Multi-AZ para datos y los trayectos siguientes. Se adopta Hostinger
+para el DNS del dominio existente una vez confirmados los nombres. Continúan
+pendientes los permisos, el costo completo y las pruebas de capacidad y
+recuperación. La elección conserva el límite de 18 USD con impuestos y pruebas.
+No autoriza aprovisionamiento, gasto adicional ni cambios DNS.
+
+El [presupuesto elegido](../../infra/terraform/agenda/continuity/selected.tf)
+de `fdb897a` separa la base fija de los escenarios de comparación. El plan
+local emite `selected_budget` con 12,4992 USD de cómputo, 0,80 USD de arranque
+y 1,60 USD de datos replicados. El margen de 3,1008 USD es previo a estos
+costos de `selected_monthly_usd`, que requieren evidencia por partida.
+
+| Entrada | Cargos mensuales en USD |
+| --- | --- |
+| `web_s3`, `cloudfront` | Objetos web y solicitudes S3, entrega y tráfico de CDN, sin duplicar transferencias |
+| `backup_wal` | Copias comprimidas, WAL, custodia de decisiones y operaciones S3 |
+| `egress_updates`, `monitoring` | Red, actualizaciones, registros, métricas y avisos |
+| `extra_cpu_io`, `trials_recovery` | Créditos de CPU, EBS adicional, pruebas, restauraciones y solapamiento de servidores |
+| `tax`, `other_aws` | Impuestos aplicables y demás cargos AWS, incluido el estado de Terraform |
+
+Omitir importes desconocidos. El cero expresa un cargo comprobado de cero.
+Mientras falten entradas, `total_usd` queda nulo. Superar el límite con un
+subtotal ya produce `over_cap`. Completar los importes dentro del límite
+requiere revisión. Ninguna salida permite desplegar. Los cargos externos
+como Hostinger se revisan por separado. Las cinco pruebas nuevas cubren
+aislamiento de escenarios, omisiones, exceso, límite y entradas inválidas.
 
 | Trayecto | Diseño y criterio de seguridad |
 | --- | --- |
 | Web | CloudFront como única CDN. S3 privado con [OAC](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html), acceso público bloqueado, activos versionados con caché larga e HTML revalidado. No entregar credenciales al bucket. |
 | API | HTTPS y subdominio propio. [Origen VPC de CloudFront](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html) con EC2 privada y proxy local. [Caché desactivada](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-cache-policies.html), TTL de errores cero, sin sustitución por HTML. Preservar autorización, cookies, CSRF, validadores y consultas necesarios por canal. |
 | Aplicación | Dos réplicas por canal que deba tolerar un fallo de proceso. Distribuir solo a réplicas listas. Mantener límites compartidos, idempotencia y una cola global con una tarea activa de voz o ML. PostgreSQL y Redis sin puertos públicos. |
-| Persistencia | Arranque gp3 cifrado de 10 GiB recreable. Datos PostgreSQL en un gp3 Multi-AZ cifrado de 10 GiB, una identidad con réplica activa y otra en espera. Copia diaria, WAL y decisiones en custodia independiente. |
+| Persistencia | Arranque gp3 cifrado de 10 GiB recreable. Datos PostgreSQL en un gp3 Multi-AZ cifrado de 10 GiB, una identidad con réplica activa y otra en espera. Copia diaria y WAL comprimidos, con decisiones en custodia independiente. Retención de respaldos de 30 días y conservación de toda dependencia necesaria para restaurarlos. |
 
 El origen VPC permite evitar IPv4 pública en la instancia y un balanceador
 externo. Un ALB añadiría al menos 744 × 0,0225 = 16,74 USD más capacidad,

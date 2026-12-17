@@ -383,3 +383,24 @@ seleccionado con el campo, sus cambios y su lectura posterior. No
 sustituirlo por Multi-Attach ni crear dos discos sin replicación.
 No se añadieron proveedores, estado, credenciales, identificadores de
 cuenta ni dominios al repositorio.
+
+## T-029 · Red elegida y límites de acceso
+
+El 17 de diciembre de 2026 el titular eligió [EC2 privada y CloudFront](PRESUPUESTO-Y-GATES.md#diseño-elegido-para-diez-usuarios--17-de-diciembre-de-2026).
+El diseño se validará con los siguientes criterios antes de exponer tráfico.
+
+| Flujo | Comprobación de aceptación pendiente |
+| --- | --- |
+| DNS de Hostinger | Confirmar control de la zona, nombres para web y API, certificados, registros actuales y reversión. Mantener separados los registros de correo. |
+| CloudFront a S3 web | Solo lectura mediante OAC sobre el origen REST del bucket. Denegar acceso público directo. Ninguna cookie ni credencial de la API debe llegar al origen estático. |
+| CloudFront a API | [Origen VPC](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html) hacia EC2 sin IPv4 pública. Permitir ingreso HTTPS desde el grupo de servicio de CloudFront. Probar dos usuarios y revocación para descartar reutilización de respuestas privadas, incluidos errores y 304. |
+| EC2 a S3 | [Gateway Endpoint para S3](https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html) en las tablas de rutas privadas de las zonas activa y de recuperación. Validar lectura y escritura según rol y prefijo. Denegar al escritor acceso al estado de Terraform, borrado del histórico y modificación de la retención. |
+| Restauración | Verificar que el lector autorizado recupera la copia y la cadena comprimida tras el cambio de zona. Probar que un actor ajeno no obtiene los objetos. Mantener separadas las políticas de web, copias y estado. |
+
+El endpoint de tipo Gateway no tiene cargo propio. S3 factura almacenamiento
+y operaciones. No imponer a la web una condición global que exija que
+CloudFront acceda a través del endpoint de los respaldos. El tráfico de
+la instancia a servicios distintos de S3, incluidos GHCR, parches y correo,
+requiere una solución de salida presupuestada. La selección no añade NAT,
+otra distribución ni cambios en identidades. Las pruebas de red y permisos
+en AWS y los cambios DNS siguen sin ejecutar.
