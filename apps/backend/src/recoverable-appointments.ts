@@ -42,20 +42,16 @@ export async function listRecoverableAppointments(
       SELECT a.id, a.title, a.starts_at, a.deleted_at, a.version FROM timed_appointments a
       WHERE a.owner_id = ${actor.userId}::uuid AND a.id > ${parsed.data}::uuid
         AND a.deleted_at > ${cutoff} AND a.deleted_at <= ${now}
-        AND a.visibility = 'PRIVATE' AND a.starts_at > ${now}
-        AND a.cancelled_at IS NULL AND a.completed_at IS NULL
+        AND a.visibility = 'PRIVATE'
         AND NOT EXISTS (SELECT 1 FROM appointment_assignments x WHERE x.owner_id = a.owner_id
           AND x.appointment_id = a.id AND x.removed_at IS NULL)
         AND NOT EXISTS (SELECT 1 FROM appointment_change_requests r WHERE r.owner_id = a.owner_id
           AND r.appointment_id = a.id AND r.status = 'PENDING' AND r.expires_at > ${now})
         AND NOT EXISTS (
-          SELECT 1 FROM timed_appointments b WHERE b.owner_id = a.owner_id AND b.id <> a.id
-            AND b.deleted_at IS NULL AND b.cancelled_at IS NULL AND (
-              (b.ends_at IS NULL AND a.ends_at IS NULL AND b.starts_at = a.starts_at) OR
-              (b.ends_at IS NULL AND a.ends_at IS NOT NULL AND b.starts_at >= a.starts_at AND b.starts_at < a.ends_at) OR
-              (b.ends_at IS NOT NULL AND a.ends_at IS NULL AND a.starts_at >= b.starts_at AND a.starts_at < b.ends_at) OR
-              (b.ends_at IS NOT NULL AND a.ends_at IS NOT NULL AND b.starts_at < a.ends_at AND b.ends_at > a.starts_at)
-            )
+          SELECT 1 FROM scheduled_reminders r LEFT JOIN reminder_outbox o ON o.reminder_id = r.id
+          WHERE r.owner_id = a.owner_id AND r.appointment_id = a.id
+            AND ((r.cancelled_at IS NULL AND r.processed_at IS NULL)
+              OR (o.id IS NOT NULL AND o.dispatched_at IS NULL AND o.cancelled_at IS NULL))
         )
       ORDER BY a.id LIMIT ${pageSize + 1} FOR SHARE OF a
     `;
@@ -68,7 +64,6 @@ export async function listRecoverableAppointments(
     const items = page
       .filter(
         (row) =>
-          row.starts_at > checkedAt &&
           row.deleted_at <= checkedAt &&
           checkedAt.getTime() - row.deleted_at.getTime() < retentionMs,
       )

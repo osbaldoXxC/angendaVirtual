@@ -30,8 +30,8 @@ Serializar A05 antes de A07 en `owned-agenda-http.ts` y `timed-appointment-http.
 
 | Archivo o ruta | Ticket responsable | Estado |
 |---|---|---|
-| `apps/backend/prisma/schema.prisma` | — | T-007 cerró su revisión del esquema. Verificar la referencia en `origin` antes de una nueva reserva. |
-| `apps/backend/prisma/migrations/**` | — | Libre. T-007 requiere reserva previa a la edición de migraciones. |
+| `apps/backend/prisma/schema.prisma` | — | Libre tras integrar T-032 en `6ad168a` y liberar su lease. |
+| `apps/backend/prisma/migrations/**` | — | T-009 finaliza la migración local de privacidad. Verificar la liberación remota tras la fusión antes de reclamar. |
 | Tipos exportados en `packages/**` | — | Libre. Validar las rutas al delimitar los contratos de cada ticket. |
 | `apps/backend/src/application-http.ts` | — | Libre. Validar necesidad al delimitar los tickets con composición HTTP. |
 
@@ -56,11 +56,11 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-009.
+- **Estado:** TODO · DESBLOQUEADO para Máquina A. T-009 integrado en alcance local. Continuar en la reserva y PR #91 existentes.
 - **Programación independiente:** 01/03 · Calendario civil, zona y expansión acotada en funciones puras.
 - **Rutas del corte:** `apps/backend/src/civil-temporal.ts`, `apps/backend/src/civil-recurrence.ts`.
 - **Aceptación local:** Nominal 29/02 recuperado, intervalos semiabiertos, DST exige elección y sin duplicar conteo.
-- **Integración y validación:** H2 y T-009 para persistir, validar series y proteger historia. timed-appointment-service.ts se serializa con A05.
+- **Integración y validación:** Aplicar H2 para persistir, validar series y proteger historia sobre la base de A05.
 - **Subtareas de la ficha**
   - A05-T.01. Zona efectiva y DST
   - A05-T.02. eventos sin hora/all-day
@@ -84,7 +84,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-009, T-010.
+- **Estado:** TODO · CORTE PARCIAL. T-009 integrado localmente. Integración pendiente de T-010.
 - **Programación independiente:** 05 · Clasificar vencimiento y destinatarios de avisos ficticios sin despacho.
 - **Rutas del corte:** `apps/backend/src/reminder-service.ts`.
 - **Aceptación local:** Un aviso vencido o con destinatario retirado no resulta enviable, duplicados colapsan.
@@ -454,23 +454,38 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - Autorizado: proponer umbrales y métricas con justificación técnica y documentar las herramientas de escaneo. No autorizado: declarar aprobados los umbrales o métricas ni publicar. Estado de umbrales y métricas: propuestos, pendientes de validación humana. La revisión legal y de riesgo sigue pendiente.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
-### T-032 — Seguridad — Autoridad durable de escritura
-
-- **ID:** T-032
-- **Assignee/Machine:** —. A para la parte Docker/ARM. Responsable de seguridad y revisión independiente por asignar.
-- **Ficha de origen:** [ADR R](docs/decisiones/ADR-RPO-AUTORIDAD-ESCRITURA.md) · transversal A03/A04 e I01. No añade un módulo ni un PR por subtarea.
-- **Objetivo:** Verificar protección local mediante copia, cadena WAL, identidad, generación, vigencia y revocación transaccional.
-- **No objetivos:** Habilitar producción, eludir denegación, modificar seguridad ajena al ADR, aplicar infraestructura o restaurar datos reales.
-- **Archivos permitidos:** `apps/backend/src/rpo-write-authority.ts`, `apps/backend/src/rpo-evidence.ts`, `apps/backend/tests/rpo-*.test.ts`, `infra/recovery/local/**` y `docs/operacion/runbooks/autoridad-rpo.md`. Con leases separados, `apps/backend/prisma/schema.prisma` y una migración nueva aditiva en `apps/backend/prisma/migrations/**`. No reescribir migraciones anteriores.
-- **Dependencias:** T-007 y T-008 integrados localmente. Esperar contrato local verificable de T-029 (I01.04) con SHA, entorno y custodia separados. No exigir SKU, DNS, financiación AWS ni el cierre productivo de I01.
-- **Criterios de aceptación:** G01–G07 aplicables y ensayo local G11 según ADR. Evidencia de denegación, carrera, caducidad durante espera, PITR, reconciliación y commit positivo ficticio sin dobles del guard. Producción se valida en I01/I02. Los parámetros candidatos requieren medición.
-- **Comando de verificación:** `pnpm verify` y pruebas del ADR en entorno aislado durante la fase autorizada. NO EJECUTADO.
-- **Modelo asignado por el orquestador:** pendiente.
-- **Estado:** TODO para el alcance local aprobado. T-007 y T-008 integrados. El [contrato local I01.04](docs/operacion/runbooks/recuperacion-local.md) aporta el ensayo `66eb9f2` y su evidencia. Confirmar que ambos figuran en `origin/develop` antes de reclamar. Las reservas de contratos, los criterios transaccionales y el cierre operativo conservan sus condiciones.
-
 ## IN_PROGRESS
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
+
+### T-013 — W01 — Web base
+
+- **ID:** T-013
+- **Assignee/Machine:** B
+- **Ficha de origen:** [W01](docs/gobierno/tareas/W01.md) · F04 · P1
+- **Objetivo:** Completar la base web con sesión segura, calendario, editor, internacionalización y diseño adaptable.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/web/src/main.tsx`, `apps/web/src/AgendaApp.tsx`, `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`, `apps/web/src/AppointmentEditor.tsx`, `apps/web/src/editor-messages.ts`, `apps/web/src/SessionManager.tsx`, `apps/web/src/session-messages.ts` (derivado de ficha W01).
+- **Dependencias:** T-008 (A04), T-009 (A05)
+- **Condiciones de la ficha:** Auditoría librerías, prototipos y matriz navegadores.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) React/Vite, es-MX/en-US, navegación accesible, RAM sin localStorage, formularios validados.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** IN_PROGRESS. PARTIAL. Corte 02/05 en dbdeb8a. Cuadrícula mensual desde lunes, lista adaptable, navegación accesible y tokens existentes. Edge con fixtures bilingües y tema en RAM, format:check y pnpm verify PASS. AP310/AP329/AP331/AP749 parciales. Ampliación en da107ff. AP310/AP331/AP749 parciales. Edge PASS para navegación por teclado desde mes y semana, cruce de mes, foco visible e idiomas en 360 y 1600 px. T-008 y T-009 integrados en develop. Integración local del editor en curso. Lease de B retenido.
+- **Programación independiente:** 02/05 · Tokens, i18n y navegación adaptable con estado en memoria.
+- **Rutas del corte:** `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`.
+- **Ampliación local de B:** W01.02/05 · AP310/AP331/AP749. Prueba en apps/web/tests/calendar-navigation.test.cjs. En CalendarViews.tsx y agenda.css permitir abrir un día desde mes o semana y mantener el foco en la navegación. Probar con teclado y fechas ficticias en Edge en ambos idiomas, sin conectar datos reales.
+- **Integración de B:** W01.04 · AP175/AP749/AP1113. En apps/web/src/AppointmentEditor.tsx y apps/web/src/editor-messages.ts verificar instantes, zona y duración. En apps/web/tests/appointment-editor.test.cjs comprobar altas y ediciones con datos ficticios y el contrato de A05. Escritor único B.
+- **Aceptación local:** Vista mensual desde lunes, ambos idiomas, foco visible y cambio de tema sin almacenamiento web.
+- **Integración y validación:** H3 y auditoría de dependencias antes de instalar. Verificar contratos de agenda y editor contra A05.
+- **Subtareas de la ficha**
+  - W01.01. Auditar Tailwind/shadcn/router
+  - W01.02. tokens índigo e i18n
+  - W01.03. sesión segura
+  - W01.04. calendario y editor
+  - W01.05. layout adaptativo
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ## BLOCKED
 
@@ -563,6 +578,8 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 - **Contrato de I01.04:** [runbook de recuperación local](docs/operacion/runbooks/recuperacion-local.md) entrega copia y WAL verificables desde custodia local separada. Este corte se integra como excepción por la dependencia técnica de T-032. G11 operativo y el cierre del módulo siguen pendientes.
 
+## DONE
+
 ### T-009 — A05 — Agenda manual
 
 - **ID:** T-009
@@ -578,9 +595,14 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) CRUD autorizado, restauración sin reactivar asignaciones/avisos, búsqueda aislada, correcciones históricas auditadas.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED para el cierre. La lectura y el aislamiento tienen evidencia local parcial. Borrado, restauración y otras escrituras protegidas dependen de T-032. A conserva la reserva.
-- **Reserva propia revalidada:** PR #82 y lease de Máquina A.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** DONE en alcance local de A05 tras T-032 (`6ad168a`). No habilita el servidor ordinario sin protección verificable. G11 operativo exige conservar el RPO de una hora y verificar el entorno real por separado.
+- **Verificación del cierre.** Windows, Node 24.22.3, PostgreSQL 18.7, Docker y 76 migraciones con datos ficticios. En `242e16d` pasaron 65 pruebas mediante `pnpm exec vitest run --config infra/recovery/local/vitest.rpo.config.mjs --coverage` con las ocho fuentes del cambio en `--coverage.include`. En AMD64 se verificaron CRUD, las dos clases de cita, restauración privada sin reactivación, correcciones con historial, rechazo de otra cuenta, cruces y reintentos, categorías y modalidades. La baja por privacidad canceló la solicitud pendiente y conservó una auditoría al recuperar la base. AP1095, AP1096 y AP1098 PASS local. AP1099 PASS para contención y vencimiento bajo bloqueo y para ID ausente. Purga física NO EJECUTADA.
+- **Recuperación de agenda.** Con las fuentes de agenda de `aed1cc1` el ensayo base `pnpm --filter @agenda-virtual/backend exec tsx ../../infra/recovery/local/verify-agenda-recovery.mts linux/arm64 after` pasó en ARM64 emulado. Cero escrituras confirmadas perdidas, cuatro revisiones, tres recibos de mutación, una asignación retirada, un aviso cancelado y reintento 200. AP1189 y AP1191 PASS para agenda local con bloqueo por revocación. Otros consumidores conservan sus propios gates. Cruces entre fecha civil y hora con margen conservador hasta T-010.
+- **G05 incremental.** V8 en líneas añadidas frente a `6ad168a` por inicio del contador instrumentado, 50/51 sentencias, 31/34 ramas, 8/8 funciones y 48/48 líneas. Cobertura de las ocho fuentes completas 39,97 %, 35,96 %, 47,15 % y 41,80 % respectivamente en esta campaña. G05 global PARTIAL hasta I02.
+- **Ampliación L previa de A05.02 y A05.05:** único escritor Máquina A. Dentro de `apps/backend/src/`, registrar `civil-appointment-edit.ts`, `civil-appointment-deletion.ts`, `civil-appointment-privacy.ts` y `appointment-privacy.ts` para conectar los consumidores al coordinador y preservar el historial y la privacidad. Pruebas propias de agenda en el ensayo `infra/recovery/local/verify-agenda-recovery.mts` para probar la integración con T-032. Solo composición y aserciones del consumidor, sin cambiar custodia, guard, infraestructura ni contratos compartidos. AP1095–1096, AP1098–1099 y AP1189/1191. Series y comparación temporal completa siguen en T-010. Sin purgas ni datos reales.
+- **Reserva propia revalidada:** PR #82 integrado como corte parcial. Liberar la reserva de T-009 y la de migraciones al verificar la fusión.
+- **Autorización de privacidad:** el propietario autorizó `apps/backend/prisma/migrations/20261216000200_privacy_cancellation/migration.sql` y su verificación local para P2. Mantener solicitudes y auditar sin reactivar accesos. El ensayo propio de A05 usa `apps/backend/tests/agenda-protected.fixture.ts` para datos ficticios, cruces, caducidad, catálogo, histórico y privacidad. Documentar el intercambio de confirmación de P3/P144 en `docs/backend/ELIMINACION-LOGICA.md`. Sin cambios a Prisma Client ni a producción.
 - **Regresión A05.02/A05.03/A05.05:** Máquina A verifica con PostgreSQL Docker y datos ficticios la reversión de actividad de sesión cuando una mutación de agenda devuelve indisponibilidad RPO. Conserva el contrato HTTP actual.
 - **Subtareas de la ficha**
   - A05.01. Agenda personal/laboral
@@ -590,41 +612,41 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
   - A05.05. histórico, restauración y eliminación lógica
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 - Lease confirmado por A en `origin` el 2026-12-16T01:35:58Z sobre `c6dc180`.
-- Evidencia sobre `c6dc180`, Windows, Node 24.22.3 y PostgreSQL 18.7 en Docker AMD64 con 74 migraciones. Fixtures descartables con dos cuentas y tres citas. El ensayo `node --experimental-transform-types --import <resolver> <fixture>` contra HTTP local devolvió 200 en lista y búsqueda propias excluyendo citas ajenas y eliminadas, 400 en cursor de agenda ajena, 404 en vista previa ajena y 401 para sesión revocada con ETag anterior. AP1088 con evidencia del alcance comprobado.
+- **Antecedentes anteriores a T-032.** Evidencia sobre `c6dc180`, Windows, Node 24.22.3 y PostgreSQL 18.7 en Docker AMD64 con 74 migraciones. Fixtures descartables con dos cuentas y tres citas. El ensayo `node --experimental-transform-types --import <resolver> <fixture>` contra HTTP local devolvió 200 en lista y búsqueda propias excluyendo citas ajenas y eliminadas, 400 en cursor de agenda ajena, 404 en vista previa ajena y 401 para sesión revocada con ETag anterior. AP1088 con evidencia del alcance comprobado.
 - Borrado y restauración devolvieron 503 `TRANSITION_UNAVAILABLE` y conservaron versiones, baja lógica y ausencia de recibos. Evidencia del bloqueo seguro al faltar protección de RPO. AP1098/AP1099 de restauración efectiva y reactivación permanecen NO EJECUTADOS.
 - **Revalidación ARM64:** sobre `ca11dd2`, base `296c621`, Node 24.22.3 y PostgreSQL 18.7 en Docker ARM64 emulado con 74 migraciones. La búsqueda HTTP repitió las mismas páginas de 50 y 2 citas propias ficticias, no incluyó la cita privada ajena y devolvió 400 al recibir su cursor. Una consulta con texto presente solo en un comentario devolvió cero coincidencias. AP285 y AP1088 tienen evidencia local de estos casos. La prueba volvió a observar 503 sin mutación en borrado/restauración y 401 al revalidar después de revocar la sesión. AP1098/AP1099 de restauración efectiva quedan NO EJECUTADOS hasta disponer de autoridad verificable en T-032.
 
 - **Corte parcial de denegación RPO:** T-032 sigue siendo una dependencia técnica para cerrar las escrituras. El corte `f60fda2` corrige el efecto persistido de las peticiones ya denegadas y puede integrarse con los controles G4 aplicables mientras A05 conserva su bloqueo y la reserva de Máquina A. La prueba dirigida falló inicialmente en los 11 casos por actualizar la actividad de la sesión. Pasó los 11 casos en PostgreSQL 18.7 Docker AMD64 y ARM64 emulado, con 74 migraciones y datos ficticios. La creación por HTTP conservó el 503 y una consulta autorizada posterior conservó el registro de actividad. AP1189 conserva evidencia local parcial. AP1098 y AP1099 siguen pendientes de la autoridad de escritura.
 
-### T-013 — W01 — Web base
+### T-032 — Seguridad — Autoridad durable de escritura
 
-- **ID:** T-013
-- **Assignee/Machine:** B
-- **Ficha de origen:** [W01](docs/gobierno/tareas/W01.md) · F04 · P1
-- **Objetivo:** Completar la base web con sesión segura, calendario, editor, internacionalización y diseño adaptable.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/web/src/main.tsx`, `apps/web/src/AgendaApp.tsx`, `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`, `apps/web/src/AppointmentEditor.tsx`, `apps/web/src/editor-messages.ts`, `apps/web/src/SessionManager.tsx`, `apps/web/src/session-messages.ts` (derivado de ficha W01).
-- **Dependencias:** T-008 (A04), T-009 (A05)
-- **Condiciones de la ficha:** Auditoría librerías, prototipos y matriz navegadores.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) React/Vite, es-MX/en-US, navegación accesible, RAM sin localStorage, formularios validados.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** BLOCKED. PARTIAL. Corte 02/05 en dbdeb8a. Cuadrícula mensual desde lunes, lista adaptable, navegación accesible y tokens existentes. Edge con fixtures bilingües y tema en RAM, format:check y pnpm verify PASS. AP310/AP329/AP331/AP749 parciales. Ampliación en da107ff. AP310/AP331/AP749 parciales. Edge PASS para navegación por teclado desde mes y semana, cruce de mes, foco visible e idiomas en 360 y 1600 px. Integración pendiente de T-009 y H3. Lease de B retenido.
-- **Programación independiente:** 02/05 · Tokens, i18n y navegación adaptable con estado en memoria.
-- **Rutas del corte:** `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`.
-- **Ampliación local de B:** W01.02/05 · AP310/AP331/AP749. Prueba en apps/web/tests/calendar-navigation.test.cjs. En CalendarViews.tsx y agenda.css permitir abrir un día desde mes o semana y mantener el foco en la navegación. Probar con teclado y fechas ficticias en Edge en ambos idiomas, sin conectar datos reales.
-- **Aceptación local:** Vista mensual desde lunes, ambos idiomas, foco visible y cambio de tema sin almacenamiento web.
-- **Integración y validación:** H3 y auditoría de dependencias antes de instalar. Agenda real y editor esperan T-009 y verificación de contratos.
-- **Subtareas de la ficha**
-  - W01.01. Auditar Tailwind/shadcn/router
-  - W01.02. tokens índigo e i18n
-  - W01.03. sesión segura
-  - W01.04. calendario y editor
-  - W01.05. layout adaptativo
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
-## DONE
+- **ID:** T-032
+- **Assignee/Machine:** Máquina A.
+- **Ficha de origen:** [ADR R](docs/decisiones/ADR-RPO-AUTORIDAD-ESCRITURA.md) · transversal A03/A04 e I01. No añade un módulo ni un PR por subtarea.
+- **Objetivo:** Verificar protección local mediante copia, cadena WAL, identidad, generación, vigencia y revocación transaccional.
+- **No objetivos:** Habilitar producción, eludir denegación, modificar seguridad ajena al ADR, aplicar infraestructura o restaurar datos reales.
+- **Archivos permitidos:** `apps/backend/src/rpo-write-authority.ts`, `apps/backend/src/rpo-evidence.ts`, `apps/backend/tests/rpo-*.test.ts`, `infra/recovery/local/**` y `docs/operacion/runbooks/autoridad-rpo.md`. Con leases separados, `apps/backend/prisma/schema.prisma` y una migración nueva aditiva en `apps/backend/prisma/migrations/**`. No reescribir migraciones anteriores.
+- **Dependencias:** T-007 y T-008 integrados localmente. Esperar contrato local verificable de T-029 (I01.04) con SHA, entorno y custodia separados. No exigir SKU, DNS, financiación AWS ni el cierre productivo de I01.
+- **Criterios de aceptación:** G01–G07 aplicables y ensayo local G11 según ADR. Evidencia de denegación, carrera, caducidad durante espera, PITR, reconciliación y commit positivo ficticio sin dobles del guard. Producción se valida en I01/I02. Los parámetros candidatos requieren medición.
+- **Comando de verificación:** `pnpm verify` y pruebas del ADR en entorno aislado. Consultar [evidencia y límites](docs/operacion/runbooks/autoridad-rpo.md).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol.
+- **Estado:** DONE en el alcance local del ADR. La activación productiva, la recuperación operativa G11 y la habilitación de cada consumidor conservan sus gates. Ver [pruebas y límites](docs/operacion/runbooks/autoridad-rpo.md#confirmación-http-y-recuperación-de-agenda).
+- **Verificación local:** En `a1a8567` pasaron creación, reintento, edición, borrado, restauración y recuperación tras retirar el origen en PostgreSQL 18.7 Docker AMD64 y ARM64 emulado. Cero escrituras confirmadas perdidas, ningún aviso ni acceso reactivado. En ambos órdenes de revocación se comprobó contención real. La campaña `625907a` reunió 65 pruebas con las dos fuentes por encima del 93 % por indicador. G11 operativo sigue pendiente.
+- **Antecedentes de los cortes previos:** Evidencia PARTIAL en Docker PostgreSQL 18.7 AMD64 y ARM64 emulado. Firma y revocación serializada pasan en `ebafad8`. En `d47b189`, PITR reproduce el retorno de la generación anterior y el verificador rechaza su atestación al cambiar la línea temporal o la época. En `ff04492`, el reloj actual de PostgreSQL detecta el vencimiento tras esperar la fila de autoridad. La auditoría del orden identifica bloqueos antes de admitir en los consumidores. El ensayo de agenda confirma denegación de creación sin efectos de negocio y revalidación de 304. En `2b4214a`, una fila de autoridad ausente impide confirmar la revocación y dos revocaciones simultáneas se conservan. En `fcd701f`, el registro firmado sobrevive a la eliminación del origen y se reconcilia una sesión ficticia restaurada. En `077bfb6` se reconcilia también el vínculo revocado, se deniega una revisión incompatible sin cambios y se conserva el vínculo de control. En `7781664`, las rutas reales contra PostgreSQL restaurado devuelven 401 a la sesión revocada, 404 al asistente desvinculado y 200 a los controles. AP545 verificado para esos flujos locales. En `47be11d` se reconcilian un aviso ficticio vencido y un intento incierto, con un aviso futuro como control y AP1193 verificado en el ensayo local. Queda resolver la escritura de actividad de sesión previa al guard. En `1075376` se confirmó que esperar réplica y cancelar la espera pueden dejar commit local sin réplica, incluso después de los timeouts configurados. En `c94be76` se verificaron dos revocaciones push en la base restaurada. Se retiraron los campos del token, el control siguió activo y el router móvil repitió la revocación sin duplicar la auditoría. En `9f61cb9` se observó que la sincronización local del WAL puede superar el timeout de transacción y confirmar después, aun sin réplica. En `21f6d57` se verificó la cadena WAL completa hasta el marcador y se rechazaron copias con un segmento intermedio ausente o dañado antes del arranque. En `651c2f5` la hora recuperable quedó vinculada a un marcador confirmado y recuperado. El marcador posterior quedó fuera del punto restaurado y no adelantó la evidencia. En `1f7de42` se recuperó la escritura ficticia después de terminar su proceso antes de fdatasync, sin que el cliente recibiera COMMIT. Cortar la conexión conserva un resultado incierto. En `e71f2d1`, la migración aditiva preservó la revocación existente. Al revocar se invalidan digest y vencimiento sin perder época, secuencia ni hora recuperable. Pasaron 27 casos de integración Docker en AMD64 y ARM64 emulado con paridad Prisma. En `0514b8f` el verificador rechazó una atestación anterior al punto conservado fuera de la base. AMD64 y ARM64 emulado restauraron la secuencia 1 y verificaron la 2 en el registro firmado. Faltan la integración del protocolo confirmado en el CRUD y la reconciliación completa de sus caminos. El backend conserva la denegación y Máquina A conserva el lease. T-007 y T-008 integrados. El [contrato I01.04](docs/operacion/runbooks/recuperacion-local.md) está en `296c621` y aporta el ensayo `66eb9f2`. Las reservas de contratos, los criterios transaccionales y el cierre operativo conservan sus condiciones.
+- **Registro de evidencia:** `7c4fa70` verifica la publicación externa y registra su punto en PostgreSQL bajo bloqueo exclusivo. La caducidad durante la espera, la repetición concurrente y una generación revocada se verifican en integración con datos ficticios. Sigue pendiente conectar la custodia autenticada al verificador operativo y acreditar el commit de negocio.
+- **Custodia autenticada local:** `3e9fafa` registró la evidencia del marcador archivado desde un volumen independiente de solo lectura en Docker AMD64 y ARM64 emulado. Dos claves Ed25519 vinculan la atestación y el recibo de custodia. La publicación alterada y la repetición se rechazaron. La prueba conserva la denegación y queda pendiente el commit de negocio.
+- **Renovación local:** `0c017e4` encadena dos publicaciones por el digest anterior y serializa la actualización del volumen de custodia. PostgreSQL pasó ambos órdenes de la carrera entre renovación y revocación y rechazó reemplazar evidencia caducada. El guard conserva la denegación y el cierre sigue sujeto a la garantía hasta el commit de negocio.
+- **Borrado lógico tras PITR:** `c6d6387` aplica desde el diario firmado la baja de una cita ficticia restaurada. Retira su asignación y cancela el aviso pendiente. La prueba rechaza discrepancias, no duplica el comprobante y verifica que las rutas devuelvan 404 para la cita eliminada y 200 para el control. AP1154 conserva evidencia parcial para este caso.
+- **Respuesta de commit perdida:** `9732f66` confirma el resultado por el XID y el comprobante de idempotencia tras reiniciar el mismo PostgreSQL de ensayo. Distingue rollback y conflicto, conserva como indeterminado el resultado sin comprobante o con otra línea temporal y verifica que solo se recupera una entrada de outbox.
+- **Commit preparado:** `d8916f9` acredita que se puede revertir antes de ordenar el commit. Una vez iniciado `COMMIT PREPARED`, se observó la sincronización pendiente tras el timeout de 2 segundos y la escritura recuperada después de liberarla. La preparación sola no establece la cota durable exigida por T-032.
+- **Preparaciones pendientes tras PITR:** `59af613` recupera dos transacciones preparadas con los desenlaces posteriores disponibles en el archivo. Sus efectos siguen invisibles después de promover y reiniciar. La resolución manual ficticia confirma una, revierte la otra y deja un comprobante y una entrada de outbox. Queda pendiente vincular esta resolución a una decisión autenticada y a la vigencia del guard.
+- **Desenlace archivado con firma:** `a003894` recupera los desenlaces del origen con decisiones firmadas y vinculadas al archivo, GID y XID. Pasó en Docker AMD64 y ARM64 emulado. El ensayo deniega alteración, ausencia e incompatibilidad de la decisión. Queda pendiente la decisión previa al commit y su vigencia hasta la escritura durable.
+- **Decisión previa al commit del origen:** `4453a61` recuperó una escritura ficticia, un comprobante y una entrada de outbox desde el WAL preparado y una decisión firmada. El origen quedó con ambas transacciones pendientes. La prueba pasó en Docker AMD64 y ARM64 emulado con PostgreSQL 18.7. Rechazó una autorización vencida, una generación incompatible y una publicación sin confirmación. Falta demostrar la garantía hasta el commit durable y la carrera con revocación real.
+- **Reintento de reconciliación archivada:** `75e3669` retomó el commit tras reiniciar con el rollback ya resuelto. Un segundo reinicio y el reproceso conservaron una escritura, un comprobante y una entrada de outbox. Una decisión contradictoria detuvo el proceso sin resolver la otra preparación. Pasó en PostgreSQL 18.7 Docker AMD64 y ARM64 emulado. El reintento en ARM64 completó ambos ensayos tras recuperar la emulación de Docker Desktop.
+- **Cita confirmada y reconciliada:** `e7318c2` recuperó desde WAL una cita ficticia confirmada después de la copia base, su solicitud, auditoría, revisión y dos asignaciones con el mismo XID. El ensayo pasó con 75 migraciones en PostgreSQL 18.7 Docker AMD64 y ARM64 emulado. Después de reconciliar, las rutas devolvieron 200 al asistente vigente, 404 al desvinculado y 401 a la sesión revocada. La escritura por SQL de laboratorio deja pendientes la admisión del CRUD ordinario y la cota durable.
+- **Criterio autorizado:** antes de responder éxito se verifica la escritura en WAL y su decisión firmada desde custodia independiente. RPO de una hora y G11 se conservan. El cierre exige componer el mecanismo con el CRUD ordinario y serializar publicación y revocación.
+- **Confirmación con custodia:** `b3be31e` y `bcfbe31` verifican WAL y dos firmas antes del 201 del ensayo aislado. Rechazan falta, alteración, vencimiento y generación incompatible. La recuperación posterior al plazo reaplica solo la decisión duradera anterior. Quedan pendientes el coordinador del CRUD y las carreras reales de revocación.
+- **Reserva:** Máquina A creó `refs/heads/lease/T-032` el 2026-12-16T05:17:48Z en `296c621a2c342dbe5028dc674e4575b6f2c7ba4c`. Git confirmó `[new branch]`.
 
 ### T-008 — A04 — Identidad y autorización
 
