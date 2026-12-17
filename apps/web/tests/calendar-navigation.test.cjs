@@ -10,15 +10,7 @@ const esbuild = requireWeb("esbuild");
 const { chromium } = requireWeb("playwright-core");
 const measuring = process.env.W01_COVERAGE === "1";
 const bundle = esbuild.buildSync({
-  stdin: {
-    contents: `
-    import { createRoot } from "react-dom/client";
-    import { AgendaApp } from "./src/AgendaApp";
-    createRoot(document.querySelector("#app")).render(<AgendaApp/>);
-  `,
-    resolveDir: web,
-    loader: "tsx",
-  },
+  entryPoints: [join(web, "src/main.tsx")],
   jsx: "automatic",
   loader: { ".css": "empty" },
   bundle: true,
@@ -34,9 +26,10 @@ const mount = measuring
       await page.addScriptTag({ content: bundle.outputFiles[0].text });
     };
 const css = readFileSync(join(web, "src/agenda.css"), "utf8");
-const html = readFileSync(join(web, "index.html"), "utf8")
-  .replace('id="root"', 'id="app"')
-  .replace(/<script[^>]*><\/script>/, "");
+const html = readFileSync(join(web, "index.html"), "utf8").replace(
+  /<script[^>]*><\/script>/,
+  "",
+);
 
 test("monthly navigation localizes weekdays, uses memory-only theme and adapts without dropping dates", async (t) => {
   const browser = await chromium.launch({ channel: "msedge", headless: true });
@@ -636,6 +629,194 @@ async function scenario(serve, exercise) {
     await browser.close();
   }
 }
+
+test("localized session controls edit by keyboard and verify remote revocation", async () => {
+  const here = "11111111-1111-4111-8111-111111111111";
+  const away = "22222222-2222-4222-8222-222222222222";
+  const calls = [];
+  const session = {
+    createdAt: fixture.startsAt,
+    lastActivityAt: fixture.startsAt,
+  };
+  let deviceLabel = "Local";
+  let remoteVisible = true;
+  let remoteCloses = 0;
+  let malformed = false;
+  await scenario(
+    (path, request) => {
+      if (path === "/api/v1/auth/sessions") {
+        const sessions = [
+          { ...session, id: here, deviceLabel },
+          ...(remoteVisible
+            ? [{ ...session, id: away, deviceLabel: null }]
+            : []),
+        ];
+        return {
+          json: {
+            currentSessionId: here,
+            sessions: malformed ? [null] : sessions,
+          },
+        };
+      }
+      if (path === "/api/v1/auth/sessions/current/label") {
+        const data = request.postDataJSON();
+        calls.push([request.method(), path, data]);
+        deviceLabel = data.label;
+        return { status: 204 };
+      }
+      if (path.startsWith("/api/v1/auth/sessions/")) {
+        calls.push([request.method(), path]);
+        if (path.endsWith(`/${away}/revoke`))
+          remoteVisible = ++remoteCloses === 1;
+        return { status: 204 };
+      }
+    },
+    async (page) => {
+      const panel = page.getByRole("region", { name: "Sesiones", exact: true });
+      await button(panel, "Administrar sesiones").press("Enter");
+      await panel.getByText("Local", { exact: true }).waitFor();
+      await button(panel, "Editar nombre del dispositivo").press("Enter");
+      let textbox = panel.getByRole("textbox", {
+        name: "Nombre del dispositivo",
+      });
+      await textbox.and(page.locator(":focus")).waitFor();
+      await button(panel, "Volver").press("Enter");
+      await button(panel, "Editar nombre del dispositivo")
+        .and(page.locator(":focus"))
+        .waitFor();
+      assert.deepEqual(calls, []);
+      await button(panel, "Cerrar panel").press("Enter");
+      await page.getByLabel(/^Idioma/).selectOption("en-US");
+      const english = page.getByRole("region", {
+        name: "Sessions",
+        exact: true,
+      });
+      await button(english, "Manage sessions").press("Enter");
+      await button(english, "Edit device name").press("Enter");
+      textbox = english.getByRole("textbox", { name: "Device name" });
+      await textbox.and(page.locator(":focus")).waitFor();
+      await textbox.fill(" Office ");
+      await textbox.press("Enter");
+      await english.getByText("Office", { exact: true }).waitFor();
+      await button(english, "Edit device name")
+        .and(page.locator(":focus"))
+        .waitFor();
+
+      // 204 alone must not report the target absent while it still appears.
+      for (const expected of ["uncertain", "confirmed"]) {
+        await button(english, "Close session").press("Enter");
+        await button(english, "Confirm close").press("Enter");
+        if (expected === "uncertain") {
+          await english
+            .getByRole("alert")
+            .filter({ hasText: /Could not confirm/ })
+            .waitFor();
+          await button(english, "Close session").waitFor({ state: "visible" });
+        } else {
+          await english
+            .getByRole("status")
+            .filter({ hasText: /no longer listed/ })
+            .waitFor();
+          assert.equal(await button(english, "Close session").count(), 0);
+        }
+      }
+      assert.equal(await english.getByText(/This session/).count(), 1);
+      await button(english, "Close panel").press("Enter");
+      malformed = true;
+      await button(english, "Manage sessions").press("Enter");
+      await english
+        .getByRole("alert")
+        .filter({ hasText: /Could not load/ })
+        .waitFor();
+      assert.equal(
+        await english.getByText("Office", { exact: true }).count(),
+        0,
+      );
+      malformed = false;
+      await button(english, "Refresh list").press("Enter");
+      await english.getByText("Office", { exact: true }).waitFor();
+      assert.deepEqual(calls, [
+        ["POST", "/api/v1/auth/sessions/current/label", { label: "Office" }],
+        ["POST", `/api/v1/auth/sessions/${away}/revoke`],
+        ["POST", `/api/v1/auth/sessions/${away}/revoke`],
+      ]);
+      assert.deepEqual(
+        await page.evaluate(() => [localStorage.length, sessionStorage.length]),
+        [0, 0],
+      );
+    },
+  );
+});
+
+test("bulk session close requires confirmation and drops private data on a 401", async () => {
+  const here = "11111111-1111-4111-8111-111111111111";
+  const away = "22222222-2222-4222-8222-222222222222";
+  const session = {
+    createdAt: fixture.startsAt,
+    lastActivityAt: "unavailable",
+  };
+  let posted = 0;
+  await scenario(
+    (path) => {
+      if (path === "/api/v1/auth/sessions")
+        return {
+          json: {
+            currentSessionId: here,
+            sessions: [
+              { ...session, id: here, deviceLabel: "Local" },
+              ...(posted
+                ? []
+                : [{ ...session, id: away, deviceLabel: "Otro equipo" }]),
+            ],
+          },
+        };
+      if (path === "/api/v1/auth/sessions/revoke-others") {
+        posted++;
+        return { status: 204 };
+      }
+      if (path === "/api/v1/auth/sessions/current/label")
+        return { status: 401 };
+    },
+    async (page) => {
+      const panel = page.getByRole("region", { name: "Sesiones", exact: true });
+      await button(panel, "Administrar sesiones").press("Enter");
+      const close = button(panel, "Cerrar todas las demás sesiones");
+      await close.press("Enter");
+      await panel.getByText(/Esta sesión permanecerá abierta/).waitFor();
+      await button(panel, "Volver").press("Enter");
+      assert.equal(posted, 0);
+      await close.press("Enter");
+      await button(panel, "Confirmar cierre").press("Enter");
+      await panel
+        .getByRole("status")
+        .filter({ hasText: /Se confirmó el cierre/ })
+        .waitFor();
+      assert.equal(posted, 1);
+      assert.equal(
+        await panel.getByText("Otro equipo", { exact: true }).count(),
+        0,
+      );
+      await button(panel, "Actualizar lista").press("Enter");
+      await panel.getByText("Local", { exact: true }).waitFor();
+      await button(panel, "Editar nombre del dispositivo").press("Enter");
+      const field = panel.getByRole("textbox", {
+        name: "Nombre del dispositivo",
+      });
+      await field.fill("Borrador privado");
+      await field.press("Enter");
+      await page.locator("#auth-title:focus").waitFor();
+      assert.equal(await panel.count(), 0);
+      assert.equal(
+        await page.getByText("Borrador privado", { exact: true }).count(),
+        0,
+      );
+      assert.equal(
+        await page.getByText(fixture.title, { exact: true }).count(),
+        0,
+      );
+    },
+  );
+});
 
 test("detail panels respect access loss during keyboard edits without any write", async () => {
   for (const status of [403, 404]) {

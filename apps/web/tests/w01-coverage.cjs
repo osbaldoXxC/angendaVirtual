@@ -1,4 +1,4 @@
-// Optional, local Edge measurements for the changed W01 sources only.
+// Optional, local Edge measurements for the W01 JavaScript and TypeScript scope.
 // Run W01_COVERAGE=1 node --test apps/web/tests/calendar-navigation.test.cjs
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
@@ -12,6 +12,9 @@ const scope = [
   "AppointmentEditor.tsx",
   "CalendarViews.tsx",
   "editor-messages.ts",
+  "main.tsx",
+  "SessionManager.tsx",
+  "session-messages.ts",
 ];
 
 module.exports = function measure(bundle) {
