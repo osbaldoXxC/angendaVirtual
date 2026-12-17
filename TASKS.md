@@ -444,10 +444,11 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** IN_PROGRESS. PARTIAL. Corte 01/02 en c3727c5. Validación local con reloj fijo, fecha española, día de la semana, AM/PM y zona. Nueve pruebas Python y pnpm verify PASS. T-010 integrado en 62854f5. Validación de H2/H6 en curso. Lease de B retenido.
+- **Estado:** IN_PROGRESS. PARTIAL. Corte 01/02 en c3727c5. Validación local con reloj fijo, fecha española, día de la semana, AM/PM y zona. Nueve pruebas Python y pnpm verify PASS. T-010 integrado en 62854f5. Validación de H2/H6 en curso. En e9a5ee0 se alinearon fecha ISO, día completo y aclaraciones DST con T-010. Ocho pruebas Vitest y 252 comparaciones Python/TypeScript en seis zonas sin discrepancias. En 376281e se corrigió la renovación de contexto por reintentos. Pasaron 15 pruebas temporales y 13 de diálogo en Windows. Pendientes la comparación de almacenamiento, los límites y la integración completa del diálogo. Lease de B retenido.
 - **Programación independiente:** 01/02 · Interpretar expresiones españolas con reloj fijo y catálogo ML01.
 - **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/spanish_dates.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_times.py`, `packages/agenda_nlu/tests/test_spanish_temporal.py`.
 - **Integración por B:** ML05.01/02 · AP169/170/171/175/242/1113/1114. En spanish_dates.py, spanish_temporal.py y nlu-explicit-date.ts unificar fecha civil y aclaraciones con A05-T. Comparación entre Python y TypeScript en packages/agenda_nlu/tests/test_spanish_temporal.py y apps/backend/tests/nlu-temporal.test.ts. Escritor único B.
+- **Contexto por B:** ML05.03 · AP976/977/979/991. En temporal_context.py y tests/test_spanish_temporal.py comprobar aislamiento por ámbito, cambio de día, reintentos y caducidad a 30 minutos con reloj fijo. Sin elegir almacenamiento.
 - **Aceptación local:** Devolver ambigüedad sin inventar zona, fecha ni identificador.
 - **Integración y validación:** Aplicar H2/H6 con T-019 y T-010 para resolver equivalencia temporal. Medir contexto antes de integrar el diálogo.
 - **Subtareas de la ficha**
