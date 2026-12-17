@@ -18,7 +18,10 @@ const digest = (message: string) =>
 // Exercise real prepared transactions with synthetic local signatures. No WAL
 // archive, external custodian, recovery guarantee or application entry point.
 export async function withSyntheticCustody(
-  run: (guarded: PrismaClient) => Promise<void>,
+  run: (
+    guarded: PrismaClient,
+    onNextPrepared: (action: () => Promise<void>) => void,
+  ) => Promise<void>,
 ) {
   const url = process.env.DATABASE_URL;
   if (
@@ -46,6 +49,7 @@ export async function withSyntheticCustody(
     decision = generateKeyPairSync("ed25519");
   let created = false;
   const pending = new Set<string>();
+  let beforeConfirmation: (() => Promise<void>) | undefined;
   try {
     await database.$executeRaw`CREATE SCHEMA ${id}`;
     created = true;
@@ -138,6 +142,10 @@ export async function withSyntheticCustody(
       decisionKey: decision.publicKey,
       async publish(write) {
         pending.add(write.gid);
+        // Hold the prepared write while a second real transaction competes.
+        const action = beforeConfirmation;
+        beforeConfirmation = undefined;
+        await action?.();
         const archiveDigest = digest("fixture-" + write.gid);
         const decisionMessage = [
           "agenda-rpo-local-prepared-v2",
@@ -180,7 +188,10 @@ export async function withSyntheticCustody(
         };
       },
     });
-    await run(guarded);
+    await run(guarded, (action) => {
+      beforeConfirmation = action;
+    });
+    if (beforeConfirmation) throw new Error("Expected a prepared write");
   } finally {
     try {
       for (const gid of pending) {

@@ -1074,7 +1074,14 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
 
 it
   .runIf(process.env.AGENDA_TEST_PREPARED === "1")
-  .each(["valid", "expired", "locked", "revoked"])(
+  .each([
+    "valid",
+    "expired",
+    "locked",
+    "revoked",
+    "approval-first",
+    "withdrawal-first",
+  ])(
   "protects the owner's approval and receipt with a %s challenge",
   async (scenario) => {
     const appointment = randomUUID(),
@@ -1121,7 +1128,7 @@ it
           patch: { title: "Nuevo" },
         },
       });
-      await withSyntheticCustody(async (guarded) => {
+      await withSyntheticCustody(async (guarded, onNextPrepared) => {
         let code = "",
           second = 60;
         const service = createApprovalChallengeService({
@@ -1168,7 +1175,59 @@ it
           });
         }
         second = scenario === "expired" ? 240 : 239;
-        if (scenario !== "valid") {
+        const withdraw = () =>
+          resolveAppointmentChangeRequest(
+            guarded,
+            assistant,
+            "WITHDRAW",
+            { requestId: request },
+            () => at(second),
+          );
+        const expectSingleResolution = async (recipientId: string) => {
+          expect(
+            await db.internalNotification.findMany({
+              where: { changeRequestId: request },
+              select: { recipientId: true },
+            }),
+          ).toEqual([{ recipientId }]);
+          expect(
+            await db.internalNotificationOutbox.count({
+              where: { notification: { changeRequestId: request } },
+            }),
+          ).toBe(1);
+        };
+        if (scenario === "withdrawal-first") {
+          onNextPrepared(async () => {
+            await expect(approve(owner, code)).rejects.toThrow(
+              "Local recovery protection unavailable",
+            );
+          });
+          expect(await withdraw()).toEqual({ status: "resolved" });
+          expect(await approve(owner, code)).toBe("denied");
+          expect(await withdraw()).toEqual({ status: "resolution-replayed" });
+          expect(
+            await db.appointmentChangeRequest.findUniqueOrThrow({
+              where: { id: request },
+            }),
+          ).toMatchObject({ status: "WITHDRAWN", resolvedBy: assistantId });
+          expect(
+            await db.approvalReceipt.count({ where: { requestId: request } }),
+          ).toBe(0);
+          expect(
+            await db.timedAppointment.findUniqueOrThrow({
+              where: { id: appointment },
+            }),
+          ).toMatchObject({ version: 1, title: sample.title });
+          await expectSingleResolution(ownerId);
+          return;
+        }
+        if (scenario === "approval-first") {
+          onNextPrepared(async () => {
+            await expect(withdraw()).rejects.toThrow(
+              "Local recovery protection unavailable",
+            );
+          });
+        } else if (scenario !== "valid") {
           expect(await approve(owner, code)).toBe("denied");
           expect(
             await db.approvalReceipt.count({ where: { requestId: request } }),
@@ -1186,6 +1245,10 @@ it
           return;
         }
         expect(await approve(owner, code)).toBe("applied");
+        if (scenario === "approval-first") {
+          expect(await withdraw()).toEqual({ status: "state-conflict" });
+          await expectSingleResolution(assistantId);
+        }
         expect(await approve(owner, code)).toBe("replayed");
         expect(await approve(owner, wrong)).toBe("idempotency-conflict");
         expect(
