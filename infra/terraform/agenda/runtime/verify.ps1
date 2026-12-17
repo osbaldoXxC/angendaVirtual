@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)] [string] $Image,
     [Parameter(Mandatory)] [ValidatePattern('^[a-f0-9]{40}$')] [string] $Revision,
-    [string] $OpenSsl = 'openssl'
+    [string] $OpenSsl = 'openssl',
+    [switch] $WithProxy
 )
 $ErrorActionPreference = 'Stop'
 $info = docker image inspect $Image --format '{{.Id}}|{{.Os}}|{{.Architecture}}|{{.Config.User}}|{{index .Config.Labels "org.opencontainers.image.revision"}}'
@@ -13,6 +14,8 @@ $fixture = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath
 $net = $null
 $db = $null
 $api = $null
+$secondApi = $null
+$proxy = $null
 $oldPg = $env:POSTGRES_PASSWORD
 $oldDb = $env:DATABASE_URL
 function New-TestSecret { [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant() }
@@ -26,7 +29,7 @@ try {
     $key = Join-Path $fixture 'tls.key'
     $cert = Join-Path $fixture 'tls.pem'
     $ssl = (Get-Command $OpenSsl -CommandType Application | Select-Object -First 1).Source
-    & $ssl req -x509 -newkey rsa:2048 -nodes -days 1 -sha256 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' -keyout $key -out $cert 2>$null
+    & $ssl req -x509 -newkey rsa:2048 -nodes -days 1 -sha256 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1,DNS:localhost' -keyout $key -out $cert 2>$null
     if ($LASTEXITCODE) { throw 'Fixture TLS creation failed' }
 
     $file = Join-Path $fixture '00000.txt'
@@ -64,7 +67,7 @@ try {
 
     $settings = [ordered]@{
         AGENDA_CHANNEL = 'web'
-        AGENDA_HTTPS_ORIGIN = 'https://127.0.0.1:8443'
+        AGENDA_HTTPS_ORIGIN = $(if ($WithProxy) { 'https://127.0.0.1:9443' } else { 'https://127.0.0.1:8443' })
         AGENDA_HTTPS_PORT = '8443'
         AGENDA_TLS_KEY_PATH = '/test/tls.key'
         AGENDA_TLS_CERT_PATH = '/test/tls.pem'
@@ -81,8 +84,35 @@ try {
     }
     $settings.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" } | Set-Content -LiteralPath $envFile -Encoding utf8NoBOM
     $testMount = "type=bind,source=$($fixture.FullName),target=/test,readonly"
-    $api = docker run --detach @common --name "$run-api" --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp --mount $testMount --env-file $envFile --env DATABASE_URL $backendImage
+    $backendNet = $net
+    if ($WithProxy) {
+        $nginxImage = 'nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce'
+        $proxyConfig = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'nginx-lab.conf')).Path
+        $proxy = docker run --detach @common --name "$run-proxy" --user nginx:nginx --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp --mount "type=bind,source=$key,target=/test/tls.key,readonly" --mount "type=bind,source=$cert,target=/test/tls.pem,readonly" --mount "type=bind,source=$proxyConfig,target=/lab/nginx.conf,readonly" --entrypoint nginx $nginxImage -g 'daemon off;' -c /lab/nginx.conf -e stderr
+        if ($LASTEXITCODE -or $proxy -notmatch '^[a-f0-9]{64}$') { throw 'Nginx startup failed' }
+        $backendNet = "container:$proxy"
+    }
+    $apiArgs = @('--pull','never','--platform',"linux/$architecture",'--network',$backendNet,'--label',"agenda.test=$run",'--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--tmpfs','/tmp','--mount',$testMount,'--env-file',$envFile,'--env','DATABASE_URL')
+    $api = docker run --detach @apiArgs --name "$run-api" $backendImage
     if ($LASTEXITCODE -or $api -notmatch '^[a-f0-9]{64}$') { throw 'Backend container startup failed' }
+    if ($WithProxy) {
+        $secondApi = docker run --detach @apiArgs --name "$run-api-b" --env AGENDA_HTTPS_PORT=8444 $backendImage
+        if ($LASTEXITCODE -or $secondApi -notmatch '^[a-f0-9]{64}$') { throw 'Second backend container startup failed' }
+        $proxyProbe = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'proxy-probe.mjs')
+        foreach ($phase in 'healthy','failover') {
+            if ($phase -eq 'failover') {
+                docker stop --timeout 5 $api | Out-Null
+                if ($LASTEXITCODE) { throw 'Could not stop test replica A' }
+            }
+            $proxyProbe | docker exec --interactive --env "AGENDA_TEST_PHASE=$phase" $secondApi node --import /app/apps/backend/node_modules/tsx/dist/loader.mjs --input-type=module -
+            if ($LASTEXITCODE) {
+                docker logs --tail 8 $proxy
+                throw "Proxy TLS check failed during $phase"
+            }
+        }
+        Write-Output "T029_BACKEND_REVISION_PASS $Revision"
+        return
+    }
     $probe = @"
 const { get } = require("node:https");
 const { readFileSync } = require("node:fs");
@@ -116,8 +146,12 @@ function check(port, headers) {
     if ($LASTEXITCODE) { docker logs --tail 5 $api; throw 'Runtime TLS check failed' }
     Write-Output "T029_BACKEND_REVISION_PASS $Revision"
 } finally {
-    try { Remove-TestContainer $api } finally {
-        try { Remove-TestContainer $db } finally {
+    try {
+        try { Remove-TestContainer $secondApi } finally { Remove-TestContainer $api }
+    } finally {
+        try {
+            try { Remove-TestContainer $proxy } finally { Remove-TestContainer $db }
+        } finally {
             if ($net -match '^[a-f0-9]{64}$') { docker network rm $net | Out-Null }
             $env:DATABASE_URL = $oldDb
             $env:POSTGRES_PASSWORD = $oldPg
