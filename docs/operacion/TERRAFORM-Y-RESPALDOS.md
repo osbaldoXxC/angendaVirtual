@@ -511,3 +511,31 @@ artefacto de aplicación ARM64 y su configuración de ejecución, migración
 y custodia. El titular reservó los cambios de DNS.
 [Requisitos HTTPS entre CloudFront y el origen](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-https-cloudfront-to-custom-origin.html).
 G10–G12 siguen parciales y el pipeline de GitHub valida sin credenciales AWS.
+
+## T-029 · Nombres de staging en Hostinger
+
+El titular autorizó usar subdominios de `oamdevsol.site` para Agenda Virtual.
+Los dos certificados públicos se solicitaron en Virginia con validación
+por DNS. El certificado de CloudFront cubre los nombres de web y API. El
+certificado exportable corresponde al origen privado y se instalará en
+el proceso que termine TLS en EC2.
+
+| Nombre | Uso |
+| --- | --- |
+| `agenda-staging.oamdevsol.site` | Web de staging |
+| `api-agenda-staging.oamdevsol.site` | HTTPS de la API |
+| `origen-agenda-staging.oamdevsol.site` | Nombre TLS del origen VPC de CloudFront |
+
+El 17 de diciembre de 2026 se publicaron únicamente los tres CNAME de
+validación generados por ACM, con TTL de 300 segundos. Se verificó por
+Hostinger que los 12 registros anteriores conservaron exactamente su
+configuración. Las consultas a ambos servidores autoritativos y a dos
+resolutores públicos devolvieron los tres valores previstos. Los
+CNAME públicos de la web y la API se crean cuando la distribución de
+staging tenga un destino comprobado. La EC2 carece de dirección pública.
+
+Mantener los CNAME de validación para la renovación. Antes de habilitar
+tráfico, instalar y verificar el certificado, su cadena y el nombre de
+origen desde CloudFront. Conservar la clave privada fuera de Git y de
+los archivos de estado de Terraform. Ver [validación DNS de ACM](https://docs.aws.amazon.com/acm/latest/userguide/dns-validation.html)
+y [HTTPS hacia el origen](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-https-cloudfront-to-custom-origin.html).
