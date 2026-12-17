@@ -233,3 +233,71 @@ independiente. Una restauración depende de la base y del WAL requerido.
 La compresión observada en datos ficticios deja pendiente medir objetos
 reales representativos con la configuración aprobada y sus costos
 completos. G11 y G12 siguen pendientes.
+
+## T-029 · Continuidad de PostgreSQL en Virginia
+
+**Decisión de laboratorio del 17 de diciembre de 2026.** Con gasto
+incremental autorizado de 0 USD se mantienen las pruebas en Docker.
+El tope mensual de 18 USD incluye impuestos y pruebas. El tope por sí
+mismo no constituye una autorización de gasto.
+
+El [modelo de Terraform](../../infra/terraform/agenda/continuity/main.tf)
+compara 744 horas Linux bajo demanda en `us-east-1`. Reparte los 20 GiB
+del escenario anterior entre 8 de arranque y 12 de datos por servidor.
+Es una hipótesis de cálculo. Faltan mediciones de capacidad, espacio para
+WAL, restauración y margen operativo. El servidor de aplicación candidato
+es una `t4g.small`. En el escenario RDS solo conserva el disco de arranque.
+Una IPv4 pública en la columna derecha añade 3,72 USD al servidor de API.
+La réplica se mantiene privada.
+
+| Alternativa | Base sin IPv4 pública (USD) | Con una IPv4 pública (USD) | Qué se recupera |
+| --- | ---: | ---: | --- |
+| Una EC2 con gp3 en una sola zona | 14,0992 | 17,8192 | Recrear desde copia y WAL si se pierde la zona |
+| Una EC2 con dos discos de datos en espejo local | 15,0592 | 18,7792 | Un disco si el espejo está configurado y sano. Sigue dependiendo del mismo host y zona |
+| Una EC2 y datos en un volumen gp3 Multi-AZ | 15,0592 | 18,7792 | Otra zona puede asumir el volumen. Se requiere cómputo, arranque y redirección de tráfico |
+| Dos EC2 con PostgreSQL síncrono y dos juegos de discos | 28,1984 | 31,9184 | Otro proceso de PostgreSQL, sujeto a aislamiento del anterior y promoción segura |
+| Una EC2 de aplicación y RDS PostgreSQL Multi-AZ | 41,5472 | 45,2672 | Conmutación administrada de la base. La aplicación debe reconectar y sigue dependiendo de su EC2 |
+
+Las cifras son subtotales, sin descuentos, impuestos, egreso, CPU extra,
+monitoreo, ingreso TLS, copias, solicitudes S3, pruebas, cómputo de
+reemplazo o tiempo de solapamiento. Las transferencias de réplica del
+propio volumen están incluidas en la [tarifa EBS Multi-AZ](https://aws.amazon.com/ebs/pricing/).
+La transmisión de WAL entre dos servidores requiere evaluar la red por
+separado. Con 20 GiB de arranque más 20 GiB de datos Multi-AZ se obtienen
+17,2992 USD sin IPv4 pública y 21,0192 USD con ella.
+
+La opción Multi-AZ de 8 + 12 GiB deja 2,9408 USD para el resto del mes
+sin IPv4 pública. El ejemplo de un archivo WAL bruto por cada cinco
+minutos de actividad continua cuesta por sí solo 3,14820 USD al mes.
+Bajo ese supuesto se llega a 18,2074 USD antes de los demás cargos.
+No reducir protección, retención o frecuencia de custodia para ajustar
+el resultado. Medir el volumen comprimido y el patrón real antes de decidir.
+
+### Reproducción y alcance
+
+`3055372` contiene el [catálogo de seis SKU](../../infra/terraform/agenda/continuity/catalog.json).
+AWS CLI cotejó precio On-Demand, moneda, unidad y región mediante
+[GetProducts](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_pricing_GetProducts.html).
+Para RDS se verificó que PostgreSQL 18.7 admite `db.t4g.micro` Multi-AZ
+de dos instancias con gp3 desde 20 GiB. La tarifa base del servicio de
+base de datos es 744 × 0,032 + 20 × 0,23 = 28,408 USD, sin la API.
+[Precios de RDS PostgreSQL](https://aws.amazon.com/rds/postgresql/pricing/).
+
+```powershell
+& ./infra/terraform/agenda/scripts/verify-public-rates.ps1
+terraform -chdir=infra/terraform/agenda/continuity fmt -check
+terraform -chdir=infra/terraform/agenda/continuity init -backend=false -input=false
+terraform -chdir=infra/terraform/agenda/continuity validate
+terraform -chdir=infra/terraform/agenda/continuity test
+terraform -chdir=infra/terraform/agenda/continuity plan -input=false -lock=false
+terraform -chdir=infra/terraform/agenda/continuity plan -input=false -lock=false -var=public_ipv4=true
+```
+
+Solo el primer comando consulta AWS. El resto opera sobre un directorio
+aislado sin proveedores externos, recursos ni estado remoto. El uso de
+`-lock=false` se limita a este cálculo local. Se verificaron ambas
+versiones de Terraform, 1.9.5 y 1.17.3, con nueve pruebas de plan cada
+una. `additional_usd` permite introducir los demás cargos por alternativa.
+Los resultados distinguen costos desconocidos, exceso y necesidad de
+revisión. Ninguna salida habilita despliegue. AP549, AP1173 y AP1175
+siguen parciales. No se ejecutaron cambios en AWS ni en DNS.

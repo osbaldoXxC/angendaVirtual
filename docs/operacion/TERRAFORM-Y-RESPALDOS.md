@@ -355,3 +355,31 @@ Con la configuración aislada de Compose, el comando de la imagen pasó
 typecheck, lint, 162 pruebas Vitest y dos pruebas Node de voz. Vitest
 registró 31 pruebas omitidas. La verificación web con Edge se ejecuta
 en el host.
+
+### Alcance del plan de continuidad de T-029
+
+El [plan local de continuidad](../../infra/terraform/agenda/continuity/main.tf)
+calcula subtotales. La [prueba de réplica](runbooks/recuperacion-local.md)
+funciona en Docker. Ninguno de los dos configura recursos de AWS.
+
+Antes de diseñar una migración se debe identificar explícitamente la
+instalación autorizada, el volumen que alberga PostgreSQL, el destino de
+copias, el cómputo de recuperación, la zona alternativa y el modo de
+aislar al primario. No inferir réplicas a partir del número de volúmenes.
+Dos EBS convencionales no se sincronizan al adjuntarlos. Con
+[EBS Multi-AZ](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-multi-az-volumes.html)
+se solicita la zona de reserva al crear un volumen. Un volumen existente
+de una sola zona requiere migración a otro volumen desde una copia
+consistente. No se convierte en el lugar. Validar cifrado explícito, copia
+restaurable, cadena WAL, controles de T-032, corte y reversión antes de
+autorizar cualquier cambio.
+
+El modelo local de AWS CLI 2.32.21 no expuso el campo Multi-AZ en
+`aws ec2 create-volume --generate-cli-skeleton input`. La
+[referencia de AWS CLI](https://docs.aws.amazon.com/cli/latest/reference/ec2/create-volume.html)
+sí documenta la opción. Antes de aprovisionar, auditar la versión de
+CLI y confirmar compatibilidad del esquema del proveedor Terraform
+seleccionado con el campo, sus cambios y su lectura posterior. No
+sustituirlo por Multi-Attach ni crear dos discos sin replicación.
+No se añadieron proveedores, estado, credenciales, identificadores de
+cuenta ni dominios al repositorio.

@@ -171,3 +171,78 @@ una restauración a un punto determinado y no la garantía de éxito del
 protocolo de T-032. Una observación por plataforma, sin comparación de
 rendimiento ni certificación de RPO o RTO. AP539, AP540, AP543, AP1178,
 AP1185 y AP1188 conservan evidencia local parcial. G11 sigue pendiente.
+
+## Caída de PostgreSQL con réplica síncrona
+
+El caso de `4b0b6df` ensaya **dos procesos PostgreSQL 18.7**, con
+directorios separados y sockets Unix dentro de un contenedor sin red.
+Los directorios están en memoria temporal. El servidor de réplica nace de
+una copia física verificada. No se usan datos, procesos o discos de AWS.
+
+```powershell
+$probe = (Resolve-Path './infra/terraform/agenda/scripts/recovery-local/verify-synchronous-standby.sh').Path
+$image = 'postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a'
+foreach ($platform in 'linux/amd64','linux/arm64') {
+    docker run --rm --pull never --platform $platform --network none --cpus 2 --memory 2g --label agenda.ticket=T-029 --user postgres --tmpfs '/work:rw,size=768m,mode=1777' --mount "type=bind,source=$probe,target=/probe.sh,readonly" --entrypoint bash $image -ec 'set -o pipefail; tr -d "\r" </probe.sh | timeout 300 bash'
+    if ($LASTEXITCODE -ne 0) { throw "Falló el ensayo en $platform" }
+}
+```
+
+1. Verificar el identificador del clúster, estado de réplica `streaming|sync`
+   y [confirmación remota aplicada](https://www.postgresql.org/docs/18/runtime-config-wal.html#GUC-SYNCHRONOUS-COMMIT).
+   Pausar el replay y escribir en una transacción una revisión, una eliminación y una revocación ficticias.
+2. Exigir que el escritor espere en `SyncRep` y que la réplica conserve la
+   versión anterior. Reanudar el replay, verificar el fin correcto del cliente
+   y leer los cambios en la réplica. Registrar la posición aplicada.
+3. Rechazar promoción con el primario activo. Interrumpir explícitamente
+   el proceso del laboratorio, verificar que se detuvo, rechazar identidad
+   incorrecta y posición aún no alcanzada. Promover únicamente el destino
+   correcto que ya cubre el punto registrado.
+4. Comprobar revisión 2, ausencia de la fila eliminada y revocación vigente.
+   Exigir fallo de escritura en la nueva conexión por el modo de solo
+   lectura predeterminado. En producción dicho valor predeterminado
+   puede cambiarse y es insuficiente para controlar el acceso. Mantener
+   la protección independiente y el bloqueo de escrituras de T-032.
+
+PASS el 17 de diciembre de 2026 en Docker 28.5.1. Desde la solicitud
+de parada inmediata hasta las comprobaciones posteriores a la promoción,
+el reloj de pared del contenedor midió 259 ms en AMD64 y 2 073 ms en
+ARM64 emulado. Una observación por plataforma. En ambas se verificó la
+posición `0/3036A88`. Estas cifras excluyen detección real del incidente,
+aprovisionamiento, red, cambio de endpoint, reconexión y reanudación
+segura de la agenda. No estiman el RTO de AWS.
+
+### Respuesta propuesta por tipo de fallo
+
+- **Proceso caído con disco sano.** Impedir escrituras hasta comprobar
+  recuperación, consistencia y vigencia de las decisiones de seguridad.
+  Un supervisor puede reiniciar el proceso. Un fallo de PostgreSQL por
+  sí solo no justifica cambiar de zona.
+- **Host o zona inaccesible.** Un segundo disco local comparte el fallo.
+  Con [EBS Multi-AZ](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-multi-az-volumes.html)
+  la réplica de datos existe sin otra instancia activa, pero el volumen
+  no conmuta automáticamente. Confirmar que el primario anterior quedó
+  aislado, la réplica es válida y está sincronizada antes de solicitar la
+  conmutación autorizada. Comprobar zona activa, conectar el volumen al
+  host de recuperación, montar, arrancar, reconciliar y redirigir la API.
+  La llamada de conmutación altera el volumen. No utilizarla para sondeo.
+  Si la réplica está desfasada, bloquear la confirmación de nuevas escrituras
+  sin custodia verificable. Conservar copias base y WAL independientes.
+- **Dos servidores PostgreSQL.** La espera síncrona puede detener
+  confirmaciones si desaparece la réplica. Para automatizar la promoción
+  se necesitan detección independiente y [aislamiento verificable del
+  primario anterior](https://www.postgresql.org/docs/18/warm-standby-failover.html).
+  Una falta de respuesta de red no demuestra que el primario esté apagado.
+  Reconstruir la reserva antes de recuperar la protección normal.
+- **RDS Multi-AZ.** AWS [conmuta el endpoint de la base](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.Failover.html).
+  El cliente debe reconectar y resolver operaciones inciertas por su
+  identidad antes de reintentar. Aún hace falta proteger el servidor de API.
+- **Borrado accidental, corrupción o compromiso.** La réplica puede
+  reproducir el daño. Restaurar a un punto seguro desde copias y WAL
+  aislados, reconciliar permisos, borrados, auditoría y decisiones de T-032
+  antes de reabrir. No promover a ciegas.
+
+El ensayo no implementa un detector de caídas, un mecanismo distribuido de
+exclusión ni un servicio de alta disponibilidad. AP545, AP546 y AP1178
+tienen solo evidencia de laboratorio con tablas sintéticas. G11 continúa
+abierto.
