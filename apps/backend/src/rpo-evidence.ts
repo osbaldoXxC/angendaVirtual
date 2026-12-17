@@ -285,3 +285,104 @@ export function verifyLocalRpoEvidenceAdvance(
   }
   return evidence;
 }
+
+const preparedWriteContext = z.strictObject({
+  runId: z.string().regex(/^[a-f0-9]{32}$/),
+  systemIdentifier: evidenceIdentity.shape.systemIdentifier,
+  timeline: z
+    .string()
+    .regex(/^[0-9A-F]{8}$/)
+    .refine((value) => value !== "00000000"),
+  preparedLsn: walPosition,
+  archiveDigest: digest,
+  gid: identifier,
+  xid: nonnegativeCounter.refine((value) => value !== "0"),
+  generation: nonnegativeCounter,
+  deadlineMs: epochMillis,
+});
+
+const signedFile = z.strictObject({ message: z.string().max(1024), signature });
+const preparedWriteReceipt = z.strictObject({
+  decision: signedFile,
+  custody: signedFile,
+  recoverableAtMs: epochMillis,
+  publishedAtMs: epochMillis,
+});
+
+type PreparedWriteContext = z.infer<typeof preparedWriteContext>;
+type PreparedWriteTrust = {
+  expected: PreparedWriteContext;
+  decisionKey: KeyObject;
+  custodyKey: KeyObject;
+  serverTimeMs: number;
+};
+
+function serializedPreparedCommit(context: PreparedWriteContext): string {
+  return [
+    "agenda-rpo-local-prepared-v2",
+    "pending",
+    context.runId,
+    context.systemIdentifier,
+    context.timeline,
+    context.preparedLsn,
+    context.archiveDigest,
+    "commit",
+    context.gid,
+    context.xid,
+    context.generation,
+    context.deadlineMs,
+    "",
+  ].join("\n");
+}
+
+/** Check two independently pinned signatures against the locally prepared write. */
+export function verifyLocalRpoWriteConfirmation(
+  input: unknown,
+  trust: PreparedWriteTrust,
+): boolean {
+  const { decisionKey, custodyKey, serverTimeMs } = trust;
+  const expected = preparedWriteContext.safeParse(trust.expected);
+  const receipt = preparedWriteReceipt.safeParse(input);
+  if (
+    !expected.success ||
+    !receipt.success ||
+    !epochMillis.safeParse(serverTimeMs).success ||
+    !isEd25519PublicKey(decisionKey) ||
+    !isEd25519PublicKey(custodyKey) ||
+    decisionKey.equals(custodyKey)
+  ) {
+    return false;
+  }
+
+  const { decision, custody, recoverableAtMs, publishedAtMs } = receipt.data;
+  const confirmationDeadline = Math.min(
+    expected.data.deadlineMs,
+    recoverableAtMs + maxRecoverableAgeMs,
+    publishedAtMs + maxObservationAgeMs,
+  );
+  if (
+    recoverableAtMs > publishedAtMs ||
+    publishedAtMs > serverTimeMs ||
+    serverTimeMs >= confirmationDeadline ||
+    decision.message !== serializedPreparedCommit(expected.data) ||
+    !verifiesSignature(decision.message, decision.signature, decisionKey)
+  ) {
+    return false;
+  }
+
+  const decisionDigest = createHash("sha256")
+    .update(decision.message)
+    .update(decision.signature)
+    .digest("hex");
+  const expectedCustody = [
+    "agenda-rpo-local-write-custody-v1",
+    decisionDigest,
+    recoverableAtMs,
+    publishedAtMs,
+    "",
+  ].join("\n");
+  return (
+    custody.message === expectedCustody &&
+    verifiesSignature(custody.message, custody.signature, custodyKey)
+  );
+}

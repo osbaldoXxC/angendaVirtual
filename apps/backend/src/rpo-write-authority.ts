@@ -113,8 +113,8 @@ export async function recordLocalRpoEvidence(
 /**
  * Hold the shared authority lock until the caller's transaction ends. The
  * exclusive revocation lock therefore waits for previously admitted writes.
- * Admission stays closed until the evidence and durable commit bound can
- * both be verified inside the guarded workflow.
+ * Admission stays closed until the caller uses the verified write
+ * confirmation protocol throughout its transaction and recovery workflow.
  */
 export async function holdRpoWriteAuthority(
   tx: Prisma.TransactionClient,

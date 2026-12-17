@@ -97,9 +97,9 @@ check_archived_source_outcomes() {
 }
 
 load_prepare_proof() {
-    read -r origin_id stop_lsn stop_segment rollback_xid commit_xid source_end_lsn </vault/prepare-proof
+    read -r origin_id stop_lsn stop_segment rollback_xid commit_xid source_end_lsn recoverable_at </vault/prepare-proof
     [[ "$origin_id" =~ ^[0-9]+$ && "$stop_lsn" =~ ^[0-9A-F]+/[0-9A-F]+$ ]]
-    [[ "$source_end_lsn" =~ ^[0-9A-F]+/[0-9A-F]+$ ]]
+    [[ "$source_end_lsn" =~ ^[0-9A-F]+/[0-9A-F]+$ && "$recoverable_at" =~ ^[0-9]{13}$ ]]
     [[ "$stop_segment" =~ ^[0-9A-F]{24}$ && "$rollback_xid" =~ ^[0-9]+$ && "$commit_xid" =~ ^[0-9]+$ ]]
     [[ "${RPO_PREPARE_RUN_ID:-}" =~ ^[0-9a-f]{32}$ ]]
     pg_verifybackup "$backup" >/dev/null
@@ -111,11 +111,13 @@ load_prepare_proof() {
     else
         check_archived_source_outcomes "$stop_lsn" "$source_end_lsn" "${stop_segment:0:8}" "$rollback_xid" "$commit_xid"
     fi
-    archive_digest=$(
-        cd /vault
-        sha256sum -- prepare-proof base/backup_manifest wal/[0-9A-F]* | sha256sum | cut -d' ' -f1
-    )
+    archive_digest=$(prepared_archive_digest)
 }
+
+prepared_archive_digest() (
+    cd /vault
+    sha256sum -- prepare-proof base/backup_manifest wal/[0-9A-F]* | sha256sum | cut -d' ' -f1
+)
 
 decision_payload() {
     printf '%s\n' 'agenda-rpo-local-prepared-v2' "$mode" "$RPO_PREPARE_RUN_ID" "$origin_id" \
@@ -227,6 +229,46 @@ verify_signed_decisions() {
     matches_signed_decision "$decisions/rollback" "$decisions/rollback.sig" rollback rpo-pitr-rollback "$rollback_xid"
     matches_signed_decision "$decisions/commit" "$decisions/commit.sig" commit rpo-pitr-commit "$commit_xid"
     printf 'RPO_PREPARE_SIGNED_DECISION arch=%s altered=denied wrong_xid=denied missing=denied other_run=denied key=pinned\n' "$(uname -m)"
+}
+
+encode_file() { base64 -w 0 -- "$1" | tr '+/' '-_' | tr -d '='; }
+
+publish_write_confirmation() {
+    test "$mode" = pending
+    test ! -w /vault
+    test ! -w "$decisions"
+    load_prepare_proof
+    verify_signed_decisions
+    require_fresh_grant
+
+    local decision_signature decision_digest published_at
+    decision_signature=$(encode_file "$decisions/commit.sig")
+    decision_digest=$(
+        { cat "$decisions/commit"; printf '%s' "$decision_signature"; } | sha256sum | cut -d' ' -f1
+    )
+    published_at=$(date -u +%s%3N)
+    if [ "$published_at" -lt "$recoverable_at" ] || [ "$published_at" -ge "$RPO_PREPARE_GRANT_DEADLINE" ]; then
+        return 1
+    fi
+    openssl genpkey -algorithm ED25519 -out "$work/custody.pem"
+    (
+        set -o noclobber
+        openssl pkey -in "$work/custody.pem" -pubout >/confirmation/custody.pub
+        printf '%s\n' 'agenda-rpo-local-write-custody-v1' "$decision_digest" "$recoverable_at" "$published_at" \
+            >/confirmation/custody
+    )
+    openssl pkeyutl -sign -rawin -inkey "$work/custody.pem" -in /confirmation/custody -out /confirmation/custody.sig
+    sync -f /confirmation
+    openssl pkeyutl -verify -rawin -pubin -inkey /confirmation/custody.pub \
+        -in /confirmation/custody -sigfile /confirmation/custody.sig >/dev/null
+    verify_pending_publication
+    require_fresh_grant
+
+    printf 'RPO_WRITE_RECOVERABLE %s %s\n' "$recoverable_at" "$published_at"
+    printf 'RPO_WRITE_DECISION %s %s %s\n' "$(encode_file "$decisions/commit")" \
+        "$decision_signature" "$(encode_file "$decisions/operator.pub")"
+    printf 'RPO_WRITE_CUSTODY %s %s %s\n' "$(encode_file /confirmation/custody)" \
+        "$(encode_file /confirmation/custody.sig)" "$(encode_file /confirmation/custody.pub)"
 }
 
 resolve_pending_decisions() {
@@ -349,7 +391,9 @@ SQL
     pg_basebackup -D "$backup" -X stream --checkpoint=fast --no-password
     pg_verifybackup "$backup" >/dev/null
 
-    local rollback_xid commit_xid stop_lsn stop_segment source_end_lsn
+    local rollback_xid commit_xid stop_lsn stop_segment source_end_lsn recoverable_at
+    recoverable_at=$(sql -c 'SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint')
+    [[ "$recoverable_at" =~ ^[0-9]{13}$ ]]
     rollback_xid=$(prepare_request 1 rpo-pitr-rollback)
     commit_xid=$(prepare_request 2 rpo-pitr-commit)
     [[ "$rollback_xid" =~ ^[0-9]+$ && "$commit_xid" =~ ^[0-9]+$ ]]
@@ -373,9 +417,13 @@ SQL
         archive_through "$source_end_lsn" >/dev/null
         check_archived_source_outcomes "$stop_lsn" "$source_end_lsn" "${stop_segment:0:8}" "$rollback_xid" "$commit_xid"
     fi
-    printf '%s %s %s %s %s %s\n' "$(cluster_id)" "$stop_lsn" "$stop_segment" \
-        "$rollback_xid" "$commit_xid" "$source_end_lsn" >/vault/prepare-proof
+    printf '%s %s %s %s %s %s %s\n' "$(cluster_id)" "$stop_lsn" "$stop_segment" \
+        "$rollback_xid" "$commit_xid" "$source_end_lsn" "$recoverable_at" >/vault/prepare-proof
     sync -f /vault
+    if [ "$mode" = pending ]; then
+        printf 'RPO_WRITE_ORIGIN %s %s %s %s %s\n' "$(cluster_id)" "${stop_segment:0:8}" \
+            "$stop_lsn" "$(prepared_archive_digest)" "$commit_xid"
+    fi
     printf 'RPO_PREPARE_ARCHIVED arch=%s stop_lsn=%s source_outcomes=%s\n' "$(uname -m)" "$stop_lsn" "$source_outcomes"
 }
 
@@ -443,6 +491,7 @@ SQL
 case "$1" in
     source) source_backup ;;
     sign) sign_decisions ;;
+    custody) publish_write_confirmation ;;
     restore) restore_backup normal ;;
     restore-conflict) test "$mode" = archived; restore_backup conflict ;;
     *) exit 2 ;;
