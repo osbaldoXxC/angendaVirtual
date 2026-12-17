@@ -58,3 +58,26 @@ jobs:
           terraform -chdir=private init -backend=false -lockfile=readonly
           terraform -chdir=private validate
           terraform -chdir=private test
+
+  staging-local:
+    name: Staging smoke without AWS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.22.3
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm --filter @agenda-virtual/backend exec prisma generate
+        env:
+          DATABASE_URL: postgresql://127.0.0.1:5432/agenda_test
+      - name: Load the pinned PostgreSQL image
+        run: docker pull postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a
+      - name: Start the built web and backend with synthetic PostgreSQL
+        shell: pwsh
+        run: ./infra/terraform/agenda/scripts/staging-local/verify.ps1 -RunIntegration
