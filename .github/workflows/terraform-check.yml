@@ -1,0 +1,60 @@
+name: Terraform offline
+on:
+  pull_request:
+    paths:
+      - "infra/terraform/agenda/**"
+      - ".github/workflows/terraform-check.yml"
+  push:
+    branches: [develop]
+    paths:
+      - "infra/terraform/agenda/**"
+      - ".github/workflows/terraform-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  terraform-offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      AWS_EC2_METADATA_DISABLED: "true"
+      AWS_CONFIG_FILE: /dev/null
+      AWS_SHARED_CREDENTIALS_FILE: /dev/null
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+      CHECKPOINT_DISABLE: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: infra/terraform/agenda
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check pinned Terraform and AWS CLI archives
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_linux_amd64.zip -o terraform.zip
+          curl -fsSL --retry 3 https://awscli.amazonaws.com/awscli-exe-linux-x86_64-2.43.7.zip -o awscli.zip
+          echo 'c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510  terraform.zip' | sha256sum -c -
+          echo '392c068dbe744158b8d78b799d45ce2cab314718a59c52ca87f1a023351260c7  awscli.zip' | sha256sum -c -
+          unzip -q terraform.zip terraform -d tools
+          unzip -q awscli.zip 'aws/dist/*' -d tools
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/tools/aws/dist" >> "$GITHUB_PATH"
+      - name: Check EC2 Multi-AZ command shapes without AWS access
+        run: bash scripts/verify-cli-offline.sh
+      - name: Validate and plan the local cost model
+        run: |
+          terraform fmt -check -recursive
+          terraform -chdir=continuity init -backend=false
+          terraform -chdir=continuity validate
+          terraform -chdir=continuity test
+          terraform -chdir=continuity plan -refresh=false -lock=false
+      - name: Plan private infrastructure with a mock provider
+        run: |
+          terraform -chdir=private init -backend=false -lockfile=readonly
+          terraform -chdir=private validate
+          terraform -chdir=private test
