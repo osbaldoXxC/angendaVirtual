@@ -542,6 +542,8 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Corte independiente de B (M02.02/03, AP24, AP1076, AP1164)**. En `apps/mobile/src/PushConsent.tsx` descartar decisiones y operaciones pendientes al cambiar de sesión o salir del primer plano. En `apps/mobile/tests/notification-inbox.test.mjs` simular permiso tardío y denegación de una sesión previa, sin registrar tokens ni alterar la sesión de M01.
+- **Evidencia local B en 1a5b779**. Windows, `vitest run apps/mobile/tests/notification-inbox.test.mjs` PASS en Edge con entorno simulado y `pnpm verify` PASS. Permiso tardío descartado tras cambio de sesión y segundo plano, 401 anterior sin cerrar la sesión nueva y sin generar tokens. Siguen pendientes la integración de M01, A06 y A07, Maestro y dispositivos reales.
 - **Estado:** BLOCKED. PARTIAL. Corte 02/03 en 6e3a71b. Buzón independiente de push y limpieza al revocar detalle o denegar buzón. Fixture Edge con Expo y sesión simulados, sin generar tokens. Format:check y pnpm verify PASS. AP24 y AP1076 parciales. Ampliación en 913b8f5. AP1076/AP1164 parciales. Edge PASS con sesión simulada, salida a segundo plano y respuesta tardía. Sin registro de tokens. Integración pendiente de T-015, T-011, T-012, H2/H3 y validación nativa. Lease de B retenido.
 - **Programación independiente:** 02/03 · Panel de consentimiento y estados de aviso sin registrar token.
 - **Rutas del corte:** `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/NotificationInbox.tsx`.
