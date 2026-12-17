@@ -88,9 +88,13 @@ async function lockWork(
     const [assignment] = await tx.$queryRaw<
       Array<{ completed_at: Date | null; link_revision: number | null }>
     >`
-      SELECT completed_at, link_revision FROM appointment_assignments WHERE owner_id = ${scope.owner_id}::uuid
+      SELECT completed_at, link_revision FROM appointment_assignments x WHERE owner_id = ${scope.owner_id}::uuid
         AND appointment_id = ${scope.appointment_id}::uuid AND assignee_id = ${scope.recipient_id}::uuid
-        AND removed_at IS NULL FOR UPDATE
+        AND removed_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM assignment_reminder_confirmations p
+          WHERE p.assignment_id = x.id AND p.confirmed_at IS NULL
+        ) FOR UPDATE
     `;
     if (
       !assignment ||
@@ -170,7 +174,7 @@ function isCurrent(work: Locked, now: Date): boolean {
     !work.cancelled_at &&
     !work.completed_at &&
     work.revision === work.version &&
-    work.starts_at > now &&
+    work.due_at < work.starts_at &&
     work.due_at > now
   );
 }
