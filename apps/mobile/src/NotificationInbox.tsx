@@ -23,6 +23,7 @@ type Item = {
 };
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const pageSize = 50;
 type InboxProps = {
   locale: Locale;
   session: ReturnType<typeof createMobileSession>;
@@ -156,10 +157,16 @@ function SessionInbox({ locale, session, onUnauthorized }: InboxProps) {
       if (turn !== generation.current) return;
       if (
         !Array.isArray(data.items) ||
+        data.items.length > pageSize ||
         !data.items.every(
-          (item: Item) =>
+          (item: Item, index: number) =>
+            item !== null &&
             typeof item.id === "string" &&
             uuid.test(item.id) &&
+            // Canonical UUID strings sort in the same order as PostgreSQL
+            // UUIDs. A continuation must stay strictly after its anchor.
+            item.id.toLowerCase() >
+              (index ? data.items[index - 1].id.toLowerCase() : (next ?? "")) &&
             typeof item.createdAt === "string" &&
             Number.isFinite(Date.parse(item.createdAt)) &&
             [
@@ -177,27 +184,20 @@ function SessionInbox({ locale, session, onUnauthorized }: InboxProps) {
         ) ||
         !(
           data.nextCursor === null ||
-          (typeof data.nextCursor === "string" && uuid.test(data.nextCursor))
+          (typeof data.nextCursor === "string" &&
+            data.items.length === pageSize &&
+            data.nextCursor.toLowerCase() ===
+              data.items[pageSize - 1].id.toLowerCase())
         )
       )
         throw Error();
-      setItems((old) =>
-        next
-          ? [
-              ...old,
-              ...data.items.map((item: Item) => ({
-                id: item.id,
-                createdAt: item.createdAt,
-                kind: item.kind,
-              })),
-            ]
-          : data.items.map((item: Item) => ({
-              id: item.id,
-              createdAt: item.createdAt,
-              kind: item.kind,
-            })),
-      );
-      setCursor(data.nextCursor);
+      const page = data.items.map((item: Item) => ({
+        id: item.id.toLowerCase(),
+        createdAt: item.createdAt,
+        kind: item.kind,
+      }));
+      setItems((old) => (next ? [...old, ...page] : page));
+      setCursor(data.nextCursor?.toLowerCase() ?? null);
       setListState("ready");
     } catch {
       if (turn === generation.current) {

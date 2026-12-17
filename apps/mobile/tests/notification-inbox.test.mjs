@@ -47,6 +47,19 @@ const fixture = `
   const denied = (status) => ({status, ok:false, json() {window.failedPayloadReads++; return {title:"hidden-fixture"};}});
   let session = {
     read: async (path) => {
+      if(window.paging){
+        const item=n=>({id:"00000000-0000-4000-8000-"+String(n).padStart(12,"0"),kind:"ASSIGNMENT_CREATED",createdAt:"2026-06-01T12:00:00Z"});
+        if(path==="/api/v1/notifications/"){
+          const items=Array.from({length:50},(_,n)=>item(n+1));
+          return {status:200,ok:true,json:async()=>({items,nextCursor:item(window.paging==="cursor"?49:50).id})};
+        }
+        if(path.startsWith("/api/v1/notifications/page/")){
+          window.lastPage=path;
+          if(window.paging==="denied")return denied(403);
+          const items=window.paging==="repeat"?[item(50)]:window.paging==="unordered"?[item(52),item(51)]:[item(51)];
+          return {status:200,ok:true,json:async()=>({items,nextCursor:null})};
+        }
+      }
       if (path === "/api/v1/notifications/") return window.listStatus === 200 ?
         {status:200, ok:true, json:async()=>({items:[{id,kind:"ASSIGNMENT_CREATED",createdAt:"2026-06-01T12:00:00Z"}],nextCursor:null})}
         : denied(window.listStatus);
@@ -265,6 +278,48 @@ test(scenario, { timeout: 60000 }, async () => {
     await page.getByText(/Permission was not granted/).waitFor();
     await page.evaluate(() => window.finishRevoke());
     assert.equal(await page.evaluate(() => window.unauthorized), 0);
+    const more = page.getByRole("button", { name: "Load more", exact: true });
+    for (const paging of ["ok", "repeat", "unordered", "cursor", "denied"]) {
+      await page.evaluate((value) => {
+        window.paging = value;
+        window.detailStatus = 200;
+        window.waitForDetail = false;
+        window.lastPage = null;
+      }, paging);
+      await refresh.click();
+      if (paging !== "cursor") {
+        await more.waitFor();
+        assert.equal(await details.count(), 50);
+        await details.first().click();
+        await page.getByText(/Authorized fixture/).waitFor();
+        await more.click();
+        assert.equal(
+          await page.evaluate(() => window.lastPage),
+          "/api/v1/notifications/page/00000000-0000-4000-8000-000000000050",
+        );
+      }
+      if (paging === "ok") {
+        await details.nth(50).waitFor();
+        assert.equal(await details.count(), 51);
+      } else {
+        await page
+          .getByText(
+            paging === "denied"
+              ? "The inbox is unavailable."
+              : "Could not load the inbox.",
+            { exact: true },
+          )
+          .waitFor();
+        assert.equal(await details.count(), 0);
+      }
+      assert.equal(await more.count(), 0);
+      assert.equal(
+        await page.getByText(/Authorized fixture|hidden-fixture/).count(),
+        0,
+      );
+    }
+    assert.equal(await page.evaluate(() => window.failedPayloadReads), 0);
+    assert.equal(await page.evaluate(() => window.tokens), 0);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
