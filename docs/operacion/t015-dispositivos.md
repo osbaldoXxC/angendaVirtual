@@ -4,7 +4,11 @@
 
 ## Decisión y límite de la evidencia
 
-El usuario autorizó instalar y abrir el laboratorio en su Android de pruebas y separar la integración local Android de T-027 **cuando la sesión en el teléfono pase**. Hasta registrar ese resultado, B conserva su corte sintético. La excepción no autoriza captura real, datos personales, publicación ni cierre de T-015 o G08. La revisión de iOS, accesibilidad nativa, micrófono, push y demás pruebas físicas siguen abiertas.
+El 17 de diciembre el usuario aceptó la sesión verificada en el emulador AOSP Android 14/API 34 como evidencia suficiente para **habilitar T-027 local en Android con datos ficticios**. Esta decisión sustituye la condición previa de disponer de un teléfono físico para ese avance. No se instaló software en el teléfono ni se redujo el mínimo de producto.
+
+La entrega parcial de M01.03–04 se justifica por una dependencia técnica de ML09. La Máquina B necesita el bloqueo del transporte de sesión en la base común para probar la interrupción y el descarte de respuestas tardías en su flujo local. B conserva el lease de T-027 y su PR #90. La evidencia acredita la sesión emulada. B debe verificar por separado la integración de voz, incluidos los límites de duración y tamaño y la eliminación de los buffers en memoria.
+
+La excepción no autoriza captura real, datos personales, publicación ni cierre de T-015, T-027 o G08. La revisión de iOS, accesibilidad nativa, micrófono, push y demás pruebas físicas siguen abiertas para la validación final.
 
 | Control | Resultado | Evidencia y límite |
 | --- | --- | --- |
@@ -19,14 +23,14 @@ Con el código de `e59734b`, `node apps/mobile/tests/t015/physical-check.mjs` de
 
 El comando `aapt dump badging` confirmó que el APK ARM64 exige API 34 y `arm64-v8a`. No se intentó instalar ese APK. Una prueba automatizada adicional con datos sintéticos cubre ambas incompatibilidades simultáneas. El mínimo de producto permanece en Android 14 y la evidencia física de esa versión o posterior sigue pendiente. PASS de las 26 pruebas dirigidas con el comando Vitest de la sección de regresiones, TypeScript del diagnóstico, `pnpm format:check` y `pnpm verify`.
 
-## Prueba física Android
+## Prueba física Android pendiente para G08
 
 1. Usar un Android de pruebas con API 34 o posterior y ABI arm64-v8a. Conectar por USB de datos, desbloquear y aceptar la autorización de depuración en el equipo. No compartir PIN, plantillas biométricas, identificadores ni capturas personales.
 2. Con el SDK en `ANDROID_HOME` o ADB en PATH, ejecutar `node apps/mobile/tests/t015/physical-check.mjs`. Consulta propiedades del sistema y omite identificadores. Salida 2 si no hay un único candidato, 1 ante error de ADB. `USB_CANDIDATE` indica compatibilidad preliminar. La detección de emuladores es heurística y el informe siempre mantiene `physicalSession: NOT_RUN`.
 3. Comparar SHA-256 y firma del APK ARM64 con el artefacto verificado. Comprobar con `adb -d shell pm path org.agendavirtual.t015lab` que no se sobrescribirá una instalación. Si ya existe, detener la instalación y revisar su procedencia. Instalar con `adb -d install --no-incremental Agenda-T015-physical-arm64.apk` y abrir con `adb -d shell am start -W -n org.agendavirtual.t015lab/.MainActivity`. Sin concesión automática de permisos.
 4. Verificar el aviso de laboratorio y el arranque bloqueado. Cancelar el desbloqueo y confirmar que sigue cerrado. El titular se autentica en el teléfono cada vez que Android lo solicite. Usar exclusivamente la cuenta ficticia `demo@example.invalid`, clave de muestra `demo` y código ficticio `ABCDEFGH`. La cita numerada aparece en **Citas cargadas**. Las consultas de intervalo con y sin hora están fuera del simulador HTTP y muestran error de carga.
 5. Confirmar la secuencia 1 → Inicio y recientes → bloqueo → autenticar → 2 → reiniciar el proceso de laboratorio → bloqueo → autenticar → 3. Comprobar que la vista previa nunca muestra la cita. Cerrar sesión, reabrir y comprobar que tras autenticar se exige un nuevo LOGIN. Si hay exposición o se omite un bloqueo, registrar FAIL y conservar la restricción. No cambiar credenciales ni el sistema del teléfono.
-6. Registrar fecha, SHA, API, ABI, nivel de parche, contraste con fabricante y PASS/FAIL por paso, sin datos identificativos. Solo tras verificar la sesión física, documentar el resultado y habilitar el alcance local Android de T-027. Conservar pendientes independientes.
+6. Registrar fecha, SHA, API, ABI, nivel de parche, contraste con fabricante y PASS/FAIL por paso, sin datos identificativos. Conservar esta validación como evidencia independiente para G08. La integración local sintética de T-027 puede avanzar con el emulador.
 
 ## Construcción de laboratorio
 

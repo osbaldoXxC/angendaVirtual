@@ -343,7 +343,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ### T-027 — ML09 — STT autoalojado
 
 - **ID:** T-027
-- **Assignee/Machine:** —
+- **Assignee/Machine:** B
 - **Ficha de origen:** [ML09](docs/gobierno/tareas/ML09.md) · F05 · P1
 - **Objetivo:** Evaluar e integrar el STT autoalojado con buffers en memoria y revisión de transcripciones.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
@@ -354,11 +354,11 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. T-019 integrado. La integración local en Android queda condicionada al PASS de sesión física de T-015, aún pendiente. El resto de la integración sigue dependiendo de M01.
+- **Estado:** TODO · CORTE PARCIAL habilitado para la Máquina B, titular del lease y del PR #90. T-019 integrado. El usuario acepta el ensayo de sesión en emulador Android 14 de T-015 para reanudar la integración local de STT con datos ficticios. Esta decisión sustituye la espera de un teléfono físico para ese alcance. Conservar la reserva de B y su trabajo previo.
 - **Programación independiente:** 04 · Admisión y limpieza de flujos de bytes sintéticos sin micrófono.
 - **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/tests/test_stt_turn.py`.
 - **Aceptación local:** Rechazar exceso de bytes o duración sin persistir audio ni dejar buffers al cancelar.
-- **Integración y validación:** H6. T-019 integrado. Por decisión del usuario, B podrá integrar STT local en Android tras el ensayo físico de sesión de [T-015](docs/operacion/t015-dispositivos.md). Hasta entonces conservar flujos sintéticos. Siguen pendientes captura real, permisos, formatos y G08. Evaluar Vosk, revisión y carga ARM.
+- **Integración y validación:** H6. El [ensayo M01.03–04](docs/operacion/t015-dispositivos.md) en API 34 cubre la entrada local de T-027. B puede conectar el flujo sintético con la sesión en el entorno local y verificar que un bloqueo o cancelación detenga el flujo y descarte resultados tardíos. Mantener los límites y la limpieza de audio en RAM. Siguen pendientes la captura real, los permisos, los formatos del dispositivo, la evaluación de Vosk y carga ARM y G08. Esta excepción no cierra ML09 ni habilita T-028.
 - **Subtareas de la ficha**
   - ML09.01. Evaluar Vosk español/ARM64
   - ML09.02. formatos compatibles
@@ -537,8 +537,8 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol (high) · Máquina A.
-- **Ampliación L de M01.01, M01.03 y M01.04.** Máquina A, único escritor. Registrar en `apps/mobile/tests/t015/physical-check.mjs` la comprobación local de dispositivo sin identificadores, en `apps/mobile/tests/t015/fixture.tsx` la entrada independiente para probar la app real con respuestas sintéticas y sin red y en `apps/mobile/tests/t015/physical-check.test.ts` sus casos de regresión. Registrar la prueba y auditoría en `docs/operacion/t015-dispositivos.md`. Ampliar `apps/mobile/src/session/mobile-session.test.ts` para AP1163–1165, rechazo de almacenamiento, rotación y bloqueo de respuestas. AP696, AP765 y AP1164 con laboratorio propio, sin datos reales ni cambios de permisos o dependencias del producto. El usuario autorizó instalar y abrir el APK aislado en su Android de pruebas y habilitar T-027 solo en Android local después de verificar la sesión física. G08 y T-015 continúan abiertos hasta validar los demás requisitos.
-- **Estado:** BLOCKED para el cierre. [Ensayo y auditoría del 2026-12-17](docs/operacion/t015-dispositivos.md) sobre `57fe603`. PASS en emulador API 34 de bloqueo, rotación, reinicio y cierre. APK ARM64 verificado. ADB detectó un teléfono API 29 con ABI ARM de 32 bits y parches anteriores a la referencia. No admite el APK de API 34 ARM64. AP1164/AP1165 parciales, AP696/AP765/AP1166 físicos NO EJECUTADOS. Revisión estática de iOS y parches de dependencias realizada. Pendientes iPhone, compilación nativa iOS, parches de equipos y demás controles G08. T-027 local Android espera el ensayo físico. A conserva la reserva.
+- **Ampliación L de M01.01, M01.03 y M01.04.** Máquina A, único escritor. Registrar en `apps/mobile/tests/t015/physical-check.mjs` la comprobación local de dispositivo sin identificadores, en `apps/mobile/tests/t015/fixture.tsx` la entrada independiente para probar la app real con respuestas sintéticas y sin red y en `apps/mobile/tests/t015/physical-check.test.ts` sus casos de regresión. Registrar la prueba y auditoría en `docs/operacion/t015-dispositivos.md`. Ampliar `apps/mobile/src/session/mobile-session.test.ts` para AP1163–1165, rechazo de almacenamiento, rotación y bloqueo de respuestas. AP696, AP765 y AP1164 con laboratorio propio, sin datos reales ni cambios de permisos o dependencias del producto. El usuario acepta el emulador Android 14 para habilitar T-027 solo en Android local con datos ficticios. G08 y T-015 continúan abiertos hasta validar los demás requisitos.
+- **Estado:** BLOCKED para el cierre. [Ensayo y auditoría del 2026-12-17](docs/operacion/t015-dispositivos.md) sobre `57fe603`. PASS en emulador API 34 de bloqueo, rotación, reinicio y cierre. APK ARM64 verificado. ADB detectó un teléfono API 29 con ABI ARM de 32 bits y parches anteriores a la referencia. No admite el APK de API 34 ARM64. AP1164/AP1165 parciales, AP696/AP765/AP1166 físicos NO EJECUTADOS. Revisión estática de iOS y parches de dependencias realizada. Pendientes iPhone, compilación nativa iOS, parches de equipos y demás controles G08. Se entrega el corte M01.03–04 como excepción por la dependencia técnica de T-027. El bloqueo de sesión debe estar integrado en `develop` para que B pueda probar el flujo local. A conserva la reserva del módulo incompleto.
 - **Reserva propia revalidada:** PR #83 en borrador. A conserva la reserva.
 - **Subtareas de la ficha**
   - M01.01. Auditar Expo y NativeWind
