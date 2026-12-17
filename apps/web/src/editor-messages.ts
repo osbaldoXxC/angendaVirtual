@@ -57,6 +57,9 @@ export const editorMessages = {
       "No fue posible escribir: el servicio o la protección de recuperación no están disponibles. Reintenta la misma operación.",
     conflict:
       "La cita cambió o ya no admite esta operación. Vuelve a consultar sus datos.",
+    invalidTime:
+      "Revisa la fecha, la hora y la zona. Si la hora se repite, indica el desplazamiento UTC de la opción que prefieras.",
+    invalidRange: "El fin debe ser posterior al inicio.",
     invalid:
       "Revisa los campos. La dirección es obligatoria en citas presenciales.",
     success: "Cambio confirmado.",
@@ -129,6 +132,9 @@ export const editorMessages = {
       "The write could not be completed: the service or recovery protection is unavailable. Retry the same operation.",
     conflict:
       "The appointment changed or no longer allows this action. Look it up again.",
+    invalidTime:
+      "Check the date, time and time zone. If the hour occurs twice, enter the UTC offset for the occurrence you want.",
+    invalidRange: "The end must be after the start.",
     invalid:
       "Check the fields. An address is required for in-person appointments.",
     success: "Change confirmed.",
