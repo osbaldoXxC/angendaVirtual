@@ -2,6 +2,22 @@
 
 > **[Ratificación del 2026-12-15](../gobierno/RATIFICACION-2026-12-15.md).** H2 conserva la fecha civil y la zona. Expandir por ventanas acotadas. Ajustar al último día válido y recuperar el nominal, incluido el 29 de febrero. Intersectar día semanal tras ajustar y deduplicar antes de contar. La cancelación posterior no descuenta una generación. Conservar iniciadas o realizadas. Ante DST ambiguo solicitar elección y ante hora inexistente pedir una válida. Prevalece sobre cualquier antecedente incompatible de este archivo.
 
+## Contrato local de series civiles de T-010
+
+En el laboratorio HTTP protegido por T-032, el titular guarda la plantilla y la regla del borrador con una zona IANA explícita en `rule.timeZone`. Los borradores heredados sin zona siguen siendo legibles y requieren completarla antes de activar. La fecha civil no se desplaza al viajar. Una fecha sin hora permanece sin duración. Un día completo usa fin exclusivo y está ocupado por defecto. El servidor ordinario no monta la operación de serie.
+
+El titular envía `POST /api/v1/civil-series-drafts/:id/series` con `operation`, `requestKey` UUID, `baseVersion` y `confirmed: true`. La primera petición devuelve 409 con `SERIES_CONFIRMATION_REQUIRED`, cantidades afectadas, preservadas y de cruces, primer ordinal y `confirmationToken`. El cliente presenta el impacto y solo tras confirmación explícita repite la misma petición añadiendo ese token. Si cambia el conjunto relevante se exige otra revisión. El éxito devuelve 200 y `revision`. La repetición exacta recupera el resultado y la reutilización de clave para otro contenido se rechaza. Una versión obsoleta devuelve 412. Una cuenta ajena recibe 404.
+
+| Operación | Alcance de la petición |
+| --- | --- |
+| `ACTIVATE` | Versión del borrador, `untilExclusive` y `limit`. Crea la primera revisión y ventana. Conserva su ID como identidad de serie. Una vez activado, el registro de origen queda fuera de las operaciones de borradores. |
+| `EXTEND` | Versión de serie, `untilExclusive` y `limit`. Continúa desde el siguiente ordinal, sin descontar cancelaciones ni duplicar una excepción movida. Respeta el conteo o fecha final inclusiva de la regla. |
+| `EDIT` | Versión de serie, `scope` con `kind` igual a `ONE`, `FROM` o `ALL`. Los dos primeros llevan `ordinal` desde cero. En `changes` indicar título, motivo o lugar mediante `title`, `reason` o `place`. Solo FROM y ALL cambian la plantilla futura. |
+
+Se preservan las ocurrencias iniciadas en la zona guardada y las realizadas, incluso futuras. Una excepción individual de fecha conserva el ordinal y la fecha nominal. Las ediciones de serie no copian acuses ni generan envíos. La función de anclaje de un aviso solicita hora y desplazamiento válidos para ese día y zona, distingue una hora repetida y marca una hora vencida. La programación y entrega se validan en A06.
+
+El ensayo acota cada ventana a 1000 ocurrencias y la exploración pura a 10 000 pasos. Si el ámbito materializado de una edición o los cruces exceden 1000, se rechaza la operación completa. El laboratorio tampoco genera retroactivamente ventanas vencidas. Estas cotas son de ensayo. Las reglas persistidas admiten frecuencia diaria, semanal, mensual o anual con intervalo. La selección mensual de varios días y su filtro semanal se prueban como cálculo separado. Los clientes deben mantener el tratamiento conservador de cruces de citas antiguas sin zona. G11 operativo e integración de clientes se verifican por separado.
+
 > Consulta v2.0: `docs/vigente/01-DOMINIO-Y-DATOS.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
 Estado: capacidades confirmadas; contrato técnico candidato, P25–P26 y P29/P32 pendientes en detalles; decisiones v1.15 vigentes.
