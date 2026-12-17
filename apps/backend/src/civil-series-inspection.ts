@@ -40,7 +40,7 @@ export async function inspectCivilSeriesDraft(
       }>
     >`
       SELECT calendar_id, template, rule, version FROM civil_series_drafts
-      WHERE id = ${parsedId.data}::uuid AND owner_id = ${actor.userId}::uuid AND discarded_at IS NULL FOR SHARE
+      WHERE id = ${parsedId.data}::uuid AND owner_id = ${actor.userId}::uuid AND discarded_at IS NULL AND NOT EXISTS (SELECT 1 FROM civil_recurrence_series s WHERE s.id = civil_series_drafts.id AND s.owner_id = civil_series_drafts.owner_id) FOR SHARE
     `;
     if (!row) return { status: "not-found" as const };
     const template = civilAppointmentInputSchema.safeParse(row.template),
