@@ -236,7 +236,16 @@ try {
   trust = verified;
   assert.equal(await getStatus(port), 503);
 
-  const recovery = run(protectedInputs, "restore");
+  const custodyKeyDigest = createHash("sha256")
+    .update(custody.publicKey)
+    .digest("hex");
+  const certifiedInputs = [
+    ...protectedInputs,
+    ...mount(confirmation, "confirmation"),
+    "--env",
+    "RPO_WRITE_CUSTODY_KEY=" + custodyKeyDigest,
+  ];
+  const recovery = run(certifiedInputs, "restore-certified");
   assert.match(
     recovery,
     /RPO_PREPARE_ADJUDICATED .* committed=1 rolled_back=1 receipts=1 outbox=1/,
@@ -256,10 +265,28 @@ try {
   assert.equal(await getStatus(port), 503);
   trust = { ...verified, serverTimeMs: Date.now() };
   assert.equal(await getStatus(port), 201);
+  const lateRecovery = run(
+    [
+      ...certifiedInputs,
+      "--env",
+      "RPO_WRITE_RECOVERY_OBSERVED_MS=" + (deadlineMs + 60_000),
+    ],
+    "restore-certified",
+  );
+  assert.match(
+    lateRecovery,
+    /RPO_WRITE_LATE_RECOVERY certified_before_expiry=1 new_authorization=0/,
+  );
+  assert.match(
+    lateRecovery,
+    /RPO_PREPARE_ADJUDICATED .* committed=1 rolled_back=1 receipts=1 outbox=1/,
+  );
+  trust = { ...verified, serverTimeMs: deadlineMs + 60_000 };
+  assert.equal(await getStatus(port), 503);
   console.log(
     "RPO_HTTP_CONFIRMED",
     platform,
-    "early=503 missing=503 altered=503 generation=503 expired=503 verified=201 recovered=1",
+    "early=503 missing=503 altered=503 generation=503 expired=503 verified=201 recovered=1 late_recovery=1 late_success=503",
   );
 } finally {
   await new Promise((resolve, reject) =>

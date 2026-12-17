@@ -271,13 +271,49 @@ publish_write_confirmation() {
         "$(encode_file /confirmation/custody.sig)" "$(encode_file /confirmation/custody.pub)"
 }
 
+verify_certified_custody() {
+    local custody_key="${RPO_WRITE_CUSTODY_KEY:-}"
+    local observed="${RPO_WRITE_RECOVERY_OBSERVED_MS:-$(date -u +%s%3N)}"
+    local decision_digest
+    local -a receipt
+    [[ "$custody_key" =~ ^[0-9a-f]{64}$ && "$observed" =~ ^[0-9]{13}$ ]]
+    test ! -w /confirmation
+    test "$custody_key" != "$RPO_PREPARE_TRUSTED_KEY"
+    test "$(sha256sum /confirmation/custody.pub | cut -d' ' -f1)" = "$custody_key"
+    openssl pkeyutl -verify -rawin -pubin -inkey /confirmation/custody.pub \
+        -in /confirmation/custody -sigfile /confirmation/custody.sig >/dev/null
+    mapfile -t receipt </confirmation/custody
+    test "${#receipt[@]}" -eq 4
+    test "${receipt[0]}" = agenda-rpo-local-write-custody-v1
+
+    decision_digest=$(
+        { cat "$decisions/commit"; encode_file "$decisions/commit.sig"; } | sha256sum | cut -d' ' -f1
+    )
+    test "${receipt[1]}" = "$decision_digest"
+    test "${receipt[2]}" = "$recoverable_at"
+    local published_at="${receipt[3]}"
+    [[ "$published_at" =~ ^[0-9]{13}$ ]]
+    test "$published_at" -ge "$recoverable_at"
+    test "$published_at" -le "$observed"
+    test "$published_at" -lt "$RPO_PREPARE_GRANT_DEADLINE"
+    test "$((published_at - recoverable_at))" -lt 2700000
+    if [ "$observed" -ge "$RPO_PREPARE_GRANT_DEADLINE" ]; then
+        printf 'RPO_WRITE_LATE_RECOVERY certified_before_expiry=1 new_authorization=0\n'
+    fi
+}
+
 resolve_pending_decisions() {
+    local scenario="$1"
     assert_prepared_binding rpo-pitr-rollback "$rollback_xid"
     assert_prepared_binding rpo-pitr-commit "$commit_xid"
-    require_fresh_grant
+    if [ "$scenario" = certified ]; then
+        verify_certified_custody
+    else
+        require_fresh_grant
+    fi
     printf 'RPO_PREPARE_PRECOMMIT arch=%s archive=verified decision=published generation_change=denied missing_ack=denied origin_commit=0\n' "$(uname -m)"
     sql -c "ROLLBACK PREPARED 'rpo-pitr-rollback'" >/dev/null
-    require_fresh_grant
+    if [ "$scenario" != certified ]; then require_fresh_grant; fi
     sql -c "COMMIT PREPARED 'rpo-pitr-commit'" >/dev/null
 }
 
@@ -475,7 +511,7 @@ EOF
         exercise_archived_replay
     else
         verify_signed_decisions
-        resolve_pending_decisions
+        resolve_pending_decisions "$scenario"
     fi
     test -z "$(prepared_gids)"
     test "$(effects 1)" = '0|0|0'
@@ -493,6 +529,7 @@ case "$1" in
     sign) sign_decisions ;;
     custody) publish_write_confirmation ;;
     restore) restore_backup normal ;;
+    restore-certified) test "$mode" = pending; restore_backup certified ;;
     restore-conflict) test "$mode" = archived; restore_backup conflict ;;
     *) exit 2 ;;
 esac
