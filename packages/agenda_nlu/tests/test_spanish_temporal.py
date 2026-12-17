@@ -67,3 +67,35 @@ class SpanishTemporalTests(TestCase):
         confirmed = self.request("1 de noviembre de 2026", "America/New_York",
                                  start="01:30", start_offset=choice.utc_offset)
         self.assertEqual(confirmed.result.starts_at_utc, choice.instant_utc)
+
+    def test_civil_dates_match_a05_without_midnight_or_zone_shift(self):
+        for zone in ("Pacific/Kiritimati", "America/Guatemala"):
+            day = self.request("martes 2026-12-15", zone, "DATE_ONLY").result
+            self.assertEqual(day.civil_start, date(2026, 12, 15))
+            self.assertIsNone(day.civil_end)
+            self.assertIsNone(day.starts_at_utc)
+            whole = self.request("el 2028-02-29", zone, "ALL_DAY").result
+            self.assertEqual((whole.civil_start, whole.civil_end),
+                             (date(2028, 2, 29), date(2028, 3, 1)))
+            self.assertIsNone(whole.starts_at_utc)
+        span = self.request("de 2026-12-31 a 2027-01-01", kind="ALL_DAY").result
+        self.assertEqual(span.civil_end, date(2027, 1, 2))
+        for invalid in ("2026-02-29", "2026-1-05", "0000-01-01", "lunes 2026-12-15", "2026-12-15T00:00Z"):
+            self.assertIsNone(self.request(invalid, kind="DATE_ONLY").result)
+        self.assertIsNone(self.request("9999-12-31", kind="ALL_DAY").result)
+
+    def test_dst_question_names_the_endpoint_and_only_real_options(self):
+        fields = dict(day="2026-11-01", zone="America/New_York", start="00:30", end="01:30")
+        question = self.request(**fields).question
+        self.assertIn("fin", question)
+        self.assertIn("UTC-04:00 o UTC-05:00", question)
+        invalid = self.request(**fields, end_offset=timedelta(hours=-6))
+        self.assertEqual(invalid.result.reason, "invalid_choice")
+        self.assertEqual(invalid.question, question)
+        for hour in (4, 5):
+            chosen = self.request(**fields, end_offset=timedelta(hours=-hour))
+            self.assertIsNone(chosen.question)
+            self.assertEqual(chosen.result.ends_at_utc,
+                             datetime(2026, 11, 1, hour + 1, 30, tzinfo=timezone.utc))
+        half = self.request("2026-04-05", "Australia/Lord_Howe", start="01:45")
+        self.assertIn("UTC+11:00 o UTC+10:30", half.question)
