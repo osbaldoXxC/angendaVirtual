@@ -29,8 +29,8 @@ const backend = createRequire(
 const express = backend("express");
 const { PrismaClient } = backend("@prisma/client");
 const { PrismaPg } = backend("@prisma/adapter-pg");
-const platform = process.argv[2];
-const order = process.argv[3] ?? "before";
+const platform = process.env.VITEST ? "linux/amd64" : process.argv[2];
+const order = process.env.VITEST ? "before" : (process.argv[3] ?? "before");
 assert(["before", "after"].includes(order));
 assert(["linux/amd64", "linux/arm64"].includes(platform));
 const image =
