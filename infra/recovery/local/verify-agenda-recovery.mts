@@ -1,3 +1,4 @@
+import { localAgendaClient } from "../../../apps/backend/src/calendar-repository.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -181,20 +182,16 @@ async function listen(client, token) {
       clock: () => new Date(),
       channel: { kind: "web", origin },
     });
-  const writer = router(client),
-    reader = router(db);
-  app.use((req, res, next) =>
-    (req.method === "POST" ? writer : reader)(req, res, next),
-  );
+  app.use(router(client));
   server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   const url = "http://127.0.0.1:" + server.address().port;
-  return async (path, status, body) => {
+  return async (path, status, body, access = token) => {
     const response = await fetch(url + path, {
       method: body ? "POST" : "GET",
       headers: {
         Origin: origin,
-        Cookie: "__Host-agenda_access=" + token,
+        Cookie: "__Host-agenda_access=" + access,
         ...(body
           ? { "X-Agenda-CSRF": "1", "Content-Type": "application/json" }
           : {}),
@@ -222,7 +219,7 @@ async function snapshot() {
  (SELECT count(*)::int FROM appointment_assignments WHERE appointment_id=a.id AND removed_at IS NULL) AS active,
  (SELECT array_agg(k.revision) FROM appointment_acknowledgments k JOIN appointment_assignments x ON x.id=k.assignment_id WHERE x.appointment_id=a.id AND k.acknowledged_at IS NOT NULL) AS acknowledgments,
  (SELECT count(*)::int FROM scheduled_reminders r JOIN reminder_outbox o ON o.reminder_id=r.id WHERE r.appointment_id=a.id AND r.cancelled_at IS NOT NULL AND o.cancelled_at IS NOT NULL AND o.dispatched_at IS NULL) AS cancelled
- FROM timed_appointments a`;
+ FROM timed_appointments a WHERE a.owner_id=${owner}::uuid`;
 }
 try {
   const staging = volume("staging"),
@@ -446,24 +443,7 @@ try {
       return { archiveDigest, receipt };
     },
   };
-  const guarded = new Proxy(db, {
-    get(target, key) {
-      if (key === "$transaction")
-        return async (operation) => {
-          try {
-            return await runLocalRpoAgendaTransaction(
-              target,
-              coordinator,
-              operation,
-            );
-          } catch (error) {
-            if (!rejectNext && !corruptNext) console.error(error);
-            throw error;
-          }
-        };
-      return Reflect.get(target, key);
-    },
-  });
+  const guarded = localAgendaClient(db, coordinator);
   const post = await listen(guarded, session.accessToken);
   const details = {
     title: "Prueba local",
@@ -511,6 +491,14 @@ try {
   assert.deepEqual(await post("/" + id + "/edit", 200, edit), { version: 2 });
   console.log("AGENDA_HTTP_CREATE_EDIT", platform);
 
+  const priorDecisions = confirmed.length;
+  let verifyAgenda;
+  if (process.argv[4] === "agenda" || process.env.VITEST) {
+    const { exerciseAgenda } =
+      await import("../../../apps/backend/tests/agenda-protected.fixture.ts");
+    verifyAgenda = await exerciseAgenda(db, guarded, post, id);
+  }
+  const agendaDecisions = confirmed.length - priorDecisions;
   const assistant = randomUUID(),
     reminder = randomUUID();
   await db.user.create({ data: { id: assistant } });
@@ -559,7 +547,7 @@ try {
   ]);
   const original = await post("/" + id, 200);
   assert.equal(original.visibility, "PRIVATE");
-  assert.equal(confirmed.length, 6);
+  assert.equal(confirmed.length, 6 + agendaDecisions);
   const last = confirmed.at(-1);
   console.log("AGENDA_HTTP_RESTORED", platform);
   if (order === "before") {
@@ -663,6 +651,7 @@ try {
   await db.$transaction(revokeRpoWriteAuthority);
   assert.deepEqual(await db.$queryRaw`SELECT gid FROM pg_prepared_xacts`, []);
   assert.deepEqual(await snapshot(), expected);
+  if (verifyAgenda) await verifyAgenda(db);
   const restored = await listen(db, session.accessToken);
   assert.deepEqual(await restored("/" + id, 200), original);
   await restored("/", 503, creation);
