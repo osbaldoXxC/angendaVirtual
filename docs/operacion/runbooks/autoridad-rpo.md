@@ -867,6 +867,35 @@ try {
 }
 ```
 
+## Cita confirmada después de la copia base
+
+El ensayo `e7318c2` crea y confirma una cita ficticia después de tomar
+la copia base, con el esquema real de PostgreSQL y sus 75 migraciones.
+La transacción incluye la cita, la solicitud de creación, la auditoría,
+la revisión y dos asignaciones. El controlador comprueba que el WAL
+archivado ya contiene el commit del XID confirmado antes del punto
+restaurado. En el destino exige el mismo XID y el mismo contenido de
+creación tras aplicar los registros firmados de revocación, borrado y
+avisos.
+
+La prueba HTTP del destino devuelve 200 para la cita recuperada al
+asistente con vínculo vigente, 404 al asistente desvinculado y 401 a
+la sesión revocada. La cita dada de baja también queda oculta. La
+reconciliación repite cada baja, revocación y cambio de aviso sin
+duplicar sus efectos.
+
+En PostgreSQL 18.7 Docker el ensayo pasó con AMD64 al LSN `0/401DF80`
+y ARM64 emulado al LSN `0/401DFC0`. En ambas ejecuciones se confirmó y
+recuperó el XID `1073`. La variante básica sin rutas también pasó en
+AMD64. Para repetir la campaña con rutas se usa el mismo comando
+`verify-stale-authority.mjs` y la imagen fija del verificador descrita
+en este runbook.
+
+La escritura de origen se ejecuta con SQL en el clúster desechable y la
+lectura se hace con las rutas del backend. Quedan pendientes la
+confirmación del CRUD bajo el guard ordinario y la cota hasta el commit
+durable exigida por el ADR. El ensayo usa volúmenes del mismo host.
+
 ## Cierre pendiente
 
 PostgreSQL 18.7 suspende las interrupciones y desactiva
