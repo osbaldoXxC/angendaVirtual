@@ -404,35 +404,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
-### T-027 — ML09 — STT autoalojado
-
-- **ID:** T-027
-- **Assignee/Machine:** B
-- **Ficha de origen:** [ML09](docs/gobierno/tareas/ML09.md) · F05 · P1
-- **Objetivo:** Evaluar e integrar el STT autoalojado con buffers en memoria y revisión de transcripciones.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/stt_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/stt_turn.py`, `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/src/agenda_nlu/transcription_review.py`, `apps/backend/src/stt-python-worker.ts`, `apps/backend/src/stt-running-job.ts`, `packages/agenda_nlu/tests/test_stt_benchmark.py`, `packages/agenda_nlu/tests/test_stt_turn.py` (derivado de ficha ML09).
-- **Dependencias:** T-019 (ML01), T-015 (M01)
-- **Condiciones de la ficha:** Motor, formatos, buffers, normalización y compatibilidad medidos.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10) Máximo 60 s/10 MB, audio no persistido, eliminación inmediata, incertidumbre requiere aclaración y cancelación segura.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** IN_PROGRESS. PARTIAL. Corte 04 en 9c42d64. Admisión WAV con límites vigentes, bloqueo de reloj regresivo, cierre de entrada y reset al cancelar. Once pruebas Python y pnpm verify PASS. Ampliación en 08002a1. Catorce pruebas Python PASS con audio sintético. T-015 habilita la prueba local de STT en 2cb8e10. Lease de B retenido.
-- **Alcance vigente:** · CORTE PARCIAL habilitado para la Máquina B, titular del lease y del PR #90. T-019 integrado. El usuario acepta el ensayo de sesión en emulador Android 14 de T-015 para reanudar la integración local de STT con datos ficticios. Esta decisión sustituye la espera de un teléfono físico para ese alcance. Conservar la reserva de B y su trabajo previo.
-- **Programación independiente:** 04 · Admisión y limpieza de flujos de bytes sintéticos sin micrófono.
-- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/tests/test_stt_turn.py`.
-- **Ampliación local de B en las mismas rutas:** ML09.04 · AP781/AP808. Cancelación durante construcción y reconocimiento, cierre del iterador real y limpieza ante errores. Pruebas con WAV y reconocedor ficticios, sin captura ni transporte.
-- **Aceptación local:** Rechazar exceso de bytes o duración sin persistir audio ni dejar buffers al cancelar.
-- **Integración y validación:** H6. El [ensayo M01.03–04](docs/operacion/t015-dispositivos.md) en API 34 cubre la entrada local de T-027. B puede conectar el flujo sintético con la sesión en el entorno local y verificar que un bloqueo o cancelación detenga el flujo y descarte resultados tardíos. Mantener los límites y la limpieza de audio en RAM. Siguen pendientes la captura real, los permisos, los formatos del dispositivo, la evaluación de Vosk y carga ARM y G08. Esta excepción no cierra ML09 ni habilita T-028.
-- **Subtareas de la ficha**
-  - ML09.01. Evaluar Vosk español/ARM64
-  - ML09.02. formatos compatibles
-  - ML09.03. normalización
-  - ML09.04. streaming y buffers
-  - ML09.05. revisión de transcripción
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ## BLOCKED
 
 ### T-024 — ML06 — Calibración y calidad
@@ -556,6 +527,36 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - Ensayo del 2026-12-16 UTC en emulador `AgendaT015Api34`, sobre los archivos de la app de `6da7188` y alteraciones de compilación del laboratorio. APK SHA-256 `2e6e5734d8e30f9963943934ac209a28817d3d1efa7fce1d2081319c57f9795c`. La instalación y arranque bloqueado pasaron. La UI denegó desbloquear sin autenticación y permaneció bloqueada al volver después de Home. AP1164 conserva evidencia parcial. La imagen ATD rechazó un PIN efímero con `The device does not support lock screen`.
 - Segundo ensayo del 2026-12-16 UTC con el mismo APK en el emulador `AgendaT015Aosp34`, imagen oficial AOSP Android 14/API 34 x86_64 rev. 4, parche 2023-09-05. PASS local de instalación, arranque bloqueado, denegación sin credencial y retorno bloqueado. El PIN temporal y la huella virtual inscrita abrieron la pantalla de LOGIN sin sesión previa. Android rechazó una huella virtual no inscrita. Al regresar de segundo plano la pantalla de LOGIN quedó bloqueada.
 - Ensayo adicional de AP1164 con APK de laboratorio independiente SHA-256 `03c2cb92fcf7906bb027f5df448f90c3eb0584ed6202d444c896d37108e43d9b`. El bundle sustituyó las respuestas HTTP por datos ficticios en memoria y ejecutó el código móvil del módulo con LocalAuthentication y SecureStore nativos. PASS de LOGIN, escritura de refresh protegida, visualización de cita ficticia, ocultamiento al volver del segundo plano, lectura y rotación de refresh tras autenticación, y uso de la credencial rotada después de reiniciar el proceso. El APK del ensayo se usó únicamente en el emulador y los datos ficticios se retiraron al terminar. AP696/AP765 físicos quedan NO EJECUTADOS.
+
+### T-027 — ML09 — STT autoalojado
+
+- **ID:** T-027
+- **Assignee/Machine:** B
+- **Ficha de origen:** [ML09](docs/gobierno/tareas/ML09.md) · F05 · P1
+- **Objetivo:** Evaluar e integrar el STT autoalojado con buffers en memoria y revisión de transcripciones.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/stt_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/stt_turn.py`, `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/src/agenda_nlu/transcription_review.py`, `apps/backend/src/stt-python-worker.ts`, `apps/backend/src/stt-running-job.ts`, `packages/agenda_nlu/tests/test_stt_benchmark.py`, `packages/agenda_nlu/tests/test_stt_turn.py` (derivado de ficha ML09).
+- **Dependencias:** T-019 (ML01), T-015 (M01)
+- **Condiciones de la ficha:** Motor, formatos, buffers, normalización y compatibilidad medidos.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10) Máximo 60 s/10 MB, audio no persistido, eliminación inmediata, incertidumbre requiere aclaración y cancelación segura.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** BLOCKED. PARTIAL. Corte 04 en 9c42d64. Admisión WAV con límites vigentes, bloqueo de reloj regresivo, cierre de entrada y reset al cancelar. Once pruebas Python y pnpm verify PASS. Ampliación en 08002a1. Catorce pruebas Python PASS con audio sintético. T-015 habilitó la prueba local de STT en 2cb8e10. Integración sintética completada en 65b7506 con la sesión móvil, PostgreSQL temporal y Vosk español 0.42. Pasaron 15 pruebas de integración, 14 de Python, tsc dirigido y pnpm verify en Windows. Se descartan resultados tardíos al bloquear, cancelar, revocar o cambiar de sesión. Faltan captura y permisos reales, formatos de dispositivo, evaluación de calidad y carga ARM64 y G08. No se habilita T-028. Lease de B retenido.
+- **Alcance vigente:** CORTE PARCIAL habilitado para la Máquina B, titular del lease y del PR #90. T-019 integrado. El usuario acepta el ensayo de sesión en emulador Android 14 de T-015 para reanudar la integración local de STT con datos ficticios. Esta decisión sustituye la espera de un teléfono físico para ese alcance. Conservar la reserva de B y su trabajo previo.
+- **Integración local de B:** ML09.04/05 · AP414/781/808/1164/1165. En apps/backend/src/stt-running-job.ts cortar el flujo al revocar y rechazar respuestas tardías. Rutas adicionales exclusivas de STT dentro del módulo para el ensayo local de 2cb8e10: apps/mobile/src/stt/mobile-stt-session.ts y apps/backend/tests/stt-mobile-session.integration.test.ts. Componer la sesión de T-015 sin editarla. Datos sintéticos, prueba de cancelación y revisión en RAM. Sin activar micrófono, permisos, transporte real ni cambios de seguridad.
+- **Programación independiente:** 04 · Admisión y limpieza de flujos de bytes sintéticos sin micrófono.
+- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/tests/test_stt_turn.py`.
+- **Ampliación local de B en las mismas rutas:** ML09.04 · AP781/AP808. Cancelación durante construcción y reconocimiento, cierre del iterador real y limpieza ante errores. Pruebas con WAV y reconocedor ficticios, sin captura ni transporte.
+- **Aceptación local:** Rechazar exceso de bytes o duración sin persistir audio ni dejar buffers al cancelar.
+- **Integración y validación:** H6. El [ensayo M01.03–04](docs/operacion/t015-dispositivos.md) en API 34 cubre la entrada local de T-027. B puede conectar el flujo sintético con la sesión en el entorno local y verificar que un bloqueo o cancelación detenga el flujo y descarte resultados tardíos. Mantener los límites y la limpieza de audio en RAM. Siguen pendientes la captura real, los permisos, los formatos del dispositivo, la evaluación de Vosk y carga ARM y G08. Esta excepción no cierra ML09 ni habilita T-028.
+- **Subtareas de la ficha**
+  - ML09.01. Evaluar Vosk español/ARM64
+  - ML09.02. formatos compatibles
+  - ML09.03. normalización
+  - ML09.04. streaming y buffers
+  - ML09.05. revisión de transcripción
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ## DONE
 
