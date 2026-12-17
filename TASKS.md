@@ -443,7 +443,8 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Archivos permitidos:** `apps/backend/prisma/schema.prisma`, `apps/backend/prisma/migrations/20261217000100_civil_reminders/migration.sql` y `apps/backend/tests/reminder-storage.integration.test.ts`. La integración de servicio y rutas se realiza en el padre.
 - **Criterios de aceptación:** AP172/175/218, AP1193–1196. Validar propiedad, unicidad y vencimiento en PostgreSQL temporal. Conservar los avisos con hora y denegar intentos duplicados. G01–G07 y revisión G4 del PR de T-011.
 - **Comando de verificación:** Prisma validate y generate, migrate deploy en agenda_test temporal, Vitest dirigido y `pnpm verify`.
-- **Estado:** IN_PROGRESS. Solo laboratorio local. Integración en el PR del padre.
+- **Evidencia local B en 5d82377**. Windows y PostgreSQL temporal en localhost. Prisma validate, generate y migrate deploy PASS desde cero y desde la migración anterior con un recordatorio de prueba con hora. Se conservaron los datos del aviso y su salida pendiente. Segunda ejecución sin migraciones pendientes, sin diferencias nuevas en migrate diff. Vitest reminder-storage.integration PASS 3/3, TypeScript y ESLint dirigidos y `pnpm verify` PASS. Sin ejecución en producción.
+- **Estado:** IN_PROGRESS. Estructura probada en laboratorio local. La revisión y el cierre se consolidan en el PR de T-011. B mantiene las tres reservas.
 
 ## BLOCKED
 
