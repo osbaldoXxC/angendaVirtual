@@ -6,11 +6,24 @@ from agenda_nlu.spanish_dates import normalize_spanish_date
 from agenda_nlu.spanish_temporal import resolve_mentions
 from agenda_nlu.spanish_times import normalize_time
 from agenda_nlu.temporal_context import begin_temporal_context, clarify_temporal_context, inspect_temporal_context
+from agenda_nlu.temporal_context_benchmark import measure
 from agenda_nlu.temporal_dialogue import TemporalScope
 from agenda_nlu.temporal_preparation import CivilDay, LocalEndpoint, TemporalInput
 
 
 class TemporalContextTests(TestCase):
+    def test_synthetic_windows_evict_whole_turns_and_never_guess(self):
+        for compact in (False, True):
+            with self.subTest(compact=compact):
+                narrow = measure((8, 16, 32), 4, compact)
+                full = measure((8, 16, 32), 32, compact)
+                for row in (narrow, full):
+                    self.assertEqual(row["critical"], 0)
+                    self.assertEqual(row["denied"], 18)
+                    self.assertEqual(row["correct"] + row["missing"], 15)
+                self.assertGreater(narrow["missing"], 0)
+                self.assertEqual(full["missing"], 0)
+
     def setUp(self):
         self.scope = TemporalScope(*(f"00000000-0000-4000-8000-{i:012d}" for i in range(1, 5)))
         self.now = datetime(2026, 10, 31, 12, tzinfo=timezone.utc)
