@@ -67,12 +67,15 @@ export async function exerciseAgenda(
     data: { completedAt: completed, completionRevision: 1 },
   });
   const path = "/" + past.id;
+  const extraneous = { overlapConfirmation: "e".repeat(64) };
+  await request(path + "/delete", 400, { ...versioned(1), ...extraneous });
   await request(path + "/delete", 200, versioned(1));
   const list = await request("/deleted", 200);
   assert.deepEqual(
     (list.items as { id: string }[]).map((x) => x.id),
     [past.id],
   );
+  await request(path + "/restore", 412, { ...versioned(2), ...extraneous });
   await request(path + "/restore", 200, versioned(2));
   const correction = {
     ...versioned(3),
@@ -218,7 +221,12 @@ export async function exerciseAgenda(
     title: "Laboral",
   });
   await request(civilPath + "/share", 200, versioned(2));
+  await request(civilPath + "/delete", 400, { ...versioned(3), ...extraneous });
   await request(civilPath + "/delete", 200, versioned(3));
+  await request(civilPath + "/restore", 412, {
+    ...versioned(4),
+    ...extraneous,
+  });
   const otherCivil = { ...civil, requestKey: randomUUID() };
   await request("/civil", 201, otherCivil);
   const revive = versioned(4);
