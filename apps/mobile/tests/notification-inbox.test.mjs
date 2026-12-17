@@ -25,7 +25,9 @@ const shims = {
   "expo-notifications": `
     export const setNotificationChannelAsync = async () => {};
     export const AndroidImportance = {DEFAULT:1};
-    export const getPermissionsAsync = async () => ({status:"denied",canAskAgain:false});
+    export const getPermissionsAsync = async () => window.waitPermission
+      ? new Promise(resolve=>{window.finishPermission=()=>resolve({status:"granted"});})
+      : {status:"denied",canAskAgain:false};
     export const requestPermissionsAsync = async () => {window.systemRequests++;};
     export const getExpoPushTokenAsync = async () => {window.tokens++; throw Error("Unexpected push token");};
   `,
@@ -55,7 +57,11 @@ const fixture = `
         ? {status:200, ok:true, json:async()=>({title:"Authorized fixture",startsAt:"2026-06-01T12:00:00Z"})}
         : denied(window.detailStatus);
     },
-    write: async (path) => {window.writes.push(path); return { status:204 };},
+    write: async (path) => {
+      window.writes.push(path);
+      if(window.waitRevoke) return new Promise(resolve=>{window.finishRevoke=()=>resolve({status:401});});
+      return { status:204 };
+    },
   };
   window.switchSession=()=>{session={...session};window.show("en-US");};
   const onUnauthorized = () => {window.unauthorized++;};
@@ -137,6 +143,36 @@ test(scenario, { timeout: 60000 }, async () => {
     });
     await page.evaluate(() => window.switchSession());
     await details.waitFor({ state: "hidden" });
+    assert.equal(await page.getByText(/Permission was not granted/).count(), 0);
+    const enable = page.getByRole("button", {
+      name: "Enable on this device",
+      exact: true,
+    });
+    for (const change of ["session", "background"]) {
+      await page.evaluate(() => {
+        window.waitPermission = true;
+        window.finishPermission = null;
+      });
+      await enable.click();
+      await page.waitForFunction(() => !!window.finishPermission);
+      if (change === "session") {
+        await page.evaluate(() => window.switchSession());
+      } else {
+        await page.evaluate(() => window.appState("background"));
+        await enable.waitFor({ state: "hidden" });
+        await page.evaluate(() => window.appState("active"));
+      }
+      await page.waitForFunction(() =>
+        Array.from(document.querySelectorAll("button")).some(
+          (b) => b.textContent === "Enable on this device" && !b.disabled,
+        ),
+      );
+      await page.evaluate(() => {
+        window.waitPermission = false;
+        window.finishPermission();
+      });
+      assert.equal(await page.evaluate(() => window.tokens), 0);
+    }
     assert.equal(await page.getByText(/Authorized fixture/).count(), 0);
     assert.equal(await details.count(), 0);
     await refresh.click();
@@ -216,6 +252,19 @@ test(scenario, { timeout: 60000 }, async () => {
         unauthorized: 0,
       },
     );
+    await page.evaluate(() => {
+      window.switchSession();
+      window.waitRevoke = true;
+    });
+    await page
+      .getByRole("button", { name: "Disable on this device", exact: true })
+      .click();
+    await page.waitForFunction(() => !!window.finishRevoke);
+    await page.evaluate(() => window.switchSession());
+    await enable.click();
+    await page.getByText(/Permission was not granted/).waitFor();
+    await page.evaluate(() => window.finishRevoke());
+    assert.equal(await page.evaluate(() => window.unauthorized), 0);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   AppState,
   Linking,
@@ -23,16 +23,27 @@ const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const tokenPattern =
   /^(?:ExpoPushToken|ExponentPushToken)\[[A-Za-z0-9_-]{1,256}\]$/;
-export function PushConsent({
-  locale,
-  session,
-  onUnauthorized,
-}: {
+type ConsentProps = {
   locale: Locale;
   session: ReturnType<typeof createMobileSession>;
   onUnauthorized(): void;
-}) {
+};
+
+export function PushConsent(props: ConsentProps) {
+  const [boundary, setBoundary] = useState({
+    session: props.session,
+    epoch: 0,
+  });
+  if (boundary.session !== props.session) {
+    setBoundary({ session: props.session, epoch: boundary.epoch + 1 });
+    return null;
+  }
+  return <SessionConsent key={boundary.epoch} {...props} />;
+}
+
+function SessionConsent({ locale, session, onUnauthorized }: ConsentProps) {
   const es = locale === "es-MX";
+  const [active, setActive] = useState(AppState.currentState === "active");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState<Registration | null>(null);
@@ -43,23 +54,27 @@ export function PushConsent({
     Constants.expoConfig?.extra?.eas?.projectId ??
     Constants.easConfig?.projectId;
   const configured = typeof projectId === "string" && uuid.test(projectId);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const listener = AppState.addEventListener("change", (state) => {
+      setActive(state === "active");
       if (state !== "active") {
         generation.current++;
+        flight.current = false;
         setPending(null);
         setBusy(false);
         setDenied(false);
         setMessage("");
       }
     });
+    setActive(AppState.currentState === "active");
     return () => {
       generation.current++;
       listener.remove();
     };
   }, []);
+  if (!active) return null;
   async function sendRegistration(body: Registration) {
-    if (flight.current) return;
+    if (flight.current || AppState.currentState !== "active") return;
     flight.current = true;
     setBusy(true);
     setMessage("");
@@ -118,12 +133,14 @@ export function PushConsent({
             : "Registration could not be confirmed. Retry the same request or disable the device.",
         );
     } finally {
-      flight.current = false;
-      if (turn === generation.current) setBusy(false);
+      if (turn === generation.current) {
+        flight.current = false;
+        setBusy(false);
+      }
     }
   }
   async function enable() {
-    if (flight.current || pending) return;
+    if (flight.current || pending || AppState.currentState !== "active") return;
     if (!configured) {
       setMessage(
         es
@@ -191,12 +208,14 @@ export function PushConsent({
             : "Could not prepare registration. Check configuration and try again.",
         );
     } finally {
-      flight.current = false;
-      if (turn === generation.current) setBusy(false);
+      if (turn === generation.current) {
+        flight.current = false;
+        setBusy(false);
+      }
     }
   }
   async function disable() {
-    if (flight.current) return;
+    if (flight.current || AppState.currentState !== "active") return;
     flight.current = true;
     setBusy(true);
     setMessage("");
@@ -245,8 +264,10 @@ export function PushConsent({
             : "Deactivation could not be confirmed. You can retry.",
         );
     } finally {
-      flight.current = false;
-      if (turn === generation.current) setBusy(false);
+      if (turn === generation.current) {
+        flight.current = false;
+        setBusy(false);
+      }
     }
   }
   const button = (label: string, action: () => void, disabled = false) => (
