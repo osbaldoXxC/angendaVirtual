@@ -160,9 +160,49 @@ El comando espera la ruta del ejecutable verificado en
 `$terraformVerificado`. Los archivos del ensayo viven en un directorio
 temporal y la configuración apunta al servidor local. Se verificó el
 comportamiento del cliente con respuestas simuladas. Quedan pendientes
-AP569, la prueba en un bucket autorizado con versionado y cifrado,
-los permisos IAM reales y la selección de la versión operativa.
+la prueba en un bucket autorizado con versionado y cifrado, los permisos
+IAM reales y la selección de la versión operativa.
 [Backend S3 y permisos de bloqueo](https://developer.hashicorp.com/terraform/language/backend/s3#state-locking)
+
+#### Recuperación de una versión del estado (AP568 y AP569)
+
+El 17 de diciembre de 2026 en Windows, con Python 3.12 y el mismo ZIP
+verificado de Terraform 1.17.3, se probó `27d49ae`. La prueba usa un
+servidor HTTP efímero en `127.0.0.1`, estado ficticio en memoria y clientes
+en carpetas temporales. No requiere cuenta de AWS ni proveedores externos.
+
+```powershell
+python -B ./infra/terraform/agenda/scripts/verify-state-lock.py $terraformVerificado --legacy (Get-Command terraform).Source --recover
+python -B ./infra/terraform/agenda/scripts/test-state-recovery.py -v
+```
+
+PASS local. El primer plan conservó su bloqueo frente a otro plan y a una
+restauración. Tras liberarlo, el reintento del segundo plan pasó. Hubo dos
+adquisiciones y dos liberaciones. El cliente no escribió estado. El modo
+sin `--recover` también pasó. La versión 1.9.5 rechazó `use_lockfile`.
+
+El simulador comprueba la versión autorizada, la versión devuelta por el
+servidor, el SHA-256, la identidad del estado (`lineage`) y su número de
+serie. Rechazó versiones ajenas o ausentes, hash, serie o identidad
+incorrectos, un destino de otra línea de estado, un destino cambiado y
+la reutilización de la aprobación después de restaurar. Con una aprobación
+renovada creó una versión nueva que conserva las anteriores. El CLI real
+leyó la copia restaurada mediante [terraform state pull](https://developer.hashicorp.com/terraform/cli/commands/state/pull).
+El ensayo capturó la salida en memoria para comparar la serie, la identidad
+y los valores sintéticos marcados sensibles sin imprimirlos.
+
+Se reprodujo y corrigió una recuperación que ignoraba el bloqueo activo.
+Se valida el destino antes de leer y de nuevo dentro de la sección crítica
+que crea la versión. Dos pruebas detuvieron la respuesta HTTP durante la
+lectura e introdujeron, respectivamente, un bloqueo y un cambio de versión.
+En ambos casos se rechazó la restauración y se conservaron el bloqueo, el
+historial y la versión que correspondían al finalizar la lectura.
+
+AP568 y AP569 siguen parciales. La exclusión del simulador vive en un
+proceso. El ejercicio no demuestra atomicidad entre objetos de S3, permisos
+IAM, cifrado o aprobación humana operativa. Antes de ejecutar una
+[restauración de versiones en S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/RestoringPreviousVersions.html)
+se exige evidencia propia en un entorno autorizado.
 
 ### Red y condiciones de staging
 

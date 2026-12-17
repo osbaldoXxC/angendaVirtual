@@ -136,3 +136,38 @@ $probe = './infra/terraform/agenda/scripts/recovery-local/verify.ps1'
 & $probe -Platform linux/amd64 -MeasureIncident
 & $probe -Platform linux/arm64 -MeasureIncident
 ```
+
+## Validación del clúster y posición reproducida
+
+En `e5bb5f4`, el comprobante temporal incluye el segmento, la posición
+LSN del marcador, los SHA-256 del manifiesto y el segmento y el identificador
+de sistema del clúster. Se exige un registro con esos cinco campos y se
+valida su forma antes de usar el segmento como ruta. El ensayo genera su
+propio volumen nuevo en cada ejecución.
+
+La consulta que verifica las filas también obtiene el identificador de
+sistema y [la última posición WAL reproducida por PostgreSQL](https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-RECOVERY-INFO-TABLE).
+Ambas deben coincidir con el comprobante del origen antes de emitir
+`CUSTODY_INCIDENT_VERIFIED` o `CUSTODY_REPLAY_PASS`. Con la misma lectura,
+el comparador debe rechazar un LSN un byte anterior y un identificador
+de clúster distinto. El mensaje `CUSTODY_TARGET_VERIFIED` confirma estos
+controles y muestra la posición leída en el destino. La comprobación
+detecta discrepancias, pero el comprobante y la copia comparten volumen
+y no autentican a un custodio independiente.
+
+El 17 de diciembre de 2026 en Windows con Docker Engine 28.5.1 y
+PostgreSQL 18.7 pasaron los cuatro comandos de este runbook, con y sin
+`-MeasureIncident` en ambas plataformas. Sin WAL, la recuperación rechazó
+el arranque antes de alcanzar el marcador. Con la cadena completa se
+verificaron origen, LSN `0/4004EE0` y filas `{1,2}` en los cuatro casos.
+
+| Incidente simulado | Confirmadas / recuperadas / posteriores al marcador | Entre commits (ms) | Hasta lectura verificada (ms) |
+| --- | --- | ---: | ---: |
+| AMD64 | 3 / 2 / 1 | 92 | 2 329 |
+| ARM64 emulado | 3 / 2 / 1 | 5 052 | 4 998 |
+
+La fila 3 se confirmó después del marcador por diseño. El ensayo mide
+una restauración a un punto determinado y no la garantía de éxito del
+protocolo de T-032. Una observación por plataforma, sin comparación de
+rendimiento ni certificación de RPO o RTO. AP539, AP540, AP543, AP1178,
+AP1185 y AP1188 conservan evidencia local parcial. G11 sigue pendiente.

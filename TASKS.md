@@ -508,9 +508,9 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G10, G11, G12) Diseño reproducible, staging aislado, presupuesto <=18 USD incl impuestos/pruebas, RPO/RTO ensayables. Cualquier apply requiere autorización.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high) · Máquina A.
 - **Estado:** BLOCKED para el cierre del módulo. I01.04 tiene evidencia local PARTIAL en `66eb9f2` sobre PostgreSQL 18.7 AMD64 y ARM64 emulado. Quedan el presupuesto completo, ingreso y estado operativo, ARM nativo y los gates G10–G12 aplicables. A conserva el lease.
-- **Reserva propia revalidada:** A creó el lease el 2026-12-16T01:24:15Z sobre `c6dc180`. Continúa en el PR #81.
+- **Reserva propia revalidada:** A creó el lease el 2026-12-16T01:24:15Z sobre `c6dc180`. Tras la entrega parcial de #81 continúa en el PR #101.
 - **Subtareas de la ficha**
   - I01.01. Auditar Docker/ARM
   - I01.02. Terraform plan y estado
@@ -523,7 +523,9 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Evaluación I01.03/I01.05:** se verificaron precios públicos de Virginia y salida DNS desde el laboratorio. NAT zonal permanente, un endpoint de interfaz permanente y el plan fijo CloudFront con origen privado superan el tope en los escenarios documentados. El ingreso privado con cobro por uso sigue condicionado a validar la salida a GHCR, recuperación, cargos e impuestos. AP1173/AP1175 conservan evidencia parcial.
 - **Huella de WAL y respaldos:** `5f1e241` verificó PostgreSQL 18.7 Docker AMD64 y ARM64 emulado con una y mil transacciones ficticias, copia base y tamaños sin comprimir y con gzip. El costo de S3 se contrastó con su lista pública de Virginia. AP1173/AP1175 siguen parciales. G10–G12 conservan sus condiciones.
 - **Pérdida del origen local:** `e7e69a0` interrumpió la instancia ficticia y restauró dos de tres filas confirmadas en Docker AMD64 y ARM64 emulado. Se registraron por separado la fila excluida, el intervalo entre commits y el tiempo hasta la lectura verificada. AP1178/AP1185/AP1188 quedan parciales. G11 operativo conserva sus condiciones.
-- **Exclusión de estado:** `c7ad0cd` reprodujo en loopback dos planes con Terraform 1.17.3. El segundo rechazó la concurrencia, preservó el bloqueo ajeno y pasó al reintentar. Terraform 1.9.5 rechazó `use_lockfile`. AP568 conserva evidencia local parcial y AP569 queda pendiente.
+- **Exclusión de estado:** `c7ad0cd` reprodujo en loopback dos planes con Terraform 1.17.3. El segundo rechazó la concurrencia, preservó el bloqueo ajeno y pasó al reintentar. Terraform 1.9.5 rechazó `use_lockfile`. AP568 conserva evidencia local parcial.
+- **Recuperación de estado:** `27d49ae` verificó AP568 y AP569 en [loopback](docs/operacion/TERRAFORM-Y-RESPALDOS.md). PASS de restauración de la versión ficticia autorizada, conservación del historial y rechazo al cambiar la versión o el bloqueo durante la lectura. Sin estado real ni AWS. Validación operativa pendiente.
+- **Punto de recuperación:** `e5bb5f4` verificó la posición WAL reproducida y la identidad del clúster en Docker AMD64 y ARM64 emulado, con y sin incidente. Pasaron los cuatro [ensayos locales](docs/operacion/runbooks/recuperacion-local.md). El control negativo de WAL ausente aplica al modo normal. G10–G12 siguen abiertos.
 - **Contrato de I01.04:** [runbook de recuperación local](docs/operacion/runbooks/recuperacion-local.md) entrega copia y WAL verificables desde custodia local separada. Este corte se integra como excepción por la dependencia técnica de T-032. G11 operativo y el cierre del módulo siguen pendientes.
 
 ### T-015 — M01 — Móvil base seguro
