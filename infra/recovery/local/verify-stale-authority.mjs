@@ -1016,6 +1016,29 @@ try {
     assert.match(recoveryId, /^[0-9a-f]{64}$/);
     docker(["start", recoveryId]);
     output = await waitForProbe(recoveryId, "AUTHORITY_ROUTE_SOCKET_READY");
+    const [confirmedXid, ...archivedCommit] = marker(
+      sourceOutput,
+      "AUTHORITY_APPOINTMENT_CONFIRMED",
+    );
+    assert.match(confirmedXid, /^xid=\d+$/);
+    assert.deepEqual(archivedCommit, ["commit_in_archive=1"]);
+    const recoveredAppointment = [
+      confirmedXid,
+      "appointment=1",
+      "request=1",
+      "audit=1",
+      "revision=1",
+      "assignments=2",
+    ];
+    assert.deepEqual(
+      marker(output, "AUTHORITY_APPOINTMENT_RECOVERED"),
+      recoveredAppointment,
+    );
+    console.log(
+      "AUTHORITY_APPOINTMENT_RECOVERED",
+      platform,
+      ...recoveredAppointment,
+    );
     const replayedAt = marker(output, "AUTHORITY_PITR")[4];
     assert.match(replayedAt, /^[0-9]{13}$/);
     const reminderResult = [

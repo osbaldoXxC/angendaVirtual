@@ -239,6 +239,51 @@ reject_broken_wal_chains() {
     printf 'AUTHORITY_WAL_CHAIN segments=%s missing=denied corrupt=denied marker=unchanged\n' "${#files[@]}"
 }
 
+commit_fixture_appointment() {
+    sql -q -v owner="$RPO_FIXTURE_OWNER" -v calendar="$RPO_FIXTURE_CALENDAR" \
+        -v appointment="$RPO_FIXTURE_APPOINTMENT" -v assistant="$RPO_FIXTURE_ASSISTANT" \
+        -v controlAssistant="$RPO_FIXTURE_CONTROL_ASSISTANT" <<'SQL'
+BEGIN;
+INSERT INTO timed_appointments (
+    id, owner_id, calendar_id, title, reason, place, modality, priority,
+    visibility, time_zone, starts_at, created_at
+) VALUES (:'appointment'::uuid, :'owner'::uuid, :'calendar'::uuid,
+    'Synthetic shared appointment', 'Synthetic reason', 'Synthetic place', 'VIRTUAL', 'NORMAL',
+    'SHARED', 'UTC', current_timestamp + interval '1 day', current_timestamp);
+INSERT INTO timed_appointment_requests (owner_id, request_key, payload_digest, appointment_id)
+VALUES (:'owner'::uuid, :'appointment'::uuid, repeat('a', 64), :'appointment'::uuid);
+INSERT INTO timed_appointment_audit (id, appointment_id, owner_id, actor_id, operation, occurred_at)
+VALUES (:'appointment'::uuid, :'appointment'::uuid, :'owner'::uuid, :'owner'::uuid, 'CREATE', current_timestamp);
+INSERT INTO timed_appointment_revisions (appointment_id, owner_id, version, actor_id, operation, occurred_at, snapshot)
+SELECT id, owner_id, version, owner_id, 'CREATE', created_at, to_jsonb(a)
+FROM timed_appointments a WHERE id = :'appointment'::uuid;
+INSERT INTO appointment_assignments (id, appointment_id, owner_id, assignee_id, link_revision, created_at)
+SELECT assignee, :'appointment'::uuid, :'owner'::uuid, assignee, 1, current_timestamp
+FROM (VALUES (:'assistant'::uuid), (:'controlAssistant'::uuid)) AS fixture(assignee);
+SELECT pg_current_xact_id();
+COMMIT;
+SQL
+}
+
+confirmed_appointment_xid() {
+    sql -v owner="$RPO_FIXTURE_OWNER" -v appointment="$RPO_FIXTURE_APPOINTMENT" <<'SQL'
+SELECT a.xmin::text
+FROM timed_appointments a
+JOIN timed_appointment_requests r ON r.appointment_id = a.id AND r.owner_id = a.owner_id
+JOIN timed_appointment_audit l ON l.id = a.id AND l.appointment_id = a.id AND l.owner_id = a.owner_id
+JOIN timed_appointment_revisions v ON v.appointment_id = a.id AND v.owner_id = a.owner_id AND v.version = a.version
+WHERE a.id = :'appointment'::uuid AND a.owner_id = :'owner'::uuid
+  AND a.version = 1 AND a.deleted_at IS NULL AND a.title = 'Synthetic shared appointment'
+  AND r.request_key = a.id AND r.payload_digest = repeat('a', 64)
+  AND l.actor_id = a.owner_id AND l.operation = 'CREATE'
+  AND v.actor_id = a.owner_id AND v.operation = 'CREATE' AND v.snapshot = to_jsonb(a)
+  AND a.xmin = r.xmin AND a.xmin = l.xmin AND a.xmin = v.xmin
+  AND (SELECT count(*) FROM appointment_assignments x
+       WHERE x.appointment_id = a.id AND x.owner_id = a.owner_id AND x.xmin = a.xmin) = 2
+  AND pg_xact_status(a.xmin::text::xid8) = 'committed';
+SQL
+}
+
 create_source() {
     if [ -d /custody-socket ]; then
         umask 077
@@ -288,7 +333,7 @@ SQL
             -v assistant="$RPO_FIXTURE_ASSISTANT" -v controlAssistant="$RPO_FIXTURE_CONTROL_ASSISTANT" \
             -v assistantSession="$RPO_FIXTURE_ASSISTANT_SESSION" -v controlAssistantSession="$RPO_FIXTURE_CONTROL_ASSISTANT_SESSION" \
             -v assistantDigest="$RPO_FIXTURE_ASSISTANT_DIGEST" -v controlAssistantDigest="$RPO_FIXTURE_CONTROL_ASSISTANT_DIGEST" \
-            -v appointment="$RPO_FIXTURE_APPOINTMENT" -v deletedAppointment="$RPO_FIXTURE_DELETED_APPOINTMENT" \
+            -v deletedAppointment="$RPO_FIXTURE_DELETED_APPOINTMENT" \
             -v deletedAssignment="$RPO_FIXTURE_DELETED_ASSIGNMENT" -v deletedReminder="$RPO_FIXTURE_DELETED_REMINDER" <<'SQL' >/dev/null
 INSERT INTO auth_sessions (
     id, user_id, refresh_family_id, access_token_digest, access_issued_at,
@@ -305,15 +350,9 @@ INSERT INTO timed_appointments (
     id, owner_id, calendar_id, title, reason, place, modality, priority,
     visibility, time_zone, starts_at, created_at
 ) SELECT
-    id, :'owner'::uuid, :'calendar'::uuid,
+    :'deletedAppointment'::uuid, :'owner'::uuid, :'calendar'::uuid,
     'Synthetic shared appointment', 'Synthetic reason', 'Synthetic place', 'VIRTUAL', 'NORMAL',
-    'SHARED', 'UTC', current_timestamp + interval '1 day', current_timestamp
-FROM (VALUES (:'appointment'::uuid), (:'deletedAppointment'::uuid)) AS fixture(id);
-INSERT INTO appointment_assignments (
-    id, appointment_id, owner_id, assignee_id, link_revision, created_at
-)
-SELECT assignee, :'appointment'::uuid, :'owner'::uuid, assignee, 1, current_timestamp
-FROM (VALUES (:'assistant'::uuid), (:'controlAssistant'::uuid)) AS fixture(assignee);
+    'SHARED', 'UTC', current_timestamp + interval '1 day', current_timestamp;
 INSERT INTO appointment_assignments (id, appointment_id, owner_id, assignee_id, link_revision, created_at)
 VALUES (:'deletedAssignment'::uuid, :'deletedAppointment'::uuid, :'owner'::uuid,
         :'controlAssistant'::uuid, 1, clock_timestamp());
@@ -338,13 +377,18 @@ SQL
     pg_switch
     sql -c "SELECT pg_create_restore_point('authority_chain_intermediate')" >/dev/null
     pg_switch
-    local original_id original_timeline original_generation recoverable_at marker_xid
+    local original_id original_timeline original_generation recoverable_at marker_xid appointment_xid
     local newer_at newer_xid newer_flush_lsn records external_lsn
     local restore_lsn restore_segment revoked_generation revoked_at link_revision revocation_segment
     local marker_dump manifest_hash wal_hash start_lsn start_segment segments
     original_id=$(system_id)
     original_timeline=$(timeline)
     original_generation=$(generation)
+    if [ -d /migrations ]; then
+        appointment_xid=$(commit_fixture_appointment)
+        [[ "$appointment_xid" =~ ^[0-9]+$ ]]
+        test "$(confirmed_appointment_xid)" = "$appointment_xid"
+    fi
     read -r recoverable_at marker_xid <<<"$(write_recovery_marker "$RPO_FIXTURE_RECOVERY_MARKER")"
     [[ "$marker_xid" =~ ^[0-9]+$ ]]
     store_fixture_cursor 1 "$recoverable_at"
@@ -354,6 +398,15 @@ SQL
         SELECT lsn || ' ' || pg_walfile_name(lsn) FROM marker
     ")"
     pg_switch
+
+    if [ -d /migrations ]; then
+        read -r start_lsn start_segment <<<"$(backup_wal_start)"
+        local appointment_records
+        appointment_records=$(pg_waldump --path="$archive" --start="$start_lsn" --end="$restore_lsn" \
+            --timeline="0x$original_timeline" --xid="$appointment_xid" --rmgr=Transaction)
+        grep -qF 'desc: COMMIT ' <<<"$appointment_records"
+        printf 'AUTHORITY_APPOINTMENT_CONFIRMED xid=%s commit_in_archive=1\n' "$appointment_xid"
+    fi
 
     read -r newer_at newer_xid <<<"$(write_recovery_marker "$RPO_FIXTURE_NEWER_MARKER")"
     [[ "$newer_xid" =~ ^[0-9]+$ ]]
@@ -728,6 +781,10 @@ case "$mode" in
         reconcile_reminders
         reconcile_push_devices
         reconcile_appointment_deletion
+        recovered_appointment_xid=$(confirmed_appointment_xid)
+        [[ "$recovered_appointment_xid" =~ ^[0-9]+$ ]]
+        printf 'AUTHORITY_APPOINTMENT_RECOVERED xid=%s appointment=1 request=1 audit=1 revision=1 assignments=2\n' \
+            "$recovered_appointment_xid"
         serve_reconciled_database
         ;;
     *) exit 2 ;;
