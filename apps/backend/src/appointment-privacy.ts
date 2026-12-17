@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { runAgendaMutation } from "./calendar-repository.js";
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 const bodySchema = z.strictObject({
@@ -135,13 +135,12 @@ export async function privatizeAppointment(
       }),
     )
     .digest("hex");
-  return prisma.$transaction(async (tx) => {
+  return runAgendaMutation(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" as const };
     const data = await lockRows(tx, actor.userId, target.data);
     if (!data) return { status: "not-found" as const };
-    if (!(await holdRpoWriteAuthority(tx)))
-      return { status: "unavailable" as const };
+    await admit();
     const [prior] = await tx.$queryRaw<
       Array<{
         operation: string;
@@ -299,13 +298,12 @@ export async function shareAppointment(
       }),
     )
     .digest("hex");
-  return prisma.$transaction(async (tx) => {
+  return runAgendaMutation(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" as const };
     const data = await lockRows(tx, actor.userId, target.data);
     if (!data) return { status: "not-found" as const };
-    if (!(await holdRpoWriteAuthority(tx)))
-      return { status: "unavailable" as const };
+    await admit();
     const [prior] = await tx.$queryRaw<
       Array<{
         operation: string;

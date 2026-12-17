@@ -1,3 +1,4 @@
+import { localAgendaClient } from "../../../apps/backend/src/calendar-repository.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -446,24 +447,7 @@ try {
       return { archiveDigest, receipt };
     },
   };
-  const guarded = new Proxy(db, {
-    get(target, key) {
-      if (key === "$transaction")
-        return async (operation) => {
-          try {
-            return await runLocalRpoAgendaTransaction(
-              target,
-              coordinator,
-              operation,
-            );
-          } catch (error) {
-            if (!rejectNext && !corruptNext) console.error(error);
-            throw error;
-          }
-        };
-      return Reflect.get(target, key);
-    },
-  });
+  const guarded = localAgendaClient(db, coordinator);
   const post = await listen(guarded, session.accessToken);
   const details = {
     title: "Prueba local",
