@@ -8,6 +8,7 @@ const web = join(__dirname, "..");
 const requireWeb = createRequire(join(web, "package.json"));
 const esbuild = requireWeb("esbuild");
 const { chromium } = requireWeb("playwright-core");
+const measuring = process.env.W01_COVERAGE === "1";
 const bundle = esbuild.buildSync({
   stdin: {
     contents: `
@@ -24,7 +25,14 @@ const bundle = esbuild.buildSync({
   format: "iife",
   platform: "browser",
   write: false,
+  outfile: join(web, "w01.js"),
+  sourcemap: measuring ? "external" : false,
 });
+const mount = measuring
+  ? require("./w01-coverage.cjs")(bundle)
+  : async (page) => {
+      await page.addScriptTag({ content: bundle.outputFiles[0].text });
+    };
 const css = readFileSync(join(web, "src/agenda.css"), "utf8");
 const html = readFileSync(join(web, "index.html"), "utf8")
   .replace('id="root"', 'id="app"')
@@ -59,7 +67,7 @@ test("monthly navigation localizes weekdays, uses memory-only theme and adapts w
     });
     await page.goto("http://agenda-fixture.test/");
     await page.addStyleTag({ content: css });
-    await page.addScriptTag({ content: bundle.outputFiles[0].text });
+    const finish = await mount(page);
     const calendar = page.locator(".calendar-views");
     await calendar.getByRole("button", { name: "Mes", exact: true }).waitFor();
     const days = calendar.locator(".calendar-days > li");
@@ -199,6 +207,7 @@ test("monthly navigation localizes weekdays, uses memory-only theme and adapts w
       }
     }
     assert.deepEqual(errors, []);
+    await finish?.();
   } finally {
     await browser.close();
   }
@@ -273,7 +282,7 @@ test("calendar states, keyboard detail, and editor reflow stay consistent across
     });
     await page.goto(origin);
     await page.addStyleTag({ content: css });
-    await page.addScriptTag({ content: bundle.outputFiles[0].text });
+    const finish = await mount(page);
     const calendar = page.locator(".calendar-views");
     const status = calendar.getByRole("status");
     const nav = page.locator(".agenda-shortcuts");
@@ -379,6 +388,7 @@ test("calendar states, keyboard detail, and editor reflow stay consistent across
       [0, 0],
     );
     assert.deepEqual(errors, []);
+    await finish?.();
   } finally {
     await browser.close();
   }
@@ -416,7 +426,7 @@ test("keyboard focus follows the sign-in steps and returns to email", async () =
       return route.fulfill({ status: 401 });
     });
     await page.goto(origin);
-    await page.addScriptTag({ content: bundle.outputFiles[0].text });
+    const finish = await mount(page);
     const step = async (selector) => {
       await page.locator("#auth-title:focus").waitFor();
       await page.keyboard.press("Tab");
@@ -433,6 +443,7 @@ test("keyboard focus follows the sign-in steps and returns to email", async () =
     await page.keyboard.press("Enter");
     await step('input[type="email"]');
     assert.equal(await page.locator('input[type="password"]').inputValue(), "");
+    await finish?.();
   } finally {
     await browser.close();
   }
@@ -498,7 +509,7 @@ test("late editor callbacks cannot sign out or reload a newer session", async ()
         return route.fulfill({ json: { items: [], nextCursor: null } });
       });
       await page.goto(origin);
-      await page.addScriptTag({ content: bundle.outputFiles[0].text });
+      const finish = await mount(page);
       const list = page.locator(".agenda-list");
       await list.getByRole("button", { name: /^Anterior ·/ }).click();
       await page
@@ -539,9 +550,530 @@ test("late editor callbacks cannot sign out or reload a newer session", async ()
         await page.evaluate(() => [localStorage.length, sessionStorage.length]),
         [0, 0],
       );
+      await finish?.();
       await page.close();
     }
   } finally {
     await browser.close();
   }
+});
+
+const fixture = {
+  id: "22222222-2222-4222-8222-222222222222",
+  calendarId: "11111111-1111-4111-8111-111111111111",
+  title: "Consulta",
+  timeZone: "UTC",
+  startsAt: "2028-04-01T09:00:00.123Z",
+  endsAt: "2028-04-01T10:00:00.000Z",
+  reason: "Prueba",
+  place: "Sala",
+  modality: "VIRTUAL",
+  meetingLink: "https://example.invalid/meeting",
+  priority: "NORMAL",
+  visibility: "PRIVATE",
+  version: 7,
+  cancelledAt: null,
+  completedAt: null,
+};
+const appointments = "/api/v1/appointments/";
+const detailPath = appointments + fixture.id;
+const button = (container, name) =>
+  container.getByRole("button", { name, exact: true });
+
+async function scenario(serve, exercise) {
+  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  try {
+    const page = await browser.newPage({ timezoneId: "UTC" });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.setDefaultTimeout(8000);
+    await page.clock.setFixedTime(new Date("2028-04-01T08:00:00Z"));
+    await page.route("**/*", (route) => {
+      const request = route.request();
+      const { pathname, origin } = new URL(request.url());
+      if (origin !== "https://agenda-fixture.test") return route.abort();
+      if (pathname === "/")
+        return route.fulfill({ contentType: "text/html", body: html });
+      const response = serve(pathname, request);
+      if (response) return route.fulfill(response);
+      if (pathname === detailPath) return route.fulfill({ json: fixture });
+      if (pathname === "/api/v1/auth/sessions")
+        return route.fulfill({ json: { currentSessionId: "session" } });
+      return route.fulfill({
+        json: {
+          calendarId: fixture.calendarId,
+          items: pathname === appointments + "list" ? [fixture] : [],
+          nextCursor: null,
+        },
+      });
+    });
+    await page.goto("https://agenda-fixture.test");
+    await page.addStyleTag({ content: css });
+    const finish = await mount(page);
+    await exercise(page);
+    assert.deepEqual(errors, []);
+    await finish?.();
+  } finally {
+    await browser.close();
+  }
+}
+
+test("creation rejects invalid local times and confirms an overlap only after explicit consent", async () => {
+  const writes = [];
+  const replies = [
+    { status: 404 },
+    { status: 400 },
+    {
+      status: 409,
+      json: {
+        code: "OVERLAP_CONFIRMATION_REQUIRED",
+        confirmationToken: "fixture",
+      },
+    },
+    { status: 503 },
+    { status: 201, json: { id: "malformed" } },
+    { status: 201, json: { id: fixture.id } },
+  ];
+  await scenario(
+    (path, request) => {
+      if (path === appointments) {
+        writes.push(request.postDataJSON());
+        return replies.shift() ?? { status: 500 };
+      }
+    },
+    async (page) => {
+      const detail = page.locator(".detail");
+      await page.locator(".agenda-list li").waitFor();
+      await button(detail, "Crear cita").click();
+      const form = detail.locator(".editor");
+      const save = button(form, "Guardar");
+      const alert = form.getByRole("alert");
+      const field = (name) => form.getByLabel(name, { exact: true });
+      await field("Identificador de la agenda").fill(fixture.calendarId);
+      for (const label of ["Título", "Motivo", "Lugar", "Dirección"])
+        await field(label).fill("Prueba");
+      await form.getByLabel(/^Prioridad/).selectOption("HIGH");
+      await form.getByLabel(/^Visibilidad/).selectOption("SHARED");
+      await field("Zona horaria IANA").fill("America/New_York");
+      const start = field("Inicio con desplazamiento UTC");
+      const end = field("Fin con desplazamiento UTC (opcional)");
+      await start.fill("2028-03-12T02:30:00-05:00");
+      await save.click();
+      assert.match(await alert.innerText(), /zona/);
+      await start.fill("2028-11-05T01:45:00-04:00");
+      await end.fill("2028-11-05T01:15:00-04:00");
+      await save.click();
+      assert.match(await alert.innerText(), /posterior/);
+      assert.equal(writes.length, 0);
+      await end.fill("2028-11-05T01:15:00-05:00");
+      await save.click();
+      await alert.getByText(/categoría/).waitFor();
+      await save.click();
+      await alert.getByText(/campos/).waitFor();
+      await save.click();
+      await alert.getByText(/cruce/).waitFor();
+      assert.equal(writes.length, 3);
+      assert.equal(writes[2].overlapConfirmation, undefined);
+      assert.equal(writes[2].endsAt, "2028-11-05T01:15:00-05:00");
+      assert.equal(await start.isDisabled(), true);
+      await button(form, "Confirmar y continuar").click();
+      const retry = button(form, "Reintentar la misma operación");
+      await alert.getByText(/protección/).waitFor();
+      await retry.click();
+      await alert.getByText(/duplicados/).waitFor();
+      await retry.click();
+      assert.equal(await form.locator("code").innerText(), fixture.id);
+      assert.equal(writes.length, 6);
+      for (const payload of writes.slice(3))
+        assert.deepEqual(payload, {
+          ...writes[2],
+          overlapConfirmation: "fixture",
+        });
+    },
+  );
+});
+
+test("edits remove incompatible contact and end time, and conflicts never report success", async () => {
+  const writes = [];
+  await scenario(
+    (path, request) => {
+      if (path === detailPath + "/edit") {
+        writes.push(request.postDataJSON());
+        return writes.length === 1 ? { status: 412 } : { json: { version: 8 } };
+      }
+    },
+    async (page) => {
+      await page.locator(".agenda-list li button").click();
+      await button(page.locator(".appointment"), "Editar cita").click();
+      const form = page.locator(".editor");
+      const save = button(form, "Guardar");
+      await save.click();
+      assert.match(await form.getByRole("alert").innerText(), /campos/);
+      assert.equal(writes.length, 0);
+      await form.getByLabel(/Acepto/).check();
+      await form
+        .getByLabel(/Enlace de reunión/)
+        .fill("https://example.invalid/new");
+      await form.getByLabel(/^Modalidad/).selectOption("PHONE");
+      await form.getByLabel(/Teléfono/).fill(" 5550100 ");
+      await form.getByLabel(/Quitar la hora/).check();
+      await save.click();
+      await form.getByText(/La cita cambió/).waitFor();
+      assert.equal(await form.getByRole("status").count(), 0);
+      assert.equal(writes[0].phoneNumber, "5550100");
+      assert.equal(writes[0].meetingLink, null);
+      assert.equal(writes[0].endsAt, undefined);
+      assert.equal(
+        new Date(writes[0].startsAt).toISOString(),
+        fixture.startsAt,
+      );
+      await button(form, "Volver").click();
+      await button(page.locator(".appointment"), "Editar cita").click();
+      await form.getByLabel(/Acepto/).check();
+      await save.click();
+      await form.getByText("Cambio confirmado.").waitFor();
+      assert.notEqual(writes[0].requestKey, writes[1].requestKey);
+      assert.equal(new Date(writes[1].endsAt).toISOString(), fixture.endsAt);
+    },
+  );
+});
+
+test("deletion requires a current impact preview and restoration uses the confirmed revision", async () => {
+  let previews = 0;
+  const writes = [];
+  const impactToken = "a".repeat(64);
+  const assigneeId = "33333333-3333-4333-8333-333333333333";
+  await scenario(
+    (path, request) => {
+      if (path === detailPath + "/deletion-preview") {
+        previews++;
+        return {
+          json: {
+            version: previews === 1 ? 6 : 7,
+            impactToken,
+            assignments: [{ id: fixture.id, assigneeId, completed: true }],
+          },
+        };
+      }
+      if ([detailPath + "/delete", detailPath + "/restore"].includes(path)) {
+        writes.push({ path, body: request.postDataJSON() });
+        return writes.length === 1
+          ? { status: 503 }
+          : { json: { version: writes.length === 2 ? 8 : 9 } };
+      }
+    },
+    async (page) => {
+      await page.locator(".agenda-list li button").click();
+      await button(page.locator(".appointment"), "Eliminar cita").click();
+      const form = page.locator(".editor");
+      const review = button(form, "Consultar responsables afectados");
+      const confirm = button(form, "Confirmar eliminación");
+      assert.equal(await confirm.isDisabled(), true);
+      await review.click();
+      await form.getByText(/No se pudo consultar/).waitFor();
+      assert.equal(await confirm.isDisabled(), true);
+      await review.click();
+      assert.match(
+        await form.locator("li").innerText(),
+        new RegExp(assigneeId),
+      );
+      assert.equal(writes.length, 0);
+      await confirm.click();
+      await button(form, "Reintentar la misma operación").click();
+      await button(form, "Restaurar cita").click();
+      await button(form, "Volver").click();
+      assert.equal(writes.length, 2);
+      assert.deepEqual(writes[0], writes[1]);
+      assert.equal(writes[0].body.impactToken, impactToken);
+      assert.equal(writes[0].body.baseVersion, 7);
+      await button(form, "Restaurar cita").click();
+      await button(form, "Confirmar restauración").click();
+      await button(form, "Cerrar").click();
+      assert.equal(writes.length, 3);
+      assert.equal(writes[2].path, detailPath + "/restore");
+      assert.equal(writes[2].body.baseVersion, 8);
+      assert.notEqual(writes[2].body.requestKey, writes[0].body.requestKey);
+    },
+  );
+});
+
+test("cancellation and completion retry the same request until the correct receipt", async () => {
+  for (const [action, label, confirm, receipt] of [
+    ["cancel", "Cancelar cita", "Confirmar cancelación", { version: 8 }],
+    [
+      "complete",
+      "Marcar realizada",
+      "Confirmar realización",
+      { version: 7, completionRevision: 1 },
+    ],
+  ]) {
+    const writes = [];
+    const replies = [
+      { status: 503 },
+      { json: { version: 7 } },
+      { json: receipt },
+    ];
+    await scenario(
+      (path, request) => {
+        if (path === detailPath + "/" + action) {
+          writes.push(request.postDataJSON());
+          return replies.shift() ?? { status: 500 };
+        }
+      },
+      async (page) => {
+        await page.locator(".agenda-list li button").click();
+        await button(page.locator(".appointment"), label).click();
+        const form = page.locator(".editor");
+        await button(form, confirm).click();
+        const retry = button(form, "Reintentar la misma operación");
+        await retry.click();
+        await form.getByText(/duplicados/).waitFor();
+        await retry.click();
+        await form.getByText("Cambio confirmado.").waitFor();
+        assert.equal(writes.length, 3);
+        assert.deepEqual(writes[0], writes[1]);
+        assert.deepEqual(writes[0], writes[2]);
+        assert.equal(writes[0].baseVersion, fixture.version);
+        assert.equal(writes[0].confirmed, true);
+      },
+    );
+  }
+});
+
+test("failed sign-in attempts and a pending session selection expose no agenda", async () => {
+  const sessions = [
+    { status: 503 },
+    { json: {} },
+    { json: { currentSessionId: "second" } },
+  ];
+  const challenges = [
+    { status: 400 },
+    { status: 202, json: {} },
+    { status: 202, json: { challengeId: "fixture", attemptToken: "fixture" } },
+  ];
+  const verification = [
+    { status: 400 },
+    {
+      status: 409,
+      json: {
+        status: "selection-required",
+        sessions: [{ id: "old", lastActivityAt: fixture.startsAt }],
+      },
+    },
+    { status: 204 },
+  ];
+  const selections = [];
+  await scenario(
+    (path, request) => {
+      if (path === "/api/v1/auth/sessions") return sessions.shift();
+      if (path === "/api/v1/auth/login") return challenges.shift();
+      if (path === "/api/v1/auth/login/resend") return { status: 202 };
+      if (path === "/api/v1/auth/login/verify") {
+        selections.push(request.postDataJSON().selectedSessionId);
+        return verification.shift();
+      }
+      if (path === "/api/v1/auth/logout") return { status: 503 };
+    },
+    async (page) => {
+      const panel = page.locator(".auth-panel");
+      await button(panel, "Continuar").click();
+      await button(panel, "Ver inicio de sesión").click();
+      await button(panel, "Crear cuenta").click();
+      await button(page, "Volver a iniciar sesión").click();
+      await panel
+        .getByLabel("Correo electrónico")
+        .fill("fixture@example.invalid");
+      for (const expected of [
+        /Revisa tus datos/,
+        /No fue posible/,
+        /Verifica tu acceso/,
+      ]) {
+        await panel.getByLabel("Contraseña").fill("synthetic");
+        await button(panel, "Iniciar sesión").click();
+        await panel.getByText(expected).waitFor();
+        assert.equal(await page.locator(".agenda-list").count(), 0);
+      }
+      await button(panel, "Reenviar código").click();
+      await panel.getByText(/enviamos otro código/).waitFor();
+      await panel.getByLabel("Código de acceso").fill("ABCDEFGH");
+      await button(panel, "Verificar código").click();
+      await panel.getByText(/Revisa tus datos/).waitFor();
+      await panel.getByLabel("Código de acceso").fill("ABCDEFGJ");
+      await button(panel, "Verificar código").click();
+      const proceed = button(panel, "Continuar");
+      assert.equal(await proceed.isDisabled(), true);
+      assert.equal(await page.locator(".agenda-list").count(), 0);
+      await panel.locator("select").selectOption("old");
+      await proceed.click();
+      await page.locator(".agenda-list li").waitFor();
+      assert.deepEqual(selections, [undefined, undefined, "old"]);
+      await button(page.locator("header"), "Cerrar sesión").click();
+      await panel.getByText(/No se pudo confirmar/).waitFor();
+      assert.equal(await page.locator(".agenda-list").count(), 0);
+      assert.equal(await panel.getByLabel("Contraseña").inputValue(), "");
+    },
+  );
+});
+
+test("list retries and conditional details never reuse a mismatched validator", async () => {
+  const listReplies = [
+    { status: 503 },
+    { json: { items: null } },
+    { body: "invalid JSON" },
+    {
+      json: {
+        calendarId: fixture.calendarId,
+        items: [fixture],
+        nextCursor: "next",
+      },
+    },
+    {
+      json: {
+        calendarId: fixture.calendarId,
+        items: [
+          {
+            ...fixture,
+            id: "33333333-3333-4333-8333-333333333333",
+            title: "Otra",
+            completedAt: fixture.endsAt,
+          },
+        ],
+        nextCursor: null,
+      },
+    },
+  ];
+  const etag = '"' + "b".repeat(64) + '"';
+  const detailReplies = [
+    { status: 304 },
+    { json: fixture, headers: { etag } },
+    { status: 304, headers: { etag } },
+    { status: 304, headers: { etag: '"other"' } },
+    { status: 503 },
+    { json: { ...fixture, id: "another" } },
+  ];
+  const validators = [];
+  const cursors = [];
+  await scenario(
+    (path, request) => {
+      if (path === appointments + "list") {
+        cursors.push(request.postDataJSON().cursor);
+        return listReplies.shift();
+      }
+      if (path === detailPath) {
+        validators.push(request.headers()["if-none-match"]);
+        return detailReplies.shift();
+      }
+    },
+    async (page) => {
+      const list = page.locator(".agenda-list");
+      const detail = page.locator(".detail");
+      for (let i = 0; i < 3; i++) {
+        await list.getByRole("alert").waitFor();
+        assert.equal(await list.locator("li").count(), 0);
+        await button(list, "Continuar").click();
+      }
+      await button(list, "Cargar más").click();
+      await list.getByText(/Otra .*Realizada/).waitFor();
+      assert.equal(await list.locator("li").count(), 2);
+      assert.equal(cursors.at(-1), "next");
+      const field = detail.getByLabel("Identificador de la cita");
+      await field.fill("invalid");
+      await field.press("Enter");
+      await detail.getByText(/Revisa tus datos/).waitFor();
+      assert.equal(validators.length, 0);
+      await field.fill(fixture.id);
+      for (const expected of [
+        "Consulta",
+        "Consulta",
+        /No se pudo conectar/,
+        /No fue posible/,
+        /No se pudo conectar/,
+      ]) {
+        const done = page.waitForResponse(
+          (response) => new URL(response.url()).pathname === detailPath,
+        );
+        await field.press("Enter");
+        await done;
+        await detail.getByText(expected, { exact: true }).waitFor();
+        assert.equal(
+          await detail.locator(".appointment").count(),
+          expected === "Consulta" ? 1 : 0,
+        );
+      }
+      assert.deepEqual(validators, [
+        undefined,
+        undefined,
+        etag,
+        etag,
+        undefined,
+        undefined,
+      ]);
+    },
+  );
+});
+
+test("civil and timed dates respect day boundaries, localized status, and the exclusive end", async () => {
+  const day = {
+    id: "33333333-3333-4333-8333-333333333333",
+    title: "Aniversario",
+    type: "DATE_ONLY",
+    startDate: "2028-04-01",
+    priority: "URGENT",
+    cancelledAt: fixture.startsAt,
+    completedAt: null,
+  };
+  const span = {
+    ...day,
+    id: "44444444-4444-4444-8444-444444444444",
+    title: "Viaje",
+    type: "ALL_DAY",
+    endDate: "2028-04-03",
+    priority: "NORMAL",
+    cancelledAt: null,
+    completedAt: fixture.endsAt,
+  };
+  await scenario(
+    (path) => {
+      if (path.startsWith(appointments + "civil/range/"))
+        return { json: { items: [day, span], nextCursor: null } };
+      if (path === "/api/v1/appointment-search/")
+        return {
+          json: {
+            items: [
+              { ...fixture, endsAt: null, completedAt: fixture.endsAt },
+              {
+                ...fixture,
+                id: "55555555-5555-4555-8555-555555555555",
+                title: "Cambio",
+                cancelledAt: fixture.startsAt,
+              },
+            ],
+            nextCursor: null,
+          },
+        };
+    },
+    async (page) => {
+      const calendar = page.locator(".calendar-views");
+      await button(calendar, "Aniversario").waitFor();
+      await button(calendar, "Consulta").waitFor();
+      assert.equal(await button(calendar, "Viaje").count(), 2);
+      assert.match(await calendar.innerText(), /Solo fecha · Cancelada/);
+      assert.match(await calendar.innerText(), /Todo el día · Realizada/);
+      await button(calendar, "Aniversario").click();
+      await button(calendar, "Cerrar").click();
+      await page.getByLabel(/^Idioma/).selectOption("en-US");
+      assert.match(await calendar.innerText(), /Date only · Cancelled/);
+      assert.match(await calendar.innerText(), /All day · Completed/);
+      await button(calendar, "Day").click();
+      await button(calendar, "Next period").click();
+      await calendar.locator('time[datetime="2028-04-02"]').waitFor();
+      await button(calendar, "Viaje").waitFor();
+      assert.equal(await button(calendar, "Aniversario").count(), 0);
+      assert.equal(await button(calendar, "Consulta").count(), 0);
+      await button(calendar, "Week").click();
+      await button(calendar, "Previous period").click();
+      await calendar.locator('time[datetime="2028-03-20"]').waitFor();
+      assert.equal(await button(calendar, "Viaje").count(), 0);
+    },
+  );
 });
