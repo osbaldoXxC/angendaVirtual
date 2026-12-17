@@ -5,13 +5,13 @@ import { mutateCollaboration } from "./collaboration-mutation.js";
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/** Bound to one consent record. No provider credentials are exposed by the worker. */
+/** Internal only. The transport receives the authenticated device address and
+ * a neutral reference. Provider credentials remain inside the transport. */
 export interface ReminderDeliveryProvider {
   readonly registrationId: string;
-  send(input: {
-    opaqueReference: string;
-    idempotencyKey: string;
-  }): Promise<unknown>;
+  readonly encryptionKey: Uint8Array;
+  readonly digestKey: Uint8Array;
+  send(deviceToken: string, opaqueReference: string): Promise<unknown>;
 }
 
 type Scope = { owner_id: string; recipient_id: string; appointment_id: string };

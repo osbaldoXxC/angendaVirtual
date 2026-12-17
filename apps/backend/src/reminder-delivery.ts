@@ -1,7 +1,13 @@
-import { randomUUID } from "node:crypto";
+import {
+  createDecipheriv,
+  createHmac,
+  randomUUID,
+  timingSafeEqual,
+} from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { mutateCollaboration } from "./collaboration-mutation.js";
+import type { createExpoPushTransport } from "./expo-push.js";
 import { lockCivilDelivery } from "./reminder-civil.js";
 import {
   lockTimedDelivery,
@@ -16,6 +22,88 @@ const source = z.union([
 const scope = "expo-lab";
 const denied = { status: "denied" } as const;
 type Outcome = "accepted" | "rejected" | "uncertain";
+
+type Device = {
+  user_id: string;
+  session_id: string;
+  device_id: string;
+  payload_digest: string;
+  token_digest: string;
+  token_ciphertext: Uint8Array;
+  token_nonce: Uint8Array;
+  token_tag: Uint8Array;
+};
+
+// The AAD and both MACs are the push-device-v1 contract in push-devices.ts.
+// Verify the registration receipt as well as the address, even if two devices
+// belong to the same session. Never recover the address from a job or client.
+function registered(device: Device, transport: ReminderDeliveryProvider) {
+  const { encryptionKey, digestKey } = transport;
+  if (
+    !(encryptionKey instanceof Uint8Array) ||
+    encryptionKey.length !== 32 ||
+    !(digestKey instanceof Uint8Array) ||
+    digestKey.length < 32 ||
+    (digestKey.length === 32 && timingSafeEqual(encryptionKey, digestKey))
+  )
+    return false;
+  const expected = createHmac("sha256", digestKey)
+    .update(
+      JSON.stringify([
+        "push-device-v1",
+        "register",
+        device.user_id,
+        device.session_id,
+        device.device_id,
+        device.token_digest,
+      ]),
+    )
+    .digest("hex");
+  return (
+    /^[a-f0-9]{64}$/.test(device.payload_digest) &&
+    timingSafeEqual(Buffer.from(expected), Buffer.from(device.payload_digest))
+  );
+}
+
+// Only called with the consent row locked and admission rechecked. Clear
+// even unauthenticated output if final() rejects the GCM tag.
+function sendRegistered(device: Device, transport: ReminderDeliveryProvider) {
+  const cipher = createDecipheriv(
+    "aes-256-gcm",
+    transport.encryptionKey,
+    device.token_nonce,
+  );
+  cipher.setAAD(
+    Buffer.from(
+      JSON.stringify([
+        "push-device-v1",
+        device.user_id,
+        device.session_id,
+        device.device_id,
+      ]),
+    ),
+  );
+  cipher.setAuthTag(device.token_tag);
+  const plaintext = cipher.update(device.token_ciphertext);
+  try {
+    if (cipher.final().length !== 0) return null;
+    const token = plaintext.toString("utf8");
+    if (
+      !/^(?:ExpoPushToken|ExponentPushToken)\[[A-Za-z0-9_-]{1,256}\]$/.test(
+        token,
+      )
+    )
+      return null;
+    const digest = createHmac("sha256", transport.digestKey)
+      .update(JSON.stringify(["push-device-v1", "token", token]))
+      .digest("hex");
+    if (!timingSafeEqual(Buffer.from(digest), Buffer.from(device.token_digest)))
+      return null;
+    return transport.send(token, randomUUID());
+  } finally {
+    plaintext.fill(0);
+  }
+}
 
 type LiveSchedule = {
   now(): Date;
@@ -44,12 +132,17 @@ async function lockSource(
         )
       : await lockCivilDelivery(tx, job.civilReminderId, job.sessionId, now);
   if (!row) return null;
-  const [device] = await tx.$queryRaw<Array<{ id: string }>>`
-    SELECT id FROM push_devices WHERE id=${registrationId}::uuid
-      AND session_id=${job.sessionId}::uuid AND revoked_at IS NULL
-      AND consented_at<=${row.consentBy} FOR UPDATE
+  const devices = await tx.$queryRaw<Device[]>`
+    SELECT d.user_id,d.session_id,d.device_id,r.payload_digest,d.token_digest,
+           d.token_ciphertext,d.token_nonce,d.token_tag
+    FROM push_devices d JOIN push_device_receipts r
+      ON r.push_device_id=d.id AND r.user_id=d.user_id AND r.session_id=d.session_id
+    WHERE d.id=${registrationId}::uuid AND d.session_id=${job.sessionId}::uuid
+      AND d.revoked_at IS NULL AND d.consented_at<=${row.consentBy}
+      AND octet_length(d.token_ciphertext) BETWEEN 1 AND 275
+    LIMIT 2 FOR UPDATE OF d FOR SHARE OF r
   `;
-  return device ? row : null;
+  return devices.length === 1 ? { ...row, device: devices[0] } : null;
 }
 
 function ticketOutcome(ticket: unknown): Outcome {
@@ -89,8 +182,10 @@ export async function deliverLiveReminderInLab(
     "outboxId" in job
       ? { outboxId: job.outboxId }
       : { civilReminderId: job.civilReminderId };
-  const lock = (tx: Prisma.TransactionClient) =>
-    lockSource(tx, job, registrationId, schedule.now());
+  const lock = async (tx: Prisma.TransactionClient) => {
+    const row = await lockSource(tx, job, registrationId, schedule.now());
+    return row && registered(row.device, transport) ? row : null;
+  };
 
   // No transaction or lock is held while waiting. Starting at dueAt or
   // later is recovery and must never enter the live path, even on a restart.
@@ -104,7 +199,11 @@ export async function deliverLiveReminderInLab(
       return denied;
     await admit();
     if (!(schedule.now() < row.dueAt)) return denied;
-    return { status: "armed" as const, dueMs: row.dueAt.getTime() };
+    return {
+      status: "armed" as const,
+      dueMs: row.dueAt.getTime(),
+      receipt: row.device.payload_digest,
+    };
   });
   if (armed.status !== "armed") return "denied";
   const { dueMs } = armed;
@@ -124,6 +223,7 @@ export async function deliverLiveReminderInLab(
     if (
       !row ||
       row.dueAt.getTime() !== dueMs ||
+      row.device.payload_digest !== armed.receipt ||
       row.attemptedAt ||
       (await tx.reminderDeliveryAttempt.count({ where: identity }))
     )
@@ -158,6 +258,7 @@ export async function deliverLiveReminderInLab(
       if (
         !row ||
         row.dueAt.getTime() !== dueMs ||
+        row.device.payload_digest !== armed.receipt ||
         ("outboxId" in job &&
           row.attemptedAt?.getTime() !== claim.attemptedAt.getTime())
       )
@@ -179,7 +280,7 @@ export async function deliverLiveReminderInLab(
       )
         return denied;
       const outcome = ticketOutcome(
-        await transport.send({ opaqueReference: randomUUID(), idempotencyKey }),
+        await sendRegistered(row.device, transport),
       );
       if (outcome === "uncertain") return denied;
       await tx.reminderDeliveryAttempt.update({
@@ -197,5 +298,33 @@ export async function deliverLiveReminderInLab(
   } catch {
     // Exceptions or lost confirmations cannot authorize another send.
     return "uncertain";
+  }
+}
+
+/** One lab receipt lookup after the accepted attempt commits. Pending or
+ * unavailable receipts do not roll back transport acceptance or cause a retry.
+ * A provider receipt is not a read acknowledgement. No durable ticket store. */
+export async function deliverExpoReminderInLab(
+  db: PrismaClient,
+  input: unknown,
+  schedule: LiveSchedule,
+  destination: Omit<ReminderDeliveryProvider, "send">,
+  expo: ReturnType<typeof createExpoPushTransport>,
+) {
+  let ticketId: string | undefined;
+  const attempt = await deliverLiveReminderInLab(db, input, schedule, {
+    ...destination,
+    async send(address, reference) {
+      const ticket = await expo.send(address, reference);
+      if (ticket.status === "accepted") ticketId = ticket.ticketId;
+      return ticket;
+    },
+  });
+  if (attempt !== "accepted" || !ticketId) return { attempt, receipt: null };
+  try {
+    const receipt = await expo.receipt(ticketId);
+    return { attempt, receipt: receipt.status };
+  } catch {
+    return { attempt, receipt: "uncertain" as const };
   }
 }

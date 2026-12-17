@@ -1,4 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -9,7 +11,10 @@ import {
   changeCivilReminders,
   expireCivilReminders,
 } from "../src/reminder-civil.js";
-import { deliverLiveReminderInLab } from "../src/reminder-delivery.js";
+import {
+  deliverExpoReminderInLab,
+  deliverLiveReminderInLab,
+} from "../src/reminder-delivery.js";
 import { createConfirmedReminders } from "../src/reminder-service.js";
 import {
   reserveReminder,
@@ -211,7 +216,7 @@ describe.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
       };
     }
     function provider(send: ReminderDeliveryProvider["send"] = vi.fn()) {
-      return { registrationId, send };
+      return { registrationId, ...keyPair, send };
     }
 
     it("commits the attempt before Expo and sends only a neutral reference once", async () => {
@@ -225,13 +230,18 @@ describe.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
           accessToken: "synthetic",
           timeoutMs: 1000,
         });
-        let visible: unknown;
-        const send = vi.fn<ReminderDeliveryProvider["send"]>(async (input) => {
-          visible = await db.reminderDeliveryAttempt.findUnique({
-            where: { idempotencyKey: input.idempotencyKey },
-          });
-          return expo.send(token, input.opaqueReference);
-        });
+        let visible: unknown,
+          key = "";
+        const send = vi.fn<ReminderDeliveryProvider["send"]>(
+          async (address, reference) => {
+            const attempt = await db.reminderDeliveryAttempt.findFirstOrThrow({
+              where: { outboxId: job.outboxId, registrationId },
+            });
+            visible = attempt;
+            key = attempt.idempotencyKey;
+            return expo.send(address, reference);
+          },
+        );
         try {
           const transport = provider(send);
           let prepared = false;
@@ -253,14 +263,15 @@ describe.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
           expect(JSON.parse(String(fetchStub.mock.calls[0][1]?.body))).toEqual({
             to: token,
             body: "Tienes un aviso nuevo.",
-            data: { reference: send.mock.calls[0][0].opaqueReference },
+            data: { reference: send.mock.calls[0][1] },
           });
+          expect(send.mock.calls[0][1]).not.toBe(key);
           expect(
             await db.reminderOutbox.findUnique({ where: { id: job.outboxId } }),
           ).toMatchObject({ dispatchedAt: dueAt, deliveryAttemptedAt: dueAt });
           expect(
             await db.reminderDeliveryAttempt.findUnique({
-              where: { idempotencyKey: send.mock.calls[0][0].idempotencyKey },
+              where: { idempotencyKey: key },
             }),
           ).toMatchObject({ outcome: "accepted" });
           expect(
@@ -270,6 +281,230 @@ describe.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
         } finally {
           vi.unstubAllGlobals();
         }
+      });
+    });
+
+    it("routes a civil reminder only to its registered device over loopback and checks the receipt", async () => {
+      await withSyntheticCustody(async (prisma) => {
+        const job = await civil(prisma);
+        const otherToken = "ExponentPushToken[" + randomUUID() + "]";
+        const otherId = randomUUID();
+        const service = createPushDeviceService({
+          prisma,
+          clock: () => createdAt,
+          ...keyPair,
+        });
+        expect(
+          await service.register(accessToken, {
+            deviceId: otherId,
+            token: otherToken,
+            requestKey: randomUUID(),
+            consent: true,
+          }),
+        ).toEqual({ status: "registered" });
+        const device = await db.pushDevice.findFirstOrThrow({
+          where: { sessionId, deviceId: otherId },
+        });
+        const received: Array<{ path: string | undefined; body: unknown }> = [];
+        const ticketId = randomUUID();
+        let committedBeforeLookup = false;
+        const server = createServer(async (request, response) => {
+          let raw = "";
+          for await (const chunk of request) raw += chunk;
+          received.push({ path: request.url, body: JSON.parse(raw) });
+          response.setHeader("Content-Type", "application/json");
+          response.end(
+            JSON.stringify({
+              data:
+                request.url === "/send"
+                  ? { status: "ok", id: ticketId }
+                  : { [ticketId]: { status: "ok" } },
+            }),
+          );
+        });
+        server.listen(0, "127.0.0.1");
+        await once(server, "listening");
+        const originalFetch = globalThis.fetch;
+        try {
+          const address = server.address();
+          if (!address || typeof address === "string")
+            throw Error("Loopback unavailable");
+          vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+            const path =
+              url === "https://exp.host/--/api/v2/push/send"
+                ? "/send"
+                : url === "https://exp.host/--/api/v2/push/getReceipts"
+                  ? "/getReceipts"
+                  : null;
+            if (!path || init.method !== "POST" || init.redirect !== "error")
+              throw Error("Unexpected transport request");
+            if (path === "/getReceipts") {
+              committedBeforeLookup =
+                (await db.reminderDeliveryAttempt.count({
+                  where: {
+                    civilReminderId: job.civilReminderId,
+                    registrationId: device.id,
+                    outcome: "accepted",
+                  },
+                })) === 1;
+            }
+            return originalFetch(
+              "http://127.0.0.1:" + address.port + path,
+              init,
+            );
+          });
+          const expo = createExpoPushTransport({
+            accessToken: "synthetic",
+            timeoutMs: 1500,
+          });
+          const receiver = { ...keyPair, registrationId: device.id };
+          expect(
+            await deliverExpoReminderInLab(
+              prisma,
+              job,
+              schedule(),
+              receiver,
+              expo,
+            ),
+          ).toEqual({ attempt: "accepted", receipt: "provider-accepted" });
+          expect(committedBeforeLookup).toBe(true);
+          expect(
+            await deliverExpoReminderInLab(
+              prisma,
+              job,
+              schedule(),
+              receiver,
+              expo,
+            ),
+          ).toEqual({ attempt: "denied", receipt: null });
+          expect(received).toEqual([
+            {
+              path: "/send",
+              body: {
+                to: otherToken,
+                body: "Tienes un aviso nuevo.",
+                data: { reference: expect.stringMatching(/^[a-f0-9-]{36}$/) },
+              },
+            },
+            { path: "/getReceipts", body: { ids: [ticketId] } },
+          ]);
+        } finally {
+          vi.unstubAllGlobals();
+          server.closeAllConnections();
+          await new Promise<void>((resolve) => server.close(() => resolve()));
+        }
+      });
+    });
+
+    it("does not replay an accepted send when a receipt is pending or lost", async () => {
+      await withSyntheticCustody(async (prisma) => {
+        for (const status of ["pending", "uncertain"] as const) {
+          const { job } = await timed(prisma);
+          const ticketId = randomUUID();
+          const expo = {
+            send: vi.fn(async () => ({
+              status: "accepted" as const,
+              ticketId,
+            })),
+            receipt: vi.fn(async () => {
+              if (status === "uncertain")
+                throw new Error("synthetic interruption");
+              return { status: "pending" as const };
+            }),
+          };
+          const run = () =>
+            deliverExpoReminderInLab(
+              prisma,
+              job,
+              schedule(),
+              { registrationId, ...keyPair },
+              expo,
+            );
+          expect(await run()).toEqual({ attempt: "accepted", receipt: status });
+          expect(await run()).toEqual({ attempt: "denied", receipt: null });
+          expect(expo.receipt).toHaveBeenCalledWith(ticketId);
+          expect(expo.receipt).toHaveBeenCalledTimes(1);
+          expect(expo.send).toHaveBeenCalledTimes(1);
+        }
+      });
+    });
+
+    it("refuses invalid keys or a mismatched consent receipt before claiming", async () => {
+      await withSyntheticCustody(async (prisma) => {
+        const job = await civil(prisma);
+        const transport = provider();
+        for (const settings of [
+          { encryptionKey: randomBytes(31) },
+          { digestKey: randomBytes(32) },
+          { digestKey: keyPair.encryptionKey },
+        ])
+          expect(
+            await deliverLiveReminderInLab(prisma, job, schedule(), {
+              ...transport,
+              ...settings,
+            }),
+          ).toBe("denied");
+        const where = { pushDeviceId: registrationId };
+        const receipt = await db.pushDeviceReceipt.findFirstOrThrow({ where });
+        try {
+          const tick = schedule(async () => {
+            await db.pushDeviceReceipt.updateMany({
+              where,
+              data: { payloadDigest: "0".repeat(64) },
+            });
+          });
+          expect(
+            await deliverLiveReminderInLab(prisma, job, tick, transport),
+          ).toBe("denied");
+          expect(transport.send).not.toHaveBeenCalled();
+          expect(
+            await db.reminderDeliveryAttempt.count({
+              where: { civilReminderId: job.civilReminderId },
+            }),
+          ).toBe(0);
+        } finally {
+          await db.pushDeviceReceipt.updateMany({
+            where,
+            data: { payloadDigest: receipt.payloadDigest },
+          });
+        }
+      });
+    });
+
+    it("cannot send a substituted ciphertext or retry an attempt with a broken tag", async () => {
+      await withSyntheticCustody(async (prisma) => {
+        const where = { id: registrationId };
+        const device = await db.pushDevice.findUniqueOrThrow({ where });
+        const transport = provider();
+        for (const tampering of [
+          { tokenCiphertext: randomBytes(32) },
+          { tokenTag: randomBytes(16) },
+        ]) {
+          const job = await civil(prisma);
+          try {
+            await db.pushDevice.update({ where, data: tampering });
+            expect(
+              await deliverLiveReminderInLab(
+                prisma,
+                job,
+                schedule(),
+                transport,
+              ),
+            ).toBe("uncertain");
+          } finally {
+            await db.pushDevice.update({
+              where,
+              data: {
+                tokenTag: device.tokenTag,
+                tokenCiphertext: device.tokenCiphertext,
+              },
+            });
+          }
+          expect(
+            await deliverLiveReminderInLab(prisma, job, schedule(), transport),
+          ).toBe("denied");
+        }
+        expect(transport.send).not.toHaveBeenCalled();
       });
     });
 
