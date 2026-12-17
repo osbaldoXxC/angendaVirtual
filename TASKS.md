@@ -41,34 +41,6 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
 
-### T-010 — A05-T — Temporal y recurrencias
-
-- **ID:** T-010
-- **Assignee/Machine:** —
-- **Ficha de origen:** [A05-T](docs/gobierno/tareas/A05-T.md) · F03 · P1
-- **Objetivo:** Completar las reglas de fecha, hora y zona efectiva, las recurrencias, su edición por ámbito y los cruces temporales.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/backend/src/civil-temporal.ts`, `apps/backend/src/civil-appointment-dates.ts`, `apps/backend/src/civil-recurrence.ts`, `apps/backend/src/civil-series-*.ts`, `apps/backend/src/timed-appointment-service.ts`, `apps/backend/src/timed-appointment-service.test.ts`, `apps/backend/src/civil-appointment-edit.ts` (derivado de ficha A05-T).
-- **Contratos compartidos por confirmar:** Comprobar si las recurrencias requieren cambios en Prisma o en la composición HTTP.
-- **Dependencias:** T-009 (A05)
-- **Condiciones de la ficha:** Aplicar H2 y medir el límite de expansión antes de integrar.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Extremos inclusivo/exclusivo, DST explícito, día completo ocupado por defecto, conteo y preservación de ocurrencias pasadas.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · DESBLOQUEADO para Máquina A. T-009 integrado en alcance local. Continuar en la reserva y PR #91 existentes.
-- **Programación independiente:** 01/03 · Calendario civil, zona y expansión acotada en funciones puras.
-- **Rutas del corte:** `apps/backend/src/civil-temporal.ts`, `apps/backend/src/civil-recurrence.ts`.
-- **Aceptación local:** Nominal 29/02 recuperado, intervalos semiabiertos, DST exige elección y sin duplicar conteo.
-- **Integración y validación:** Aplicar H2 para persistir, validar series y proteger historia sobre la base de A05.
-- **Subtareas de la ficha**
-  - A05-T.01. Zona efectiva y DST
-  - A05-T.02. eventos sin hora/all-day
-  - A05-T.03. recurrencias y excepciones
-  - A05-T.04. edición por ámbito
-  - A05-T.05. cruces y recordatorios temporales
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ### T-011 — A06 — Colaboración y avisos
 
 - **ID:** T-011
@@ -84,11 +56,11 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. T-009 integrado localmente. Integración pendiente de T-010.
+- **Estado:** TODO · DESBLOQUEADO para Máquina B. T-009 y T-010 integrados en alcance local. Mantener la reserva de T-011.
 - **Programación independiente:** 05 · Clasificar vencimiento y destinatarios de avisos ficticios sin despacho.
 - **Rutas del corte:** `apps/backend/src/reminder-service.ts`.
 - **Aceptación local:** Un aviso vencido o con destinatario retirado no resulta enviable, duplicados colapsan.
-- **Integración y validación:** H1/H2/H5. Esperar revisiones de A05 y A05-T, RPO y contrato de aprobación para outbox y mutaciones. Probar OP06.
+- **Integración y validación:** H1/H2/H5. Verificar integración de revisiones A05 y A05-T, RPO y contrato de aprobación para outbox y mutaciones. Probar OP06.
 - **Subtareas de la ficha**
   - A06.01. Delegar y acuses
   - A06.02. solicitudes y expiración 7 días
@@ -151,32 +123,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - W02.03. preferencias
   - W02.04. revalidación y errores
   - W02.05. E2E y axe-core
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
-### T-015 — M01 — Móvil base seguro
-
-- **ID:** T-015
-- **Assignee/Machine:** —
-- **Ficha de origen:** [M01](docs/gobierno/tareas/M01.md) · F04 · P1
-- **Objetivo:** Completar la base móvil con navegación, sesión segura, bloqueo en segundo plano y biometría.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/mobile/App.tsx`, `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/SessionManager.tsx`, `apps/mobile/src/session/**`, `apps/mobile/src/session-messages.ts`, `apps/mobile/src/strings.ts` (derivado de ficha M01).
-- **Rutas ratificadas del módulo:** `apps/mobile/src/navigation/**` y `apps/mobile/src/session/biometrics.ts`. Navegación y bloqueo Android. iOS tras auditoría.
-- **Dependencias:** T-008 (A04)
-- **Condiciones de la ficha:** Android mínimo por auditoría, iOS mínimo pendiente, capacidad dispositivos.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sesiones y cambios de estado seguros en dispositivos físicos, sin credenciales inseguras.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
-- **Reserva observada:** PR #83 en borrador. Revalidar lease y avance antes de continuar.
-- **Subtareas de la ficha**
-  - M01.01. Auditar Expo y NativeWind
-  - M01.02. React Navigation
-  - M01.03. login y SecureStore
-  - M01.04. bloqueo segundo plano
-  - M01.05. biometría y preferencias
-- Autorizado: trabajo de biometría en Android mínimo. iOS y dispositivos físicos quedan pendientes de auditoría.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-016 — M02 — Móvil agenda
@@ -276,11 +222,11 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-010. T-019 integrado.
+- **Estado:** TODO · DESBLOQUEADO para Máquina B. T-019 y T-010 integrados en alcance local. Mantener la reserva de T-023.
 - **Programación independiente:** 01/02 · Interpretar expresiones españolas con reloj fijo y catálogo ML01.
 - **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/spanish_dates.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_times.py`, `packages/agenda_nlu/tests/test_spanish_temporal.py`.
 - **Aceptación local:** Devolver ambigüedad sin inventar zona, fecha ni identificador.
-- **Integración y validación:** T-019 integrado. H2/H6 y T-010 para resolver equivalencia temporal. Medir contexto antes de integrar el diálogo.
+- **Integración y validación:** Aplicar H2/H6 con T-019 y T-010 para resolver equivalencia temporal. Medir contexto antes de integrar el diálogo.
 - **Subtareas de la ficha**
   - ML05.01. Resolución temporal determinista
   - ML05.02. ambigüedad
@@ -368,7 +314,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ### T-027 — ML09 — STT autoalojado
 
 - **ID:** T-027
-- **Assignee/Machine:** —
+- **Assignee/Machine:** B
 - **Ficha de origen:** [ML09](docs/gobierno/tareas/ML09.md) · F05 · P1
 - **Objetivo:** Evaluar e integrar el STT autoalojado con buffers en memoria y revisión de transcripciones.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
@@ -379,11 +325,11 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-015. T-019 integrado.
+- **Estado:** TODO · CORTE PARCIAL habilitado para la Máquina B, titular del lease y del PR #90. T-019 integrado. El usuario acepta el ensayo de sesión en emulador Android 14 de T-015 para reanudar la integración local de STT con datos ficticios. Esta decisión sustituye la espera de un teléfono físico para ese alcance. Conservar la reserva de B y su trabajo previo.
 - **Programación independiente:** 04 · Admisión y limpieza de flujos de bytes sintéticos sin micrófono.
 - **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/tests/test_stt_turn.py`.
 - **Aceptación local:** Rechazar exceso de bytes o duración sin persistir audio ni dejar buffers al cancelar.
-- **Integración y validación:** H6. T-019 integrado. Esperar T-015 para captura, autorización y formatos reales. Evaluar Vosk, revisión y carga ARM.
+- **Integración y validación:** H6. El [ensayo M01.03–04](docs/operacion/t015-dispositivos.md) en API 34 cubre la entrada local de T-027. B puede conectar el flujo sintético con la sesión en el entorno local y verificar que un bloqueo o cancelación detenga el flujo y descarte resultados tardíos. Mantener los límites y la limpieza de audio en RAM. Siguen pendientes la captura real, los permisos, los formatos del dispositivo, la evaluación de Vosk y carga ARM y G08. Esta excepción no cierra ML09 ni habilita T-028.
 - **Subtareas de la ficha**
   - ML09.01. Evaluar Vosk español/ARM64
   - ML09.02. formatos compatibles
@@ -547,6 +493,39 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 - **Contrato de I01.04:** [runbook de recuperación local](docs/operacion/runbooks/recuperacion-local.md) entrega copia y WAL verificables desde custodia local separada. Este corte se integra como excepción por la dependencia técnica de T-032. G11 operativo y el cierre del módulo siguen pendientes.
 
+### T-015 — M01 — Móvil base seguro
+
+- **ID:** T-015
+- **Assignee/Machine:** A
+- **Ficha de origen:** [M01](docs/gobierno/tareas/M01.md) · F04 · P1
+- **Objetivo:** Completar la base móvil con navegación, sesión segura, bloqueo en segundo plano y biometría.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/mobile/App.tsx`, `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/SessionManager.tsx`, `apps/mobile/src/session/**`, `apps/mobile/src/session-messages.ts`, `apps/mobile/src/strings.ts` (derivado de ficha M01).
+- **Rutas ratificadas del módulo:** `apps/mobile/src/navigation/**` y `apps/mobile/src/session/biometrics.ts`. Navegación y bloqueo Android. iOS tras auditoría.
+- **Dependencias:** T-008 (A04)
+- **Condiciones de la ficha:** Android 14/API 34 aprobado por el usuario el 2026-12-15 como mínimo de producto a validar. iOS, equipos físicos y revisión de parches siguen sujetos a su propia evidencia.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sesiones y cambios de estado seguros en dispositivos físicos, sin credenciales inseguras.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high) · Máquina A.
+- **Ampliación L de M01.01, M01.03 y M01.04.** Máquina A, único escritor. Registrar en `apps/mobile/tests/t015/physical-check.mjs` la comprobación local de dispositivo sin identificadores, en `apps/mobile/tests/t015/fixture.tsx` la entrada independiente para probar la app real con respuestas sintéticas y sin red y en `apps/mobile/tests/t015/physical-check.test.ts` sus casos de regresión. Registrar la prueba y auditoría en `docs/operacion/t015-dispositivos.md`. Ampliar `apps/mobile/src/session/mobile-session.test.ts` para AP1163–1165, rechazo de almacenamiento, rotación y bloqueo de respuestas. AP696, AP765 y AP1164 con laboratorio propio, sin datos reales ni cambios de permisos o dependencias del producto. El usuario acepta el emulador Android 14 para habilitar T-027 solo en Android local con datos ficticios. G08 y T-015 continúan abiertos hasta validar los demás requisitos.
+- **Estado:** BLOCKED para el cierre. [Ensayo y auditoría del 2026-12-17](docs/operacion/t015-dispositivos.md) sobre `57fe603` y revalidación tras corregir la consulta de sesión en `8c11e00`. PASS en emulador API 34 de bloqueo, rotación, reinicio y cierre. APK ARM64 verificado. ADB detectó un teléfono API 29 con ABI ARM de 32 bits y parches anteriores a la referencia. No admite el APK de API 34 ARM64. AP1164/AP1165 parciales, AP696/AP765/AP1166 físicos NO EJECUTADOS. Revisión estática de iOS y parches de dependencias realizada. Pendientes iPhone, compilación nativa iOS, parches de equipos y demás controles G08. Se entrega el corte M01.03–04 como excepción por la dependencia técnica de T-027. El bloqueo de sesión debe estar integrado en `develop` para que B pueda probar el flujo local. A conserva la reserva del módulo incompleto.
+- **Reserva propia revalidada:** PR #83 en borrador. A conserva la reserva.
+- **Subtareas de la ficha**
+  - M01.01. Auditar Expo y NativeWind
+  - M01.02. React Navigation
+  - M01.03. login y SecureStore
+  - M01.04. bloqueo segundo plano
+  - M01.05. biometría y preferencias
+- Autorizado: trabajo de biometría en Android mínimo. iOS y dispositivos físicos quedan pendientes de auditoría.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+- Lease confirmado por A en `origin` el 2026-12-16T01:39:42Z sobre `c6dc180`.
+- Evidencia sobre `3130f1e`, base `c6dc180`. Reproducción inicial con dos pruebas rojas de lectura privada estando bloqueada. Tras corregir el transporte, seis pruebas con `pnpm exec vitest run apps/mobile/src/session/mobile-session.test.ts` pasan, incluidas respuesta tardía, bloqueo de arranque y reanudación explícita. AP1164 en capa JS. Access permanece en RAM y refresh en SecureStore.
+- `pnpm --filter @agenda-virtual/mobile exec expo export --platform android` generó el bundle Hermes con Expo 58.1.2/RN 0.88.2. El manifiesto de RN exige `compileSdk=37` y `targetSdk=36`, con mínimo técnico 24. Se instalaron la plataforma oficial API 37 y la imagen Google ATD API 34 x86_64 en un SDK aislado. La prueba compiló un APK de laboratorio con `minSdk=34`, `targetSdk=36` y `compileSdk=37` mediante `gradlew.bat :app:assembleDebug -PreactNativeArchitectures=x86_64 -Pandroid.minSdkVersion=34` y bundle incluido. La preparación local acortó rutas CMake/Ninja sin cambiar código de la app ni configuración global de Windows.
+- Ensayo del 2026-12-16 UTC en emulador `AgendaT015Api34`, sobre los archivos de la app de `6da7188` y alteraciones de compilación del laboratorio. APK SHA-256 `2e6e5734d8e30f9963943934ac209a28817d3d1efa7fce1d2081319c57f9795c`. La instalación y arranque bloqueado pasaron. La UI denegó desbloquear sin autenticación y permaneció bloqueada al volver después de Home. AP1164 conserva evidencia parcial. La imagen ATD rechazó un PIN efímero con `The device does not support lock screen`.
+- Segundo ensayo del 2026-12-16 UTC con el mismo APK en el emulador `AgendaT015Aosp34`, imagen oficial AOSP Android 14/API 34 x86_64 rev. 4, parche 2023-09-05. PASS local de instalación, arranque bloqueado, denegación sin credencial y retorno bloqueado. El PIN temporal y la huella virtual inscrita abrieron la pantalla de LOGIN sin sesión previa. Android rechazó una huella virtual no inscrita. Al regresar de segundo plano la pantalla de LOGIN quedó bloqueada.
+- Ensayo adicional de AP1164 con APK de laboratorio independiente SHA-256 `03c2cb92fcf7906bb027f5df448f90c3eb0584ed6202d444c896d37108e43d9b`. El bundle sustituyó las respuestas HTTP por datos ficticios en memoria y ejecutó el código móvil del módulo con LocalAuthentication y SecureStore nativos. PASS de LOGIN, escritura de refresh protegida, visualización de cita ficticia, ocultamiento al volver del segundo plano, lectura y rotación de refresh tras autenticación, y uso de la credencial rotada después de reiniciar el proceso. El APK del ensayo se usó únicamente en el emulador y los datos ficticios se retiraron al terminar. AP696/AP765 físicos quedan NO EJECUTADOS.
+
 ### T-012 — A07 — Caché y revalidación
 
 - **ID:** T-012
@@ -578,6 +557,40 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ## DONE
+
+### T-010 — A05-T — Temporal y recurrencias
+
+- **ID:** T-010
+- **Assignee/Machine:** A
+- **Ficha de origen:** [A05-T](docs/gobierno/tareas/A05-T.md) · F03 · P1
+- **Objetivo:** Completar las reglas de fecha, hora y zona efectiva, las recurrencias, su edición por ámbito y los cruces temporales.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/backend/src/civil-temporal.ts`, `apps/backend/src/civil-appointment-dates.ts`, `apps/backend/src/civil-recurrence.ts`, `apps/backend/src/civil-series-*.ts`, `apps/backend/src/timed-appointment-service.ts`, `apps/backend/src/timed-appointment-service.test.ts`, `apps/backend/src/civil-appointment-edit.ts` (derivado de ficha A05-T).
+- **Contratos compartidos por confirmar:** Comprobar si las recurrencias requieren cambios en Prisma o en la composición HTTP.
+- **Dependencias:** T-009 (A05)
+- **Condiciones de la ficha:** Aplicar H2 y medir el límite de expansión antes de integrar.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07) Extremos inclusivo/exclusivo, DST explícito, día completo ocupado por defecto, conteo y preservación de ocurrencias pasadas.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol.
+- **Estado:** DONE local sobre T-009 (`f624dd7`). Contrato de propietario autorizado y limitado al [laboratorio de series](docs/producto/TEMPORAL-Y-RECURRENCIAS.md#contrato-local-de-series-civiles-de-t-010). El servicio ordinario conserva la denegación sin custodia. Verificar integración de clientes por separado.
+- **Evidencia funcional.** En `d0c41ed`, Windows y Node 24.22.3, `pnpm exec vitest run apps/backend/tests/civil-series.test.ts --coverage` pasó 5 casos. AP169–176 y AP252–256 en el alcance local de intervalos, nominal, ventana, DST y ancla individual. En una ejecución se expandieron 1000 fechas en 1,003 ms y se comprobó el corte al explorar 10 000 posiciones sin coincidencias. Medición local sin umbral de producto. La regresión independiente de series, citas temporizadas y creación civil NLU pasó 17/17 en `7567c72`.
+- **Persistencia y protección.** PostgreSQL 18.7 en Docker AMD64 con 76 migraciones. `pnpm exec vitest run --config infra/recovery/local/vitest.rpo.config.mjs --coverage` pasó 65/65 en `d0c41ed`. Se retiró el borrador activado de sus rutas tras detectar que aún se podía editar. AP177, AP179, AP256, AP1189 y AP1191 en el flujo local de propietario con acceso ajeno rechazado, confirmación renovada ante cruce, tres ámbitos, excepción movida y reintento idempotente. Tras retirar el origen se recuperaron cinco ocurrencias, cinco revisiones de serie, diez de cita y categoría y seis recibos. La matriz inicial ARM64 emulada `pnpm --filter @agenda-virtual/backend exec tsx ../../infra/recovery/local/verify-agenda-recovery.mts linux/arm64 after series` recuperó cinco ocurrencias, nueve revisiones de cita y cinco recibos antes de ampliar la prueba de movimiento individual. Cero confirmaciones perdidas en ambos ensayos.
+- **G05 incremental.** V8 de ambas campañas con `--coverage.include` para las ocho fuentes TypeScript modificadas. Se combinaron contadores por posición sin duplicar fuentes. Líneas nuevas frente a `f624dd7` según inicio del contador, 205/228 sentencias, 143/175 ramas, 29/29 funciones y 193/208 líneas. Archivos completos 72,96 %, 65,16 %, 93,55 % y 76,53 % respectivamente. Agregación global PARTIAL hasta I02.
+- **Límites.** La edición de serie abarca título, motivo y lugar. La selección mensual personalizada se valida por separado. A06 verifica aprobación de asistente, acuses AP178 y entrega de avisos. Ninguna de estas operaciones se activa al editar una serie. La comparación de citas antiguas sin zona sigue siendo conservadora. G11 operativo y publicación pendientes.
+- **Programación independiente:** 01/03 · Calendario civil, zona y expansión acotada en funciones puras.
+- **Rutas del corte:** `apps/backend/src/civil-temporal.ts`, `apps/backend/src/civil-recurrence.ts`.
+- **Aceptación local:** Nominal 29/02 recuperado, intervalos semiabiertos, DST exige elección y sin duplicar conteo.
+- **Integración y validación:** Aplicar H2 sobre A05 para persistir, validar series y proteger historia.
+- **Subtareas de la ficha**
+  - A05-T.01. Zona efectiva y DST
+  - A05-T.02. eventos sin hora/all-day
+  - A05-T.03. recurrencias y excepciones
+  - A05-T.04. edición por ámbito
+  - A05-T.05. cruces y recordatorios temporales
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- **Reserva:** Máquina A creó `refs/heads/lease/T-010` el 2026-12-16T05:27:00Z sobre `296c621a2c342dbe5028dc674e4575b6f2c7ba4c`. Git confirmó `[new branch]`.
+- **Ampliación L.** A05-T.01–05, único escritor Máquina A. Autorizado el contrato local de activación y edición por propietario con confirmación, versión, idempotencia y ventanas acotadas. En `apps/backend/src/`, usar `civil-series-operations.ts`, `civil-series-drafts.ts`, `civil-series-drafts-http.ts`, `civil-series-change-plan.ts`, `civil-series-projection.ts`, `civil-series-inspection.ts` (excluir borradores activados), `civil-recurrence.ts`, `civil-temporal.ts` y `civil-appointment-dates.ts`. Pruebas propias en `apps/backend/tests/civil-series.fixture.ts`, `apps/backend/tests/civil-series.test.ts` y composición del consumidor en `infra/recovery/local/verify-agenda-recovery.mts`. Documentar el contrato en `docs/producto/TEMPORAL-Y-RECURRENCIAS.md`. AP169–179, AP252–255 y AP1189/1191 en PostgreSQL local, sin cambiar la autoridad RPO ni contratos compartidos. Medir expansión, preservar historia, exigir sesión y titular y validar con datos ficticios. Sin activar avisos de A06, servicio ordinario ni producción.
 
 ### T-009 — A05 — Agenda manual
 
