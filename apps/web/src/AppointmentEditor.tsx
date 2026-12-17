@@ -230,8 +230,8 @@ export function AppointmentEditor({
         return;
       }
       if (response.status === 200 || response.status === 201) {
+        const data = await response.json();
         if (submission.action === "create") {
-          const data = await response.json();
           if (
             typeof data.id !== "string" ||
             !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -242,26 +242,30 @@ export function AppointmentEditor({
             return;
           }
           setCreatedId(data.id);
-        }
-        if (submission.action === "complete") {
-          const data = await response.json();
+        } else if (submission.action === "complete") {
           if (
             !Number.isInteger(data.version) ||
+            data.version !== submission.body.baseVersion ||
             !Number.isInteger(data.completionRevision) ||
             data.completionRevision < 1
           ) {
             setOutcome("uncertain");
             return;
           }
-        }
-        if (submission.action === "delete" || submission.action === "restore") {
-          const data = await response.json();
+        } else {
+          // Edit, cancellation, deletion and restoration each advance one
+          // revision. Keep the original request key on an uncertain receipt.
           if (
             typeof submission.body.baseVersion !== "number" ||
             !Number.isInteger(data.version) ||
-            data.version !== submission.body.baseVersion + 1 ||
-            !submission.targetId
+            data.version !== submission.body.baseVersion + 1
           ) {
+            setOutcome("uncertain");
+            return;
+          }
+        }
+        if (submission.action === "delete" || submission.action === "restore") {
+          if (!submission.targetId) {
             setOutcome("uncertain");
             return;
           }
