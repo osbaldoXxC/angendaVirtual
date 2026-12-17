@@ -30,9 +30,10 @@ const html = readFileSync(join(web, "index.html"), "utf8")
   .replace('id="root"', 'id="app"')
   .replace(/<script[^>]*><\/script>/, "");
 
-test("monthly navigation localizes weekdays, uses memory-only theme and adapts without dropping dates", async () => {
+test("monthly navigation localizes weekdays, uses memory-only theme and adapts without dropping dates", async (t) => {
   const browser = await chromium.launch({ channel: "msedge", headless: true });
   try {
+    t.diagnostic("Microsoft Edge " + browser.version());
     const page = await browser.newPage({
       viewport: { width: 1600, height: 900 },
       timezoneId: "UTC",
@@ -162,6 +163,41 @@ test("monthly navigation localizes weekdays, uses memory-only theme and adapts w
       true,
     );
     await openDate("2026-04-03", /April/);
+    // Narrow CSS viewport, independent of the host's zoom and theme settings.
+    await page.setViewportSize({ width: 320, height: 256 });
+    await page.emulateMedia({ forcedColors: "active" });
+    for (const [locale, label] of [
+      ["en-US", "Calendar navigation"],
+      ["es-MX", "Navegación del calendario"],
+    ]) {
+      await page.getByLabel(/^(Language|Idioma)/).selectOption(locale);
+      const controls = calendar.getByRole("group", { name: label });
+      const buttons = controls.getByRole("button");
+      assert.equal(await buttons.count(), 6);
+      await calendar.locator("#calendar-title").focus();
+      for (const [step, index] of [0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 0].entries()) {
+        await page.keyboard.press(step < 6 ? "Tab" : "Shift+Tab");
+        assert.equal(
+          await buttons.nth(index).evaluate((button) => {
+            const box = button.getBoundingClientRect();
+            const style = getComputedStyle(button);
+            return (
+              matchMedia("(forced-colors: active)").matches &&
+              button === document.activeElement &&
+              style.outlineStyle === "solid" &&
+              parseFloat(style.outlineWidth) > 0 &&
+              document.elementFromPoint(
+                box.x + box.width / 2,
+                box.y + box.height / 2,
+              ) === button &&
+              document.documentElement.scrollWidth <= innerWidth
+            );
+          }),
+          true,
+          locale + " keyboard focus at control " + index,
+        );
+      }
+    }
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
