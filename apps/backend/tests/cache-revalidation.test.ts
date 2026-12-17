@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AuthorizedAgendaScope } from "../src/cache/agenda-keys.js";
 import {
   createAgendaReader,
@@ -18,7 +18,68 @@ const scope: AuthorizedAgendaScope = {
   queryKey: "fixture",
 };
 
+const limits = { timeoutMs: 5000, maxBytes: 1024 };
+
 describe("AP59/80/119/688 isolated agenda reads", () => {
+  it("bounds shared work, rechecks each session and ignores late cache bytes", async () => {
+    vi.useFakeTimers();
+    try {
+      const stale = Promise.withResolvers<string>();
+      const signals: AbortSignal[] = [];
+      const read = createAgendaReader(async (_key, signal) => {
+        signals.push(signal);
+        return signals.length === 1 ? stale.promise : "current";
+      }, limits);
+      let valid = true;
+      const fallback = async () => ({ scope, value: "from SQL" });
+      const live = read(async () => scope, fallback);
+      const revoked = read(async () => (valid ? scope : null), fallback);
+      await vi.advanceTimersByTimeAsync(1);
+      valid = false;
+      await vi.advanceTimersByTimeAsync(limits.timeoutMs);
+      expect(await live).toEqual({ status: "fresh", value: "from SQL" });
+      expect(await revoked).toEqual({ status: "denied" });
+      expect(signals).toHaveLength(1);
+      expect(signals[0].aborted).toBe(true);
+      stale.resolve("stale");
+      expect(await read(async () => scope, fallback)).toEqual({
+        status: "hit",
+        value: "current",
+      });
+      expect(signals).toHaveLength(2);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("measures UTF-8 bytes and rejects invalid limits before reading", async () => {
+    const authorize = async () => scope;
+    const load = async () => ({ scope, value: "fresh" });
+    for (const value of [0, -1, NaN, 1.5, Infinity]) {
+      expect(() =>
+        createAgendaReader(async () => null, { ...limits, maxBytes: value }),
+      ).toThrow(RangeError);
+      expect(() =>
+        createAgendaReader(async () => null, { ...limits, timeoutMs: value }),
+      ).toThrow(RangeError);
+    }
+    const exact = createAgendaReader(async () => "Sí", {
+      ...limits,
+      maxBytes: 3,
+    });
+    const over = createAgendaReader(async () => "Sí", {
+      ...limits,
+      maxBytes: 2,
+    });
+    expect(await exact(authorize, load)).toEqual({
+      status: "hit",
+      value: "Sí",
+    });
+    expect(await over(authorize, load)).toEqual({
+      status: "fresh",
+      value: "fresh",
+    });
+  });
   it("shares a pending lookup but never the caller's permission check", async () => {
     const release = Promise.withResolvers<string>();
     let lookups = 0,
@@ -26,7 +87,7 @@ describe("AP59/80/119/688 isolated agenda reads", () => {
     const read = createAgendaReader(async () => {
       lookups++;
       return release.promise;
-    });
+    }, limits);
     const first = read(
       async () => scope,
       async () => null,
@@ -50,7 +111,7 @@ describe("AP59/80/119/688 isolated agenda reads", () => {
     const read = createAgendaReader(async (key) => {
       keys.add(key);
       return key;
-    });
+    }, limits);
     const scopes = [
       scope,
       { ...scope, ownerId: "other" },
@@ -82,7 +143,7 @@ describe("AP59/80/119/688 isolated agenda reads", () => {
     const read = createAgendaReader(async () => {
       if (++attempts === 1) throw new Error("synthetic cache outage");
       return null;
-    });
+    }, limits);
     const load = async () => ({ scope, value: "fresh" });
     expect(await read(async () => scope, load)).toEqual({
       status: "fresh",
@@ -125,11 +186,11 @@ describe("AP59/80/119/688 isolated agenda reads", () => {
     const failing = createAgendaReader(async () => {
       current = null;
       throw new Error("cache");
-    });
+    }, limits);
     expect(await failing(authorize, load)).toEqual({ status: "denied" });
     expect(loads).toBe(0);
     current = scope;
-    const read = createAgendaReader(async () => null);
+    const read = createAgendaReader(async () => null, limits);
     expect(await read(authorize, load)).toEqual({ status: "denied" });
     expect(loads).toBe(1);
   });
