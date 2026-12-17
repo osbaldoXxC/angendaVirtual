@@ -31,7 +31,7 @@ Serializar A05 antes de A07 en `owned-agenda-http.ts` y `timed-appointment-http.
 | Archivo o ruta | Ticket responsable | Estado |
 |---|---|---|
 | `apps/backend/prisma/schema.prisma` | — | Libre tras integrar T-032 en `6ad168a` y liberar su lease. |
-| `apps/backend/prisma/migrations/**` | — | Libre tras integrar T-032 en `6ad168a` y liberar su lease. |
+| `apps/backend/prisma/migrations/**` | T-009 · Máquina A | Lease exclusivo de migraciones adquirido en `6ad168a` a las 23:44:56 del 16 de diciembre (UTC−6). Solo cancelación por privacidad y auditoría. |
 | Tipos exportados en `packages/**` | — | Libre. Validar las rutas al delimitar los contratos de cada ticket. |
 | `apps/backend/src/application-http.ts` | — | Libre. Validar necesidad al delimitar los tickets con composición HTTP. |
 
@@ -58,8 +58,9 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
 - **Estado:** IN_PROGRESS · Máquina A conserva la reserva. T-032 integrado en `6ad168a`. Cierre de A05 en `feature/T-009-cierre-agenda` tras el corte ya fusionado del PR #82.
-- **Ampliación L previa de A05.02 y A05.05:** único escritor Máquina A. Dentro de `apps/backend/src/`, registrar `civil-appointment-edit.ts`, `civil-appointment-deletion.ts`, `civil-appointment-privacy.ts` y `appointment-privacy.ts` para conectar los consumidores al coordinador y preservar el historial y la privacidad. Pruebas propias de agenda en `apps/backend/tests/agenda-protected.integration.test.ts` y en el ensayo de agenda `infra/recovery/local/verify-agenda-recovery.mts` para probar la integración con T-032. Solo composición y aserciones del consumidor, sin cambiar custodia, guard, infraestructura ni contratos compartidos. AP1095–1096, AP1098–1099 y AP1189/1191. Series y comparación temporal completa siguen en T-010. Sin purgas ni datos reales.
+- **Ampliación L previa de A05.02 y A05.05:** único escritor Máquina A. Dentro de `apps/backend/src/`, registrar `civil-appointment-edit.ts`, `civil-appointment-deletion.ts`, `civil-appointment-privacy.ts` y `appointment-privacy.ts` para conectar los consumidores al coordinador y preservar el historial y la privacidad. Pruebas propias de agenda en el ensayo `infra/recovery/local/verify-agenda-recovery.mts` para probar la integración con T-032. Solo composición y aserciones del consumidor, sin cambiar custodia, guard, infraestructura ni contratos compartidos. AP1095–1096, AP1098–1099 y AP1189/1191. Series y comparación temporal completa siguen en T-010. Sin purgas ni datos reales.
 - **Reserva propia revalidada:** PR #82 integrado como corte parcial. A conserva el lease de T-009.
+- **Autorización de privacidad:** el propietario autorizó `apps/backend/prisma/migrations/20261216000200_privacy_cancellation/migration.sql` y su verificación local para P2. Mantener solicitudes y auditar sin reactivar accesos. El ensayo propio de A05 usa `apps/backend/tests/agenda-protected.fixture.ts` para datos ficticios, cruces, caducidad, catálogo, histórico y privacidad. Documentar el intercambio de confirmación de P3/P144 en `docs/backend/ELIMINACION-LOGICA.md`. Sin cambios a Prisma Client ni a producción.
 - **Regresión A05.02/A05.03/A05.05:** Máquina A verifica con PostgreSQL Docker y datos ficticios la reversión de actividad de sesión cuando una mutación de agenda devuelve indisponibilidad RPO. Conserva el contrato HTTP actual.
 - **Subtareas de la ficha**
   - A05.01. Agenda personal/laboral

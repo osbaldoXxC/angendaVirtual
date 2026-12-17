@@ -32,6 +32,7 @@ function impact(
   appointmentId: string,
   row: Appointment,
   assignments: Assignment[],
+  pending: { id: string }[],
 ): string {
   return createHash("sha256")
     .update(
@@ -40,6 +41,7 @@ function impact(
         appointmentId,
         version: row.version,
         visibilityEpoch: row.visibility_epoch,
+        pending: pending.map((request) => request.id),
         assistants: assignments
           .filter((a) => a.assignee_id !== ownerId)
           .map((a) => [a.id, a.assignee_id, a.link_revision])
@@ -76,7 +78,11 @@ async function lockRows(
     SELECT id, assignee_id, link_revision, completed_at FROM appointment_assignments
     WHERE owner_id = ${ownerId}::uuid AND appointment_id = ${appointmentId}::uuid AND removed_at IS NULL ORDER BY id FOR UPDATE
   `;
-  return { row, assignments, links };
+  const pending = await tx.$queryRaw<Array<{ id: string; expires_at: Date }>>`
+    SELECT id, expires_at FROM appointment_change_requests WHERE owner_id = ${ownerId}::uuid
+      AND appointment_id = ${appointmentId}::uuid AND status = 'PENDING' ORDER BY id FOR UPDATE
+  `;
+  return { row, assignments, links, pending };
 }
 
 /** Authorized preview does not change state and does not require the RPO write gate. */
@@ -109,6 +115,7 @@ export async function previewPrivatization(
         target.data,
         data.row,
         data.assignments,
+        data.pending,
       ),
     };
   });
@@ -159,10 +166,7 @@ export async function privatizeAppointment(
         ? { status: "replayed" as const, version: prior.result_version }
         : { status: "idempotency-conflict" as const };
     }
-    const pending = await tx.$queryRaw<Array<{ id: string; expires_at: Date }>>`
-      SELECT id, expires_at FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
-        AND appointment_id = ${target.data}::uuid AND status = 'PENDING' ORDER BY id FOR UPDATE
-    `;
+    const pending = data.pending;
     await tx.$queryRaw`
       SELECT o.id FROM reminder_outbox o JOIN scheduled_reminders r ON r.id = o.reminder_id
       WHERE r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${target.data}::uuid
@@ -184,14 +188,14 @@ export async function privatizeAppointment(
       row.cancelled_at ||
       row.completed_at ||
       row.starts_at <= now ||
-      pending.some((request) => request.expires_at > now) ||
       data.assignments.some((a) => a.completed_at !== null)
     )
       return { status: "unavailable" as const };
     if (row.visibility !== "SHARED")
       return { status: "state-conflict" as const };
     if (
-      impact(actor.userId, target.data, row, data.assignments) !== impactToken
+      impact(actor.userId, target.data, row, data.assignments, pending) !==
+      impactToken
     )
       return { status: "impact-changed" as const };
     for (const assignment of data.assignments) {
@@ -248,6 +252,17 @@ export async function privatizeAppointment(
         VALUES (${randomUUID()}::uuid, ${assignment.id}::uuid, ${actor.userId}::uuid, 'REMOVE_ON_PRIVATIZATION', ${now})
       `;
     }
+    await tx.$executeRaw`
+      WITH cancelled AS (
+        UPDATE appointment_change_requests SET status = 'CANCELLED_PRIVACY',
+          resolved_at = ${now}, resolved_by = ${actor.userId}::uuid
+        WHERE appointment_id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid
+          AND status = 'PENDING' AND expires_at > ${now}
+        RETURNING id
+      )
+      INSERT INTO appointment_change_request_audit(id, request_id, actor_id, operation, occurred_at)
+      SELECT gen_random_uuid(), id, ${actor.userId}::uuid, 'CANCEL_PRIVACY', ${now} FROM cancelled
+    `;
     await tx.$executeRaw`UPDATE timed_appointments SET visibility = 'PRIVATE', version = ${version} WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
     await tx.$executeRaw`
       INSERT INTO appointment_acknowledgments (assignment_id, revision, created_at)
@@ -322,10 +337,7 @@ export async function shareAppointment(
         ? { status: "replayed" as const, version: prior.result_version }
         : { status: "idempotency-conflict" as const };
     }
-    const pending = await tx.$queryRaw<Array<{ id: string; expires_at: Date }>>`
-      SELECT id, expires_at FROM appointment_change_requests WHERE owner_id = ${actor.userId}::uuid
-        AND appointment_id = ${target.data}::uuid AND status = 'PENDING' ORDER BY id FOR UPDATE
-    `;
+    const pending = data.pending;
     const reminders = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT id FROM scheduled_reminders WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${target.data}::uuid
         AND processed_at IS NULL AND cancelled_at IS NULL ORDER BY id FOR UPDATE
