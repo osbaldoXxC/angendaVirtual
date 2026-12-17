@@ -127,3 +127,107 @@ describe("mobile private transport lock", () => {
     await expect(pending).resolves.toBeNull();
   });
 });
+
+describe("T-015: return to foreground and credential errors", () => {
+  it("rejects origins with credentials, subpaths or plaintext transport", () => {
+    const { store } = fixture();
+    for (const url of [
+      "http://agenda.example.invalid",
+      origin + "/api",
+      "https://user@agenda.example.invalid",
+    ])
+      expect(() => createMobileSession(url, store)).toThrow(
+        "HTTPS API origin required",
+      );
+  });
+  it("keeps private data locked when device authentication was cancelled in SecureStore", async () => {
+    const { store, session, request } = fixture();
+    store.read.mockRejectedValueOnce(new Error("cancelled"));
+    await expect(session.resumeAfterDeviceAuthentication()).rejects.toThrow(
+      "cancelled",
+    );
+    await expect(session.read(privatePath)).resolves.toBeNull();
+    expect(request).not.toHaveBeenCalled();
+  });
+  it("requires a new login after the server revokes the stored refresh", async () => {
+    const { store, session, request } = fixture();
+    request.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    await expect(session.resumeAfterDeviceAuthentication()).resolves.toBe(
+      false,
+    );
+    expect(store.remove).toHaveBeenCalledOnce();
+    expect(store.write).not.toHaveBeenCalled();
+    await expect(session.read(privatePath)).resolves.toBeNull();
+  });
+  it("does not install access if a rotated refresh could not be saved", async () => {
+    const { store, session } = fixture();
+    store.write.mockRejectedValueOnce(new Error("locked"));
+    await expect(session.resumeAfterDeviceAuthentication()).rejects.toThrow(
+      "locked",
+    );
+    await expect(session.write(privatePath, {})).resolves.toBeNull();
+  });
+  it("retries an authorized read once after rotation and never retries a write", async () => {
+    const { session, request, store } = fixture();
+    await session.verify(loginProof);
+    request.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    expect((await session.read(privatePath))?.ok).toBe(true);
+    expect(store.read).toHaveBeenCalledOnce();
+    expect(request).toHaveBeenCalledTimes(4);
+    request.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    expect((await session.write(privatePath, {}))?.status).toBe(401);
+    expect(request).toHaveBeenCalledTimes(5);
+    await expect(session.read(privatePath, {})).rejects.toThrow("Invalid read");
+    await expect(session.read(privatePath + "?private")).rejects.toThrow(
+      "Invalid API path",
+    );
+  });
+  it("discards a private write response arriving in the background", async () => {
+    const { session, request } = fixture();
+    await session.verify(loginProof);
+    let reply!: (value: Response) => void;
+    request.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        reply = resolve;
+      }),
+    );
+    const pending = session.write(privatePath, {});
+    session.lock();
+    reply(Response.json({ version: 2 }));
+    await expect(pending).resolves.toBeNull();
+    await expect(session.read(privatePath)).resolves.toBeNull();
+  });
+  it("locks before removing a credential even when local cleanup fails", async () => {
+    const { session, store } = fixture();
+    await session.verify(loginProof);
+    store.remove.mockRejectedValueOnce(new Error("remove failed"));
+    await expect(session.purge()).rejects.toThrow("remove failed");
+    await expect(session.read(privatePath)).resolves.toBeNull();
+    await session.purge();
+    expect(store.remove).toHaveBeenCalledTimes(2);
+  });
+  it("removes local credentials without claiming remote logout if reading fails", async () => {
+    const { session, store, request } = fixture();
+    store.read.mockRejectedValueOnce(new Error("invalidated"));
+    await expect(session.signOut()).resolves.toBe(false);
+    expect(store.remove).toHaveBeenCalledOnce();
+    expect(request).not.toHaveBeenCalled();
+  });
+  it.each([true, false])(
+    "only reports server-confirmed revocation after local removal (%s)",
+    async (online) => {
+      const { session, store, request } = fixture();
+      request.mockImplementationOnce(async () => {
+        expect(store.remove).toHaveBeenCalledOnce();
+        if (!online) throw new Error("offline");
+        return new Response(null, { status: 204 });
+      });
+      await expect(session.signOut()).resolves.toBe(online);
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(store.remove.mock.invocationCallOrder[0]).toBeLessThan(
+        request.mock.invocationCallOrder[0],
+      );
+      await expect(session.read(privatePath)).resolves.toBeNull();
+    },
+  );
+});
