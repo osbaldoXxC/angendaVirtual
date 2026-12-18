@@ -20,7 +20,9 @@ let appointment = {
   id: appointmentId,
   version: 1,
   title: "Cita ficticia M02",
-  startsAt: new Date().toISOString(),
+  startsAt: new Date(
+    Math.floor(Date.now() / 60_000) * 60_000 + 15 * 60_000,
+  ).toISOString(),
   endsAt: null,
   visibility: "PRIVATE",
   reason: "Ensayo",
@@ -167,6 +169,7 @@ function Lab() {
   return (
     <View style={{ flex: 1, paddingTop: 32 }}>
       <Text>Laboratorio M02 · Datos ficticios</Text>
+      <Text>Inicio sintético: {appointment.startsAt}</Text>
       <Pressable
         accessibilityRole="button"
         onPress={() => {
