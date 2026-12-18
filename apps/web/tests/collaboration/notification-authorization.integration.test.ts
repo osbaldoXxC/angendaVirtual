@@ -2,9 +2,22 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import { chromium, type Browser } from "playwright-core";
 import { expect, it } from "vitest";
 import { createInternalNotificationsRouter } from "../../../backend/src/internal-notifications-http.js";
 import { issueAuthenticatedSession } from "../../../backend/src/session-tokens.js";
+
+const EXAMPLE_SOURCE = `
+  import { createRoot } from "react-dom/client";
+  import { NotificationInbox } from "./src/NotificationInbox";
+  createRoot(document.querySelector("#root")).render(
+    <NotificationInbox locale="es-MX" onUnauthorized={() => {
+      document.body.dataset.unauthorized = "true";
+    }} />
+  );
+`;
 
 const requireBackend = createRequire(
   new URL("../../../backend/package.json", import.meta.url),
@@ -55,6 +68,7 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
     );
     const server = app.listen(0, "127.0.0.1");
     await once(server, "listening");
+    let browser: Browser | undefined;
     try {
       await db.user.create({
         data: { id: ownerId, calendar: { create: { id: calendarId } } },
@@ -124,6 +138,66 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
         id: appointmentId,
         title: "Cita ficticia",
       });
+      const openPage = async () => {
+        if (process.env.AGENDA_W02_E2E !== "1") return;
+        const webRoot = fileURLToPath(new URL("../../", import.meta.url));
+        const bundle = await build({
+          absWorkingDir: webRoot,
+          bundle: true,
+          write: false,
+          jsx: "automatic",
+          stdin: {
+            resolveDir: webRoot,
+            loader: "tsx",
+            contents: EXAMPLE_SOURCE,
+          },
+        });
+        browser = await chromium.launch({ channel: "msedge", headless: true });
+        const page = await browser.newPage();
+        await page.route("https://agenda.test/**", async (route) => {
+          const request = route.request();
+          const path = new URL(request.url()).pathname;
+          if (path === "/") {
+            await route.fulfill({
+              contentType: "text/html",
+              body: '<div id="root"></div><script src="/fixture.js"></script>',
+            });
+          } else if (path === "/fixture.js") {
+            await route.fulfill({
+              contentType: "text/javascript",
+              body: bundle.outputFiles[0]!.text,
+            });
+          } else if (
+            request.method() === "GET" &&
+            path.startsWith("/api/v1/notifications/")
+          ) {
+            // Same-origin browser fixture, real Express handler and synthetic
+            // authenticated session. No HTTP response body is synthesized here.
+            const backend = await fetch(
+              "http://127.0.0.1:" + address.port + path,
+              { headers },
+            );
+            await route.fulfill({
+              status: backend.status,
+              contentType: backend.headers.get("content-type") ?? "text/plain",
+              body: await backend.text(),
+            });
+          } else {
+            await route.fulfill({ status: 404 });
+          }
+        });
+        await page.goto("https://agenda.test/");
+        await page
+          .getByRole("region", { name: "Buzón" })
+          .getByRole("button", { name: "Actualizar" })
+          .press("Enter");
+        await page
+          .getByRole("button", { name: "Consultar detalle" })
+          .press("Enter");
+        await page.getByText(/Cita ficticia/).waitFor();
+        return page;
+      };
+      const page = await openPage();
       await db.ownerAssistantLink.updateMany({
         where: { ownerId, assistantId },
         data: { status: "REVOKED", revision: 2 },
@@ -131,6 +205,14 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
       response = await read();
       expect(response.status).toBe(404);
       expect(await response.text()).not.toContain("Cita ficticia");
+      if (page) {
+        await page
+          .getByRole("button", { name: "Consultar detalle" })
+          .press("Enter");
+        await page.getByText("El detalle ya no está disponible.").waitFor();
+        expect(await page.getByText(/Cita ficticia/).count()).toBe(0);
+      }
+
       await db.authSession.update({
         where: { id: session.sessionId },
         data: { revokedAt: clock() },
@@ -138,7 +220,18 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
       response = await fetch(base + "/", { headers });
       expect(response.status).toBe(401);
       expect(await response.text()).not.toContain(notificationId);
+      if (page) {
+        await page
+          .getByRole("region", { name: "Buzón" })
+          .getByRole("button", { name: "Actualizar" })
+          .press("Enter");
+        await page.locator("body[data-unauthorized='true']").waitFor();
+        expect(
+          await page.getByRole("button", { name: "Consultar detalle" }).count(),
+        ).toBe(0);
+      }
     } finally {
+      await browser?.close();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await db.internalNotification.deleteMany({
@@ -161,5 +254,5 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
       await db.$disconnect();
     }
   },
-  30_000,
+  75_000,
 );
