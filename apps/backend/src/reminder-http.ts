@@ -1,9 +1,10 @@
 import { createInitialReminderBatch } from "./initial-reminder-batch.js";
+import { changeCivilReminders, listCivilReminders } from "./reminder-civil.js";
 import {
   confirmAssignmentReminders,
   listAssignmentReminderConfirmations,
 } from "./assignment-reminder-confirmation.js";
-import type { PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import {
@@ -20,6 +21,41 @@ import {
   createConfirmedReminders,
 } from "./reminder-service.js";
 import { authenticateAccessToken } from "./session-tokens.js";
+
+// Apply eligibility before pagination so stale rows cannot crowd out pending work.
+function pendingReminder(now: Date) {
+  return Prisma.sql`
+    r.cancelled_at IS NULL AND r.processed_at IS NULL AND r.confirmed_at <= ${now}
+    AND r.due_at > ${now} AND r.due_at < a.starts_at
+    AND a.deleted_at IS NULL AND a.cancelled_at IS NULL AND a.completed_at IS NULL
+    AND a.version = r.revision AND o.cancelled_at IS NULL
+    AND o.dispatched_at IS NULL AND o.delivery_attempted_at IS NULL
+  `;
+}
+
+type PendingRow = {
+  id: string;
+  appointment_id: string;
+  due_at: Date;
+  revision: number;
+};
+
+function pendingPage(rows: PendingRow[], now: Date) {
+  const page = rows.slice(0, 50);
+  return {
+    status: "ok" as const,
+    // Time may have advanced while acquiring locks and rechecking the session.
+    items: page
+      .filter((row) => row.due_at > now)
+      .map((row) => ({
+        id: row.id,
+        appointmentId: row.appointment_id,
+        dueAt: row.due_at,
+        revision: row.revision,
+      })),
+    nextCursor: rows.length > 50 ? page[page.length - 1].id : null,
+  };
+}
 
 /** Mount before generic JSON parsers. Creating reminders does not send mail or
  * push; delivery remains disabled until its safety conditions are satisfied. */
@@ -61,36 +97,19 @@ export function createReminderRouter({
           `;
           if (!anchor) return { status: "invalid" as const };
         }
-        const rows = await tx.$queryRaw<
-          Array<{
-            id: string;
-            appointment_id: string;
-            due_at: Date;
-            revision: number;
-          }>
-        >`
+        const rows = await tx.$queryRaw<PendingRow[]>`
           SELECT r.id, r.appointment_id, r.due_at, r.revision
           FROM scheduled_reminders r JOIN timed_appointments a ON a.id = r.appointment_id AND a.owner_id = r.owner_id
+          JOIN reminder_outbox o ON o.reminder_id = r.id
           WHERE r.owner_id = ${actor.userId}::uuid AND r.recipient_id = ${actor.userId}::uuid
-            AND r.cancelled_at IS NULL AND r.processed_at IS NULL AND r.confirmed_at IS NOT NULL
-            AND a.deleted_at IS NULL AND a.cancelled_at IS NULL AND a.completed_at IS NULL AND a.version = r.revision
+            AND ${pendingReminder(clock())}
             AND (${cursorId}::uuid IS NULL OR r.id > ${cursorId}::uuid)
-          ORDER BY r.id LIMIT 51
+          ORDER BY r.id LIMIT 51 FOR SHARE OF a, r, o
         `;
         const current = await authenticateAccessToken(tx, token, clock);
         if (!current || current.sessionId !== actor.sessionId)
           return { status: "unauthorized" as const };
-        const page = rows.slice(0, 50);
-        return {
-          status: "ok" as const,
-          items: page.map((row) => ({
-            id: row.id,
-            appointmentId: row.appointment_id,
-            dueAt: row.due_at,
-            revision: row.revision,
-          })),
-          nextCursor: rows.length > 50 ? page[page.length - 1].id : null,
-        };
+        return pendingPage(rows, clock());
       });
       if (result.status === "unauthorized") {
         response.status(401).end();
@@ -159,38 +178,26 @@ export function createReminderRouter({
           `;
           if (!anchor) return { status: "invalid" as const };
         }
-        const rows = await tx.$queryRaw<
-          Array<{
-            id: string;
-            appointment_id: string;
-            due_at: Date;
-            revision: number;
-          }>
-        >`
+        const rows = await tx.$queryRaw<PendingRow[]>`
           SELECT r.id, r.appointment_id, r.due_at, r.revision FROM scheduled_reminders r
           JOIN timed_appointments a ON a.id = r.appointment_id AND a.owner_id = r.owner_id
           JOIN appointment_assignments x ON x.appointment_id = a.id AND x.owner_id = a.owner_id
             AND x.assignee_id = r.recipient_id AND x.removed_at IS NULL AND x.completed_at IS NULL AND x.link_revision = ${link.revision}
+          JOIN reminder_outbox o ON o.reminder_id = r.id
           WHERE r.owner_id = ${owner.data}::uuid AND r.recipient_id = ${actor.userId}::uuid
-            AND r.cancelled_at IS NULL AND r.processed_at IS NULL AND r.confirmed_at IS NOT NULL
-            AND a.visibility = 'SHARED' AND a.deleted_at IS NULL AND a.cancelled_at IS NULL AND a.completed_at IS NULL
-            AND a.version = r.revision AND (${cursorId}::uuid IS NULL OR r.id > ${cursorId}::uuid)
-          ORDER BY r.id LIMIT 51 FOR SHARE OF r, a, x
+            AND ${pendingReminder(clock())}
+            AND a.visibility = 'SHARED'
+            AND NOT EXISTS (
+              SELECT 1 FROM assignment_reminder_confirmations p
+              WHERE p.assignment_id = x.id AND p.confirmed_at IS NULL
+            )
+            AND (${cursorId}::uuid IS NULL OR r.id > ${cursorId}::uuid)
+          ORDER BY r.id LIMIT 51 FOR SHARE OF a, x, r, o
         `;
         const current = await authenticateAccessToken(tx, token, clock);
         if (!current || current.sessionId !== actor.sessionId)
           return { status: "unauthorized" as const };
-        const page = rows.slice(0, 50);
-        return {
-          status: "ok" as const,
-          items: page.map((row) => ({
-            id: row.id,
-            appointmentId: row.appointment_id,
-            dueAt: row.due_at,
-            revision: row.revision,
-          })),
-          nextCursor: rows.length > 50 ? page[page.length - 1].id : null,
-        };
+        return pendingPage(rows, clock());
       });
       if (result.status === "unauthorized") {
         response.status(401).end();
@@ -674,7 +681,44 @@ export function createReminderRouter({
         }
       },
     );
-  for (const action of ["create", "cancel"] as const) {
+  router
+    .route("/civil/appointment/:appointmentId")
+    .options(handleAuthPreflight(origin, "GET"))
+    .get(protectAuthRequest(origin, "GET"), async (request, response) => {
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) {
+        response.status(401).end();
+        return;
+      }
+      try {
+        const result = await listCivilReminders(
+          prisma,
+          token,
+          request.params.appointmentId,
+          clock,
+        );
+        if (result.status === "ok")
+          sendAuthJson(response, 200, { items: result.items });
+        else
+          response
+            .status(
+              result.status === "invalid"
+                ? 400
+                : result.status === "unauthorized"
+                  ? 401
+                  : 404,
+            )
+            .end();
+      } catch {
+        response.status(503).end();
+      }
+    });
+  for (const action of [
+    "create",
+    "cancel",
+    "civil/create",
+    "civil/cancel",
+  ] as const) {
     const execute: RequestHandler = async (request, response) => {
       const token = readAppointmentAccessToken(request, channel);
       if (!token) {
@@ -683,12 +727,35 @@ export function createReminderRouter({
       }
       try {
         const result =
-          action === "create"
-            ? await createConfirmedReminders(prisma, token, request.body, clock)
-            : await cancelOwnedReminder(prisma, token, request.body, clock);
+          action === "civil/create" || action === "civil/cancel"
+            ? await changeCivilReminders(
+                prisma,
+                token,
+                action === "civil/create" ? "create" : "cancel",
+                request.body,
+                clock,
+              )
+            : action === "create"
+              ? await createConfirmedReminders(
+                  prisma,
+                  token,
+                  request.body,
+                  clock,
+                )
+              : await cancelOwnedReminder(prisma, token, request.body, clock);
         switch (result.status) {
           case "created":
+          case "replayed":
             sendAuthJson(response, 200, { status: "scheduled" });
+            return;
+          case "expired":
+          case "state-conflict":
+            sendAuthJson(response, 409, {
+              code:
+                result.status === "expired"
+                  ? "REMINDER_EXPIRED"
+                  : "STATE_CONFLICT",
+            });
             return;
           case "cancelled":
             response.status(204).end();
