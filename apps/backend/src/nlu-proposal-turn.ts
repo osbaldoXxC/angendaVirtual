@@ -22,7 +22,12 @@ type Pending =
   | PendingCivilCreation
   | PendingOwnedCancellation
   | PendingOwnedCompletion;
-type Slot = { pending: Pending; timeout: NodeJS.Timeout; busy: boolean };
+type Slot = {
+  pending: Pending;
+  timeout: NodeJS.Timeout;
+  busy: boolean;
+  lastChecked: number;
+};
 const button = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("confirm"), proposalId: z.uuid() }),
   z.strictObject({ action: z.literal("discard"), proposalId: z.uuid() }),
@@ -109,7 +114,8 @@ export class NluProposalTurn {
   #keep<T extends Pending>(pending: T | null): T["view"] | null {
     if (!pending) return null;
     const { proposalId, expiresAt } = pending.view;
-    const remaining = expiresAt - this.clock().getTime();
+    const lastChecked = this.clock().getTime();
+    const remaining = expiresAt - lastChecked;
     if (
       this.#closed ||
       this.#slots.has(proposalId) ||
@@ -122,7 +128,7 @@ export class NluProposalTurn {
     }
     const timeout = setTimeout(() => this.#remove(proposalId), remaining);
     timeout.unref();
-    this.#slots.set(proposalId, { pending, timeout, busy: false });
+    this.#slots.set(proposalId, { pending, timeout, busy: false, lastChecked });
     return pending.view;
   }
 
@@ -134,6 +140,21 @@ export class NluProposalTurn {
     this.#slots.delete(id);
   }
 
+  #isLive(id: string, slot: Slot) {
+    if (this.#slots.get(id) !== slot) return false;
+    const now = this.clock().getTime();
+    if (
+      !Number.isSafeInteger(now) ||
+      now < slot.lastChecked ||
+      now >= slot.pending.view.expiresAt
+    ) {
+      this.#remove(id);
+      return false;
+    }
+    slot.lastChecked = now;
+    return true;
+  }
+
   /** Only the trusted button transport calls this method. Free text, model
    * predictions, replacement fields and arbitrary confirmation flags fail. */
   async click(token: unknown, event: unknown) {
@@ -141,17 +162,9 @@ export class NluProposalTurn {
     if (!parsed.success || this.#closed) return { status: "invalid" } as const;
     const { proposalId, action } = parsed.data;
     const slot = this.#slots.get(proposalId);
-    if (!slot || slot.busy) return { status: "invalid" } as const;
-    const { pending } = slot;
-    const remaining = pending.view.expiresAt - this.clock().getTime();
-    if (
-      !Number.isSafeInteger(remaining) ||
-      remaining <= 0 ||
-      remaining > 300000
-    ) {
-      this.#remove(proposalId);
+    if (!slot || slot.busy || !this.#isLive(proposalId, slot))
       return { status: "invalid" } as const;
-    }
+    const { pending } = slot;
     if (action === "discard") {
       this.#remove(proposalId);
       return { status: "discarded" } as const;
@@ -173,14 +186,21 @@ export class NluProposalTurn {
                 confirmationToken: parsed.data.confirmationToken,
               })
             : { status: "invalid" as const };
-      if (
-        result.status !== "overlap" &&
-        result.status !== "unavailable" &&
-        result.status !== "invalid"
+      if (this.#closed) return { status: "unavailable" } as const;
+      if (result.status === "unauthorized") {
+        this.close();
+      } else if (
+        result.status === "overlap" ||
+        result.status === "unavailable" ||
+        result.status === "invalid"
       ) {
+        // A wait on a database lock may outlive the original proposal. Never
+        // expose a late overlap token, or recreate a slot removed by its timer.
+        if (!this.#isLive(proposalId, slot))
+          return { status: "unavailable" } as const;
+      } else {
         this.#remove(proposalId);
       }
-      if (this.#closed) return { status: "unavailable" } as const;
       return result;
     } finally {
       slot.busy = false;
