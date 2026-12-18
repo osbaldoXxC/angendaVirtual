@@ -1,4 +1,4 @@
-import { assessOfflineLease } from "./policy";
+import { assessOfflineLease, type LeaseAssessment } from "./policy";
 
 export type OfflineGateDependencies = {
   /** Trusted elapsed time since the last server validation of this exact scope. */
@@ -63,26 +63,31 @@ export function createOfflineGate(deps: OfflineGateDependencies) {
     }
   }
 
-  async function authorizeLease(expectedEpoch: number): Promise<boolean> {
+  async function checkLease(expectedEpoch: number): Promise<LeaseAssessment> {
     const elapsed = await elapsedTime();
+    const unverifiable = { state: "unverifiable" } as const;
     if (epoch !== expectedEpoch || state === "purge-required" || clockRegressed)
-      return false;
+      return unverifiable;
     const result = assessOfflineLease(elapsed);
     if (result.state === "expired") {
       await purgeScope();
-      return false;
+      return result;
     }
     if (result.state !== "valid" || elapsed === null) {
       lock();
-      return false;
+      return unverifiable;
     }
     if (elapsed < lastTrustedElapsedMs) {
       clockRegressed = true;
       lock();
-      return false;
+      return unverifiable;
     }
     lastTrustedElapsedMs = elapsed;
-    return true;
+    return result;
+  }
+
+  async function authorizeLease(expectedEpoch: number): Promise<boolean> {
+    return (await checkLease(expectedEpoch)).state === "valid";
   }
 
   function runStorageOperation<T>(
@@ -103,6 +108,8 @@ export function createOfflineGate(deps: OfflineGateDependencies) {
     /** Call synchronously when the app loses foreground visibility. */
     lock,
     getState: () => state,
+    /** Foreground expiry/warnings check; it never unlocks the encrypted store. */
+    checkLease: () => checkLease(epoch),
     /** Call for confirmed logout, observed revocation or expiry. */
     purgeScope,
     async unlock(): Promise<boolean> {

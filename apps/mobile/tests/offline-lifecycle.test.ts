@@ -712,3 +712,64 @@ describe("S01 offline authorization lifecycle", () => {
     }
   });
 });
+
+const lifecycleHour = 60 * 60 * 1000;
+
+it("exposes lease warnings without opening a vault and purges on a foreground expiry check", async () => {
+  let elapsed = OFFLINE_LEASE_MS - 48 * lifecycleHour;
+  const cleanup: string[] = [];
+  const unlockDevice = vi.fn(async () => true);
+  const read = vi.fn(async () => new Uint8Array([1]));
+  const gate = createOfflineGate({
+    trustedElapsedMs: async () => elapsed,
+    unlockDevice,
+    markPurgeRequired: async () => {
+      cleanup.push("intent");
+    },
+    purgeScope: async () => {
+      cleanup.push("delete");
+    },
+  });
+
+  for (const remainingHours of [48, 24, 1]) {
+    elapsed = OFFLINE_LEASE_MS - remainingHours * lifecycleHour;
+    expect(await gate.checkLease()).toEqual({
+      state: "valid",
+      remainingMs: remainingHours * lifecycleHour,
+      warningsDueHours: [48, 24, 1].filter((value) => remainingHours <= value),
+    });
+    expect(gate.getState()).toBe("locked");
+  }
+  expect(unlockDevice).not.toHaveBeenCalled();
+  expect(await gate.unlock()).toBe(true);
+  gate.lock();
+  elapsed = OFFLINE_LEASE_MS;
+  expect(await gate.checkLease()).toEqual({
+    state: "expired",
+    purgeRequired: true,
+  });
+  expect(cleanup).toEqual(["intent", "delete"]);
+  expect(await gate.read(read)).toBeNull();
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("discards an expiry sample taken before the foreground lock", async () => {
+  let finish: (elapsed: number) => void = () => {};
+  const deleteScope = vi.fn(async () => {});
+  const gate = createOfflineGate({
+    trustedElapsedMs: () =>
+      new Promise<number>((resolve) => {
+        finish = resolve;
+      }),
+    unlockDevice: async () => true,
+    markPurgeRequired: async () => {},
+    purgeScope: deleteScope,
+  });
+
+  const check = gate.checkLease();
+  gate.lock();
+  finish(OFFLINE_LEASE_MS);
+  expect(await check).toEqual({ state: "unverifiable" });
+  expect(deleteScope).not.toHaveBeenCalled();
+  expect(gate.getState()).toBe("locked");
+});
