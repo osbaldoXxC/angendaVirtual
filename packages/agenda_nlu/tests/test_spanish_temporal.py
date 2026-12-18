@@ -75,6 +75,22 @@ class TemporalContextTests(TestCase):
         self.assertEqual(retry.status, "stale")
         self.assertIsNone(retry.context)
 
+    def test_late_clarification_cannot_recover_an_expired_draft(self):
+        choice = replace(self.start, selected_offset=timedelta(hours=-5))
+        deadline = self.now + timedelta(minutes=30)
+        late = clarify_temporal_context(
+            self.context, self.scope, 1, deadline, self.zone, "timed_start", choice,
+        )
+        self.assertEqual(late.status, "expired")
+        self.assertIsNone(late.context)
+        # The caller must discard its old copy; an empty result cannot be used
+        # to reconstruct a confirmed proposal or renew the original deadline.
+        retry = clarify_temporal_context(
+            late.context, self.scope, 1, deadline, self.zone, "timed_start", choice,
+        )
+        self.assertEqual(retry.status, "stale")
+        self.assertIsNone(retry.context)
+
     def test_midnight_requires_review_without_refreshing_inactivity(self):
         before = datetime(2026, 12, 17, 5, 59, tzinfo=timezone.utc)
         source = TemporalInput("DATE_ONLY", "America/Guatemala", before, civil_start=CivilDay(relative="tomorrow"))
