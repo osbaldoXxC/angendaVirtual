@@ -99,33 +99,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - A07.05. degradación Redis
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
-### T-013 — W01 — Web base
-
-- **ID:** T-013
-- **Assignee/Machine:** —
-- **Ficha de origen:** [W01](docs/gobierno/tareas/W01.md) · F04 · P1
-- **Objetivo:** Completar la base web con sesión segura, calendario, editor, internacionalización y diseño adaptable.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/web/src/main.tsx`, `apps/web/src/AgendaApp.tsx`, `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`, `apps/web/src/AppointmentEditor.tsx`, `apps/web/src/editor-messages.ts`, `apps/web/src/SessionManager.tsx`, `apps/web/src/session-messages.ts` (derivado de ficha W01).
-- **Dependencias:** T-008 (A04), T-009 (A05)
-- **Condiciones de la ficha:** Auditoría librerías, prototipos y matriz navegadores.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) React/Vite, es-MX/en-US, navegación accesible, RAM sin localStorage, formularios validados.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · DESBLOQUEADO para Máquina B. T-008 y T-009 integrados en alcance local. Mantener la reserva existente.
-- **Programación independiente:** 02/05 · Tokens, i18n y navegación adaptable con estado en memoria.
-- **Rutas del corte:** `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`.
-- **Aceptación local:** Vista mensual desde lunes, ambos idiomas, foco visible y cambio de tema sin almacenamiento web.
-- **Integración y validación:** H3 y auditoría de dependencias antes de instalar. Verificar contratos de agenda y editor contra A05.
-- **Subtareas de la ficha**
-  - W01.01. Auditar Tailwind/shadcn/router
-  - W01.02. tokens índigo e i18n
-  - W01.03. sesión segura
-  - W01.04. calendario y editor
-  - W01.05. layout adaptativo
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ### T-014 — W02 — Web colaboración
 
 - **ID:** T-014
@@ -152,32 +125,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - W02.03. preferencias
   - W02.04. revalidación y errores
   - W02.05. E2E y axe-core
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
-### T-015 — M01 — Móvil base seguro
-
-- **ID:** T-015
-- **Assignee/Machine:** —
-- **Ficha de origen:** [M01](docs/gobierno/tareas/M01.md) · F04 · P1
-- **Objetivo:** Completar la base móvil con navegación, sesión segura, bloqueo en segundo plano y biometría.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/mobile/App.tsx`, `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/SessionManager.tsx`, `apps/mobile/src/session/**`, `apps/mobile/src/session-messages.ts`, `apps/mobile/src/strings.ts` (derivado de ficha M01).
-- **Rutas ratificadas del módulo:** `apps/mobile/src/navigation/**` y `apps/mobile/src/session/biometrics.ts`. Navegación y bloqueo Android. iOS tras auditoría.
-- **Dependencias:** T-008 (A04)
-- **Condiciones de la ficha:** Android mínimo por auditoría, iOS mínimo pendiente, capacidad dispositivos.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sesiones y cambios de estado seguros en dispositivos físicos, sin credenciales inseguras.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO. T-008 integrado para desarrollo local. Se conservan las condiciones de la ficha.
-- **Reserva observada:** PR #83 en borrador. Revalidar lease y avance antes de continuar.
-- **Subtareas de la ficha**
-  - M01.01. Auditar Expo y NativeWind
-  - M01.02. React Navigation
-  - M01.03. login y SecureStore
-  - M01.04. bloqueo segundo plano
-  - M01.05. biometría y preferencias
-- Autorizado: trabajo de biometría en Android mínimo. iOS y dispositivos físicos quedan pendientes de auditoría.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-016 — M02 — Móvil agenda
@@ -342,7 +289,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ### T-027 — ML09 — STT autoalojado
 
 - **ID:** T-027
-- **Assignee/Machine:** —
+- **Assignee/Machine:** B
 - **Ficha de origen:** [ML09](docs/gobierno/tareas/ML09.md) · F05 · P1
 - **Objetivo:** Evaluar e integrar el STT autoalojado con buffers en memoria y revisión de transcripciones.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
@@ -353,11 +300,11 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-015. T-019 integrado.
+- **Estado:** TODO · CORTE PARCIAL habilitado para la Máquina B, titular del lease y del PR #90. T-019 integrado. El usuario acepta el ensayo de sesión en emulador Android 14 de T-015 para reanudar la integración local de STT con datos ficticios. Esta decisión sustituye la espera de un teléfono físico para ese alcance. Conservar la reserva de B y su trabajo previo.
 - **Programación independiente:** 04 · Admisión y limpieza de flujos de bytes sintéticos sin micrófono.
 - **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/tests/test_stt_turn.py`.
 - **Aceptación local:** Rechazar exceso de bytes o duración sin persistir audio ni dejar buffers al cancelar.
-- **Integración y validación:** H6. T-019 integrado. Esperar T-015 para captura, autorización y formatos reales. Evaluar Vosk, revisión y carga ARM.
+- **Integración y validación:** H6. El [ensayo M01.03–04](docs/operacion/t015-dispositivos.md) en API 34 cubre la entrada local de T-027. B puede conectar el flujo sintético con la sesión en el entorno local y verificar que un bloqueo o cancelación detenga el flujo y descarte resultados tardíos. Mantener los límites y la limpieza de audio en RAM. Siguen pendientes la captura real, los permisos, los formatos del dispositivo, la evaluación de Vosk y carga ARM y G08. Esta excepción no cierra ML09 ni habilita T-028.
 - **Subtareas de la ficha**
   - ML09.01. Evaluar Vosk español/ARM64
   - ML09.02. formatos compatibles
@@ -429,6 +376,61 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ## IN_PROGRESS
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
+
+### T-013 — W01 — Web base
+
+- **ID:** T-013
+- **Assignee/Machine:** B
+- **Ficha de origen:** [W01](docs/gobierno/tareas/W01.md) · F04 · P1
+- **Objetivo:** Completar la base web con sesión segura, calendario, editor, internacionalización y diseño adaptable.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/web/src/main.tsx`, `apps/web/src/AgendaApp.tsx`, `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`, `apps/web/src/AppointmentEditor.tsx`, `apps/web/src/editor-messages.ts`, `apps/web/src/SessionManager.tsx`, `apps/web/src/session-messages.ts` (derivado de ficha W01).
+- **Dependencias:** T-008 (A04), T-009 (A05)
+- **Condiciones de la ficha:** Auditoría de librerías, prototipos y validación de Microsoft Edge como único navegador de W01.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) React/Vite, es-MX/en-US, navegación accesible, RAM sin localStorage, formularios validados.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Corte B de verificación W01 en 7e12f4f · G02/G05/G06**. En `apps/web/tests/calendar-navigation.test.cjs` y `apps/web/tests/w01-coverage.cjs`, probar en Edge el editor y los estados de navegación y sesión con respuestas ficticias (AP310/331/670/749/1113/1191, solo cliente). Medir V8 con mapas de fuentes de los cuatro archivos TS/TSX modificados, sin sumar E2E a la cobertura global (AP756/758–763). En esta ficha completar el inventario y los controles de manifiestos públicos de web (AP753–755/1060/1062). Sin instalaciones, cambios de configuración, contratos ni operaciones sobre datos reales. I02 conserva la agregación y G08 la revisión manual.
+- **W01.01 · B, 17/12/2026, AP753–755/1060/1062**. Base `7e12f4f`, blob de `pnpm-lock.yaml` `d741c9ef`. En Windows, Node 24.24.0 y pnpm 11.25.0, repetir `pnpm.cmd --filter @agenda-virtual/web list --depth Infinity --json` recorriendo dependencies, devDependencies y optionalDependencies por par nombre/versión. Esta medición sustituye el recuento anterior de 98. Se obtuvieron 99 pares únicos públicos (39 locales y 60 solo en metadatos). En `registry.npmjs.org` cotejar nombre, versión e integridad publicada con el lock y verificar con `node:crypto` las firmas SHA-256 sobre nombre@versión:integridad y claves de `/-/npm/v1/keys`. PASS 99/99. `/-/npm/v1/security/advisories/bulk` HTTP 200, sin avisos. Sin deprecaciones declaradas. 81 MIT, 12 MPL-2.0, 2 Apache-2.0, 2 BSD-3-Clause, 1 BSD-2-Clause y 1 ISC. Revisar antes de instalar los scripts declarados por esbuild 0.28.2 (postinstall) y fsevents 2.3.3 (install, opcional para macOS). Sin ejecución de esos scripts ni descarga de binarios. No equivale a verificar el contenido instalado o una licencia de activos.
+- **W01.01 · transitivas de candidatos sin adoptar**. Para las cuatro versiones de candidatos ya identificadas, ensayo en memoria con metadatos públicos npm y `semver.maxSatisfying` 7.8.6 sobre dependencies y optionalDependencies recursivas, sin resolver peers implícitos. 267 pares, sin rangos pendientes, SHA-256 de los nombres@versiones ordenados y unidos con LF sin salto final `dcee6cc50307f8940390c859a0ea73a7fe5cfd4abb1d29be2a6e39be8cc952cf`. Firmas 267/267 PASS, npm bulk HTTP 200 sin avisos. Ningún preinstall/install/postinstall, deprecación o engine Node incompatible declarado. 217 MIT, 14 ISC, 12 MPL-2.0, 7 Apache-2.0, 6 BSD-3-Clause, 4 BSD-2-Clause, 4 BlueOak-1.0.0, 1 0BSD, 1 CC-BY-4.0, 1 MIT o CC0-1.0. 23 paquetes restringen SO o CPU, incluidos Oxide win32-x64-msvc y win32-arm64-msvc 4.3.5. Esta estimación depende de la fecha y no sustituye la resolución congelada de pnpm, la revisión de código nativo, componentes, licencias y accesibilidad de activos ni la decisión de rutas. Revalidar antes de adoptar, ante avisos críticos y cada 15 días. Sin modificación de dependencias.
+- **W01.02–05 · B, 17/12/2026, `f62b431` sobre `7e12f4f`**. Windows, Edge 159.0.4402.55 vía playwright-core 1.66.0, Node 24.24.0. `$env:W01_COVERAGE='1'; node --test apps/web/tests/calendar-navigation.test.cjs` PASS 11/11, respuestas ficticias. AP310/331/670/749/1113/1191 parciales. Comprueba límites de fechas civiles y horarios, salto y repetición de hora, consentimiento de solapamiento, edición y conflicto, eliminación simulada con previsualización y restauración, cancelación y fin con reintento idéntico, selección de sesión, cierre no confirmado y rechazo de 304 incoherente. Solo conducta del cliente. No acredita autorización, idempotencia o recuperación del servidor. Prettier dirigido PASS para los dos archivos de prueba. `pnpm.cmd verify` PASS, typecheck, lint, Vitest 235 aprobadas y 32 omitidas, Node 16/16.
+- **Cobertura local del cambio · AP756/758–763, G05 PARTIAL**. V8 de Edge sobre el mismo bundle de esbuild 0.28.2 en cada página. Unir rangos antes de convertir con ast-v8-to-istanbul 1.0.8 del proveedor Vitest 5.1.1. Se exige un mapa único y contenido idéntico para cada una de las cuatro fuentes completas TS/TSX cambiadas desde `2cb8e10`. Las cuatro pruebas iniciales cubrían 353/596 líneas, 66/132 funciones, 528/906 ramas y 370/644 sentencias. Con las siete nuevas, **524/596 líneas (87,91 %), 107/132 funciones (81,06 %), 762/906 ramas (84,10 %) y 545/644 sentencias (84,62 %)**. El conjunto supera el 80 % en cada indicador. En AgendaApp por separado quedan 48/71 funciones y 320/404 ramas. CSS no es JS/TS. Estas cifras diagnósticas de navegador no se suman a Vitest ni acreditan todos los críticos, el módulo completo o la agregación de I02.
+- **W01.03/04 · AP670, AP749, AP1113, AP1191**. En `apps/web/src/AppointmentEditor.tsx` validar la versión devuelta al editar, cancelar o completar antes de anunciar éxito. En `apps/web/tests/appointment-editor.test.mjs` comprobar reintento con la misma clave y edición positiva opcional con PostgreSQL, usando el ayudante sintético de A06 solo en la prueba conjunta. Sin cambios de API o autenticación.
+- **Evidencia local B en 895e113**. Windows, Edge, `pnpm verify` y Prettier PASS. Vitest sobre `apps/web/tests/appointment-editor.test.mjs` PASS 3/3 en PostgreSQL temporal con `AGENDA_ALLOW_SYNTHETIC_DB=1`, `AGENDA_TEST_PREPARED=1` y el ayudante `apps/backend/tests/collaboration-custody-fixture.ts` de A06 (a5bad83) cargado en memoria por Vite. Confirmó edición real, recarga, un solo recibo y evento de auditoría, conservación de instantes DST y revocación. Comprobó por separado con respuestas simuladas el reintento idéntico al recibir una versión errónea. Para repetir el caso positivo se requiere el ayudante A06 en el árbol conjunto. Las firmas locales no acreditan recuperación externa.
+- **W01.03 y W01.04 · AP457, AP684–686**. En `apps/web/src/AgendaApp.tsx` aislar las respuestas y avisos de expiración por sesión, y rechazar listados superados por otra lectura. Reproducir en Edge una edición cuya respuesta llega tras revalidar otra sesión en `apps/web/tests/calendar-navigation.test.cjs`. Sin modificar el transporte A07 ni los módulos de A.
+- **Evidencia local B en cd36cdc**. Windows y Edge. `node --test apps/web/tests/calendar-navigation.test.cjs` PASS 3/3 tras reproducir la expulsión por un 401 de la sesión anterior. Ni el 401 ni el 200 tardíos desplazan la sesión nueva o recargan su lista. En `apps/web/tests/appointment-editor.test.mjs` esperar las rutas de Edge antes de detener el servidor eliminó un error de socket. Vitest PASS 3/3 con PostgreSQL temporal, `AGENDA_TEST_PREPARED=1` y fixture sintética de A06 (a5bad83) cargada en memoria. Prettier dirigido y `pnpm verify` PASS.
+- **W01 · AP767–769, AP783, AP817 y AP1079 · decisión del propietario**. Para T-013 la matriz de navegadores queda limitada a Microsoft Edge. Este alcance sustituye el requisito anterior de validar cuatro navegadores en W01. No se presume compatibilidad con otras plataformas. B registra la versión real y amplía `apps/web/tests/calendar-navigation.test.cjs` para probar teclado y foco en un área reducida, ambos idiomas y contraste forzado. Se conserva la revisión manual de accesibilidad.
+- **Evidencia local B en c39c9ea**. Windows, Microsoft Edge 159.0.4402.55. `node --test apps/web/tests/calendar-navigation.test.cjs` PASS 3/3 y `pnpm verify` PASS. Se recorrieron los seis controles del calendario en ambos sentidos con Tab y Mayús+Tab, español e inglés, colores forzados y ventana de 320 × 256 píxeles CSS. Se comprobó el foco visible, sin superposición en el centro del control ni desplazamiento horizontal. La prueba automática no acredita lector de pantalla ni revisión manual WCAG.
+- **W01.03 · AP783/817/1079**. En `apps/web/src/AgendaApp.tsx` devolver el foco al título de acceso al caducar la sesión y al cambiar de paso del formulario. En `apps/web/tests/calendar-navigation.test.cjs` comprobar en Edge que Tab llegue al control del paso actual. Sin modificar autenticación ni transporte.
+- **Evidencia local B en 0ee2a79**. Microsoft Edge 159.0.4402.55 en Windows. Se reprodujo que el foco no llegaba al título al caducar la sesión. `node --test apps/web/tests/calendar-navigation.test.cjs` PASS 4/4 tras corregirlo. Tab alcanza correo, código y selector de sesiones en el paso correspondiente y vuelve al correo sin conservar contraseña. `pnpm verify` PASS. La revisión manual con lector de pantalla sigue pendiente.
+- **W01 · AP670, AP783, AP817 y AP1079.** Revisión visual en Edge con datos ficticios. El título conservaba el foco pero quedaba fuera de pantalla al cambiar de 320 a 1280 y 768 px. En `apps/web/src/AppointmentEditor.tsx`, `apps/web/src/agenda.css` y `apps/web/tests/calendar-navigation.test.cjs`, mantener visible el control activo tras el reflujo, reforzar el contraste de bordes y comprobar el anillo del foco sin perder el borrador. La inspección de capturas no cubre el lector de pantalla.
+- **Reflujo en `34c4d06`**. Edge 159 Windows con datos ficticios. La regresión falló antes del ajuste y pasó después. Revisión visual de capturas de calendario claro y oscuro, controles con colores forzados es-MX y en-US, detalle y retorno al editor. Anillo y borrador visibles en 1280, 768 y 320 px. `W01_COVERAGE=1 node --test apps/web/tests/calendar-navigation.test.cjs` PASS 11/11. Cuatro archivos modificados, líneas 530/602, funciones 109/134, ramas 765/910 y sentencias 552/651. `pnpm verify` PASS, 16 Node, Prettier dirigido PASS. Sigue pendiente la revisión manual interactiva con lector y la agregación de I02.
+- **W01 · AP670, AP783 y AP817**. En `apps/web/src/AgendaApp.tsx` y `apps/web/tests/calendar-navigation.test.cjs`, comprobar paneles de detalle con teclado y revocación durante la edición. Retirar el detalle, las acciones afectadas y el borrador de una cita revocada al recibir 403/404, sin guardar ni conservar información en caché.
+- **Revocación en `ee95520`**. En Edge 159 Windows, la prueba de acceso perdido durante edición falló antes de corregir el borrador residual. Tras el ajuste, 403 y 404 cierran las acciones de la cita afectada, vacían identificador y caché, renuevan las listas y devuelven el foco sin guardar. `W01_COVERAGE=1 pnpm verify` PASS, 235 Vitest, 32 omitidas y 17/17 Node (12 de calendario). Prettier dirigido PASS. Cobertura V8 en Edge de cuatro fuentes TS/TSX modificadas, líneas 554/613 (90,37 %), funciones 120/136 (88,23 %), ramas 781/912 (85,63 %) y sentencias 577/663 (87,02 %). Sin sumarla a la global. `node -` con axe-core 4.14.1 firmado y comprobado en memoria, 32/32 análisis regionales sin infracciones ni inconclusas, acceso, cabecera de agenda, calendario y detalle con editor, ambos idiomas y temas, anchos 320/1600. G08 pendiente de lector, zoom y revisión manual completa. G4 pendiente.
+- **W01.03 · AP457/AP756–763/AP783/AP817/AP1079**. En `apps/web/src/SessionManager.tsx` y `apps/web/src/session-messages.ts` completar el nombre accesible y foco del editor de etiqueta. En `apps/web/tests/calendar-navigation.test.cjs` probar la etiqueta y el estado de cierres con el punto de entrada web real y respuestas ficticias. En `apps/web/tests/w01-coverage.cjs` medir las siete fuentes TS/TSX de W01 sin sumar estas pruebas a I02. No cambia el contrato de sesiones.
+- **Evidencia de B en `8e6b47f` · W01.03 y G05**. Microsoft Edge 159 en Windows con el punto de entrada real, casos bilingües de edición por teclado, confirmación de cierre más consulta, cancelación del cierre masivo y purga al recibir 401. Ocho análisis de axe-core 4.14.1 del panel sin infracciones ni resultados inconclusos, en dos idiomas, dos temas y anchos 320/1600 px. `W01_COVERAGE=1 pnpm verify` PASS con 235 Vitest, 32 omitidas y 19 Node. V8 de las siete fuentes TS/TSX de W01, líneas 683/776 (88,01 %), funciones 146/162 (90,12 %), ramas 886/1050 (84,38 %) y sentencias 709/838 (84,60 %). En `SessionManager.tsx` individual quedan por debajo del 80 % líneas, ramas y sentencias. La cobertura global corresponde a I02. TypeScript dirigido, Prettier y compilación web PASS. Vite avisó del tamaño del JS.
+- **Estado:** BLOCKED. PARTIAL. Alcance de navegador actualizado a Edge y comprobado en Windows. Medición de las siete fuentes TS/TSX de W01 supera el 80 % por métrica en conjunto. Pendientes alcance global de I02, verificación de anuncios de voz y revisión independiente G4. Los controles previos a la adopción de librerías continúan pendientes. La prueba de escritura con firmas locales no acredita recuperación externa. Corte 02/05 en dbdeb8a. Cuadrícula mensual desde lunes, lista adaptable, navegación accesible y tokens existentes. Edge con fixtures bilingües y tema en RAM, format:check y pnpm verify PASS. AP310/AP329/AP331/AP749 parciales. Ampliación en da107ff. AP310/AP331/AP749 parciales. Edge PASS para navegación por teclado desde mes y semana, cruce de mes, foco visible e idiomas en 360 y 1600 px. T-008 y T-009 integrados en develop. Editor integrado con A04/A05 en 10ad3dc en alcance local. Navegación, editor y estados en 0d214a4 con pruebas Edge y axe. Edición positiva comprobada con firmas sintéticas. Pendientes custodia y recuperación externas. Lease de B retenido.
+- **Programación independiente:** 02/05 · Tokens, i18n y navegación adaptable con estado en memoria.
+- **Rutas del corte:** `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`.
+- **Ampliación local de B:** W01.02/05 · AP310/AP331/AP749. Prueba en apps/web/tests/calendar-navigation.test.cjs. En CalendarViews.tsx y agenda.css permitir abrir un día desde mes o semana y mantener el foco en la navegación. Probar con teclado y fechas ficticias en Edge en ambos idiomas, sin conectar datos reales.
+- **Integración de B:** W01.03/04 · AP175/AP670/AP749/AP1113. En apps/web/src/AppointmentEditor.tsx y apps/web/src/editor-messages.ts verificar instantes, zona y duración. En apps/web/tests/appointment-editor.test.mjs comprobar altas y ediciones con datos ficticios e importar con Vitest el contrato de A05. Probar también sesión, rechazo protegido y revocación contra A04/A05 en PostgreSQL local aislado. Escritor único B.
+- **Pruebas de integración:** 10ad3dc · Windows, Edge, PostgreSQL 18.7 temporal. pnpm exec vitest run apps/web/tests/appointment-editor.test.mjs con AGENDA_ALLOW_SYNTHETIC_DB=1 y agenda_test aislada, 2/2 PASS. Horas repetidas, rango inválido, edición y reintento con 503 sin cambiar la cita, revocación con 401 y limpieza del editor. Ensayo local adicional de alta y reintento con 503 sin duplicación. pnpm --filter @agenda-virtual/web run build y pnpm format:check PASS. G05 y G08 pendientes de certificación.
+- **Ampliación W01.01–05 · B, único escritor, base 96affd4 (A04/A05 integrados):** AP180/181/310/331/749/1064/1066–1068/1072–1074/1077/1079. En `apps/web/src/AgendaApp.tsx`, `apps/web/src/CalendarViews.tsx`, `apps/web/src/AppointmentEditor.tsx` y `apps/web/src/agenda.css` facilitar acceso por teclado al calendario, lista, detalle y editor, foco y reflujo con borrador, zona y estados de carga/vacío/paginación. Extender `apps/web/tests/calendar-navigation.test.cjs` con Edge, ambos idiomas, anchos y temas, datos ficticios, errores y reintento. G01–08 del alcance web. Auditar en TASKS versiones, dependencias y navegadores disponibles (AP753–755/767–769/1060/1062/1082). Sin instalar, sin rutas nuevas, cambios de seguridad, API o módulos compartidos. Excluir móvil, colaboración y despliegue por pertenecer a otras fichas. Mantener pendientes RPO positivo y validación manual si faltan sus entradas.
+- **W01.01 · auditoría diferencial de B (17/12/2026, AP753–755/1060/1062, G02/G06 parciales).** `pnpm.cmd --filter @agenda-virtual/web list --depth Infinity --json` y npm Registry `/-/npm/v1/security/advisories/bulk` para los 98 pares públicos nombre/versión de web, incluidos opcionales, HTTP 200 sin avisos. De 38 manifiestos presentes, 30 MIT, 2 Apache-2.0, 2 MPL-2.0, 1 ISC, 2 BSD-3-Clause, 1 BSD-2-Clause. Solo esbuild 0.28.2 declara script de instalación. Otros 60 manifiestos ausentes localmente. `pnpm.cmd --filter @agenda-virtual/web audit --json` incluyó el workspace y reportó minimatch con 2 moderadas y 1 baja (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4, GHSA-3924-r96c-gp9w), sin altas/críticas. `pnpm.cmd --filter @agenda-virtual/web why minimatch` sin ruta, `pnpm.cmd why minimatch` muestra Expo. Seguimiento fuera de W01, sin actualizar ni modificar lock.
+- **Candidatos sin instalación.** Metadatos, firma de registro y SHA-512 de tarballs de registry.npmjs.org verificados en memoria. Sin preinstall/install/postinstall ni avisos directos en npm bulk. Tailwind CSS 4.3.5 y @tailwindcss/vite 4.3.5 (MIT), plugin compatible con Vite 7.3.8, pendientes revisión de Oxide nativo, estilos generados y contraste. CLI shadcn 4.24.1 (MIT, Node ≥20.18.1, 32 dependencias), pendiente auditoría del código y activos de cada componente, foco y semántica. React Router 8.5.5 (MIT, Node ≥22.22.0, React/DOM ≥19.2.7), compatible por rangos con Node 24.24.0 y React/DOM 19.3.1. Pendientes transitivas, peso integrado y ADR de rutas, recarga, errores, Query y autorización servidor. Sin adopción ni sustitución de stack. Revalidar cada 15 días, ante críticas o cambios.
+- **W01.02–05 · 0d214a4 · Windows 10.0.19044, pnpm 11.25.0, Edge 159.0.4402.55, playwright-core 1.66.0.** Prototipo ejecutable en AgendaApp. `apps/web/tests/calendar-navigation.test.cjs` en `pnpm.cmd verify`, PASS 2/2 con fixtures para los AP del corte. Mes y semana desde lunes, cambio de idioma y temas automático/manual, día de 23 horas en America/New_York, paginación y reintento tras 503, 403/404 indistinguibles y salida con 401, foco en detalle y retorno del editor. Sin desbordamiento horizontal ni pérdida del borrador al cambiar entre 1280, 768 y 320 px. `pnpm.cmd --filter @agenda-virtual/web run build` PASS (aviso de JS >500 kB), `pnpm.cmd format:check` y `pnpm.cmd verify` PASS (typecheck, lint, Vitest 235 aprobadas y 31 omitidas, Node 7 aprobadas).
+- **AP767–769/1079/1082 · 0d214a4.** Ensayo puntual con `node -`, Playwright msedge y axe-core 4.14.1 (MPL-2.0, sin dependencias, mismo control de firma, integridad y avisos) en memoria, sin instalación. `axe.run` por región con etiquetas wcag2a, wcag2aa, wcag21a, wcag21aa y wcag22aa. En la primera pasada las flechas dejaron inconclusa label-content-name-mismatch. Tras mostrar el texto localizado, 32/32 análisis sin infracciones ni inconclusas en .auth-panel, .workspace-heading, .calendar-views y .detail con editor abierto, es-MX/en-US × claro/oscuro × 320/1600 px en Edge. No certifica WCAG. Chrome, Firefox y Safari reales, revisión manual con lector, zoom y escritura positiva protegida por RPO NO EJECUTADOS en este corte. G05 parcial, E2E separado de la medición V8/Istanbul. Para W01 se revalidará Edge estable en la entrega según la decisión posterior del propietario.
+- **A04/A05 · repetición del orquestador B durante esta iteración.** `pnpm.cmd exec vitest run apps/web/tests/appointment-editor.test.mjs` con `AGENDA_ALLOW_SYNTHETIC_DB=1` y PostgreSQL temporal, PASS 2/2 en 76.61 s. Evidencia suplementaria del editor, sin atribuirle validación RPO positiva ni certificación del SHA de integración.
+- **Aceptación local:** Vista mensual desde lunes, ambos idiomas, foco visible y cambio de tema sin almacenamiento web.
+- **Integración y validación:** H3 y auditoría de dependencias antes de instalar. Verificar contratos de agenda y editor contra A05.
+- **Subtareas de la ficha**
+  - W01.01. Auditar Tailwind/shadcn/router
+  - W01.02. tokens índigo e i18n
+  - W01.03. sesión segura
+  - W01.04. calendario y editor
+  - W01.05. layout adaptativo
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-023 — ML05 — Motor temporal y diálogo
 
@@ -551,6 +553,39 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 - **Contrato de I01.04:** [runbook de recuperación local](docs/operacion/runbooks/recuperacion-local.md) entrega copia y WAL verificables desde custodia local separada. Este corte se integra como excepción por la dependencia técnica de T-032. G11 operativo y el cierre del módulo siguen pendientes.
+
+### T-015 — M01 — Móvil base seguro
+
+- **ID:** T-015
+- **Assignee/Machine:** A
+- **Ficha de origen:** [M01](docs/gobierno/tareas/M01.md) · F04 · P1
+- **Objetivo:** Completar la base móvil con navegación, sesión segura, bloqueo en segundo plano y biometría.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/mobile/App.tsx`, `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/SessionManager.tsx`, `apps/mobile/src/session/**`, `apps/mobile/src/session-messages.ts`, `apps/mobile/src/strings.ts` (derivado de ficha M01).
+- **Rutas ratificadas del módulo:** `apps/mobile/src/navigation/**` y `apps/mobile/src/session/biometrics.ts`. Navegación y bloqueo Android. iOS tras auditoría.
+- **Dependencias:** T-008 (A04)
+- **Condiciones de la ficha:** Android 14/API 34 aprobado por el usuario el 2026-12-15 como mínimo de producto a validar. iOS, equipos físicos y revisión de parches siguen sujetos a su propia evidencia.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sesiones y cambios de estado seguros en dispositivos físicos, sin credenciales inseguras.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high) · Máquina A.
+- **Ampliación L de M01.01, M01.03 y M01.04.** Máquina A, único escritor. Registrar en `apps/mobile/tests/t015/physical-check.mjs` la comprobación local de dispositivo sin identificadores, en `apps/mobile/tests/t015/fixture.tsx` la entrada independiente para probar la app real con respuestas sintéticas y sin red y en `apps/mobile/tests/t015/physical-check.test.ts` sus casos de regresión. Registrar la prueba y auditoría en `docs/operacion/t015-dispositivos.md`. Ampliar `apps/mobile/src/session/mobile-session.test.ts` para AP1163–1165, rechazo de almacenamiento, rotación y bloqueo de respuestas. AP696, AP765 y AP1164 con laboratorio propio, sin datos reales ni cambios de permisos o dependencias del producto. El usuario acepta el emulador Android 14 para habilitar T-027 solo en Android local con datos ficticios. G08 y T-015 continúan abiertos hasta validar los demás requisitos.
+- **Estado:** BLOCKED para el cierre. [Ensayo y auditoría del 2026-12-17](docs/operacion/t015-dispositivos.md) sobre `57fe603` y revalidación tras corregir la consulta de sesión en `8c11e00`. PASS en emulador API 34 de bloqueo, rotación, reinicio y cierre. APK ARM64 verificado. ADB detectó un teléfono API 29 con ABI ARM de 32 bits y parches anteriores a la referencia. No admite el APK de API 34 ARM64. AP1164/AP1165 parciales, AP696/AP765/AP1166 físicos NO EJECUTADOS. Revisión estática de iOS y parches de dependencias realizada. Pendientes iPhone, compilación nativa iOS, parches de equipos y demás controles G08. Se entrega el corte M01.03–04 como excepción por la dependencia técnica de T-027. El bloqueo de sesión debe estar integrado en `develop` para que B pueda probar el flujo local. A conserva la reserva del módulo incompleto.
+- **Reserva propia revalidada:** PR #83 en borrador. A conserva la reserva.
+- **Subtareas de la ficha**
+  - M01.01. Auditar Expo y NativeWind
+  - M01.02. React Navigation
+  - M01.03. login y SecureStore
+  - M01.04. bloqueo segundo plano
+  - M01.05. biometría y preferencias
+- Autorizado: trabajo de biometría en Android mínimo. iOS y dispositivos físicos quedan pendientes de auditoría.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+- Lease confirmado por A en `origin` el 2026-12-16T01:39:42Z sobre `c6dc180`.
+- Evidencia sobre `3130f1e`, base `c6dc180`. Reproducción inicial con dos pruebas rojas de lectura privada estando bloqueada. Tras corregir el transporte, seis pruebas con `pnpm exec vitest run apps/mobile/src/session/mobile-session.test.ts` pasan, incluidas respuesta tardía, bloqueo de arranque y reanudación explícita. AP1164 en capa JS. Access permanece en RAM y refresh en SecureStore.
+- `pnpm --filter @agenda-virtual/mobile exec expo export --platform android` generó el bundle Hermes con Expo 58.1.2/RN 0.88.2. El manifiesto de RN exige `compileSdk=37` y `targetSdk=36`, con mínimo técnico 24. Se instalaron la plataforma oficial API 37 y la imagen Google ATD API 34 x86_64 en un SDK aislado. La prueba compiló un APK de laboratorio con `minSdk=34`, `targetSdk=36` y `compileSdk=37` mediante `gradlew.bat :app:assembleDebug -PreactNativeArchitectures=x86_64 -Pandroid.minSdkVersion=34` y bundle incluido. La preparación local acortó rutas CMake/Ninja sin cambiar código de la app ni configuración global de Windows.
+- Ensayo del 2026-12-16 UTC en emulador `AgendaT015Api34`, sobre los archivos de la app de `6da7188` y alteraciones de compilación del laboratorio. APK SHA-256 `2e6e5734d8e30f9963943934ac209a28817d3d1efa7fce1d2081319c57f9795c`. La instalación y arranque bloqueado pasaron. La UI denegó desbloquear sin autenticación y permaneció bloqueada al volver después de Home. AP1164 conserva evidencia parcial. La imagen ATD rechazó un PIN efímero con `The device does not support lock screen`.
+- Segundo ensayo del 2026-12-16 UTC con el mismo APK en el emulador `AgendaT015Aosp34`, imagen oficial AOSP Android 14/API 34 x86_64 rev. 4, parche 2023-09-05. PASS local de instalación, arranque bloqueado, denegación sin credencial y retorno bloqueado. El PIN temporal y la huella virtual inscrita abrieron la pantalla de LOGIN sin sesión previa. Android rechazó una huella virtual no inscrita. Al regresar de segundo plano la pantalla de LOGIN quedó bloqueada.
+- Ensayo adicional de AP1164 con APK de laboratorio independiente SHA-256 `03c2cb92fcf7906bb027f5df448f90c3eb0584ed6202d444c896d37108e43d9b`. El bundle sustituyó las respuestas HTTP por datos ficticios en memoria y ejecutó el código móvil del módulo con LocalAuthentication y SecureStore nativos. PASS de LOGIN, escritura de refresh protegida, visualización de cita ficticia, ocultamiento al volver del segundo plano, lectura y rotación de refresh tras autenticación, y uso de la credencial rotada después de reiniciar el proceso. El APK del ensayo se usó únicamente en el emulador y los datos ficticios se retiraron al terminar. AP696/AP765 físicos quedan NO EJECUTADOS.
 
 ## DONE
 
