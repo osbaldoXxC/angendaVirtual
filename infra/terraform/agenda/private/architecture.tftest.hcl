@@ -1,5 +1,17 @@
 mock_provider "aws" {}
 
+override_resource {
+  target          = aws_vpc_endpoint.s3
+  override_during = plan
+  values          = { id = "vpce-00000000000000000" }
+}
+
+override_resource {
+  target          = aws_iam_role.artifact_reader
+  override_during = plan
+  values          = { arn = "arn:aws:iam::000000000000:role/agenda-fixture-artifact-reader" }
+}
+
 run "private_architecture" {
   command = plan
 
@@ -8,6 +20,7 @@ run "private_architecture" {
       aws_instance.api.instance_type == "t4g.small" &&
       !aws_instance.api.associate_public_ip_address &&
       aws_instance.api.metadata_options[0].http_tokens == "required" &&
+      aws_instance.api.metadata_options[0].http_put_response_hop_limit == 1 &&
       aws_instance.api.root_block_device[0].encrypted &&
       aws_instance.api.root_block_device[0].volume_type == "gp3" &&
       aws_instance.api.root_block_device[0].volume_size == 10 &&
@@ -26,20 +39,42 @@ run "private_architecture" {
     condition = (
       aws_vpc_endpoint.s3.vpc_endpoint_type == "Gateway" &&
       aws_vpc_endpoint.s3.service_name == "com.amazonaws.us-east-1.s3" &&
-      length(jsondecode(aws_vpc_endpoint.s3.policy).Statement) == 2 &&
+      length(jsondecode(aws_vpc_endpoint.s3.policy).Statement) == 6 &&
       alltrue([for s in jsondecode(aws_vpc_endpoint.s3.policy).Statement :
         s.Resource == "arn:aws:s3:::agenda-fixture-backup/postgres/*" &&
         contains(["s3:GetObject", "s3:PutObject"], s.Action) &&
         s.Condition.ArnEquals["aws:PrincipalArn"] == (s.Action == "s3:GetObject" ? "arn:aws:iam::000000000000:role/fixture-recovery" : "arn:aws:iam::000000000000:role/fixture-archive")
+        if s.Action != "s3:GetObjectVersion"
       ]) &&
-      length(distinct(values(local.buckets))) == 2 &&
+      length(distinct(values(local.buckets))) == 3 &&
       alltrue([for block in aws_s3_bucket_public_access_block.private :
         block.block_public_acls && block.block_public_policy && block.ignore_public_acls && block.restrict_public_buckets
       ]) &&
-      length(aws_s3_bucket_server_side_encryption_configuration.private) == 2 &&
+      length(aws_s3_bucket_server_side_encryption_configuration.private) == 3 &&
       aws_s3_bucket_versioning.backup.versioning_configuration[0].status == "Enabled"
     )
     error_message = "Check endpoint scope, separation, versioning and public access blocks."
+  }
+
+  assert {
+    condition = (
+      aws_s3_bucket_versioning.artifacts.versioning_configuration[0].status == "Enabled" &&
+      aws_instance.api.iam_instance_profile == aws_iam_instance_profile.artifact_reader.name &&
+      jsondecode(aws_iam_role.artifact_reader.assume_role_policy).Statement[0].Principal.Service == "ec2.amazonaws.com" &&
+      alltrue([for s in jsondecode(aws_iam_role_policy.artifact_reader.policy).Statement : s.Effect == "Allow"]) &&
+      toset([for s in jsondecode(aws_iam_role_policy.artifact_reader.policy).Statement :
+        "${s.Action}|${s.Resource}|${s.Condition.StringEquals["s3:VersionId"]}|${s.Condition.StringEquals["aws:SourceVpce"]}"
+        ]) == toset([for name, version in var.staging_package.object_versions :
+        "s3:GetObjectVersion|arn:aws:s3:::agenda-fixture-artifacts/packages/${var.staging_package.manifest_sha256}/${name}|${version}|vpce-00000000000000000"
+      ]) &&
+      toset([for s in jsondecode(aws_vpc_endpoint.s3.policy).Statement :
+        "${s.Resource}|${s.Condition.StringEquals["s3:VersionId"]}|${s.Condition.ArnEquals["aws:PrincipalArn"]}"
+        if s.Action == "s3:GetObjectVersion"
+        ]) == toset([for name, version in var.staging_package.object_versions :
+        "arn:aws:s3:::agenda-fixture-artifacts/packages/${var.staging_package.manifest_sha256}/${name}|${version}|arn:aws:iam::000000000000:role/agenda-fixture-artifact-reader"
+      ])
+    )
+    error_message = "EC2 must only read the four pinned package versions through the private endpoint."
   }
 
   assert {
@@ -90,4 +125,20 @@ run "reject_foreign_region" {
   command = plan
   variables { zone_ids = ["use1-az1", "usw2-az1"] }
   expect_failures = [var.zone_ids]
+}
+
+run "package_requires_explicit_versions" {
+  command = plan
+  variables {
+    staging_package = {
+      manifest_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+      object_versions = {
+        "manifest.json" = "null"
+        "backend.tar"   = "fixture-backend"
+        "postgres.tar"  = "fixture-postgres"
+        "proxy.tar"     = "fixture-proxy"
+      }
+    }
+  }
+  expect_failures = [var.staging_package]
 }

@@ -1,5 +1,5 @@
 locals {
-  buckets = { web = "agenda-fixture-web", backup = "agenda-fixture-backup" }
+  buckets = { web = "agenda-fixture-web", backup = "agenda-fixture-backup", artifacts = "agenda-fixture-artifacts" }
 }
 
 resource "aws_s3_bucket" "private" {

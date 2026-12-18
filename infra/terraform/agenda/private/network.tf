@@ -44,14 +44,21 @@ resource "aws_vpc_endpoint" "s3" {
   service_name      = "com.amazonaws.us-east-1.s3"
   vpc_endpoint_type = "Gateway"
   route_table_ids   = [aws_route_table.private.id]
-  # This endpoint grants no identity permissions. Only the backup object path is in scope.
+  # Pinned image reads and backups have separate principals and paths.
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [for role, action in { archive = "s3:PutObject", recovery = "s3:GetObject" } : {
+    Statement = concat([for role, action in { archive = "s3:PutObject", recovery = "s3:GetObject" } : {
       Effect    = "Allow", Principal = "*", Action = action
       Resource  = "arn:aws:s3:::${local.buckets.backup}/postgres/*"
       Condition = { ArnEquals = { "aws:PrincipalArn" = "arn:aws:iam::000000000000:role/fixture-${role}" } }
-    }]
+      }], [
+      for statement in local.package_reads : merge(statement, {
+        Principal = "*"
+        Condition = merge(statement.Condition, {
+          ArnEquals = { "aws:PrincipalArn" = aws_iam_role.artifact_reader.arn }
+        })
+      })
+    ])
   })
 }
 
@@ -78,8 +85,11 @@ resource "aws_instance" "api" {
   subnet_id                   = aws_subnet.private[0].id
   associate_public_ip_address = false
   vpc_security_group_ids      = [aws_security_group.api.id]
+  iam_instance_profile        = aws_iam_instance_profile.artifact_reader.name
+  depends_on                  = [aws_iam_role_policy.artifact_reader]
   metadata_options {
-    http_tokens = "required"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
   }
   root_block_device {
     volume_type = "gp3"

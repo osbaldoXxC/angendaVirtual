@@ -2,6 +2,9 @@
 from io import BytesIO
 import hashlib
 import json
+import os
+import shutil
+import subprocess
 from pathlib import Path
 import runpy
 import tarfile
@@ -119,6 +122,51 @@ class VerifyPackageTest(unittest.TestCase):
         self.lock['postgres'] = 'postgres:test2@' + DIGEST
         with self.assertRaisesRegex(ValueError, 'Locked source differs for postgres'):
             self.validate(expected)
+
+
+    @unittest.skipUnless(os.name == "posix" and shutil.which("bash"), "Fetch runs on a Linux staging host")
+    def test_fetch_uses_exact_versions_and_keeps_bad_package_unpublished(self):
+        work = Path(self.directory.name)
+        self.root = work / "objects"
+        self.root.mkdir()
+        expected = self.package()
+        tools = work / "tools"
+        tools.mkdir()
+        for name in ("fetch-package.sh", "verify-package.py"):
+            shutil.copyfile(Path(__file__).with_name(name), tools / name)
+        (tools / "image-lock.json").write_bytes(payload(self.lock))
+        fake_cli = tools / "aws"
+        fake_cli.write_text("""#!/usr/bin/env python3
+import os
+from pathlib import Path
+import shutil
+import sys
+args = sys.argv[1:]
+assert args[:5] == ['--region', 'us-east-1', '--no-cli-pager', 's3api', 'get-object']
+assert args[5:9] == ['--expected-bucket-owner', '000000000000', '--bucket', 'fixture-artefacts']
+assert args[9] == '--key'
+key = args[10].split('/')
+assert key[:2] == ['packages', os.environ['TEST_SHA']]
+assert args[11] == '--version-id=' + key[2] + '-fixture'
+shutil.copyfile(Path(os.environ['TEST_OBJECTS']) / key[2], args[12])
+""", encoding="utf-8")
+        fake_cli.chmod(0o700)
+        dest = work / "received"
+        command = ["bash", str(tools / "fetch-package.sh"), "fixture-artefacts", "000000000000", expected, str(dest)]
+        command += [name + "-fixture" for name in ("manifest.json", "backend.tar", "postgres.tar", "proxy.tar")]
+        env = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"],
+                   TEST_SHA=expected, TEST_OBJECTS=str(self.root))
+        result = subprocess.run(command, env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(verify(dest, expected, self.lock)), 3)
+        bad = work / "rejected"
+        (self.root / "proxy.tar").write_bytes(b"damaged fixture")
+        command[5] = str(bad)
+        result = subprocess.run(command, env=env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Wrong size for proxy", result.stderr)
+        self.assertFalse(bad.exists())
+        self.assertFalse(list(work.glob("rejected.pending.*")))
 
 
 if __name__ == "__main__":
