@@ -21,61 +21,60 @@ Solo detener la operación que carezca de su entrada o evidencia. Los 15 cortes 
 
 Los ensayos técnicos no sustituyen la aprobación de criterios materiales. El índice AP permite localizar casos, sin declarar ejecución. Conservar el histórico y actualizar al integrar cada dependencia.
 
-## Registro para firma · Máquina A
+## DECISIÓN HUMANA PENDIENTE
 
-Estado de referencia: `6421f5e` de `develop`. Las casillas están sin firmar. Una firma acepta únicamente el alcance escrito junto a esa casilla. Registrar titular, fecha, SHA o evidencia y los límites aplicables. Las decisiones propuestas no cambian estados de tickets, gates ni leases.
+Referencia de la firma del propietario: `6421f5e` de `develop`. Las marcas **APROBADO** se limitan al alcance escrito. Las casillas diferidas no están firmadas como aprobación. Ninguna firma acredita ejecución de un gate de I02 ni autoriza AWS apply, facturación, promoción o entrega.
 
 ### T-013 · G08 web y G11 externo
 
-**DECISIÓN HUMANA PENDIENTE.** Las casillas se firman en el [PR #104](https://github.com/osbaldoXxC/angendaVirtual/pull/104).
+- [x] **T013-01 · APROBADO (mover a I02).** Trasladar a T-030/I02 la revisión manual pendiente en Microsoft Edge con lector de pantalla y zoom. T-014 puede utilizar la evidencia local de W01 por excepción expresa. La excepción se limita a T-013 y conserva T-011 y T-012 como dependencias de integración. Firmado por osbaldoXxC, 2026-12-17.
+- [x] **T013-02 · APROBADO (mover a I02).** Trasladar a T-030/I02 la demostración de recuperación externa y reconciliación de datos y permisos. La evidencia con firmas sintéticas sigue siendo local. Firmado por osbaldoXxC, 2026-12-17.
 
-Propuesta: llevar la revisión manual pendiente de Edge a T-030/I02 y admitir la evidencia local de W01 como entrada para integrar T-014 solo mediante excepción expresa. La certificación WCAG 2.2 AA, la cobertura global de I02 y la recuperación externa siguen pendientes.
+[Registro de la firma en el PR #104](https://github.com/osbaldoXxC/angendaVirtual/pull/104).
 
 ### T-015 · G08 físico Android e iOS
 
-**DECISIÓN HUMANA PENDIENTE**
+- [x] **T015-01 · APROBADO (mover a I02).** Trasladar la validación en Android físico a T-030/I02. El ensayo existente en emulador Android 14/API 34 con datos ficticios es suficiente para el criterio de sesión y cambios de estado del cierre local de T-015. Firmado por osbaldoXxC, 2026-12-17.
+- [x] **T015-02 · APROBADO (mover a I02).** Trasladar compilación y validación nativa iOS en iPhone a T-030/I02. Firmado por osbaldoXxC, 2026-12-17.
+- [x] **T015-03 · APROBADO (mover a I02).** Definir y verificar el mínimo de iOS en T-030/I02. La versión mínima queda pendiente. Firmado por osbaldoXxC, 2026-12-17.
 
-- [ ] **T015-01 · Android físico.** Habilitar un Android de prueba compatible con API 34/ARM64 y autorizar el laboratorio con cuentas ficticias. Propuesta: conservar Android 14/API 34 como mínimo aprobado y ejecutar bloqueo al ir a segundo plano, vista previa, reanudación, rotación/reinicio/cierre, credencial o biometría, almacenamiento protegido, parches y TalkBack.
-- [ ] **T015-02 · iOS nativo.** Designar un iPhone y un equipo o runner con Xcode y autorizar una compilación e instalación de laboratorio. Propuesta: probar con datos ficticios SecureStore, biometría y código del dispositivo, cambio o cancelación de biometría, renovación, suspensión, vista previa, parches y VoiceOver.
-- [ ] **T015-03 · Mínimo de iOS.** Aprobar la versión mínima de iOS y los equipos de la matriz propuesta. Propuesta: decidir con el informe de compatibilidad del SDK y la prueba en el iPhone de referencia antes de certificar M01.
-
-Firmar al identificar dispositivos, versiones, responsable y entorno. El [corte #83](https://github.com/osbaldoXxC/angendaVirtual/pull/83) aporta evidencia en emulador solo para el alcance local de T-027. La aceptación física AP696/AP765/AP1166 exige resultados de los equipos designados.
+El [PR #83](https://github.com/osbaldoXxC/angendaVirtual/pull/83) y la [evidencia del emulador](../operacion/t015-dispositivos.md) documentan el alcance local. AP696, AP765 y AP1166 físicos quedan pendientes en I02.
 
 ### T-024 · ML06.04 y evaluación congelada
 
-**DECISIÓN HUMANA PENDIENTE**
+- [ ] **ML06-01 · Aprobar los umbrales ML06.04.** Evaluar en I02 la propuesta final versionada de T-024a, su SHA, método, valores por operación y riesgo, huella de validación, métricas y revisión selectiva AP1218/P163. Diferido a I02 por propietario 2026-12-17.
+- [ ] **ML06-02 · Habilitar la evaluación congelada.** Resolver en I02 después de ML06-01 con candidato y particiones identificados. Test y holdout permanecen cerrados. Diferido a I02 por propietario 2026-12-17.
 
-- [ ] **ML06-01 · Aprobar los umbrales ML06.04.** Firmar el SHA exacto de la propuesta versionada, los valores por operación y riesgo, el método de calibración y rechazo y sus límites. Propuesta: aprobar solo tras integrar T-023, recalibrar con la partición de validación de T-022, revisar su huella y las métricas por intención, entidad, operación y riesgo, y registrar AP1218 conforme a P163 con revisión selectiva de casos ambiguos, críticos o de baja confianza.
-- [ ] **ML06-02 · Habilitar la evaluación congelada.** Tras firmar ML06-01, autorizar acceso de evaluación a test y holdout congelados para ese candidato, con SHA, huellas de ambas particiones y responsable. Propuesta: autorizar exclusivamente el protocolo ML06.05, conservar las particiones y registrar resultados. La selección o activación del modelo requiere su propia decisión.
-
-Actualmente faltan T-023 y la propuesta final. Dejar ambas casillas sin marcar hasta contar con sus entradas. Referencia: [ML06](tareas/ML06.md).
+T-024 sigue BLOCKED. No se aprueban umbrales ni se activa ningún modelo.
 
 ### T-024a · Entrega de la propuesta de calibración
 
-**DECISIÓN HUMANA PENDIENTE**
+- [x] **APROBADO · Alcance de entrega.** Entregar la propuesta versionada como documentación sin aprobación previa de sus umbrales. Evaluar la propuesta en I02 mediante ML06-01. Firmado por osbaldoXxC, 2026-12-17.
 
-La firma aplicable a los umbrales es **ML06-01**, en [T-024](#t-024--ml0604-y-evaluación-congelada). Propuesta: mantener la calibración como candidata. Para entregar T-024a, primero integrar T-023, recalcular solo en validación y registrar propuesta, método, métricas por riesgo, huella y SHA. La entrega de la propuesta es un requisito técnico y precede a la firma.
+T-024a sigue BLOCKED hasta que cierre T-023. Después corresponde recalcular solo en validación y registrar método, métricas por riesgo, huella y SHA.
 
 ### T-024b · Evaluación por riesgo y reserva cerrada
 
-**DECISIÓN HUMANA PENDIENTE**
+- [x] **APROBADO · Evaluación en validación.** Evaluar solo en la partición de validación. Mantener test y holdout cerrados. Queda prohibido ajustar umbrales con esas particiones. Firmado por osbaldoXxC, 2026-12-17.
 
-Las firmas aplicables son **ML06-01** y **ML06-02**, en [T-024](#t-024--ml0604-y-evaluación-congelada). Propuesta: evaluar en validación cuando estén T-023 y el SHA de T-024a incorporado a la rama padre. Mantener test y holdout cerrados hasta ambas firmas. No ajustar umbrales con esas particiones.
+T-024b sigue BLOCKED por T-023 y la propuesta versionada de T-024a. ML06-01 y ML06-02 siguen diferidos a I02.
 
 ### T-029 · Staging AWS y G10–G12
 
-**DECISIÓN HUMANA PENDIENTE.** Las casillas se firman en el [PR #101](https://github.com/osbaldoXxC/angendaVirtual/pull/101).
+- [x] **T029-01 · APROBADO (mover a I02).** El cierre de I01 se evalúa con Terraform reproducible y evidencia local, incluido el contrato local de recuperación. I02 recibe esa evidencia como entrada. Firmado por osbaldoXxC, 2026-12-17.
+- [x] **T029-02 · APROBADO (mover a I02).** Trasladar la validación de ingreso TLS y entrega privada a T-030/I02. Firmado por osbaldoXxC, 2026-12-17.
+- [x] **T029-03 · APROBADO (mover a I02).** Trasladar la prueba de carga representativa en ARM64 y su evaluación G10 a T-030/I02. Firmado por osbaldoXxC, 2026-12-17.
+- [x] **T029-04 · APROBADO (mover a I02).** Trasladar la conmutación, recuperación operativa y reconciliación G11 a T-030/I02. Se conservan RPO ≤ 1 h y RTO ≤ 8 h. Firmado por osbaldoXxC, 2026-12-17.
+- [x] **T029-05 · APROBADO (mover a I02).** Trasladar la comprobación G12 del costo total a T-030/I02. Se conserva el límite de 18 USD/mes, incluidos impuestos y pruebas. Firmado por osbaldoXxC, 2026-12-17.
 
-Propuesta: acotar I01 al Terraform reproducible y a la evidencia local. Transferir a T-030/I02 el ingreso privado con TLS y S3, la carga real en ARM64, la recuperación operativa y el costo inclusivo. La excepción de alcance y las autorizaciones de operación son firmas separadas. I02 mantiene la obligación de aportar evidencia antes de entregar.
+[Registro de la firma en el PR #101](https://github.com/osbaldoXxC/angendaVirtual/pull/101). Se traslada la validación. Quedan pendientes las autorizaciones de operación y de gasto.
 
 ### T-031 · G13 y entrega manual
 
-**DECISIÓN HUMANA PENDIENTE**
+- [x] **T031-01 · APROBADO (designación parcial).** Administrador técnico: osbaldoXxC. Suplente pendiente de designación. Firmado por osbaldoXxC, 2026-12-17.
+- [ ] **T031-02 · Promoción a `main`.** Diferido a I02 por propietario 2026-12-17.
+- [ ] **T031-03 · Publicación de artefactos.** Diferido a I02 por propietario 2026-12-17.
+- [ ] **T031-04 · Despliegue manual.** Diferido a I02 por propietario 2026-12-17.
+- [ ] **T031-05 · Restauración u otra intervención.** Diferido a I02 por propietario 2026-12-17.
 
-- [ ] **T031-01 · Responsables.** Designar administrador técnico y suplente con cuentas separadas, responsables del ensayo de retorno y de aprobar la ventana. Propuesta: registrar las designaciones antes de preparar la entrega, con acceso mínimo y sin incluir credenciales.
-- [ ] **T031-02 · Promoción a `main`.** Autorizar exclusivamente la promoción del SHA identificado de `develop` después de integrar T-030/I02 y comprobar los gates aplicables. Propuesta: esperar el informe de I02, la evidencia y la revisión del mismo SHA.
-- [ ] **T031-03 · Publicación de artefactos.** Autorizar la publicación manual del artefacto aprobado, por SHA/digest y destino. Propuesta: firmar después de la promoción autorizada y conservar el artefacto vigente y el de rollback.
-- [ ] **T031-04 · Despliegue manual.** Autorizar un despliegue concreto con entorno o dominios, SHA/digest, operador, ventana, aviso y criterio de retorno, con respaldo y rollback ensayados. Propuesta: conceder una firma separada para la versión y ventana verificadas.
-- [ ] **T031-05 · Restauración u otra intervención.** Si la entrega la requiere, autorizar cada acto concreto por separado con destino, respaldo, responsable, criterio de activación y evidencia de reconciliación. Propuesta: no conceder un permiso general de restauración ni de cambio operativo.
-
-La ruta `docs/operacion/ENTREGA-I03.md` ya está delimitada. Esta lista prepara la firma sin iniciar la planificación operativa. Referencia: [I03](tareas/I03.md).
+T-031 sigue BLOCKED por T-030/I02. La designación parcial no autoriza operaciones.

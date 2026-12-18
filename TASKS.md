@@ -414,7 +414,7 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Archivos permitidos:** `apps/web/src/main.tsx`, `apps/web/src/AgendaApp.tsx`, `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`, `apps/web/src/AppointmentEditor.tsx`, `apps/web/src/editor-messages.ts`, `apps/web/src/SessionManager.tsx`, `apps/web/src/session-messages.ts` (derivado de ficha W01).
 - **Dependencias:** T-008 (A04), T-009 (A05)
 - **Condiciones de la ficha:** Auditoría de librerías, prototipos y validación de Microsoft Edge como único navegador de W01.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) React/Vite, es-MX/en-US, navegación accesible, RAM sin localStorage, formularios validados.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) React/Vite, es-MX/en-US, navegación accesible, RAM sin localStorage, formularios validados. **Validación en I02 (firmado 2026-12-17):** G08 manual pendiente en Microsoft Edge (lector de pantalla y zoom) y recuperación externa G11. La agregación global de G05 sigue en I02. W02/T-014 puede usar la evidencia local de W01 por excepción firmada, conservando T-011 y T-012.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
@@ -533,7 +533,7 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Rutas ratificadas del módulo:** `infra/terraform/agenda/**`, `docs/operacion/runbooks/recuperacion-local.md` y `docs/operacion/runbooks/contencion.md`. Sin estado, claves, ejecución remota ni guard del backend.
 - **Dependencias:** T-006 (A02), T-008 (A04)
 - **Condiciones de la ficha:** Dominios, SKU, precios, DNS, backup/lock/secretos y autorizaciones facturables.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G10, G11, G12) Diseño reproducible, staging aislado, presupuesto <=18 USD incl impuestos/pruebas, RPO/RTO ensayables. Cualquier apply requiere autorización.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G10, G11, G12) Diseño reproducible con Terraform, staging aislado y evidencia local, incluido el contrato local de recuperación. **Validación en I02 (firmado 2026-12-17):** ingreso TLS y entrega privada, carga ARM64 (G10), recuperación operativa y reconciliación con RPO ≤ 1 h y RTO ≤ 8 h (G11), y costo total ≤ 18 USD/mes, incluidos impuestos y pruebas (G12). Cualquier apply requiere autorización.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
@@ -561,7 +561,7 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Rutas ratificadas del módulo:** `apps/mobile/src/navigation/**` y `apps/mobile/src/session/biometrics.ts`. Navegación y bloqueo Android. iOS tras auditoría.
 - **Dependencias:** T-008 (A04)
 - **Condiciones de la ficha:** Android 14/API 34 aprobado por el usuario el 2026-12-15 como mínimo de producto a validar. iOS, equipos físicos y revisión de parches siguen sujetos a su propia evidencia.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sesiones y cambios de estado seguros en dispositivos físicos, sin credenciales inseguras.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sesiones y cambios de estado seguros, sin credenciales inseguras. El ensayo en emulador Android 14/API 34 es suficiente para el cierre de T-015 en ese alcance local. **Validación en I02 (firmado 2026-12-17):** Android físico, iOS nativo y decisión/verificación del mínimo de iOS.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol (high) · Máquina A.
