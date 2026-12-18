@@ -125,25 +125,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - S02.05. purga y reintentos
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
-### T-024a — ML06 — Propuesta de umbrales y métricas
-
-- **ID:** T-024a
-- **Assignee/Machine:** B
-- **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · hijo de T-024. Hereda sus restricciones y gates.
-- **Objetivo:** ML06.01–02 y propuesta de ML06.04. Comparar detección de desconocidos y calibrar solo en validación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`.
-- **Dependencias:** T-022 (ML04), T-023 (ML05)
-- **Criterios de aceptación:** Entregar propuesta versionada, métricas por riesgo, método y huella de validación. La revisión IA de ML06.04 en I02 no es un requisito previo para entregar la propuesta.
-- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
-- **Lease:** `refs/heads/lease/T-024a` al reclamar.
-- **Estado:** TODO · T-022 y T-023 integrados. Máquina A retoma la rama y el lease. Versionar propuesta usando solo validación, con métricas por riesgo, método y huella. Test y holdout cerrados.
-- **Validación IA:** sondeo preliminar reproducible `756123f` con la huella de validación de T-022. Falta recalcular tras T-023. ML06.04 queda en I02 y no impide entregar la propuesta.
-- **Programación independiente:** 01/02 · Preparar comparación OOD y calibración preliminar no temporal con validación T-022.
-- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`.
-- **Aceptación local:** Informe preliminar reproducible con hash de validación, sin tocar test ni reserva independiente.
-- **Integración y validación:** Recalcular al incorporar T-023. La propuesta final requiere SHA en la rama padre. Los umbrales siguen candidatos.
-
 ### T-025 — ML07 — Optimización y registro
 
 - **ID:** T-025
@@ -263,6 +244,39 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ## IN_PROGRESS
+
+### T-024a — ML06 — Propuesta de umbrales y métricas
+
+- **ID:** T-024a
+- **Assignee/Machine:** A
+- **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · hijo de T-024. Hereda sus restricciones y gates.
+- **Objetivo:** ML06.01–02 y propuesta de ML06.04. Comparar detección de desconocidos y calibrar solo en validación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`.
+- **Dependencias:** T-022 (ML04), T-023 (ML05)
+- **Criterios de aceptación:** Entregar propuesta versionada, métricas por riesgo, método y huella de validación. La revisión IA de ML06.04 en I02 no es un requisito previo para entregar la propuesta.
+- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
+- **Lease:** `refs/heads/lease/T-024a` al reclamar.
+- **Estado:** IN_PROGRESS · Propuesta de umbrales versionada en Máquina A. Dependencias T-022 y T-023 integradas. Pendientes verify, revisión y CI del candidato. T-024b compara resultados únicamente en validación.
+- **Validación IA:** sondeo final de cinco semillas tras integrar T-023. El preliminar `756123f` se conserva como antecedente. ML06.04 queda en I02.
+- **Programación independiente:** 01/02 · Preparar comparación OOD y calibración preliminar no temporal con validación T-022.
+- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`.
+- **Aceptación local:** Informe preliminar reproducible con hash de validación, sin tocar test ni reserva independiente.
+- **Integración y validación:** Recalcular al incorporar T-023. La propuesta final requiere SHA en la rama padre. Los umbrales siguen candidatos.
+- **Propuesta reproducible en `c058fcf`.** Recurrente desde cero, semillas 101/202/303/404/505; 1 071 ejemplos train, 139 conocidos de validación (131 temporales) y un panel sintético separado de 6 negativos OOD (3 temporales). La temperatura se ajusta solo en validación conocida y el panel OOD se usa como diagnóstico. La cohorte consulta aporta 58 ejemplos temporales, propuesta de mutación 73 temporales y 8 no temporales. Diálogo y aprobación de propietario carecen de soporte en este insumo. No se abrieron test ni holdout.
+- **Referencias SHA-256.** Desarrollo versionado LF `a35a9426d849bf11cb2706ebf9ecaab2692d489899524ed442c4caa59e37168a`, validación `d7c29d10dd2ccaff299cbe5ae8b6235708e40061a2b71db68556889a019d5f08`, panel `bb363184f4ac13febe57aa10727d7b8e6de7021830f8d289c4855395c3d113bf`, informe JSON `2f8668e9531780384cd25f42d40c9fc3b48766b517a329db7f6fb381544fd708`.
+- **Resultados por umbral candidato.** Rango de las cinco semillas. Orden por columna: conocidos rechazados de 139 y OOD rechazados de 6, para cada método. En 0,4 el criterio 1−máx conocido rechazó 47–66/131 de la cohorte temporal conocida y 2–3/3 OOD temporales.
+
+| Punto de comparación | 1−máx conocido: conocidos | 1−máx conocido: OOD | OOD explícito: conocidos | OOD explícito: OOD |
+|---|---:|---:|---:|---:|
+| 0,2 | 66–103 | 3–6 | 0–10 | 0–3 |
+| 0,4 | 47–69 | 3–6 | 0–2 | 0–2 |
+| 0,6 | 23–58 | 2–6 | 0 | 0–2 |
+| 0,8 | 3–14 | 0–4 | 0 | 0 |
+
+- **Reproducción.** Exportar el blob Git LF `ml/artifacts/weak/development-a35a9426d849bf11.jsonl` sin reinterpretar saltos de línea. Con `PYTHONPATH=packages/agenda_nlu/src` y PyTorch local, correr `python -B -m agenda_nlu.rejection_probe --development-file <blob-lf> --development-sha256 a35a9426d849bf11cb2706ebf9ecaab2692d489899524ed442c4caa59e37168a`. PASS final de cinco semillas. El JSON contiene el desglose por riesgo y semilla.
+- **Trazabilidad AP.** AP907 PASS en `c058fcf`, Windows y PyTorch CPU, comando de reproducción anterior y cinco semillas. AP909 parcial: aceptación OOD y rechazo de conocidos del panel exploratorio. AP911 parcial: cohortes de riesgo y temporalidad en este corte. El resto del desglose corresponde a T-024b. AP908 y AP914 esperan evaluación congelada y decisión técnica IA en I02.
+- **Decisión técnica pendiente en I02.** Ambos métodos muestran compromisos distintos en esta muestra. La propuesta deja los cuatro puntos como candidatos para ML06.04. No hay umbral activado. La misma validación interviene en la selección de época, la calibración y la comparación. Las métricas son exploratorias. El panel OOD es conocido por desarrollo y ausente de la calibración, sin capacidad de acreditar la calidad del modelo ni las cohortes sin soporte. T-024b evalúa solo validación y la evaluación congelada queda en I02.
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
