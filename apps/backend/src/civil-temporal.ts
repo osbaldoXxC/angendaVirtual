@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { instantMatchesZone } from "./timed-appointment-service.js";
 
 /** Civil dates are calendar values, not instants in any time zone. */
 export const civilDate = z
@@ -28,4 +29,60 @@ export function civilAppointmentInRange(
   return Prisma.sql`start_date < ${end}::date AND
     ((temporal_type = 'DATE_ONLY' AND start_date >= ${start}::date) OR
      (temporal_type = 'ALL_DAY' AND end_date > ${start}::date))`;
+}
+
+/** No host default: the caller supplies the saved appointment zone. */
+export const civilTimeZone = z
+  .string()
+  .max(100)
+  .regex(/^[A-Za-z_]+(?:\/[A-Za-z0-9_.+-]+)*$/)
+  .refine((value) => {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: value });
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
+export function currentCivilDay(now: Date, timeZone?: string) {
+  if (!Number.isFinite(now.getTime())) return null;
+  if (timeZone === undefined) {
+    const upper = new Date(now.getTime() + 14 * 3600000);
+    return Number.isFinite(upper.getTime())
+      ? upper.toISOString().slice(0, 10)
+      : null;
+  }
+  if (!civilTimeZone.safeParse(timeZone).success) return null;
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  return ["year", "month", "day"]
+    .map((key) => parts.find((part) => part.type === key)?.value)
+    .join("-");
+}
+
+// Each civil reminder needs its own explicitly chosen local time and offset.
+// This resolves a proposed anchor only. Delivery and retry belong to A06.
+export function civilReminderAnchor(input: unknown, now: Date) {
+  const parsed = z
+    .strictObject({
+      date: civilDate,
+      timeZone: civilTimeZone,
+      anchor: z.iso.datetime({ offset: true }),
+    })
+    .safeParse(input);
+  if (!parsed.success || !Number.isFinite(now.getTime()))
+    return { status: "choice-required" as const };
+  const { date, timeZone, anchor } = parsed.data;
+  if (anchor.slice(0, 10) !== date || !instantMatchesZone(anchor, timeZone))
+    return { status: "choice-required" as const };
+  const instant = new Date(anchor);
+  return {
+    status: instant <= now ? ("expired" as const) : ("ready" as const),
+    instant,
+  };
 }

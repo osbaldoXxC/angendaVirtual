@@ -281,6 +281,7 @@ model PushDevice {
   session         AuthSession @relation(fields: [sessionId, userId], references: [id, userId], onDelete: Restrict, onUpdate: NoAction)
   receipts        PushDeviceReceipt[]
   audit           PushDeviceAudit[]
+  reminderAttempts ReminderDeliveryAttempt[]
 
   @@map("push_devices")
 }
@@ -494,6 +495,7 @@ model CivilAppointment {
   customModality CustomModality? @relation(fields: [customModalityId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "civil_appointments_custom_modality_fk")
   recurrenceOccurrence CivilRecurrenceOccurrence?
   delegatedRequests DelegatedCivilAppointmentRequest[]
+  reminders CivilReminder[]
 
   @@unique([id, ownerId])
   @@index([ownerId, startDate, id], map: "civil_appointments_owner_date_idx")
@@ -809,9 +811,51 @@ model ReminderOutbox {
   deliveryAttemptedAt DateTime? @map("delivery_attempted_at") @db.Timestamptz(3)
   reminder     ScheduledReminder @relation(fields: [reminderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   reservationSession AuthSession? @relation(fields: [reservationSessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  attempts ReminderDeliveryAttempt[]
 
   @@index([cancelledAt, dispatchedAt])
   @@map("reminder_outbox")
+}
+
+// Civil appointments currently have only the original owner as a recipient.
+model CivilReminder {
+  id            String    @id @db.Uuid
+  ownerId       String    @map("owner_id") @db.Uuid
+  appointmentId String    @map("appointment_id") @db.Uuid
+  revision      Int
+  timeZone      String    @map("time_zone") @db.Text
+  dueAt         DateTime  @map("due_at") @db.Timestamptz(3)
+  confirmedAt   DateTime  @map("confirmed_at") @db.Timestamptz(3)
+  expiredAt     DateTime? @map("expired_at") @db.Timestamptz(3)
+  cancelledAt   DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  appointment   CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  attempts      ReminderDeliveryAttempt[]
+
+  @@unique([ownerId, appointmentId, revision, dueAt], map: "civil_reminder_revision_due_key")
+  @@index([ownerId, expiredAt, cancelledAt, dueAt], map: "civil_reminder_pending_idx")
+  @@map("civil_reminders")
+}
+
+// The same provider key survives retries. No payload or device token here.
+model ReminderDeliveryAttempt {
+  idempotencyKey  String    @id @map("idempotency_key") @db.Uuid
+  outboxId        String?   @map("outbox_id") @db.Uuid
+  civilReminderId String?   @map("civil_reminder_id") @db.Uuid
+  registrationId  String    @map("registration_id") @db.Uuid
+  providerScope   String    @map("provider_scope") @db.Text
+  attemptedAt     DateTime  @map("attempted_at") @db.Timestamptz(3)
+  outcome         String    @db.Text
+  providerTicketId String?  @map("provider_ticket_id") @db.Text
+  receiptStatus    String?  @map("receipt_status") @db.Text
+  receiptCheckedAt DateTime? @map("receipt_checked_at") @db.Timestamptz(3)
+  outbox          ReminderOutbox? @relation(fields: [outboxId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  civilReminder   CivilReminder? @relation(fields: [civilReminderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  registration    PushDevice @relation(fields: [registrationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([outboxId, registrationId], map: "attempt_timed_destination_key")
+  @@unique([civilReminderId, registrationId], map: "attempt_civil_destination_key")
+  @@unique([providerScope, providerTicketId], map: "attempt_provider_ticket_key")
+  @@map("reminder_delivery_attempts")
 }
 
 model AppointmentAssignment {
@@ -1069,6 +1113,11 @@ model RpoWriteAuthority {
   singleton Boolean @id @default(true)
   generation BigInt @default(0)
   revokedAt DateTime @default(now()) @map("revoked_at") @db.Timestamptz(3)
+  evidenceEpoch String? @map("evidence_epoch") @db.VarChar(128)
+  evidenceSequence BigInt? @map("evidence_sequence")
+  evidenceRecoverableAtMs BigInt? @map("evidence_recoverable_at_ms")
+  evidenceDigest String? @map("evidence_digest") @db.Char(64)
+  evidenceDeadlineMs BigInt? @map("evidence_deadline_ms")
 
   @@map("rpo_write_authority")
 }

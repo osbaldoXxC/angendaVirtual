@@ -20,12 +20,16 @@ import {
 import { inspectCivilSeriesDraft } from "./civil-series-inspection.js";
 import { projectCivilSeriesWindow } from "./civil-series-projection.js";
 
-/** Draft operations only: no recurrence is activated and no appointment is created. */
+import { operateCivilSeries } from "./civil-series-operations.js";
+
+/** Activation and changes are available only in the explicitly composed local lab. */
 export function createCivilSeriesDraftRouter({
   prisma,
   clock,
   channel,
+  localSeries = false,
 }: {
+  localSeries?: boolean;
   prisma: PrismaClient;
   clock: () => Date;
   channel: AuthHttpChannel;
@@ -333,5 +337,61 @@ export function createCivilSeriesDraftRouter({
         response.status(503).end();
       }
     });
+  if (localSeries)
+    router
+      .route("/:id/series")
+      .options(handleAuthPreflight(origin, "POST"))
+      .post(post, readAuthJson, async (request, response) => {
+        const token = readAppointmentAccessToken(request, channel);
+        if (!token) {
+          response.status(401).end();
+          return;
+        }
+        try {
+          const result = await operateCivilSeries(
+            prisma,
+            token,
+            request.params.id,
+            request.body,
+            clock,
+          );
+          switch (result.status) {
+            case "overlap":
+              sendAuthJson(response, 409, {
+                code: "SERIES_CONFIRMATION_REQUIRED",
+                confirmationToken: result.confirmationToken,
+                affected: result.affected,
+                preserved: result.preserved,
+                collisions: result.collisions,
+                first: result.first,
+              });
+              return;
+            case "applied":
+            case "replayed":
+              sendAuthJson(response, 200, { revision: result.revision });
+              return;
+            case "invalid":
+              response.status(400).end();
+              return;
+            case "unauthorized":
+              response.status(401).end();
+              return;
+            case "not-found":
+              response.status(404).end();
+              return;
+            case "version-conflict":
+              response.status(412).end();
+              return;
+            case "state-conflict":
+            case "idempotency-conflict":
+              response.status(409).end();
+              return;
+            default:
+              response.status(503).end();
+          }
+        } catch {
+          response.status(503).end();
+        }
+      });
   return router;
 }

@@ -1,6 +1,11 @@
 import type { PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
-import { Router, type Request, type RequestHandler } from "express";
+import {
+  Router,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from "express";
 import { z } from "zod";
 import {
   ACCESS_COOKIE_NAME,
@@ -77,6 +82,48 @@ export function readAppointmentAccessToken(
     result = pair.slice(separator + 1);
   }
   return result && tokenPattern.test(result) ? result : null;
+}
+
+export function createOwnedRepresentation(
+  representation: string,
+  actor: Readonly<{ userId: string; sessionId: string }>,
+  body: object,
+) {
+  const serialized = JSON.stringify(body);
+  const digest = createHash("sha256")
+    .update(
+      JSON.stringify([
+        representation,
+        actor.userId,
+        actor.sessionId,
+        serialized,
+      ]),
+    )
+    .digest("hex");
+  return { serialized, etag: '"' + digest + '"' };
+}
+
+/** Call only after the current session and the owner snapshot are verified. */
+export function sendOwnedRepresentation(
+  request: Request,
+  response: Response,
+  origin: string | null,
+  { serialized, etag }: ReturnType<typeof createOwnedRepresentation>,
+) {
+  response.set("ETag", etag);
+  if (origin !== null) response.set("Access-Control-Expose-Headers", "ETag");
+  const matched = request
+    .get("If-None-Match")
+    ?.split(",")
+    .some((value) => {
+      const tag = value.trim();
+      return tag === etag || tag === "W/" + etag;
+    });
+  if (matched) {
+    response.status(304).end();
+    return;
+  }
+  response.status(200).type("application/json").end(serialized);
 }
 
 function handle(action: RequestHandler): RequestHandler {
@@ -599,6 +646,12 @@ export function createTimedAppointmentRouter(
             clock,
           );
           switch (result.status) {
+            case "overlap":
+              sendAuthJson(response, 409, {
+                code: "OVERLAP_CONFIRMATION_REQUIRED",
+                confirmationToken: result.confirmationToken,
+              });
+              return;
             case "applied":
             case "replayed":
               sendAuthJson(response, 200, { version: result.version });
@@ -1894,17 +1947,14 @@ export function createTimedAppointmentRouter(
             completionRevision: row.completion_revision,
             version: row.version,
           };
-          const serialized = JSON.stringify(appointment);
-          const etag = `"${createHash("sha256")
-            .update(
-              JSON.stringify([
-                "owned-timed-detail-v1",
-                actor.userId,
-                serialized,
-              ]),
-            )
-            .digest("hex")}"`;
-          return { status: "ok" as const, serialized, etag };
+          return {
+            status: "ok" as const,
+            representation: createOwnedRepresentation(
+              "owned-timed-detail-v1",
+              actor,
+              appointment,
+            ),
+          };
         });
         if (result.status === "unauthorized") {
           response.status(401).end();
@@ -1914,21 +1964,12 @@ export function createTimedAppointmentRouter(
           response.status(404).end();
           return;
         }
-        response.set("ETag", result.etag);
-        if (origin !== null)
-          response.set("Access-Control-Expose-Headers", "ETag");
-        const condition = request.get("If-None-Match");
-        if (
-          condition &&
-          condition.split(",").some((value) => {
-            const tag = value.trim();
-            return tag === result.etag || tag === `W/${result.etag}`;
-          })
-        ) {
-          response.status(304).end();
-          return;
-        }
-        response.status(200).type("application/json").end(result.serialized);
+        sendOwnedRepresentation(
+          request,
+          response,
+          origin,
+          result.representation,
+        );
       }),
     );
   const listAssignments: RequestHandler = handle(async (request, response) => {
@@ -2365,6 +2406,12 @@ export function createTimedAppointmentRouter(
             clock,
           );
           switch (result.status) {
+            case "overlap":
+              sendAuthJson(response, 409, {
+                code: "OVERLAP_CONFIRMATION_REQUIRED",
+                confirmationToken: result.confirmationToken,
+              });
+              return;
             case "applied":
             case "replayed":
               sendAuthJson(response, 200, { version: result.version });

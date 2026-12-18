@@ -82,9 +82,19 @@ export function bindRunningText(
   controls: readonly unknown[],
   infer: TextInference,
   clock: () => Date,
+  continuationId?: string | null,
 ) {
   const options = structuredClone(controls);
   return bindRunningExecution(db, dispatch, "NLU", (job) =>
-    prepareAdmittedText(db, accessToken, job, text, options, infer, clock),
+    prepareAdmittedText(
+      db,
+      accessToken,
+      job,
+      text,
+      options,
+      infer,
+      clock,
+      continuationId,
+    ),
   );
 }

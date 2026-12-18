@@ -130,6 +130,80 @@ El caso local usa un directorio temporal con ese `main.tf`.
 | `terraform plan -input=false -lock=false -detailed-exitcode -var=budget_total_usd=18` | Código 2. Plan de un recurso sintético. |
 | Mismo plan con `-var=budget_total_usd=18.01` | Código 1 por la precondición de presupuesto. |
 
+#### Ensayo de exclusión de estado (AP568)
+
+El 16 de diciembre de 2026 UTC se ejecutó `c7ad0cd` sobre `1e9bf20`
+en Windows AMD64 con Python 3.12 y Terraform 1.17.3. Se comprobó la
+firma del manifiesto con la huella publicada de HashiCorp
+`C874011F0AB405110D02105534365D9472D7468F` y el SHA-256 del ZIP
+`21755094fca331f6e29c07f8cb43fbf2827416ed35798eea32fcf6dade10b1b9`.
+El binario se ejecutó desde un directorio temporal. Terraform 1.9.5,
+la versión instalada, rechazó el argumento `use_lockfile`. La función
+se introdujo en Terraform 1.10. [Archivos de Terraform 1.17.3](https://releases.hashicorp.com/terraform/1.17.3/) ·
+[Clave de firma](https://www.hashicorp.com/en/trust/security#pgp-public-key) ·
+[Notas de Terraform 1.10](https://github.com/hashicorp/terraform/releases/tag/v1.10.0)
+
+El ensayo genera dos configuraciones ficticias y un servidor en
+`127.0.0.1` con credenciales de prueba. El servidor espera la lectura
+del estado con el primer plan ya bloqueado, y solo admite crear el
+objeto `.tflock` si falta. El segundo `plan` recibe una precondición
+incumplida y conserva intacto el bloqueo del primero. Una vez que
+termina el primero, el reintento adquiere y libera su propio bloqueo.
+Los dos planes exitosos proponen un `terraform_data` y el verificador
+rechaza peticiones de escritura sobre el objeto de estado.
+
+```powershell
+python ./infra/terraform/agenda/scripts/verify-state-lock.py $terraformVerificado --legacy (Get-Command terraform).Source
+```
+
+El comando espera la ruta del ejecutable verificado en
+`$terraformVerificado`. Los archivos del ensayo viven en un directorio
+temporal y la configuración apunta al servidor local. Se verificó el
+comportamiento del cliente con respuestas simuladas. Quedan pendientes
+la prueba en un bucket autorizado con versionado y cifrado, los permisos
+IAM reales y la selección de la versión operativa.
+[Backend S3 y permisos de bloqueo](https://developer.hashicorp.com/terraform/language/backend/s3#state-locking)
+
+#### Recuperación de una versión del estado (AP568 y AP569)
+
+El 17 de diciembre de 2026 en Windows, con Python 3.12 y el mismo ZIP
+verificado de Terraform 1.17.3, se probó `27d49ae`. La prueba usa un
+servidor HTTP efímero en `127.0.0.1`, estado ficticio en memoria y clientes
+en carpetas temporales. No requiere cuenta de AWS ni proveedores externos.
+
+```powershell
+python -B ./infra/terraform/agenda/scripts/verify-state-lock.py $terraformVerificado --legacy (Get-Command terraform).Source --recover
+python -B ./infra/terraform/agenda/scripts/test-state-recovery.py -v
+```
+
+PASS local. El primer plan conservó su bloqueo frente a otro plan y a una
+restauración. Tras liberarlo, el reintento del segundo plan pasó. Hubo dos
+adquisiciones y dos liberaciones. El cliente no escribió estado. El modo
+sin `--recover` también pasó. La versión 1.9.5 rechazó `use_lockfile`.
+
+El simulador comprueba la versión autorizada, la versión devuelta por el
+servidor, el SHA-256, la identidad del estado (`lineage`) y su número de
+serie. Rechazó versiones ajenas o ausentes, hash, serie o identidad
+incorrectos, un destino de otra línea de estado, un destino cambiado y
+la reutilización de la aprobación después de restaurar. Con una aprobación
+renovada creó una versión nueva que conserva las anteriores. El CLI real
+leyó la copia restaurada mediante [terraform state pull](https://developer.hashicorp.com/terraform/cli/commands/state/pull).
+El ensayo capturó la salida en memoria para comparar la serie, la identidad
+y los valores sintéticos marcados sensibles sin imprimirlos.
+
+Se reprodujo y corrigió una recuperación que ignoraba el bloqueo activo.
+Se valida el destino antes de leer y de nuevo dentro de la sección crítica
+que crea la versión. Dos pruebas detuvieron la respuesta HTTP durante la
+lectura e introdujeron, respectivamente, un bloqueo y un cambio de versión.
+En ambos casos se rechazó la restauración y se conservaron el bloqueo, el
+historial y la versión que correspondían al finalizar la lectura.
+
+AP568 y AP569 siguen parciales. La exclusión del simulador vive en un
+proceso. El ejercicio no demuestra atomicidad entre objetos de S3, permisos
+IAM, cifrado o aprobación humana operativa. Antes de ejecutar una
+[restauración de versiones en S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/RestoringPreviousVersions.html)
+se exige evidencia propia en un entorno autorizado.
+
 ### Red y condiciones de staging
 
 La verificación local usa el Dockerfile de pruebas con usuario sin privilegios,
@@ -281,3 +355,358 @@ Con la configuración aislada de Compose, el comando de la imagen pasó
 typecheck, lint, 162 pruebas Vitest y dos pruebas Node de voz. Vitest
 registró 31 pruebas omitidas. La verificación web con Edge se ejecuta
 en el host.
+
+### Alcance del plan de continuidad de T-029
+
+El [plan local de continuidad](../../infra/terraform/agenda/continuity/main.tf)
+calcula subtotales. La [prueba de réplica](runbooks/recuperacion-local.md)
+funciona en Docker. Ninguno de los dos configura recursos de AWS.
+
+Antes de diseñar una migración se debe identificar explícitamente la
+instalación autorizada, el volumen que alberga PostgreSQL, el destino de
+copias, el cómputo de recuperación, la zona alternativa y el modo de
+aislar al primario. No inferir réplicas a partir del número de volúmenes.
+Dos EBS convencionales no se sincronizan al adjuntarlos. Con
+[EBS Multi-AZ](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-multi-az-volumes.html)
+se solicita la zona de reserva al crear un volumen. Un volumen existente
+de una sola zona requiere migración a otro volumen desde una copia
+consistente. No se convierte en el lugar. Validar cifrado explícito, copia
+restaurable, cadena WAL, controles de T-032, corte y reversión antes de
+autorizar cualquier cambio.
+
+El modelo local de AWS CLI 2.32.21 no expuso el campo Multi-AZ en
+`aws ec2 create-volume --generate-cli-skeleton input`. La
+[referencia de AWS CLI](https://docs.aws.amazon.com/cli/latest/reference/ec2/create-volume.html)
+sí documenta la opción. Antes de aprovisionar, auditar la versión de
+CLI y confirmar compatibilidad del esquema del proveedor Terraform
+seleccionado con el campo, sus cambios y su lectura posterior. No
+sustituirlo por Multi-Attach ni crear dos discos sin replicación.
+No se añadieron proveedores, estado, credenciales, identificadores de
+cuenta ni dominios al repositorio.
+
+## T-029 · Red elegida y límites de acceso
+
+El 17 de diciembre de 2026 el titular eligió [EC2 privada y CloudFront](PRESUPUESTO-Y-GATES.md#diseño-elegido-para-diez-usuarios--17-de-diciembre-de-2026).
+El diseño se validará con los siguientes criterios antes de exponer tráfico.
+
+| Flujo | Comprobación de aceptación pendiente |
+| --- | --- |
+| DNS de Hostinger | Confirmar control de la zona, nombres para web y API, certificados, registros actuales y reversión. Mantener separados los registros de correo. |
+| CloudFront a S3 web | Solo lectura mediante OAC sobre el origen REST del bucket. Denegar acceso público directo. Ninguna cookie ni credencial de la API debe llegar al origen estático. |
+| CloudFront a API | [Origen VPC](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html) hacia EC2 sin IPv4 pública. Permitir ingreso HTTPS desde el grupo de servicio de CloudFront. Probar dos usuarios y revocación para descartar reutilización de respuestas privadas, incluidos errores y 304. |
+| EC2 a S3 | [Gateway Endpoint para S3](https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html) en las tablas de rutas privadas de las zonas activa y de recuperación. Validar lectura y escritura según rol y prefijo. Denegar al escritor acceso al estado de Terraform, borrado del histórico y modificación de la retención. |
+| Restauración | Verificar que el lector autorizado recupera la copia y la cadena comprimida tras el cambio de zona. Probar que un actor ajeno no obtiene los objetos. Mantener separadas las políticas de web, copias y estado. |
+
+El endpoint de tipo Gateway no tiene cargo propio. S3 factura almacenamiento
+y operaciones. No imponer a la web una condición global que exija que
+CloudFront acceda a través del endpoint de los respaldos. El tráfico de
+la instancia a servicios distintos de S3, incluidos GHCR, parches y correo,
+requiere una solución de salida presupuestada. La selección no añade NAT,
+otra distribución ni cambios en identidades. Las pruebas de red y permisos
+en AWS y los cambios DNS siguen sin ejecutar.
+
+## T-029 · Plan privado simulado y CI
+
+**17 de diciembre de 2026.** El titular autorizó el proveedor oficial,
+la CLI temporal y un flujo de comprobación automática sin credenciales AWS.
+`a7bd28d` añade el [modelo de infraestructura](../../infra/terraform/agenda/private)
+y `68c1484` el [flujo de GitHub](../../.github/workflows/terraform-check.yml).
+Aplica a PR y a cambios en `develop` que afecten la infraestructura o el flujo.
+El trabajo tiene lectura de contenido y no conserva credenciales del checkout.
+No solicita OIDC, no aplica planes y no publica artefactos de despliegue.
+
+### Verificación reproducible
+
+Desde la raíz con Terraform 1.17.3 y, para el último comando, Bash y AWS CLI
+2.43.7. El registro público de HashiCorp proporciona el proveedor durante la
+inicialización. No hace falta una sesión de AWS para estos comandos.
+
+```bash
+cd infra/terraform/agenda
+terraform fmt -check -recursive
+terraform -chdir=continuity init -backend=false
+terraform -chdir=continuity validate
+terraform -chdir=continuity test
+terraform -chdir=continuity plan -refresh=false -lock=false
+terraform -chdir=private init -backend=false -lockfile=readonly
+terraform -chdir=private validate
+terraform -chdir=private test
+bash scripts/verify-cli-offline.sh
+```
+
+| Alcance | Evidencia local | Pendiente |
+| --- | --- | --- |
+| AP520, AP1173, AP1175 | PASS de 17 pruebas y plan sin recursos en `continuity`. Seis precios públicos coinciden en Virginia. | Factura completa, impuestos, pruebas y carga real. |
+| AP508 e I01.03 | PASS del plan de `private` con [proveedor simulado](https://developer.hashicorp.com/terraform/language/tests/mocking) y de dos rechazos por zonas iguales o de otra región. Comprueba EC2 privada, ingreso HTTPS, S3, OAC, TTL de errores y política de API. | Certificado de origen, DNS, restricción por host y canal, pruebas de caché y seguridad reales. |
+| AP532 e I01.02 | Se comprobó el tamaño y cifrado del arranque y la plantilla del volumen de datos. La CLI temporal aceptó sin red los argumentos de creación, estado y conmutación. | No se probaron permisos de operación, creación, conexión, montaje ni conmutación reales. |
+
+El proveedor `hashicorp/aws` 6.75.0 está fijado en el archivo de bloqueo con
+hashes de Linux y Windows AMD64 obtenidos mediante `terraform providers lock`
+y firma de HashiCorp. La instancia, cuenta, roles, certificados, lista de
+prefijos y dominios son ficticios. La distribución se mantiene desactivada.
+Los planes de infraestructura usan exclusivamente `command = plan` bajo
+`terraform test`. El plan convencional corresponde solo a la calculadora.
+Las comprobaciones de CI fijan por SHA-256 los paquetes de Terraform y AWS
+CLI para Linux. Se validó localmente la firma de la [CLI de AWS](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)
+con la clave de AWS CLI Team antes de usar el archivo temporal en Docker
+sin red. La instalación de Windows 2.32.21 continúa sin cambios.
+
+### Multi-AZ y límites de la evidencia
+
+El [recurso de CloudFormation](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-properties-ec2-volume-multiavailabilityzoneconfiguration.html)
+permite declarar la réplica que falta en el recurso directo del proveedor.
+La [plantilla](../../infra/terraform/agenda/private/data-volume.json)
+conserva el volumen al eliminar o sustituir el recurso y exige dos zonas
+distintas. Terraform modela la conexión del volumen devuelto por la pila.
+Se cotejaron los nombres de los campos con el esquema regional y se confirmó
+su disponibilidad mediante `cloudformation describe-type` en modo lectura.
+La CLI autenticada también confirmó la oferta de t4g.small y las políticas
+administradas de CloudFront. Las consultas de catálogo no garantizan capacidad.
+
+El simulador no valida la ejecución de CloudFormation ni la deriva tras
+una conmutación. Antes de operar, reconciliar zona activa, identidad del volumen
+y estado de la pila. No reemplazar el disco para corregir una diferencia de
+zona. Faltan identidad y permisos definitivos, egreso para actualizaciones y
+correo, imágenes y arranque del servicio, custodia independiente, restauración
+y retención operativa. No se añadió una caducidad automática que pudiera
+eliminar WAL necesario. G10–G12 y la publicación siguen pendientes.
+
+## T-029 · Prueba temporal en AWS y arranque de la aplicación local
+
+El 17 de diciembre de 2026, el titular autorizó hasta 1 USD para una prueba
+temporal dentro del límite mensual de 18 USD. El ensayo de infraestructura
+usó el commit `0d6d252`, Terraform 1.17.3 y el proveedor AWS 6.75.0 en
+`us-east-1`. El plan local partió de estado vacío, con una etiqueta exclusiva
+de la prueba. Se verificó la AMI ARM64 publicada por Canonical, se cotejó
+`cloudformation validate-template` y se revisaron las 16 altas del plan
+guardado antes de aplicarlo. El plan se limitó a recursos temporales.
+
+| Control | Resultado |
+| --- | --- |
+| `terraform apply` | PASS. 16 altas, cero cambios y cero bajas. EC2 t4g.small privada, IMDSv2, dos subredes, endpoint Gateway de S3 y dos gp3 cifrados de 10 GiB. |
+| Frontend en S3 | PASS. Tres objetos coinciden con los SHA-256 de la compilación. Cifrado SSE-S3 y bloqueo de acceso público. Una consulta anónima desde la EC2 obtuvo HTTP 403 por el endpoint Gateway. |
+| ARM nativo | PASS de arranque de Ubuntu ARM64, dos vCPU y lectura del volumen de datos. Queda pendiente medir concurrencia de aplicación, PostgreSQL y voz. |
+| EBS en dos zonas | PASS. Cloud Control devolvió `multi-az-1` con una zona en espera. EC2 informó `in-sync` y `ready` durante la baja, después de desconectar el volumen. No se ensayó la conmutación ni la restauración de PostgreSQL. |
+| Retirada | PASS. El plan de baja coincidió con las 16 direcciones del plan de alta. Terraform eliminó las 16. AWS confirmó cero volúmenes, endpoints, buckets y VPC privadas de la prueba. La EC2 quedó en estado `terminated`. |
+
+El cálculo previo fue inferior a 0,10 USD. El cargo definitivo debe
+conciliarse cuando AWS publique la factura. La prueba no usó IP pública,
+NAT, balanceador administrado, registros DNS ni tráfico de usuarios.
+
+`2a887aa` añade la prueba [staging-local](../../infra/terraform/agenda/scripts/staging-local/verify.ps1)
+a GitHub Actions. Inicia un PostgreSQL desechable en loopback, aplica las 76
+migraciones, compila la web y arranca el servidor real y la vista previa
+por HTTPS. Las sesiones sin credencial devolvieron 401 y un origen ajeno
+403, ambas respuestas con `Cache-Control: no-store`. La web y su archivo
+JavaScript devolvieron 200. La integración de PostgreSQL pasó con 189
+pruebas al ejecutar un archivo a la vez. En dos ejecuciones paralelas
+fallaron dos pruebas de cuota de inicio de sesión en la base compartida.
+La prueba de staging las ejecuta en serie. El comportamiento de la suite
+paralela queda pendiente de aislar. Las pruebas de staging usan datos y
+certificados sintéticos y no ejercen el proveedor de correo.
+
+Para probar el recorrido AWS completo falta un nombre de origen y un
+certificado de una CA aceptada por CloudFront para ese nombre, además del
+artefacto de aplicación ARM64 y su configuración de ejecución, migración
+y custodia. El titular reservó los cambios de DNS.
+[Requisitos HTTPS entre CloudFront y el origen](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-https-cloudfront-to-custom-origin.html).
+G10–G12 siguen parciales y el pipeline de GitHub valida sin credenciales AWS.
+
+## T-029 · Nombres de staging en Hostinger
+
+El titular autorizó usar subdominios de `oamdevsol.site` para Agenda Virtual.
+Los dos certificados públicos se solicitaron en Virginia con validación
+por DNS. El certificado de CloudFront cubre los nombres de web y API. El
+certificado exportable corresponde al origen privado y se instalará en
+el proceso que termine TLS en EC2.
+
+| Nombre | Uso |
+| --- | --- |
+| `agenda-staging.oamdevsol.site` | Web de staging |
+| `api-agenda-staging.oamdevsol.site` | HTTPS de la API |
+| `origen-agenda-staging.oamdevsol.site` | Nombre TLS del origen VPC de CloudFront |
+
+El 17 de diciembre de 2026 se publicaron únicamente los tres CNAME de
+validación generados por ACM, con TTL de 300 segundos. Se verificó por
+Hostinger que los 12 registros anteriores conservaron exactamente su
+configuración. Las consultas a ambos servidores autoritativos y a dos
+resolutores públicos devolvieron los tres valores previstos. Los
+CNAME públicos de la web y la API se crean cuando la distribución de
+staging tenga un destino comprobado. La EC2 carece de dirección pública.
+
+Mantener los CNAME de validación para la renovación. Antes de habilitar
+tráfico, instalar y verificar el certificado, su cadena y el nombre de
+origen desde CloudFront. Conservar la clave privada fuera de Git y de
+los archivos de estado de Terraform. Ver [validación DNS de ACM](https://docs.aws.amazon.com/acm/latest/userguide/dns-validation.html)
+y [HTTPS hacia el origen](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-https-cloudfront-to-custom-origin.html).
+
+## T-029 · Certificados emitidos e imagen ARM64 de staging
+
+ACM emitió los dos certificados de staging. La comprobación de los
+certificados públicos verificó los nombres alternativos y la cadena.
+El certificado de navegador cubre la web y la API y el exportable
+cubre el origen privado. Ambos vencen el 3 de julio de 2027.
+
+`406b2a3` añade una [receta de imagen](../../infra/terraform/agenda/runtime/Dockerfile.backend)
+y un [constructor](../../infra/terraform/agenda/runtime/build.ps1). La
+receta fija la base Node, pnpm y el lockfile existentes. El contexto
+proviene de una lista explícita de archivos del commit, no del árbol
+de trabajo. La imagen conserva Node sin privilegios y el arranque
+HTTPS del backend limitado a loopback. El build Windows/Docker generó
+`linux/arm64` con ID local `sha256:7bd8c478a161b83626dd8200bc068da28c77be96c473d324abed66b3e0d29994`,
+1,05 GB informados por Docker y revisión `406b2a3d782efd5b04a40590b062fe544c9c6808`.
+
+`5ca41eb` añade el [ensayo de la imagen](../../infra/terraform/agenda/runtime/verify.ps1).
+En Docker Linux ARM64 emulado, con PostgreSQL 18.7 y credenciales ficticias,
+pasaron las 76 migraciones, el arranque de la API como UID 1000, HTTPS
+con un certificado de ensayo y los rechazos HTTP 401 y 403 con
+`Cache-Control: no-store`. Se rechazó un SHA incorrecto antes de crear
+contenedores. La segunda prueba cotejó el SHA esperado y retiró red,
+contenedores y archivos temporales. No se publicó la imagen.
+
+```powershell
+& ./infra/terraform/agenda/runtime/build.ps1 -Platform linux/arm64
+$sha = git rev-parse HEAD
+$image = "agenda-t029-backend:$($sha.Substring(0,12))-arm64"
+& ./infra/terraform/agenda/runtime/verify.ps1 -Image $image -Revision $sha -OpenSsl openssl
+```
+
+El ensayo requiere Docker, PostgreSQL 18.7 ya presente para ARM64 y
+OpenSSL local. En Windows se puede pasar la ruta de OpenSSL de Git.
+Prisma advirtió durante la generación y la migración que no detectó
+OpenSSL en la imagen y seleccionó su opción de compatibilidad. Las
+operaciones del ensayo completaron con éxito. La imagen de staging
+incluye las dependencias necesarias para ejecutar TypeScript y migraciones.
+Antes de publicación queda pendiente revisar tamaño, dependencias y parches.
+
+Faltan probar el balanceador con las réplicas reales, entregar y montar
+certificados y artefactos en EC2 por un canal autorizado, medir carga y
+realizar la recuperación con PostgreSQL en AWS. Esta evidencia cubre
+I01.01 y AP532 de forma parcial.
+
+## T-029 · TLS y reparto de réplicas con Nginx en laboratorio
+
+El titular autorizó la imagen oficial Nginx 1.30.9-alpine para la prueba
+local. El [ensayo](../../infra/terraform/agenda/runtime/verify.ps1)
+`a08814f` fija su digest
+`sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce`.
+En Docker 28.5.1 con ARM64 emulado se usó la imagen de backend de
+`406b2a3d782efd5b04a40590b062fe544c9c6808` y PostgreSQL 18.7.
+Las 76 migraciones y los controles de integración se ejecutaron con
+datos ficticios y una red interna sin puertos publicados.
+
+```powershell
+& ./infra/terraform/agenda/runtime/verify.ps1 -Image $image -Revision $sha -WithProxy -OpenSsl openssl
+```
+
+El proxy y las dos réplicas comparten la interfaz local. Los backends
+siguen escuchando exclusivamente en loopback y reciben el origen HTTPS
+exterior del ensayo. Nginx comprueba certificado, nombre y cadena del
+upstream. Su configuración no monta credenciales de la aplicación.
+La ruta de lectura puede pasar al backend restante cuando falla una
+réplica. La ruta de cierre de sesión desactiva los reintentos. Ambas rutas
+devuelven `Cache-Control: no-store`.
+
+Se verificó el aislamiento de las dos sesiones a través de ambos
+upstreams, el cierre de sesión con un solo intento y que el token
+revocado queda rechazado mientras la segunda cuenta sigue vigente.
+Tras detener A, B respondió todas las lecturas de la fase de fallo.
+El montaje y el origen del proxy se revisaron de forma independiente
+y se corrigieron las observaciones sobre el origen y la prueba de
+cierre de sesión durante una caída. No se habilitan TLS de producción,
+fusión de canales, acceso público, publicación de imágenes ni despliegue.
+Quedan pendientes el balanceador y el certificado real en AWS,
+capacidad bajo carga, red de salida y G11 operativo.
+
+## T-029 · Paquete de imágenes para entrega privada
+
+[El empaquetador](../../infra/terraform/agenda/runtime/package.ps1) exporta
+las tres imágenes ARM64 ya disponibles en el daemon local. El backend va
+ligado al SHA de su compilación. PostgreSQL y Nginx quedan fijados por digest
+en [image-lock.json](../../infra/terraform/agenda/runtime/image-lock.json).
+El verificador coteja también el digest OCI ARM64 de ambos. El flujo usa
+Docker API 1.49 o posterior y archivos OCI producidos por
+`docker image save --platform linux/arm64`.
+[Selección de plataforma en Docker](https://docs.docker.com/reference/cli/docker/image/inspect/).
+El destino debe ser un directorio nuevo. El empaquetador exporta los TAR y
+escribe el manifiesto en un directorio temporal junto al destino. Publica
+el paquete con un renombrado después de completar los hashes. Un error de
+exportación limpia los archivos temporales y permite reintentar con el
+mismo destino. El paquete contiene tres archivos
+TAR y un manifiesto con el origen de cada imagen, su nombre de importación,
+tamaño y SHA-256. Los certificados, claves, variables de sesión, datos y
+estado de Terraform se entregan por separado según su custodia.
+
+```powershell
+& ./infra/terraform/agenda/runtime/package.ps1 -BackendImage $image -Revision $sha -Destination $package
+```
+
+El operador comunica el SHA-256 de `manifest.json` por un canal autenticado
+independiente del directorio. Con Python 3.11 o posterior, el
+[verificador](../../infra/terraform/agenda/runtime/verify-package.py) valida
+contenido, arquitectura, revisiones, rutas y agregados OCI. Antes de importar
+comprueba las etiquetas existentes contra el digest de la variante ARM64.
+Una etiqueta con un digest distinto detiene la operación. Al repetir una
+importación válida reutiliza las imágenes ya coincidentes.
+
+```bash
+python3 verify-package.py "$PACKAGE_DIR" --expect-sha256 "$EXPECTED_MANIFEST_SHA256"
+python3 verify-package.py "$PACKAGE_DIR" --expect-sha256 "$EXPECTED_MANIFEST_SHA256" --load
+```
+
+Usar un directorio de entrega privado y estable mientras se verifica y carga
+el paquete. La huella autenticada protege el origen del manifiesto. Los
+hashes calculados sobre una copia recibida no reemplazan esa comprobación.
+
+El paquete local de prueba pesó 425 304 703 bytes, incluido el manifiesto.
+Se reimportaron las tres imágenes desde los TAR y la siguiente ejecución
+confirmó cero imágenes adicionales. Los binarios devolvieron ARM64,
+PostgreSQL 18.7 y Nginx 1.30.9. El backend importado volvió a pasar las
+76 migraciones, el cierre de sesión y la continuidad de lectura tras detener
+una réplica. Se rechazaron una huella de manifiesto equivocada y un TAR
+alterado de igual tamaño. La prueba emplea el backend de `406b2a3` en
+Docker ARM64 emulado y no es una medición de transferencia ni rendimiento
+en EC2. El paquete está preparado para el canal privado. Quedan pendientes
+el traslado por el endpoint de S3, la carga en EC2, los certificados de
+operación y las comprobaciones de costo y recuperación.
+
+En PowerShell se inyectó un fallo de `docker image save` durante la
+exportación de PostgreSQL, después de escribir parte del archivo. El
+destino y los archivos temporales quedaron ausentes. Al repetir con Docker
+en el mismo destino, el verificador aceptó las tres imágenes con el mismo
+SHA-256 de manifiesto. Otro intento conservó intacto el paquete completo.
+
+### Lectura del paquete desde la subred privada
+
+`aa2bb46` añade al [modelo simulado de red](../../infra/terraform/agenda/private/artifacts.tf)
+un bucket de artefactos cifrado, versionado y separado de la web y las
+copias de PostgreSQL. El perfil de la instancia recibe solo
+`s3:GetObjectVersion` para las cuatro claves bajo
+`packages/<sha256-del-manifiesto>/`. Cada clave se limita a su versión
+exacta y al endpoint de S3. La política del endpoint conserva las
+identidades diferenciadas de escritura de respaldo y de restauración.
+El perfil de artefactos carece de permiso para listar, escribir o borrar.
+[Permisos S3 por versión](https://docs.aws.amazon.com/AmazonS3/latest/userguide/amazon-s3-policy-keys.html).
+
+Después de una carga manual autorizada, registrar las cuatro versiones
+devueltas por S3 junto con la huella comunicada por el canal autenticado.
+Desde la EC2 privada con el perfil de lectura, ejecutar
+
+```bash
+bash fetch-package.sh "$BUCKET" "$EXPECTED_ACCOUNT" "$EXPECTED_MANIFEST_SHA256" \
+  "$PACKAGE_DIR" "$MANIFEST_VERSION" "$BACKEND_VERSION" "$POSTGRES_VERSION" "$PROXY_VERSION"
+```
+
+[La descarga](../../infra/terraform/agenda/runtime/fetch-package.sh)
+pide las versiones exactas al propietario indicado y usa un directorio
+temporal privado junto al destino. Solo publica el directorio si el
+manifiesto y los tres TAR pasan la verificación. Una descarga incompleta
+o un destino que aparezca durante la operación deja la versión previa
+intacta. La carga en Docker es un paso comprobable independiente.
+
+El plan simulado pasó cuatro pruebas, incluida la denegación de una versión
+S3 `null`. La forma de la petición de CLI se verificó contra loopback.
+El ensayo automatizado de descarga usa una CLI ficticia para comprobar los
+argumentos y la publicación local, incluida la copia alterada.
+Faltan el aprovisionamiento autorizado y la comprobación de los permisos
+de extremo a extremo desde la EC2 real.

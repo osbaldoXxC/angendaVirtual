@@ -60,9 +60,9 @@ def normalize_time(value: object, *, clock_format: Literal["auto", "24h"] = "aut
     text = _normalize(value)
     if text is None or clock_format not in ("auto", "24h"):
         return TimeMention("invalid")
-    if text in ("mediodia", "el mediodia"):
+    if text in ("mediodia", "el mediodia", "al mediodia"):
         return TimeMention("resolved", time(12), (time(12),))
-    if text in ("medianoche", "la medianoche", "la media noche"):
+    if text in ("medianoche", "la medianoche", "la media noche", "a medianoche", "a la medianoche"):
         return TimeMention("resolved", time(0), (time(0),))
     text = re.sub(r"^(?:a las |a la |las |la )", "", text)
     suffix = re.search(r"\s+(a\.?\s*m\.?|p\.?\s*m\.?|de la manana|de la tarde|de la noche|por la manana|por la tarde|por la noche)$", text)
@@ -76,13 +76,16 @@ def normalize_time(value: object, *, clock_format: Literal["auto", "24h"] = "aut
     elif len(pieces) == 1:
         leading_zero = bool(re.fullmatch(r"0[0-9]", text))
         modifier = re.fullmatch(r"(.+?) y (cuarto|media|[a-z ]+|[0-9]{1,2})", text)
+        hour_text = modifier[1] if modifier else text
+        if re.fullmatch(r"[0-9]{3}", hour_text):
+            return TimeMention("invalid")
+        hour = _number(hour_text)
         if modifier:
-            hour = _number(modifier[1])
             minute = {"cuarto": 15, "media": 30}.get(modifier[2])
             if minute is None:
                 minute = _number(modifier[2])
         else:
-            hour, minute = _number(text), 0
+            minute = 0
     else:
         return TimeMention("invalid")
     if hour is None or minute is None or not 0 <= hour <= 23 or not 0 <= minute <= 59:
