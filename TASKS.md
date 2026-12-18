@@ -357,10 +357,9 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Validación IA en Máquina A · AP976–979/AP991.** PostgreSQL 18.7 sintético, nlu-proposal-turn.integration.test.ts: 9/9 PASS en 4d8ca87. Caduca en 30 minutos incluso al refrescar el token, rechaza sesión y revisión de vínculo ajenas, no renueva un reintento idéntico y descarta respuestas tras revocación. Dos trabajos NLU admitidos por separado probaron la entrega de una propuesta revisable tras corregir la instrucción completa. Un contexto activo por sesión en RAM sin guardar texto ni recuperar historial. El transporte público conserva sus llamadas de una sola instrucción; la continuación es un contrato interno del anfitrión. AP990 ensayó Redis 8.0.5/RAM aislados con 16 operaciones, ocho rechazos por ámbito y TTL por opción; huella 13fbd14ba58dcfaee44bc920bc3490f75c3eca4ddd38e979907a262aaa1e899c. El p95 Redis incluye iniciar redis-cli por operación.
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
-
-## BLOCKED
 - **Propuesta ML05.04 para ML08/I02.** En 96 diálogos sintéticos Windows AMD64/Python 3.12.4, las ventanas 4/8/16/32 conservaron 320/384/448/480 referencias esperadas, con 160/96/32/0 ausencias y 0 fallos críticos por representación. Con 32, el modelo compacto retuvo 775706 bytes frente a 1608208 de la representación completa; p95 local 43,27 y 21,73 μs respectivamente. Huella `979373bb82dcefa04d430db8a65be5b2bc267293089010170927c05cc0dbff5d`. Proponer 32 con representación compacta para repetir al integrar el cliente y las referencias históricas, condicionado a evidencia de coste y exactitud. El anfitrión local retiene solo la aclaración vigente y pide reenviar la instrucción completa. No se fija un límite de producto con este ensayo.
 
+## BLOCKED
 
 ### T-024 — ML06 — Calibración y calidad
 
