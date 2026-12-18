@@ -260,7 +260,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ### T-027 — ML09 — STT autoalojado
 
 - **ID:** T-027
-- **Assignee/Machine:** B
+- **Assignee/Machine:** A
 - **Ficha de origen:** [ML09](docs/gobierno/tareas/ML09.md) · F05 · P1
 - **Objetivo:** Evaluar e integrar el STT autoalojado con buffers en memoria y revisión de transcripciones.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
@@ -270,12 +270,15 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10) Máximo 60 s/10 MB, audio no persistido, eliminación inmediata, incertidumbre requiere aclaración y cancelación segura.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL habilitado para la Máquina B, titular del lease y del PR #90. T-019 integrado. El usuario acepta el ensayo de sesión en emulador Android 14 de T-015 para reanudar la integración local de STT con datos ficticios. Esta decisión sustituye la espera de un teléfono físico para ese alcance. Conservar la reserva de B y su trabajo previo.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** IN_PROGRESS · Máquina A retoma #90 sobre T-015 ya integrado. Evidencia local de límites, revisión de transcripción, cancelación y revocación. #90 sujeto a la revisión y CI del SHA final. Captura física, matriz de formatos nativos y carga en ARM64 quedan en I02; no se activa un motor ni se despliega.
+- **Antecedente del corte parcial:** El ensayo de T-015 en emulador Android 14 habilitó la integración STT local con datos ficticios. Máquina A toma la rama, el PR #90 y el lease vigentes y conserva el trabajo anterior.
+- **Integración local de B:** ML09.04/05 · AP414/781/808/1164/1165. En apps/backend/src/stt-running-job.ts cortar el flujo al revocar y rechazar respuestas tardías. Rutas adicionales exclusivas de STT dentro del módulo para el ensayo local de 2cb8e10: apps/mobile/src/stt/mobile-stt-session.ts y apps/backend/tests/stt-mobile-session.integration.test.ts. Componer la sesión de T-015 sin editarla. Datos sintéticos, prueba de cancelación y revisión en RAM. Sin activar micrófono, permisos, transporte real ni cambios de seguridad.
 - **Programación independiente:** 04 · Admisión y limpieza de flujos de bytes sintéticos sin micrófono.
 - **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/tests/test_stt_turn.py`.
+- **Ampliación local de B en las mismas rutas:** ML09.04 · AP781/AP808. Cancelación durante construcción y reconocimiento, cierre del iterador real y limpieza ante errores. Pruebas con WAV y reconocedor ficticios, sin captura ni transporte.
 - **Aceptación local:** Rechazar exceso de bytes o duración sin persistir audio ni dejar buffers al cancelar.
-- **Integración y validación:** H6. El [ensayo M01.03–04](docs/operacion/t015-dispositivos.md) en API 34 cubre la entrada local de T-027. B puede conectar el flujo sintético con la sesión en el entorno local y verificar que un bloqueo o cancelación detenga el flujo y descarte resultados tardíos. Mantener los límites y la limpieza de audio en RAM. Siguen pendientes la captura real, los permisos, los formatos del dispositivo, la evaluación de Vosk y carga ARM y G08. Esta excepción no cierra ML09 ni habilita T-028.
+- **Integración y validación:** H6. El [ensayo M01.03–04](docs/operacion/t015-dispositivos.md) en API 34 cubre la entrada local. La prueba sintética en PostgreSQL con Vosk verifica límites, lock, cancelación y descarte de resultados tardíos. I02 conserva captura física, formatos nativos, permisos, G08 de dispositivo y carga ARM64.
 - **Subtareas de la ficha**
   - ML09.01. Evaluar Vosk español/ARM64
   - ML09.02. formatos compatibles
@@ -283,6 +286,10 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - ML09.04. streaming y buffers
   - ML09.05. revisión de transcripción
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- **Validación IA en Máquina A · ML09.01–05.** Windows AMD64, PostgreSQL 18.7 sintético y Vosk 0.3.45/modelo español 0.42. `python -B -m unittest discover -s packages/agenda_nlu/tests -p 'test_stt*.py'` con PYTHONPATH del paquete: 13/13 PASS en `eccae96`. `pnpm exec vitest run --config apps/backend/vitest.integration.config.mjs --no-file-parallelism apps/backend/tests/stt-mobile-session.integration.test.ts` con PostgreSQL aislado y AGENDA_STT_SYNTHETIC_LAB: 15/15 PASS en el árbol de código de `2b8e405`, incluida la transcripción real de un enunciado ficticio solo para revisión. La suite ejercita sesión, cancelación, revocación, carga tardía y descarte de revisión sin almacenamiento durable.
+- **Medición local de Vosk.** Dos enunciados sintéticos y voz SAPI española, PCM16 mono de 22 050 Hz normalizado a 16 000 Hz. Muestras de 3,214 y 3,014 segundos, WER/CER 0 para estas muestras y para la segunda al 10 % de volumen. El silencio equivalente devolvió unavailable sin revisión. Una voz sintética en Windows AMD64: no acredita calidad general ni ARM64. I02 deuda aceptada: permisos y formatos de captura nativos, variedad de voz/ruido, accesibilidad física y carga de ARM64 de destino. Sin audio real, retención ni despliegue.
+- **Repetición sobre A06 integrado.** Prisma generate/validate y 78 migraciones aplicadas en PostgreSQL 18.7 sintético. La suite local con Vosk pasó 15/15 sobre `194e805`. La fusión del PR y el registro DONE siguen el flujo de cierre de la Orquesta.
+
 
 ### T-028 — ML10 — Voz y TTS
 
