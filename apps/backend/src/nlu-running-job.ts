@@ -52,6 +52,14 @@ export function bindRunningExecution<T>(
             AND j.started_at>=j.admitted_at AND j.started_at<j.wait_until
             AND j.started_at<=clock_timestamp() AND j.execution_until>clock_timestamp()
             AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND s.access_expires_at>clock_timestamp()
+            AND (
+              (j.user_id=j.owner_id AND ${linkRevision}::int IS NULL)
+              OR (j.user_id<>j.owner_id AND EXISTS (
+                SELECT 1 FROM owner_assistant_links link
+                WHERE link.owner_id=j.owner_id AND link.assistant_id=j.user_id
+                  AND link.status='ACTIVE' AND link.revision=${linkRevision}::int
+              ))
+            )
         `;
         return rows.length === 1
           ? rows[0].execution_until.getTime()
@@ -59,15 +67,28 @@ export function bindRunningExecution<T>(
       }
       const deadline = await readDeadline();
       if (deadline === undefined || signal.aborted) return unavailable;
-      return await run({
+      const result = await run({
         actorId,
         sessionId,
         ownerId,
         linkRevision,
         signal,
         deadline,
-        isCurrent: async () => (await readDeadline()) === deadline,
+        isCurrent: async () =>
+          !signal.aborted &&
+          (await readDeadline()) === deadline &&
+          !signal.aborted,
       });
+      // A worker can return after the coordinator revoked its grant. Keep the
+      // final delivery bound to the same execution, even if a worker stopped
+      // checking isCurrent as it finished.
+      if (
+        signal.aborted ||
+        (await readDeadline()) !== deadline ||
+        signal.aborted
+      )
+        return unavailable;
+      return result;
     } catch {
       return unavailable;
     }
