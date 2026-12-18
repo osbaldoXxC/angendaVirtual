@@ -1,10 +1,13 @@
 from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 import torch
 
 from agenda_nlu.family_calibration import metrics, review_scores
 from agenda_nlu.weak_training import Record
+from agenda_nlu.validation_evaluation import evaluate_development
 
 
 class FamilyCalibrationTest(unittest.TestCase):
@@ -36,3 +39,9 @@ class FamilyCalibrationTest(unittest.TestCase):
         for invalid in (self.logits*float("nan"),self.logits[:1]):
             with self.assertRaises(ValueError):
                 metrics(invalid,labels,1.)
+
+    def test_evaluation_rejects_unrecognized_proposal_before_reading_input(self):
+        with TemporaryDirectory() as directory:
+            missing = Path(directory) / "must-not-be-read.jsonl"
+            with self.assertRaisesRegex(ValueError, "proposal SHA"):
+                evaluate_development(missing, "0" * 64, "wrong-proposal")
