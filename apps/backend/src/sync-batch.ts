@@ -132,7 +132,11 @@ const syncOperationSchema = z.discriminatedUnion("action", [
   z.strictObject({
     ...common,
     action: z.literal("prepareDelegation"),
-    payload: z.record(z.string(), z.unknown()),
+    payload: z.strictObject({
+      appointmentId: uuid,
+      baseVersion: version,
+      assigneeId: uuid,
+    }),
   }),
 ]);
 
@@ -218,6 +222,7 @@ function resultFor(
   switch (result.status) {
     case "created":
     case "applied":
+    case "assigned":
     case "completed":
     case "acknowledged":
     case "resolved":
@@ -330,17 +335,11 @@ export async function executeSyncBatch(
       continue;
     }
 
-    if (
-      operation.action === "prepareApproval" ||
-      operation.action === "prepareDelegation"
-    ) {
+    if (operation.action === "prepareApproval") {
       const blocked = {
         opId: operation.opId,
         status: "blocked" as const,
-        code:
-          operation.action === "prepareApproval"
-            ? "ONLINE_APPROVAL_REQUIRED"
-            : "UNSUPPORTED_OPERATION",
+        code: "ONLINE_APPROVAL_REQUIRED",
       };
       outcomes.set(operation.opId, blocked);
       results.push(blocked);

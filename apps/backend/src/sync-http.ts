@@ -12,6 +12,7 @@ import { acknowledgeOwnAssignment } from "./assignment-acknowledgments.js";
 import { completeOwnAssignment } from "./assignment-completion.js";
 import { mutateAppointmentComment } from "./appointment-comments.js";
 import { createAppointmentChangeRequest } from "./appointment-change-requests.js";
+import { assignAppointment } from "./appointment-assignments.js";
 import { changeAppointmentDeletion } from "./appointment-soft-delete.js";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { readAppointmentAccessToken } from "./timed-appointment-http.js";
@@ -124,9 +125,16 @@ async function executeOperation(
     case "prepareApproval":
       // executeSyncBatch handles this as online-only and never calls a service.
       return { status: "unavailable" };
-    case "prepareDelegation":
-      // No offline delegation service is currently authorized for this route.
-      return { status: "invalid" };
+    case "prepareDelegation": {
+      const { appointmentId, ...body } = operation.payload;
+      return assignAppointment(
+        prisma,
+        token,
+        appointmentId,
+        { ...body, requestKey: operation.opId },
+        clock,
+      );
+    }
   }
 }
 

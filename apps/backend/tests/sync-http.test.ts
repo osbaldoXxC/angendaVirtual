@@ -10,6 +10,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { assignAppointment } from "../src/appointment-assignments.js";
 import { authenticateAccessToken } from "../src/session-tokens.js";
 import { createSyncRouter } from "../src/sync-http.js";
 import { createOwnedTimedAppointment } from "../src/timed-appointment-service.js";
@@ -22,6 +23,10 @@ vi.mock("../src/timed-appointment-service.js", async (original) => ({
   ...(await original<typeof import("../src/timed-appointment-service.js")>()),
   createOwnedTimedAppointment: vi.fn(),
 }));
+vi.mock("../src/appointment-assignments.js", async (original) => ({
+  ...(await original<typeof import("../src/appointment-assignments.js")>()),
+  assignAppointment: vi.fn(),
+}));
 
 const origin = "https://agenda.example.invalid";
 const actorId = "00000000-0000-4000-8000-000000000010";
@@ -30,6 +35,7 @@ const opId = "00000000-0000-4000-8000-000000000001";
 const token = "A".repeat(43);
 const authenticate = vi.mocked(authenticateAccessToken);
 const createAppointment = vi.mocked(createOwnedTimedAppointment);
+const assign = vi.mocked(assignAppointment);
 
 const createTimed = {
   operations: [
@@ -87,6 +93,7 @@ afterAll(async () => {
 beforeEach(() => {
   authenticate.mockReset();
   createAppointment.mockReset();
+  assign.mockReset();
 });
 
 function send(headers: Record<string, string>, body: unknown = createTimed) {
@@ -140,5 +147,38 @@ describe("sync HTTP boundary", () => {
     expect(createAppointment.mock.calls[0][2]).toMatchObject({
       requestKey: opId,
     });
+  });
+
+  it("passes a prepared delegation to the normal owner assignment service", async () => {
+    const appointmentId = "00000000-0000-4000-8000-000000000019";
+    const assigneeId = "00000000-0000-4000-8000-000000000021";
+    const body = {
+      operations: [
+        {
+          opId,
+          action: "prepareDelegation",
+          payload: { appointmentId, assigneeId, baseVersion: 7 },
+        },
+      ],
+    };
+    authenticate.mockResolvedValue({ userId: actorId, sessionId });
+    assign.mockResolvedValueOnce({ status: "assigned", version: 8 });
+    const response = await send(
+      {
+        Origin: origin,
+        "X-Agenda-CSRF": "1",
+        Cookie: `__Host-agenda_access=${token}`,
+      },
+      body,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      results: [{ opId, status: "applied", version: 8 }],
+    });
+    expect(assign.mock.calls[0].slice(1, 4)).toEqual([
+      token,
+      appointmentId,
+      { requestKey: opId, assigneeId, baseVersion: 7 },
+    ]);
   });
 });
