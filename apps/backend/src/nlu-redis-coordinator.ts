@@ -31,6 +31,52 @@ redis.call('SADD', KEYS[3], ARGV[1])
 return 'admitted'
 `;
 
+// Only a matching worker can relinquish the slot after it has stopped. A
+// processing timeout invalidates its output but never releases the slot.
+export const NLU_WORKER_LUA = `
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local active = redis.call('HMGET', KEYS[3], 'id', 'grant', 'deadline')
+if ARGV[1] ~= 'claim' then
+  if not active[1] or active[1] ~= ARGV[2] or active[2] ~= ARGV[3] then
+    return 'stale'
+  end
+  if ARGV[1] == 'can-publish' then
+    if now >= tonumber(active[3]) then return 'expired' end
+    return 'current'
+  end
+  if ARGV[1] ~= 'stopped' then return 'invalid' end
+  redis.call('DEL', KEYS[3])
+  return 'released'
+end
+if active[1] then return 'busy' end
+
+local expired = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', now - 60000)
+for _, id in ipairs(expired) do
+  redis.call('ZREM', KEYS[1], id)
+  redis.call('HDEL', KEYS[2], id)
+end
+local pending = redis.call('ZRANGE', KEYS[1], 0, -1)
+local id, account, oldest
+for _, candidate in ipairs(pending) do
+  local owner = redis.call('HGET', KEYS[2], candidate)
+  if not owner then return 'invalid' end
+  local served = tonumber(redis.call('ZSCORE', KEYS[4], owner)) or 0
+  if not oldest or served < oldest then
+    id, account, oldest = candidate, owner, served
+  end
+end
+if not id then return 'empty' end
+local latest = redis.call('ZREVRANGE', KEYS[4], 0, 0, 'WITHSCORES')
+local sequence = (tonumber(latest[2]) or 0) + 1
+local deadline = now + 60000
+redis.call('HSET', KEYS[3], 'id', id, 'grant', ARGV[2], 'deadline', deadline)
+redis.call('ZADD', KEYS[4], sequence, account)
+redis.call('ZREM', KEYS[1], id)
+redis.call('HDEL', KEYS[2], id)
+return {id, deadline}
+`;
+
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 type Admission =
@@ -55,7 +101,56 @@ export function createNluAdmissionExperiment(
     throw new TypeError("Expected a synthetic UUID namespace");
   const prefix = `nlu-lab:{${namespace}}`;
   const keys = [`${prefix}:pending`, `${prefix}:accounts`, `${prefix}:seen`];
+  const workerKeys = [
+    keys[0],
+    keys[1],
+    `${prefix}:active`,
+    `${prefix}:account-order`,
+  ];
+  async function workerResult(
+    action: "can-publish" | "stopped",
+    jobId: string,
+    grantId: string,
+  ) {
+    if (!uuid.test(jobId) || !uuid.test(grantId))
+      throw new TypeError("Expected opaque UUIDs");
+    return redis.eval(NLU_WORKER_LUA, workerKeys, [action, jobId, grantId]);
+  }
   return {
+    async claim(grantId: string) {
+      if (!uuid.test(grantId))
+        throw new TypeError("Expected an opaque grant UUID");
+      const reply = await redis.eval(NLU_WORKER_LUA, workerKeys, [
+        "claim",
+        grantId,
+      ]);
+      if (reply === "busy" || reply === "empty") return { status: reply };
+      if (
+        !Array.isArray(reply) ||
+        reply.length !== 2 ||
+        typeof reply[0] !== "string" ||
+        !uuid.test(reply[0]) ||
+        !Number.isSafeInteger(reply[1]) ||
+        reply[1] <= 0
+      )
+        throw new Error("Invalid claim result");
+      return {
+        status: "claimed" as const,
+        jobId: reply[0],
+        deadlineMs: reply[1] as number,
+      };
+    },
+    async canPublish(jobId: string, grantId: string) {
+      const reply = await workerResult("can-publish", jobId, grantId);
+      if (reply === "current" || reply === "expired" || reply === "stale")
+        return reply;
+      throw new Error("Invalid worker result");
+    },
+    async confirmStopped(jobId: string, grantId: string) {
+      const reply = await workerResult("stopped", jobId, grantId);
+      if (reply === "released" || reply === "stale") return reply;
+      throw new Error("Invalid worker result");
+    },
     async admit(jobId: string, accountId: string): Promise<Admission> {
       if (!uuid.test(jobId) || !uuid.test(accountId))
         throw new TypeError("Expected opaque UUIDs");
