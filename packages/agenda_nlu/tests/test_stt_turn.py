@@ -60,6 +60,27 @@ class SttTurnTest(unittest.TestCase):
         self.assertEqual(prepare(edited.review, 2).status, "review_required")
         self.assertEqual(prepare(edited.review, 1).status, "stale")
 
+    def test_silence_never_becomes_a_reviewable_instruction(self):
+        events = []
+
+        class Recognizer:
+            def AcceptWaveform(self, data):
+                return False
+
+            def FinalResult(self):
+                return json.dumps({"text": ""})
+
+            def Reset(self):
+                events.append("reset")
+
+        outcome = transcribe_pcm_wav(
+            self.scope, [wav(bytes(2))], create=Recognizer,
+            active=lambda: True, clock=lambda: 0,
+        )
+        self.assertNotEqual(outcome.status, "review_required")
+        self.assertIsNone(outcome.review)
+        self.assertEqual(events, ["reset"])
+
     def test_cancellation_before_the_next_read_resets_and_closes(self):
         events = []
 
