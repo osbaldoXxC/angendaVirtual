@@ -297,6 +297,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 
 
 - **Validación IA de Máquina A · W02.01–05.** Edge 158 y axe-core 4.14.1, tarball fijado por SRI. Tres suites en apps/web/tests/collaboration PASS 8/8 en fc9b17a: teclado, estados de bandeja, reintento de acuse, preferencias, purga de búsqueda al perder alcance y auditoría axe de bandeja, acuse y preferencias es-MX/en-US. Un caso HTTP adicional PASS en 5ad540b con PostgreSQL 18.7 y 78 migraciones: detalle 200, revocación de vínculo 404 sin título y revocación de sesión 401 sin ID. Los casos Edge aíslan HTTP; la prueba SQL no abre el navegador. I02 deuda aceptada: matriz de navegadores, lectores físicos y validación agregada G05.
+- **Integración W02 de Máquina A.** AGENDA_W02_E2E=1 sobre el config Vitest de colaboración, Edge 158 y PostgreSQL 18.7 (78 migraciones): PASS 1/1 en el flujo de bandeja con backend real y fixture de sesión sintética. Teclado abre el detalle, el router niega con 404 tras revocar vínculo y la vista retira el contenido. Tras revocar la sesión, 401 elimina avisos y llama al cierre del contenedor. El proxy de laboratorio limita las peticiones al router local. I02 conserva navegadores y lectores físicos, y G05 agregado.
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
