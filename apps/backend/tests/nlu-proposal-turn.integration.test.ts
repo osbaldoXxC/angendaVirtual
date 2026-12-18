@@ -3,6 +3,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { NluProposalTurn } from "../src/nlu-proposal-turn.js";
+import { prepareAdmittedText } from "../src/nlu-text-turn.js";
 import {
   issueAuthenticatedSession,
   revokeOwnedSession,
@@ -191,5 +192,101 @@ it("rejects a backwards clock after a retry even if still inside the nominal win
     });
   } finally {
     turn.close();
+  }
+});
+
+it("returns a temporal clarification only for the live account and session", async () => {
+  const actorId = randomUUID();
+  await db.user.create({
+    data: { id: actorId, calendar: { create: { id: randomUUID() } } },
+  });
+  try {
+    const issuedSession = await db.$transaction((tx) =>
+      issueAuthenticatedSession(tx, actorId, null, issued),
+    );
+    if (issuedSession.status !== "issued")
+      throw new Error("Synthetic session required");
+    const { accessToken, sessionId } = issuedSession;
+    const clock = () => issued;
+    const job = {
+      actorId,
+      ownerId: actorId,
+      sessionId,
+      linkRevision: null,
+      deadline: Date.now() + 60000,
+      signal: new AbortController().signal,
+      isCurrent: async () => true,
+    };
+    const utterance = "Agenda una revisión el sábado a la una y media";
+    const clarification = {
+      status: "clarification_required",
+      questions: ["¿A la una y media de la mañana o de la tarde?"],
+    };
+    let calls = 0;
+    const infer = async () => {
+      calls++;
+      return clarification;
+    };
+    for (const foreign of [
+      { ...job, actorId: owner },
+      { ...job, sessionId: randomUUID() },
+      { ...job, ownerId: owner, linkRevision: 1 },
+    ]) {
+      expect(
+        await prepareAdmittedText(
+          db,
+          accessToken,
+          foreign,
+          utterance,
+          [],
+          infer,
+          clock,
+        ),
+      ).toEqual({ status: "unavailable" });
+    }
+    expect(calls).toBe(0);
+    expect(
+      await prepareAdmittedText(
+        db,
+        accessToken,
+        job,
+        utterance,
+        [],
+        infer,
+        clock,
+      ),
+    ).toEqual(clarification);
+    expect(calls).toBe(1);
+    expect(
+      await prepareAdmittedText(
+        db,
+        accessToken,
+        job,
+        utterance,
+        [],
+        async () => {
+          expect(
+            await db.$transaction((tx) =>
+              revokeOwnedSession(tx, actorId, sessionId, issued),
+            ),
+          ).toBe(true);
+          return clarification;
+        },
+        clock,
+      ),
+    ).toEqual({ status: "unavailable" });
+    expect(
+      await db.civilAppointment.count({ where: { ownerId: actorId } }),
+    ).toBe(0);
+    expect(
+      await db.timedAppointment.count({ where: { ownerId: actorId } }),
+    ).toBe(0);
+  } finally {
+    await db.refreshToken.deleteMany({
+      where: { session: { userId: actorId } },
+    });
+    await db.authSession.deleteMany({ where: { userId: actorId } });
+    await db.calendar.deleteMany({ where: { ownerId: actorId } });
+    await db.user.deleteMany({ where: { id: actorId } });
   }
 });
