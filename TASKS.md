@@ -537,7 +537,7 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol (high) · Máquina A.
-- **Estado:** BLOCKED para el cierre del módulo. I01.04 tiene evidencia local PARTIAL en `66eb9f2` sobre PostgreSQL 18.7 AMD64 y ARM64 emulado. Quedan el presupuesto completo, ingreso y estado operativo, ARM nativo y los gates G10–G12 aplicables. A conserva el lease.
+- **Estado:** BLOCKED para el cierre del módulo. I01.04 está integrado como corte parcial en `296c621`. El arranque ARM64 nativo y la conexión EBS se comprobaron en una prueba anterior. El paquete de staging, su descarga desde S3 simulado y el reparto HTTPS entre réplicas se verificaron en laboratorio. Queda pendiente validar la entrega privada del paquete y TLS en el ingreso real. G10 requiere medir carga representativa de la aplicación en ARM64. G11 requiere ensayar la conmutación entre zonas, restaurar y reconciliar datos y permisos, y medir RPO/RTO. Para G12 falta el total mensual con uso, impuestos y cargos de las pruebas. A conserva el lease y el PR #101 sigue en borrador.
 - **Reserva propia revalidada:** A creó el lease el 2026-12-16T01:24:15Z sobre `c6dc180`. Tras la entrega parcial de #81 continúa en el PR #101.
 - **Subtareas de la ficha**
   - I01.01. Auditar Docker/ARM
