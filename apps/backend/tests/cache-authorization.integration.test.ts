@@ -5,6 +5,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createAgendaReader } from "../src/cache/redis-adapter.js";
+import { createOwnedAgendaRouter } from "../src/owned-agenda-http.js";
 import { createTimedAppointmentRouter } from "../src/timed-appointment-http.js";
 import {
   authenticateAccessToken,
@@ -161,6 +162,68 @@ it("revalidates HTTP detail after a revision and before returning 304", async ()
     );
     const revoked = await request(fresh);
     expect(revoked.status).toBe(401);
+    expect(await revoked.text()).toBe("");
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+});
+
+it("scopes owned calendar validators to a live session", async () => {
+  const first = await db.$transaction((tx) =>
+    issueAuthenticatedSession(tx, ownerId, null, issued),
+  );
+  const second = await db.$transaction((tx) =>
+    issueAuthenticatedSession(tx, ownerId, null, issued),
+  );
+  if (first.status !== "issued" || second.status !== "issued") {
+    throw new Error("Expected two sessions");
+  }
+  const origin = "https://agenda.example.invalid";
+  const app = express();
+  app.use(
+    createOwnedAgendaRouter({
+      prisma: db,
+      clock,
+      channel: { kind: "web", origin },
+    }),
+  );
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("Expected loopback");
+    const request = (accessToken: string, etag?: string) =>
+      fetch("http://127.0.0.1:" + address.port + "/mine", {
+        headers: {
+          Origin: origin,
+          Cookie: "__Host-agenda_access=" + accessToken,
+          ...(etag ? { "If-None-Match": etag } : {}),
+        },
+      });
+    const initial = await request(first.accessToken);
+    expect(initial.status).toBe(200);
+    expect(await initial.json()).toEqual({ calendarId, ownerId });
+    expect(initial.headers.get("cache-control")).toContain("no-store");
+    expect(initial.headers.get("access-control-expose-headers")).toBe("ETag");
+    const etag = initial.headers.get("etag");
+    if (!etag) throw new Error("Expected ETag");
+
+    const unchanged = await request(first.accessToken, etag);
+    expect(unchanged.status).toBe(304);
+    expect(await unchanged.text()).toBe("");
+    const otherSession = await request(second.accessToken, etag);
+    expect(otherSession.status).toBe(200);
+    expect(otherSession.headers.get("etag")).not.toBe(etag);
+
+    await db.$transaction((tx) =>
+      revokeOwnedSession(tx, ownerId, first.sessionId, clock()),
+    );
+    const revoked = await request(first.accessToken, etag);
+    expect(revoked.status).toBe(401);
+    expect(revoked.headers.has("etag")).toBe(false);
     expect(await revoked.text()).toBe("");
   } finally {
     await new Promise<void>((resolve, reject) =>
