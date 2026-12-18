@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { mutateCollaboration } from "./collaboration-mutation.js";
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 const bodySchema = z.strictObject({
@@ -36,7 +36,7 @@ export async function completeOwnAssignment(
   const target = uuid.safeParse(assignmentId),
     parsed = bodySchema.safeParse(body);
   if (!target.success || !parsed.success) return { status: "invalid" };
-  return prisma.$transaction(async (tx): Promise<Result> => {
+  return mutateCollaboration(prisma, async (tx, admit): Promise<Result> => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" };
     const [scope] = await tx.$queryRaw<
@@ -120,7 +120,7 @@ export async function completeOwnAssignment(
       )
         return { status: "unavailable" };
     }
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     const finalCompletion =
       assignments.length > 0 &&
       assignments.every((a) => a.id === target.data || a.completed_at !== null);

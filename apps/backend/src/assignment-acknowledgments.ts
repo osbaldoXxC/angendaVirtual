@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { mutateCollaboration } from "./collaboration-mutation.js";
 
 const uuid = z.uuid().transform((v) => v.toLowerCase());
 const initialCursor = "00000000-0000-0000-0000-000000000000";
@@ -119,7 +119,7 @@ export async function acknowledgeOwnAssignment(
   const target = uuid.safeParse(assignmentId),
     parsed = ackInput.safeParse(body);
   if (!target.success || !parsed.success) return { status: "invalid" as const };
-  return prisma.$transaction(async (tx) => {
+  return mutateCollaboration(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" as const };
     const [scope] = await tx.$queryRaw<
@@ -178,8 +178,7 @@ export async function acknowledgeOwnAssignment(
           assignment.link_revision !== linkRevision))
     )
       return { status: "not-found" as const };
-    if (!(await holdRpoWriteAuthority(tx)))
-      return { status: "unavailable" as const };
+    await admit();
     const [ack] = await tx.$queryRaw<Array<{ acknowledged_at: Date | null }>>`
       SELECT acknowledged_at FROM appointment_acknowledgments
       WHERE assignment_id = ${target.data}::uuid AND revision = ${parsed.data.revision} FOR UPDATE
