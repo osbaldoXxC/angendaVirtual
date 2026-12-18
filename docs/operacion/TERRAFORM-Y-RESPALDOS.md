@@ -617,3 +617,53 @@ cierre de sesión durante una caída. No se habilitan TLS de producción,
 fusión de canales, acceso público, publicación de imágenes ni despliegue.
 Quedan pendientes el balanceador y el certificado real en AWS,
 capacidad bajo carga, red de salida y G11 operativo.
+
+## T-029 · Paquete de imágenes para entrega privada
+
+[El empaquetador](../../infra/terraform/agenda/runtime/package.ps1) exporta
+las tres imágenes ARM64 ya disponibles en el daemon local. El backend va
+ligado al SHA de su compilación. PostgreSQL y Nginx quedan fijados por digest
+en [image-lock.json](../../infra/terraform/agenda/runtime/image-lock.json).
+El verificador coteja también el digest OCI ARM64 de ambos. El flujo usa
+Docker API 1.49 o posterior y archivos OCI producidos por
+`docker image save --platform linux/arm64`.
+[Selección de plataforma en Docker](https://docs.docker.com/reference/cli/docker/image/inspect/).
+El destino debe ser un directorio nuevo. Si se interrumpe la exportación,
+el directorio queda incompleto y el verificador exige repetir en otro
+directorio. El manifiesto se escribe al final. El paquete contiene tres archivos
+TAR y un manifiesto con el origen de cada imagen, su nombre de importación,
+tamaño y SHA-256. Los certificados, claves, variables de sesión, datos y
+estado de Terraform se entregan por separado según su custodia.
+
+```powershell
+& ./infra/terraform/agenda/runtime/package.ps1 -BackendImage $image -Revision $sha -Destination $package
+```
+
+El operador comunica el SHA-256 de `manifest.json` por un canal autenticado
+independiente del directorio. Con Python 3.11 o posterior, el
+[verificador](../../infra/terraform/agenda/runtime/verify-package.py) valida
+contenido, arquitectura, revisiones, rutas y agregados OCI. Antes de importar
+comprueba las etiquetas existentes contra el digest de la variante ARM64.
+Una etiqueta con un digest distinto detiene la operación. Al repetir una
+importación válida reutiliza las imágenes ya coincidentes.
+
+```bash
+python3 verify-package.py "$PACKAGE_DIR" --expect-sha256 "$EXPECTED_MANIFEST_SHA256"
+python3 verify-package.py "$PACKAGE_DIR" --expect-sha256 "$EXPECTED_MANIFEST_SHA256" --load
+```
+
+Usar un directorio de entrega privado y estable mientras se verifica y carga
+el paquete. La huella autenticada protege el origen del manifiesto. Los
+hashes calculados sobre una copia recibida no reemplazan esa comprobación.
+
+El paquete local de prueba pesó 425 304 703 bytes, incluido el manifiesto.
+Se reimportaron las tres imágenes desde los TAR y la siguiente ejecución
+confirmó cero imágenes adicionales. Los binarios devolvieron ARM64,
+PostgreSQL 18.7 y Nginx 1.30.9. El backend importado volvió a pasar las
+76 migraciones, el cierre de sesión y la continuidad de lectura tras detener
+una réplica. Se rechazaron una huella de manifiesto equivocada y un TAR
+alterado de igual tamaño. La prueba emplea el backend de `406b2a3` en
+Docker ARM64 emulado y no es una medición de transferencia ni rendimiento
+en EC2. El paquete está preparado para el canal privado. Quedan pendientes
+el traslado por el endpoint de S3, la carga en EC2, los certificados de
+operación y las comprobaciones de costo y recuperación.
