@@ -420,6 +420,27 @@ it("continues only the current context and expires exactly 30 minutes after a va
     const fresh = contextId(await prepare(originalInstruction, null));
     expect(fresh).not.toBe(edited);
     expect(calls).toBe(3);
+
+    at += thirtyMinutes - 1;
+    const forLateTurn = await db.$transaction((tx) =>
+      rotateSessionTokens(tx, auth.refreshToken, clock),
+    );
+    if (!forLateTurn) throw new Error("Expected same-session rotation");
+    const late = await prepareAdmittedText(
+      db,
+      forLateTurn.accessToken,
+      contextJob(actorId, auth.sessionId),
+      revisedInstruction,
+      [],
+      async () => {
+        at++;
+        return ambiguousAnswer;
+      },
+      clock,
+      fresh,
+    );
+    expect(late.status).toBe("clarification_required");
+    expect(late).not.toHaveProperty("continuationId");
   });
 });
 
