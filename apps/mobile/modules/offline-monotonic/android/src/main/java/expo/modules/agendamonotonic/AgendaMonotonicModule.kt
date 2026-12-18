@@ -15,6 +15,7 @@ import java.util.UUID
 class AgendaMonotonicModule : Module() {
   private val processToken = UUID.randomUUID().toString()
   private val handlePattern = Regex("^[a-f0-9]{32}$")
+  private val pendingMarker = "PENDING\n".toByteArray(Charsets.UTF_8)
 
   private fun offlineDirectory(): File? {
     val context = appContext.reactContext ?: return null
@@ -64,10 +65,148 @@ class AgendaMonotonicModule : Module() {
     }
   }
 
+  private fun markerPath(directory: File, handle: String): String =
+    File(directory, "agenda-offline-purge-$handle.v1").path
+
+  private fun markerTempPath(directory: File, handle: String): String =
+    File(directory, "agenda-offline-purge-$handle.v1.tmp").path
+
+  /** Returns absent/regular/unconfirmed using lstat so dangling links are visible. */
+  private fun regularFileState(path: String): String {
+    return try {
+      val stat = Os.lstat(path)
+      if ((stat.st_mode and OsConstants.S_IFMT) == OsConstants.S_IFREG)
+        "regular"
+      else
+        "unconfirmed"
+    } catch (error: ErrnoException) {
+      if (error.errno == OsConstants.ENOENT) "absent" else "unconfirmed"
+    } catch (_: Exception) {
+      "unconfirmed"
+    }
+  }
+
+  /** Reads a fixed marker through O_NOFOLLOW and verifies type, size and exact bytes. */
+  private fun readMarkerFile(path: String): String {
+    val state = regularFileState(path)
+    if (state == "absent") return "absent"
+    if (state != "regular") return "unconfirmed"
+    val descriptor = try {
+      Os.open(path, OsConstants.O_RDONLY or OsConstants.O_NOFOLLOW, 0)
+    } catch (_: Exception) {
+      return "unconfirmed"
+    }
+    return try {
+      val stat = Os.fstat(descriptor)
+      if (
+        (stat.st_mode and OsConstants.S_IFMT) != OsConstants.S_IFREG ||
+        stat.st_size != pendingMarker.size.toLong()
+      )
+        return "unconfirmed"
+      val bytes = ByteArray(pendingMarker.size)
+      var offset = 0
+      while (offset < bytes.size) {
+        val count = Os.read(descriptor, bytes, offset, bytes.size - offset)
+        if (count <= 0) return "unconfirmed"
+        offset += count
+      }
+      if (bytes.contentEquals(pendingMarker)) "pending" else "unconfirmed"
+    } catch (_: Exception) {
+      "unconfirmed"
+    } finally {
+      try {
+        Os.close(descriptor)
+      } catch (_: Exception) {
+        // A close error is conservatively handled by future marker readback.
+      }
+    }
+  }
+
+  /** A leftover valid temp file is itself a pending intent after a crash. */
+  private fun readPurgeMarker(directory: File, handle: String): String {
+    val primary = readMarkerFile(markerPath(directory, handle))
+    val temporary = readMarkerFile(markerTempPath(directory, handle))
+    if (primary == "unconfirmed" || temporary == "unconfirmed") return "unconfirmed"
+    if (primary != "pending" && temporary != "pending") return "absent"
+    // A marker that survived interruption is fsynced again before it authorizes cleanup.
+    return if (syncDirectory(directory)) "pending" else "unconfirmed"
+  }
+
+  /** Creates and fsyncs a temp marker without following existing paths. */
+  private fun createPendingTemp(path: String): Boolean {
+    if (regularFileState(path) != "absent") return false
+    val descriptor = try {
+      Os.open(
+        path,
+        OsConstants.O_WRONLY or OsConstants.O_CREAT or OsConstants.O_EXCL or OsConstants.O_NOFOLLOW,
+        0x180 // 0600: app-private marker, no group or world access.
+      )
+    } catch (_: Exception) {
+      return false
+    }
+    var durable = false
+    try {
+      var offset = 0
+      while (offset < pendingMarker.size) {
+        val count = Os.write(descriptor, pendingMarker, offset, pendingMarker.size - offset)
+        if (count <= 0) return false
+        offset += count
+      }
+      Os.fsync(descriptor)
+      durable = true
+    } catch (_: Exception) {
+      return false
+    } finally {
+      try {
+        Os.close(descriptor)
+      } catch (_: Exception) {
+        durable = false
+      }
+    }
+    return durable && readMarkerFile(path) == "pending"
+  }
+
   override fun definition() = ModuleDefinition {
     Name("AgendaMonotonicCandidate")
     AsyncFunction("databaseDirectory") {
       offlineDirectory()?.path
+    }
+    AsyncFunction("readPurgeMarker") { handle: String ->
+      val directory = offlineDirectory()
+      if (directory == null || !handlePattern.matches(handle)) "unconfirmed"
+      else readPurgeMarker(directory, handle)
+    }
+    AsyncFunction("markPurgeMarker") { handle: String ->
+      val directory = offlineDirectory()
+      if (directory == null || !handlePattern.matches(handle))
+        return@AsyncFunction "unconfirmed"
+      val state = readPurgeMarker(directory, handle)
+      if (state != "absent") return@AsyncFunction state
+      val temporary = markerTempPath(directory, handle)
+      val target = markerPath(directory, handle)
+      if (!createPendingTemp(temporary) || readMarkerFile(target) != "absent")
+        return@AsyncFunction "unconfirmed"
+      try {
+        // link is exclusive: it cannot overwrite a marker created by another operation.
+        Os.link(temporary, target)
+      } catch (_: Exception) {
+        return@AsyncFunction readPurgeMarker(directory, handle)
+      }
+      val tempRemoved = deleteRegularFileOrConfirmMissing(temporary)
+      if (!tempRemoved || !syncDirectory(directory)) return@AsyncFunction "unconfirmed"
+      readPurgeMarker(directory, handle)
+    }
+    AsyncFunction("clearPurgeMarker") { handle: String ->
+      val directory = offlineDirectory()
+      if (directory == null || !handlePattern.matches(handle))
+        return@AsyncFunction "unconfirmed"
+      val state = readPurgeMarker(directory, handle)
+      if (state == "unconfirmed") return@AsyncFunction "unconfirmed"
+      val primaryRemoved = deleteRegularFileOrConfirmMissing(markerPath(directory, handle))
+      val tempRemoved = deleteRegularFileOrConfirmMissing(markerTempPath(directory, handle))
+      if (!primaryRemoved || !tempRemoved || !syncDirectory(directory))
+        return@AsyncFunction "unconfirmed"
+      if (readPurgeMarker(directory, handle) == "absent") "absent" else "unconfirmed"
     }
     AsyncFunction("sample") {
       val context = appContext.reactContext ?: return@AsyncFunction null

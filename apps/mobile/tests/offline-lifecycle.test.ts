@@ -5,6 +5,7 @@ import {
   createAndroidNativePurgeProvider,
   createPurgeCandidate,
 } from "../src/offline/purge-candidate";
+import { createSecurePurgeLedgerCandidate } from "../src/offline/secure-purge-ledger-candidate";
 import {
   assessOfflineLease,
   OFFLINE_LEASE_MS,
@@ -326,5 +327,71 @@ describe("S01 offline authorization lifecycle", () => {
     await expect(candidate.start()).resolves.toBe("pending");
     expect(marked).toBe(true);
     expect(secureStore.values.has(`agenda.offline.key.${handle}`)).toBe(false);
+  });
+
+  it("recovers a native pending marker after a crash before SecureStore update", async () => {
+    const handle = "1".repeat(32);
+    secureStore.values.clear();
+    secureStore.values.set(
+      "agenda.offline.purge-ledger.v1",
+      JSON.stringify({ format: 1, entries: [{ handle, pending: false }] }),
+    );
+    const markers = new Map<string, string>();
+    vi.mocked(requireOptionalNativeModule).mockReturnValue({
+      readPurgeMarker: async (scope: string) => markers.get(scope) ?? "absent",
+      markPurgeMarker: async (scope: string) => {
+        markers.set(scope, "pending");
+        return "pending";
+      },
+      clearPurgeMarker: async (scope: string) => {
+        markers.delete(scope);
+        return "absent";
+      },
+    } as never);
+
+    try {
+      const first = createSecurePurgeLedgerCandidate();
+      secureStore.setItemAsync.mockRejectedValueOnce(
+        new Error("simulated interruption after native marker fsync"),
+      );
+      await expect(first.mark(handle)).rejects.toThrow(
+        "simulated interruption",
+      );
+      expect(markers.get(handle)).toBe("pending");
+
+      const restored = createSecurePurgeLedgerCandidate();
+      await expect(restored.isMarked(handle)).resolves.toBe(true);
+      await restored.clear(handle);
+      await expect(restored.isMarked(handle)).resolves.toBe(false);
+      expect(markers.has(handle)).toBe(false);
+    } finally {
+      vi.mocked(requireOptionalNativeModule).mockReturnValue(null as never);
+    }
+  });
+
+  it("fails closed when Android marker state is corrupt or ambiguous", async () => {
+    const handle = "2".repeat(32);
+    secureStore.values.clear();
+    secureStore.values.set(
+      "agenda.offline.purge-ledger.v1",
+      JSON.stringify({ format: 1, entries: [{ handle, pending: false }] }),
+    );
+    vi.mocked(requireOptionalNativeModule).mockReturnValue({
+      readPurgeMarker: async () => "unconfirmed",
+      markPurgeMarker: async () => "unconfirmed",
+      clearPurgeMarker: async () => "unconfirmed",
+    } as never);
+
+    try {
+      const ledger = createSecurePurgeLedgerCandidate();
+      await expect(ledger.isMarked(handle)).rejects.toThrow(
+        "Android purge marker unavailable",
+      );
+      await expect(ledger.mark(handle)).rejects.toThrow(
+        "Android purge marker not durable",
+      );
+    } finally {
+      vi.mocked(requireOptionalNativeModule).mockReturnValue(null as never);
+    }
   });
 });

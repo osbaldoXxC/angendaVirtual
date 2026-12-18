@@ -1,8 +1,16 @@
 import * as SecureStore from "expo-secure-store";
+import { requireOptionalNativeModule } from "expo";
+import { Platform } from "react-native";
 import type { PurgeLedger } from "./purge-candidate";
 
 type Entry = { handle: string; pending: boolean };
 type Registry = { format: 1; entries: Entry[] };
+type NativeMarkerState = "absent" | "pending" | "unconfirmed";
+type AndroidPurgeMarkerModule = {
+  readPurgeMarker(handle: string): Promise<unknown>;
+  markPurgeMarker(handle: string): Promise<unknown>;
+  clearPurgeMarker(handle: string): Promise<unknown>;
+};
 const key = "agenda.offline.purge-ledger.v1";
 const handlePattern = /^[a-f0-9]{32}$/;
 const options: SecureStore.SecureStoreOptions = {
@@ -54,6 +62,41 @@ async function write(registry: Registry): Promise<void> {
   if ((await SecureStore.getItemAsync(key, options)) !== value)
     throw new Error("Purge ledger write not confirmed");
 }
+function androidMarkerModule(): AndroidPurgeMarkerModule {
+  if (Platform.OS !== "android")
+    throw new Error("Android purge marker unavailable");
+  const module = requireOptionalNativeModule<AndroidPurgeMarkerModule>(
+    "AgendaMonotonicCandidate",
+  );
+  if (
+    !module ||
+    typeof module.readPurgeMarker !== "function" ||
+    typeof module.markPurgeMarker !== "function" ||
+    typeof module.clearPurgeMarker !== "function"
+  )
+    throw new Error("Android purge marker unavailable");
+  return module;
+}
+async function readAndroidMarker(handle: string): Promise<NativeMarkerState> {
+  const state = await androidMarkerModule().readPurgeMarker(handle);
+  if (state !== "absent" && state !== "pending" && state !== "unconfirmed")
+    throw new Error("Android purge marker unavailable");
+  return state;
+}
+async function markAndroidPending(handle: string): Promise<void> {
+  const module = androidMarkerModule();
+  if ((await module.markPurgeMarker(handle)) !== "pending")
+    throw new Error("Android purge marker not durable");
+  if ((await readAndroidMarker(handle)) !== "pending")
+    throw new Error("Android purge marker readback failed");
+}
+async function clearAndroidPending(handle: string): Promise<void> {
+  const module = androidMarkerModule();
+  if ((await module.clearPurgeMarker(handle)) !== "absent")
+    throw new Error("Android purge marker removal not durable");
+  if ((await readAndroidMarker(handle)) !== "absent")
+    throw new Error("Android purge marker removal readback failed");
+}
 function find(registry: Registry, handle: string): Entry {
   if (!handlePattern.test(handle)) throw new TypeError("Invalid opaque handle");
   const entry = registry.entries.find((item) => item.handle === handle);
@@ -62,10 +105,11 @@ function find(registry: Registry, handle: string): Entry {
 }
 
 /**
- * Candidate only: SecureStore readback does not prove fsync, rollback resistance,
- * backup exclusion, or cross-process exclusion. A trusted native lifecycle
- * coordinator must serialize every scope open, registration and purge across
- * processes. The ledger is not connected and does not authorize offline use.
+ * Android combines the SecureStore registration with a native, per-handle
+ * fsynced purge marker in noBackupFilesDir. This marker does not prove rollback
+ * resistance, OEM/history backup absence, or cross-process lifecycle exclusion.
+ * A trusted native lifecycle coordinator must serialize scope open/register/purge.
+ * The ledger is not connected and does not authorize offline use.
  * Register each opaque handle durably before creating its key or database;
  * missing, inaccessible or malformed ledger state must block all offline use.
  * Android allowBackup=false does not establish device-transfer behavior on
@@ -100,6 +144,11 @@ export function createSecurePurgeLedgerCandidate(): PurgeLedger & {
         const registry = await read();
         if (registry.entries.some((x) => x.handle === handle))
           throw new Error("Scope already registered");
+        if (
+          Platform.OS === "android" &&
+          (await readAndroidMarker(handle)) !== "absent"
+        )
+          throw new Error("Android purge marker already exists");
         if (registry.entries.length >= 32) throw new Error("Purge ledger full");
         registry.entries.push({ handle, pending: false });
         await write(registry);
@@ -109,6 +158,7 @@ export function createSecurePurgeLedgerCandidate(): PurgeLedger & {
       return run(async () => {
         const registry = await read();
         const entry = find(registry, handle);
+        if (Platform.OS === "android") await markAndroidPending(handle);
         if (!entry.pending) {
           entry.pending = true;
           await write(registry);
@@ -116,24 +166,50 @@ export function createSecurePurgeLedgerCandidate(): PurgeLedger & {
       });
     },
     isMarked(handle) {
-      return run(async () => find(await read(), handle).pending);
+      return run(async () => {
+        const entry = find(await read(), handle);
+        if (Platform.OS !== "android") return entry.pending;
+        const marker = await readAndroidMarker(handle);
+        if (marker === "unconfirmed")
+          throw new Error("Android purge marker unavailable");
+        return marker === "pending" || entry.pending;
+      });
     },
     /** Only the purge coordinator may call this after full native confirmation. */
     clear(handle) {
       return run(async () => {
         const registry = await read();
         const entry = find(registry, handle);
-        if (!entry.pending) throw new Error("Purge not marked");
+        const marker =
+          Platform.OS === "android"
+            ? await readAndroidMarker(handle)
+            : "absent";
+        if (marker === "unconfirmed")
+          throw new Error("Android purge marker unavailable");
+        // Recover a crash after the native marker fsync but before SecureStore update.
+        if (!entry.pending && marker !== "pending")
+          throw new Error("Purge not marked");
         entry.pending = false;
         await write(registry);
+        if (Platform.OS === "android") await clearAndroidPending(handle);
       });
     },
     listPending() {
-      return run(async () =>
-        (await read()).entries
-          .filter((entry) => entry.pending)
-          .map((entry) => entry.handle),
-      );
+      return run(async () => {
+        const registry = await read();
+        const pending: string[] = [];
+        for (const entry of registry.entries) {
+          if (Platform.OS !== "android") {
+            if (entry.pending) pending.push(entry.handle);
+            continue;
+          }
+          const marker = await readAndroidMarker(entry.handle);
+          if (marker === "unconfirmed")
+            throw new Error("Android purge marker unavailable");
+          if (marker === "pending" || entry.pending) pending.push(entry.handle);
+        }
+        return pending;
+      });
     },
   };
 }
