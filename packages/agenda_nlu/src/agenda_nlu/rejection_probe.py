@@ -141,8 +141,33 @@ def development_proposal(path, expected_sha256):
                                               for i, (_, _, kind) in enumerate(_OOD_PANEL) if kind == key)}
                         for key in ("temporal", "general")},
                     "explicit_ood_comparison": {
+                        "method": "explicit_ood",
                         "known_rejected": int((known_probs[:, reject] >= threshold).sum()),
                         "ood_rejected": int((panel_probs[:, reject] >= threshold).sum()),
+                        "validation_by_temporal_risk": {
+                            key: {"support": len(indices),
+                                  "rejected": sum(bool(known_probs[i, reject] >= threshold)
+                                                  for i in indices)}
+                            for key, indices in cohorts.items()},
+                        "validation_by_operational_risk_and_temporal": {
+                            risk: {
+                                temporal: {
+                                    "support": sum(risk_by_kind[catalog["intents"][validation[i].intent]["kind"]] == risk
+                                                   for i in indices),
+                                    "rejected": sum(bool(known_probs[i, reject] >= threshold)
+                                                    for i in indices
+                                                    if risk_by_kind[catalog["intents"][validation[i].intent]["kind"]] == risk),
+                                }
+                                for temporal, indices in cohorts.items()
+                            }
+                            for risk in sorted(set(risk_by_kind.values()))
+                        },
+                        "ood_by_temporal_risk": {
+                            key: {"support": sum(kind == key for _, _, kind in _OOD_PANEL),
+                                  "rejected": sum(bool(panel_probs[i, reject] >= threshold)
+                                                  for i, (_, _, kind) in enumerate(_OOD_PANEL)
+                                                  if kind == key)}
+                            for key in ("temporal", "general")},
                     },
                 })
             results.append({"seed": seed, "best_epoch": result.best_epoch, "temperature": temperature,
@@ -160,6 +185,7 @@ def development_proposal(path, expected_sha256):
         "panel_sha256": sha256(json.dumps(_OOD_PANEL, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest(),
         "train_count": len(train), "validation_count": len(validation),
         "panel_count": len(_OOD_PANEL), "seeds": results,
+        "primary_method": "one_minus_max_known",
         "test_evaluated": False, "holdout_evaluated": False, "activated": False,
     }
 
