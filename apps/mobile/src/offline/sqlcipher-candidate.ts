@@ -1,6 +1,7 @@
 import { AppState, Platform } from "react-native";
 import * as SQLite from "expo-sqlite";
 import { readOfflineKey } from "./secure-key-store";
+import { getAndroidOfflineDatabaseDirectory } from "./purge-candidate";
 
 const handlePattern = /^[a-f0-9]{32}$/;
 const keyPattern = /^[a-f0-9]{64}$/;
@@ -21,7 +22,7 @@ export async function openSqlCipherCandidate(input: {
   initialize: boolean;
 }) {
   if (
-    (Platform.OS !== "android" && Platform.OS !== "ios") ||
+    Platform.OS !== "android" ||
     AppState.currentState !== "active" ||
     !handlePattern.test(input.handle) ||
     !uuidPattern.test(input.accountId) ||
@@ -64,9 +65,13 @@ export async function openSqlCipherCandidate(input: {
       !keyPattern.test(key)
     )
       throw new Error("Encrypted storage unavailable");
+    const directory = await getAndroidOfflineDatabaseDirectory();
+    if (invalid || AppState.currentState !== "active")
+      throw new Error("Encrypted storage locked");
     const opened = await SQLite.openDatabaseAsync(
       `agenda-offline-${input.handle}.db`,
       { useNewConnection: true },
+      directory,
     );
     if (invalid || AppState.currentState !== "active") {
       await opened.closeAsync();

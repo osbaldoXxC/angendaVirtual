@@ -1,10 +1,43 @@
 import { describe, expect, it, vi } from "vitest";
 import { createOfflineGate } from "../src/offline/offline-gate";
+import { createPurgeCandidate } from "../src/offline/purge-candidate";
 import {
   assessOfflineLease,
   OFFLINE_LEASE_MS,
   offlineCivilWindow,
 } from "../src/offline/policy";
+
+const secureStore = vi.hoisted(() => {
+  const values = new Map<string, string>();
+  const events: string[] = [];
+  return {
+    values,
+    events,
+    getItemAsync: vi.fn(async (key: string) => values.get(key) ?? null),
+    setItemAsync: vi.fn(async (key: string, value: string) => {
+      values.set(key, value);
+    }),
+    deleteItemAsync: vi.fn(async (key: string) => {
+      events.push("key-delete");
+      values.delete(key);
+    }),
+  };
+});
+
+vi.mock("expo-secure-store", () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: "when-unlocked-device-only",
+  getItemAsync: secureStore.getItemAsync,
+  setItemAsync: secureStore.setItemAsync,
+  deleteItemAsync: secureStore.deleteItemAsync,
+}));
+
+vi.mock("expo", () => ({
+  requireOptionalNativeModule: vi.fn(() => null),
+}));
+
+vi.mock("react-native", () => ({
+  Platform: { OS: "android" },
+}));
 
 function gateWithElapsed(elapsed: () => number | null) {
   const markPurgeRequired = vi.fn(async () => {});
@@ -120,5 +153,113 @@ describe("S01 offline authorization lifecycle", () => {
       startInclusive: "2024-01-30",
       endExclusive: "2024-05-30",
     });
+  });
+
+  it("keeps the purge marker until native file absence and directory durability are confirmed", async () => {
+    const handle = "a".repeat(32);
+    secureStore.values.clear();
+    secureStore.events.length = 0;
+    secureStore.values.set(`agenda.offline.key.${handle}`, "b".repeat(64));
+    let marked = false;
+    const candidate = createPurgeCandidate({
+      handle,
+      ledger: {
+        mark: async () => {
+          secureStore.events.push("mark");
+          marked = true;
+        },
+        isMarked: async () => marked,
+        clear: async () => {
+          secureStore.events.push("clear");
+          marked = false;
+        },
+      },
+      closeStore: async () => {
+        secureStore.events.push("close");
+      },
+      deleteClockAnchor: async () => {
+        secureStore.events.push("clock-delete");
+        return true;
+      },
+      native: {
+        removeAndConfirm: async () => {
+          secureStore.events.push("native-delete");
+          return {
+            handle,
+            database: "absent",
+            wal: "unconfirmed",
+            shm: "absent",
+            journal: "absent",
+            backups: "unconfirmed",
+            durable: false,
+          };
+        },
+      },
+    });
+
+    await expect(candidate.start()).resolves.toBe("pending");
+    expect(secureStore.events).toEqual([
+      "mark",
+      "close",
+      "clock-delete",
+      "key-delete",
+      "native-delete",
+    ]);
+    expect(marked).toBe(true);
+    expect(secureStore.values.has(`agenda.offline.key.${handle}`)).toBe(false);
+  });
+
+  it("clears the durable purge marker only after all native files are absent", async () => {
+    const handle = "c".repeat(32);
+    secureStore.values.clear();
+    secureStore.events.length = 0;
+    secureStore.values.set(`agenda.offline.key.${handle}`, "d".repeat(64));
+    let marked = false;
+    const candidate = createPurgeCandidate({
+      handle,
+      ledger: {
+        mark: async () => {
+          secureStore.events.push("mark");
+          marked = true;
+        },
+        isMarked: async () => marked,
+        clear: async () => {
+          secureStore.events.push("clear");
+          marked = false;
+        },
+      },
+      closeStore: async () => {
+        secureStore.events.push("close");
+      },
+      deleteClockAnchor: async () => {
+        secureStore.events.push("clock-delete");
+        return true;
+      },
+      native: {
+        removeAndConfirm: async () => {
+          secureStore.events.push("native-delete");
+          return {
+            handle,
+            database: "absent",
+            wal: "absent",
+            shm: "absent",
+            journal: "absent",
+            backups: "absent",
+            durable: true,
+          };
+        },
+      },
+    });
+
+    await expect(candidate.start()).resolves.toBe("complete");
+    expect(secureStore.events).toEqual([
+      "mark",
+      "close",
+      "clock-delete",
+      "key-delete",
+      "native-delete",
+      "clear",
+    ]);
+    expect(marked).toBe(false);
   });
 });

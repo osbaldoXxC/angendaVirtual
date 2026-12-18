@@ -1,4 +1,6 @@
 import { deleteOfflineKey, readOfflineKey } from "./secure-key-store";
+import { requireOptionalNativeModule } from "expo";
+import { Platform } from "react-native";
 
 /**
  * Trusted native integration contract. The marker operations must be durable
@@ -17,19 +19,74 @@ export type PurgeLedger = {
  * A provider unable to establish any part of this contract must throw or
  * report an unconfirmed field; Expo SQLite alone is not such a provider.
  */
+export type NativePurgeReport = {
+  handle: string;
+  database: "absent" | "unconfirmed";
+  wal: "absent" | "unconfirmed";
+  shm: "absent" | "unconfirmed";
+  journal: "absent" | "unconfirmed";
+  backups: "absent" | "unconfirmed";
+  durable: boolean;
+};
 export type NativePurgeProvider = {
-  removeAndConfirm(handle: string): Promise<{
-    handle: string;
-    database: "absent" | "unconfirmed";
-    wal: "absent" | "unconfirmed";
-    shm: "absent" | "unconfirmed";
-    journal: "absent" | "unconfirmed";
-    backups: "absent" | "unconfirmed";
-    durable: boolean;
-  }>;
+  removeAndConfirm(handle: string): Promise<NativePurgeReport>;
 };
 export type PurgeResult = "complete" | "pending" | "no-pending-intent";
 const handlePattern = /^[a-f0-9]{32}$/;
+
+type AndroidOfflineModule = {
+  databaseDirectory(): Promise<unknown>;
+  removeAndConfirm(handle: string): Promise<unknown>;
+};
+
+function androidOfflineModule(): AndroidOfflineModule {
+  if (Platform.OS !== "android")
+    throw new Error("Android offline storage unavailable");
+  const module = requireOptionalNativeModule<AndroidOfflineModule>(
+    "AgendaMonotonicCandidate",
+  );
+  if (
+    !module ||
+    typeof module.databaseDirectory !== "function" ||
+    typeof module.removeAndConfirm !== "function"
+  )
+    throw new Error("Android offline storage unavailable");
+  return module;
+}
+
+/** Uses the same app-private, Android-backup-excluded directory as SQLite. */
+export async function getAndroidOfflineDatabaseDirectory(): Promise<string> {
+  const directory = await androidOfflineModule().databaseDirectory();
+  if (typeof directory !== "string" || !directory.startsWith("/"))
+    throw new Error("Android offline storage unavailable");
+  return directory;
+}
+
+/** Native deletion is accepted only when every local file and the directory sync are confirmed. */
+export function createAndroidNativePurgeProvider(): NativePurgeProvider {
+  const module = androidOfflineModule();
+  return {
+    async removeAndConfirm(handle) {
+      if (!handlePattern.test(handle))
+        throw new TypeError("Invalid offline scope handle");
+      const value = await module.removeAndConfirm(handle);
+      if (!value || typeof value !== "object")
+        throw new Error("Android purge unconfirmed");
+      const report = value as NativePurgeReport;
+      if (
+        report.handle !== handle ||
+        !["absent", "unconfirmed"].includes(report.database) ||
+        !["absent", "unconfirmed"].includes(report.wal) ||
+        !["absent", "unconfirmed"].includes(report.shm) ||
+        !["absent", "unconfirmed"].includes(report.journal) ||
+        !["absent", "unconfirmed"].includes(report.backups) ||
+        typeof report.durable !== "boolean"
+      )
+        throw new Error("Android purge unconfirmed");
+      return report;
+    },
+  };
+}
 
 /**
  * Isolated candidate, not wired to the app or an offline authorization gate.
