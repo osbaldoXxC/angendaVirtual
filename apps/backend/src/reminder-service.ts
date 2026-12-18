@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { mutateCollaboration } from "./collaboration-mutation.js";
+import { civilReminderAnchor } from "./civil-temporal.js";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const createInput = z.strictObject({
@@ -26,6 +27,135 @@ type Result = {
     | "already-configured";
 };
 
+type PendingReminder = Readonly<{
+  recipientId: string;
+  dueAt: Date;
+}>;
+
+type ReminderDisposition = "pending" | "expired" | "withdrawn" | "invalid-time";
+
+/** Classifies a local snapshot scoped to one owner, appointment and revision. */
+export function classifyPendingReminders(
+  reminders: readonly PendingReminder[],
+  currentRecipientIds: ReadonlySet<string>,
+  now: Date,
+): Array<PendingReminder & { disposition: ReminderDisposition }> {
+  const nowMs = now.getTime();
+  if (!Number.isFinite(nowMs)) throw new RangeError("Invalid reminder clock");
+
+  const seen = new Set<string>();
+  const outcomes: Array<
+    PendingReminder & { disposition: ReminderDisposition }
+  > = [];
+  for (const reminder of reminders) {
+    const dueMs = reminder.dueAt.getTime();
+    if (!Number.isFinite(dueMs)) {
+      outcomes.push({ ...reminder, disposition: "invalid-time" });
+      continue;
+    }
+
+    const key = JSON.stringify([reminder.recipientId, dueMs]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    let disposition: ReminderDisposition = "pending";
+    if (!currentRecipientIds.has(reminder.recipientId))
+      disposition = "withdrawn";
+    else if (dueMs <= nowMs) disposition = "expired";
+    outcomes.push({ ...reminder, disposition });
+  }
+  return outcomes;
+}
+
+type ReminderRevision = Readonly<{
+  version: number;
+  cancelledAt: Date | null;
+  deletedAt: Date | null;
+  completedAt: Date | null;
+}>;
+
+function activeRevision(current: ReminderRevision, scheduledRevision: number) {
+  return (
+    Number.isSafeInteger(scheduledRevision) &&
+    scheduledRevision > 0 &&
+    scheduledRevision === current.version &&
+    current.cancelledAt === null &&
+    current.deletedAt === null &&
+    current.completedAt === null
+  );
+}
+
+/** Civil appointments have no start instant. Resolve each chosen time on
+ * the initial civil date, never against midnight or the host time zone. */
+export function reconcileCivilReminders(
+  reminders: readonly { recipientId: string; anchor?: string | null }[],
+  scheduledRevision: number,
+  current: (ReminderRevision & { startDate: string; timeZone: string }) | null,
+  currentRecipientIds: ReadonlySet<string>,
+  now: Date,
+) {
+  if (!Number.isFinite(now.getTime()))
+    throw new RangeError("Invalid reminder clock");
+  const rows: Array<{
+    recipientId: string;
+    dueAt: Date | null;
+    disposition: "pending" | "expired" | "choice-required" | "withdrawn";
+  }> = [];
+  const seen = new Set<string>();
+  for (const { recipientId, anchor } of reminders) {
+    if (
+      !current ||
+      !activeRevision(current, scheduledRevision) ||
+      !currentRecipientIds.has(recipientId)
+    ) {
+      rows.push({ recipientId, dueAt: null, disposition: "withdrawn" });
+      continue;
+    }
+    const result = civilReminderAnchor(
+      { date: current.startDate, timeZone: current.timeZone, anchor },
+      now,
+    );
+    if (result.status === "choice-required") {
+      rows.push({ recipientId, dueAt: null, disposition: result.status });
+      continue;
+    }
+    const key = JSON.stringify([recipientId, result.instant.getTime()]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push({
+      recipientId,
+      dueAt: result.instant,
+      disposition: result.status === "ready" ? "pending" : "expired",
+    });
+  }
+  return rows;
+}
+
+/** Reconcile one revision after an interruption. This never authorizes delivery. */
+export function reconcilePendingReminders(
+  reminders: readonly PendingReminder[],
+  scheduledRevision: number,
+  current: (ReminderRevision & { startsAt: Date }) | null,
+  currentRecipientIds: ReadonlySet<string>,
+  now: Date,
+) {
+  const rows = classifyPendingReminders(reminders, currentRecipientIds, now);
+  const startsAt = current?.startsAt.getTime();
+  const eligible =
+    current !== null &&
+    activeRevision(current, scheduledRevision) &&
+    startsAt !== undefined &&
+    startsAt > now.getTime();
+  return rows.map(({ recipientId, dueAt, disposition }) => ({
+    recipientId,
+    dueAt: new Date(dueAt.getTime()),
+    disposition:
+      disposition === "pending" && (!eligible || dueAt.getTime() >= startsAt)
+        ? ("withdrawn" as const)
+        : disposition,
+  }));
+}
+
 /**
  * Creates confirmed initial reminders for a currently authorized recipient.
  * No transport worker is enabled. Vencidos, changing recipients, and
@@ -40,7 +170,7 @@ export async function createConfirmedReminders(
   const parsed = createInput.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
   const input = parsed.data;
-  return prisma.$transaction(async (tx): Promise<Result> => {
+  return mutateCollaboration<Result>(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
     const [calendar] = await tx.$queryRaw<Array<{ id: string }>>`
@@ -100,7 +230,7 @@ export async function createConfirmedReminders(
         AND x.assignee_id = ${input.recipientId}::uuid AND x.removed_at IS NULL FOR UPDATE OF p
     `;
     if (pendingConfirmation) return { status: "unavailable" };
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     const [batch] = await tx.$queryRaw<
       Array<{ request_key: string }>
     >`SELECT request_key FROM initial_reminder_batches WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${input.appointmentId}::uuid AND revision = ${input.revision}`;
@@ -195,7 +325,7 @@ export async function cancelOwnedReminder(
 ): Promise<Result> {
   const parsed = cancelInput.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
-  return prisma.$transaction(async (tx): Promise<Result> => {
+  return mutateCollaboration<Result>(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
     const [calendar] = await tx.$queryRaw<
@@ -213,7 +343,7 @@ export async function cancelOwnedReminder(
       WHERE id = ${parsed.data.reminderId}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!reminder) return { status: "not-found" };
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     const [outbox] = await tx.$queryRaw<
       Array<{ dispatched_at: Date | null; delivery_attempted_at: Date | null }>
     >`

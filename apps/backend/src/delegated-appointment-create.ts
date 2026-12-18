@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { mutateCollaboration } from "./collaboration-mutation.js";
 import {
   instantMatchesZone,
   timedAppointmentInputSchema,
@@ -46,7 +46,7 @@ export async function createDelegatedAppointment(
   const { overlapConfirmation, ...operation } = input;
   const start = new Date(input.startsAt),
     end = input.endsAt ? new Date(input.endsAt) : null;
-  return prisma.$transaction(async (tx): Promise<CreateTimedResult> => {
+  return mutateCollaboration<CreateTimedResult>(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" };
     if (owner.data === actor.userId) return { status: "calendar-not-found" };
@@ -64,7 +64,7 @@ export async function createDelegatedAppointment(
       return { status: "calendar-not-found" };
     if (binding && !binding(actor, calendar.id, link.revision, clock()))
       return { status: "unauthorized" };
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     const digest = createHash("sha256")
       .update(
         JSON.stringify({

@@ -6,7 +6,7 @@ import {
   verifyApprovalCode,
 } from "./approval-code.js";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { mutateCollaboration } from "./collaboration-mutation.js";
 import type { NormalizedEmailIdentity } from "./email-identity.js";
 
 const UUID =
@@ -413,106 +413,118 @@ export function createApprovalChallengeService(
       const apply = deps.apply;
       if (!apply) return "unavailable";
       try {
-        return await deps.prisma.$transaction(async (tx) => {
-          const actor = await authenticateAccessToken(tx, token, deps.clock);
-          if (!actor) return "denied" as const;
-          const [receipt] = await tx.$queryRaw<
-            Array<{
-              request_id: string;
-              challenge_id: string;
-              code_digest: string;
-            }>
-          >`
+        const result = await mutateCollaboration(
+          deps.prisma,
+          async (tx, admitWrite) => {
+            const actor = await authenticateAccessToken(tx, token, deps.clock);
+            if (!actor) throw new ApprovalAbort();
+            const [receipt] = await tx.$queryRaw<
+              Array<{
+                request_id: string;
+                challenge_id: string;
+                code_digest: string;
+              }>
+            >`
             SELECT request_id, challenge_id, code_digest FROM approval_receipts
             WHERE owner_id = ${actor.userId}::uuid AND session_id = ${actor.sessionId}::uuid AND request_key = ${requestKey}::uuid
           `;
-          if (receipt) {
-            const current = await authenticateAccessToken(
-              tx,
-              token,
-              deps.clock,
-            );
-            if (!current || current.sessionId !== actor.sessionId)
-              return "denied" as const;
-            return receipt.request_id === requestId.toLowerCase() &&
-              receipt.challenge_id === challengeId.toLowerCase() &&
-              verifyApprovalCode(challengeId, code, receipt.code_digest, key)
-              ? ("replayed" as const)
-              : ("idempotency-conflict" as const);
-          }
-          const context = await lockContext(tx, token, requestId, deps.clock);
-          if (!context || context.sessionId !== actor.sessionId)
-            return "denied" as const;
-          if (!(await holdRpoWriteAuthority(tx))) return "unavailable" as const;
-          const [challenge] = await tx.$queryRaw<
-            Array<{
-              code_digest: string;
-              issued_at: Date;
-              expires_at: Date;
-              attempt_count: number;
-              invalidated_at: Date | null;
-              request_version: number;
-            }>
-          >`
+            if (receipt) {
+              const current = await authenticateAccessToken(
+                tx,
+                token,
+                deps.clock,
+              );
+              if (!current || current.sessionId !== actor.sessionId)
+                throw new ApprovalAbort();
+              await admitWrite();
+              return receipt.request_id === requestId.toLowerCase() &&
+                receipt.challenge_id === challengeId.toLowerCase() &&
+                verifyApprovalCode(challengeId, code, receipt.code_digest, key)
+                ? { status: "replayed" as const }
+                : { status: "idempotency-conflict" as const };
+            }
+            const context = await lockContext(tx, token, requestId, deps.clock);
+            if (!context || context.sessionId !== actor.sessionId)
+              throw new ApprovalAbort();
+            await admitWrite();
+            const [challenge] = await tx.$queryRaw<
+              Array<{
+                code_digest: string;
+                issued_at: Date;
+                expires_at: Date;
+                attempt_count: number;
+                invalidated_at: Date | null;
+                request_version: number;
+              }>
+            >`
             SELECT code_digest, issued_at, expires_at, attempt_count, invalidated_at, request_version
             FROM approval_challenges WHERE id = ${challengeId}::uuid AND session_id = ${context.sessionId}::uuid
               AND request_id = ${requestId}::uuid FOR UPDATE
           `;
-          const current = await authenticateAccessToken(tx, token, deps.clock),
-            now = deps.clock();
-          if (
-            !current ||
-            current.sessionId !== context.sessionId ||
-            !challenge ||
-            challenge.invalidated_at ||
-            challenge.attempt_count >= 5 ||
-            now < challenge.issued_at ||
-            now >= challenge.expires_at ||
-            challenge.request_version !== context.version
-          )
-            return "denied" as const;
-          if (
-            !verifyApprovalCode(challengeId, code, challenge.code_digest, key)
-          ) {
-            await tx.$executeRaw`UPDATE approval_challenges SET attempt_count = attempt_count + 1 WHERE id = ${challengeId}::uuid`;
-            return "denied" as const;
-          }
-          const outcome = await apply(
-            tx,
-            {
-              ownerId: context.userId,
-              sessionId: context.sessionId,
-              requestId: requestId.toLowerCase(),
-              baseVersion: context.version,
-            },
-            deps.clock,
-          );
-          // A denied mutation may have made partial writes. Roll back the entire
-          // transaction, including the tentative approval, on any such result.
-          if (outcome !== "applied") throw new ApprovalAbort();
-          const finalActor = await authenticateAccessToken(
+            const current = await authenticateAccessToken(
+                tx,
+                token,
+                deps.clock,
+              ),
+              now = deps.clock();
+            if (
+              !current ||
+              current.sessionId !== context.sessionId ||
+              !challenge ||
+              challenge.invalidated_at ||
+              challenge.attempt_count >= 5 ||
+              now < challenge.issued_at ||
+              now >= challenge.expires_at ||
+              challenge.request_version !== context.version
+            )
+              throw new ApprovalAbort();
+            if (
+              !verifyApprovalCode(challengeId, code, challenge.code_digest, key)
+            ) {
+              await tx.$executeRaw`UPDATE approval_challenges SET attempt_count = attempt_count + 1 WHERE id = ${challengeId}::uuid`;
+              // A wrong code must consume an attempt even though approval is denied.
+              return { status: "approval-attempt-recorded" as const };
+            }
+            const outcome = await apply(
               tx,
-              token,
+              {
+                ownerId: context.userId,
+                sessionId: context.sessionId,
+                requestId: requestId.toLowerCase(),
+                baseVersion: context.version,
+              },
               deps.clock,
-            ),
-            committedAt = deps.clock();
-          if (
-            !finalActor ||
-            finalActor.sessionId !== context.sessionId ||
-            committedAt < challenge.issued_at ||
-            committedAt >= challenge.expires_at ||
-            committedAt >= context.requestExpiresAt ||
-            committedAt >= context.appointmentStartsAt
-          )
-            throw new ApprovalAbort();
-          await tx.$executeRaw`UPDATE approval_challenges SET invalidated_at = ${committedAt} WHERE id = ${challengeId}::uuid`;
-          await tx.$executeRaw`
+            );
+            // A denied mutation may have made partial writes. Roll back the entire
+            // transaction, including the tentative approval, on any such result.
+            if (outcome !== "applied") throw new ApprovalAbort();
+            const finalActor = await authenticateAccessToken(
+                tx,
+                token,
+                deps.clock,
+              ),
+              committedAt = deps.clock();
+            if (
+              !finalActor ||
+              finalActor.sessionId !== context.sessionId ||
+              committedAt < challenge.issued_at ||
+              committedAt >= challenge.expires_at ||
+              committedAt >= context.requestExpiresAt ||
+              committedAt >= context.appointmentStartsAt
+            )
+              throw new ApprovalAbort();
+            await tx.$executeRaw`UPDATE approval_challenges SET invalidated_at = ${committedAt} WHERE id = ${challengeId}::uuid`;
+            await tx.$executeRaw`
             INSERT INTO approval_receipts (owner_id, session_id, request_key, request_id, challenge_id, code_digest, applied_at)
             VALUES (${context.userId}::uuid, ${context.sessionId}::uuid, ${requestKey}::uuid, ${requestId}::uuid,
               ${challengeId}::uuid, ${challenge.code_digest}, ${committedAt})
           `;
-          return "applied" as const;
-        });
+            return { status: "applied" as const };
+          },
+        );
+        return result.status === "approval-attempt-recorded"
+          ? "denied"
+          : result.status;
       } catch (error) {
         if (error instanceof ApprovalAbort) return "denied";
         throw error;
