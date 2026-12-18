@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
 import { sessionMessages } from "./session-messages";
 import type { Locale } from "./messages";
@@ -29,6 +29,28 @@ export function SessionManager({
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
+  const labelInput = useRef<HTMLInputElement>(null);
+  const labelHelpId = useId();
+  const labelButton = useRef<HTMLButtonElement>(null);
+  const refreshButton = useRef<HTMLButtonElement>(null);
+  const closePanelButton = useRef<HTMLButtonElement>(null);
+  const restoreLabelFocus = useRef(false);
+  useEffect(() => {
+    if (busy || status === "loading") return;
+    if (editingLabel) {
+      labelInput.current?.focus();
+      return;
+    }
+    if (!restoreLabelFocus.current) return;
+    restoreLabelFocus.current = false;
+    if (document.activeElement === document.body) {
+      const target =
+        refreshButton.current ??
+        labelButton.current ??
+        closePanelButton.current;
+      target?.focus();
+    }
+  }, [editingLabel, status, busy]);
   useEffect(
     () => () => {
       generation.current++;
@@ -218,8 +240,10 @@ export function SessionManager({
           <button
             type="button"
             disabled={busy}
+            ref={closePanelButton}
             onClick={() => {
               generation.current++;
+              restoreLabelFocus.current = false;
               setOpen(false);
               setSessions([]);
               setSelected(null);
@@ -242,7 +266,19 @@ export function SessionManager({
           {(status === "error" ||
             status === "uncertain" ||
             status === "others-revoked") && (
-            <button type="button" disabled={busy} onClick={() => void load()}>
+            <button
+              type="button"
+              disabled={busy}
+              ref={refreshButton}
+              onClick={() => {
+                if (
+                  !editingLabel &&
+                  document.activeElement === refreshButton.current
+                )
+                  restoreLabelFocus.current = true;
+                void load();
+              }}
+            >
               {t.refresh}
             </button>
           )}
@@ -278,22 +314,25 @@ export function SessionManager({
             </div>
           )}
           {editingLabel && (
-            <div>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void saveLabel();
+              }}
+            >
               <label>
                 {t.deviceLabel}
                 <input
                   disabled={busy}
                   value={label}
+                  ref={labelInput}
+                  aria-describedby={labelHelpId}
                   maxLength={100}
                   onChange={(event) => setLabel(event.target.value)}
                 />
               </label>
-              <p>{t.labelHelp}</p>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void saveLabel()}
-              >
+              <p id={labelHelpId}>{t.labelHelp}</p>
+              <button type="submit" disabled={busy}>
                 {t.saveLabel}
               </button>
               <button
@@ -306,7 +345,7 @@ export function SessionManager({
               >
                 {t.cancel}
               </button>
-            </div>
+            </form>
           )}
           <ul>
             {sessions.map((item) => (
@@ -321,10 +360,12 @@ export function SessionManager({
                 {item.id === current && (
                   <button
                     type="button"
+                    ref={labelButton}
                     disabled={
                       busy || editingLabel || selected !== null || confirmOthers
                     }
                     onClick={() => {
+                      restoreLabelFocus.current = true;
                       setLabel(item.deviceLabel ?? "");
                       setEditingLabel(true);
                     }}

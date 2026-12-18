@@ -14,6 +14,15 @@ class TemporalAnswer:
     result: TemporalPreparation | None = None
 
 
+def _offset_label(offset: timedelta) -> str:
+    seconds = int(offset.total_seconds())
+    hours, remainder = divmod(abs(seconds), 3600)
+    minutes, seconds_part = divmod(remainder, 60)
+    suffix = f":{seconds_part:02d}" if seconds_part else ""
+    sign = "-" if seconds < 0 else "+"
+    return f"UTC{sign}{hours:02d}:{minutes:02d}{suffix}"
+
+
 def resolve_mentions(kind: Literal["TIMED", "DATE_ONLY", "ALL_DAY"], *, day: str, zone: str,
                      reference: datetime, start: str | None = None, end: str | None = None,
                      end_day: str | None = None, duration: str | None = None,
@@ -38,7 +47,11 @@ def resolve_mentions(kind: Literal["TIMED", "DATE_ONLY", "ALL_DAY"], *, day: str
             return TemporalAnswer("¿Quieres un evento de todo el día con varias fechas?")
         if kind == "ALL_DAY":
             if last is None:
-                return TemporalAnswer("¿Cuál es el último día del evento?")
+                if end_inclusive is not None:
+                    return TemporalAnswer("¿Cuál es el último día del evento?")
+                # A05-T represents one explicitly requested whole day as [day, day+1).
+                last = dates.start
+                end_inclusive = True
             if dates.end is not None and end_inclusive is False:
                 return TemporalAnswer("¿Se incluye el último día del intervalo?")
             if dates.end is None and type(end_inclusive) is not bool:
@@ -70,8 +83,11 @@ def resolve_mentions(kind: Literal["TIMED", "DATE_ONLY", "ALL_DAY"], *, day: str
         return TemporalAnswer("¿La cita tiene horario, solo fecha o dura todo el día?")
     result = prepare_temporal_fields(source)
     if result.status != "ready":
-        messages = {"ambiguous": "Esa hora ocurre dos veces. ¿Cuál de los desplazamientos prefieres?",
-                    "nonexistent": "Esa hora no existe en la zona indicada. ¿Qué otra hora prefieres?",
+        label = "fin" if result.field == "timed_end" else "inicio"
+        if result.reason in {"ambiguous", "invalid_choice"} and result.candidates:
+            choices = " o ".join(_offset_label(item.utc_offset) for item in result.candidates)
+            return TemporalAnswer(f"Para la hora de {label} en {zone}, ¿confirmas {choices}?", result)
+        messages = {"nonexistent": f"La hora de {label} no existe en esa zona. ¿Qué otra hora prefieres?",
                     "end_not_after_start": "El fin debe ser posterior al inicio. ¿Puedes aclarar el intervalo?"}
         return TemporalAnswer(messages.get(result.reason, "¿Puedes confirmar la fecha, la hora y la zona?"), result)
     if duration is not None:

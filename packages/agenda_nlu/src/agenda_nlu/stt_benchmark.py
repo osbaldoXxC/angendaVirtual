@@ -79,7 +79,9 @@ def benchmark(wav: bytes, model: Path, reference: str, critical=(), *, cap=MAX_W
     start=time.monotonic()
     process=None
     try:
-        environment={key:os.environ[key] for key in ('SYSTEMROOT','TEMP','TMP','PYTHONPATH') if key in os.environ}
+        environment={key:os.environ[key] for key in ('SYSTEMROOT','TEMP','TMP','PYTHONPATH','USERPROFILE') if key in os.environ}
+        if os.name == 'nt' and 'SYSTEMROOT' in environment:
+            environment['PATH']=str(Path(environment['SYSTEMROOT']) / 'System32')
         environment.update(AGENDA_STT_MODEL=str(model),PYTHONIOENCODING='utf-8')
         process=subprocess.Popen([sys.executable,'-P','-s','-B','-m','agenda_nlu.stt_turn'],stdin=subprocess.PIPE,
                                  stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=environment)

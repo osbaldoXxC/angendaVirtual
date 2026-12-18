@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { mutateCollaboration } from "./collaboration-mutation.js";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const bodySchema = z
@@ -115,15 +115,14 @@ export async function confirmAssignmentReminders(
     !Array.isArray(body) &&
     !("mode" in body);
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await mutateCollaboration(prisma, async (tx, admit) => {
       const actor = await authenticateAccessToken(tx, token, clock);
       if (!actor) return { status: "unauthorized" as const };
       const [calendar] = await tx.$queryRaw<
         Array<{ id: string }>
       >`SELECT id FROM calendars WHERE owner_id = ${actor.userId}::uuid FOR UPDATE`;
       if (!calendar) return { status: "not-found" as const };
-      if (!(await holdRpoWriteAuthority(tx)))
-        return { status: "unavailable" as const };
+      await admit();
       const [prior] = await tx.$queryRaw<
         Array<{ assignment_id: string; payload_digest: string }>
       >`
