@@ -667,3 +667,38 @@ Docker ARM64 emulado y no es una medición de transferencia ni rendimiento
 en EC2. El paquete está preparado para el canal privado. Quedan pendientes
 el traslado por el endpoint de S3, la carga en EC2, los certificados de
 operación y las comprobaciones de costo y recuperación.
+
+### Lectura del paquete desde la subred privada
+
+`aa2bb46` añade al [modelo simulado de red](../../infra/terraform/agenda/private/artifacts.tf)
+un bucket de artefactos cifrado, versionado y separado de la web y las
+copias de PostgreSQL. El perfil de la instancia recibe solo
+`s3:GetObjectVersion` para las cuatro claves bajo
+`packages/<sha256-del-manifiesto>/`. Cada clave se limita a su versión
+exacta y al endpoint de S3. La política del endpoint conserva las
+identidades diferenciadas de escritura de respaldo y de restauración.
+El perfil de artefactos carece de permiso para listar, escribir o borrar.
+[Permisos S3 por versión](https://docs.aws.amazon.com/AmazonS3/latest/userguide/amazon-s3-policy-keys.html).
+
+Después de una carga manual autorizada, registrar las cuatro versiones
+devueltas por S3 junto con la huella comunicada por el canal autenticado.
+Desde la EC2 privada con el perfil de lectura, ejecutar
+
+```bash
+bash fetch-package.sh "$BUCKET" "$EXPECTED_ACCOUNT" "$EXPECTED_MANIFEST_SHA256" \
+  "$PACKAGE_DIR" "$MANIFEST_VERSION" "$BACKEND_VERSION" "$POSTGRES_VERSION" "$PROXY_VERSION"
+```
+
+[La descarga](../../infra/terraform/agenda/runtime/fetch-package.sh)
+pide las versiones exactas al propietario indicado y usa un directorio
+temporal privado junto al destino. Solo publica el directorio si el
+manifiesto y los tres TAR pasan la verificación. Una descarga incompleta
+o un destino que aparezca durante la operación deja la versión previa
+intacta. La carga en Docker es un paso comprobable independiente.
+
+El plan simulado pasó cuatro pruebas, incluida la denegación de una versión
+S3 `null`. La forma de la petición de CLI se verificó contra loopback.
+El ensayo automatizado de descarga usa una CLI ficticia para comprobar los
+argumentos y la publicación local, incluida la copia alterada.
+Faltan el aprovisionamiento autorizado y la comprobación de los permisos
+de extremo a extremo desde la EC2 real.
