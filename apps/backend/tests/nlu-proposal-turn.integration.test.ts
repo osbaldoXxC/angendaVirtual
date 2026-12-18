@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { NluProposalTurn } from "../src/nlu-proposal-turn.js";
 import { bindRunningText } from "../src/nlu-running-job.js";
@@ -510,113 +510,127 @@ it("does not expose context across a link revision or after a concurrent revocat
 
 it("carries the same clarification across distinct admitted NLU jobs", async () => {
   await withContextActor(async (actorId) => {
-    const clock = () => new Date();
-    const auth = await db.$transaction((tx) =>
-      issueAuthenticatedSession(tx, actorId, null, clock()),
-    );
-    if (auth.status !== "issued") throw new Error("Expected synthetic access");
-    async function dispatch(
-      text: string,
-      continuationId: string | null,
-      clarification: boolean,
-    ) {
+    const fixtureSchema = "nlu_turn_" + actorId.replaceAll("-", "");
+    const schema = Prisma.raw(fixtureSchema);
+    const scoped = new PrismaClient({
+      adapter: new PrismaPg({
+        connectionString: url,
+        options: "-c timezone=UTC -c search_path=" + fixtureSchema + ",public",
+      }),
+    });
+    let created = false;
+    try {
+      await db.$executeRaw`CREATE SCHEMA ${schema}`;
+      created = true;
+      await db.$executeRaw`
+        CREATE TABLE ${schema}.ml_jobs (LIKE public.ml_jobs INCLUDING ALL)
+      `;
+      await db.$executeRaw`
+        CREATE TABLE ${schema}.ml_coordinator
+        (LIKE public.ml_coordinator INCLUDING ALL)
+      `;
+
+      const clock = () => new Date();
+      const auth = await db.$transaction((tx) =>
+        issueAuthenticatedSession(tx, actorId, null, clock()),
+      );
       if (auth.status !== "issued")
         throw new Error("Expected synthetic access");
-      const jobId = randomUUID();
-      const executionToken = generateOpaqueToken();
-      const at = Date.now() - 1000;
-      // Isolated fixture of a coordinator handoff. No admissions are synthesized
-      // for any caller of the real binder.
-      const generation = await db.$transaction(async (tx) => {
-        const slot = await tx.mlCoordinator.findUniqueOrThrow({
-          where: { singleton: true },
-        });
-        const next = slot.generation + 1n;
-        await tx.mlJob.create({
-          data: {
-            id: jobId,
-            userId: actorId,
-            sessionId: auth.sessionId,
-            ownerId: actorId,
-            kind: "NLU",
-            status: "RUNNING",
-            admittedAt: new Date(at),
-            waitUntil: new Date(at + 60_000),
-            startedAt: new Date(at),
-            executionUntil: new Date(at + 60_000),
-            generation: next,
-            executionDigest: digestOpaqueToken(executionToken),
-          },
-        });
-        const claimed = await tx.mlCoordinator.updateMany({
-          where: {
-            singleton: true,
-            activeJobId: null,
-            generation: slot.generation,
-          },
-          data: { activeJobId: jobId, generation: next },
-        });
-        if (claimed.count !== 1)
-          throw new Error("Expected isolated coordinator");
-        return next;
-      });
-      try {
-        const run = bindRunningText(
-          db,
-          {
-            actorId,
-            ownerId: actorId,
-            sessionId: auth.sessionId,
-            linkRevision: null,
-            jobId,
-            generation,
-            executionToken,
-            signal: new AbortController().signal,
-          },
-          auth.accessToken,
-          text,
-          [{ visibility: "PRIVATE", timeZone: "America/Guatemala" }],
-          async () =>
-            clarification
-              ? ambiguousAnswer
-              : {
-                  status: "candidate",
-                  candidate: { intent: "CREATE_EVENT", entities },
-                },
-          clock,
-          continuationId,
-        );
-        const result = await run();
-        expect(await run()).toEqual({ status: "unavailable" });
-        return result;
-      } finally {
+      async function dispatch(
+        text: string,
+        continuationId: string | null,
+        clarification: boolean,
+      ) {
+        if (auth.status !== "issued")
+          throw new Error("Expected synthetic access");
+        const jobId = randomUUID();
+        const executionToken = generateOpaqueToken();
+        const at = Date.now() - 1000;
+        // Isolated fixture of a coordinator handoff. No admissions are synthesized
+        // for any caller of the real binder.
+        const generation = 1n;
+        const admittedAt = new Date(at);
+        const deadline = new Date(at + 60_000);
         await db.$transaction(async (tx) => {
-          const cleared = await tx.mlCoordinator.updateMany({
-            where: { singleton: true, activeJobId: jobId, generation },
-            data: { activeJobId: null },
-          });
-          if (cleared.count !== 1)
-            throw new Error("Expected the fixture's bound job");
-          await tx.mlJob.delete({ where: { id: jobId } });
+          await tx.$executeRaw`
+          INSERT INTO ${schema}.ml_jobs (
+            id,user_id,session_id,owner_id,kind,status,admitted_at,wait_until,
+            started_at,execution_until,generation,execution_digest
+          ) VALUES (
+            ${jobId}::uuid,${actorId}::uuid,${auth.sessionId}::uuid,${actorId}::uuid,'NLU','RUNNING',
+            ${admittedAt},${deadline},${admittedAt},${deadline},${generation},${digestOpaqueToken(executionToken)}
+          )
+        `;
+          await tx.$executeRaw`
+          INSERT INTO ${schema}.ml_coordinator (singleton,generation,active_job_id)
+          VALUES (TRUE,${generation},${jobId}::uuid)
+        `;
         });
+        try {
+          const run = bindRunningText(
+            scoped,
+            {
+              actorId,
+              ownerId: actorId,
+              sessionId: auth.sessionId,
+              linkRevision: null,
+              jobId,
+              generation,
+              executionToken,
+              signal: new AbortController().signal,
+            },
+            auth.accessToken,
+            text,
+            [{ visibility: "PRIVATE", timeZone: "America/Guatemala" }],
+            async () =>
+              clarification
+                ? ambiguousAnswer
+                : {
+                    status: "candidate",
+                    candidate: { intent: "CREATE_EVENT", entities },
+                  },
+            clock,
+            continuationId,
+          );
+          const result = await run();
+          expect(await run()).toEqual({ status: "unavailable" });
+          return result;
+        } finally {
+          await db.$transaction(async (tx) => {
+            const cleared = await tx.$executeRaw`
+            DELETE FROM ${schema}.ml_coordinator
+            WHERE singleton=TRUE AND active_job_id=${jobId}::uuid AND generation=${generation}
+          `;
+            if (cleared !== 1)
+              throw new Error("Expected the fixture's bound job");
+            await tx.$executeRaw`DELETE FROM ${schema}.ml_jobs WHERE id=${jobId}::uuid`;
+          });
+        }
+      }
+
+      const first = contextId(await dispatch(originalInstruction, null, true));
+      const second = await dispatch(text, first, false);
+      if (second.status !== "review")
+        throw new Error("Expected a proposal for the corrected instruction");
+      try {
+        expect(second.views).toHaveLength(1);
+        expect(second.views[0].action).toBe("CREATE_EVENT");
+        expect(
+          await db.civilAppointment.count({ where: { ownerId: actorId } }),
+        ).toBe(0);
+      } finally {
+        second.turn.close();
+      }
+      const consumed = await dispatch(revisedInstruction, first, true);
+      expect(consumed.status).toBe("clarification_required");
+      expect(consumed).not.toHaveProperty("continuationId");
+    } finally {
+      await scoped.$disconnect();
+      if (created) {
+        await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.ml_coordinator`;
+        await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.ml_jobs`;
+        await db.$executeRaw`DROP SCHEMA ${schema}`;
       }
     }
-
-    const first = contextId(await dispatch(originalInstruction, null, true));
-    const second = await dispatch(text, first, false);
-    if (second.status !== "review")
-      throw new Error("Expected a proposal for the corrected instruction");
-    try {
-      expect(second.views).toHaveLength(1);
-      expect(second.views[0].action).toBe("CREATE_EVENT");
-      expect(
-        await db.civilAppointment.count({ where: { ownerId: actorId } }),
-      ).toBe(0);
-    } finally {
-      second.turn.close();
-    }
-    const consumed = await dispatch(revisedInstruction, first, true);
-    expect(consumed.status).toBe("clarification_required");
-    expect(consumed).not.toHaveProperty("continuationId");
   });
 });

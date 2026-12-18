@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { expect, it, vi } from "vitest";
 import { bindRunningExecution } from "../src/nlu-running-job.js";
 import { digestOpaqueToken, generateOpaqueToken } from "../src/opaque-token.js";
@@ -13,7 +13,7 @@ it("does not deliver a result after the bound relationship revision changes", as
     process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1" ||
     new URL(url).hostname !== "127.0.0.1" ||
     new URL(url).pathname !== "/agenda_test" ||
-    new URL(url).search
+    !["", "?schema=public"].includes(new URL(url).search)
   )
     throw new Error("Requires an isolated synthetic agenda_test database");
 
@@ -24,10 +24,31 @@ it("does not deliver a result after the bound relationship revision changes", as
   const ownerId = randomUUID();
   const linkId = randomUUID();
   const jobId = randomUUID();
+  const fixtureSchema = "nlu_worker_" + jobId.replaceAll("-", "");
+  const schema = Prisma.raw(fixtureSchema);
+  const scoped = new PrismaClient({
+    adapter: new PrismaPg({
+      connectionString: url,
+      options: "-c search_path=" + fixtureSchema + ",public",
+    }),
+  });
+  let schemaCreated = false;
   const executionToken = generateOpaqueToken();
   const userIds = { in: [actorId, ownerId] };
   const now = new Date();
   try {
+    // Give this case its own coordinator row. Other integration suites share
+    // the local PostgreSQL process and may claim the public singleton.
+    await db.$executeRaw`CREATE SCHEMA ${schema}`;
+    schemaCreated = true;
+    await db.$executeRaw`
+      CREATE TABLE ${schema}.ml_coordinator
+      (LIKE public.ml_coordinator INCLUDING ALL)
+    `;
+    await db.$executeRaw`
+      CREATE TABLE ${schema}.ml_jobs
+      (LIKE public.ml_jobs INCLUDING ALL)
+    `;
     const lease = await db.$transaction(async (tx) => {
       await tx.user.createMany({ data: [{ id: actorId }, { id: ownerId }] });
       await tx.ownerAssistantLink.create({
@@ -42,36 +63,21 @@ it("does not deliver a result after the bound relationship revision changes", as
       const session = await issueAuthenticatedSession(tx, actorId, null, now);
       if (session.status !== "issued")
         throw new Error("Synthetic session required");
-      const slot = await tx.mlCoordinator.findUniqueOrThrow({
-        where: { singleton: true },
-      });
-      const generation = slot.generation + 1n;
+      const generation = 7n;
       const deadline = new Date(now.getTime() + 60_000);
-      await tx.mlJob.create({
-        data: {
-          id: jobId,
-          userId: actorId,
-          ownerId,
-          sessionId: session.sessionId,
-          kind: "NLU",
-          status: "RUNNING",
-          admittedAt: now,
-          waitUntil: deadline,
-          startedAt: now,
-          executionUntil: deadline,
-          generation,
-          executionDigest: digestOpaqueToken(executionToken),
-        },
-      });
-      const claim = await tx.mlCoordinator.updateMany({
-        where: {
-          singleton: true,
-          activeJobId: null,
-          generation: slot.generation,
-        },
-        data: { activeJobId: jobId, generation },
-      });
-      if (claim.count !== 1) throw new Error("Synthetic slot already occupied");
+      await tx.$executeRaw`
+        INSERT INTO ${schema}.ml_jobs (
+          id,user_id,session_id,owner_id,kind,status,admitted_at,wait_until,
+          started_at,execution_until,generation,execution_digest
+        ) VALUES (
+          ${jobId}::uuid,${actorId}::uuid,${session.sessionId}::uuid,${ownerId}::uuid,'NLU','RUNNING',
+          ${now},${deadline},${now},${deadline},${generation},${digestOpaqueToken(executionToken)}
+        )
+      `;
+      await tx.$executeRaw`
+        INSERT INTO ${schema}.ml_coordinator (singleton,generation,active_job_id)
+        VALUES (TRUE,${generation},${jobId}::uuid)
+      `;
       return { generation, sessionId: session.sessionId };
     });
     const dispatch = {
@@ -86,7 +92,7 @@ it("does not deliver a result after the bound relationship revision changes", as
     const wrongRevision = vi.fn(async () => ({ status: "ready" }));
     await expect(
       bindRunningExecution(
-        db,
+        scoped,
         { ...dispatch, linkRevision: 2 },
         "NLU",
         wrongRevision,
@@ -94,7 +100,7 @@ it("does not deliver a result after the bound relationship revision changes", as
     ).resolves.toEqual({ status: "unavailable" });
     expect(wrongRevision).not.toHaveBeenCalled();
 
-    const run = bindRunningExecution(db, dispatch, "NLU", async (job) => {
+    const run = bindRunningExecution(scoped, dispatch, "NLU", async (job) => {
       expect(await job.isCurrent()).toBe(true);
       await db.ownerAssistantLink.update({
         where: { id: linkId },
@@ -106,12 +112,13 @@ it("does not deliver a result after the bound relationship revision changes", as
     await expect(run()).resolves.toEqual({ status: "unavailable" });
   } finally {
     try {
+      await scoped.$disconnect();
+      if (schemaCreated) {
+        await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.ml_coordinator`;
+        await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.ml_jobs`;
+        await db.$executeRaw`DROP SCHEMA ${schema}`;
+      }
       await db.$transaction([
-        db.mlCoordinator.updateMany({
-          where: { singleton: true, activeJobId: jobId },
-          data: { activeJobId: null },
-        }),
-        db.mlJob.deleteMany({ where: { id: jobId } }),
         db.refreshToken.deleteMany({ where: { session: { userId: userIds } } }),
         db.authSession.deleteMany({ where: { userId: userIds } }),
         db.ownerAssistantLink.deleteMany({ where: { id: linkId } }),
