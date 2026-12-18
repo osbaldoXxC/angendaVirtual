@@ -151,7 +151,7 @@ try {
             Origin: origin,
             Cookie: `__Host-agenda_access=${owner.token}`,
             ...(operation === "list"
-              ? { "Content-Type": "application/json" }
+              ? { "Content-Type": "application/json", "X-Agenda-CSRF": "1" }
               : {}),
           },
           ...(operation === "list"
@@ -161,7 +161,10 @@ try {
           signal: AbortSignal.timeout(5000),
         },
       );
-      if (response.status !== 200) throw new Error("API read failed");
+      if (response.status !== 200) {
+        console.error(`I02_FIXTURE_API_STATUS ${operation} ${response.status}`);
+        throw new Error("API read failed");
+      }
       const body = (await response.json()) as {
         calendarId?: string;
         items?: Array<{ id: string }>;
