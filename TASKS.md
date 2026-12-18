@@ -246,7 +246,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. T-029 integrado como Terraform reproducible y evidencia local. Integración pendiente de T-014, T-016, T-018 y T-028. I02 conserva las validaciones trasladadas el 2026-12-17, con evidencia local de IA y deuda operativa aceptada.
+- **Estado:** TODO · CORTE PARCIAL. T-029 y T-014 integrados. Faltan T-016, T-018 y T-028. I02 conserva las validaciones trasladadas como deuda operativa aceptada.
 - **Programación independiente:** 02 · Fixtures para agregación y trazabilidad AP763 sin certificar cobertura.
 - **Rutas del corte:** `tests/coverage-aggregate.test.ts`, `experiments/coverage-*.mjs`.
 - **Aceptación local:** Detectar archivos omitidos, doble conteo y métricas incompatibles con datos sintéticos.
@@ -263,41 +263,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ## IN_PROGRESS
-
-### T-014 — W02 — Web colaboración
-
-- **ID:** T-014
-- **Assignee/Machine:** A
-- **Ficha de origen:** [W02](docs/gobierno/tareas/W02.md) · F04 · P1
-- **Objetivo:** Completar bandejas, acuses, avisos, búsqueda y preferencias web, con revalidación y pruebas de accesibilidad.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/web/src/Collaboration*.tsx`, `apps/web/src/NotificationInbox.tsx`, `apps/web/src/SharedAcknowledge.tsx`, `apps/web/src/AppointmentSearch.tsx`, `apps/web/src/ReminderPreferences.tsx`, `apps/web/src/http.ts` (derivado de ficha W02).
-- **Rutas ratificadas del módulo:** `apps/web/tests/collaboration/**`. Solo flujos E2E, fixtures y axe de colaboración.
-- **Dependencias:** T-013 (W01), T-011 (A06), T-012 (A07)
-- **Condiciones de la ficha:** Versiones estables vigentes, Safari real, auditoría de componentes.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Playwright/axe-core, WCAG 2.2 AA manual, permisos y estados accesibles. Navegadores reales según alcance.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol.
-- **Estado:** IN_PROGRESS · Máquina A retoma #97 tras integrar W01/A06/A07. Verificación local de colaboración, búsqueda y revocación. Falta consolidar verify, revisión independiente y CI del candidato.
-- **Programación independiente:** 01/05 · Estados vacíos, denegados y de error de bandeja con fixtures.
-- **Rutas del corte:** `apps/web/src/NotificationInbox.tsx`, `apps/web/tests/collaboration/notification-inbox.test.tsx` (ruta futura).
-- **Aceptación local:** No quedan datos al revocar. Operable con teclado y mensajes bilingües.
-- **Integración y validación:** H3, contratos de W01/A06/A07, navegador real y axe. Reservar http.ts tras T-012.
-- **Subtareas de la ficha**
-  - W02.01. Bandejas y acuses
-  - W02.02. avisos y búsqueda
-  - W02.03. preferencias
-  - W02.04. revalidación y errores
-  - W02.05. E2E y axe-core
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-- **Reserva:** Máquina A creó `refs/heads/lease/T-014` el 2026-12-16T05:48:32Z sobre `296c621a2c342dbe5028dc674e4575b6f2c7ba4c`. Git confirmó `[new branch]`.
-- **Evidencia:** sobre `68e5f7f` (base `296c621`), `pnpm exec vitest run apps/web/tests/collaboration/notification-inbox.test.tsx` ejecutó cuatro casos PASS en Edge, es-MX y en-US. La bandeja distingue vacío, fallo y acceso denegado. Un 401 o 403 retira los avisos y detalles previos. Se verificaron navegación por teclado y estados anunciados con fixtures. AP1079 queda PARTIAL. Axe, validación manual integral, Safari real y contratos de integración están pendientes.
-- **Evidencia IA independiente en Máquina A.** pnpm exec vitest run apps/web/tests/collaboration/actions.test.tsx: 2/2 en Edge sobre 67ce65a. Acuse reintenta con la misma revisión tras 503/409 y una escritura incierta de preferencias obliga a recargar. Las respuestas HTTP son sintéticas y el ensayo no otorga evidencia de autorización del servidor.
-
-
-- **Validación IA de Máquina A · W02.01–05.** Edge 158 y axe-core 4.14.1, tarball fijado por SRI. Tres suites en apps/web/tests/collaboration PASS 8/8 en fc9b17a: teclado, estados de bandeja, reintento de acuse, preferencias, purga de búsqueda al perder alcance y auditoría axe de bandeja, acuse y preferencias es-MX/en-US. Un caso HTTP adicional PASS en 5ad540b con PostgreSQL 18.7 y 78 migraciones: detalle 200, revocación de vínculo 404 sin título y revocación de sesión 401 sin ID. Los casos Edge aíslan HTTP; la prueba SQL no abre el navegador. I02 deuda aceptada: matriz de navegadores, lectores físicos y validación agregada G05.
-- **Integración W02 de Máquina A.** AGENDA_W02_E2E=1 sobre el config Vitest de colaboración, Edge 158 y PostgreSQL 18.7 (78 migraciones): PASS 1/1 en el flujo de bandeja con backend real y fixture de sesión sintética. Teclado abre el detalle, el router niega con 404 tras revocar vínculo y la vista retira el contenido. Tras revocar la sesión, 401 elimina avisos y llama al cierre del contenedor. El proxy de laboratorio limita las peticiones al router local. I02 conserva navegadores y lectores físicos, y G05 agregado.
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
@@ -368,6 +333,41 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
   - I03.06. verificación y reporte
 
 ## DONE
+
+### T-014 — W02 — Web colaboración
+
+- **ID:** T-014
+- **Assignee/Machine:** A
+- **Ficha de origen:** [W02](docs/gobierno/tareas/W02.md) · F04 · P1
+- **Objetivo:** Completar bandejas, acuses, avisos, búsqueda y preferencias web, con revalidación y pruebas de accesibilidad.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/web/src/Collaboration*.tsx`, `apps/web/src/NotificationInbox.tsx`, `apps/web/src/SharedAcknowledge.tsx`, `apps/web/src/AppointmentSearch.tsx`, `apps/web/src/ReminderPreferences.tsx`, `apps/web/src/http.ts` (derivado de ficha W02).
+- **Rutas ratificadas del módulo:** `apps/web/tests/collaboration/**`. Solo flujos E2E, fixtures y axe de colaboración.
+- **Dependencias:** T-013 (W01), T-011 (A06), T-012 (A07)
+- **Condiciones de la ficha:** Versiones estables vigentes, Safari real, auditoría de componentes.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Playwright/axe-core, WCAG 2.2 AA manual, permisos y estados accesibles. Navegadores reales según alcance.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol.
+- **Estado:** DONE · [PR #97](https://github.com/osbaldoXxC/angendaVirtual/pull/97), squash `7f3d81a`. W02 integrado en Máquina A. Se verificaron el teclado, los estados privados, la purga de resultados y el recorrido Edge con Express y PostgreSQL sintético. Axe pasó en tres regiones en es-MX y en-US. Axe en Edge y los recorridos automatizados de teclado son la evidencia IA de cierre. La evaluación manual completa WCAG 2.2 AA, la matriz de navegadores y lectores físicos y la cobertura agregada quedan como deuda aceptada en I02.
+- **Programación independiente:** 01/05 · Estados vacíos, denegados y de error de bandeja con fixtures.
+- **Rutas del corte:** `apps/web/src/NotificationInbox.tsx`, `apps/web/tests/collaboration/notification-inbox.test.tsx` (ruta futura).
+- **Aceptación local:** No quedan datos al revocar. Operable con teclado y mensajes bilingües.
+- **Integración y validación:** H3, contratos de W01/A06/A07, navegador real y axe. Reservar http.ts tras T-012.
+- **Subtareas de la ficha**
+  - W02.01. Bandejas y acuses
+  - W02.02. avisos y búsqueda
+  - W02.03. preferencias
+  - W02.04. revalidación y errores
+  - W02.05. E2E y axe-core
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+- **Reserva:** Máquina A creó `refs/heads/lease/T-014` el 2026-12-16T05:48:32Z sobre `296c621a2c342dbe5028dc674e4575b6f2c7ba4c`. Git confirmó `[new branch]`.
+- **Evidencia:** sobre `68e5f7f` (base `296c621`), `pnpm exec vitest run apps/web/tests/collaboration/notification-inbox.test.tsx` ejecutó cuatro casos PASS en Edge, es-MX y en-US. La bandeja distingue vacío, fallo y acceso denegado. Un 401 o 403 retira los avisos y detalles previos. Se verificaron navegación por teclado y estados anunciados con fixtures. AP1079 queda PARTIAL. Axe, validación manual integral, Safari real y contratos de integración están pendientes.
+- **Evidencia IA independiente en Máquina A.** pnpm exec vitest run apps/web/tests/collaboration/actions.test.tsx: 2/2 en Edge sobre 67ce65a. Acuse reintenta con la misma revisión tras 503/409 y una escritura incierta de preferencias obliga a recargar. Las respuestas HTTP son sintéticas y el ensayo no otorga evidencia de autorización del servidor.
+
+
+- **Validación IA de Máquina A · W02.01–05.** Edge 158 y axe-core 4.14.1, tarball fijado por SRI. Tres suites en apps/web/tests/collaboration PASS 8/8 en fc9b17a: teclado, estados de bandeja, reintento de acuse, preferencias, purga de búsqueda al perder alcance y auditoría axe de bandeja, acuse y preferencias es-MX/en-US. Un caso HTTP adicional PASS en 5ad540b con PostgreSQL 18.7 y 78 migraciones: detalle 200, revocación de vínculo 404 sin título y revocación de sesión 401 sin ID. Los casos Edge aíslan HTTP; la prueba SQL no abre el navegador. I02 deuda aceptada: matriz de navegadores, lectores físicos y validación agregada G05.
+- **Integración W02 de Máquina A.** AGENDA_W02_E2E=1 sobre el config Vitest de colaboración, Edge 158 y PostgreSQL 18.7 (78 migraciones): PASS 1/1 en el flujo de bandeja con backend real y fixture de sesión sintética. Teclado abre el detalle, el router niega con 404 tras revocar vínculo y la vista retira el contenido. Tras revocar la sesión, 401 elimina avisos y llama al cierre del contenedor. El proxy de laboratorio limita las peticiones al router local. I02 conserva navegadores y lectores físicos, y G05 agregado.
 
 ### T-023 — ML05 — Motor temporal y diálogo
 
