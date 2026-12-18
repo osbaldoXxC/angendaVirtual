@@ -7,7 +7,7 @@ import torch
 
 from agenda_nlu.family_calibration import metrics, review_scores
 from agenda_nlu.weak_training import Record
-from agenda_nlu.validation_evaluation import evaluate_development
+from agenda_nlu.validation_evaluation import _accepted_known_intent, evaluate_development
 
 
 class FamilyCalibrationTest(unittest.TestCase):
@@ -45,3 +45,8 @@ class FamilyCalibrationTest(unittest.TestCase):
             missing = Path(directory) / "must-not-be-read.jsonl"
             with self.assertRaisesRegex(ValueError, "proposal SHA"):
                 evaluate_development(missing, "0" * 64, "wrong-proposal")
+
+    def test_accepted_intent_excludes_out_of_scope_even_when_it_has_maximum_logit(self):
+        logits = torch.tensor([1.0, 9.0, 2.0])
+        self.assertEqual(_accepted_known_intent(logits, [0, 2], {0: "QUERY", 1: "OUT_OF_SCOPE", 2: "CREATE"}),
+                         "CREATE")

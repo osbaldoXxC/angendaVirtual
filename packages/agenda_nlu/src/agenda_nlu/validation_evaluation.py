@@ -19,6 +19,14 @@ from .review_agreement import Span
 from .tokenizers import FrozenTokenizer
 
 
+def _accepted_known_intent(logits, known_indices, inverse):
+    """Choose a known intent after the separate rejection score has passed."""
+    if not known_indices:
+        raise ValueError("At least one known intent is required")
+    index = known_indices[int(logits[known_indices].argmax().item())]
+    return inverse[index]
+
+
 def evaluate_development(path: Path, expected_sha256: str, proposal_sha: str) -> dict:
     """Reproduce T-024a candidates and evaluate only weak validation rows."""
     import torch
@@ -52,6 +60,7 @@ def evaluate_development(path: Path, expected_sha256: str, proposal_sha: str) ->
     names = ["O"] + [p + label for label in sorted(catalog["entities"]) for p in ("B-", "I-")]
     tags = {label: i for i, label in enumerate(names)}
     reject = intents["OUT_OF_SCOPE"]
+    known_indices = [i for i in intents.values() if i != reject]
     tokenizer = build_from_train((r.text for r in train),
                                  VocabularyConfig("word", "<pad>", "<unk>", (), 1, 12000))
     training = [LabeledExample("train", ids, intent, bio)
@@ -107,7 +116,7 @@ def evaluate_development(path: Path, expected_sha256: str, proposal_sha: str) ->
             logits = torch.cat(logits)
             temperature = min(TEMPERATURES, key=lambda value: F.cross_entropy(logits / value, target).item())
             probs = torch.softmax(logits / temperature, dim=1)
-            methods = {"one_minus_max_known": 1 - probs[:, [i for i in intents.values() if i != reject]].max(dim=1).values,
+            methods = {"one_minus_max_known": 1 - probs[:, known_indices].max(dim=1).values,
                        "explicit_ood": probs[:, reject]}
             comparisons = []
             for method, scores in methods.items():
@@ -120,7 +129,7 @@ def evaluate_development(path: Path, expected_sha256: str, proposal_sha: str) ->
                         risk = risk_by_kind[kind] + ("|temporal" if temporal else "|non_temporal")
                         rejected = bool(scores[i] >= threshold)
                         score_rejected += rejected
-                        predicted = None if rejected or decoded[i] is None else inverse[int(logits[i].argmax())]
+                        predicted = None if rejected or decoded[i] is None else _accepted_known_intent(logits[i], known_indices, inverse)
                         intent_rows.append(EvaluationExample(row.id, "validation", row.intent, predicted, kind, risk))
                         if predicted is not None:
                             expected = tuple(Span(s.start, s.end, s.entity_type) for s in row.spans)
@@ -139,6 +148,7 @@ def evaluate_development(path: Path, expected_sha256: str, proposal_sha: str) ->
     return {"proposal_sha": proposal_sha, "development_sha256": actual,
             "validation_sha256": sha256(json.dumps([r.id for r in validation], separators=(",", ":")).encode()).hexdigest(),
             "scope": "Weak validation, exploratory; thresholds are candidates, not approved.",
+            "accepted_intent_policy": "After score acceptance, choose the maximum among known intents only; invalid BIO abstains.",
             "risk_definition": "Catalog operation kind crossed with temporal-label presence; not an approved risk level.",
             "train_count": len(train), "validation_count": len(validation), "runs": runs,
             "test_evaluated": False, "holdout_evaluated": False, "activated": False}
