@@ -125,34 +125,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - S02.05. purga y reintentos
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
-### T-025 — ML07 — Optimización y registro
-
-- **ID:** T-025
-- **Assignee/Machine:** —
-- **Ficha de origen:** [ML07](docs/gobierno/tareas/ML07.md) · F05 · P2
-- **Objetivo:** Comparar candidatos optimizados en ARM64 y preparar su registro, activación y reversión con evidencia.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/weak_onnx.py`, `packages/agenda_nlu/src/agenda_nlu/int8_turn.py`, `packages/agenda_nlu/src/agenda_nlu/cpu_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/compact_benchmark.py`, `packages/agenda_nlu/tests/test_weak_onnx.py` (derivado de ficha ML07).
-- **Rutas ratificadas del módulo:** `packages/agenda_nlu/src/agenda_nlu/artifact_manifest.py`, `packages/agenda_nlu/src/agenda_nlu/artifact_registry.py` y tests homónimos con prefijo `test_` en `packages/agenda_nlu/tests/`. Metadatos y registro local ficticio, sin pesos o carga S3.
-- **Dependencias:** T-024 (ML06)
-- **Condiciones de la ficha:** Compatibilidad reproducible local o emulada, activación y retorno simulados. Compatibilidad y activación en infraestructura real quedan como deuda I02/I03.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10, G12) Candidato seleccionado por IA con evidencia, registro local con contrato S3 privado simulado, últimas tres versiones y activo/rollback protegidos, reserva RAM 20%. Acceso real a S3 y presupuesto de cuenta quedan como deuda I02.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · T-024 integrado en a113a36. Continuar con registro local, comparación ARM64 y reserva de RAM; el lease existente se conserva.
-- **Programación independiente:** 04 · Validar esquema local de manifiesto y digest con artefacto ficticio.
-- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/artifact_manifest.py` (ruta futura), `packages/agenda_nlu/tests/test_artifact_manifest.py` (ruta futura).
-- **Aceptación local:** Rechazar digest alterado y proteger versiones activa y de retorno. Sin subir objetos.
-- **Integración y validación:** T-024 para optimizar candidato real. Medir ONNX, precisión y ARM, margen 20 % en sustitución. Activación y S3 separados.
-- **Subtareas de la ficha**
-  - ML07.01. Evaluar ONNX ARM64
-  - ML07.02. comparar FP32 FP16 INT8
-  - ML07.03. medir paridad/CPU/RAM
-  - ML07.04. manifest/hash
-  - ML07.05. plan de activación y rollback
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
 ### T-026 — ML08 — NLU textual
 
 - **ID:** T-026
@@ -244,6 +216,37 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ## IN_PROGRESS
+
+### T-025 — ML07 — Optimización y registro
+
+- **ID:** T-025
+- **Assignee/Machine:** A
+- **Ficha de origen:** [ML07](docs/gobierno/tareas/ML07.md) · F05 · P2
+- **Objetivo:** Comparar candidatos optimizados en ARM64 y preparar su registro, activación y reversión con evidencia.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/weak_onnx.py`, `packages/agenda_nlu/src/agenda_nlu/int8_turn.py`, `packages/agenda_nlu/src/agenda_nlu/cpu_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/compact_benchmark.py`, `packages/agenda_nlu/tests/test_weak_onnx.py` (derivado de ficha ML07).
+- **Rutas ratificadas del módulo:** `packages/agenda_nlu/src/agenda_nlu/artifact_manifest.py`, `packages/agenda_nlu/src/agenda_nlu/artifact_registry.py` y tests homónimos con prefijo `test_` en `packages/agenda_nlu/tests/`. Metadatos y registro local ficticio, sin pesos o carga S3.
+- **Dependencias:** T-024 (ML06)
+- **Condiciones de la ficha:** Compatibilidad reproducible local o emulada, activación y retorno simulados. Compatibilidad y activación en infraestructura real quedan como deuda I02/I03.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10, G12) Candidato seleccionado por IA con evidencia, registro local con contrato S3 privado simulado, últimas tres versiones y activo/rollback protegidos, reserva RAM 20%. Acceso real a S3 y presupuesto de cuenta quedan como deuda I02.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
+- **Estado:** IN_PROGRESS · T-024 integrado. Registro simulado y paridad FP32 en ARM64 emulado comprobados. Falta reserva de RAM durante coexistencia, carga, calentamiento, conmutación y rollback de la pila completa.
+- **Registro local.** `65787ef` verifica manifiesto y huellas, activación y rollback explícitos y retención de tres versiones más activa y retorno. Pruebas Python de `test_artifact*.py` PASS 10/10. El almacenamiento y principal son simulados.
+- **Artefactos y paridad.** `e78d0f5` reproduce BigRU ML06 semilla 101 con desarrollo LF autenticado y mide solo 139 casos de validación. FP32 `f453032866f895ba7cd845c67b09c9a025965c7d4c175f24b8354e6b52ab9ab8` se exportó dos veces con la misma huella. Linux aarch64 emulado en QEMU 10.2.1, Python 3.12.16 y ORT 1.32.0 CPU. Fixture `807f5157066f8497bad4bb6055e57f7ed91da85626f2e62469690f147d40674b`. FP32 0/139 cambios de intención y BIO, error máximo 2,3842e-6. INT8 `7a965e13ff9692ae737f6c522760786f19bde53ca121b9cff4e5001c2db3c1ca`: cuatro secuencias con cambio BIO en ARM64 y cinco en Windows. FP16 queda sin inferencia verificada. FP32 es la representación con paridad demostrada en este candidato.
+- **Recursos del proceso de ensayo.** Una muestra por secuencia después de recalentar, sin base ni otros servicios: FP32 p50/p95/p99 18,04/26,12/27,37 ms y RSS máximo 192.472 KiB; INT8 17,19/26,00/27,48 ms y 194.348 KiB. Incluye intérprete/emulación. No acredita reserva RAM del 20 %, carga operativa ni costo. No se registraron pesos en Git/S3 ni se activó el candidato.
+- **Programación independiente:** 04 · Validar esquema local de manifiesto y digest con artefacto ficticio.
+- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/artifact_manifest.py` (ruta futura), `packages/agenda_nlu/tests/test_artifact_manifest.py` (ruta futura).
+- **Aceptación local:** Rechazar digest alterado y proteger versiones activa y de retorno. Sin subir objetos.
+- **Integración y validación:** T-024 para optimizar candidato real. Medir ONNX, precisión y ARM, margen 20 % en sustitución. Activación y S3 separados.
+- **Subtareas de la ficha**
+  - ML07.01. Evaluar ONNX ARM64
+  - ML07.02. comparar FP32 FP16 INT8
+  - ML07.03. medir paridad/CPU/RAM
+  - ML07.04. manifest/hash
+  - ML07.05. plan de activación y rollback
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
