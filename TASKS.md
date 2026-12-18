@@ -432,6 +432,8 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - A06.05. outbox/avisos/consentimiento
   - A06.06. revocación/privatización
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- **Validación IA en Máquina A, código `8644e79` · AP1170–1172/AP1193–1196.** PostgreSQL 18.7 sintético, Prisma validate, generate y migrate deploy desde cero (78 migraciones). Siete suites de integración, 67/67 PASS. En reminder-civil, reminder-delivery y reminder-worker, V8: 305/323 líneas, 50/50 funciones, 356/407 ramas y 335/378 sentencias. Se conserva el ticket en la aceptación, la reconsulta usa el mismo identificador sin retransmitir, y la revocación durante la consulta impide guardar o devolver el recibo.
+- **PITR local separado.** Exportación y restauración de una copia sintética en Máquina A con PostgreSQL 18.7, 78 migraciones, mismo sistema de archivos. El ensayo verificó SHA-256 de la copia y el punto `0/4010328`, rechazó WAL ausente, rotó credenciales antes del acceso, recuperó la instantánea y rechazó la escritura sin custodia. Reconciliación: un vencido, un cancelado, un incierto y un pendiente. Custodia externa, G11 operativo y entrega real quedan como deuda I02/I03. No se hizo envío externo.
 - **Ampliación de A06.05 · AP1170–1172/AP1193–1196:** persistir el identificador devuelto por el proveedor, con ámbito e intento original, y reconsultar sin enviar ni conceder acceso obsoleto. Rutas de código: `apps/backend/src/reminder-delivery.ts`, `apps/backend/src/reminder-worker.ts` y `apps/backend/tests/reminder-delivery.integration.test.ts`. Persistencia aditiva bajo T-011a. Solo laboratorio sintético.
 
 ### T-011a — A06.05 — Persistencia de avisos de citas sin hora
