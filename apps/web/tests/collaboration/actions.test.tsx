@@ -21,6 +21,7 @@ beforeAll(async () => {
       contents: `
         import { createRoot } from "react-dom/client";
         import { SharedAcknowledge } from "./src/SharedAcknowledge";
+        import { AppointmentSearch } from "./src/AppointmentSearch";
         import { ReminderPreferences } from "./src/ReminderPreferences";
         const set = (key, value) => { document.body.dataset[key] = String(value); };
         createRoot(document.getElementById("root")).render(<>
@@ -30,6 +31,9 @@ beforeAll(async () => {
             onPendingChange={(value) => set("pending", value)}
             onAcknowledged={() => set("acknowledged", true)} />
           <ReminderPreferences locale="en-US" onUnauthorized={() => set("unauthorized", true)} />
+          <AppointmentSearch locale="en-US" openDisabled={false}
+            onUnauthorized={() => set("unauthorized", true)}
+            onOpenTimed={(id) => set("opened", id)} />
         </>);
       `,
     },
@@ -130,6 +134,65 @@ it("requires reloading preferences after an uncertain write", async () => {
     await page.getByRole("button", { name: "Load preferences" }).press("Enter");
     expect(await input.inputValue()).toBe("60000");
     expect(writes).toEqual([{ offsetsMs: [120000] }]);
+  } finally {
+    await page.close();
+  }
+}, 25_000);
+
+it("clears previously loaded search results when the next page is no longer authorized", async () => {
+  const page = await browser.newPage();
+  const requests: unknown[] = [];
+  try {
+    await page.route(origin + "/**", async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (path === "/")
+        return route.fulfill({
+          contentType: "text/html",
+          body: '<div id="root"></div><script src="/fixture.js"></script>',
+        });
+      if (path === "/fixture.js")
+        return route.fulfill({ contentType: "text/javascript", body: bundle });
+      if (path === "/api/v1/appointment-search/") {
+        requests.push(request.postDataJSON());
+        if (requests.length > 1) return route.fulfill({ status: 404 });
+        return route.fulfill({
+          json: {
+            items: [
+              {
+                id: "fixture",
+                title: "Formerly authorized meeting",
+                type: "TIMED",
+                startsAt: "2026-12-23T12:00:00.000Z",
+                version: 2,
+              },
+            ],
+            nextCursor: "next",
+          },
+        });
+      }
+      return route.fulfill({ status: 404 });
+    });
+    await page.goto(origin);
+    await page.getByLabel("Text", { exact: true }).fill("meeting");
+    await page
+      .getByRole("button", { name: "Search", exact: true })
+      .press("Enter");
+    const previous = page.getByRole("button", {
+      name: "Formerly authorized meeting",
+    });
+    await previous.waitFor();
+    const more = page.getByRole("button", { name: "Load more", exact: true });
+    await more.press("Enter");
+    await page
+      .getByText("This search is no longer available. Search again.")
+      .waitFor();
+    expect(await previous.count()).toBe(0);
+    expect(await more.count()).toBe(0);
+    expect(requests).toEqual([
+      { type: "TIMED", text: "meeting" },
+      { type: "TIMED", text: "meeting", cursor: "next" },
+    ]);
   } finally {
     await page.close();
   }
