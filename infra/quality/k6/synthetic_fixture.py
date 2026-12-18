@@ -3,6 +3,11 @@ import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
+class FixtureServer(ThreadingHTTPServer):
+    # The client opens up to ten concurrent loopback connections.
+    request_queue_size = 32
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         routes = {
@@ -33,7 +38,7 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("port must be between 1 and 65535")
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+    with FixtureServer(("127.0.0.1", args.port), Handler) as server:
         server.serve_forever()
 
 
