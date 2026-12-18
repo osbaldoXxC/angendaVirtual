@@ -68,3 +68,45 @@ evidencias y límites.
   `ac03af355d5c14c24d0d6b717cf84fe1d7e218c30146ad27f5047e7dfdfa63ff`.
   ZIP de k6 cotejado por el orquestador:
   `aaa90b3afc336faf90172c7addf45c4f41305f6f188e3d564f79466e80ac68e3`.
+
+## Diseño pendiente: router real y PostgreSQL aislado
+
+**NO EJECUTADO.** El arnés anterior no consulta la aplicación. Para medirla
+sin entregar tokens a k6 hace falta un adaptador de laboratorio y un clúster
+PostgreSQL descartable previamente migrado; este worktree no tiene instaladas
+las dependencias ni preparado ese clúster. No se infieren métricas ni se
+cambia el escenario estático hasta validar esos requisitos.
+
+El adaptador debe escuchar solo `127.0.0.1` y exponer una identidad distinta y
+rutas fijas de laboratorio, sin aceptar URL, método, cuerpo, cabecera o ruta
+arbitrarios del cliente. Asigna de forma determinista los diez VU a diez
+identidades ficticias separadas y guarda las sesiones únicamente en memoria.
+En cada operación añade internamente el token y el origen de prueba, y llama
+por HTTP loopback al router Express real: `POST /api/v1/appointments/list`
+con `{ "limit": 10 }`, `POST /api/v1/appointment-search` con
+`{ "type": "TIMED", "text": "Fixture" }` y `GET /api/v1/appointments/mine`.
+Los dos POST son consultas, no escrituras de agenda. El cliente k6 recibe
+solo respuestas sintéticas validadas, nunca tokens ni DSN. Las etiquetas y
+latencias se separan por operación; no se proponen umbrales.
+
+El proceso debe exigir `AGENDA_ALLOW_SYNTHETIC_DB=1` y validar antes de
+conectar un DSN PostgreSQL con host literal `127.0.0.1`, puerto explícito y
+base dedicada `agenda_test`. Loopback por sí solo no demuestra aislamiento:
+antes de sembrar datos se debe comprobar que el servidor pertenece al clúster
+temporal recién creado para el ensayo y que el directorio de datos y puerto
+son exclusivos. Migraciones y limpieza se limitan a ese clúster descartable.
+No se inicia ningún servicio ni se cargan datos reales durante este diseño.
+
+Para reutilizar el código productivo, seguir el patrón de
+`infra/recovery/local/verify-restored-routes.mts`: ejecutar el probe temporal
+junto al backend para resolver las dependencias ya aprobadas y usar
+`createOwnedAgendaRouter` y `createOwnedAppointmentSearchRouter` sin modificar
+contratos. Crear usuarios, calendarios, citas ficticias y sesiones con el
+patrón de `apps/backend/tests/cache-authorization.integration.test.ts`;
+verificar que cada respuesta contenga solo la cita de su identidad y que el
+adaptador no acepte otras rutas. Al terminar, detener exclusivamente los
+procesos iniciados y destruir solo el clúster temporal identificado. Se
+necesitan además instalación congelada, migraciones, validación del aislamiento
+y una ventana coordinada de ejecución antes de registrar resultados. No se
+habilitan mutaciones de agenda ni se afirma recuperación RPO, ARM o capacidad
+productiva.
