@@ -44,6 +44,8 @@ jobs:
           unzip -q awscli.zip 'aws/dist/*' -d tools
           echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/tools/aws/dist" >> "$GITHUB_PATH"
+      - name: Verify offline staging package integrity
+        run: python3 -B -m unittest discover -s runtime -p test_verify_package.py
       - name: Check EC2 Multi-AZ command shapes without AWS access
         run: bash scripts/verify-cli-offline.sh
       - name: Validate and plan the local cost model

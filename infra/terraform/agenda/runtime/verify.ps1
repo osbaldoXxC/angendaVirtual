@@ -18,6 +18,7 @@ $secondApi = $null
 $proxy = $null
 $oldPg = $env:POSTGRES_PASSWORD
 $oldDb = $env:DATABASE_URL
+$imageLock = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'image-lock.json') | ConvertFrom-Json
 function New-TestSecret { [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant() }
 function Remove-TestContainer($cid) {
     if ($cid -match '^[a-f0-9]{64}$' -and (docker inspect --format '{{index .Config.Labels "agenda.test"}}' $cid) -ceq $run) {
@@ -48,7 +49,7 @@ try {
 
     $net = docker network create --internal --label "agenda.test=$run" $run
     if ($LASTEXITCODE -or $net -notmatch '^[a-f0-9]{64}$') { throw 'Could not create the isolated network' }
-    $pgImage = 'postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a'
+    $pgImage = $imageLock.postgres
     $env:POSTGRES_PASSWORD = New-TestSecret
     $env:DATABASE_URL = "postgresql://agenda_test:$($env:POSTGRES_PASSWORD)@db:5432/agenda_test?schema=public"
     $common = @('--pull','never','--platform',"linux/$architecture",'--network',$net,'--label',"agenda.test=$run")
@@ -86,7 +87,7 @@ try {
     $testMount = "type=bind,source=$($fixture.FullName),target=/test,readonly"
     $backendNet = $net
     if ($WithProxy) {
-        $nginxImage = 'nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce'
+        $nginxImage = $imageLock.proxy
         $proxyConfig = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'nginx-lab.conf')).Path
         $proxy = docker run --detach @common --name "$run-proxy" --user nginx:nginx --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp --mount "type=bind,source=$key,target=/test/tls.key,readonly" --mount "type=bind,source=$cert,target=/test/tls.pem,readonly" --mount "type=bind,source=$proxyConfig,target=/lab/nginx.conf,readonly" --entrypoint nginx $nginxImage -g 'daemon off;' -c /lab/nginx.conf -e stderr
         if ($LASTEXITCODE -or $proxy -notmatch '^[a-f0-9]{64}$') { throw 'Nginx startup failed' }
