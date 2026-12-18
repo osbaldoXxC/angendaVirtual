@@ -14,6 +14,25 @@ const appointmentId = "00000000-0000-4000-8000-000000000018";
 const noticeId = "00000000-0000-4000-8000-000000000019";
 let generation = -1;
 let revoked = false;
+const requestKeyPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+let appointment = {
+  id: appointmentId,
+  version: 1,
+  title: "Cita ficticia M02",
+  startsAt: new Date().toISOString(),
+  endsAt: null,
+  visibility: "PRIVATE",
+  reason: "Ensayo",
+  place: "Local",
+  modality: "VIRTUAL",
+  timeZone: "UTC",
+  priority: "NORMAL",
+  cancelledAt: null,
+  completedAt: null,
+};
+const acceptedEdits = new Map<string, { title: string; baseVersion: number }>();
+
 const response = (status: number, value?: unknown) =>
   new Response(value === undefined ? null : JSON.stringify(value), {
     status,
@@ -63,16 +82,45 @@ globalThis.fetch = async (input, options) => {
     return response(401);
   if (path === "/api/v1/auth/sessions")
     return response(200, { currentSessionId: sessionId, sessions: [] });
-  const appointment = {
-    id: appointmentId,
-    version: 1,
-    title: "Cita ficticia M02",
-    startsAt: "2026-12-17T16:00:00.000Z",
-    endsAt: null,
-    visibility: "PRIVATE",
-    reason: "Ensayo",
-    place: "Local",
-  };
+  if (path === "/api/v1/appointment-search/" && payload.type === "TIMED") {
+    const start = Date.parse(payload.rangeStart);
+    const end = Date.parse(payload.rangeEnd);
+    const instant = Date.parse(appointment.startsAt);
+    return response(200, {
+      items: start <= instant && instant < end ? [appointment] : [],
+      nextCursor: null,
+    });
+  }
+  if (path.startsWith("/api/v1/appointments/civil/range/"))
+    return response(200, { items: [], nextCursor: null });
+  if (path === "/api/v1/appointments/" + appointmentId + "/edit") {
+    if (
+      typeof payload.requestKey !== "string" ||
+      !requestKeyPattern.test(payload.requestKey) ||
+      typeof payload.title !== "string" ||
+      !payload.title.trim()
+    )
+      return response(400);
+    const prior = acceptedEdits.get(payload.requestKey);
+    if (prior)
+      return response(
+        prior.title === payload.title &&
+          prior.baseVersion === payload.baseVersion
+          ? 200
+          : 409,
+      );
+    if (payload.baseVersion !== appointment.version) return response(412);
+    acceptedEdits.set(payload.requestKey, {
+      title: payload.title,
+      baseVersion: appointment.version,
+    });
+    appointment = {
+      ...appointment,
+      title: payload.title,
+      version: appointment.version + 1,
+    };
+    return response(200);
+  }
   if (path === "/api/v1/appointments/list")
     return response(200, {
       calendarId,
