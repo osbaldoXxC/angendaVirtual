@@ -1,0 +1,124 @@
+import { describe, expect, it, vi } from "vitest";
+import { createOfflineGate } from "../src/offline/offline-gate";
+import {
+  assessOfflineLease,
+  OFFLINE_LEASE_MS,
+  offlineCivilWindow,
+} from "../src/offline/policy";
+
+function gateWithElapsed(elapsed: () => number | null) {
+  const markPurgeRequired = vi.fn(async () => {});
+  const purgeScope = vi.fn(async () => {});
+  const unlockDevice = vi.fn(async () => true);
+  const gate = createOfflineGate({
+    trustedElapsedMs: async () => elapsed(),
+    unlockDevice,
+    markPurgeRequired,
+    purgeScope,
+  });
+  return { gate, markPurgeRequired, purgeScope, unlockDevice };
+}
+
+describe("S01 offline authorization lifecycle", () => {
+  it("fails closed when server elapsed time is unavailable", async () => {
+    const { gate, unlockDevice, markPurgeRequired } = gateWithElapsed(
+      () => null,
+    );
+
+    await expect(gate.unlock()).resolves.toBe(false);
+    expect(gate.getState()).toBe("locked");
+    expect(unlockDevice).not.toHaveBeenCalled();
+    expect(markPurgeRequired).not.toHaveBeenCalled();
+  });
+
+  it("accepts only a lease shorter than 168 hours and expires at the boundary", async () => {
+    expect(assessOfflineLease(OFFLINE_LEASE_MS - 1).state).toBe("valid");
+    expect(assessOfflineLease(OFFLINE_LEASE_MS).state).toBe("expired");
+
+    const { gate, markPurgeRequired, purgeScope, unlockDevice } =
+      gateWithElapsed(() => OFFLINE_LEASE_MS);
+    await expect(gate.unlock()).resolves.toBe(false);
+    expect(unlockDevice).not.toHaveBeenCalled();
+    expect(markPurgeRequired).toHaveBeenCalledOnce();
+    expect(purgeScope).toHaveBeenCalledOnce();
+    expect(gate.getState()).toBe("locked");
+  });
+
+  it("does not extend authorization by unlocking again", async () => {
+    let elapsed = 1;
+    const { gate } = gateWithElapsed(() => elapsed);
+
+    await expect(gate.unlock()).resolves.toBe(true);
+    elapsed = OFFLINE_LEASE_MS - 1;
+    await expect(gate.unlock()).resolves.toBe(true);
+    elapsed = OFFLINE_LEASE_MS;
+    await expect(gate.unlock()).resolves.toBe(false);
+    expect(gate.getState()).toBe("locked");
+  });
+
+  it("locks synchronously on background and clears a read that resolves late", async () => {
+    const { gate } = gateWithElapsed(() => 1);
+    expect(await gate.unlock()).toBe(true);
+
+    let finishRead!: (value: Uint8Array) => void;
+    const pendingRead = gate.read(
+      () =>
+        new Promise<Uint8Array>((resolve) => {
+          finishRead = resolve;
+        }),
+    );
+    await vi.waitFor(() => expect(finishRead).toBeTypeOf("function"));
+    gate.lock();
+    const bytes = new Uint8Array([9, 8, 7]);
+    finishRead(bytes);
+
+    await expect(pendingRead).resolves.toBeNull();
+    expect(bytes).toEqual(new Uint8Array([0, 0, 0]));
+    expect(gate.getState()).toBe("locked");
+  });
+
+  it("records purge intent before deletion and waits for pending storage writes", async () => {
+    const order: string[] = [];
+    let finishWrite!: () => void;
+    const gate = createOfflineGate({
+      trustedElapsedMs: async () => 1,
+      unlockDevice: async () => true,
+      markPurgeRequired: async () => {
+        order.push("mark");
+      },
+      purgeScope: async () => {
+        order.push("purge");
+      },
+    });
+    await gate.unlock();
+    const write = gate.write(
+      () =>
+        new Promise<void>((resolve) => {
+          finishWrite = () => {
+            order.push("write-settled");
+            resolve();
+          };
+        }),
+    );
+    await vi.waitFor(() => expect(finishWrite).toBeTypeOf("function"));
+    const purge = gate.purgeScope();
+    await Promise.resolve();
+    expect(order).toEqual(["mark"]);
+
+    finishWrite();
+    await write;
+    await expect(purge).resolves.toBe(true);
+    expect(order).toEqual(["mark", "write-settled", "purge"]);
+  });
+
+  it("uses the 121-day civil window with an exclusive next-day bound", () => {
+    expect(offlineCivilWindow("2026-12-17")).toEqual({
+      startInclusive: "2026-11-17",
+      endExclusive: "2027-03-18",
+    });
+    expect(offlineCivilWindow("2024-02-29")).toEqual({
+      startInclusive: "2024-01-30",
+      endExclusive: "2024-05-30",
+    });
+  });
+});
