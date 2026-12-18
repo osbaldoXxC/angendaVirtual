@@ -342,7 +342,9 @@ Add-Type -AssemblyName System.Speech
 $voice=[System.Speech.Synthesis.SpeechSynthesizer]::new()
 $pcm=[IO.MemoryStream]::new()
 try {
- $voice.SelectVoice('Microsoft Helena Desktop')
+ $spanish=@($voice.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq 'es' })
+ if ($spanish.Count -eq 0) { throw 'Spanish SAPI voice required for synthetic STT' }
+ $voice.SelectVoice($spanish[0].VoiceInfo.Name)
  $format=[System.Speech.AudioFormat.SpeechAudioFormatInfo]::new(16000,[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,[System.Speech.AudioFormat.AudioChannel]::Mono)
  $voice.SetOutputToAudioStream($pcm,$format)
  $voice.Speak('Consulta mis citas de mañana')
