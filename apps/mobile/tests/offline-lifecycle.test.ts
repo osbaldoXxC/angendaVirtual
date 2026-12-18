@@ -604,6 +604,86 @@ describe("S01 offline authorization lifecycle", () => {
     }
   });
 
+  it("rejects a full ledger before creating a native scope marker", async () => {
+    const entries = Array.from({ length: 32 }, (_, index) => ({
+      handle: index.toString(16).padStart(32, "0"),
+      pending: false,
+    }));
+    const handle = "f".repeat(32);
+    secureStore.values.clear();
+    secureStore.values.set(
+      "agenda.offline.purge-ledger.v1",
+      JSON.stringify({ format: 1, entries }),
+    );
+    const registerOfflineScope = vi.fn(async () => "android-no-backup-v1");
+    vi.mocked(requireOptionalNativeModule).mockReturnValue({
+      registerOfflineScope,
+      databaseDirectory: async () =>
+        "/synthetic/noBackupFilesDir/agenda-offline-v1",
+      readPurgeMarker: async () => "absent",
+      markPurgeMarker: async () => "pending",
+      clearPurgeMarker: async () => "absent",
+      removeAndConfirm: async () => ({}),
+    } as never);
+
+    try {
+      await expect(
+        createSecurePurgeLedgerCandidate().register(handle),
+      ).rejects.toThrow("Purge ledger full");
+      expect(registerOfflineScope).not.toHaveBeenCalled();
+    } finally {
+      vi.mocked(requireOptionalNativeModule).mockReturnValue(null as never);
+    }
+  });
+
+  it("retries the same native scope safely if SecureStore fails after registration", async () => {
+    const handle = "5".repeat(32);
+    secureStore.values.clear();
+    secureStore.values.set(
+      "agenda.offline.purge-ledger.v1",
+      JSON.stringify({ format: 1, entries: [] }),
+    );
+    const registered = new Set<string>();
+    const registerOfflineScope = vi.fn(async (scope: string) => {
+      registered.add(scope);
+      return "android-no-backup-v1";
+    });
+    const clearPurgeMarker = vi.fn(async () => "absent");
+    vi.mocked(requireOptionalNativeModule).mockReturnValue({
+      registerOfflineScope,
+      databaseDirectory: async () =>
+        "/synthetic/noBackupFilesDir/agenda-offline-v1",
+      readPurgeMarker: async () => "absent",
+      markPurgeMarker: async () => "pending",
+      clearPurgeMarker,
+      removeAndConfirm: async () => ({}),
+    } as never);
+
+    try {
+      const ledger = createSecurePurgeLedgerCandidate();
+      secureStore.setItemAsync.mockRejectedValueOnce(
+        new Error("simulated SecureStore write failure"),
+      );
+      await expect(ledger.register(handle)).rejects.toThrow(
+        "simulated SecureStore write failure",
+      );
+      expect(registered.has(handle)).toBe(true);
+      expect(clearPurgeMarker).not.toHaveBeenCalled();
+
+      await ledger.register(handle);
+      expect(registerOfflineScope).toHaveBeenCalledTimes(2);
+      expect(registered.has(handle)).toBe(true);
+      expect(clearPurgeMarker).not.toHaveBeenCalled();
+      expect(
+        JSON.parse(
+          secureStore.values.get("agenda.offline.purge-ledger.v1") ?? "{}",
+        ).entries,
+      ).toEqual([{ handle, pending: false }]);
+    } finally {
+      vi.mocked(requireOptionalNativeModule).mockReturnValue(null as never);
+    }
+  });
+
   it("fails closed when Android marker state is corrupt or ambiguous", async () => {
     const handle = "2".repeat(32);
     secureStore.values.clear();

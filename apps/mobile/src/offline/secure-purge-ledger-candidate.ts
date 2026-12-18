@@ -151,12 +151,12 @@ export function createSecurePurgeLedgerCandidate(): PurgeLedger & {
         const registry = await read();
         if (registry.entries.some((x) => x.handle === handle))
           throw new Error("Scope already registered");
+        if (registry.entries.length >= 32) throw new Error("Purge ledger full");
         if (Platform.OS === "android") {
           await registerAndroidOfflineScope(handle);
           if ((await readAndroidMarker(handle)) !== "absent")
             throw new Error("Android purge marker already exists");
         }
-        if (registry.entries.length >= 32) throw new Error("Purge ledger full");
         registry.entries.push({ handle, pending: false });
         await write(registry);
       });
