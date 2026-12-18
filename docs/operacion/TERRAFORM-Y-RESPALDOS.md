@@ -628,9 +628,11 @@ El verificador coteja también el digest OCI ARM64 de ambos. El flujo usa
 Docker API 1.49 o posterior y archivos OCI producidos por
 `docker image save --platform linux/arm64`.
 [Selección de plataforma en Docker](https://docs.docker.com/reference/cli/docker/image/inspect/).
-El destino debe ser un directorio nuevo. Si se interrumpe la exportación,
-el directorio queda incompleto y el verificador exige repetir en otro
-directorio. El manifiesto se escribe al final. El paquete contiene tres archivos
+El destino debe ser un directorio nuevo. El empaquetador exporta los TAR y
+escribe el manifiesto en un directorio temporal junto al destino. Publica
+el paquete con un renombrado después de completar los hashes. Un error de
+exportación limpia los archivos temporales y permite reintentar con el
+mismo destino. El paquete contiene tres archivos
 TAR y un manifiesto con el origen de cada imagen, su nombre de importación,
 tamaño y SHA-256. Los certificados, claves, variables de sesión, datos y
 estado de Terraform se entregan por separado según su custodia.
@@ -667,6 +669,12 @@ Docker ARM64 emulado y no es una medición de transferencia ni rendimiento
 en EC2. El paquete está preparado para el canal privado. Quedan pendientes
 el traslado por el endpoint de S3, la carga en EC2, los certificados de
 operación y las comprobaciones de costo y recuperación.
+
+En PowerShell se inyectó un fallo de `docker image save` durante la
+exportación de PostgreSQL, después de escribir parte del archivo. El
+destino y los archivos temporales quedaron ausentes. Al repetir con Docker
+en el mismo destino, el verificador aceptó las tres imágenes con el mismo
+SHA-256 de manifiesto. Otro intento conservó intacto el paquete completo.
 
 ### Lectura del paquete desde la subred privada
 
