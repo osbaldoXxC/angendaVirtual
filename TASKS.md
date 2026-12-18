@@ -8,15 +8,16 @@ Las 27 fichas enumeran 142 subtareas propuestas y definen una salida por módulo
 
 T-001, T-002, T-003 y T-004 cubren aportes a A05-T, W01, S01 y A04, respectivamente. Los cierres de módulo siguen sujetos a sus criterios y dependencias.
 
-**Ratificación del 2026-12-15. Programación en pausa hasta orden expresa.** Consultar [política y límites](docs/gobierno/RATIFICACION-2026-12-15.md), [orquesta](docs/gobierno/ORQUESTA.md) y [gates](docs/gobierno/PENDIENTES-POR-GATE.md). No reclamar, programar, probar ni publicar por la sola presencia de TODO.
+**Orden vigente en Máquina A, 2026-12-17.** Aplicar la [validación 100 % IA](AGENTS.md#máquina-a--validación-100--ia). Recorrer el tablero y reclamar solo los TODO elegibles sin lease mediante [orquesta](docs/gobierno/ORQUESTA.md). Conservar evidencia histórica de la [ratificación](docs/gobierno/RATIFICACION-2026-12-15.md) y las [firmas anteriores](docs/gobierno/PENDIENTES-POR-GATE.md), sin exigir una firma de validación para cerrar.
 
 |Etapa|Criterio|
 |---|---|
 |Diseño|Identificar contrato y AP del corte. Una pregunta resuelta en la matriz no se vuelve a elevar.|
 |Programación|Tras la orden, TODO con corte parcial permite trabajar solo en su unidad aislada con entradas estables o ficticias y lease propio. Para el resto, exigir dependencias completas.|
-|Integración|La línea **Dependencias** de cada ticket se conserva para integrar el módulo. Exigir SHA, contratos y pruebas reales. T-032 condiciona las escrituras protegidas.|
-|Validación|El criterio local se suma a los del padre. Registrar AP, SHA, entorno, comando, resultados y límites. Los dispositivos, umbrales y gates se verifican en su etapa.|
-|Producción|Cerrada hasta cumplir I02, G13 y permisos específicos de cada acción.|
+|Integración|La línea **Dependencias** de cada ticket se conserva para integrar el módulo. Exigir SHA, contratos y pruebas reproducibles en el entorno declarado. T-032 condiciona las escrituras protegidas.|
+|Validación|El cierre local requiere evidencia revisada por IA, `pnpm verify` y CI verdes. Registrar AP, SHA, entorno, comando, resultados y límites. Las mediciones solo acreditan el entorno ejecutado.|
+|Deuda operativa|I02 registra hardware físico, accesibilidad nativa no reproducida, ingreso TLS real, rendimiento ARM nativo, recuperación operativa y costo completo. I03 registra cualquier publicación, despliegue o retorno real. Usar emulador, tests y Terraform local para su validación de cierre.|
+|Producción|Fuera de esta orden. El cierre simulado no habilita datos reales, gasto, apply, promoción a main ni despliegue.|
 
 **Corte histórico de reservas.** El 16 de diciembre a las 01:59 UTC se observaron T-009, T-015 y T-029 con lease y PR en borrador. Se conserva su estado TODO en la base. Verificar titularidad y reanudar únicamente en la rama propia, sin duplicar PR. La nueva fase deberá volver a consultar origin. Las 15 filas con corte pasan de BLOCKED a TODO parcial. T-024, T-024b y T-031 esperan. T-032 se añade sin ejecutar. Total de 38 filas, 18 TODO, 0 IN_PROGRESS declarados en esta base, 4 BLOCKED y los mismos 16 DONE.
 
@@ -109,8 +110,8 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Archivos permitidos:** `apps/web/src/Collaboration*.tsx`, `apps/web/src/NotificationInbox.tsx`, `apps/web/src/SharedAcknowledge.tsx`, `apps/web/src/AppointmentSearch.tsx`, `apps/web/src/ReminderPreferences.tsx`, `apps/web/src/http.ts` (derivado de ficha W02).
 - **Rutas ratificadas del módulo:** `apps/web/tests/collaboration/**`. Solo flujos E2E, fixtures y axe de colaboración.
 - **Dependencias:** T-013 (W01), T-011 (A06), T-012 (A07)
-- **Condiciones de la ficha:** Versiones estables vigentes, Safari real, auditoría de componentes.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Playwright/axe-core, WCAG 2.2 AA manual, permisos y estados accesibles. Navegadores reales según alcance.
+- **Condiciones de la ficha:** Versiones y componentes auditados. Validar en Edge local y registrar Safari real y otras combinaciones no reproducidas como deuda I02.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Playwright/axe-core, revisión IA de teclado, foco, estados y árbol de accesibilidad, permisos y estados accesibles. Los recorridos de WCAG 2.2 AA y navegadores que no se reproduzcan en laboratorio quedan como deuda en I02.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
@@ -137,8 +138,8 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Archivos permitidos:** `apps/mobile/src/CalendarViews.tsx`, `apps/mobile/src/AppointmentEditor.tsx`, `apps/mobile/src/Collaboration*.tsx`, `apps/mobile/src/NotificationInbox.tsx`, `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/Reminder*.tsx`, `apps/mobile/src/useCivilCalendar.ts`, `apps/mobile/src/useTimedCalendar.ts` (derivado de ficha M02).
 - **Rutas ratificadas del módulo:** `apps/mobile/.maestro/agenda/**`. Flujos de agenda y consentimiento con datos ficticios.
 - **Dependencias:** T-015 (M01), T-011 (A06), T-012 (A07)
-- **Condiciones de la ficha:** Matriz plataformas y dispositivos, auditoría dependencias.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Maestro y pruebas físicas, TalkBack/VoiceOver, consentimiento y permisos.
+- **Condiciones de la ficha:** Matriz de emuladores y auditoría de dependencias. Registrar en I02 las combinaciones físicas no ejecutadas.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Maestro o pruebas reproducibles en emulador, semántica accesible, consentimiento y permisos. Registrar deuda I02 de pruebas físicas y de TalkBack/VoiceOver no reproducidos.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
@@ -164,7 +165,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
 - **Archivos permitidos:** `apps/mobile/src/offline/offline-gate.ts`, `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/sqlcipher-candidate.ts`, `apps/mobile/src/offline/secure-key-store.ts`, `apps/mobile/src/offline/secure-purge-ledger-candidate.ts`, `apps/mobile/src/offline/purge-candidate.ts`, `apps/mobile/src/offline/*clock-candidate.ts`, `apps/mobile/modules/offline-monotonic/**` (derivado de ficha S01).
 - **Dependencias:** T-016 (M02), T-012 (A07)
-- **Condiciones de la ficha:** Cifrado/gestión claves/reloj y escenarios físicos, alcance de snapshot.
+- **Condiciones de la ficha:** Cifrado, gestión de claves, reloj y alcance del snapshot con pruebas aisladas o emulador. Registrar los escenarios físicos como deuda I02.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin acceso vencido, sin persistencia web, datos/claves purgados y aislamiento probado.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
@@ -245,11 +246,11 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Objetivo:** ML06.01–02 y propuesta de ML06.04. Comparar detección de desconocidos y calibrar solo en validación.
 - **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`.
 - **Dependencias:** T-022 (ML04), T-023 (ML05)
-- **Criterios de aceptación:** Entregar propuesta versionada, métricas por riesgo, método y huella de validación sin atribuir aprobación humana.
+- **Criterios de aceptación:** Entregar propuesta versionada, métricas por riesgo, método y huella de validación. La revisión IA de ML06.04 en I02 no es un requisito previo para entregar la propuesta.
 - **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
 - **Lease:** `refs/heads/lease/T-024a` al reclamar.
-- **Estado:** BLOCKED · CORTE PARCIAL. La rama `feature/T-024a-calibracion-preliminar` en `e4daf2d` conserva el sondeo no temporal de `756123f` sobre la validación de T-022 y su huella. Falta integrar T-023, recalcular con esa línea base y entregar una propuesta versionada en la rama padre con método, métricas por riesgo y huella de validación. Los umbrales siguen candidatos y su adopción requiere aprobación humana en ML06.04. Test y holdout permanecen cerrados. Máquina B conserva el lease.
+- **Estado:** BLOCKED · CORTE PARCIAL. La rama `feature/T-024a-calibracion-preliminar` en `e4daf2d` conserva el sondeo no temporal de `756123f` sobre la validación de T-022 y su huella. Falta integrar T-023, recalcular con esa línea base y entregar la propuesta versionada con método, métricas por riesgo y huella de validación. I02 revisa por IA los umbrales de ML06.04. Test y holdout permanecen cerrados. Máquina B conserva el lease.
 - **Programación independiente:** 01/02 · Preparar comparación OOD y calibración preliminar no temporal con validación T-022.
 - **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`.
 - **Aceptación local:** Informe preliminar reproducible con hash de validación, sin tocar test ni reserva independiente.
@@ -265,8 +266,8 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/weak_onnx.py`, `packages/agenda_nlu/src/agenda_nlu/int8_turn.py`, `packages/agenda_nlu/src/agenda_nlu/cpu_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/compact_benchmark.py`, `packages/agenda_nlu/tests/test_weak_onnx.py` (derivado de ficha ML07).
 - **Rutas ratificadas del módulo:** `packages/agenda_nlu/src/agenda_nlu/artifact_manifest.py`, `packages/agenda_nlu/src/agenda_nlu/artifact_registry.py` y tests homónimos con prefijo `test_` en `packages/agenda_nlu/tests/`. Metadatos y registro local ficticio, sin pesos o carga S3.
 - **Dependencias:** T-024 (ML06)
-- **Condiciones de la ficha:** Compatibilidad real, método de activación y alternativa autorizada.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10, G12) Candidato seleccionado con evidencia, S3 privado sujeto a presupuesto, últimas tres versiones y activo/rollback protegidos, reserva RAM 20%.
+- **Condiciones de la ficha:** Compatibilidad reproducible local o emulada, activación y retorno simulados. Compatibilidad y activación en infraestructura real quedan como deuda I02/I03.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10, G12) Candidato seleccionado por IA con evidencia, registro local con contrato S3 privado simulado, últimas tres versiones y activo/rollback protegidos, reserva RAM 20%. Acceso real a S3 y presupuesto de cuenta quedan como deuda I02.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
@@ -379,8 +380,8 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Archivos permitidos:** `coverage.config.mjs`, `vitest.full-coverage.config.mjs`, `experiments/coverage-*.mjs`, `experiments/coverage-*.d.mts`, `tests/coverage-aggregate.test.ts` (derivado de ficha I02).
 - **Rutas ratificadas del módulo:** `infra/quality/k6/**`, `infra/quality/scans/**` y `docs/operacion/evidencias/I02/**`. Metodología, fixtures locales y reportes depurados. Sin cambios CI ni escaneos externos.
 - **Dependencias:** T-029 (I01), T-014 (W02), T-016 (M02), T-018 (S02), T-028 (ML10)
-- **Condiciones de la ficha:** Umbrales de rendimiento, revisión legal y riesgo, herramientas auditadas, evidencia de recuperación.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12) Todos críticos PASS, cada cobertura >=80%, sin altos/críticos, RPO<=1h RTO<=8h demostrados, evidencia completa.
+- **Condiciones de la ficha:** Umbrales de rendimiento sustentados por evidencia reproducible, herramientas auditadas y restauración aislada. Registrar el riesgo y las condiciones no verificadas para un uso real.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12) Pruebas críticas locales PASS, las cuatro métricas agregadas >=80%, sin altos/críticos, accesibilidad reproducible, validación IA de ML06.04, carga sintética ARM64 y restauración aislada frente a RPO ≤ 1 h y RTO ≤ 8 h. Terraform local y modelo trazable frente a 18 USD/mes con impuestos y pruebas. Separar los resultados de laboratorio y registrar la deuda del entorno real.
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** (pendiente)
@@ -393,11 +394,11 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - I02.01. Regresión integral
   - I02.02. agregación V8/Istanbul
   - I02.03. ZAP/Semgrep/Gitleaks/Trivy
-  - I02.04. axe y pruebas físicas
+  - I02.04. axe, teclado, árbol de accesibilidad y emuladores. Registrar deuda física.
   - I02.05. k6 y ARM
   - I02.06. ensayo RPO/RTO y presupuesto
-  - I02.07. revisión legal/riesgo
-- Autorizado: proponer umbrales y métricas con justificación técnica y documentar las herramientas de escaneo. No autorizado: declarar aprobados los umbrales o métricas ni publicar. Estado de umbrales y métricas: propuestos, pendientes de validación humana. La revisión legal y de riesgo sigue pendiente.
+  - I02.07. registrar riesgos y requisitos pendientes para operación real
+- La IA valida métricas y umbrales técnicos en el protocolo reproducible versionado, con evidencia y revisión independiente. Cualquier criterio sin insumos queda pendiente técnicamente. Revisar por separado los riesgos legales y operativos al solicitar un uso real.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ## IN_PROGRESS
@@ -420,14 +421,14 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-023. B coordina T-024a y T-024b. El corte preliminar de T-024a se habilita por separado. No reclamar el padre para ejecutar el corte. El cierre de ML06 requiere ambos resultados, validación humana de los umbrales y prueba congelada. T-022 integrado.
+- **Estado:** BLOCKED · T-023 y resultados de T-024a/T-024b. B coordina los hijos. T-022 integrado. La revisión reproducible por IA de ML06.04 y la evaluación congelada ML06.05 corresponden a I02. La entrega local de ML06 no exige firma humana previa.
 - **Subtareas de la ficha**
   - ML06.01. Comparar detección desconocidos
   - ML06.02. calibrar en validación
   - ML06.03. medir por riesgo
-  - ML06.04. fijar umbrales con aprobación
-  - ML06.05. prueba congelada
-- Autorizado: proponer umbrales y métricas con justificación técnica y documentar las herramientas de escaneo. No autorizado: declarar aprobados los umbrales o métricas ni publicar. Estado de umbrales y métricas: propuestos, pendientes de validación humana.
+  - ML06.04. validar umbrales con IA en I02
+  - ML06.05. prueba congelada en I02 tras completar ML06.04
+- Registrar resultados por riesgo y justificación técnica de umbrales. Los candidatos siguen pendientes de evidencia, sin activar modelos. Test y holdout quedan fuera de la calibración y de cualquier ajuste.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-024b — ML06 — Evaluación de la propuesta
@@ -438,7 +439,7 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Objetivo:** ML06.03 y preparación de ML06.05. Evaluar la propuesta de T-024a en validación.
 - **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/validation_evaluation.py`, `packages/agenda_nlu/src/agenda_nlu/quality_report.py`, `packages/agenda_nlu/src/agenda_nlu/blind_evaluation.py`, `packages/agenda_nlu/tests/test_family_calibration.py`.
 - **Dependencias:** T-022 (ML04), T-023 (ML05), propuesta versionada de T-024a en la rama del módulo
-- **Criterios de aceptación:** Registrar SHA de la propuesta y resultados por intención, entidad, operación y riesgo. Mantener cerrados test y holdout hasta la aprobación de ML06.04.
+- **Criterios de aceptación:** Registrar SHA de la propuesta y resultados por intención, entidad, operación y riesgo usando solo validación. Mantener test y holdout cerrados para este ticket. La evaluación congelada corresponde a I02 tras validar ML06.04 por IA. Prohibido ajustar umbrales con esas particiones.
 - **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
 - **Modelo asignado por el orquestador:** subagente `tester` de B con GPT-6 Luna.
 - **Lease:** `refs/heads/lease/T-024b` al reclamar.
@@ -449,22 +450,22 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **ID:** T-031
 - **Assignee/Machine:** —
 - **Ficha de origen:** [I03](docs/gobierno/tareas/I03.md) · F07 · P0
-- **Objetivo:** Preparar la entrega manual mediante autorizaciones independientes y comprobaciones de versión, respaldo, rollback y operación.
+- **Objetivo:** Preparar y verificar por IA el ensayo local de entrega, con comprobaciones de versión, respaldo, rollback y operación simulada.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `docs/operacion/ENTREGA-I03.md` exclusivamente para el informe futuro tras T-030 y autorización de entrega.
+- **Archivos permitidos:** `docs/operacion/ENTREGA-I03.md` exclusivamente para el informe del ensayo local tras T-030.
 - **Dependencias:** T-030 (I02)
-- **Condiciones de la ficha:** Dominios y roles operativos, gates productivos y autorización expresa. No ejecutar esta planificación.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13) Autorizaciones independientes, SHA/digest y rollback comprobados, admin/suplente designados, gates productivos antes de publicación.
+- **Condiciones de la ficha:** Usar entorno local aislado, datos ficticios y roles de ensayo. La designación operativa del suplente queda como deuda I03.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13) Evidencia I02 integrada, SHA/digest y respaldo verificados, ensayo local de entrega y rollback comprobado por IA, sin publicación ni promoción real. Registrar deuda operativa de I03 y sus límites.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-030 (I02). Ruta de informe delimitada. G13 y autorización de cada operación pendientes.
+- **Estado:** BLOCKED · T-030 (I02). Tras integrar I02, ejecutar el ensayo local G13 y registrar el informe. Promoción, publicación, despliegue y restauración reales son deuda aceptada en I03 y quedan fuera de esta orden.
 - **Subtareas de la ficha**
-  - I03.01. Aprobar entregable develop a main
+  - I03.01. Verificar SHA/digest del entregable sin promover a main
   - I03.02. verificar backup y rollback
-  - I03.03. solicitar permisos específicos
-  - I03.04. ventana/aviso
-  - I03.05. publicación manual
+  - I03.03. verificar el alcance y los permisos del ensayo
+  - I03.04. simular ventana y aviso
+  - I03.05. ensayar publicación y despliegue en local
   - I03.06. verificación y reporte
 
 ## DONE
