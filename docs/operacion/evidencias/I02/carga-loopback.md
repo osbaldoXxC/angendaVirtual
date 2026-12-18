@@ -69,13 +69,13 @@ evidencias y límites.
   ZIP de k6 cotejado por el orquestador:
   `aaa90b3afc336faf90172c7addf45c4f41305f6f188e3d564f79466e80ac68e3`.
 
-## Diseño pendiente: router real y PostgreSQL aislado
+## Diseño de la campaña con router real y PostgreSQL aislado
 
 **NO EJECUTADO.** El arnés anterior no consulta la aplicación. Para medirla
 sin entregar tokens a k6 hace falta un adaptador de laboratorio y un clúster
-PostgreSQL descartable previamente migrado; este worktree no tiene instaladas
-las dependencias ni preparado ese clúster. No se infieren métricas ni se
-cambia el escenario estático hasta validar esos requisitos.
+PostgreSQL descartable previamente migrado. La primera ejecución de la
+campaña distingue el arnés estático de las lecturas del router y documenta
+los límites de la medición local.
 
 El adaptador debe escuchar solo `127.0.0.1` y exponer una identidad distinta y
 rutas fijas de laboratorio, sin aceptar URL, método, cuerpo, cabecera o ruta
@@ -95,7 +95,7 @@ base dedicada `agenda_test`. Loopback por sí solo no demuestra aislamiento:
 antes de sembrar datos se debe comprobar que el servidor pertenece al clúster
 temporal recién creado para el ensayo y que el directorio de datos y puerto
 son exclusivos. Migraciones y limpieza se limitan a ese clúster descartable.
-No se inicia ningún servicio ni se cargan datos reales durante este diseño.
+Usar exclusivamente datos sintéticos durante el ensayo.
 
 Para reutilizar el código productivo, seguir el patrón de
 `infra/recovery/local/verify-restored-routes.mts`: ejecutar el probe temporal
@@ -111,7 +111,7 @@ y una ventana coordinada de ejecución antes de registrar resultados. No se
 habilitan mutaciones de agenda ni se afirma recuperación RPO, ARM o capacidad
 productiva.
 
-### Adaptador API preparado (sin ejecutar)
+### Adaptador API y ejecución local
 
 `infra/quality/k6/api_fixture.ts` monta el router real y conserva diez
 sesiones ficticias únicamente en memoria. `i02-api-loopback.js` realiza cinco
@@ -145,8 +145,30 @@ $env:I02_FIXTURE_ORIGIN = 'http://127.0.0.1:<puerto del fixture>'
 k6 run --no-usage-report infra/quality/k6/i02-api-loopback.js
 ```
 
-Detener el adaptador con Ctrl+C y comprobar limpieza y parada de los procesos
-propios antes de destruir el clúster temporal identificado. No se ha ejecutado
-este adaptador ni se han observado latencias API; la carga mixta, ARM y G10
-siguen pendientes. El fallo de un ensayo no debe ocultarse ni confundirse con
-el PASS del servidor estático anterior.
+Detener el adaptador y el PostgreSQL del ensayo. Comprobar que ninguno de sus
+puertos queda abierto y conservar los informes sin datos de sesión.
+
+**Ejecución del 18 de diciembre de 2026.** Windows AMD64, Node.js del
+monorepo, PostgreSQL 18.7 portable con las 78 migraciones de `a99abd0` y
+k6 2.4.0. Se comprobaron PID, `data_directory` e identidad de cada clúster
+temporal nuevo. La primera prueba de arranque devolvió 502 para la lectura
+POST. El fixture omitía la cabecera `X-Agenda-CSRF` que requiere el router
+web. `b4413a8` añade esa cabecera al POST del laboratorio y conserva la
+verificación normal del router.
+
+La ejecución documentada en `b4413a8` usó un clúster nuevo y retiró las
+variables de conexión de PostgreSQL del entorno antes de lanzar k6. Pasaron
+100/100 comprobaciones, 50 por ruta. Cada VU comprobó el calendario y la cita
+que le correspondían, sin recibir datos de otra identidad. El tiempo incluye
+el adaptador y dos saltos HTTP locales. Los percentiles se calculan por
+interpolación lineal sobre las muestras de cada operación.
+
+| Operación | Lecturas | Errores | p50 (ms) | p95 (ms) | p99 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `POST /api/v1/appointments/list` | 50 | 0 | 25,348 | 158,449 | 205,852 |
+| `GET /api/v1/appointments/mine` | 50 | 0 | 20,801 | 25,695 | 31,966 |
+
+Resumen SHA-256 `0e716fe2c8dada13aeb860c074bd6933f2de91362fc6c469ffaeb5e130c6f03a`.
+Muestras SHA-256 `996d8ce518c88122dcce77919788dd001b72414de358df219844fa0a2dea8e0a`.
+Se detuvieron ambos procesos del ensayo. Faltan búsqueda, carga mixta,
+medición de recursos, ARM64 y la campaña completa G10.
