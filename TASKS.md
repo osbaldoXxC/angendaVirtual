@@ -137,7 +137,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
 - **Lease:** `refs/heads/lease/T-024a` al reclamar.
-- **Estado:** BLOCKED · CORTE PARCIAL. La rama `feature/T-024a-calibracion-preliminar` en `e4daf2d` conserva el sondeo no temporal de `756123f` sobre la validación de T-022 y su huella. Falta integrar T-023, recalcular con esa línea base y entregar la propuesta versionada con método, métricas por riesgo y huella de validación. I02 revisa por IA los umbrales de ML06.04. Test y holdout permanecen cerrados. Máquina B conserva el lease.
+- **Estado:** TODO · T-022 y T-023 integrados. Máquina A retoma la rama y el lease. Versionar propuesta usando solo validación, con métricas por riesgo, método y huella. Test y holdout cerrados.
 - **Validación IA:** sondeo preliminar reproducible `756123f` con la huella de validación de T-022. Falta recalcular tras T-023. ML06.04 queda en I02 y no impide entregar la propuesta.
 - **Programación independiente:** 01/02 · Preparar comparación OOD y calibración preliminar no temporal con validación T-022.
 - **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`.
@@ -298,44 +298,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 
 - **Validación IA de Máquina A · W02.01–05.** Edge 158 y axe-core 4.14.1, tarball fijado por SRI. Tres suites en apps/web/tests/collaboration PASS 8/8 en fc9b17a: teclado, estados de bandeja, reintento de acuse, preferencias, purga de búsqueda al perder alcance y auditoría axe de bandeja, acuse y preferencias es-MX/en-US. Un caso HTTP adicional PASS en 5ad540b con PostgreSQL 18.7 y 78 migraciones: detalle 200, revocación de vínculo 404 sin título y revocación de sesión 401 sin ID. Los casos Edge aíslan HTTP; la prueba SQL no abre el navegador. I02 deuda aceptada: matriz de navegadores, lectores físicos y validación agregada G05.
 
-### T-023 — ML05 — Motor temporal y diálogo
-
-- **ID:** T-023
-- **Assignee/Machine:** A
-- **Ficha de origen:** [ML05](docs/gobierno/tareas/ML05.md) · F05 · P1
-- **Objetivo:** Resolver el tiempo de forma determinista y gestionar aclaraciones, contexto y propuestas por cuenta, sesión y ámbito.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/spanish_dates.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_times.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_temporal.py`, `packages/agenda_nlu/src/agenda_nlu/temporal_*.py`, `packages/agenda_nlu/src/agenda_nlu/civil_context.py`, `packages/agenda_nlu/src/agenda_nlu/dialogue_turn.py`, `apps/backend/src/nlu-explicit-date.ts`, `apps/backend/src/nlu-proposal-turn.ts`, `packages/agenda_nlu/tests/test_spanish_temporal.py`, `packages/agenda_nlu/tests/test_temporal_features.py` (derivado de ficha ML05).
-- **Rutas adicionales autorizadas por el propietario para ML05.03:** `apps/backend/src/nlu-text-turn.ts` y `apps/backend/src/nlu-running-job.ts`. Solo conexión del ciclo de contexto de 30 minutos por sesión y ámbito al anfitrión. Escritor único T-023 hasta integrar. El alcance restante de ML08 sigue en T-026.
-- **Dependencias:** T-019 (ML01), T-010 (A05-T)
-- **Condiciones de la ficha:** Una conversación activa por sesión. Medir límites y almacenamiento.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09) No inventar fechas/citas, autorización de alternativas y separación por cuenta/sesión/ámbito.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** IN_PROGRESS · Máquina A retoma #86. Contexto de aclaración conectado al anfitrión local de NLU con identificador opaco, caducidad y revalidación. Faltan verify y CI del candidato. ML08/T-026 conecta el identificador al transporte del cliente. La ventana de historial queda como propuesta trazable, sin activar persistencia.
-- **Programación independiente:** 01/02 · Interpretar expresiones españolas con reloj fijo y catálogo ML01.
-- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/spanish_dates.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_times.py`, `packages/agenda_nlu/tests/test_spanish_temporal.py`.
-- **Integración por B:** ML05.01/02 · AP169/170/171/175/242/1113/1114. En spanish_dates.py, spanish_temporal.py y nlu-explicit-date.ts unificar fecha civil y aclaraciones con A05-T. Comparación entre Python y TypeScript en packages/agenda_nlu/tests/test_spanish_temporal.py y apps/backend/tests/nlu-temporal.test.ts. Escritor único B.
-- **Contexto por B:** ML05.03 · AP976/977/979/991. En temporal_context.py y tests/test_spanish_temporal.py comprobar aislamiento por ámbito, cambio de día, reintentos y caducidad a 30 minutos con reloj fijo. Sin elegir almacenamiento.
-- **Propuestas por B:** ML05.05 · AP401/404–407/457/980. En apps/backend/src/nlu-proposal-turn.ts invalidar el turno al perder la sesión y comprobar el plazo original al recibir respuestas tardías. En apps/backend/tests/nlu-proposal-turn.integration.test.ts probar sesiones distintas, revocación, concurrencia, reintento y expiración con PostgreSQL temporal. Sin modificar autenticación ni permisos.
-- **Medición por B:** ML05.04 · AP987/988/991 parciales. En packages/agenda_nlu/src/agenda_nlu/temporal_context_benchmark.py comparar ventanas y dos representaciones de fechas en RAM con referencias sintéticas, correcciones, negaciones, cambio de ámbito y caducidad. Validar el protocolo en packages/agenda_nlu/tests/test_spanish_temporal.py. Sin Redis, datos privados ni elección de tecnología o límites.
-- **ML05.01–03 · AP175, AP976/977/979, AP991, AP1113/1114**. En `packages/agenda_nlu/src/agenda_nlu/temporal_dialogue.py` y `packages/agenda_nlu/tests/test_spanish_temporal.py`, comprobar que la elección anterior de offset pierde vigencia si cambia la zona o la fecha civil de una referencia relativa. Conservar su validez dentro del mismo día y zona. Revalidar ambas horas sin ampliar la inactividad ni confirmar una cita. Sin conexiones ni almacenamiento nuevo.
-- **Evidencia local B en `852f8e9` · AP175/976/977/979/991/1113–1114**. Los dos casos fallaron antes de corregir la propagación del offset al cambiar zona o fecha relativa. Los avisos de aclaración conservan la hora, piden una elección nueva si hay dos instantes y descartan las respuestas de la revisión anterior. La consulta conserva el plazo original. PASS 18 pruebas temporales Python y `pnpm verify` (238 Vitest, 32 omitidas, 19 Node) sobre la base `839766b`. El conflicto de TASKS se resolvió conservando todas las demás fichas. Pendientes la comparación Redis/RAM, la validación integral del diálogo y G4.
-- **Aceptación local:** Devolver ambigüedad sin inventar zona, fecha ni identificador.
-- **Integración y validación:** Aplicar H2/H6 con T-019 y T-010 para resolver equivalencia temporal. Medir contexto antes de integrar el diálogo.
-- **Subtareas de la ficha**
-  - ML05.01. Resolución temporal determinista
-  - ML05.02. ambigüedad
-  - ML05.03. contexto 30 min
-  - ML05.04. comparar Redis/RAM y límite turnos
-  - ML05.05. propuestas 5 min
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-- **Validación IA en Máquina A · AP976–979/AP991.** PostgreSQL 18.7 sintético, nlu-proposal-turn.integration.test.ts: 9/9 PASS en 4d8ca87. Caduca en 30 minutos incluso al refrescar el token, rechaza sesión y revisión de vínculo ajenas, no renueva un reintento idéntico y descarta respuestas tras revocación. Dos trabajos NLU admitidos por separado probaron la entrega de una propuesta revisable tras corregir la instrucción completa. Un contexto activo por sesión en RAM sin guardar texto ni recuperar historial. El transporte público conserva sus llamadas de una sola instrucción; la continuación es un contrato interno del anfitrión. AP990 ensayó Redis 8.0.5/RAM aislados con 16 operaciones, ocho rechazos por ámbito y TTL por opción; huella 13fbd14ba58dcfaee44bc920bc3490f75c3eca4ddd38e979907a262aaa1e899c. El p95 Redis incluye iniciar redis-cli por operación.
-
-- **Cobertura dirigida de integración.** 9/9 PASS con PostgreSQL sintético, incluidas respuestas tardías al cruzar el vencimiento durante la inferencia. V8 de nlu-text-turn, nlu-running-job y nlu-proposal-turn: 196/262 líneas, 30/36 funciones, 158/263 ramas, 209/294 sentencias. G05 agregado queda PARTIAL y se consolida en I02.
-- **Propuesta ML05.04 para ML08/I02.** En 96 diálogos sintéticos Windows AMD64/Python 3.12.4, las ventanas 4/8/16/32 conservaron 320/384/448/480 referencias esperadas, con 160/96/32/0 ausencias y 0 fallos críticos por representación. Con 32, el modelo compacto retuvo 775706 bytes frente a 1608208 de la representación completa; p95 local 43,27 y 21,73 μs respectivamente. Huella `979373bb82dcefa04d430db8a65be5b2bc267293089010170927c05cc0dbff5d`. Proponer 32 con representación compacta para repetir al integrar el cliente y las referencias históricas, condicionado a evidencia de coste y exactitud. El anfitrión local retiene solo la aclaración vigente y pide reenviar la instrucción completa. No se fija un límite de producto con este ensayo.
-
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
 ## BLOCKED
@@ -348,14 +310,14 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Objetivo:** Calibrar en validación, evaluar el rechazo seguro y medir el candidato por tipo de operación y riesgo.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
 - **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`, `packages/agenda_nlu/src/agenda_nlu/validation_evaluation.py`, `packages/agenda_nlu/src/agenda_nlu/quality_report.py`, `packages/agenda_nlu/src/agenda_nlu/blind_evaluation.py`, `packages/agenda_nlu/tests/test_family_calibration.py` (derivado de ficha ML06).
-- **Dependencias:** T-022 (ML04), T-023 (ML05)
+- **Dependencias:** T-022 (ML04), T-023 (ML05), resultados de T-024a y T-024b
 - **Condiciones de la ficha:** Umbrales, métricas y método de detección por evaluar.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Rechazo seguro, no contaminación, informe por intención/entidad/operación/riesgo sin umbrales inventados.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-023 y resultados de T-024a/T-024b. B coordina los hijos. T-022 integrado. La revisión reproducible por IA de ML06.04 y la evaluación congelada ML06.05 corresponden a I02. La entrega local de ML06 no exige firma humana previa.
-- **Validación IA:** T-022 integrado y sondeo preliminar de T-024a en `756123f`. La validación final aún carece de T-023 y de los informes versionados de los hijos. Verificación del candidato y evaluación congelada en I02.
+- **Estado:** BLOCKED · T-024a y T-024b. T-022 y T-023 integrados. Faltan los resultados de propuesta y evaluación en validación.
+- **Validación IA:** T-022 y T-023 integrados. El sondeo preliminar de T-024a en `756123f` se conserva como antecedente. Faltan los informes versionados de los hijos. Verificación del candidato y evaluación congelada en I02.
 - **Subtareas de la ficha**
   - ML06.01. Comparar detección desconocidos
   - ML06.02. calibrar en validación
@@ -377,8 +339,8 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
 - **Modelo asignado por el orquestador:** subagente `tester` de B con GPT-6 Luna.
 - **Lease:** `refs/heads/lease/T-024b` al reclamar.
-- **Estado:** BLOCKED · T-023, propuesta de T-024a. T-022 integrado.
-- **Validación IA:** T-022 integrado. La evaluación de T-024b sobre la propuesta final sigue sin ejecutar hasta tener su SHA y T-023. Test y holdout se reservan a la evaluación congelada de I02.
+- **Estado:** BLOCKED · T-024a. T-022 y T-023 integrados. Falta propuesta versionada con SHA para evaluar solo en validación.
+- **Validación IA:** T-022 y T-023 integrados. La evaluación de T-024b espera el SHA de la propuesta final de T-024a. Test y holdout se reservan a la evaluación congelada de I02.
 
 ### T-031 — I03 — Entrega manual autorizada
 
@@ -405,6 +367,44 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
   - I03.06. verificación y reporte
 
 ## DONE
+
+### T-023 — ML05 — Motor temporal y diálogo
+
+- **ID:** T-023
+- **Assignee/Machine:** A
+- **Ficha de origen:** [ML05](docs/gobierno/tareas/ML05.md) · F05 · P1
+- **Objetivo:** Resolver el tiempo de forma determinista y gestionar aclaraciones, contexto y propuestas por cuenta, sesión y ámbito.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/spanish_dates.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_times.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_temporal.py`, `packages/agenda_nlu/src/agenda_nlu/temporal_*.py`, `packages/agenda_nlu/src/agenda_nlu/civil_context.py`, `packages/agenda_nlu/src/agenda_nlu/dialogue_turn.py`, `apps/backend/src/nlu-explicit-date.ts`, `apps/backend/src/nlu-proposal-turn.ts`, `packages/agenda_nlu/tests/test_spanish_temporal.py`, `packages/agenda_nlu/tests/test_temporal_features.py` (derivado de ficha ML05).
+- **Rutas adicionales autorizadas por el propietario para ML05.03:** `apps/backend/src/nlu-text-turn.ts` y `apps/backend/src/nlu-running-job.ts`. Solo conexión del ciclo de contexto de 30 minutos por sesión y ámbito al anfitrión. Escritor único T-023 hasta integrar. El alcance restante de ML08 sigue en T-026.
+- **Dependencias:** T-019 (ML01), T-010 (A05-T)
+- **Condiciones de la ficha:** Una conversación activa por sesión. Medir límites y almacenamiento.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09) No inventar fechas/citas, autorización de alternativas y separación por cuenta/sesión/ámbito.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** DONE · [PR #86](https://github.com/osbaldoXxC/angendaVirtual/pull/86), squash `bf9bf06`. ML05 local verificado: contexto interno por ámbito, TTL de 30 min, reintentos y revocación, con 9/9 integraciones PostgreSQL y 17/17 pruebas Python. Benchmark de RAM/Redis y propuesta de 32 turnos versionados. El transporte del cliente corresponde a T-026. G05 agregado y rendimiento operativo siguen en I02.
+- **Programación independiente:** 01/02 · Interpretar expresiones españolas con reloj fijo y catálogo ML01.
+- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/spanish_dates.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_times.py`, `packages/agenda_nlu/tests/test_spanish_temporal.py`.
+- **Integración por B:** ML05.01/02 · AP169/170/171/175/242/1113/1114. En spanish_dates.py, spanish_temporal.py y nlu-explicit-date.ts unificar fecha civil y aclaraciones con A05-T. Comparación entre Python y TypeScript en packages/agenda_nlu/tests/test_spanish_temporal.py y apps/backend/tests/nlu-temporal.test.ts. Escritor único B.
+- **Contexto por B:** ML05.03 · AP976/977/979/991. En temporal_context.py y tests/test_spanish_temporal.py comprobar aislamiento por ámbito, cambio de día, reintentos y caducidad a 30 minutos con reloj fijo. Sin elegir almacenamiento.
+- **Propuestas por B:** ML05.05 · AP401/404–407/457/980. En apps/backend/src/nlu-proposal-turn.ts invalidar el turno al perder la sesión y comprobar el plazo original al recibir respuestas tardías. En apps/backend/tests/nlu-proposal-turn.integration.test.ts probar sesiones distintas, revocación, concurrencia, reintento y expiración con PostgreSQL temporal. Sin modificar autenticación ni permisos.
+- **Medición por B:** ML05.04 · AP987/988/991 parciales. En packages/agenda_nlu/src/agenda_nlu/temporal_context_benchmark.py comparar ventanas y dos representaciones de fechas en RAM con referencias sintéticas, correcciones, negaciones, cambio de ámbito y caducidad. Validar el protocolo en packages/agenda_nlu/tests/test_spanish_temporal.py. Sin Redis, datos privados ni elección de tecnología o límites.
+- **ML05.01–03 · AP175, AP976/977/979, AP991, AP1113/1114**. En `packages/agenda_nlu/src/agenda_nlu/temporal_dialogue.py` y `packages/agenda_nlu/tests/test_spanish_temporal.py`, comprobar que la elección anterior de offset pierde vigencia si cambia la zona o la fecha civil de una referencia relativa. Conservar su validez dentro del mismo día y zona. Revalidar ambas horas sin ampliar la inactividad ni confirmar una cita. Sin conexiones ni almacenamiento nuevo.
+- **Evidencia local B en `852f8e9` · AP175/976/977/979/991/1113–1114**. Los dos casos fallaron antes de corregir la propagación del offset al cambiar zona o fecha relativa. Los avisos de aclaración conservan la hora, piden una elección nueva si hay dos instantes y descartan las respuestas de la revisión anterior. La consulta conserva el plazo original. PASS 18 pruebas temporales Python y `pnpm verify` (238 Vitest, 32 omitidas, 19 Node) sobre la base `839766b`. El conflicto de TASKS se resolvió conservando todas las demás fichas. Pendientes la comparación Redis/RAM, la validación integral del diálogo y G4.
+- **Aceptación local:** Devolver ambigüedad sin inventar zona, fecha ni identificador.
+- **Integración y validación:** Aplicar H2/H6 con T-019 y T-010 para resolver equivalencia temporal. Medir contexto antes de integrar el diálogo.
+- **Subtareas de la ficha**
+  - ML05.01. Resolución temporal determinista
+  - ML05.02. ambigüedad
+  - ML05.03. contexto 30 min
+  - ML05.04. comparar Redis/RAM y límite turnos
+  - ML05.05. propuestas 5 min
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- **Validación IA en Máquina A · AP976–979/AP991.** PostgreSQL 18.7 sintético, nlu-proposal-turn.integration.test.ts: 9/9 PASS en 4d8ca87. Caduca en 30 minutos incluso al refrescar el token, rechaza sesión y revisión de vínculo ajenas, no renueva un reintento idéntico y descarta respuestas tras revocación. Dos trabajos NLU admitidos por separado probaron la entrega de una propuesta revisable tras corregir la instrucción completa. Un contexto activo por sesión en RAM sin guardar texto ni recuperar historial. El transporte público conserva sus llamadas de una sola instrucción; la continuación es un contrato interno del anfitrión. AP990 ensayó Redis 8.0.5/RAM aislados con 16 operaciones, ocho rechazos por ámbito y TTL por opción; huella 13fbd14ba58dcfaee44bc920bc3490f75c3eca4ddd38e979907a262aaa1e899c. El p95 Redis incluye iniciar redis-cli por operación.
+
+- **Cobertura dirigida de integración.** 9/9 PASS con PostgreSQL sintético, incluidas respuestas tardías al cruzar el vencimiento durante la inferencia. V8 de nlu-text-turn, nlu-running-job y nlu-proposal-turn: 196/262 líneas, 30/36 funciones, 158/263 ramas, 209/294 sentencias. G05 agregado queda PARTIAL y se consolida en I02.
+- **Propuesta ML05.04 para ML08/I02.** En 96 diálogos sintéticos Windows AMD64/Python 3.12.4, las ventanas 4/8/16/32 conservaron 320/384/448/480 referencias esperadas, con 160/96/32/0 ausencias y 0 fallos críticos por representación. Con 32, el modelo compacto retuvo 775706 bytes frente a 1608208 de la representación completa; p95 local 43,27 y 21,73 μs respectivamente. Huella `979373bb82dcefa04d430db8a65be5b2bc267293089010170927c05cc0dbff5d`. Proponer 32 con representación compacta para repetir al integrar el cliente y las referencias históricas, condicionado a evidencia de coste y exactitud. El anfitrión local retiene solo la aclaración vigente y pide reenviar la instrucción completa. No se fija un límite de producto con este ensayo.
 
 ### T-012 — A07 — Caché y revalidación
 
