@@ -845,12 +845,16 @@ model ReminderDeliveryAttempt {
   providerScope   String    @map("provider_scope") @db.Text
   attemptedAt     DateTime  @map("attempted_at") @db.Timestamptz(3)
   outcome         String    @db.Text
+  providerTicketId String?  @map("provider_ticket_id") @db.Text
+  receiptStatus    String?  @map("receipt_status") @db.Text
+  receiptCheckedAt DateTime? @map("receipt_checked_at") @db.Timestamptz(3)
   outbox          ReminderOutbox? @relation(fields: [outboxId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   civilReminder   CivilReminder? @relation(fields: [civilReminderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   registration    PushDevice @relation(fields: [registrationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([outboxId, registrationId], map: "attempt_timed_destination_key")
   @@unique([civilReminderId, registrationId], map: "attempt_civil_destination_key")
+  @@unique([providerScope, providerTicketId], map: "attempt_provider_ticket_key")
   @@map("reminder_delivery_attempts")
 }
 

@@ -162,7 +162,11 @@ async function lockWork(
   };
 }
 
-function isAuthorized(work: Locked, now: Date): boolean {
+function isAuthorized(
+  work: Locked,
+  now: Date,
+  mode: "dispatch" | "receipt" = "dispatch",
+): boolean {
   return (
     !work.session_revoked &&
     work.session_expires > now &&
@@ -170,15 +174,15 @@ function isAuthorized(work: Locked, now: Date): boolean {
     work.confirmed_at !== null &&
     work.confirmed_at <= now &&
     !work.reminder_cancelled &&
-    !work.processed_at &&
     !work.outbox_cancelled &&
-    !work.dispatched_at &&
     !work.deleted_at &&
     !work.cancelled_at &&
     !work.completed_at &&
     work.revision === work.version &&
     work.due_at < work.starts_at &&
-    work.starts_at > now
+    (mode === "receipt"
+      ? work.dispatched_at !== null && work.dispatched_at <= now
+      : !work.processed_at && !work.dispatched_at && work.starts_at > now)
   );
 }
 
@@ -417,6 +421,46 @@ async function checkReservation(
   return result.status === "reservation-current";
 }
 
+async function lockTimedPreference(
+  tx: Prisma.TransactionClient,
+  outboxId: string,
+  work: Locked,
+  now: Date,
+) {
+  const offset = BigInt(work.starts_at.getTime() - work.due_at.getTime());
+  const [preference] = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT r.id FROM scheduled_reminders r JOIN reminder_outbox o ON o.reminder_id=r.id
+    WHERE o.id=${outboxId}::uuid AND (
+      EXISTS (SELECT 1 FROM appointment_reminder_preferences p
+        WHERE p.owner_id=r.owner_id AND p.appointment_id=r.appointment_id
+          AND p.recipient_id=r.recipient_id AND p.offset_ms=${offset}
+          AND p.confirmed_at<=${now} FOR SHARE)
+      OR EXISTS (SELECT 1 FROM general_reminder_preferences g
+        WHERE g.user_id=r.recipient_id AND g.offset_ms=${offset} FOR SHARE)
+    )
+  `;
+  return Boolean(preference);
+}
+
+/** Revalidation for an already recorded attempt. It never renews a reservation. */
+export async function lockTimedReceipt(
+  tx: Prisma.TransactionClient,
+  outboxId: string,
+  sessionId: string,
+  now: Date,
+) {
+  const work = await lockWork(tx, outboxId, sessionId);
+  if (
+    !work ||
+    !isAuthorized(work, now, "receipt") ||
+    work.reservation_session_id !== sessionId ||
+    !work.reserved_at ||
+    !(await lockTimedPreference(tx, outboxId, work, now))
+  )
+    return null;
+  return { consentBy: work.reserved_at };
+}
+
 /** Recheck the whole timed source under lock. Only the live scheduler may
  * carry the original reservation across its due boundary. Its digest binds
  * the work, but does not grant authority to dispatch an expired reservation. */
@@ -445,19 +489,7 @@ export async function lockTimedDelivery(
     work.session_expires <= work.due_at
   )
     return null;
-  const offset = BigInt(work.starts_at.getTime() - work.due_at.getTime());
-  const [preference] = await tx.$queryRaw<Array<{ id: string }>>`
-    SELECT r.id FROM scheduled_reminders r JOIN reminder_outbox o ON o.reminder_id=r.id
-    WHERE o.id=${outboxId}::uuid AND (
-      EXISTS (SELECT 1 FROM appointment_reminder_preferences p
-        WHERE p.owner_id=r.owner_id AND p.appointment_id=r.appointment_id
-          AND p.recipient_id=r.recipient_id AND p.offset_ms=${offset}
-          AND p.confirmed_at<=${now} FOR SHARE)
-      OR EXISTS (SELECT 1 FROM general_reminder_preferences g
-        WHERE g.user_id=r.recipient_id AND g.offset_ms=${offset} FOR SHARE)
-    )
-  `;
-  if (!preference) return null;
+  if (!(await lockTimedPreference(tx, outboxId, work, now))) return null;
   return {
     dueAt: work.due_at,
     consentBy: work.reserved_at,

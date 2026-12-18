@@ -12,6 +12,7 @@ import {
   expireCivilReminders,
 } from "../src/reminder-civil.js";
 import {
+  checkExpoReminderReceiptInLab,
   deliverExpoReminderInLab,
   deliverLiveReminderInLab,
 } from "../src/reminder-delivery.js";
@@ -426,6 +427,160 @@ describe.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
           expect(expo.receipt).toHaveBeenCalledTimes(1);
           expect(expo.send).toHaveBeenCalledTimes(1);
         }
+      });
+    });
+
+    it("looks up the same durable ticket without using the send reservation", async () => {
+      await withSyntheticCustody(async (prisma) => {
+        const { job } = await timed(prisma);
+        const ticketId = randomUUID();
+        const send = vi.fn(async () => ({
+          status: "accepted" as const,
+          ticketId,
+        }));
+        const first = vi.fn(async () => ({ status: "pending" as const }));
+        const destination = { registrationId, ...keyPair };
+        expect(
+          await deliverExpoReminderInLab(prisma, job, schedule(), destination, {
+            send,
+            receipt: first,
+          }),
+        ).toEqual({ attempt: "accepted", receipt: "pending" });
+        expect(
+          await db.reminderDeliveryAttempt.findFirstOrThrow({
+            where: { outboxId: job.outboxId, registrationId },
+            select: {
+              providerTicketId: true,
+              receiptStatus: true,
+              outcome: true,
+            },
+          }),
+        ).toEqual({
+          providerTicketId: ticketId,
+          receiptStatus: "pending",
+          outcome: "accepted",
+        });
+
+        const lookup = vi.fn(async () => ({
+          status: "provider-accepted" as const,
+        }));
+        const source = { outboxId: job.outboxId, sessionId };
+        const clock = () => new Date(dueMs + 1000);
+        expect(
+          await checkExpoReminderReceiptInLab(
+            prisma,
+            source,
+            clock,
+            { ...destination, registrationId: randomUUID() },
+            { receipt: lookup },
+          ),
+        ).toBeNull();
+        expect(lookup).not.toHaveBeenCalled();
+        expect(
+          await checkExpoReminderReceiptInLab(
+            prisma,
+            source,
+            clock,
+            destination,
+            { receipt: lookup },
+          ),
+        ).toBe("provider-accepted");
+        expect(
+          await checkExpoReminderReceiptInLab(
+            prisma,
+            source,
+            clock,
+            destination,
+            { receipt: lookup },
+          ),
+        ).toBe("provider-accepted");
+        expect(lookup).toHaveBeenCalledExactlyOnceWith(ticketId);
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(
+          (
+            await db.reminderDeliveryAttempt.findFirstOrThrow({
+              where: { outboxId: job.outboxId, registrationId },
+            })
+          ).receiptCheckedAt,
+        ).toEqual(clock());
+      });
+    });
+
+    it("does not record a provider receipt when consent is withdrawn during lookup", async () => {
+      await withSyntheticCustody(async (prisma) => {
+        const otherDevice = randomUUID();
+        const service = createPushDeviceService({
+          prisma,
+          clock: () => createdAt,
+          ...keyPair,
+        });
+        expect(
+          await service.register(accessToken, {
+            token: "ExpoPushToken[synthetic_receipt_race]",
+            deviceId: otherDevice,
+            requestKey: randomUUID(),
+            consent: true,
+          }),
+        ).toEqual({ status: "registered" });
+        const registration = await db.pushDevice.findFirstOrThrow({
+          where: { sessionId, deviceId: otherDevice },
+        });
+        const { job } = await timed(prisma);
+        const ticketId = randomUUID();
+        const send = vi.fn(async () => ({
+          status: "accepted" as const,
+          ticketId,
+        }));
+        const destination = { registrationId: registration.id, ...keyPair };
+        expect(
+          await deliverExpoReminderInLab(prisma, job, schedule(), destination, {
+            send,
+            receipt: async () => ({ status: "pending" as const }),
+          }),
+        ).toEqual({ attempt: "accepted", receipt: "pending" });
+        const lookup = vi.fn(async () => {
+          const revocation = createPushDeviceService({
+            prisma,
+            clock: () => new Date(dueMs + 1000),
+            ...keyPair,
+          });
+          expect(
+            await revocation.revoke(accessToken, { deviceId: otherDevice }),
+          ).toEqual({ status: "revoked" });
+          return { status: "provider-accepted" as const };
+        });
+        const source = { outboxId: job.outboxId, sessionId };
+        const clock = () => new Date(dueMs + 1000);
+        expect(
+          await checkExpoReminderReceiptInLab(
+            prisma,
+            source,
+            clock,
+            destination,
+            { receipt: lookup },
+          ),
+        ).toBeNull();
+        expect(
+          await checkExpoReminderReceiptInLab(
+            prisma,
+            source,
+            clock,
+            destination,
+            { receipt: lookup },
+          ),
+        ).toBeNull();
+        expect(lookup).toHaveBeenCalledExactlyOnceWith(ticketId);
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(
+          (
+            await db.reminderDeliveryAttempt.findFirstOrThrow({
+              where: {
+                outboxId: job.outboxId,
+                registrationId: registration.id,
+              },
+            })
+          ).receiptStatus,
+        ).toBe("pending");
       });
     });
 
