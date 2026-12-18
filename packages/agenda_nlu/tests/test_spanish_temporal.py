@@ -6,12 +6,46 @@ from agenda_nlu.spanish_dates import normalize_spanish_date
 from agenda_nlu.spanish_temporal import resolve_mentions
 from agenda_nlu.spanish_times import normalize_time
 from agenda_nlu.temporal_context import begin_temporal_context, clarify_temporal_context, inspect_temporal_context
-from agenda_nlu.temporal_context_benchmark import measure
+from agenda_nlu.temporal_context_benchmark import compare_storage, measure
 from agenda_nlu.temporal_dialogue import TemporalScope
 from agenda_nlu.temporal_preparation import CivilDay, LocalEndpoint, TemporalInput
 
 
 class TemporalContextTests(TestCase):
+    def test_storage_comparison_protocol_with_explicit_double(self):
+        clock = [0.0]
+        fake_redis = {}
+        commands = []
+
+        def call(command, *args):
+            commands.append((command, args))
+            if command == "SET":
+                key, value, option, ttl = args
+                self.assertEqual(option, "EX")
+                fake_redis[key] = (value, clock[0] + int(ttl))
+                return "OK"
+            if command == "GET":
+                value, expiry = fake_redis[args[0]]
+                return value if clock[0] < expiry else ""
+            if command == "DEL":
+                for key in args:
+                    fake_redis.pop(key, None)
+                return str(len(args))
+            raise AssertionError(command)
+
+        def wait(seconds):
+            clock[0] += seconds
+
+        report = compare_storage(call, wait, lambda: clock[0])
+        self.assertTrue(report["ttl_expired"])
+        self.assertEqual(len(report["workload_sha256"]), 64)
+        for backend in ("ram", "redis"):
+            self.assertEqual(report["results"][backend]["operations"], 16)
+            self.assertEqual(report["results"][backend]["cross_scope_denied"], 8)
+        self.assertEqual(fake_redis, {})
+        self.assertEqual(commands[-1][0], "DEL")
+        self.assertTrue(all(key.startswith("agenda-ap990-") for key in commands[-1][1]))
+
     def test_synthetic_windows_evict_whole_turns_and_never_guess(self):
         for compact in (False, True):
             with self.subTest(compact=compact):
