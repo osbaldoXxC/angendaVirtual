@@ -8,6 +8,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createAgendaCacheKey } from "../src/cache/agenda-keys.js";
 import { createAgendaReader } from "../src/cache/redis-adapter.js";
+import { createSharedAgendaRouter } from "../src/shared-agenda-http.js";
 import { createOwnedAgendaRouter } from "../src/owned-agenda-http.js";
 import { createTimedAppointmentRouter } from "../src/timed-appointment-http.js";
 import {
@@ -284,6 +285,101 @@ it("drops obsolete revisions and rechecks PostgreSQL after cache failure", async
       return late;
     }),
   ).toEqual({ status: "denied" });
+});
+
+it("checks the live assistant link before shared detail and ignores an old validator", async () => {
+  const assistantId = randomUUID();
+  const linkId = randomUUID();
+  const sharedId = randomUUID();
+  await db.user.create({ data: { id: assistantId } });
+  try {
+    await db.ownerAssistantLink.create({
+      data: { id: linkId, ownerId, assistantId, status: "ACTIVE", revision: 1 },
+    });
+    await db.timedAppointment.create({
+      data: {
+        id: sharedId,
+        ownerId,
+        calendarId,
+        createdAt: issued,
+        startsAt: new Date("2026-12-18T15:00:00Z"),
+        timeZone: "UTC",
+        title: "Shared fixture",
+        reason: "Test",
+        place: "Local",
+        modality: "VIRTUAL",
+        priority: "NORMAL",
+        visibility: "SHARED",
+      },
+    });
+    const session = await db.$transaction((tx) =>
+      issueAuthenticatedSession(tx, assistantId, null, issued),
+    );
+    if (session.status !== "issued")
+      throw new Error("Expected assistant session");
+
+    const origin = "https://agenda.example.invalid";
+    const app = express();
+    app.use(
+      createSharedAgendaRouter({
+        prisma: db,
+        clock,
+        channel: { kind: "web", origin },
+      }),
+    );
+    const server = app.listen(0, "127.0.0.1");
+    try {
+      await once(server, "listening");
+      const address = server.address();
+      if (!address || typeof address === "string")
+        throw new Error("Expected loopback");
+      const request = () =>
+        fetch(
+          "http://127.0.0.1:" +
+            address.port +
+            "/" +
+            ownerId +
+            "/appointments/" +
+            sharedId,
+          {
+            headers: {
+              Origin: origin,
+              Cookie: "__Host-agenda_access=" + session.accessToken,
+              "If-None-Match": '"' + "a".repeat(64) + '"',
+            },
+          },
+        );
+      const active = await request();
+      expect(active.status).toBe(200);
+      expect(active.headers.has("etag")).toBe(false);
+      expect((await active.json()).id).toBe(sharedId);
+      await db.ownerAssistantLink.update({
+        where: { id: linkId },
+        data: { status: "REVOKED", revision: { increment: 1 } },
+      });
+
+      const revoked = await request();
+      expect(revoked.status).toBe(404);
+      expect(revoked.headers.has("etag")).toBe(false);
+      expect(await revoked.text()).toBe("");
+      const actor = await db.$transaction((tx) =>
+        authenticateAccessToken(tx, session.accessToken, clock),
+      );
+      expect(actor?.userId).toBe(assistantId);
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
+    }
+  } finally {
+    await db.refreshToken.deleteMany({
+      where: { session: { userId: assistantId } },
+    });
+    await db.authSession.deleteMany({ where: { userId: assistantId } });
+    await db.ownerAssistantLink.deleteMany({ where: { id: linkId } });
+    await db.timedAppointment.deleteMany({ where: { id: sharedId } });
+    await db.user.deleteMany({ where: { id: assistantId } });
+  }
 });
 
 const redisPort = process.env.AGENDA_SYNTHETIC_REDIS_PORT ?? "";
