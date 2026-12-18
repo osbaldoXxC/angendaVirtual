@@ -40,6 +40,31 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 ## TODO
 
+### T-024 — ML06 — Calibración y calidad
+
+- **ID:** T-024
+- **Assignee/Machine:** —
+- **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · F05 · P1
+- **Objetivo:** Calibrar en validación, evaluar el rechazo seguro y medir el candidato por tipo de operación y riesgo.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`, `packages/agenda_nlu/src/agenda_nlu/validation_evaluation.py`, `packages/agenda_nlu/src/agenda_nlu/quality_report.py`, `packages/agenda_nlu/src/agenda_nlu/blind_evaluation.py`, `packages/agenda_nlu/tests/test_family_calibration.py` (derivado de ficha ML06).
+- **Dependencias:** T-022 (ML04), T-023 (ML05), resultados de T-024a y T-024b
+- **Condiciones de la ficha:** Umbrales, métricas y método de detección por evaluar.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Rechazo seguro, no contaminación, informe por intención/entidad/operación/riesgo sin umbrales inventados.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** (pendiente)
+- **Estado:** TODO · T-024a y T-024b integrados. Evaluación de validación en 07374b0. Consolidar evidencia de rechazo seguro antes del cierre de ML06.
+- **Validación IA:** propuesta en `a94d65e` y evaluación en `07374b0`. Test y holdout se reservan para I02. No se activaron umbrales.
+- **Subtareas de la ficha**
+  - ML06.01. Comparar detección desconocidos
+  - ML06.02. calibrar en validación
+  - ML06.03. medir por riesgo
+  - ML06.04. validar umbrales con IA en I02
+  - ML06.05. prueba congelada en I02 tras completar ML06.04
+- Registrar resultados por riesgo y justificación técnica de umbrales. Los candidatos siguen pendientes de evidencia, sin activar modelos. Test y holdout quedan fuera de la calibración y de cualquier ajuste.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
 
 ### T-016 — M02 — Móvil agenda
@@ -245,53 +270,9 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 
 ## IN_PROGRESS
 
-### T-024b — ML06 — Evaluación de la propuesta
-
-- **ID:** T-024b
-- **Assignee/Machine:** A
-- **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · hijo de T-024. Hereda sus restricciones y gates.
-- **Objetivo:** ML06.03 y preparación de ML06.05. Evaluar la propuesta de T-024a en validación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/validation_evaluation.py`, `packages/agenda_nlu/src/agenda_nlu/quality_report.py`, `packages/agenda_nlu/src/agenda_nlu/blind_evaluation.py`, `packages/agenda_nlu/tests/test_family_calibration.py`.
-- **Dependencias:** T-022 (ML04), T-023 (ML05), propuesta versionada de T-024a en la rama del módulo
-- **Criterios de aceptación:** Registrar SHA de la propuesta y resultados por intención, entidad, operación y riesgo usando solo validación. Mantener test y holdout cerrados para este ticket. La evaluación congelada corresponde a I02 tras validar ML06.04 por IA. Prohibido ajustar umbrales con esas particiones.
-- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
-- **Lease:** `refs/heads/lease/T-024b` al reclamar.
-- **Estado:** IN_PROGRESS · Máquina A adquirió el lease atómico sobre `a99abd0`. Evaluación local completada. Pendientes `pnpm verify`, G4 y CI del candidato.
-- **Validación IA:** AP907 y AP911 en `5710948`. Cinco semillas de desarrollo. AP909 parcial: se reprodujeron los rechazos del conjunto conocido; el panel OOD se conserva separado en T-024a. ML06.04 y prueba congelada quedan en I02.
-- **Propuesta y huellas SHA-256.** Propuesta Git `a94d65e9ba76a123d9253d8293d7bdf379a5d0e9`, desarrollo LF `a35a9426d849bf11cb2706ebf9ecaab2692d489899524ed442c4caa59e37168a`, selección de validación `d7c29d10dd2ccaff299cbe5ae8b6235708e40061a2b71db68556889a019d5f08`, informe `7d3229bdb1e1e57102174d0e5be8e8377ba37d040347b5df0cea1183a1f7cb94`.
-- **Comparación ilustrativa en 0,4.** Windows, Python 3.12 y PyTorch CPU. Orden de semillas 101, 202, 303, 404, 505. 1−máx conocido: rechazo por score 63/66/65/47/69 de 139, aceptación final 62/52/38/59/41. OOD explícito: rechazo por score 2/1/2/0/0 de 139, aceptación final 84/87/64/75/91. BIO inválido 54/51/74/64/48 de 139, abstención adicional cuando el score permite continuar. El informe desglosa intención, entidad, consulta/propuesta de mutación y riesgo cruzado con temporalidad. Entidad se mide solo en casos aceptados con BIO válido y denominadores explícitos; diálogo y aprobación carecen de soporte.
-- **Reproducción.** Materializar el blob Git LF `ml/artifacts/weak/development-a35a9426d849bf11.jsonl`. Con `PYTHONPATH=packages/agenda_nlu/src`, ejecutar `python -B -m agenda_nlu.validation_evaluation --development-file <blob-lf> --development-sha256 a35a9426d849bf11cb2706ebf9ecaab2692d489899524ed442c4caa59e37168a --proposal-sha a94d65e9ba76a123d9253d8293d7bdf379a5d0e9`. PASS cinco semillas y cuatro puntos por método. `python -B -m unittest discover -s packages/agenda_nlu/tests -p test_family_calibration.py` PASS 4/4.
-- **Límites.** Resultado exploratorio con etiquetas débiles. Se reutiliza la misma validación para elegir época, calibrar y medir. Test y holdout permanecen cerrados. Los cuatro puntos siguen como candidatos y el modelo queda sin activar.
-
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
 ## BLOCKED
-
-### T-024 — ML06 — Calibración y calidad
-
-- **ID:** T-024
-- **Assignee/Machine:** —
-- **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · F05 · P1
-- **Objetivo:** Calibrar en validación, evaluar el rechazo seguro y medir el candidato por tipo de operación y riesgo.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`, `packages/agenda_nlu/src/agenda_nlu/validation_evaluation.py`, `packages/agenda_nlu/src/agenda_nlu/quality_report.py`, `packages/agenda_nlu/src/agenda_nlu/blind_evaluation.py`, `packages/agenda_nlu/tests/test_family_calibration.py` (derivado de ficha ML06).
-- **Dependencias:** T-022 (ML04), T-023 (ML05), resultados de T-024a y T-024b
-- **Condiciones de la ficha:** Umbrales, métricas y método de detección por evaluar.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Rechazo seguro, no contaminación, informe por intención/entidad/operación/riesgo sin umbrales inventados.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-024b. Propuesta T-024a y dependencias T-022/T-023 integradas. Falta el informe de evaluación en validación.
-- **Validación IA:** T-022 y T-023 integrados. El sondeo preliminar de T-024a en `756123f` se conserva como antecedente. Faltan los informes versionados de los hijos. Verificación del candidato y evaluación congelada en I02.
-- **Subtareas de la ficha**
-  - ML06.01. Comparar detección desconocidos
-  - ML06.02. calibrar en validación
-  - ML06.03. medir por riesgo
-  - ML06.04. validar umbrales con IA en I02
-  - ML06.05. prueba congelada en I02 tras completar ML06.04
-- Registrar resultados por riesgo y justificación técnica de umbrales. Los candidatos siguen pendientes de evidencia, sin activar modelos. Test y holdout quedan fuera de la calibración y de cualquier ajuste.
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-031 — I03 — Entrega manual autorizada
 
@@ -318,6 +299,25 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
   - I03.06. verificación y reporte
 
 ## DONE
+
+### T-024b — ML06 — Evaluación de la propuesta
+
+- **ID:** T-024b
+- **Assignee/Machine:** A
+- **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · hijo de T-024. Hereda sus restricciones y gates.
+- **Objetivo:** ML06.03 y preparación de ML06.05. Evaluar la propuesta de T-024a en validación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/validation_evaluation.py`, `packages/agenda_nlu/src/agenda_nlu/quality_report.py`, `packages/agenda_nlu/src/agenda_nlu/blind_evaluation.py`, `packages/agenda_nlu/tests/test_family_calibration.py`.
+- **Dependencias:** T-022 (ML04), T-023 (ML05), propuesta versionada de T-024a en la rama del módulo
+- **Criterios de aceptación:** Registrar SHA de la propuesta y resultados por intención, entidad, operación y riesgo usando solo validación. Mantener test y holdout cerrados para este ticket. La evaluación congelada corresponde a I02 tras validar ML06.04 por IA. Prohibido ajustar umbrales con esas particiones.
+- **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
+- **Lease:** `refs/heads/lease/T-024b` al reclamar.
+- **Estado:** DONE · [PR #115](https://github.com/osbaldoXxC/angendaVirtual/pull/115), squash `07374b0`. Evaluación de validación en Máquina A. Reproducción de cinco semillas y desglose por intención, entidad, operación y riesgo. Rechazo por score y BIO inválido separados. Test y holdout permanecen cerrados. ML06.04 y evaluación congelada en I02.
+- **Validación IA:** AP907 y AP911 en `5710948`. Cinco semillas de desarrollo. AP909 parcial: se reprodujeron los rechazos del conjunto conocido; el panel OOD se conserva separado en T-024a. ML06.04 y prueba congelada quedan en I02.
+- **Propuesta y huellas SHA-256.** Propuesta Git `a94d65e9ba76a123d9253d8293d7bdf379a5d0e9`, desarrollo LF `a35a9426d849bf11cb2706ebf9ecaab2692d489899524ed442c4caa59e37168a`, selección de validación `d7c29d10dd2ccaff299cbe5ae8b6235708e40061a2b71db68556889a019d5f08`, informe `7d3229bdb1e1e57102174d0e5be8e8377ba37d040347b5df0cea1183a1f7cb94`.
+- **Comparación ilustrativa en 0,4.** Windows, Python 3.12 y PyTorch CPU. Orden de semillas 101, 202, 303, 404, 505. 1−máx conocido: rechazo por score 63/66/65/47/69 de 139, aceptación final 62/52/38/59/41. OOD explícito: rechazo por score 2/1/2/0/0 de 139, aceptación final 84/87/64/75/91. BIO inválido 54/51/74/64/48 de 139, abstención adicional cuando el score permite continuar. El informe desglosa intención, entidad, consulta/propuesta de mutación y riesgo cruzado con temporalidad. Entidad se mide solo en casos aceptados con BIO válido y denominadores explícitos; diálogo y aprobación carecen de soporte.
+- **Reproducción.** Materializar el blob Git LF `ml/artifacts/weak/development-a35a9426d849bf11.jsonl`. Con `PYTHONPATH=packages/agenda_nlu/src`, ejecutar `python -B -m agenda_nlu.validation_evaluation --development-file <blob-lf> --development-sha256 a35a9426d849bf11cb2706ebf9ecaab2692d489899524ed442c4caa59e37168a --proposal-sha a94d65e9ba76a123d9253d8293d7bdf379a5d0e9`. PASS cinco semillas y cuatro puntos por método. `python -B -m unittest discover -s packages/agenda_nlu/tests -p test_family_calibration.py` PASS 4/4.
+- **Límites.** Resultado exploratorio con etiquetas débiles. Se reutiliza la misma validación para elegir época, calibrar y medir. Test y holdout permanecen cerrados. Los cuatro puntos siguen como candidatos y el modelo queda sin activar.
 
 ### T-024a — ML06 — Propuesta de umbrales y métricas
 
