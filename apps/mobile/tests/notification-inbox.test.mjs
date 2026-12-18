@@ -28,9 +28,11 @@ const shims = {
     export const AndroidImportance = {DEFAULT:1};
     export const getPermissionsAsync = async () => window.waitPermission
       ? new Promise(resolve=>{window.finishPermission=()=>resolve({status:"granted"});})
-      : {status:"denied",canAskAgain:false};
+      : {status:window.grantTestRegistration?"granted":"denied",canAskAgain:false};
     export const requestPermissionsAsync = async () => {window.systemRequests++;};
-    export const getExpoPushTokenAsync = async () => {window.tokens++; throw Error("Unexpected push token");};
+    export const getExpoPushTokenAsync = async () => {window.tokens++;
+      if(window.grantTestRegistration) return {data:"ExpoPushToken[synthetic-registration]"};
+      throw Error("Unexpected push token");};
   `,
   "./push-device-id": `export const getPushDeviceId = async () => "00000000-0000-4000-8000-000000000007";`,
   "./MyReminders": `export const MyReminders = () => null;`,
@@ -73,6 +75,8 @@ const fixture = `
     },
     write: async (path) => {
       window.writes.push(path);
+      if(window.grantTestRegistration && path.endsWith("/register"))
+        return new Promise(resolve=>{window.finishRegister=()=>resolve({status:204});});
       if(window.waitRevoke) return new Promise(resolve=>{window.finishRevoke=()=>resolve({status:401});});
       return { status:204 };
     },
@@ -81,7 +85,7 @@ const fixture = `
   const onUnauthorized = () => {window.unauthorized++;};
   const root = createRoot(document.getElementById("app"));
   window.show = (locale) => root.render(<>
-    <PushConsent {...{locale,session,onUnauthorized}}/>
+    {!window.hideConsent && <PushConsent {...{locale,session,onUnauthorized}}/>}
     <NotificationInbox {...{locale,session,onUnauthorized}}/>
   </>);
   window.show("en-US");
@@ -321,6 +325,43 @@ test(scenario, { timeout: 60000 }, async () => {
     }
     assert.equal(await page.evaluate(() => window.failedPayloadReads), 0);
     assert.equal(await page.evaluate(() => window.tokens), 0);
+    // The native screen relocks and can remount with the same transport while a
+    // register write already reached the server. Revoke must wait for settlement.
+    await page.evaluate(() => {
+      window.grantTestRegistration = true;
+      window.waitRevoke = false;
+      window.writes = [];
+    });
+    await enable.click();
+    await page.waitForFunction(() => !!window.finishRegister);
+    await page.evaluate(() => {
+      window.appState("background");
+      window.hideConsent = true;
+      window.show("en-US");
+    });
+    await enable.waitFor({ state: "hidden" });
+    await page.evaluate(() => {
+      window.appState("active");
+      window.hideConsent = false;
+      window.show("en-US");
+    });
+    const disable = page.getByRole("button", {
+      name: "Disable on this device",
+      exact: true,
+    });
+    await disable.waitFor();
+    assert.equal(await disable.isDisabled(), true);
+    assert.deepEqual(await page.evaluate(() => window.writes), [
+      "/api/v1/push-devices/register",
+    ]);
+    await page.evaluate(() => window.finishRegister());
+    await disable.click();
+    await page.getByText(/Device registration disabled/).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.writes), [
+      "/api/v1/push-devices/register",
+      "/api/v1/push-devices/revoke",
+    ]);
+    assert.equal(await page.getByText(/Registration confirmed/).count(), 0);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

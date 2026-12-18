@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   AppState,
   Linking,
@@ -30,6 +30,34 @@ type ConsentProps = {
   onUnauthorized(): void;
 };
 
+// A foreground lock can unmount the screen while a server mutation is still in
+// flight. Keep its lifetime tied to the transport, across screen remounts.
+const deviceWrites = new WeakSet<ConsentProps["session"]>();
+const writeListeners = new Set<() => void>();
+
+function subscribeToDeviceWrites(listener: () => void) {
+  writeListeners.add(listener);
+  return () => {
+    writeListeners.delete(listener);
+  };
+}
+
+async function writeDevice(
+  session: ConsentProps["session"],
+  path: "/api/v1/push-devices/register" | "/api/v1/push-devices/revoke",
+  body: object,
+) {
+  if (deviceWrites.has(session)) throw new Error("Device update in progress");
+  deviceWrites.add(session);
+  try {
+    for (const listener of writeListeners) listener();
+    return await session.write(path, body);
+  } finally {
+    deviceWrites.delete(session);
+    for (const listener of writeListeners) listener();
+  }
+}
+
 export function PushConsent(props: ConsentProps) {
   const [boundary, setBoundary] = useState({
     session: props.session,
@@ -45,7 +73,11 @@ export function PushConsent(props: ConsentProps) {
 function SessionConsent({ locale, session, onUnauthorized }: ConsentProps) {
   const es = locale === "es-MX";
   const [active, setActive] = useState(AppState.currentState === "active");
-  const [busy, setBusy] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const writing = useSyncExternalStore(subscribeToDeviceWrites, () =>
+    deviceWrites.has(session),
+  );
+  const busy = preparing || writing;
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState<Registration | null>(null);
   const [denied, setDenied] = useState(false);
@@ -62,7 +94,7 @@ function SessionConsent({ locale, session, onUnauthorized }: ConsentProps) {
         generation.current++;
         flight.current = false;
         setPending(null);
-        setBusy(false);
+        setPreparing(false);
         setDenied(false);
         setMessage("");
       }
@@ -75,9 +107,14 @@ function SessionConsent({ locale, session, onUnauthorized }: ConsentProps) {
   }, []);
   if (!active) return null;
   async function sendRegistration(body: Registration) {
-    if (flight.current || AppState.currentState !== "active") return;
+    if (
+      flight.current ||
+      deviceWrites.has(session) ||
+      AppState.currentState !== "active"
+    )
+      return;
     flight.current = true;
-    setBusy(true);
+    setPreparing(true);
     setMessage("");
     const turn = generation.current;
     try {
@@ -93,7 +130,8 @@ function SessionConsent({ locale, session, onUnauthorized }: ConsentProps) {
         );
         return;
       }
-      const response = await session.write(
+      const response = await writeDevice(
+        session,
         "/api/v1/push-devices/register",
         body,
       );
@@ -136,12 +174,18 @@ function SessionConsent({ locale, session, onUnauthorized }: ConsentProps) {
     } finally {
       if (turn === generation.current) {
         flight.current = false;
-        setBusy(false);
+        setPreparing(false);
       }
     }
   }
   async function enable() {
-    if (flight.current || pending || AppState.currentState !== "active") return;
+    if (
+      flight.current ||
+      deviceWrites.has(session) ||
+      pending ||
+      AppState.currentState !== "active"
+    )
+      return;
     if (!configured) {
       setMessage(
         es
@@ -151,7 +195,7 @@ function SessionConsent({ locale, session, onUnauthorized }: ConsentProps) {
       return;
     }
     flight.current = true;
-    setBusy(true);
+    setPreparing(true);
     setDenied(false);
     setMessage("");
     const turn = generation.current;
@@ -191,7 +235,7 @@ function SessionConsent({ locale, session, onUnauthorized }: ConsentProps) {
       const body: Registration = { requestKey, deviceId, token, consent: true };
       setPending(body);
       flight.current = false;
-      setBusy(false);
+      setPreparing(false);
       await sendRegistration(body);
     } catch {
       if (turn === generation.current)
@@ -203,14 +247,19 @@ function SessionConsent({ locale, session, onUnauthorized }: ConsentProps) {
     } finally {
       if (turn === generation.current) {
         flight.current = false;
-        setBusy(false);
+        setPreparing(false);
       }
     }
   }
   async function disable() {
-    if (flight.current || AppState.currentState !== "active") return;
+    if (
+      flight.current ||
+      deviceWrites.has(session) ||
+      AppState.currentState !== "active"
+    )
+      return;
     flight.current = true;
-    setBusy(true);
+    setPreparing(true);
     setMessage("");
     const turn = generation.current;
     try {
@@ -226,9 +275,13 @@ function SessionConsent({ locale, session, onUnauthorized }: ConsentProps) {
         return;
       }
       setPending(null);
-      const response = await session.write("/api/v1/push-devices/revoke", {
-        deviceId,
-      });
+      const response = await writeDevice(
+        session,
+        "/api/v1/push-devices/revoke",
+        {
+          deviceId,
+        },
+      );
       if (turn !== generation.current) return;
       if (!response || response.status === 401) {
         setPending(null);
@@ -259,7 +312,7 @@ function SessionConsent({ locale, session, onUnauthorized }: ConsentProps) {
     } finally {
       if (turn === generation.current) {
         flight.current = false;
-        setBusy(false);
+        setPreparing(false);
       }
     }
   }
