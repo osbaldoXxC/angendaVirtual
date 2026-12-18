@@ -1,3 +1,4 @@
+import { randomUUID } from "expo-crypto";
 import { CreateCategorySelector } from "./CreateCategorySelector";
 import { CustomModalitySelector } from "./CustomModalitySelector";
 import { useRef, useState } from "react";
@@ -165,6 +166,15 @@ export function AppointmentEditor({
       setBusy(false);
     }
   }
+  function createRequestKey() {
+    try {
+      return randomUUID();
+    } catch {
+      setOutcome("unavailableKey");
+      return null;
+    }
+  }
+
   async function transmit(submission: Submission, token?: string) {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -301,11 +311,8 @@ export function AppointmentEditor({
       setOutcome("invalid");
       return;
     }
-    if (!globalThis.crypto?.randomUUID) {
-      setOutcome("unavailableKey");
-      return;
-    }
-    const requestKey = globalThis.crypto.randomUUID();
+    const requestKey = createRequestKey();
+    if (!requestKey) return;
     let submission: Submission;
     if (mode === "delete" && appointment)
       submission = {
@@ -704,16 +711,14 @@ export function AppointmentEditor({
             t.confirmRestore,
             () => {
               if (inFlight.current) return;
-              if (!globalThis.crypto?.randomUUID) {
-                setOutcome("unavailableKey");
-                return;
-              }
+              const requestKey = createRequestKey();
+              if (!requestKey) return;
               const submission: Submission = {
                 mode: "restore",
                 targetId: restoreTarget.id,
                 path: `/api/v1/appointments/${restoreTarget.id}/restore`,
                 body: {
-                  requestKey: globalThis.crypto.randomUUID(),
+                  requestKey,
                   baseVersion: restoreTarget.version,
                   confirmed: true,
                 },

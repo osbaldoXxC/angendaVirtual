@@ -21,6 +21,7 @@ const shims = {
     export const Platform = {OS: "ios"};
     export const Linking = {openSettings: async () => {}};
   `,
+  "expo-crypto": `export const randomUUID = () => globalThis.crypto.randomUUID();`,
   "expo-constants": `export default {expoConfig:{extra:{eas:{projectId:"00000000-0000-4000-8000-000000000006"}}}};`,
   "expo-notifications": `
     export const setNotificationChannelAsync = async () => {};

@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import Constants from "expo-constants";
+import { randomUUID } from "expo-crypto";
 import * as Notifications from "expo-notifications";
 import type { Locale } from "./strings";
 import type { createMobileSession } from "./session/mobile-session";
@@ -149,14 +150,6 @@ function SessionConsent({ locale, session, onUnauthorized }: ConsentProps) {
       );
       return;
     }
-    if (!globalThis.crypto?.randomUUID) {
-      setMessage(
-        es
-          ? "No se puede generar una clave segura."
-          : "A secure request key cannot be generated.",
-      );
-      return;
-    }
     flight.current = true;
     setBusy(true);
     setDenied(false);
@@ -183,6 +176,8 @@ function SessionConsent({ locale, session, onUnauthorized }: ConsentProps) {
         );
         return;
       }
+      const requestKey = randomUUID();
+      if (!uuid.test(requestKey)) throw Error("Key unavailable");
       const token = (
         await Notifications.getExpoPushTokenAsync({
           projectId: projectId as string,
@@ -193,8 +188,6 @@ function SessionConsent({ locale, session, onUnauthorized }: ConsentProps) {
       const deviceId = await getPushDeviceId(true);
       if (turn !== generation.current) return;
       if (!deviceId) throw Error("Device unavailable");
-      const requestKey = globalThis.crypto.randomUUID();
-      if (!uuid.test(requestKey)) throw Error("Key unavailable");
       const body: Registration = { requestKey, deviceId, token, consent: true };
       setPending(body);
       flight.current = false;
