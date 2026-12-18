@@ -14,17 +14,20 @@ export type PurgeLedger = {
 };
 
 /**
- * The provider must remove and verify the database, SQLite sidecars and every
- * native backup/export of this scope. "absent" includes files never created.
- * A provider unable to establish any part of this contract must throw or
- * report an unconfirmed field; Expo SQLite alone is not such a provider.
+ * The provider must remove and verify the database and SQLite sidecars, then
+ * independently establish that every backup/export of this scope is absent.
+ * Local path exclusion alone cannot establish that historical or OEM transfer
+ * copies are absent. "absent" includes files never created. Expo SQLite alone
+ * is not such a provider.
  */
 export type NativePurgeReport = {
   handle: string;
+  /** Absence inside the configured private database directory. */
   database: "absent" | "unconfirmed";
   wal: "absent" | "unconfirmed";
   shm: "absent" | "unconfirmed";
   journal: "absent" | "unconfirmed";
+  /** Independent confirmation that no app export, backup, or historical copy remains. */
   backups: "absent" | "unconfirmed";
   durable: boolean;
 };
@@ -54,7 +57,7 @@ function androidOfflineModule(): AndroidOfflineModule {
   return module;
 }
 
-/** Uses the same app-private, Android-backup-excluded directory as SQLite. */
+/** Uses the same app-private noBackupFilesDir selected for this SQLite candidate. */
 export async function getAndroidOfflineDatabaseDirectory(): Promise<string> {
   const directory = await androidOfflineModule().databaseDirectory();
   if (typeof directory !== "string" || !directory.startsWith("/"))

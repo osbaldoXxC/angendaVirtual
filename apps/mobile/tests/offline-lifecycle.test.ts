@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import { requireOptionalNativeModule } from "expo";
 import { createOfflineGate } from "../src/offline/offline-gate";
-import { createPurgeCandidate } from "../src/offline/purge-candidate";
+import {
+  createAndroidNativePurgeProvider,
+  createPurgeCandidate,
+} from "../src/offline/purge-candidate";
 import {
   assessOfflineLease,
   OFFLINE_LEASE_MS,
@@ -261,5 +265,66 @@ describe("S01 offline authorization lifecycle", () => {
       "clear",
     ]);
     expect(marked).toBe(false);
+  });
+
+  it("does not infer backup absence from local noBackupFilesDir deletion", async () => {
+    const handle = "e".repeat(32);
+    const result = {
+      handle,
+      database: "absent",
+      wal: "absent",
+      shm: "absent",
+      journal: "absent",
+      backups: "unconfirmed",
+      durable: true,
+    } as const;
+    vi.mocked(requireOptionalNativeModule).mockReturnValue({
+      databaseDirectory: async () => "C:/synthetic/noBackupFilesDir",
+      removeAndConfirm: async () => result,
+    } as never);
+
+    try {
+      const provider = createAndroidNativePurgeProvider();
+      await expect(provider.removeAndConfirm(handle)).resolves.toEqual(result);
+    } finally {
+      vi.mocked(requireOptionalNativeModule).mockReturnValue(null as never);
+    }
+  });
+
+  it("leaves the purge marker when external-backup status is unconfirmed", async () => {
+    const handle = "f".repeat(32);
+    secureStore.values.clear();
+    secureStore.events.length = 0;
+    secureStore.values.set(`agenda.offline.key.${handle}`, "a".repeat(64));
+    let marked = false;
+    const candidate = createPurgeCandidate({
+      handle,
+      ledger: {
+        mark: async () => {
+          marked = true;
+        },
+        isMarked: async () => marked,
+        clear: async () => {
+          marked = false;
+        },
+      },
+      closeStore: async () => {},
+      deleteClockAnchor: async () => true,
+      native: {
+        removeAndConfirm: async () => ({
+          handle,
+          database: "absent",
+          wal: "absent",
+          shm: "absent",
+          journal: "absent",
+          backups: "unconfirmed",
+          durable: true,
+        }),
+      },
+    });
+
+    await expect(candidate.start()).resolves.toBe("pending");
+    expect(marked).toBe(true);
+    expect(secureStore.values.has(`agenda.offline.key.${handle}`)).toBe(false);
   });
 });
