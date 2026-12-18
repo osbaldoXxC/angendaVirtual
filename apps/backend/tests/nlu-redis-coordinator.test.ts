@@ -97,3 +97,70 @@ describe("isolated Redis worker boundary", () => {
     ).rejects.toThrow("Invalid worker result");
   });
 });
+
+describe("isolated Redis retry boundary", () => {
+  const safe = {
+    cause: "safe-transient",
+    previousAttemptStopped: true,
+    authorizationCurrent: true,
+    effectsExcluded: true,
+    inputStillAvailable: true,
+  } as const;
+
+  it("rotates the grant and keeps Redis's original deadline", async () => {
+    const job = randomUUID(),
+      previous = randomUUID(),
+      next = randomUUID();
+    const calls: unknown[][] = [];
+    const queue = createNluAdmissionExperiment(
+      {
+        async eval(...args) {
+          calls.push(args);
+          return ["retried", 61_000];
+        },
+      },
+      randomUUID(),
+    );
+
+    await expect(
+      queue.retryAfterStop(job, previous, next, safe),
+    ).resolves.toEqual({ status: "retried", deadlineMs: 61_000 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0][2]).toEqual(["retry-stopped", job, previous, next]);
+  });
+
+  it("requires safe effects, authorization, input and actual prior cese", async () => {
+    const job = randomUUID(),
+      previous = randomUUID(),
+      next = randomUUID();
+    const calls: unknown[][] = [];
+    const queue = createNluAdmissionExperiment(
+      {
+        async eval(...args) {
+          calls.push(args);
+          return "stale";
+        },
+      },
+      randomUUID(),
+    );
+    const refusals = [
+      { ...safe, cause: "interrupted" } as const,
+      { ...safe, previousAttemptStopped: false },
+      { ...safe, authorizationCurrent: false },
+      { ...safe, effectsExcluded: false },
+      { ...safe, inputStillAvailable: false },
+    ];
+
+    for (const evidence of refusals)
+      await expect(
+        queue.retryAfterStop(job, previous, next, evidence),
+      ).resolves.toEqual({ status: "denied" });
+    await expect(
+      queue.retryAfterStop(job, previous, previous, safe),
+    ).rejects.toThrow("distinct");
+    expect(calls).toHaveLength(0);
+    await expect(
+      queue.retryAfterStop(job, previous, next, safe),
+    ).resolves.toEqual({ status: "stale" });
+  });
+});

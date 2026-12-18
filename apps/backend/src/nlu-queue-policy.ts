@@ -117,15 +117,29 @@ export function simulateNluDispatch(
   };
 }
 
-type RetryEvidence = Readonly<{
-  id: string;
-  startedAt: number;
+export type SafeRetryEvidence = Readonly<{
   cause: "safe-transient" | "permanent" | "cancelled" | "interrupted";
   previousAttemptStopped: boolean;
   authorizationCurrent: boolean;
   effectsExcluded: boolean;
   inputStillAvailable: boolean;
 }>;
+
+type RetryEvidence = SafeRetryEvidence &
+  Readonly<{
+    id: string;
+    startedAt: number;
+  }>;
+
+export function hasSafeRetryEvidence(evidence: SafeRetryEvidence): boolean {
+  return (
+    evidence.cause === "safe-transient" &&
+    evidence.previousAttemptStopped === true &&
+    evidence.authorizationCurrent === true &&
+    evidence.effectsExcluded === true &&
+    evidence.inputStillAvailable === true
+  );
+}
 
 /** Simulate a retry in the same slot. A refusal never frees the worker.
  * The fixture supplies the decision about the failure and available input.
@@ -147,11 +161,7 @@ export function simulateNluRetry(
     !Number.isFinite(job.startedAt) ||
     now < job.startedAt ||
     now - job.startedAt >= RUN_MS ||
-    evidence.cause !== "safe-transient" ||
-    evidence.previousAttemptStopped !== true ||
-    evidence.authorizationCurrent !== true ||
-    evidence.effectsExcluded !== true ||
-    evidence.inputStillAvailable !== true
+    !hasSafeRetryEvidence(evidence)
   )
     return null;
   return { ...snapshot, active: { ...job, retried: true } };

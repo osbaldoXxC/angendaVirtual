@@ -1,3 +1,8 @@
+import {
+  hasSafeRetryEvidence,
+  type SafeRetryEvidence,
+} from "./nlu-queue-policy.js";
+
 /** Isolated admission experiment only. No worker, dispatch or production runtime. */
 export interface NluAdmissionRedis {
   eval(
@@ -36,14 +41,19 @@ return 'admitted'
 export const NLU_WORKER_LUA = `
 local clock = redis.call('TIME')
 local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
-local active = redis.call('HMGET', KEYS[3], 'id', 'grant', 'deadline')
+local active = redis.call('HMGET', KEYS[3], 'id', 'grant', 'deadline', 'started', 'retried')
 if ARGV[1] ~= 'claim' then
   if not active[1] or active[1] ~= ARGV[2] or active[2] ~= ARGV[3] then
     return 'stale'
   end
-  if ARGV[1] == 'can-publish' then
-    if now >= tonumber(active[3]) then return 'expired' end
-    return 'current'
+  if ARGV[1] == 'can-publish' or ARGV[1] == 'retry-stopped' then
+    local deadline, started = tonumber(active[3]), tonumber(active[4])
+    if not deadline or not started or now < started or now >= deadline then return 'expired' end
+    if ARGV[1] == 'can-publish' then return 'current' end
+    if active[5] ~= '0' then return 'retry-used' end
+    if not ARGV[4] or ARGV[4] == ARGV[3] then return 'invalid' end
+    redis.call('HSET', KEYS[3], 'grant', ARGV[4], 'retried', '1')
+    return {'retried', deadline}
   end
   if ARGV[1] ~= 'stopped' then return 'invalid' end
   redis.call('DEL', KEYS[3])
@@ -70,7 +80,8 @@ if not id then return 'empty' end
 local latest = redis.call('ZREVRANGE', KEYS[4], 0, 0, 'WITHSCORES')
 local sequence = (tonumber(latest[2]) or 0) + 1
 local deadline = now + 60000
-redis.call('HSET', KEYS[3], 'id', id, 'grant', ARGV[2], 'deadline', deadline)
+redis.call('HSET', KEYS[3], 'id', id, 'grant', ARGV[2],
+           'deadline', deadline, 'started', now, 'retried', '0')
 redis.call('ZADD', KEYS[4], sequence, account)
 redis.call('ZREM', KEYS[1], id)
 redis.call('HDEL', KEYS[2], id)
@@ -145,6 +156,40 @@ export function createNluAdmissionExperiment(
       if (reply === "current" || reply === "expired" || reply === "stale")
         return reply;
       throw new Error("Invalid worker result");
+    },
+    /** Retry in the same slot only after trusted worker-stop and authorization evidence. */
+    async retryAfterStop(
+      jobId: string,
+      grantId: string,
+      nextGrantId: string,
+      evidence: SafeRetryEvidence,
+    ) {
+      if (
+        !uuid.test(jobId) ||
+        !uuid.test(grantId) ||
+        !uuid.test(nextGrantId) ||
+        grantId === nextGrantId
+      )
+        throw new TypeError("Expected distinct opaque execution grants");
+      if (!hasSafeRetryEvidence(evidence)) return { status: "denied" as const };
+      const reply = await redis.eval(NLU_WORKER_LUA, workerKeys, [
+        "retry-stopped",
+        jobId,
+        grantId,
+        nextGrantId,
+      ]);
+      if (reply === "stale" || reply === "expired" || reply === "retry-used")
+        return { status: reply };
+      if (
+        Array.isArray(reply) &&
+        reply.length === 2 &&
+        reply[0] === "retried" &&
+        typeof reply[1] === "number" &&
+        Number.isSafeInteger(reply[1]) &&
+        reply[1] > 0
+      )
+        return { status: "retried" as const, deadlineMs: reply[1] };
+      throw new Error("Invalid retry result");
     },
     async confirmStopped(jobId: string, grantId: string) {
       const reply = await workerResult("stopped", jobId, grantId);
