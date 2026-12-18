@@ -57,7 +57,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. T-013 y T-011 integrados. Falta T-012 para completar W02.
+- **Estado:** TODO · T-013, T-011 y T-012 integrados. W02 puede completarse.
 - **Programación independiente:** 01/05 · Estados vacíos, denegados y de error de bandeja con fixtures.
 - **Rutas del corte:** `apps/web/src/NotificationInbox.tsx`, `apps/web/tests/collaboration/notification-inbox.test.tsx` (ruta futura).
 - **Aceptación local:** No quedan datos al revocar. Operable con teclado y mensajes bilingües.
@@ -85,7 +85,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. T-015 y T-011 integrados. Falta T-012 para completar M02.
+- **Estado:** TODO · T-015, T-011 y T-012 integrados. M02 puede completarse.
 - **Programación independiente:** 02/03 · Panel de consentimiento y estados de aviso sin registrar token.
 - **Rutas del corte:** `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/NotificationInbox.tsx`.
 - **Aceptación local:** Denegar push conserva aviso interno. Revocar limpia vista sin filtrar contenido.
@@ -112,7 +112,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-016, T-012.
+- **Estado:** TODO · CORTE PARCIAL. T-012 integrado. Falta T-016 para completar S01.
 - **Programación independiente:** 02/04 · Política pura de vencimiento y ventana con tiempo inyectado en pruebas.
 - **Rutas del corte:** `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/offline-gate.ts`.
 - **Aceptación local:** Bloqueo si el reloj es dudoso. Purga antes de leer a 168 h. Desbloquear no extiende el plazo.
@@ -216,7 +216,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. T-011 integrado. Faltan T-025 y T-012 para completar ML08.
+- **Estado:** TODO · CORTE PARCIAL. T-011 y T-012 integrados. Falta T-025 para completar ML08.
 - **Programación independiente:** 01/03 · Simular política de equidad y cuotas, sin crear cola activa.
 - **Rutas del corte:** `apps/backend/src/nlu-queue-policy.ts` (ruta futura), `apps/backend/tests/nlu-queue-policy.test.ts` (ruta futura).
 - **Aceptación local:** Límite global 1, pendientes 20/5, tiempos independientes, ningún trabajo duplicado al vencer.
@@ -330,41 +330,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Cobertura dirigida de integración.** 9/9 PASS con PostgreSQL sintético, incluidas respuestas tardías al cruzar el vencimiento durante la inferencia. V8 de nlu-text-turn, nlu-running-job y nlu-proposal-turn: 196/262 líneas, 30/36 funciones, 158/263 ramas, 209/294 sentencias. G05 agregado queda PARTIAL y se consolida en I02.
 - **Propuesta ML05.04 para ML08/I02.** En 96 diálogos sintéticos Windows AMD64/Python 3.12.4, las ventanas 4/8/16/32 conservaron 320/384/448/480 referencias esperadas, con 160/96/32/0 ausencias y 0 fallos críticos por representación. Con 32, el modelo compacto retuvo 775706 bytes frente a 1608208 de la representación completa; p95 local 43,27 y 21,73 μs respectivamente. Huella `979373bb82dcefa04d430db8a65be5b2bc267293089010170927c05cc0dbff5d`. Proponer 32 con representación compacta para repetir al integrar el cliente y las referencias históricas, condicionado a evidencia de coste y exactitud. El anfitrión local retiene solo la aclaración vigente y pide reenviar la instrucción completa. No se fija un límite de producto con este ensayo.
 
-### T-012 — A07 — Caché y revalidación
-
-- **ID:** T-012
-- **Assignee/Machine:** A
-- **Ficha de origen:** [A07](docs/gobierno/tareas/A07.md) · F03 · P1
-- **Objetivo:** Completar claves, ETag, invalidación y revalidación en clientes, con degradación segura ante fallos de Redis.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/backend/src/owned-agenda-http.ts`, `apps/backend/src/timed-appointment-http.ts`, `apps/web/src/http.ts`, `apps/web/src/private-web-transport.mjs` (derivado de ficha A07).
-- **Rutas ratificadas del módulo:** `apps/backend/src/cache/agenda-keys.ts`, `apps/backend/src/cache/redis-adapter.ts` y `apps/backend/tests/cache-*.test.ts`. Solo caché revalidada. Ninguna autoridad de permisos ni cola ML.
-- **Contratos compartidos por confirmar:** Comprobar si la revalidación afecta tipos exportados en `packages/**` o la composición HTTP.
-- **Dependencias:** T-011 (A06)
-- **Condiciones de la ficha:** TTL/claves, matriz de degradación y pruebas de atomicidad.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G10) 200/304 autorizados, permisos revocados nunca leídos de caché, fallo Redis no omite seguridad.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Corte independiente A07.01/05 de B (AP59, AP80, AP119, AP688)**. En `apps/backend/src/cache/redis-adapter.ts` agrupar solo lecturas simultáneas de la misma clave y revalidar por solicitante. Ante fallo o ausencia, exigir una lectura autorizada de la fuente con la misma revisión. Probar concurrencia, aislamiento y degradación en `apps/backend/tests/cache-revalidation.test.ts`. Sin conectar Redis, 304 ni el transporte compartido.
-- **Evidencia local B en 5e46250**. Windows, `vitest run apps/backend/tests/cache-revalidation.test.ts` PASS 7/7, comprobación TypeScript dirigida y `pnpm verify` PASS. Lecturas simultáneas aisladas y descarte tras cambio de sesión, vínculo o revisión incluso con caída simulada de caché. Integración bloqueada por T-011, Redis real y 304 autorizado.
-- **A07.01/05 · AP80, AP457, AP688, AP1190**. En `apps/backend/src/cache/redis-adapter.ts` acotar espera y tamaño cuando el lector tenga límites configurados. Probar lecturas tardías y cancelación en `apps/backend/tests/cache-revalidation.test.ts`, y aislamiento por sesión, cambios de revisión y revocación con PostgreSQL en `apps/backend/tests/cache-authorization.integration.test.ts`. No activar Redis ni alterar el transporte, los permisos o la integración de A06.
-- **Evidencia local B en 9d1e755**. Windows. `vitest run apps/backend/tests/cache-revalidation.test.ts` PASS 9/9, cobertura funcional de timeout, bytes UTF-8 y descarte de lecturas tardías. Con PostgreSQL temporal, `vitest run --config apps/backend/vitest.integration.config.mjs` sobre cache-authorization y rpo-agenda-boundary PASS 4/4. Aislamiento por sesión, cambio de revisión, caída de caché simulada y revocación. El detalle de cita propio ya verifica 200/304, acceso ajeno 404 y sesión revocada 401. TypeScript dirigido y `pnpm verify` PASS. Pendientes T-011, Redis real y revalidación integrada del resto de representaciones.
-- **Estado:** IN_PROGRESS · Máquina A retoma #95 tras integrar A06 en b72892e. Verificados calendario y detalle propios, lectura compartida tras revocación y degradación con PostgreSQL y Redis aislados. Redis es opcional y las rutas normales mantienen lectura SQL. Pendientes verify, revisión y CI del candidato.
-- **Programación independiente:** 01/05 · Claves de caché por identidad y matriz de degradación sin Redis real.
-- **Rutas del corte:** `apps/backend/src/cache/agenda-keys.ts` (ruta futura), `apps/backend/src/cache/redis-adapter.ts` (ruta futura).
-- **Ampliación local de B:** A07.01/05 · AP688. Simular cambio de permisos, revocación y caída de la autoridad mientras se espera una lectura de caché. Revalidar antes de devolver un acierto en apps/backend/src/cache/redis-adapter.ts y probar en apps/backend/tests/cache-revalidation.test.ts, dentro de las rutas ratificadas. Sin Redis real, HTTP ni cambios de seguridad.
-- **Aceptación local:** Los cambios de sesión, representación o vínculo no comparten clave. Fallo no concede lectura.
-- **Integración y validación:** T-011 fija invalidaciones. Integrar 304 solo tras autorización, sin competir con A05 en rutas HTTP ni W02 en transporte.
-- **Subtareas de la ficha**
-  - A07.01. Claves por alcance
-  - A07.02. ETag tras auth
-  - A07.03. invalidación por versión
-  - A07.04. revalidación clientes
-  - A07.05. degradación Redis
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-- **Validación IA de Máquina A · AP80, AP457, AP688, AP1190.** PostgreSQL 18.7 y Redis 8.0.5 aislados, cache-authorization.integration.test.ts: 6/6 PASS en ebab366. El calendario y detalle propios emiten 304 solo con sesión y representación vigentes. El navegador reintenta un 304 sin snapshot en calendar-navigation.test.cjs. El detalle compartido ignora el condicional y retorna 404 vacío al revocar el vínculo con la sesión aún válida. La caché Redis de laboratorio separa revisiones, cae a SQL con un error real de Redis y rehúsa acceder tras revocar. El backend ordinario conserva SQL hasta medir beneficio y disponer de revisiones durables para otras representaciones. I02 deuda aceptada: carga k6/ARM64 y matriz cruzada de clientes.
-
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
 ## BLOCKED
@@ -434,6 +399,41 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
   - I03.06. verificación y reporte
 
 ## DONE
+
+### T-012 — A07 — Caché y revalidación
+
+- **ID:** T-012
+- **Assignee/Machine:** A
+- **Ficha de origen:** [A07](docs/gobierno/tareas/A07.md) · F03 · P1
+- **Objetivo:** Completar claves, ETag, invalidación y revalidación en clientes, con degradación segura ante fallos de Redis.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/backend/src/owned-agenda-http.ts`, `apps/backend/src/timed-appointment-http.ts`, `apps/web/src/http.ts`, `apps/web/src/private-web-transport.mjs` (derivado de ficha A07).
+- **Rutas ratificadas del módulo:** `apps/backend/src/cache/agenda-keys.ts`, `apps/backend/src/cache/redis-adapter.ts` y `apps/backend/tests/cache-*.test.ts`. Solo caché revalidada. Ninguna autoridad de permisos ni cola ML.
+- **Contratos compartidos por confirmar:** Comprobar si la revalidación afecta tipos exportados en `packages/**` o la composición HTTP.
+- **Dependencias:** T-011 (A06)
+- **Condiciones de la ficha:** TTL/claves, matriz de degradación y pruebas de atomicidad.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G10) 200/304 autorizados, permisos revocados nunca leídos de caché, fallo Redis no omite seguridad.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Corte independiente A07.01/05 de B (AP59, AP80, AP119, AP688)**. En `apps/backend/src/cache/redis-adapter.ts` agrupar solo lecturas simultáneas de la misma clave y revalidar por solicitante. Ante fallo o ausencia, exigir una lectura autorizada de la fuente con la misma revisión. Probar concurrencia, aislamiento y degradación en `apps/backend/tests/cache-revalidation.test.ts`. Sin conectar Redis, 304 ni el transporte compartido.
+- **Evidencia local B en 5e46250**. Windows, `vitest run apps/backend/tests/cache-revalidation.test.ts` PASS 7/7, comprobación TypeScript dirigida y `pnpm verify` PASS. Lecturas simultáneas aisladas y descarte tras cambio de sesión, vínculo o revisión incluso con caída simulada de caché. Integración bloqueada por T-011, Redis real y 304 autorizado.
+- **A07.01/05 · AP80, AP457, AP688, AP1190**. En `apps/backend/src/cache/redis-adapter.ts` acotar espera y tamaño cuando el lector tenga límites configurados. Probar lecturas tardías y cancelación en `apps/backend/tests/cache-revalidation.test.ts`, y aislamiento por sesión, cambios de revisión y revocación con PostgreSQL en `apps/backend/tests/cache-authorization.integration.test.ts`. No activar Redis ni alterar el transporte, los permisos o la integración de A06.
+- **Evidencia local B en 9d1e755**. Windows. `vitest run apps/backend/tests/cache-revalidation.test.ts` PASS 9/9, cobertura funcional de timeout, bytes UTF-8 y descarte de lecturas tardías. Con PostgreSQL temporal, `vitest run --config apps/backend/vitest.integration.config.mjs` sobre cache-authorization y rpo-agenda-boundary PASS 4/4. Aislamiento por sesión, cambio de revisión, caída de caché simulada y revocación. El detalle de cita propio ya verifica 200/304, acceso ajeno 404 y sesión revocada 401. TypeScript dirigido y `pnpm verify` PASS. Pendientes T-011, Redis real y revalidación integrada del resto de representaciones.
+- **Estado:** DONE · [PR #95](https://github.com/osbaldoXxC/angendaVirtual/pull/95), squash `c3ad6bd`. A07 local verificado con PostgreSQL sintético y Redis aislado: 6/6. Verify 252 Vitest y 20 Node, CI quality/windows-security y revisión G4 PASS. HTTP propio con 200/304 autorizado y pruebas de acceso compartido sin 304 y revocación. Redis real probó degradación a SQL. La ruta normal sigue en PostgreSQL. I02 conserva carga y matriz cruzada de clientes.
+- **Programación independiente:** 01/05 · Claves de caché por identidad y matriz de degradación sin Redis real.
+- **Rutas del corte:** `apps/backend/src/cache/agenda-keys.ts` (ruta futura), `apps/backend/src/cache/redis-adapter.ts` (ruta futura).
+- **Ampliación local de B:** A07.01/05 · AP688. Simular cambio de permisos, revocación y caída de la autoridad mientras se espera una lectura de caché. Revalidar antes de devolver un acierto en apps/backend/src/cache/redis-adapter.ts y probar en apps/backend/tests/cache-revalidation.test.ts, dentro de las rutas ratificadas. Sin Redis real, HTTP ni cambios de seguridad.
+- **Aceptación local:** Los cambios de sesión, representación o vínculo no comparten clave. Fallo no concede lectura.
+- **Integración y validación:** T-011 fija invalidaciones. Integrar 304 solo tras autorización, sin competir con A05 en rutas HTTP ni W02 en transporte.
+- **Subtareas de la ficha**
+  - A07.01. Claves por alcance
+  - A07.02. ETag tras auth
+  - A07.03. invalidación por versión
+  - A07.04. revalidación clientes
+  - A07.05. degradación Redis
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+- **Validación IA de Máquina A · AP80, AP457, AP688, AP1190.** PostgreSQL 18.7 y Redis 8.0.5 aislados, cache-authorization.integration.test.ts: 6/6 PASS en ebab366. El calendario y detalle propios emiten 304 solo con sesión y representación vigentes. El navegador reintenta un 304 sin snapshot en calendar-navigation.test.cjs. El detalle compartido ignora el condicional y retorna 404 vacío al revocar el vínculo con la sesión aún válida. La caché Redis de laboratorio separa revisiones, cae a SQL con un error real de Redis y rehúsa acceder tras revocar. El backend ordinario conserva SQL hasta medir beneficio y disponer de revisiones durables para otras representaciones. I02 deuda aceptada: carga k6/ARM64 y matriz cruzada de clientes.
 
 ### T-027 — ML09 — STT autoalojado
 
