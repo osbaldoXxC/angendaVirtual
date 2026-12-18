@@ -3,7 +3,10 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { NluProposalTurn } from "../src/nlu-proposal-turn.js";
+import { bindRunningText } from "../src/nlu-running-job.js";
+import { digestOpaqueToken, generateOpaqueToken } from "../src/opaque-token.js";
 import { prepareAdmittedText } from "../src/nlu-text-turn.js";
+import { rotateSessionTokens } from "../src/session-refresh.js";
 import {
   issueAuthenticatedSession,
   revokeOwnedSession,
@@ -21,7 +24,7 @@ if (
   );
 }
 const db = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: url }),
+  adapter: new PrismaPg({ connectionString: url, options: "-c timezone=UTC" }),
 });
 const owner = randomUUID();
 const issued = new Date("2026-12-17T12:00:00Z");
@@ -289,4 +292,310 @@ it("returns a temporal clarification only for the live account and session", asy
     await db.calendar.deleteMany({ where: { ownerId: actorId } });
     await db.user.deleteMany({ where: { id: actorId } });
   }
+});
+
+const ambiguousAnswer = {
+  status: "clarification_required",
+  questions: ["¿A qué hora y en qué zona?"],
+};
+const originalInstruction = "Agenda la revisión el sábado";
+const revisedInstruction = "Agenda la revisión el sábado a la una y media";
+const thirtyMinutes = 30 * 60_000;
+
+async function withContextActor(run: (actorId: string) => Promise<void>) {
+  const actorId = randomUUID();
+  await db.user.create({
+    data: { id: actorId, calendar: { create: { id: randomUUID() } } },
+  });
+  try {
+    await run(actorId);
+  } finally {
+    await db.refreshToken.deleteMany({
+      where: { session: { userId: actorId } },
+    });
+    await db.authSession.deleteMany({ where: { userId: actorId } });
+    await db.ownerAssistantLink.deleteMany({ where: { assistantId: actorId } });
+    await db.calendar.deleteMany({ where: { ownerId: actorId } });
+    await db.user.deleteMany({ where: { id: actorId } });
+  }
+}
+
+async function contextSession(actorId: string) {
+  const result = await db.$transaction((tx) =>
+    issueAuthenticatedSession(tx, actorId, null, issued),
+  );
+  if (result.status !== "issued")
+    throw new Error("Expected temporary context session");
+  return result;
+}
+
+function contextJob(
+  actorId: string,
+  sessionId: string,
+  ownerId = actorId,
+  linkRevision: number | null = null,
+) {
+  return {
+    actorId,
+    ownerId,
+    sessionId,
+    linkRevision,
+    deadline: Date.now() + 59_000,
+    signal: new AbortController().signal,
+    isCurrent: async () => true,
+  };
+}
+
+function contextId(result: Awaited<ReturnType<typeof prepareAdmittedText>>) {
+  if (
+    result.status !== "clarification_required" ||
+    !("continuationId" in result) ||
+    typeof result.continuationId !== "string"
+  )
+    throw new Error("Expected an active clarification");
+  return result.continuationId;
+}
+
+it("continues only the current context and expires exactly 30 minutes after a valid edit", async () => {
+  await withContextActor(async (actorId) => {
+    let auth = await contextSession(actorId);
+    const other = await contextSession(actorId);
+    let at = 0;
+    const clock = () => new Date(issued.getTime() + at);
+    let calls = 0;
+    const infer = async () => {
+      calls++;
+      return ambiguousAnswer;
+    };
+    const prepare = (input: string, id: string | null) =>
+      prepareAdmittedText(
+        db,
+        auth.accessToken,
+        contextJob(actorId, auth.sessionId),
+        input,
+        [],
+        infer,
+        clock,
+        id,
+      );
+    const first = contextId(await prepare(originalInstruction, null));
+
+    const foreign = await prepareAdmittedText(
+      db,
+      other.accessToken,
+      contextJob(actorId, other.sessionId),
+      revisedInstruction,
+      [],
+      infer,
+      clock,
+      first,
+    );
+    expect(foreign.status).toBe("clarification_required");
+    expect(foreign).not.toHaveProperty("continuationId");
+    expect(calls).toBe(1);
+
+    at = 60_000;
+    const edited = contextId(await prepare(revisedInstruction, first));
+    expect(edited).not.toBe(first);
+    const stale = await prepare("Agenda la revisión a las 13:30", first);
+    expect(stale).not.toHaveProperty("continuationId");
+    expect(calls).toBe(2);
+
+    at = thirtyMinutes;
+    const rotated = await db.$transaction((tx) =>
+      rotateSessionTokens(tx, auth.refreshToken, clock),
+    );
+    if (!rotated) throw new Error("Expected refresh of same live session");
+    auth = { ...auth, ...rotated };
+    const retry = await prepare(revisedInstruction, edited);
+    expect(contextId(retry)).toBe(edited);
+    expect(calls).toBe(2);
+
+    at += 60_000;
+    const expired = await prepare("Agenda la revisión a las 13:30", edited);
+    expect(expired.status).toBe("clarification_required");
+    expect(expired).not.toHaveProperty("continuationId");
+    expect(calls).toBe(2);
+
+    const fresh = contextId(await prepare(originalInstruction, null));
+    expect(fresh).not.toBe(edited);
+    expect(calls).toBe(3);
+  });
+});
+
+it("does not expose context across a link revision or after a concurrent revocation", async () => {
+  await withContextActor(async (actorId) => {
+    const { accessToken, sessionId } = await contextSession(actorId);
+    const clock = () => issued;
+    const linkId = randomUUID();
+    await db.ownerAssistantLink.create({
+      data: {
+        id: linkId,
+        ownerId: owner,
+        assistantId: actorId,
+        status: "ACTIVE",
+        revision: 1,
+      },
+    });
+    let calls = 0;
+    const infer = async () => {
+      calls++;
+      return ambiguousAnswer;
+    };
+    const prepare = (revision: number, id: string | null) =>
+      prepareAdmittedText(
+        db,
+        accessToken,
+        contextJob(actorId, sessionId, owner, revision),
+        originalInstruction,
+        [],
+        infer,
+        clock,
+        id,
+      );
+    const previous = contextId(await prepare(1, null));
+    await db.ownerAssistantLink.update({
+      where: { id: linkId },
+      data: { revision: { increment: 1 } },
+    });
+    expect(await prepare(1, previous)).toEqual({ status: "unavailable" });
+    expect(await prepare(2, previous)).not.toHaveProperty("continuationId");
+    expect(calls).toBe(1);
+
+    const current = contextId(await prepare(2, null));
+    const later = await prepareAdmittedText(
+      db,
+      accessToken,
+      contextJob(actorId, sessionId, owner, 2),
+      revisedInstruction,
+      [],
+      async () => {
+        // A second dispatch cannot replace an in-flight context.
+        expect(await prepare(2, null)).toEqual({ status: "unavailable" });
+        await db.ownerAssistantLink.update({
+          where: { id: linkId },
+          data: { status: "REVOKED", revision: { increment: 1 } },
+        });
+        return ambiguousAnswer;
+      },
+      clock,
+      current,
+    );
+    expect(later).toEqual({ status: "unavailable" });
+    expect(calls).toBe(2);
+    expect(await prepare(2, current)).toEqual({ status: "unavailable" });
+  });
+});
+
+it("carries the same clarification across distinct admitted NLU jobs", async () => {
+  await withContextActor(async (actorId) => {
+    const clock = () => new Date();
+    const auth = await db.$transaction((tx) =>
+      issueAuthenticatedSession(tx, actorId, null, clock()),
+    );
+    if (auth.status !== "issued") throw new Error("Expected synthetic access");
+    async function dispatch(
+      text: string,
+      continuationId: string | null,
+      clarification: boolean,
+    ) {
+      if (auth.status !== "issued")
+        throw new Error("Expected synthetic access");
+      const jobId = randomUUID();
+      const executionToken = generateOpaqueToken();
+      const at = Date.now() - 1000;
+      // Isolated fixture of a coordinator handoff. No admissions are synthesized
+      // for any caller of the real binder.
+      const generation = await db.$transaction(async (tx) => {
+        const slot = await tx.mlCoordinator.findUniqueOrThrow({
+          where: { singleton: true },
+        });
+        const next = slot.generation + 1n;
+        await tx.mlJob.create({
+          data: {
+            id: jobId,
+            userId: actorId,
+            sessionId: auth.sessionId,
+            ownerId: actorId,
+            kind: "NLU",
+            status: "RUNNING",
+            admittedAt: new Date(at),
+            waitUntil: new Date(at + 60_000),
+            startedAt: new Date(at),
+            executionUntil: new Date(at + 60_000),
+            generation: next,
+            executionDigest: digestOpaqueToken(executionToken),
+          },
+        });
+        const claimed = await tx.mlCoordinator.updateMany({
+          where: {
+            singleton: true,
+            activeJobId: null,
+            generation: slot.generation,
+          },
+          data: { activeJobId: jobId, generation: next },
+        });
+        if (claimed.count !== 1)
+          throw new Error("Expected isolated coordinator");
+        return next;
+      });
+      try {
+        const run = bindRunningText(
+          db,
+          {
+            actorId,
+            ownerId: actorId,
+            sessionId: auth.sessionId,
+            linkRevision: null,
+            jobId,
+            generation,
+            executionToken,
+            signal: new AbortController().signal,
+          },
+          auth.accessToken,
+          text,
+          [{ visibility: "PRIVATE", timeZone: "America/Guatemala" }],
+          async () =>
+            clarification
+              ? ambiguousAnswer
+              : {
+                  status: "candidate",
+                  candidate: { intent: "CREATE_EVENT", entities },
+                },
+          clock,
+          continuationId,
+        );
+        const result = await run();
+        expect(await run()).toEqual({ status: "unavailable" });
+        return result;
+      } finally {
+        await db.$transaction(async (tx) => {
+          const cleared = await tx.mlCoordinator.updateMany({
+            where: { singleton: true, activeJobId: jobId, generation },
+            data: { activeJobId: null },
+          });
+          if (cleared.count !== 1)
+            throw new Error("Expected the fixture's bound job");
+          await tx.mlJob.delete({ where: { id: jobId } });
+        });
+      }
+    }
+
+    const first = contextId(await dispatch(originalInstruction, null, true));
+    const second = await dispatch(text, first, false);
+    if (second.status !== "review")
+      throw new Error("Expected a proposal for the corrected instruction");
+    try {
+      expect(second.views).toHaveLength(1);
+      expect(second.views[0].action).toBe("CREATE_EVENT");
+      expect(
+        await db.civilAppointment.count({ where: { ownerId: actorId } }),
+      ).toBe(0);
+    } finally {
+      second.turn.close();
+    }
+    const consumed = await dispatch(revisedInstruction, first, true);
+    expect(consumed.status).toBe("clarification_required");
+    expect(consumed).not.toHaveProperty("continuationId");
+  });
 });
