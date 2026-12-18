@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { once } from "node:events";
 import express from "express";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { createAgendaCacheKey } from "../src/cache/agenda-keys.js";
 import { createAgendaReader } from "../src/cache/redis-adapter.js";
 import { createOwnedAgendaRouter } from "../src/owned-agenda-http.js";
 import { createTimedAppointmentRouter } from "../src/timed-appointment-http.js";
@@ -282,3 +285,84 @@ it("drops obsolete revisions and rechecks PostgreSQL after cache failure", async
     }),
   ).toEqual({ status: "denied" });
 });
+
+const redisPort = process.env.AGENDA_SYNTHETIC_REDIS_PORT ?? "";
+
+it.skipIf(!redisPort)(
+  "uses Redis only under the current PostgreSQL scope and falls back on a Redis error",
+  async () => {
+    if (
+      !redisPort ||
+      !/^[0-9]{4,5}$/.test(redisPort) ||
+      Number(redisPort) > 65535
+    )
+      throw new Error("Expected the port of an isolated loopback Redis");
+    const redisCli = process.env.AGENDA_SYNTHETIC_REDIS_CLI || "redis-cli";
+    const run = promisify(execFile);
+    async function redis(args: string[], signal?: AbortSignal) {
+      const base = ["--raw", "-e", "-h", "127.0.0.1", "-p", redisPort];
+      const useWsl = process.env.AGENDA_SYNTHETIC_REDIS_WSL === "1";
+      const result = await run(
+        useWsl ? "wsl.exe" : redisCli,
+        useWsl
+          ? ["-d", "Ubuntu", "--", redisCli, ...base, ...args]
+          : [...base, ...args],
+        { encoding: "utf8", signal, timeout: 3500, maxBuffer: 1024 },
+      );
+      return result.stdout.trimEnd();
+    }
+
+    const actor = await client();
+    const original = await actor.snapshot();
+    if (!original) throw new Error("Expected an authorized fixture");
+    const key = createAgendaCacheKey(original.scope);
+    await redis(["SET", key, original.value, "EX", "60"]);
+    try {
+      const lookedUp: string[] = [];
+      const read = createAgendaReader(async (requestKey, signal) => {
+        lookedUp.push(requestKey);
+        const value = await redis(["GET", requestKey], signal);
+        return value || null;
+      }, limits);
+
+      expect(await read(actor.authorize, actor.snapshot)).toEqual({
+        status: "hit",
+        value: original.value,
+      });
+
+      await db.timedAppointment.update({
+        where: { id: appointmentId },
+        data: { title: "New SQL revision", version: { increment: 1 } },
+      });
+      const current = await actor.snapshot();
+      if (!current) throw new Error("Expected the revised fixture");
+      const newKey = createAgendaCacheKey(current.scope);
+      expect(newKey).not.toBe(key);
+      expect(await redis(["GET", key])).toBe(original.value);
+      expect(await read(actor.authorize, actor.snapshot)).toEqual({
+        status: "fresh",
+        value: current.value,
+      });
+
+      await redis(["LPUSH", newKey, "wrong-type"]);
+      await redis(["EXPIRE", newKey, "60"]);
+      try {
+        await expect(redis(["GET", newKey])).rejects.toThrow();
+        expect(await read(actor.authorize, actor.snapshot)).toEqual({
+          status: "fresh",
+          value: current.value,
+        });
+        await actor.revoke();
+        expect(await read(actor.authorize, actor.snapshot)).toEqual({
+          status: "denied",
+        });
+        expect(lookedUp).toEqual([key, newKey, newKey]);
+      } finally {
+        await redis(["DEL", newKey]);
+      }
+    } finally {
+      await redis(["DEL", key]);
+    }
+  },
+  45_000,
+);
