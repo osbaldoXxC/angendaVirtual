@@ -82,8 +82,17 @@ export function AppointmentSearch({
         { ...query, ...(next ? { cursor: next } : {}) },
       );
       if (turn !== generation.current) return;
-      if (response.status === 401) {
-        onUnauthorized();
+      if ([401, 403, 404].includes(response.status)) {
+        resetResults();
+        setCivilId(null);
+        setCivilPending(false);
+        if (response.status === 401) onUnauthorized();
+        else
+          setError(
+            es
+              ? "Esta búsqueda ya no está disponible. Vuelve a buscar."
+              : "This search is no longer available. Search again.",
+          );
         return;
       }
       if (!response.ok) throw Error();
