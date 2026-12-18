@@ -129,7 +129,7 @@ class RecurrentUnpaddedBatchOne(nn.Module):
         return self.model.intent_head(encoded.mean(dim=1)), self.model.tag_head(encoded)
 
 
-def export_ml06_bigru(model, examples, output: Path, *, atol=1e-5, rtol=1e-5, fixture_path=None):
+def export_ml06_bigru(model, examples, output: Path, *, atol=1e-5, rtol=1e-5, fixture_path=None, fixture_all=False):
     """Compare both logits on unpadded validation inputs; candidate is not activated."""
     import onnx
     import onnxruntime as ort
@@ -147,7 +147,8 @@ def export_ml06_bigru(model, examples, output: Path, *, atol=1e-5, rtol=1e-5, fi
     max_error = 0.0
     lengths = sorted({x.shape[1] for x in examples})
     sample_lengths = {lengths[0], lengths[len(lengths) // 2], lengths[-1]}
-    fixture = {}
+    fixture = []
+    selected_lengths = set()
     with tempfile.TemporaryDirectory(dir=output.parent) as directory:
         candidate = Path(directory) / 'ml06.onnx'
         with torch.inference_mode():
@@ -161,9 +162,11 @@ def export_ml06_bigru(model, examples, output: Path, *, atol=1e-5, rtol=1e-5, fi
             with torch.inference_mode():
                 reference = model(tokens, torch.ones_like(tokens, dtype=torch.bool))
             outputs = session.run(None, {'tokens': tokens.numpy()})
-            if tokens.shape[1] in sample_lengths and tokens.shape[1] not in fixture:
-                fixture[tokens.shape[1]] = {'tokens': tokens.tolist(),
-                    'intent_logits': reference[0].tolist(), 'tag_logits': reference[1].tolist()}
+            if fixture_path is not None and (fixture_all or (tokens.shape[1] in sample_lengths
+                                                           and tokens.shape[1] not in selected_lengths)):
+                fixture.append({'tokens': tokens.tolist(), 'intent_logits': reference[0].tolist(),
+                                'tag_logits': reference[1].tolist()})
+                selected_lengths.add(tokens.shape[1])
             for expected, actual in zip(reference[:2], outputs):
                 expected = expected.numpy()
                 max_error = max(max_error, float(np.max(np.abs(expected - actual))))
@@ -174,7 +177,7 @@ def export_ml06_bigru(model, examples, output: Path, *, atol=1e-5, rtol=1e-5, fi
         data = candidate.read_bytes()
         output.write_bytes(data)
     if fixture_path is not None:
-        Path(fixture_path).write_text(json.dumps({'cases': list(fixture.values())},
+        Path(fixture_path).write_text(json.dumps({'cases': fixture},
                                                separators=(',', ':')) + '\n', encoding='utf-8')
     return {'scope': 'development validation, CPU batch-one unpadded; not activation',
             'examples': len(examples), 'token_lengths': sorted({x.shape[1] for x in examples}),
@@ -183,7 +186,7 @@ def export_ml06_bigru(model, examples, output: Path, *, atol=1e-5, rtol=1e-5, fi
             'torch': torch.__version__, 'onnx': onnx.__version__, 'onnxruntime': ort.__version__}
 
 
-def export_ml06_development(path: Path, expected_sha256: str, seed: int, output: Path, *, fixture_path=None):
+def export_ml06_development(path: Path, expected_sha256: str, seed: int, output: Path, *, fixture_path=None, fixture_all=False):
     """Reproduce one declared ML06 seed with authenticated development data only."""
     from .models import ModelConfig
     from .semantic_catalog import load_catalog
@@ -226,7 +229,7 @@ def export_ml06_development(path: Path, expected_sha256: str, seed: int, output:
         torch.set_num_threads(1)
         result = train_from_scratch('bigru', model, batch, loop, training, valid)
         examples = [torch.tensor([row.token_ids], dtype=torch.long) for row in valid]
-        report = export_ml06_bigru(result.model, examples, output, fixture_path=fixture_path)
+        report = export_ml06_bigru(result.model, examples, output, fixture_path=fixture_path, fixture_all=fixture_all)
     finally:
         torch.set_num_threads(previous_threads)
     report.update({'seed': seed, 'development_sha256': actual, 'train_count': len(train),

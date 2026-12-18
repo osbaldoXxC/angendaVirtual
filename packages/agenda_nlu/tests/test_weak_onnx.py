@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -32,7 +33,10 @@ class Ml06OnnxTest(unittest.TestCase):
         model = RecurrentMultitask(ModelConfig(12, 0, 4, 5, 32, 24, 1, 0.1), 'gru')
         examples = [torch.tensor([[1]]), torch.tensor([[1, 2, 3, 4]])]
         with tempfile.TemporaryDirectory() as folder:
-            result = export_ml06_bigru(model, examples, Path(folder) / 'candidate.onnx')
+            fixture = Path(folder) / 'fixture.json'
+            result = export_ml06_bigru(model, examples + examples, Path(folder) / 'candidate.onnx',
+                                       fixture_path=fixture, fixture_all=True)
+            self.assertEqual(len(json.loads(fixture.read_text())['cases']), 4)
             self.assertEqual(result['token_lengths'], [1, 4])
             self.assertLess(result['max_absolute_error'], 1e-5)
             with self.assertRaises(ValueError):
