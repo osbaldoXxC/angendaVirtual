@@ -3,7 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import type { VerifyRecoverableRpo } from "./timed-appointment-service.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { mutateCollaboration } from "./collaboration-mutation.js";
 import { changeRequestPatchSchema } from "./change-request-patch.js";
 
 const uuid = z.uuid();
@@ -60,7 +60,7 @@ export async function createAppointmentChangeRequest(
   const digest = createHash("sha256")
     .update(JSON.stringify(input))
     .digest("hex");
-  return database.$transaction(async (tx): Promise<Result> => {
+  return mutateCollaboration<Result>(database, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
     // Preliminary lookup selects a lock scope only; it is never returned to the caller.
@@ -138,7 +138,7 @@ export async function createAppointmentChangeRequest(
       `;
       if (existing) return { status: "state-conflict" };
     }
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId)
       return { status: "unauthorized" };
@@ -239,7 +239,7 @@ export async function resolveAppointmentChangeRequest(
   const parsed = resolveSchema.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
   const { requestId, reason } = parsed.data;
-  return database.$transaction(async (tx): Promise<Result> => {
+  return mutateCollaboration<Result>(database, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
     const scope = await tx.$queryRaw<RequestScope[]>`
@@ -276,7 +276,7 @@ export async function resolveAppointmentChangeRequest(
       events[0].visibility !== "SHARED"
     )
       return { status: "not-found" };
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId)
       return { status: "unauthorized" };

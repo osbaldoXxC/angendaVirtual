@@ -1,0 +1,22 @@
+FROM node:24.22.3-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
+WORKDIR /app
+RUN npm install --global pnpm@11.25.0 --ignore-scripts && npm cache clean --force
+
+# The staging build context contains only the files listed in build.ps1.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/backend/package.json apps/backend/package.json
+COPY apps/mobile/package.json apps/mobile/package.json
+COPY apps/mobile/modules/offline-monotonic/package.json apps/mobile/modules/offline-monotonic/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY packages/shared/package.json packages/shared/package.json
+RUN pnpm --filter @agenda-virtual/backend install --frozen-lockfile --ignore-scripts \
+    && pnpm store prune
+COPY apps/backend/prisma.config.ts apps/backend/prisma.config.ts
+COPY apps/backend/prisma apps/backend/prisma
+RUN pnpm --filter @agenda-virtual/backend exec prisma generate
+COPY apps/backend/src apps/backend/src
+
+USER node
+ENV NODE_ENV=production
+# The backend retains its loopback-only entry point. Runtime config is injected separately.
+CMD ["node", "--import", "./apps/backend/node_modules/tsx/dist/loader.mjs", "apps/backend/src/server.ts"]

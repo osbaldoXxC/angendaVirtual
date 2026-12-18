@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useCivilCalendar } from "./useCivilCalendar";
 import { useTimedCalendar } from "./useTimedCalendar";
 import { CivilCalendarDetail } from "./CivilCalendarDetail";
@@ -16,6 +16,8 @@ const addDays = (d: Date, n: number) =>
   new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const dateKey = (d: Date) =>
   `${String(d.getFullYear()).padStart(4, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const mondayIndex = (d: Date) => (d.getDay() + 6) % 7;
+
 export function CalendarViews({
   locale,
   appointments,
@@ -35,11 +37,12 @@ export function CalendarViews({
   const es = locale === "es-MX";
   const [anchor, setAnchor] = useState(() => dayStart(new Date()));
   const [mode, setMode] = useState<ViewMode>("month");
+  const dayControl = useRef<HTMLButtonElement>(null);
   const start =
     mode === "month"
       ? new Date(anchor.getFullYear(), anchor.getMonth(), 1)
       : mode === "week"
-        ? addDays(anchor, -((anchor.getDay() + 6) % 7))
+        ? addDays(anchor, -mondayIndex(anchor))
         : dayStart(anchor);
   const end =
     mode === "month"
@@ -47,6 +50,9 @@ export function CalendarViews({
       : addDays(start, mode === "week" ? 7 : 1);
   const dates: Date[] = [];
   for (let d = start; d < end; d = addDays(d, 1)) dates.push(d);
+  const weekdayFormat = new Intl.DateTimeFormat(locale, { weekday: "short" });
+  const fullDateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "full" });
+  const firstMonday = addDays(start, -mondayIndex(start));
   const civil = useCivilCalendar(dateKey(start), dateKey(end), onUnauthorized);
   const timed = useTimedCalendar(
     start.toISOString(),
@@ -54,17 +60,37 @@ export function CalendarViews({
     appointments,
     onUnauthorized,
   );
+  const loading = timed.state === "loading" || civil.state === "loading";
+  const failed = timed.state === "error" || civil.state === "error";
+  const hasMore = Boolean(timed.cursor || civil.cursor);
+  const empty = !timed.items.length && !civil.items.length;
+  const periodFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+  const timeFormat = new Intl.DateTimeFormat(locale, {
+    dateStyle: "short",
+    timeStyle: "short",
+    hour12: true,
+  });
+  const today = dateKey(new Date());
   function move(n: number) {
-    setAnchor(
+    setAnchor((current) =>
       mode === "month"
-        ? new Date(anchor.getFullYear(), anchor.getMonth() + n, 1)
-        : addDays(anchor, n * (mode === "week" ? 7 : 1)),
+        ? new Date(current.getFullYear(), current.getMonth() + n, 1)
+        : addDays(current, n * (mode === "week" ? 7 : 1)),
     );
   }
   return (
-    <section className="calendar">
-      <h2>{es ? "Calendario" : "Calendar"}</h2>
-      <div>
+    <section
+      className="calendar calendar-views"
+      aria-labelledby="calendar-title"
+    >
+      <h2 id="calendar-title" tabIndex={-1}>
+        {es ? "Calendario" : "Calendar"}
+      </h2>
+      <div
+        className="calendar-controls"
+        role="group"
+        aria-label={es ? "Navegación del calendario" : "Calendar navigation"}
+      >
         {(
           [
             ["day", es ? "Día" : "Day"],
@@ -75,58 +101,116 @@ export function CalendarViews({
           <button
             type="button"
             key={value}
+            ref={value === "day" ? dayControl : undefined}
             aria-pressed={mode === value}
             onClick={() => setMode(value)}
           >
             {label}
           </button>
         ))}
-        <button
-          type="button"
-          aria-label={es ? "Período anterior" : "Previous period"}
-          onClick={() => move(-1)}
-        >
-          ‹
+        <button type="button" onClick={() => move(-1)}>
+          {es ? "Período anterior" : "Previous period"}
         </button>
         <button type="button" onClick={() => setAnchor(dayStart(new Date()))}>
           {es ? "Hoy" : "Today"}
         </button>
-        <button
-          type="button"
-          aria-label={es ? "Período siguiente" : "Next period"}
-          onClick={() => move(1)}
-        >
-          ›
+        <button type="button" onClick={() => move(1)}>
+          {es ? "Período siguiente" : "Next period"}
         </button>
       </div>
-      <p>
-        {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(start)}{" "}
-        –{" "}
-        {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
-          addDays(end, -1),
-        )}
+      <p aria-live="polite" aria-atomic="true">
+        {periodFormat.format(start)}
+        {mode !== "day" && ` – ${periodFormat.format(addDays(end, -1))}`}
+        {" · "}
+        {es ? "Zona horaria" : "Time zone"}:{" "}
+        {timeFormat.resolvedOptions().timeZone}
       </p>
-      {(timed.state !== "ready" ||
-        !!timed.cursor ||
-        civil.state !== "ready" ||
-        !!civil.cursor) && (
-        <p role="status">
-          {es
-            ? "Vista parcial: hay páginas pendientes o datos que no se pudieron cargar."
-            : "Partial view: pages remain or some data could not be loaded."}
-        </p>
+      <div role="status" aria-atomic="true">
+        {loading ? (
+          <p>{es ? "Cargando citas…" : "Loading appointments…"}</p>
+        ) : failed ? (
+          <p>
+            {es
+              ? "No se pudieron cargar todas las citas."
+              : "Some appointments could not be loaded."}
+          </p>
+        ) : hasMore ? (
+          <p>
+            {es
+              ? "Vista parcial. Carga más citas al final del calendario."
+              : "Partial view. Load more appointments below the calendar."}
+          </p>
+        ) : empty ? (
+          <p>
+            {es
+              ? "No hay citas en este período."
+              : "No appointments in this period."}
+          </p>
+        ) : null}
+      </div>
+      {mode === "month" && (
+        <div className="calendar-weekdays" aria-hidden="true">
+          {Array.from({ length: 7 }, (_, index) => {
+            const day = addDays(firstMonday, index);
+            return <span key={dateKey(day)}>{weekdayFormat.format(day)}</span>;
+          })}
+        </div>
       )}
-      <div>
-        {dates.map((day) => {
+      <ul
+        className={
+          mode === "month" ? "calendar-days calendar-month" : "calendar-days"
+        }
+        role="list"
+        aria-busy={loading}
+      >
+        {dates.map((day, index) => {
           const key = dateKey(day);
           const next = addDays(day, 1);
-          return (
-            <div key={key} className="calendar-event">
-              <strong>
-                {new Intl.DateTimeFormat(locale, { dateStyle: "full" }).format(
-                  day,
-                )}
+          const dateLabel = (
+            <time
+              dateTime={key}
+              aria-current={
+                mode === "day" && key === today ? "date" : undefined
+              }
+            >
+              <strong className="calendar-date-full">
+                {fullDateFormat.format(day)}
               </strong>
+              <strong className="calendar-date-number" aria-hidden="true">
+                {day.getDate()}
+              </strong>
+            </time>
+          );
+          return (
+            <li
+              key={key}
+              className="calendar-event"
+              style={
+                mode === "month" && index === 0
+                  ? { gridColumnStart: mondayIndex(day) + 1 }
+                  : undefined
+              }
+            >
+              {mode === "day" ? (
+                dateLabel
+              ) : (
+                <button
+                  type="button"
+                  className="calendar-open-day"
+                  aria-current={key === today ? "date" : undefined}
+                  aria-label={
+                    (es ? "Ver día, " : "View day, ") +
+                    fullDateFormat.format(day)
+                  }
+                  onClick={() => {
+                    setAnchor(day);
+                    setMode("day");
+                    dayControl.current?.focus();
+                  }}
+                >
+                  {dateLabel}
+                </button>
+              )}
               {timed.items
                 .filter((item) => {
                   const startAt = new Date(item.startsAt);
@@ -153,14 +237,9 @@ export function CalendarViews({
                         ? " · Urgente"
                         : " · Urgent"
                       : ""}{" "}
-                    ·{" "}
-                    {new Intl.DateTimeFormat(locale, {
-                      dateStyle: "short",
-                      timeStyle: "short",
-                      hour12: true,
-                    }).format(new Date(item.startsAt))}
+                    · {timeFormat.format(new Date(item.startsAt))}
                     {item.endsAt
-                      ? ` – ${new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short", hour12: true }).format(new Date(item.endsAt))}`
+                      ? ` – ${timeFormat.format(new Date(item.endsAt))}`
                       : ""}
                     {item.cancelledAt
                       ? es
@@ -216,10 +295,10 @@ export function CalendarViews({
                       : ""}
                   </div>
                 ))}
-            </div>
+            </li>
           );
         })}
-      </div>
+      </ul>
       {civilId && (
         <CivilCalendarDetail
           key={civilId}

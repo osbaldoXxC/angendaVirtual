@@ -20,3 +20,61 @@ Solo detener la operación que carezca de su entrada o evidencia. Los 15 cortes 
 |G13 · publicación|G2/G3 conservan la verificación del remoto y los permisos bajo Git Flow. G4 exige revisión independiente y CI sobre SHA final aunque las ramas carezcan de protección. Operadores, ventanas, rollback, aprobación de modelo, promoción y entrega independientes.|Solo la acción remota afectada. G4 nunca cubre main ni despliegue.|
 
 Los ensayos técnicos no sustituyen la aprobación de criterios materiales. El índice AP permite localizar casos, sin declarar ejecución. Conservar el histórico y actualizar al integrar cada dependencia.
+
+## DECISIÓN HUMANA PENDIENTE
+
+Referencia de la firma del propietario: `6421f5e` de `develop`. Las marcas **APROBADO** se limitan al alcance escrito. Las casillas diferidas no están firmadas como aprobación. Ninguna firma acredita ejecución de un gate de I02 ni autoriza AWS apply, facturación, promoción o entrega.
+
+### T-013 · G08 web y G11 externo
+
+- [x] **T013-01 · APROBADO (mover a I02).** Trasladar a T-030/I02 la revisión manual pendiente en Microsoft Edge con lector de pantalla y zoom. T-014 puede utilizar la evidencia local de W01 por excepción expresa. La excepción se limita a T-013 y conserva T-011 y T-012 como dependencias de integración. Firmado por osbaldoXxC, 2026-12-17.
+- [x] **T013-02 · APROBADO (mover a I02).** Trasladar a T-030/I02 la demostración de recuperación externa y reconciliación de datos y permisos. La evidencia con firmas sintéticas sigue siendo local. Firmado por osbaldoXxC, 2026-12-17.
+
+[Registro de la firma en el PR #104](https://github.com/osbaldoXxC/angendaVirtual/pull/104).
+
+### T-015 · G08 físico Android e iOS
+
+- [x] **T015-01 · APROBADO (mover a I02).** Trasladar la validación en Android físico a T-030/I02. El ensayo existente en emulador Android 14/API 34 con datos ficticios es suficiente para el criterio de sesión y cambios de estado del cierre local de T-015. Firmado por osbaldoXxC, 2026-12-17.
+- [x] **T015-02 · APROBADO (mover a I02).** Trasladar compilación y validación nativa iOS en iPhone a T-030/I02. Firmado por osbaldoXxC, 2026-12-17.
+- [x] **T015-03 · APROBADO (mover a I02).** Definir y verificar el mínimo de iOS en T-030/I02. La versión mínima queda pendiente. Firmado por osbaldoXxC, 2026-12-17.
+
+El [PR #83](https://github.com/osbaldoXxC/angendaVirtual/pull/83) y la [evidencia del emulador](../operacion/t015-dispositivos.md) documentan el alcance local. AP696, AP765 y AP1166 físicos quedan pendientes en I02.
+
+### T-024 · ML06.04 y evaluación congelada
+
+- [ ] **ML06-01 · Aprobar los umbrales ML06.04.** Evaluar en I02 la propuesta final versionada de T-024a, su SHA, método, valores por operación y riesgo, huella de validación, métricas y revisión selectiva AP1218/P163. Diferido a I02 por propietario 2026-12-17.
+- [ ] **ML06-02 · Habilitar la evaluación congelada.** Resolver en I02 después de ML06-01 con candidato y particiones identificados. Test y holdout permanecen cerrados. Diferido a I02 por propietario 2026-12-17.
+
+T-024 sigue BLOCKED. No se aprueban umbrales ni se activa ningún modelo.
+
+### T-024a · Entrega de la propuesta de calibración
+
+- [x] **APROBADO · Alcance de entrega.** Entregar la propuesta versionada como documentación sin aprobación previa de sus umbrales. Evaluar la propuesta en I02 mediante ML06-01. Firmado por osbaldoXxC, 2026-12-17.
+
+T-024a sigue BLOCKED hasta que cierre T-023. Después corresponde recalcular solo en validación y registrar método, métricas por riesgo, huella y SHA.
+
+### T-024b · Evaluación por riesgo y reserva cerrada
+
+- [x] **APROBADO · Evaluación en validación.** Evaluar solo en la partición de validación. Mantener test y holdout cerrados. Queda prohibido ajustar umbrales con esas particiones. Firmado por osbaldoXxC, 2026-12-17.
+
+T-024b sigue BLOCKED por T-023 y la propuesta versionada de T-024a. ML06-01 y ML06-02 siguen diferidos a I02.
+
+### T-029 · Staging AWS y G10–G12
+
+- [x] **T029-01 · APROBADO (mover a I02).** El cierre de I01 se evalúa con Terraform reproducible y evidencia local, incluido el contrato local de recuperación. I02 recibe esa evidencia como entrada. Firmado por osbaldoXxC, 2026-12-17.
+- [x] **T029-02 · APROBADO (mover a I02).** Trasladar la validación de ingreso TLS y entrega privada a T-030/I02. Firmado por osbaldoXxC, 2026-12-17.
+- [x] **T029-03 · APROBADO (mover a I02).** Trasladar la prueba de carga representativa en ARM64 y su evaluación G10 a T-030/I02. Firmado por osbaldoXxC, 2026-12-17.
+- [x] **T029-04 · APROBADO (mover a I02).** Trasladar la conmutación, recuperación operativa y reconciliación G11 a T-030/I02. Se conservan RPO ≤ 1 h y RTO ≤ 8 h. Firmado por osbaldoXxC, 2026-12-17.
+- [x] **T029-05 · APROBADO (mover a I02).** Trasladar la comprobación G12 del costo total a T-030/I02. Se conserva el límite de 18 USD/mes, incluidos impuestos y pruebas. Firmado por osbaldoXxC, 2026-12-17.
+
+[Registro de la firma en el PR #101](https://github.com/osbaldoXxC/angendaVirtual/pull/101). Se traslada la validación. Quedan pendientes las autorizaciones de operación y de gasto.
+
+### T-031 · G13 y entrega manual
+
+- [x] **T031-01 · APROBADO (designación parcial).** Administrador técnico: osbaldoXxC. Suplente pendiente de designación. Firmado por osbaldoXxC, 2026-12-17.
+- [ ] **T031-02 · Promoción a `main`.** Diferido a I02 por propietario 2026-12-17.
+- [ ] **T031-03 · Publicación de artefactos.** Diferido a I02 por propietario 2026-12-17.
+- [ ] **T031-04 · Despliegue manual.** Diferido a I02 por propietario 2026-12-17.
+- [ ] **T031-05 · Restauración u otra intervención.** Diferido a I02 por propietario 2026-12-17.
+
+T-031 sigue BLOCKED por T-030/I02. La designación parcial no autoriza operaciones.

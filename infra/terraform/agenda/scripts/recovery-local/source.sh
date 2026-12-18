@@ -23,6 +23,6 @@ system_id=$(sql -c 'SELECT system_identifier FROM pg_control_system()')
 point_utc=$(sql -c "SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') FROM custody_fixture WHERE id = 2")
 manifest_digest=$(sha256sum /evidence/base/backup_manifest | cut -d' ' -f1)
 wal_digest=$(sha256sum "/evidence/wal/$segment" | cut -d' ' -f1)
-printf '%s %s %s %s\n' "$segment" "$lsn" "$manifest_digest" "$wal_digest" > /evidence/receipt
+printf '%s %s %s %s %s\n' "$segment" "$lsn" "$manifest_digest" "$wal_digest" "$system_id" > /evidence/receipt
 chmod g+r /evidence/receipt
 printf 'CUSTODY_SOURCE arch=%s system=%s segment=%s lsn=%s marker_utc=%s\n' "$(uname -m)" "$system_id" "$segment" "$lsn" "$point_utc"
