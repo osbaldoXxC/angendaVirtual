@@ -110,3 +110,43 @@ necesitan además instalación congelada, migraciones, validación del aislamien
 y una ventana coordinada de ejecución antes de registrar resultados. No se
 habilitan mutaciones de agenda ni se afirma recuperación RPO, ARM o capacidad
 productiva.
+
+### Adaptador API preparado (sin ejecutar)
+
+`infra/quality/k6/api_fixture.ts` monta el router real y conserva diez
+sesiones ficticias únicamente en memoria. `i02-api-loopback.js` realiza cinco
+iteraciones por VU para cada lectura fija y registra latencias/errores por
+operación. El proxy solo devuelve una comprobación sintética tras verificar
+que el calendario y, para la lista, la única cita corresponden al actor.
+El POST de listado es una lectura; no se habilitan mutaciones de agenda.
+
+Después de preparar un clúster temporal **nuevo** en puerto exclusivo,
+confirmar por PID y `data_directory` que el servidor es ese clúster, migrar
+`agenda_test` y obtener por conexión independiente su `system_identifier`.
+Este identificador no es una prueba suficiente de aislamiento por sí solo.
+Con dependencias existentes instaladas, compilar en un directorio temporal
+bajo `apps/backend/node_modules` para resolver las dependencias del backend:
+
+```powershell
+New-Item -ItemType Directory -Force apps/backend/node_modules/.cache/i02 | Out-Null
+node apps/web/node_modules/esbuild/bin/esbuild infra/quality/k6/api_fixture.ts --bundle --platform=node --format=esm --packages=external --outfile=apps/backend/node_modules/.cache/i02/api-fixture.mjs
+$env:AGENDA_ALLOW_SYNTHETIC_DB = '1'
+$env:AGENDA_SYNTHETIC_CLUSTER_ID = '<system_identifier del clúster recién creado>'
+$env:DATABASE_URL = '<DSN PostgreSQL loopback, usuario y base agenda_test>'
+$env:I02_FIXTURE_PORT = '<puerto loopback exclusivo>'
+node apps/backend/node_modules/.cache/i02/api-fixture.mjs
+```
+
+En otra terminal, sin pasar DSN ni tokens a k6, verificar que el puerto
+pertenece al fixture, desactivar proxies y ejecutar con binario auditado:
+
+```powershell
+$env:I02_FIXTURE_ORIGIN = 'http://127.0.0.1:<puerto del fixture>'
+k6 run --no-usage-report infra/quality/k6/i02-api-loopback.js
+```
+
+Detener el adaptador con Ctrl+C y comprobar limpieza y parada de los procesos
+propios antes de destruir el clúster temporal identificado. No se ha ejecutado
+este adaptador ni se han observado latencias API; la carga mixta, ARM y G10
+siguen pendientes. El fallo de un ensayo no debe ocultarse ni confundirse con
+el PASS del servidor estático anterior.
