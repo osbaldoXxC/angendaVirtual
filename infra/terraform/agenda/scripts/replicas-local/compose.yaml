@@ -1,0 +1,40 @@
+# Synthetic test only. No production code, host port, persistent data or Docker socket.
+x-lab: &lab
+  image: node@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
+  platform: linux/amd64
+  pull_policy: never
+  user: node
+  init: true
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=4m,mode=1777"]
+  volumes: ["./fixture.mjs:/lab/fixture.mjs:ro"]
+  networks: [test]
+  healthcheck:
+    test: ["CMD", "node", "/lab/fixture.mjs", "probe"]
+    interval: 2s
+    timeout: 2s
+    retries: 2
+    start_period: 3s
+
+services:
+  api-a:
+    <<: *lab
+    command: ["node", "/lab/fixture.mjs", "api-a"]
+  api-b:
+    <<: *lab
+    command: ["node", "/lab/fixture.mjs", "api-b"]
+  gateway:
+    <<: *lab
+    command: ["node", "/lab/fixture.mjs", "gateway"]
+    depends_on:
+      api-a:
+        condition: service_healthy
+      api-b:
+        condition: service_healthy
+
+networks:
+  test:
+    internal: true

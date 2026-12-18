@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
@@ -161,9 +162,21 @@ function segments(text: string, result: z.infer<typeof prediction>) {
   return chars.slice(cursor).join("").trim() ? null : ordered;
 }
 
+function validTurnInput(text: string, controls: readonly unknown[]) {
+  return (
+    typeof text === "string" &&
+    text.length <= 1024 &&
+    Array.from(text).length <= 512 &&
+    !!text.trim() &&
+    !/[\r\n]/.test(text) &&
+    Array.isArray(controls) &&
+    controls.length <= 5
+  );
+}
+
 /** No dispatch or confirmation. Return the private turn only to the host.
  * It must drop the turn on invalidation and send only views to the client. */
-export async function prepareAdmittedText(
+async function interpretAdmittedText(
   db: PrismaClient,
   token: unknown,
   job: AdmittedTextJob,
@@ -172,17 +185,8 @@ export async function prepareAdmittedText(
   infer: TextInference,
   clock: () => Date,
 ) {
-  if (
-    typeof text !== "string" ||
-    text.length > 1024 ||
-    Array.from(text).length > 512 ||
-    !text.trim() ||
-    /[\r\n]/.test(text) ||
-    !Array.isArray(controls) ||
-    controls.length > 5
-  ) {
+  if (!validTurnInput(text, controls))
     return question(["¿Puedes precisar las instrucciones de agenda?"]);
-  }
   const turn = new NluProposalTurn(db, clock);
   let delivered = false;
   try {
@@ -407,5 +411,159 @@ export async function prepareAdmittedText(
     return unavailable;
   } finally {
     if (!delivered) turn.close();
+  }
+}
+
+const contextWindow = 30 * 60 * 1000;
+type DialogScope = Pick<
+  AdmittedTextJob,
+  "actorId" | "sessionId" | "ownerId" | "linkRevision"
+>;
+type Clarification = DialogScope & {
+  id: string;
+  openedAt: number;
+  deadline: number;
+  inputDigest: string;
+  timer: ReturnType<typeof setTimeout>;
+};
+type DialogSessions = {
+  clarifications: Map<string, Clarification>;
+  running: Set<string>;
+};
+const sessionsByHost = new WeakMap<PrismaClient, DialogSessions>();
+
+function sessionsFor(db: PrismaClient) {
+  let sessions = sessionsByHost.get(db);
+  if (!sessions) {
+    sessions = { clarifications: new Map(), running: new Set() };
+    sessionsByHost.set(db, sessions);
+  }
+  return sessions;
+}
+
+function forget(sessions: DialogSessions, sessionId: string) {
+  const current = sessions.clarifications.get(sessionId);
+  if (!current) return;
+  clearTimeout(current.timer);
+  sessions.clarifications.delete(sessionId);
+}
+
+const restart = () =>
+  question([
+    "Vuelve a enviar la instrucción completa para iniciar una aclaración nueva.",
+  ]);
+
+/** The admitted host may explicitly continue a clarification using its opaque
+ * ID and the full revised input. Pass null to start a new context. Omitting
+ * the control keeps the one-shot transport. Never recover text from history.
+ * The coordinator and SQL still authorize before and after inference. */
+export async function prepareAdmittedText(
+  db: PrismaClient,
+  token: unknown,
+  job: AdmittedTextJob,
+  text: string,
+  controls: readonly unknown[],
+  infer: TextInference,
+  clock: () => Date,
+  continuationId?: string | null,
+) {
+  if (continuationId === undefined)
+    return interpretAdmittedText(db, token, job, text, controls, infer, clock);
+  if (!(await stillAuthorized(db, token, job, clock).catch(() => false)))
+    return unavailable;
+  if (!validTurnInput(text, controls))
+    return question(["¿Puedes precisar las instrucciones de agenda?"]);
+  const { actorId, sessionId, ownerId, linkRevision } = job;
+  const sessions = sessionsFor(db);
+  if (sessions.running.has(sessionId)) return unavailable;
+  const previous = sessions.clarifications.get(sessionId);
+  const now = clock().getTime();
+  if (!Number.isSafeInteger(now)) return unavailable;
+  const live = (value: Clarification, at: number) =>
+    sessions.clarifications.get(sessionId) === value &&
+    Number.isSafeInteger(at) &&
+    at >= value.openedAt &&
+    at < value.deadline;
+  const sameScope =
+    previous?.actorId === actorId &&
+    previous.ownerId === ownerId &&
+    previous.linkRevision === linkRevision;
+  if (previous && (!sameScope || !live(previous, now)))
+    forget(sessions, sessionId);
+  if (
+    continuationId !== null &&
+    (!previous ||
+      !sameScope ||
+      !live(previous, now) ||
+      previous.id !== continuationId)
+  )
+    return restart();
+
+  if (continuationId === null) forget(sessions, sessionId);
+  sessions.running.add(sessionId);
+  try {
+    const inputDigest = createHash("sha256")
+      .update(JSON.stringify([text, controls]))
+      .digest("hex");
+    if (continuationId !== null && previous?.inputDigest === inputDigest)
+      return {
+        ...question(["Indica qué dato quieres corregir antes de continuar."]),
+        continuationId,
+      };
+
+    const result = await interpretAdmittedText(
+      db,
+      token,
+      job,
+      text,
+      controls,
+      infer,
+      clock,
+    );
+    if (!(await stillAuthorized(db, token, job, clock))) {
+      forget(sessions, sessionId);
+      if (result.status === "review") result.turn.close();
+      return unavailable;
+    }
+    const finishedAt = clock().getTime();
+    if (continuationId !== null && previous && !live(previous, finishedAt)) {
+      forget(sessions, sessionId);
+      if (result.status === "review") result.turn.close();
+      return restart();
+    }
+    if (result.status !== "clarification_required") {
+      forget(sessions, sessionId);
+      return result;
+    }
+
+    // A renewed clarification must come from the newly submitted instruction
+    // and a live authorized result. Retrying unchanged input never renews it.
+    if (!Number.isSafeInteger(finishedAt) || finishedAt < now) return result;
+    const deadline = now + contextWindow;
+    if (finishedAt >= deadline) return restart();
+    forget(sessions, sessionId);
+    const id = randomUUID();
+    const timer = setTimeout(() => {
+      if (sessions.clarifications.get(sessionId)?.id === id)
+        forget(sessions, sessionId);
+    }, deadline - finishedAt);
+    timer.unref();
+    sessions.clarifications.set(sessionId, {
+      actorId,
+      sessionId,
+      ownerId,
+      linkRevision,
+      id,
+      openedAt: now,
+      deadline,
+      inputDigest,
+      timer,
+    });
+    return { ...result, continuationId: id };
+  } catch {
+    forget(sessions, sessionId);
+    return unavailable;
+  } finally {
+    sessions.running.delete(sessionId);
   }
 }

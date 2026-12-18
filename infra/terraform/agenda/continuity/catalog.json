@@ -1,0 +1,12 @@
+{
+  "region": "us-east-1",
+  "checked_on": "2026-12-17",
+  "prices": {
+    "t4g_small": { "service": "AmazonEC2", "sku": "9GWX7R3VJUG9P8Y8", "unit": "Hrs", "usd": 0.0168 },
+    "gp3": { "service": "AmazonEC2", "sku": "JG3KUJMBRGHV3N8G", "unit": "GB-Mo", "usd": 0.08 },
+    "gp3_multi_az": { "service": "AmazonEC2", "sku": "Y9SPZCTH3G5ANJX5", "unit": "GB-Mo", "usd": 0.16 },
+    "ipv4": { "service": "AmazonVPC", "sku": "4GQUNXTFWVSGPUZK", "unit": "Hrs", "usd": 0.005 },
+    "rds_pg_multi_az": { "service": "AmazonRDS", "sku": "RGZ43Q28J3F87JYA", "unit": "Hrs", "usd": 0.032 },
+    "rds_gp3_multi": { "service": "AmazonRDS", "sku": "J7S7KD4WFDNQWKNX", "unit": "GB-Mo", "usd": 0.23 }
+  }
+}

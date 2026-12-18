@@ -1,4 +1,4 @@
-import { civilDate } from "./civil-temporal.js";
+import { civilDate, currentCivilDay } from "./civil-temporal.js";
 import { relativeDayOffset } from "../../../packages/shared/src/relative-day.js";
 export {
   futureDayPattern,
@@ -58,22 +58,12 @@ export function relativeDate(
     offset === null ||
     offset < 0 ||
     !(now instanceof Date) ||
-    !Number.isFinite(now.getTime())
+    typeof zone !== "string" ||
+    !/^(?:UTC|[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+)$/.test(zone)
   )
     return null;
-  try {
-    if (!/^(?:UTC|[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+)$/.test(zone)) return null;
-    const parts = new Intl.DateTimeFormat("en-CA", {
-      timeZone: zone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).formatToParts(now);
-    const get = (type: string) =>
-      parts.find((part) => part.type === type)?.value;
-    const today = `${get("year")}-${get("month")}-${get("day")}`;
-    return shiftCivilDay(today, offset);
-  } catch {
-    return null;
-  }
+  // The series service can use a conservative upper bound without a zone.
+  // A dialogue must instead request the missing zone before resolving a date.
+  const today = currentCivilDay(now, zone);
+  return today === null ? null : shiftCivilDay(today, offset);
 }
