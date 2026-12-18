@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import express from "express";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createAgendaReader } from "../src/cache/redis-adapter.js";
+import { createTimedAppointmentRouter } from "../src/timed-appointment-http.js";
 import {
   authenticateAccessToken,
   issueAuthenticatedSession,
@@ -111,6 +114,61 @@ async function client() {
       ),
   };
 }
+it("revalidates HTTP detail after a revision and before returning 304", async () => {
+  const session = await db.$transaction((tx) =>
+    issueAuthenticatedSession(tx, ownerId, null, issued),
+  );
+  if (session.status !== "issued") throw new Error("Expected session");
+  const origin = "https://agenda.example.invalid";
+  const app = express();
+  app.use(
+    createTimedAppointmentRouter({
+      prisma: db,
+      clock,
+      channel: { kind: "web", origin },
+    }),
+  );
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("Expected loopback");
+    const request = (etag?: string) =>
+      fetch("http://127.0.0.1:" + address.port + "/" + appointmentId, {
+        headers: {
+          Origin: origin,
+          Cookie: "__Host-agenda_access=" + session.accessToken,
+          ...(etag ? { "If-None-Match": etag } : {}),
+        },
+      });
+    const initial = await request();
+    expect(initial.status).toBe(200);
+    const etag = initial.headers.get("etag");
+    if (!etag) throw new Error("Expected ETag");
+    await db.timedAppointment.update({
+      where: { id: appointmentId },
+      data: { title: "Updated over HTTP", version: { increment: 1 } },
+    });
+    const changed = await request(etag);
+    expect(changed.status).toBe(200);
+    expect((await changed.json()).title).toBe("Updated over HTTP");
+    const fresh = changed.headers.get("etag");
+    if (!fresh) throw new Error("Expected updated ETag");
+    expect((await request(fresh)).status).toBe(304);
+    await db.$transaction((tx) =>
+      revokeOwnedSession(tx, ownerId, session.sessionId, clock()),
+    );
+    const revoked = await request(fresh);
+    expect(revoked.status).toBe(401);
+    expect(await revoked.text()).toBe("");
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+});
+
 it("does not share the owner's lookup between sessions or return a hit after remote revocation", async () => {
   const first = await client(),
     second = await client();
