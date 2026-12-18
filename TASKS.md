@@ -370,7 +370,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** IN_PROGRESS · Máquina A retoma #86. Contexto de aclaración conectado al anfitrión local de NLU con identificador opaco, caducidad y revalidación. Falta verificar el candidato integrado y determinar el alcance local de la ventana de contexto y su entrada en el transporte ML08.
+- **Estado:** IN_PROGRESS · Máquina A retoma #86. Contexto de aclaración conectado al anfitrión local de NLU con identificador opaco, caducidad y revalidación. Faltan verify y CI del candidato. ML08/T-026 conecta el identificador al transporte del cliente. La ventana de historial queda como propuesta trazable, sin activar persistencia.
 - **Programación independiente:** 01/02 · Interpretar expresiones españolas con reloj fijo y catálogo ML01.
 - **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/spanish_dates.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_times.py`, `packages/agenda_nlu/tests/test_spanish_temporal.py`.
 - **Integración por B:** ML05.01/02 · AP169/170/171/175/242/1113/1114. En spanish_dates.py, spanish_temporal.py y nlu-explicit-date.ts unificar fecha civil y aclaraciones con A05-T. Comparación entre Python y TypeScript en packages/agenda_nlu/tests/test_spanish_temporal.py y apps/backend/tests/nlu-temporal.test.ts. Escritor único B.
@@ -393,6 +393,8 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
 ## BLOCKED
+- **Propuesta ML05.04 para ML08/I02.** En 96 diálogos sintéticos Windows AMD64/Python 3.12.4, las ventanas 4/8/16/32 conservaron 320/384/448/480 referencias esperadas, con 160/96/32/0 ausencias y 0 fallos críticos por representación. Con 32, el modelo compacto retuvo 775706 bytes frente a 1608208 de la representación completa; p95 local 43,27 y 21,73 μs respectivamente. Huella `979373bb82dcefa04d430db8a65be5b2bc267293089010170927c05cc0dbff5d`. Proponer 32 con representación compacta para repetir al integrar el cliente y las referencias históricas, condicionado a evidencia de coste y exactitud. El anfitrión local retiene solo la aclaración vigente y pide reenviar la instrucción completa. No se fija un límite de producto con este ensayo.
+
 
 ### T-024 — ML06 — Calibración y calidad
 
