@@ -40,31 +40,6 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 ## TODO
 
-### T-024 — ML06 — Calibración y calidad
-
-- **ID:** T-024
-- **Assignee/Machine:** —
-- **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · F05 · P1
-- **Objetivo:** Calibrar en validación, evaluar el rechazo seguro y medir el candidato por tipo de operación y riesgo.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`, `packages/agenda_nlu/src/agenda_nlu/validation_evaluation.py`, `packages/agenda_nlu/src/agenda_nlu/quality_report.py`, `packages/agenda_nlu/src/agenda_nlu/blind_evaluation.py`, `packages/agenda_nlu/tests/test_family_calibration.py` (derivado de ficha ML06).
-- **Dependencias:** T-022 (ML04), T-023 (ML05), resultados de T-024a y T-024b
-- **Condiciones de la ficha:** Umbrales, métricas y método de detección por evaluar.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Rechazo seguro, no contaminación, informe por intención/entidad/operación/riesgo sin umbrales inventados.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · T-024a y T-024b integrados. Evaluación de validación en 07374b0. Consolidar evidencia de rechazo seguro antes del cierre de ML06.
-- **Validación IA:** propuesta en `a94d65e` y evaluación en `07374b0`. Test y holdout se reservan para I02. No se activaron umbrales.
-- **Subtareas de la ficha**
-  - ML06.01. Comparar detección desconocidos
-  - ML06.02. calibrar en validación
-  - ML06.03. medir por riesgo
-  - ML06.04. validar umbrales con IA en I02
-  - ML06.05. prueba congelada en I02 tras completar ML06.04
-- Registrar resultados por riesgo y justificación técnica de umbrales. Los candidatos siguen pendientes de evidencia, sin activar modelos. Test y holdout quedan fuera de la calibración y de cualquier ajuste.
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
 
 ### T-016 — M02 — Móvil agenda
@@ -269,6 +244,33 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ## IN_PROGRESS
+
+### T-024 — ML06 — Calibración y calidad
+
+- **ID:** T-024
+- **Assignee/Machine:** A
+- **Ficha de origen:** [ML06](docs/gobierno/tareas/ML06.md) · F05 · P1
+- **Objetivo:** Calibrar en validación, evaluar el rechazo seguro y medir el candidato por tipo de operación y riesgo.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`, `packages/agenda_nlu/src/agenda_nlu/validation_evaluation.py`, `packages/agenda_nlu/src/agenda_nlu/quality_report.py`, `packages/agenda_nlu/src/agenda_nlu/blind_evaluation.py`, `packages/agenda_nlu/tests/test_family_calibration.py` (derivado de ficha ML06).
+- **Dependencias:** T-022 (ML04), T-023 (ML05), resultados de T-024a y T-024b
+- **Condiciones de la ficha:** Umbrales, métricas y método de detección por evaluar.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09) Rechazo seguro, no contaminación, informe por intención/entidad/operación/riesgo sin umbrales inventados.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
+- **Estado:** IN_PROGRESS · Lease atómico de Máquina A sobre `2df1257`. Propuesta y evaluación integradas. Evidencia dirigida de rechazo seguro registrada. Pendientes `pnpm verify`, G4 y CI del candidato.
+- **Validación IA:** AP907 en propuesta T-024a [PR #113](https://github.com/osbaldoXxC/angendaVirtual/pull/113) (`a94d65e`); AP909/AP911 en evaluación T-024b [PR #115](https://github.com/osbaldoXxC/angendaVirtual/pull/115) (`07374b0`). Desarrollo LF y validación con huella, cinco semillas y cuatro puntos candidatos por método. Informe de validación SHA-256 `7d3229bdb1e1e57102174d0e5be8e8377ba37d040347b5df0cea1183a1f7cb94`. Test y holdout cerrados.
+- **AP910 · Rechazo seguro.** En `2df1257`, Windows y Python 3.12/PyTorch CPU con `PYTHONUTF8=1`, las suites `test_scope_policy.py`, `test_text_turn.py`, `test_inference.py` y `test_family_calibration.py` de `python -B -m unittest discover -s packages/agenda_nlu/tests -p <suite>` registraron 37 PASS y una omitida porque necesita un modelo local activo. Los ensayos rechazan solicitudes ajenas al dominio antes de inferir, evitan una acción parcial en lotes mixtos y conservan aclaración para el contexto ambiguo. `pnpm exec vitest run apps/backend/tests/nlu-text-turn.test.ts apps/backend/tests/nlu-proposal-confirmation.test.ts` registró 20 PASS y 28 omitidas por condición de entorno. El flujo de propuesta y su confirmación backend se prueban de forma dirigida; integración real del transporte corresponde a T-026.
+- **Límites y deuda I02.** Las métricas de rechazo, intención y entidades se limitan a etiquetas débiles y escenarios sintéticos. Se registran cohortes sin soporte y el efecto de BIO inválido. ML06.04 y evaluación congelada ML06.05 siguen en I02. Ningún umbral ni candidato queda activado.
+- **Subtareas de la ficha**
+  - ML06.01. Comparar detección desconocidos
+  - ML06.02. calibrar en validación
+  - ML06.03. medir por riesgo
+  - ML06.04. validar umbrales con IA en I02
+  - ML06.05. prueba congelada en I02 tras completar ML06.04
+- Registrar resultados por riesgo y justificación técnica de umbrales. Los candidatos siguen pendientes de evidencia, sin activar modelos. Test y holdout quedan fuera de la calibración y de cualquier ajuste.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
