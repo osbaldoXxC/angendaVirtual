@@ -31,8 +31,12 @@ let appointment = {
   cancelledAt: null,
   completedAt: null,
 };
-const acceptedEdits = new Map<string, { title: string; baseVersion: number }>();
-
+const acceptedEdits = new Map<string, string>();
+function normalizeFields(fields: object) {
+  return JSON.stringify(
+    Object.entries(fields).sort(([left], [right]) => left.localeCompare(right)),
+  );
+}
 const response = (status: number, value?: unknown) =>
   new Response(value === undefined ? null : JSON.stringify(value), {
     status,
@@ -101,24 +105,28 @@ globalThis.fetch = async (input, options) => {
       !payload.title.trim()
     )
       return response(400);
+    const identity = normalizeFields(payload);
     const prior = acceptedEdits.get(payload.requestKey);
-    if (prior)
-      return response(
-        prior.title === payload.title &&
-          prior.baseVersion === payload.baseVersion
-          ? 200
-          : 409,
-      );
+    if (prior !== undefined) return response(prior === identity ? 200 : 409);
     if (payload.baseVersion !== appointment.version) return response(412);
-    acceptedEdits.set(payload.requestKey, {
-      title: payload.title,
-      baseVersion: appointment.version,
-    });
-    appointment = {
-      ...appointment,
-      title: payload.title,
-      version: appointment.version + 1,
+    // This case exercises a rename, not changes to dates or other columns.
+    const { requestKey, title, baseVersion, ...fields } = payload;
+    const expectedFields = {
+      discardReminders: true,
+      reason: appointment.reason,
+      place: appointment.place,
+      modality: appointment.modality,
+      meetingLink: null,
+      phoneNumber: null,
+      priority: appointment.priority,
+      visibility: appointment.visibility,
+      timeZone: appointment.timeZone,
+      startsAt: appointment.startsAt,
     };
+    if (normalizeFields(fields) !== normalizeFields(expectedFields))
+      return response(400);
+    acceptedEdits.set(requestKey, identity);
+    appointment = { ...appointment, title, version: baseVersion + 1 };
     return response(200);
   }
   if (path === "/api/v1/appointments/list")
