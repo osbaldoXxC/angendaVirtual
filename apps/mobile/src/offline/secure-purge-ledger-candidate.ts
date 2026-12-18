@@ -1,12 +1,17 @@
 import * as SecureStore from "expo-secure-store";
 import { requireOptionalNativeModule } from "expo";
 import { Platform } from "react-native";
-import type { PurgeLedger } from "./purge-candidate";
+import {
+  registerAndroidOfflineScope,
+  type PurgeLedger,
+} from "./purge-candidate";
 
 type Entry = { handle: string; pending: boolean };
 type Registry = { format: 1; entries: Entry[] };
 type NativeMarkerState = "absent" | "pending" | "unconfirmed";
 type AndroidPurgeMarkerModule = {
+  registerOfflineScope(handle: string): Promise<unknown>;
+  databaseDirectory(handle: string): Promise<unknown>;
   readPurgeMarker(handle: string): Promise<unknown>;
   markPurgeMarker(handle: string): Promise<unknown>;
   clearPurgeMarker(handle: string): Promise<unknown>;
@@ -70,6 +75,8 @@ function androidMarkerModule(): AndroidPurgeMarkerModule {
   );
   if (
     !module ||
+    typeof module.registerOfflineScope !== "function" ||
+    typeof module.databaseDirectory !== "function" ||
     typeof module.readPurgeMarker !== "function" ||
     typeof module.markPurgeMarker !== "function" ||
     typeof module.clearPurgeMarker !== "function"
@@ -144,11 +151,11 @@ export function createSecurePurgeLedgerCandidate(): PurgeLedger & {
         const registry = await read();
         if (registry.entries.some((x) => x.handle === handle))
           throw new Error("Scope already registered");
-        if (
-          Platform.OS === "android" &&
-          (await readAndroidMarker(handle)) !== "absent"
-        )
-          throw new Error("Android purge marker already exists");
+        if (Platform.OS === "android") {
+          await registerAndroidOfflineScope(handle);
+          if ((await readAndroidMarker(handle)) !== "absent")
+            throw new Error("Android purge marker already exists");
+        }
         if (registry.entries.length >= 32) throw new Error("Purge ledger full");
         registry.entries.push({ handle, pending: false });
         await write(registry);

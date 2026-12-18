@@ -333,6 +333,8 @@ describe("S01 offline authorization lifecycle", () => {
           secureStore.events.push("native-delete");
           return {
             handle,
+            scopeVersion: "android-no-backup-v1",
+            standardBackupExclusion: "confirmed",
             database: "absent",
             wal: "unconfirmed",
             shm: "absent",
@@ -387,11 +389,13 @@ describe("S01 offline authorization lifecycle", () => {
           secureStore.events.push("native-delete");
           return {
             handle,
+            scopeVersion: "android-no-backup-v1",
+            standardBackupExclusion: "confirmed",
             database: "absent",
             wal: "absent",
             shm: "absent",
             journal: "absent",
-            backups: "absent",
+            backups: "unconfirmed",
             durable: true,
           };
         },
@@ -414,6 +418,8 @@ describe("S01 offline authorization lifecycle", () => {
     const handle = "e".repeat(32);
     const result = {
       handle,
+      scopeVersion: "android-no-backup-v1",
+      standardBackupExclusion: "confirmed",
       database: "absent",
       wal: "absent",
       shm: "absent",
@@ -422,7 +428,9 @@ describe("S01 offline authorization lifecycle", () => {
       durable: true,
     } as const;
     vi.mocked(requireOptionalNativeModule).mockReturnValue({
-      databaseDirectory: async () => "C:/synthetic/noBackupFilesDir",
+      databaseDirectory: async () =>
+        "C:/synthetic/noBackupFilesDir/agenda-offline-v1",
+      registerOfflineScope: async () => "android-no-backup-v1",
       removeAndConfirm: async () => result,
     } as never);
 
@@ -434,7 +442,7 @@ describe("S01 offline authorization lifecycle", () => {
     }
   });
 
-  it("leaves the purge marker when external-backup status is unconfirmed", async () => {
+  it("completes local purge without claiming external-backup deletion", async () => {
     const handle = "f".repeat(32);
     secureStore.values.clear();
     secureStore.events.length = 0;
@@ -456,6 +464,46 @@ describe("S01 offline authorization lifecycle", () => {
       native: {
         removeAndConfirm: async () => ({
           handle,
+          scopeVersion: "android-no-backup-v1",
+          standardBackupExclusion: "confirmed",
+          database: "absent",
+          wal: "absent",
+          shm: "absent",
+          journal: "absent",
+          backups: "unconfirmed",
+          durable: true,
+        }),
+      },
+    });
+
+    await expect(candidate.start()).resolves.toBe("complete");
+    expect(marked).toBe(false);
+    expect(secureStore.values.has(`agenda.offline.key.${handle}`)).toBe(false);
+  });
+
+  it("keeps purge pending for an unrecognized scope or uncertain backup policy", async () => {
+    const handle = "3".repeat(32);
+    secureStore.values.clear();
+    secureStore.values.set(`agenda.offline.key.${handle}`, "c".repeat(64));
+    let marked = false;
+    const candidate = createPurgeCandidate({
+      handle,
+      ledger: {
+        mark: async () => {
+          marked = true;
+        },
+        isMarked: async () => marked,
+        clear: async () => {
+          marked = false;
+        },
+      },
+      closeStore: async () => {},
+      deleteClockAnchor: async () => true,
+      native: {
+        removeAndConfirm: async () => ({
+          handle,
+          scopeVersion: "unconfirmed",
+          standardBackupExclusion: "unconfirmed",
           database: "absent",
           wal: "absent",
           shm: "absent",
@@ -468,7 +516,6 @@ describe("S01 offline authorization lifecycle", () => {
 
     await expect(candidate.start()).resolves.toBe("pending");
     expect(marked).toBe(true);
-    expect(secureStore.values.has(`agenda.offline.key.${handle}`)).toBe(false);
   });
 
   it("recovers a native pending marker after a crash before SecureStore update", async () => {
@@ -480,6 +527,9 @@ describe("S01 offline authorization lifecycle", () => {
     );
     const markers = new Map<string, string>();
     vi.mocked(requireOptionalNativeModule).mockReturnValue({
+      registerOfflineScope: async () => "android-no-backup-v1",
+      databaseDirectory: async () =>
+        "/synthetic/noBackupFilesDir/agenda-offline-v1",
       readPurgeMarker: async (scope: string) => markers.get(scope) ?? "absent",
       markPurgeMarker: async (scope: string) => {
         markers.set(scope, "pending");
@@ -511,6 +561,49 @@ describe("S01 offline authorization lifecycle", () => {
     }
   });
 
+  it("registers a fresh handle only in the versioned noBackupFilesDir namespace", async () => {
+    const handle = "4".repeat(32);
+    secureStore.values.clear();
+    secureStore.values.set(
+      "agenda.offline.purge-ledger.v1",
+      JSON.stringify({ format: 1, entries: [] }),
+    );
+    const calls: string[] = [];
+    vi.mocked(requireOptionalNativeModule).mockReturnValue({
+      registerOfflineScope: async (scope: string) => {
+        calls.push(`register:${scope}`);
+        return "android-no-backup-v1";
+      },
+      databaseDirectory: async (scope: string) => {
+        calls.push(`directory:${scope}`);
+        return "/synthetic/noBackupFilesDir/agenda-offline-v1";
+      },
+      readPurgeMarker: async (scope: string) => {
+        calls.push(`marker:${scope}`);
+        return "absent";
+      },
+      markPurgeMarker: async () => "pending",
+      clearPurgeMarker: async () => "absent",
+      removeAndConfirm: async () => ({}),
+    } as never);
+
+    try {
+      await createSecurePurgeLedgerCandidate().register(handle);
+      expect(calls).toEqual([
+        `register:${handle}`,
+        `directory:${handle}`,
+        `marker:${handle}`,
+      ]);
+      expect(
+        JSON.parse(
+          secureStore.values.get("agenda.offline.purge-ledger.v1") ?? "{}",
+        ).entries,
+      ).toEqual([{ handle, pending: false }]);
+    } finally {
+      vi.mocked(requireOptionalNativeModule).mockReturnValue(null as never);
+    }
+  });
+
   it("fails closed when Android marker state is corrupt or ambiguous", async () => {
     const handle = "2".repeat(32);
     secureStore.values.clear();
@@ -519,6 +612,8 @@ describe("S01 offline authorization lifecycle", () => {
       JSON.stringify({ format: 1, entries: [{ handle, pending: false }] }),
     );
     vi.mocked(requireOptionalNativeModule).mockReturnValue({
+      registerOfflineScope: async () => "unconfirmed",
+      databaseDirectory: async () => null,
       readPurgeMarker: async () => "unconfirmed",
       markPurgeMarker: async () => "unconfirmed",
       clearPurgeMarker: async () => "unconfirmed",

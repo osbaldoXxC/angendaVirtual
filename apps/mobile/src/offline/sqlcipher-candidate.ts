@@ -65,7 +65,7 @@ export async function openSqlCipherCandidate(input: {
       !keyPattern.test(key)
     )
       throw new Error("Encrypted storage unavailable");
-    const directory = await getAndroidOfflineDatabaseDirectory();
+    const directory = await getAndroidOfflineDatabaseDirectory(input.handle);
     if (invalid || AppState.currentState !== "active")
       throw new Error("Encrypted storage locked");
     const opened = await SQLite.openDatabaseAsync(
