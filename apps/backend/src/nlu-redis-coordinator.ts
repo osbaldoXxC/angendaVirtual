@@ -41,12 +41,27 @@ return 'admitted'
 export const NLU_WORKER_LUA = `
 local clock = redis.call('TIME')
 local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
-local active = redis.call('HMGET', KEYS[3], 'id', 'grant', 'deadline', 'started', 'retried')
+local active = redis.call('HMGET', KEYS[3], 'id', 'grant', 'deadline', 'started', 'retried', 'account', 'cancelled')
+if ARGV[1] == 'cancel' then
+  local id, account = ARGV[2], ARGV[3]
+  if active[1] == id then
+    if active[6] ~= account then return 'not-found' end
+    redis.call('HSET', KEYS[3], 'cancelled', '1')
+    return 'cancellation-pending'
+  end
+  if redis.call('HGET', KEYS[2], id) ~= account then return 'not-found' end
+  local admitted = tonumber(redis.call('ZSCORE', KEYS[1], id))
+  redis.call('ZREM', KEYS[1], id)
+  redis.call('HDEL', KEYS[2], id)
+  if not admitted or now < admitted or now - admitted >= 60000 then return 'not-found' end
+  return 'cancelled'
+end
 if ARGV[1] ~= 'claim' then
   if not active[1] or active[1] ~= ARGV[2] or active[2] ~= ARGV[3] then
     return 'stale'
   end
   if ARGV[1] == 'can-publish' or ARGV[1] == 'retry-stopped' then
+    if active[7] == '1' then return 'cancelled' end
     local deadline, started = tonumber(active[3]), tonumber(active[4])
     if not deadline or not started or now < started or now >= deadline then return 'expired' end
     if ARGV[1] == 'can-publish' then return 'current' end
@@ -81,7 +96,8 @@ local latest = redis.call('ZREVRANGE', KEYS[4], 0, 0, 'WITHSCORES')
 local sequence = (tonumber(latest[2]) or 0) + 1
 local deadline = now + 60000
 redis.call('HSET', KEYS[3], 'id', id, 'grant', ARGV[2],
-           'deadline', deadline, 'started', now, 'retried', '0')
+           'deadline', deadline, 'started', now, 'retried', '0',
+           'account', account, 'cancelled', '0')
 redis.call('ZADD', KEYS[4], sequence, account)
 redis.call('ZREM', KEYS[1], id)
 redis.call('HDEL', KEYS[2], id)
@@ -100,7 +116,7 @@ const results = new Set<Admission>([
   "account-limit",
 ]);
 
-/** All three keys share one hash tag; namespace is a fresh lab-run UUID.
+/** All keys share one hash tag; namespace is a fresh lab-run UUID.
  * IDs are opaque random UUIDs only: no text, audio, identity or credentials.
  * The injected evaluator must provide a single atomic Redis EVAL invocation.
  */
@@ -151,9 +167,31 @@ export function createNluAdmissionExperiment(
         deadlineMs: reply[1] as number,
       };
     },
+    /** The caller must establish the opaque account's authority before cancelling. */
+    async cancel(jobId: string, accountId: string) {
+      if (!uuid.test(jobId) || !uuid.test(accountId))
+        throw new TypeError("Expected opaque UUIDs");
+      const reply = await redis.eval(NLU_WORKER_LUA, workerKeys, [
+        "cancel",
+        jobId,
+        accountId,
+      ]);
+      if (
+        reply === "not-found" ||
+        reply === "cancelled" ||
+        reply === "cancellation-pending"
+      )
+        return reply;
+      throw new Error("Invalid cancellation result");
+    },
     async canPublish(jobId: string, grantId: string) {
       const reply = await workerResult("can-publish", jobId, grantId);
-      if (reply === "current" || reply === "expired" || reply === "stale")
+      if (
+        reply === "current" ||
+        reply === "expired" ||
+        reply === "stale" ||
+        reply === "cancelled"
+      )
         return reply;
       throw new Error("Invalid worker result");
     },
@@ -178,7 +216,12 @@ export function createNluAdmissionExperiment(
         grantId,
         nextGrantId,
       ]);
-      if (reply === "stale" || reply === "expired" || reply === "retry-used")
+      if (
+        reply === "stale" ||
+        reply === "expired" ||
+        reply === "retry-used" ||
+        reply === "cancelled"
+      )
         return { status: reply };
       if (
         Array.isArray(reply) &&

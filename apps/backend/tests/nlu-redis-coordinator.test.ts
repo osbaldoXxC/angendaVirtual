@@ -164,3 +164,31 @@ describe("isolated Redis retry boundary", () => {
     ).resolves.toEqual({ status: "stale" });
   });
 });
+
+it("cancels through one scoped Redis operation and recognizes a fenced worker", async () => {
+  const job = randomUUID();
+  const owner = randomUUID();
+  const grant = randomUUID();
+  const calls: unknown[][] = [];
+  const queue = createNluAdmissionExperiment(
+    {
+      async eval(...args) {
+        calls.push(args);
+        return ["cancellation-pending", "cancelled", "released"][
+          calls.length - 1
+        ];
+      },
+    },
+    randomUUID(),
+  );
+
+  await expect(queue.cancel(job, "invalid")).rejects.toThrow("opaque UUIDs");
+  await expect(queue.cancel(job, owner)).resolves.toBe("cancellation-pending");
+  await expect(queue.canPublish(job, grant)).resolves.toBe("cancelled");
+  await expect(queue.confirmStopped(job, grant)).resolves.toBe("released");
+  expect(calls.map(([script, , args]) => [script, args])).toEqual([
+    [NLU_WORKER_LUA, ["cancel", job, owner]],
+    [NLU_WORKER_LUA, ["can-publish", job, grant]],
+    [NLU_WORKER_LUA, ["stopped", job, grant]],
+  ]);
+});
