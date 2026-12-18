@@ -99,6 +99,17 @@ def clarify_temporal_context(context: TemporalContext, scope: TemporalScope, rev
     result = clarify_temporal_endpoint(checked.context.draft, scope, revision, field, endpoint)
     if result.draft is None:
         return ContextOutcome(result.status)
+    # Repeating the unresolved time, including a rejected offset for that
+    # same time, cannot count as a correction or advance the revision.
+    previous = getattr(checked.context.draft.source, field)
+    if endpoint == previous or (
+        result.draft.result.reason == "invalid_choice"
+        and previous is not None
+        and replace(endpoint, selected_offset=None) == replace(previous, selected_offset=None)
+    ):
+        return checked
+    if result.draft.result.reason in ("invalid_choice", "nonexistent"):
+        return ContextOutcome(result.status, TemporalContext(result.draft, context.last_valid_interaction))
     clock = _utc(now)
     if clock is None:
         return ContextOutcome("unavailable")
