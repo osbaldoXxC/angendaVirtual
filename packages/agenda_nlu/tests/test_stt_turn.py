@@ -5,9 +5,15 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from agenda_nlu.stt_turn import transcribe
 from agenda_nlu.temporal_dialogue import TemporalScope
+from agenda_nlu.transcription_review import (
+    edit_transcript,
+    prepare_reviewed_instructions,
+    record_uncertainty_assessment,
+)
 from agenda_nlu.voice_stream import CHUNK_LIMIT, MAX_SAMPLES, RATE, transcribe_pcm_wav
 
 
@@ -17,6 +23,42 @@ def wav(pcm):
 
 class SttTurnTest(unittest.TestCase):
     scope = TemporalScope(*("00000000-0000-0000-0000-000000000001",) * 4)
+
+    def test_synthetic_audio_requires_uncertainty_review_before_preparation(self):
+        events = []
+
+        class Recognizer:
+            def AcceptWaveform(self, data):
+                return False
+
+            def FinalResult(self):
+                return json.dumps({"text": "cita mañana"})
+
+            def Reset(self):
+                events.append("reset")
+
+        outcome = transcribe_pcm_wav(
+            self.scope, [wav(bytes(2))], create=Recognizer,
+            active=lambda: True, clock=lambda: 0,
+        )
+        self.assertEqual(outcome.status, "review_required")
+        self.assertEqual(events, ["reset"])
+        review = outcome.review
+        self.assertIsNotNone(review)
+        now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        prepare = lambda current, revision: prepare_reviewed_instructions(
+            current, self.scope, revision, (), now, segmentation_unambiguous=True,
+        )
+        self.assertEqual(prepare(review, 1).status, "review_required")
+        uncertain = record_uncertainty_assessment(
+            review, self.scope, 1, ("fecha ambigua",),
+        )
+        self.assertEqual(uncertain.status, "review_required")
+        self.assertEqual(prepare(uncertain.review, 1).status, "review_required")
+        edited = edit_transcript(uncertain.review, self.scope, 1, "cita el lunes")
+        self.assertEqual(edited.status, "review_required")
+        self.assertEqual(prepare(edited.review, 2).status, "review_required")
+        self.assertEqual(prepare(edited.review, 1).status, "stale")
 
     def test_cancellation_before_the_next_read_resets_and_closes(self):
         events = []
