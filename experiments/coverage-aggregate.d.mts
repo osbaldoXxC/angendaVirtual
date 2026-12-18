@@ -21,3 +21,13 @@ export function aggregateCoverageReports(
   reports: CoverageReport[],
   expectedSourceDigests: Record<string, string>,
 ): Record<"statements" | "branches" | "functions" | "lines", CoverageMetric>;
+
+export function aggregateWithCriticalScenarios(
+  reports: CoverageReport[],
+  expectedSourceDigests: Record<string, string>,
+  evidence: {
+    revision: string;
+    required: readonly string[];
+    results: readonly { id: string; revision: string; status: string }[];
+  },
+): ReturnType<typeof aggregateCoverageReports>;

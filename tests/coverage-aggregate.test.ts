@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { aggregateCoverageReports } from "../experiments/coverage-aggregate.mjs";
+import {
+  aggregateCoverageReports,
+  aggregateWithCriticalScenarios,
+} from "../experiments/coverage-aggregate.mjs";
 
 const root = "C:/repo";
 const digests = {
@@ -138,5 +141,107 @@ describe("strict V8 and Istanbul coverage aggregation", () => {
     expect(() => aggregateCoverageReports([malformed, valid], digests)).toThrow(
       "counter is invalid",
     );
+  });
+
+  it("rejects aliases for one source in a single provider but unions across providers", () => {
+    const shared = file("C:/repo/apps/shared/src/shared.ts", [1], [1], [[1]]);
+    const alias = file("apps/shared/src/shared.ts", [0], [0], [[0]]);
+    const otherFiles = [
+      file("apps/web/src/web.ts", [1], [1], [[1]]),
+      file("apps/mobile/src/mobile.ts", [1], [1], [[1]]),
+    ];
+    expect(() =>
+      aggregateCoverageReports(
+        [report("v8", [shared, alias]), report("istanbul", otherFiles)],
+        digests,
+      ),
+    ).toThrow("repeats canonical source");
+    const metrics = aggregateCoverageReports(
+      [report("v8", [shared]), report("istanbul", [alias, ...otherFiles])],
+      digests,
+    );
+    for (const metric of Object.values(metrics)) {
+      expect(metric).toEqual({ covered: 3, total: 3, pct: 100 });
+    }
+  });
+
+  it("keeps AP763 coverage evidence incomplete when an expected source is absent", () => {
+    const v8 = report("v8", [
+      file("apps/shared/src/shared.ts", [1], [1], [[1]]),
+    ]);
+    const istanbul = report("istanbul", [
+      file("apps/web/src/web.ts", [1], [1], [[1]]),
+    ]);
+    // All observed counters are green but the mobile source is absent.
+    // Actual critical scenario results remain a separate integration gate.
+    expect(() => aggregateCoverageReports([v8, istanbul], digests)).toThrow(
+      "omit expected sources",
+    );
+  });
+});
+
+describe("AP763 synthetic critical scenario evidence", () => {
+  const revision = "fixture-revision";
+  const required = ["fixture-a", "fixture-b"];
+  const [first, second] = required.map((id) => ({
+    id,
+    revision,
+    status: "PASS",
+  }));
+  const files = Object.keys(digests).map((path) =>
+    file(path, [1], [1], [[1, 1]]),
+  );
+  const reports = [
+    report("v8", files.slice(0, 2)),
+    report("istanbul", files.slice(2)),
+  ];
+  const check = (results: (typeof first)[]) =>
+    aggregateWithCriticalScenarios(reports, digests, {
+      revision,
+      required,
+      results,
+    });
+
+  it("keeps all four metrics intact when each required result matches", () => {
+    const metrics = check([second, first]);
+    expect(metrics).toEqual(aggregateCoverageReports(reports, digests));
+    expect(Object.values(metrics).map((metric) => metric.pct)).toEqual([
+      100, 100, 100, 100,
+    ]);
+  });
+
+  it("rejects incomplete, failed or stale evidence despite full synthetic coverage", () => {
+    expect(() => check([first])).toThrow(
+      "Missing critical scenarios: fixture-b",
+    );
+    for (const status of ["FAIL", "SKIPPED", "NO EJECUTADO"])
+      expect(() => check([first, { ...second, status }])).toThrow(
+        "current PASS",
+      );
+    expect(() => check([first, { ...second, revision: "old" }])).toThrow(
+      "current PASS",
+    );
+    expect(() => check([first, second, second])).toThrow("duplicate");
+    expect(() => check([first, { ...second, id: "other" }])).toThrow(
+      "Unexpected",
+    );
+  });
+
+  it("requires a distinct nonempty inventory for the exact source revision", () => {
+    for (const ids of [[], [""], ["fixture-a", "fixture-a"]])
+      expect(() =>
+        aggregateWithCriticalScenarios(reports, digests, {
+          revision,
+          required: ids,
+          results: [],
+        }),
+      ).toThrow("inventory");
+    expect(() =>
+      aggregateWithCriticalScenarios(reports, digests, {
+        revision: "old",
+        required,
+        results: [first, second].map((item) => ({ ...item, revision: "old" })),
+      }),
+    ).toThrow("coverage revision");
   });
 });

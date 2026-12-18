@@ -109,11 +109,15 @@ export function aggregateCoverageReports(reports, expectedSourceDigests) {
   for (const report of reports) {
     if (!report.files || typeof report.files !== "object")
       throw new Error("Coverage report has no file map");
+    const reportedSources = new Set();
     for (const file of Object.values(report.files)) {
       validateFile(file);
       const source = canonicalPath(report.root, file.path);
       if (!expected.has(source))
         throw new Error(`Unexpected coverage source: ${source}`);
+      if (reportedSources.has(source))
+        throw new Error("Coverage report repeats canonical source: " + source);
+      reportedSources.add(source);
       const prior = sources.get(source);
       if (!prior) {
         sources.set(source, {
@@ -166,4 +170,36 @@ export function aggregateCoverageReports(reports, expectedSourceDigests) {
       metric(totals[name].covered, totals[name].total),
     ]),
   );
+}
+
+/** AP763 fixture check only. A complete matrix does not certify a release. */
+export function aggregateWithCriticalScenarios(
+  reports,
+  expectedSourceDigests,
+  { revision, required, results },
+) {
+  if (
+    typeof revision !== "string" ||
+    !revision.trim() ||
+    reports[0]?.revision !== revision
+  )
+    throw new Error("Critical scenarios must match coverage revision");
+  const metrics = aggregateCoverageReports(reports, expectedSourceDigests);
+  if (!Array.isArray(required) || !required.length || !Array.isArray(results))
+    throw new Error("Critical scenario inventory and results are required");
+  const remaining = new Set();
+  for (const id of required) {
+    if (typeof id !== "string" || !id || id.trim() !== id || remaining.has(id))
+      throw new Error("Invalid critical scenario inventory");
+    remaining.add(id);
+  }
+  for (const { id, revision: observed, status } of results) {
+    if (!remaining.delete(id))
+      throw new Error("Unexpected or duplicate critical scenario");
+    if (observed !== revision || status !== "PASS")
+      throw new Error("Critical scenario lacks a current PASS: " + id);
+  }
+  if (remaining.size)
+    throw new Error("Missing critical scenarios: " + [...remaining].join(", "));
+  return metrics;
 }
