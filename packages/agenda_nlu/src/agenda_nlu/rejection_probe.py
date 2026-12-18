@@ -140,6 +140,10 @@ def development_proposal(path, expected_sha256):
                               "rejected": sum(bool(panel_scores[i] >= threshold)
                                               for i, (_, _, kind) in enumerate(_OOD_PANEL) if kind == key)}
                         for key in ("temporal", "general")},
+                    "explicit_ood_comparison": {
+                        "known_rejected": int((known_probs[:, reject] >= threshold).sum()),
+                        "ood_rejected": int((panel_probs[:, reject] >= threshold).sum()),
+                    },
                 })
             results.append({"seed": seed, "best_epoch": result.best_epoch, "temperature": temperature,
                             "calibration_before": metrics(valid_logits, targets, 1.0),
