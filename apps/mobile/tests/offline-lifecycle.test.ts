@@ -6,6 +6,7 @@ import {
   createPurgeCandidate,
 } from "../src/offline/purge-candidate";
 import { createSecurePurgeLedgerCandidate } from "../src/offline/secure-purge-ledger-candidate";
+import { createOwnAgendaScopeRevalidator } from "../src/offline/android-persistent-clock-candidate";
 import {
   assessOfflineLease,
   OFFLINE_LEASE_MS,
@@ -58,6 +59,147 @@ function gateWithElapsed(elapsed: () => number | null) {
 }
 
 describe("S01 offline authorization lifecycle", () => {
+  const ownScope = {
+    origin: "https://agenda.example.test",
+    actorId: "00000000-0000-4000-8000-000000000017",
+    ownerId: "00000000-0000-4000-8000-000000000017",
+    sessionId: "00000000-0000-4000-8000-000000000018",
+  };
+
+  it("revalidates the own-agenda owner between matching authenticated sessions", async () => {
+    const transport = {
+      loadCurrentSession: vi
+        .fn()
+        .mockResolvedValue({ status: "active", id: ownScope.sessionId }),
+      read: vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            calendarId: "00000000-0000-4000-8000-000000000019",
+            ownerId: ownScope.ownerId,
+          }),
+          { status: 200 },
+        ),
+      ),
+    };
+    const revalidate = createOwnAgendaScopeRevalidator(
+      ownScope,
+      ownScope.origin,
+      transport,
+    );
+
+    await expect(revalidate()).resolves.toEqual(ownScope);
+    expect(transport.loadCurrentSession).toHaveBeenCalledTimes(2);
+    expect(transport.read).toHaveBeenCalledTimes(1);
+    expect(transport.read).toHaveBeenCalledWith("/api/v1/appointments/mine");
+  });
+
+  it("fails closed for changed, stale, revoked or mismatched sessions", async () => {
+    const firstSessionMismatch = {
+      loadCurrentSession: vi.fn().mockResolvedValue({
+        status: "active",
+        id: "00000000-0000-4000-8000-000000000099",
+      }),
+      read: vi.fn(),
+    };
+    await expect(
+      createOwnAgendaScopeRevalidator(
+        ownScope,
+        ownScope.origin,
+        firstSessionMismatch,
+      )(),
+    ).resolves.toBeNull();
+    expect(firstSessionMismatch.read).not.toHaveBeenCalled();
+
+    const sessionChangedAfterRead = {
+      loadCurrentSession: vi
+        .fn()
+        .mockResolvedValueOnce({ status: "active", id: ownScope.sessionId })
+        .mockResolvedValueOnce({ status: "stale" }),
+      read: vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            calendarId: "00000000-0000-4000-8000-000000000019",
+            ownerId: ownScope.ownerId,
+          }),
+          { status: 200 },
+        ),
+      ),
+    };
+    await expect(
+      createOwnAgendaScopeRevalidator(
+        ownScope,
+        ownScope.origin,
+        sessionChangedAfterRead,
+      )(),
+    ).resolves.toBeNull();
+  });
+
+  it("rejects non-200, malformed and delegated-owner agenda responses", async () => {
+    const responses = [
+      new Response(null, { status: 404 }),
+      new Response(JSON.stringify({ ownerId: ownScope.ownerId }), {
+        status: 200,
+      }),
+      new Response(
+        JSON.stringify({
+          calendarId: "00000000-0000-4000-8000-000000000019",
+          ownerId: "00000000-0000-4000-8000-000000000020",
+        }),
+        { status: 200 },
+      ),
+    ];
+    for (const response of responses) {
+      const transport = {
+        loadCurrentSession: vi
+          .fn()
+          .mockResolvedValue({ status: "active", id: ownScope.sessionId }),
+        read: vi.fn().mockResolvedValue(response),
+      };
+      await expect(
+        createOwnAgendaScopeRevalidator(ownScope, ownScope.origin, transport)(),
+      ).resolves.toBeNull();
+    }
+
+    const delegatedScope = {
+      ...ownScope,
+      ownerId: "00000000-0000-4000-8000-000000000020",
+    };
+    const delegatedTransport = {
+      loadCurrentSession: vi.fn(),
+      read: vi.fn(),
+    };
+    await expect(
+      createOwnAgendaScopeRevalidator(
+        delegatedScope,
+        ownScope.origin,
+        delegatedTransport,
+      )(),
+    ).resolves.toBeNull();
+    expect(delegatedTransport.loadCurrentSession).not.toHaveBeenCalled();
+  });
+
+  it("rejects an origin mismatch or non-HTTPS origin", async () => {
+    const transport = {
+      loadCurrentSession: vi.fn(),
+      read: vi.fn(),
+    };
+    await expect(
+      createOwnAgendaScopeRevalidator(
+        ownScope,
+        "http://agenda.example.test",
+        transport,
+      )(),
+    ).resolves.toBeNull();
+    await expect(
+      createOwnAgendaScopeRevalidator(
+        ownScope,
+        "https://other.example.test",
+        transport,
+      )(),
+    ).resolves.toBeNull();
+    expect(transport.loadCurrentSession).not.toHaveBeenCalled();
+  });
+
   it("fails closed when server elapsed time is unavailable", async () => {
     const { gate, unlockDevice, markPurgeRequired } = gateWithElapsed(
       () => null,

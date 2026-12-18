@@ -29,10 +29,12 @@ class AgendaMonotonicModule : Module() {
     return try {
       val descriptor = Os.open(
         directory.path,
-        OsConstants.O_RDONLY or OsConstants.O_DIRECTORY,
+        OsConstants.O_RDONLY or OsConstants.O_NOFOLLOW,
         0
       )
       try {
+        val stat = Os.fstat(descriptor)
+        if (!OsConstants.S_ISDIR(stat.st_mode)) return false
         Os.fsync(descriptor)
       } finally {
         Os.close(descriptor)
@@ -49,7 +51,7 @@ class AgendaMonotonicModule : Module() {
       val before = Os.lstat(path)
       if ((before.st_mode and OsConstants.S_IFMT) != OsConstants.S_IFREG)
         return false
-      Os.unlink(path)
+      Os.remove(path)
     } catch (error: ErrnoException) {
       if (error.errno != OsConstants.ENOENT) return false
     } catch (_: Exception) {
