@@ -84,6 +84,53 @@ class TemporalContextTests(TestCase):
         self.assertEqual(result.context.draft.result.civil_start, date(2026, 12, 18))
         self.assertEqual(result.context.last_valid_interaction, before)
 
+    def test_offset_choice_stays_bound_to_the_zone_and_the_endpoint(self):
+        end = LocalEndpoint(self.start.day, time(1, 45))
+        source = TemporalInput("TIMED", self.zone, self.now, timed_start=self.start, timed_end=end)
+        pending = begin_temporal_context(self.scope, source, self.now).context
+        choice = replace(self.start, selected_offset=timedelta(hours=-4))
+        chosen_end = replace(end, selected_offset=timedelta(hours=-5))
+        start_resolved = clarify_temporal_context(pending, self.scope, 1, self.now,
+                                                  self.zone, "timed_start", choice)
+        ready = clarify_temporal_context(start_resolved.context, self.scope, 2, self.now,
+                                         self.zone, "timed_end", chosen_end)
+        self.assertEqual(ready.status, "ready")
+        later = self.now + timedelta(minutes=1)
+        same = inspect_temporal_context(ready.context, self.scope, 3, later, self.zone)
+        self.assertEqual(same.status, "ready")
+        self.assertEqual(same.context.draft.revision, 3)
+        zone = "America/Detroit"  # Both old offsets are also possible in Detroit.
+        changed = inspect_temporal_context(ready.context, self.scope, 3, later, zone)
+        self.assertEqual(changed.status, "clarification_required")
+        self.assertEqual(changed.context.draft.revision, 4)
+        self.assertEqual(changed.context.draft.result.field, "timed_start")
+        self.assertIsNone(changed.context.draft.source.timed_start.selected_offset)
+        self.assertIsNone(changed.context.draft.source.timed_end.selected_offset)
+        self.assertIsNone(changed.context.draft.result.starts_at_utc)
+        self.assertEqual(changed.context.last_valid_interaction, self.now)
+        retry = clarify_temporal_context(changed.context, self.scope, 3, later,
+                                         zone, "timed_start", choice)
+        self.assertEqual(retry.status, "stale")
+        next_choice = clarify_temporal_context(changed.context, self.scope, 4, later,
+                                               zone, "timed_start", choice)
+        self.assertEqual(next_choice.status, "clarification_required")
+        self.assertEqual(next_choice.context.draft.result.field, "timed_end")
+
+    def test_offset_choice_cannot_follow_today_into_a_day_with_two_offsets(self):
+        before = datetime(2026, 11, 1, 3, 59, tzinfo=timezone.utc)
+        endpoint = LocalEndpoint(CivilDay(relative="today"), time(1, 30), timedelta(hours=-4))
+        source = TemporalInput("TIMED", self.zone, before, timed_start=endpoint)
+        initial = begin_temporal_context(self.scope, source, before)
+        self.assertEqual(initial.status, "ready")
+        after = before + timedelta(minutes=1)
+        changed = inspect_temporal_context(initial.context, self.scope, 1, after, self.zone)
+        self.assertEqual(changed.status, "clarification_required")
+        self.assertEqual(changed.context.draft.revision, 2)
+        self.assertEqual(changed.context.draft.result.reason, "ambiguous")
+        self.assertIsNone(changed.context.draft.source.timed_start.selected_offset)
+        self.assertEqual(len(changed.context.draft.result.candidates), 2)
+        self.assertEqual(changed.context.last_valid_interaction, before)
+
 
 class SpanishTemporalTests(TestCase):
     def request(self, day="mañana", zone="America/Guatemala", kind="TIMED", **fields):

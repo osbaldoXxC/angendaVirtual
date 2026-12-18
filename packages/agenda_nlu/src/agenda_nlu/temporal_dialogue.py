@@ -12,6 +12,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .temporal_preparation import LocalEndpoint, TemporalInput, TemporalPreparation, prepare_temporal_fields
+from .temporal_resolution import resolve_relative_civil_day
 
 
 @dataclass(frozen=True)
@@ -92,6 +93,23 @@ def clarify_temporal_endpoint(draft: TemporalDraft, scope: TemporalScope, revisi
     return TemporalDraftOutcome(result.status, TemporalDraft(scope, revision + 1, source, result))
 
 
+def _retain_offset_choice(endpoint: LocalEndpoint | None, previous: TemporalInput,
+                          current: TemporalInput) -> LocalEndpoint | None:
+    """An explicit offset selects an instant for one civil date and zone."""
+    if endpoint is None or endpoint.selected_offset is None:
+        return endpoint
+    if previous.zone != current.zone:
+        return replace(endpoint, selected_offset=None)
+    relation = endpoint.day.relative
+    if relation is None:
+        return endpoint
+    before_day = resolve_relative_civil_day(previous.reference_instant, previous.zone, relation)
+    after_day = resolve_relative_civil_day(current.reference_instant, current.zone, relation)
+    if before_day is None or before_day != after_day:
+        return replace(endpoint, selected_offset=None)
+    return endpoint
+
+
 def revalidate_temporal_draft(draft: TemporalDraft, scope: TemporalScope, revision: int,
                               reference_instant: datetime, zone: str) -> TemporalDraftOutcome:
     """Re-resolve with the current clock and zone before separate confirmation.
@@ -105,6 +123,12 @@ def revalidate_temporal_draft(draft: TemporalDraft, scope: TemporalScope, revisi
     if not _known_zone(zone):
         return TemporalDraftOutcome("unavailable")
     source = replace(draft.source, reference_instant=reference_instant, zone=zone)
+    if source.kind == "TIMED":
+        source = replace(
+            source,
+            timed_start=_retain_offset_choice(source.timed_start, draft.source, source),
+            timed_end=_retain_offset_choice(source.timed_end, draft.source, source),
+        )
     result = prepare_temporal_fields(source)
     if result.status in ("invalid", "unavailable"):
         return TemporalDraftOutcome(result.status)
