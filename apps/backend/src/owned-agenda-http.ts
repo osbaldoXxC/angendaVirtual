@@ -10,7 +10,11 @@ import {
   type AuthHttpChannel,
 } from "./auth-http-boundary.js";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { readAppointmentAccessToken } from "./timed-appointment-http.js";
+import {
+  createOwnedRepresentation,
+  readAppointmentAccessToken,
+  sendOwnedRepresentation,
+} from "./timed-appointment-http.js";
 
 const listBody = z.strictObject({
   limit: z.number().int().min(1).max(50),
@@ -73,7 +77,7 @@ function project(row: Row) {
   };
 }
 
-/** Owner-only reads, no ETag and no stale response. Mount before /:id routes. */
+/** Owner-only reads with live authorization and no stale response. Mount before /:id routes. */
 export function createOwnedAgendaRouter({
   prisma,
   clock,
@@ -109,8 +113,14 @@ export function createOwnedAgendaRouter({
           return calendar
             ? {
                 status: "ok" as const,
-                calendarId: calendar.id,
-                ownerId: actor.userId,
+                representation: createOwnedRepresentation(
+                  "owned-calendar-v1",
+                  actor,
+                  {
+                    calendarId: calendar.id,
+                    ownerId: actor.userId,
+                  },
+                ),
               }
             : { status: "not-found" as const };
         });
@@ -122,10 +132,12 @@ export function createOwnedAgendaRouter({
           response.status(404).end();
           return;
         }
-        sendAuthJson(response, 200, {
-          calendarId: result.calendarId,
-          ownerId: result.ownerId,
-        });
+        sendOwnedRepresentation(
+          request,
+          response,
+          origin,
+          result.representation,
+        );
       }),
     );
   router

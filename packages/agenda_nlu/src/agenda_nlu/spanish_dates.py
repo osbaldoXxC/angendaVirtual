@@ -23,6 +23,14 @@ _MONTHS = {name: index for index, name in enumerate((
     'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
     'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'), 1)}
 _ABSOLUTE = re.compile(r'(?:el\s+)?(\d{1,2})\s+de\s+([a-záéíóúñ]+)(?:\s+(?:de(?:l)?\s+)?(\d{4}))?')
+_ISO_DATE = re.compile(r'(?:el )?([0-9]{4}-[0-9]{2}-[0-9]{2})')
+_WEEKDAYS = {
+    'lunes': 0, 'martes': 1, 'miércoles': 2, 'miercoles': 2, 'jueves': 3,
+    'viernes': 4, 'sábado': 5, 'sabado': 5, 'domingo': 6,
+}
+_WEEKDAY = re.compile(
+    rf"(?:el |este |próximo |proximo )?({'|'.join(_WEEKDAYS)})(?:\s+(.+))?"
+)
 
 
 def _one(expression: str, today: date) -> SpanishDateResult:
@@ -30,17 +38,37 @@ def _one(expression: str, today: date) -> SpanishDateResult:
         offset = relative_offset(expression)
         if offset is not None:
             return SpanishDateResult('resolved', today + timedelta(days=offset))
+        weekday = _WEEKDAY.fullmatch(expression)
+        if weekday:
+            day_name, rest = weekday.groups()
+            if not rest or not (_ABSOLUTE.fullmatch(rest) or _ISO_DATE.fullmatch(rest)):
+                return SpanishDateResult(
+                    'clarification_required', question=f'¿Qué fecha completa corresponde al {day_name}?'
+                )
+            expression = rest
+        iso = _ISO_DATE.fullmatch(expression)
         absolute = _ABSOLUTE.fullmatch(expression)
-        if absolute:
+        if iso:
+            try:
+                civil = date.fromisoformat(iso[1])
+            except ValueError:
+                return SpanishDateResult('clarification_required', question='La fecha no es válida. ¿Cuál es la fecha correcta?')
+        elif absolute:
             day, month, year = absolute.groups()
             if month not in _MONTHS:
                 return SpanishDateResult('clarification_required', question='¿Qué mes corresponde?')
             if year is None:
                 return SpanishDateResult('clarification_required', question='¿De qué año es la fecha?')
             try:
-                return SpanishDateResult('resolved', date(int(year), _MONTHS[month], int(day)))
+                civil = date(int(year), _MONTHS[month], int(day))
             except ValueError:
                 return SpanishDateResult('clarification_required', question='La fecha no es válida. ¿Cuál es la fecha correcta?')
+        if iso or absolute:
+            if weekday and civil.weekday() != _WEEKDAYS[weekday[1]]:
+                return SpanishDateResult(
+                    'clarification_required', question='El día de la semana no coincide. ¿Cuál es la fecha correcta?'
+                )
+            return SpanishDateResult('resolved', civil)
     except OverflowError:
         return SpanishDateResult('clarification_required', question='¿Puedes indicar una fecha válida?')
     return SpanishDateResult('clarification_required', question='¿Puedes precisar la fecha completa?')
@@ -50,8 +78,9 @@ def normalize_spanish_date(expression: str, reference_instant: datetime, zone: s
     """Resolve a whole date mention or an explicit inclusive `de ... a ...` range.
 
     Clock and IANA zone are mandatory even for absolute dates. Missing years,
-    weekdays, shorthand range endpoints and unsupported expressions are never
-    filled from the reference. The result must be revalidated by its caller.
+    dates for bare weekdays, shorthand range endpoints and unsupported
+    expressions are never filled from the reference. An explicit weekday must
+    match its date. The result must be revalidated by its caller.
     """
     if (not isinstance(expression, str) or not expression.strip()
             or not isinstance(reference_instant, datetime) or reference_instant.tzinfo is None
