@@ -1,5 +1,5 @@
 import { ReassignmentProposal } from "./ReassignmentProposal";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { getWithSession } from "./http";
 import type { Locale } from "./messages";
 import { MyReminders } from "./MyReminders";
@@ -30,11 +30,13 @@ export function NotificationInbox({
   onUnauthorized(): void;
 }) {
   const es = locale === "es-MX";
+  const headingId = useId();
   const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const [listState, setListState] = useState<
+    "idle" | "ready" | "denied" | "error"
+  >("idle");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
   const [detail, setDetail] = useState<{
     id: string;
     appointmentId: string;
@@ -69,16 +71,31 @@ export function NotificationInbox({
     },
     [],
   );
-  async function load(next?: string) {
-    if (flight.current) return;
-    flight.current = true;
-    setBusy(true);
-    setError(false);
+  function clearDetails() {
     setDetail(null);
     setAssigned(null);
     setReminderInfo(null);
     setProgress(null);
     setDetailMessage("");
+  }
+  function discardInbox(state: "denied" | "error") {
+    setItems([]);
+    setCursor(null);
+    clearDetails();
+    setListState(state);
+  }
+  function handleDenied(status: number) {
+    if (status !== 401 && status !== 403) return false;
+    discardInbox("denied");
+    if (status === 401) onUnauthorized();
+    return true;
+  }
+  async function load(next?: string) {
+    if (flight.current) return;
+    flight.current = true;
+    setBusy(true);
+    setListState("idle");
+    clearDetails();
     const turn = generation.current;
     try {
       const response = await getWithSession(
@@ -87,10 +104,7 @@ export function NotificationInbox({
           : "/api/v1/notifications/",
       );
       if (turn !== generation.current) return;
-      if (response.status === 401) {
-        onUnauthorized();
-        return;
-      }
+      if (handleDenied(response.status)) return;
       if (!response.ok) throw Error();
       const data = await response.json();
       if (turn !== generation.current) return;
@@ -138,9 +152,9 @@ export function NotificationInbox({
             })),
       );
       setCursor(data.nextCursor);
-      setLoaded(true);
+      setListState("ready");
     } catch {
-      if (turn === generation.current) setError(true);
+      if (turn === generation.current) discardInbox("error");
     } finally {
       flight.current = false;
       if (turn === generation.current) setBusy(false);
@@ -150,21 +164,14 @@ export function NotificationInbox({
     if (flight.current) return;
     flight.current = true;
     setBusy(true);
-    setDetail(null);
-    setAssigned(null);
-    setReminderInfo(null);
-    setProgress(null);
-    setDetailMessage("");
+    clearDetails();
     const turn = generation.current;
     try {
       const response = await getWithSession(
         `/api/v1/notifications/${encodeURIComponent(id)}/assignment-progress`,
       );
       if (turn !== generation.current) return;
-      if (response.status === 401) {
-        onUnauthorized();
-        return;
-      }
+      if (handleDenied(response.status)) return;
       if (response.status === 404) {
         setDetailMessage(
           es
@@ -201,21 +208,14 @@ export function NotificationInbox({
     if (flight.current) return;
     flight.current = true;
     setBusy(true);
-    setDetail(null);
-    setAssigned(null);
-    setReminderInfo(null);
-    setProgress(null);
-    setDetailMessage("");
+    clearDetails();
     const turn = generation.current;
     try {
       const response = await getWithSession(
         `/api/v1/notifications/${encodeURIComponent(id)}/reminder-confirmation`,
       );
       if (turn !== generation.current) return;
-      if (response.status === 401) {
-        onUnauthorized();
-        return;
-      }
+      if (handleDenied(response.status)) return;
       if (response.status === 404) {
         setDetailMessage(
           es
@@ -249,21 +249,14 @@ export function NotificationInbox({
     if (flight.current) return;
     flight.current = true;
     setBusy(true);
-    setDetail(null);
-    setAssigned(null);
-    setReminderInfo(null);
-    setProgress(null);
-    setDetailMessage("");
+    clearDetails();
     const turn = generation.current;
     try {
       const response = await getWithSession(
         `/api/v1/notifications/${encodeURIComponent(id)}/assigned-appointment`,
       );
       if (turn !== generation.current) return;
-      if (response.status === 401) {
-        onUnauthorized();
-        return;
-      }
+      if (handleDenied(response.status)) return;
       if (response.status === 404) {
         setDetailMessage(
           es
@@ -296,21 +289,14 @@ export function NotificationInbox({
     if (flight.current) return;
     flight.current = true;
     setBusy(true);
-    setDetail(null);
-    setAssigned(null);
-    setReminderInfo(null);
-    setProgress(null);
-    setDetailMessage("");
+    clearDetails();
     const turn = generation.current;
     try {
       const response = await getWithSession(
         `/api/v1/notifications/${encodeURIComponent(id)}/change-request`,
       );
       if (turn !== generation.current) return;
-      if (response.status === 401) {
-        onUnauthorized();
-        return;
-      }
+      if (handleDenied(response.status)) return;
       if (response.status === 404) {
         setDetailMessage(
           es
@@ -357,11 +343,9 @@ export function NotificationInbox({
       if (turn === generation.current) setBusy(false);
     }
   }
-  return (
-    <section>
-      <MyReminders locale={locale} onUnauthorized={onUnauthorized} />
-      <ReceivedReminders locale={locale} onUnauthorized={onUnauthorized} />
-      <h2>{es ? "Buzón" : "Inbox"}</h2>
+  const inbox = (
+    <section aria-labelledby={headingId}>
+      <h2 id={headingId}>{es ? "Buzón" : "Inbox"}</h2>
       <p>
         {es
           ? "Notificaciones internas; los detalles requieren autorización vigente."
@@ -370,15 +354,29 @@ export function NotificationInbox({
       <button type="button" disabled={busy} onClick={() => void load()}>
         {es ? "Actualizar" : "Refresh"}
       </button>
-      {error && (
+      {busy && (
+        <p role="status">
+          {es ? "Cargando notificaciones…" : "Loading notifications…"}
+        </p>
+      )}
+      {listState === "denied" && (
+        <p role="alert">
+          {es
+            ? "No tienes acceso al buzón."
+            : "You don’t have access to the inbox."}
+        </p>
+      )}
+      {listState === "error" && (
         <p role="alert">
           {es ? "No se pudo cargar el buzón." : "Could not load the inbox."}
         </p>
       )}
-      {loaded && !items.length && (
-        <p>{es ? "No hay notificaciones." : "No notifications."}</p>
+      {listState === "ready" && !items.length && (
+        <p role="status">
+          {es ? "No hay notificaciones." : "No notifications."}
+        </p>
       )}
-      <ul>
+      <ul aria-busy={busy}>
         {items.map((item) => (
           <li key={item.id}>
             {item.kind === "CHANGE_REQUEST_CREATED"
@@ -517,5 +515,13 @@ export function NotificationInbox({
         </button>
       )}
     </section>
+  );
+
+  return (
+    <>
+      <MyReminders locale={locale} onUnauthorized={onUnauthorized} />
+      <ReceivedReminders locale={locale} onUnauthorized={onUnauthorized} />
+      {inbox}
+    </>
   );
 }

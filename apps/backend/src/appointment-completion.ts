@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { mutateCollaboration } from "./collaboration-mutation.js";
 import {
   prepareNluProposal,
   matchesNluConfirmation,
@@ -93,7 +93,7 @@ async function complete(
       }),
     )
     .digest("hex");
-  return prisma.$transaction(async (tx): Promise<CompletionResult> => {
+  return mutateCollaboration<CompletionResult>(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor || (binding && !matches(binding, actor, clock())))
       return { status: "unauthorized" };
@@ -115,7 +115,7 @@ async function complete(
       WHERE id = ${appointment.data}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!row) return { status: "not-found" };
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     const [prior] = await tx.$queryRaw<
       Array<{
         operation: string;
@@ -216,7 +216,11 @@ async function complete(
       INSERT INTO timed_appointment_audit (id, appointment_id, owner_id, actor_id, operation, occurred_at)
       VALUES (${randomUUID()}::uuid, ${appointment.data}::uuid, ${actor.userId}::uuid, ${actor.userId}::uuid, 'COMPLETE', ${now})
     `;
-    return { status: "completed", version: row.version, completionRevision: 1 };
+    return {
+      status: "completed",
+      version: row.version,
+      completionRevision: 1,
+    };
   });
 }
 
