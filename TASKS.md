@@ -286,7 +286,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
 - **Lease:** `refs/heads/lease/T-024a` al reclamar.
 - **Estado:** IN_PROGRESS · Propuesta de umbrales versionada en Máquina A. Dependencias T-022 y T-023 integradas. Pendientes verify, revisión y CI del candidato. T-024b compara resultados únicamente en validación.
-- **Validación IA:** sondeo preliminar reproducible `756123f` con la huella de validación de T-022. Falta recalcular tras T-023. ML06.04 queda en I02 y no impide entregar la propuesta.
+- **Validación IA:** sondeo final de cinco semillas tras integrar T-023. El preliminar `756123f` se conserva como antecedente. ML06.04 queda en I02.
 - **Programación independiente:** 01/02 · Preparar comparación OOD y calibración preliminar no temporal con validación T-022.
 - **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`.
 - **Aceptación local:** Informe preliminar reproducible con hash de validación, sin tocar test ni reserva independiente.
@@ -303,7 +303,8 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 | 0,8 | 3–14 | 0–4 | 0 | 0 |
 
 - **Reproducción.** Exportar el blob Git LF `ml/artifacts/weak/development-a35a9426d849bf11.jsonl` sin reinterpretar saltos de línea. Con `PYTHONPATH=packages/agenda_nlu/src` y PyTorch local, correr `python -B -m agenda_nlu.rejection_probe --development-file <blob-lf> --development-sha256 a35a9426d849bf11cb2706ebf9ecaab2692d489899524ed442c4caa59e37168a`. PASS final de cinco semillas. El JSON contiene el desglose por riesgo y semilla.
-- **Decisión técnica pendiente en I02.** Ambos métodos muestran compromisos distintos en esta muestra. La propuesta deja los cuatro puntos como candidatos para ML06.04. No hay umbral activado. El panel OOD es conocido por desarrollo y ausente de la calibración, sin capacidad de acreditar la calidad del modelo ni las cohortes sin soporte. T-024b evalúa solo validación y la evaluación congelada queda en I02.
+- **Trazabilidad AP.** AP907 PASS en `c058fcf`, Windows y PyTorch CPU, comando de reproducción anterior y cinco semillas. AP909 parcial: aceptación OOD y rechazo de conocidos del panel exploratorio. AP911 parcial: cohortes de riesgo y temporalidad en este corte. El resto del desglose corresponde a T-024b. AP908 y AP914 esperan evaluación congelada y decisión técnica IA en I02.
+- **Decisión técnica pendiente en I02.** Ambos métodos muestran compromisos distintos en esta muestra. La propuesta deja los cuatro puntos como candidatos para ML06.04. No hay umbral activado. La misma validación interviene en la selección de época, la calibración y la comparación. Las métricas son exploratorias. El panel OOD es conocido por desarrollo y ausente de la calibración, sin capacidad de acreditar la calidad del modelo ni las cohortes sin soporte. T-024b evalúa solo validación y la evaluación congelada queda en I02.
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
