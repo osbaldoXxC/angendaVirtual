@@ -776,6 +776,7 @@ test("session label failures return keyboard focus to a safe refresh", async () 
   let deviceLabel = "Local";
   let saveStatus = 503;
   let listStatus = 200;
+  let listStatusAfterSave = 503;
   let writes = 0;
 
   await scenario(
@@ -800,7 +801,7 @@ test("session label failures return keyboard focus to a safe refresh", async () 
         writes++;
         if (saveStatus === 204) {
           deviceLabel = request.postDataJSON().label;
-          listStatus = 503;
+          listStatus = listStatusAfterSave;
         }
         return { status: saveStatus };
       }
@@ -881,6 +882,17 @@ test("session label failures return keyboard focus to a safe refresh", async () 
         await button(panel, entry.edit).and(page.locator(":focus")).waitFor();
         assert.equal(writes, entry.writes, "refresh must only read sessions");
       }
+
+      // If revalidation denies access after a save, focus belongs to sign-in.
+      listStatusAfterSave = 401;
+      const panel = page.getByRole("region", { name: "Sessions", exact: true });
+      await button(panel, "Edit device name").press("Enter");
+      await panel.getByRole("textbox", { name: "Device name" }).fill("Private");
+      await page.keyboard.press("Enter");
+      await page.locator("#auth-title:focus").waitFor();
+      assert.equal(await panel.count(), 0);
+      assert.equal(await page.getByText("Private", { exact: true }).count(), 0);
+      assert.equal(writes, 4);
     },
   );
 });
