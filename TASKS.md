@@ -8,7 +8,7 @@ Las 27 fichas enumeran 142 subtareas propuestas y definen una salida por módulo
 
 T-001, T-002, T-003 y T-004 cubren aportes a A05-T, W01, S01 y A04, respectivamente. Los cierres de módulo siguen sujetos a sus criterios y dependencias.
 
-**Orden vigente en Máquina A, 2026-12-17.** Aplicar la [validación 100 % IA](AGENTS.md#máquina-a--validación-100--ia). Recorrer el tablero y reclamar solo los TODO elegibles sin lease mediante [orquesta](docs/gobierno/ORQUESTA.md). Conservar evidencia histórica de la [ratificación](docs/gobierno/RATIFICACION-2026-12-15.md) y las [firmas anteriores](docs/gobierno/PENDIENTES-POR-GATE.md), sin exigir una firma de validación para cerrar.
+**Orden vigente de osbaldoXxC en Máquina A, 2026-12-17.** Aplicar la [validación 100 % IA](AGENTS.md#validación-por-ia). Recorrer el tablero y reclamar solo los TODO elegibles sin lease mediante [orquesta](docs/gobierno/ORQUESTA.md). Conservar evidencia histórica de la [ratificación](docs/gobierno/RATIFICACION-2026-12-15.md) y las [firmas anteriores](docs/gobierno/PENDIENTES-POR-GATE.md), sin exigir una firma de validación para cerrar.
 
 |Etapa|Criterio|
 |---|---|
@@ -251,6 +251,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
 - **Lease:** `refs/heads/lease/T-024a` al reclamar.
 - **Estado:** BLOCKED · CORTE PARCIAL. La rama `feature/T-024a-calibracion-preliminar` en `e4daf2d` conserva el sondeo no temporal de `756123f` sobre la validación de T-022 y su huella. Falta integrar T-023, recalcular con esa línea base y entregar la propuesta versionada con método, métricas por riesgo y huella de validación. I02 revisa por IA los umbrales de ML06.04. Test y holdout permanecen cerrados. Máquina B conserva el lease.
+- **Validación IA:** sondeo preliminar reproducible `756123f` con la huella de validación de T-022. Falta recalcular tras T-023. ML06.04 queda en I02 y no impide entregar la propuesta.
 - **Programación independiente:** 01/02 · Preparar comparación OOD y calibración preliminar no temporal con validación T-022.
 - **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`.
 - **Aceptación local:** Informe preliminar reproducible con hash de validación, sin tocar test ni reserva independiente.
@@ -422,6 +423,7 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
 - **Estado:** BLOCKED · T-023 y resultados de T-024a/T-024b. B coordina los hijos. T-022 integrado. La revisión reproducible por IA de ML06.04 y la evaluación congelada ML06.05 corresponden a I02. La entrega local de ML06 no exige firma humana previa.
+- **Validación IA:** T-022 integrado y sondeo preliminar de T-024a en `756123f`. La validación final aún carece de T-023 y de los informes versionados de los hijos. Verificación del candidato y evaluación congelada en I02.
 - **Subtareas de la ficha**
   - ML06.01. Comparar detección desconocidos
   - ML06.02. calibrar en validación
@@ -444,6 +446,7 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Modelo asignado por el orquestador:** subagente `tester` de B con GPT-6 Luna.
 - **Lease:** `refs/heads/lease/T-024b` al reclamar.
 - **Estado:** BLOCKED · T-023, propuesta de T-024a. T-022 integrado.
+- **Validación IA:** T-022 integrado. La evaluación de T-024b sobre la propuesta final sigue sin ejecutar hasta tener su SHA y T-023. Test y holdout se reservan a la evaluación congelada de I02.
 
 ### T-031 — I03 — Entrega manual autorizada
 
@@ -460,6 +463,7 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
 - **Estado:** BLOCKED · T-030 (I02). Tras integrar I02, ejecutar el ensayo local G13 y registrar el informe. Promoción, publicación, despliegue y restauración reales son deuda aceptada en I03 y quedan fuera de esta orden.
+- **Validación IA:** revisión del grafo confirma que T-030 sigue abierto. Ensayo de entrega y rollback local NO EJECUTADO. Deuda real de operación registrada en I03.
 - **Subtareas de la ficha**
   - I03.01. Verificar SHA/digest del entregable sin promover a main
   - I03.02. verificar backup y rollback
