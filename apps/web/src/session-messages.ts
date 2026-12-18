@@ -23,6 +23,10 @@ export const sessionMessages = {
     uncertain:
       "No se pudo confirmar el estado de la sesión. Actualiza la lista antes de intentarlo de nuevo.",
     refresh: "Actualizar lista",
+    editLabel: "Editar nombre del dispositivo",
+    deviceLabel: "Nombre del dispositivo",
+    labelHelp: "Deja el campo vacío para quitar el nombre.",
+    saveLabel: "Guardar nombre",
   },
   "en-US": {
     title: "Sessions",
@@ -48,5 +52,9 @@ export const sessionMessages = {
     uncertain:
       "Could not confirm the session status. Refresh the list before trying again.",
     refresh: "Refresh list",
+    editLabel: "Edit device name",
+    deviceLabel: "Device name",
+    labelHelp: "Leave the field blank to remove the name.",
+    saveLabel: "Save name",
   },
 } as const;

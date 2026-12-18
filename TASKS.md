@@ -8,15 +8,16 @@ Las 27 fichas enumeran 142 subtareas propuestas y definen una salida por módulo
 
 T-001, T-002, T-003 y T-004 cubren aportes a A05-T, W01, S01 y A04, respectivamente. Los cierres de módulo siguen sujetos a sus criterios y dependencias.
 
-**Ratificación del 2026-12-15. Programación en pausa hasta orden expresa.** Consultar [política y límites](docs/gobierno/RATIFICACION-2026-12-15.md), [orquesta](docs/gobierno/ORQUESTA.md) y [gates](docs/gobierno/PENDIENTES-POR-GATE.md). No reclamar, programar, probar ni publicar por la sola presencia de TODO.
+**Orden vigente de osbaldoXxC en Máquina A, 2026-12-17.** Aplicar la [validación 100 % IA](AGENTS.md#validación-por-ia). Recorrer el tablero y reclamar solo los TODO elegibles sin lease mediante [orquesta](docs/gobierno/ORQUESTA.md). Conservar evidencia histórica de la [ratificación](docs/gobierno/RATIFICACION-2026-12-15.md) y las [firmas anteriores](docs/gobierno/PENDIENTES-POR-GATE.md), sin exigir una firma de validación para cerrar.
 
 |Etapa|Criterio|
 |---|---|
 |Diseño|Identificar contrato y AP del corte. Una pregunta resuelta en la matriz no se vuelve a elevar.|
 |Programación|Tras la orden, TODO con corte parcial permite trabajar solo en su unidad aislada con entradas estables o ficticias y lease propio. Para el resto, exigir dependencias completas.|
-|Integración|La línea **Dependencias** de cada ticket se conserva para integrar el módulo. Exigir SHA, contratos y pruebas reales. T-032 condiciona las escrituras protegidas.|
-|Validación|El criterio local se suma a los del padre. Registrar AP, SHA, entorno, comando, resultados y límites. Los dispositivos, umbrales y gates se verifican en su etapa.|
-|Producción|Cerrada hasta cumplir I02, G13 y permisos específicos de cada acción.|
+|Integración|La línea **Dependencias** de cada ticket se conserva para integrar el módulo. Exigir SHA, contratos y pruebas reproducibles en el entorno declarado. T-032 condiciona las escrituras protegidas.|
+|Validación|El cierre local requiere evidencia revisada por IA, `pnpm verify` y CI verdes. Registrar AP, SHA, entorno, comando, resultados y límites. Las mediciones solo acreditan el entorno ejecutado.|
+|Deuda operativa|I02 registra hardware físico, accesibilidad nativa no reproducida, ingreso TLS real, rendimiento ARM nativo, recuperación operativa y costo completo. I03 registra cualquier publicación, despliegue o retorno real. Usar emulador, tests y Terraform local para su validación de cierre.|
+|Producción|Fuera de esta orden. El cierre simulado no habilita datos reales, gasto, apply, promoción a main ni despliegue.|
 
 **Corte histórico de reservas.** El 16 de diciembre a las 01:59 UTC se observaron T-009, T-015 y T-029 con lease y PR en borrador. Se conserva su estado TODO en la base. Verificar titularidad y reanudar únicamente en la rama propia, sin duplicar PR. La nueva fase deberá volver a consultar origin. Las 15 filas con corte pasan de BLOCKED a TODO parcial. T-024, T-024b y T-031 esperan. T-032 se añade sin ejecutar. Total de 38 filas, 18 TODO, 0 IN_PROGRESS declarados en esta base, 4 BLOCKED y los mismos 16 DONE.
 
@@ -99,33 +100,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - A07.05. degradación Redis
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
-### T-013 — W01 — Web base
-
-- **ID:** T-013
-- **Assignee/Machine:** —
-- **Ficha de origen:** [W01](docs/gobierno/tareas/W01.md) · F04 · P1
-- **Objetivo:** Completar la base web con sesión segura, calendario, editor, internacionalización y diseño adaptable.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/web/src/main.tsx`, `apps/web/src/AgendaApp.tsx`, `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`, `apps/web/src/AppointmentEditor.tsx`, `apps/web/src/editor-messages.ts`, `apps/web/src/SessionManager.tsx`, `apps/web/src/session-messages.ts` (derivado de ficha W01).
-- **Dependencias:** T-008 (A04), T-009 (A05)
-- **Condiciones de la ficha:** Auditoría librerías, prototipos y matriz navegadores.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) React/Vite, es-MX/en-US, navegación accesible, RAM sin localStorage, formularios validados.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · DESBLOQUEADO para Máquina B. T-008 y T-009 integrados en alcance local. Mantener la reserva existente.
-- **Programación independiente:** 02/05 · Tokens, i18n y navegación adaptable con estado en memoria.
-- **Rutas del corte:** `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`.
-- **Aceptación local:** Vista mensual desde lunes, ambos idiomas, foco visible y cambio de tema sin almacenamiento web.
-- **Integración y validación:** H3 y auditoría de dependencias antes de instalar. Verificar contratos de agenda y editor contra A05.
-- **Subtareas de la ficha**
-  - W01.01. Auditar Tailwind/shadcn/router
-  - W01.02. tokens índigo e i18n
-  - W01.03. sesión segura
-  - W01.04. calendario y editor
-  - W01.05. layout adaptativo
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ### T-014 — W02 — Web colaboración
 
 - **ID:** T-014
@@ -136,12 +110,12 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Archivos permitidos:** `apps/web/src/Collaboration*.tsx`, `apps/web/src/NotificationInbox.tsx`, `apps/web/src/SharedAcknowledge.tsx`, `apps/web/src/AppointmentSearch.tsx`, `apps/web/src/ReminderPreferences.tsx`, `apps/web/src/http.ts` (derivado de ficha W02).
 - **Rutas ratificadas del módulo:** `apps/web/tests/collaboration/**`. Solo flujos E2E, fixtures y axe de colaboración.
 - **Dependencias:** T-013 (W01), T-011 (A06), T-012 (A07)
-- **Condiciones de la ficha:** Versiones estables vigentes, Safari real, auditoría de componentes.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Playwright/axe-core, WCAG 2.2 AA manual, permisos y estados accesibles. Navegadores reales según alcance.
+- **Condiciones de la ficha:** Versiones y componentes auditados. Validar en Edge local y registrar Safari real y otras combinaciones no reproducidas como deuda I02.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Playwright/axe-core, revisión IA de teclado, foco, estados y árbol de accesibilidad, permisos y estados accesibles. Los recorridos de WCAG 2.2 AA y navegadores que no se reproduzcan en laboratorio quedan como deuda en I02.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-013, T-011, T-012.
+- **Estado:** TODO · CORTE PARCIAL. T-013 integrado en alcance local W01 por excepción firmada el 2026-12-17. Quedan T-011 y T-012 para la integración completa. Conservar la reserva existente.
 - **Programación independiente:** 01/05 · Estados vacíos, denegados y de error de bandeja con fixtures.
 - **Rutas del corte:** `apps/web/src/NotificationInbox.tsx`, `apps/web/tests/collaboration/notification-inbox.test.tsx` (ruta futura).
 - **Aceptación local:** No quedan datos al revocar. Operable con teclado y mensajes bilingües.
@@ -164,16 +138,16 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Archivos permitidos:** `apps/mobile/src/CalendarViews.tsx`, `apps/mobile/src/AppointmentEditor.tsx`, `apps/mobile/src/Collaboration*.tsx`, `apps/mobile/src/NotificationInbox.tsx`, `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/Reminder*.tsx`, `apps/mobile/src/useCivilCalendar.ts`, `apps/mobile/src/useTimedCalendar.ts` (derivado de ficha M02).
 - **Rutas ratificadas del módulo:** `apps/mobile/.maestro/agenda/**`. Flujos de agenda y consentimiento con datos ficticios.
 - **Dependencias:** T-015 (M01), T-011 (A06), T-012 (A07)
-- **Condiciones de la ficha:** Matriz plataformas y dispositivos, auditoría dependencias.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Maestro y pruebas físicas, TalkBack/VoiceOver, consentimiento y permisos.
+- **Condiciones de la ficha:** Matriz de emuladores y auditoría de dependencias. Registrar en I02 las combinaciones físicas no ejecutadas.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Maestro o pruebas reproducibles en emulador, semántica accesible, consentimiento y permisos. Registrar deuda I02 de pruebas físicas y de TalkBack/VoiceOver no reproducidos.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-015, T-011, T-012.
+- **Estado:** TODO · CORTE PARCIAL. T-015 integrado en alcance local M01. Integración pendiente de T-011 y T-012.
 - **Programación independiente:** 02/03 · Panel de consentimiento y estados de aviso sin registrar token.
 - **Rutas del corte:** `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/NotificationInbox.tsx`.
 - **Aceptación local:** Denegar push conserva aviso interno. Revocar limpia vista sin filtrar contenido.
-- **Integración y validación:** H2/H3, sesión M01, API A06 y revalidación A07. Maestro, TalkBack, VoiceOver y conexión irregular antes de cierre.
+- **Integración y validación:** H2/H3, sesión M01, API A06 y revalidación A07. Verificar permisos, accesibilidad y conexión irregular en emulador. Registrar como deuda I02 las pruebas físicas y las comprobaciones de TalkBack/VoiceOver no reproducidas.
 - **Subtareas de la ficha**
   - M02.01. Calendario y editor
   - M02.02. delegación y avisos
@@ -191,7 +165,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
 - **Archivos permitidos:** `apps/mobile/src/offline/offline-gate.ts`, `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/sqlcipher-candidate.ts`, `apps/mobile/src/offline/secure-key-store.ts`, `apps/mobile/src/offline/secure-purge-ledger-candidate.ts`, `apps/mobile/src/offline/purge-candidate.ts`, `apps/mobile/src/offline/*clock-candidate.ts`, `apps/mobile/modules/offline-monotonic/**` (derivado de ficha S01).
 - **Dependencias:** T-016 (M02), T-012 (A07)
-- **Condiciones de la ficha:** Cifrado/gestión claves/reloj y escenarios físicos, alcance de snapshot.
+- **Condiciones de la ficha:** Cifrado, gestión de claves, reloj y alcance del snapshot con pruebas aisladas o emulador. Registrar los escenarios físicos como deuda I02.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin acceso vencido, sin persistencia web, datos/claves purgados y aislamiento probado.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
@@ -200,7 +174,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Programación independiente:** 02/04 · Política pura de vencimiento y ventana con tiempo inyectado en pruebas.
 - **Rutas del corte:** `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/offline-gate.ts`.
 - **Aceptación local:** Bloqueo si el reloj es dudoso. Purga antes de leer a 168 h. Desbloquear no extiende el plazo.
-- **Integración y validación:** H4. Integrar solo con M02 y A07, validar cifrado de archivos auxiliares, Keystore/Keychain y reinstalación en equipos reales.
+- **Integración y validación:** H4. Integrar solo con M02 y A07. Probar cifrado de archivos auxiliares, protección de claves y reinstalación con emulador y pruebas aisladas. Registrar el comportamiento de Keystore/Keychain sin verificar en equipos reales como deuda I02.
 - **Subtareas de la ficha**
   - S01.01. Auditar almacenamiento/llaves
   - S01.02. ventana 30/90 días por solapamiento
@@ -272,11 +246,12 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Objetivo:** ML06.01–02 y propuesta de ML06.04. Comparar detección de desconocidos y calibrar solo en validación.
 - **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`.
 - **Dependencias:** T-022 (ML04), T-023 (ML05)
-- **Criterios de aceptación:** Entregar propuesta versionada, métricas por riesgo, método y huella de validación sin atribuir aprobación humana.
+- **Criterios de aceptación:** Entregar propuesta versionada, métricas por riesgo, método y huella de validación. La revisión IA de ML06.04 en I02 no es un requisito previo para entregar la propuesta.
 - **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
 - **Lease:** `refs/heads/lease/T-024a` al reclamar.
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-023. T-022 integrado.
+- **Estado:** BLOCKED · CORTE PARCIAL. La rama `feature/T-024a-calibracion-preliminar` en `e4daf2d` conserva el sondeo no temporal de `756123f` sobre la validación de T-022 y su huella. Falta integrar T-023, recalcular con esa línea base y entregar la propuesta versionada con método, métricas por riesgo y huella de validación. I02 revisa por IA los umbrales de ML06.04. Test y holdout permanecen cerrados. Máquina B conserva el lease.
+- **Validación IA:** sondeo preliminar reproducible `756123f` con la huella de validación de T-022. Falta recalcular tras T-023. ML06.04 queda en I02 y no impide entregar la propuesta.
 - **Programación independiente:** 01/02 · Preparar comparación OOD y calibración preliminar no temporal con validación T-022.
 - **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/calibration_report.py`, `packages/agenda_nlu/src/agenda_nlu/family_calibration.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_probe.py`, `packages/agenda_nlu/src/agenda_nlu/rejection_training.py`.
 - **Aceptación local:** Informe preliminar reproducible con hash de validación, sin tocar test ni reserva independiente.
@@ -292,8 +267,8 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/weak_onnx.py`, `packages/agenda_nlu/src/agenda_nlu/int8_turn.py`, `packages/agenda_nlu/src/agenda_nlu/cpu_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/compact_benchmark.py`, `packages/agenda_nlu/tests/test_weak_onnx.py` (derivado de ficha ML07).
 - **Rutas ratificadas del módulo:** `packages/agenda_nlu/src/agenda_nlu/artifact_manifest.py`, `packages/agenda_nlu/src/agenda_nlu/artifact_registry.py` y tests homónimos con prefijo `test_` en `packages/agenda_nlu/tests/`. Metadatos y registro local ficticio, sin pesos o carga S3.
 - **Dependencias:** T-024 (ML06)
-- **Condiciones de la ficha:** Compatibilidad real, método de activación y alternativa autorizada.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10, G12) Candidato seleccionado con evidencia, S3 privado sujeto a presupuesto, últimas tres versiones y activo/rollback protegidos, reserva RAM 20%.
+- **Condiciones de la ficha:** Compatibilidad reproducible local o emulada, activación y retorno simulados. Compatibilidad y activación en infraestructura real quedan como deuda I02/I03.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10, G12) Candidato seleccionado por IA con evidencia, registro local con contrato S3 privado simulado, últimas tres versiones y activo/rollback protegidos, reserva RAM 20%. Acceso real a S3 y presupuesto de cuenta quedan como deuda I02.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
@@ -340,6 +315,38 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - ML08.06. historial/feedback/títulos
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
+### T-027 — ML09 — STT autoalojado
+
+- **ID:** T-027
+- **Assignee/Machine:** A
+- **Ficha de origen:** [ML09](docs/gobierno/tareas/ML09.md) · F05 · P1
+- **Objetivo:** Evaluar e integrar el STT autoalojado con buffers en memoria y revisión de transcripciones.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/stt_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/stt_turn.py`, `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/src/agenda_nlu/transcription_review.py`, `apps/backend/src/stt-python-worker.ts`, `apps/backend/src/stt-running-job.ts`, `packages/agenda_nlu/tests/test_stt_benchmark.py`, `packages/agenda_nlu/tests/test_stt_turn.py` (derivado de ficha ML09).
+- **Dependencias:** T-019 (ML01), T-015 (M01)
+- **Condiciones de la ficha:** Motor, formatos, buffers, normalización y compatibilidad medidos.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10) Máximo 60 s/10 MB, audio no persistido, eliminación inmediata, incertidumbre requiere aclaración y cancelación segura.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** IN_PROGRESS · Máquina A retoma #90 sobre T-015 ya integrado. Evidencia local de límites, revisión de transcripción, cancelación y revocación. #90 sujeto a la revisión y CI del SHA final. Captura física, matriz de formatos nativos y carga en ARM64 quedan en I02; no se activa un motor ni se despliega.
+- **Alcance vigente:** CORTE PARCIAL habilitado para la Máquina B, titular del lease y del PR #90. T-019 integrado. El usuario acepta el ensayo de sesión en emulador Android 14 de T-015 para reanudar la integración local de STT con datos ficticios. Esta decisión sustituye la espera de un teléfono físico para ese alcance. Conservar la reserva de B y su trabajo previo.
+- **Integración local de B:** ML09.04/05 · AP414/781/808/1164/1165. En apps/backend/src/stt-running-job.ts cortar el flujo al revocar y rechazar respuestas tardías. Rutas adicionales exclusivas de STT dentro del módulo para el ensayo local de 2cb8e10: apps/mobile/src/stt/mobile-stt-session.ts y apps/backend/tests/stt-mobile-session.integration.test.ts. Componer la sesión de T-015 sin editarla. Datos sintéticos, prueba de cancelación y revisión en RAM. Sin activar micrófono, permisos, transporte real ni cambios de seguridad.
+- **Programación independiente:** 04 · Admisión y limpieza de flujos de bytes sintéticos sin micrófono.
+- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/tests/test_stt_turn.py`.
+- **Ampliación local de B en las mismas rutas:** ML09.04 · AP781/AP808. Cancelación durante construcción y reconocimiento, cierre del iterador real y limpieza ante errores. Pruebas con WAV y reconocedor ficticios, sin captura ni transporte.
+- **Aceptación local:** Rechazar exceso de bytes o duración sin persistir audio ni dejar buffers al cancelar.
+- **Integración y validación:** H6. El [ensayo M01.03–04](docs/operacion/t015-dispositivos.md) en API 34 cubre la entrada local de T-027. B puede conectar el flujo sintético con la sesión en el entorno local y verificar que un bloqueo o cancelación detenga el flujo y descarte resultados tardíos. Mantener los límites y la limpieza de audio en RAM. Siguen pendientes la captura real, los permisos, los formatos del dispositivo, la evaluación de Vosk y carga ARM y G08. Esta excepción no cierra ML09 ni habilita T-028.
+- **Subtareas de la ficha**
+  - ML09.01. Evaluar Vosk español/ARM64
+  - ML09.02. formatos compatibles
+  - ML09.03. normalización
+  - ML09.04. streaming y buffers
+  - ML09.05. revisión de transcripción
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- **Validación IA en Máquina A · ML09.01–05.** Windows AMD64, PostgreSQL 18.7 sintético y Vosk 0.3.45/modelo español 0.42. `python -B -m unittest discover -s packages/agenda_nlu/tests -p 'test_stt*.py'` con PYTHONPATH del paquete: 13/13 PASS en `eccae96`. `pnpm exec vitest run --config apps/backend/vitest.integration.config.mjs --no-file-parallelism apps/backend/tests/stt-mobile-session.integration.test.ts` con PostgreSQL aislado y AGENDA_STT_SYNTHETIC_LAB: 15/15 PASS en el árbol de código de `2b8e405`, incluida la transcripción real de un enunciado ficticio solo para revisión. La suite ejercita sesión, cancelación, revocación, carga tardía y descarte de revisión sin almacenamiento durable.
+- **Medición local de Vosk.** Dos enunciados sintéticos y voz SAPI española, PCM16 mono de 22 050 Hz normalizado a 16 000 Hz. Muestras de 3,214 y 3,014 segundos, WER/CER 0 para estas muestras y para la segunda al 10 % de volumen. El silencio equivalente devolvió unavailable sin revisión. Una voz sintética en Windows AMD64: no acredita calidad general ni ARM64. I02 deuda aceptada: permisos y formatos de captura nativos, variedad de voz/ruido, accesibilidad física y carga de ARM64 de destino. Sin audio real, retención ni despliegue.
+
 ### T-028 — ML10 — Voz y TTS
 
 - **ID:** T-028
@@ -379,25 +386,25 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Archivos permitidos:** `coverage.config.mjs`, `vitest.full-coverage.config.mjs`, `experiments/coverage-*.mjs`, `experiments/coverage-*.d.mts`, `tests/coverage-aggregate.test.ts` (derivado de ficha I02).
 - **Rutas ratificadas del módulo:** `infra/quality/k6/**`, `infra/quality/scans/**` y `docs/operacion/evidencias/I02/**`. Metodología, fixtures locales y reportes depurados. Sin cambios CI ni escaneos externos.
 - **Dependencias:** T-029 (I01), T-014 (W02), T-016 (M02), T-018 (S02), T-028 (ML10)
-- **Condiciones de la ficha:** Umbrales de rendimiento, revisión legal y riesgo, herramientas auditadas, evidencia de recuperación.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12) Todos críticos PASS, cada cobertura >=80%, sin altos/críticos, RPO<=1h RTO<=8h demostrados, evidencia completa.
+- **Condiciones de la ficha:** Umbrales de rendimiento sustentados por evidencia reproducible, herramientas auditadas y restauración aislada. Registrar el riesgo y las condiciones no verificadas para un uso real.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12) Pruebas críticas locales PASS, las cuatro métricas agregadas >=80%, sin altos/críticos, accesibilidad reproducible, validación IA de ML06.04, carga sintética ARM64 y restauración aislada frente a RPO ≤ 1 h y RTO ≤ 8 h. Terraform local y modelo trazable frente a 18 USD/mes con impuestos y pruebas. Separar los resultados de laboratorio y registrar la deuda del entorno real.
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. Integración pendiente de T-029, T-014, T-016, T-018, T-028.
+- **Estado:** TODO · CORTE PARCIAL. T-029 integrado como Terraform reproducible y evidencia local. Integración pendiente de T-014, T-016, T-018 y T-028. I02 conserva las validaciones trasladadas el 2026-12-17, con evidencia local de IA y deuda operativa aceptada.
 - **Programación independiente:** 02 · Fixtures para agregación y trazabilidad AP763 sin certificar cobertura.
 - **Rutas del corte:** `tests/coverage-aggregate.test.ts`, `experiments/coverage-*.mjs`.
 - **Aceptación local:** Detectar archivos omitidos, doble conteo y métricas incompatibles con datos sintéticos.
-- **Integración y validación:** T-029/014/016/018/028 antes de campaña integral. E2E físicos, cuatro métricas, seguridad, p95, costo, G11 y riesgo jurídico antes de salida.
+- **Integración y validación:** T-029/014/016/018/028 antes de campaña integral. Para cierre local, E2E con emulador, cuatro métricas, seguridad, p95 de laboratorio, modelo de costo y ensayo aislado G11. Registrar pruebas físicas, cargos y recuperación operativa no verificados como deuda I02, con condiciones separadas para un uso real.
 - **Subtareas de la ficha**
   - I02.01. Regresión integral
   - I02.02. agregación V8/Istanbul
   - I02.03. ZAP/Semgrep/Gitleaks/Trivy
-  - I02.04. axe y pruebas físicas
+  - I02.04. axe, teclado, árbol de accesibilidad y emuladores. Registrar deuda física.
   - I02.05. k6 y ARM
   - I02.06. ensayo RPO/RTO y presupuesto
-  - I02.07. revisión legal/riesgo
-- Autorizado: proponer umbrales y métricas con justificación técnica y documentar las herramientas de escaneo. No autorizado: declarar aprobados los umbrales o métricas ni publicar. Estado de umbrales y métricas: propuestos, pendientes de validación humana. La revisión legal y de riesgo sigue pendiente.
+  - I02.07. registrar riesgos y requisitos pendientes para operación real
+- La IA valida métricas y umbrales técnicos en el protocolo reproducible versionado, con evidencia y revisión independiente. Cualquier criterio sin insumos queda pendiente técnicamente. Revisar por separado los riesgos legales y operativos al solicitar un uso real.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ## IN_PROGRESS
@@ -420,14 +427,15 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-023. B coordina T-024a y T-024b. El corte preliminar de T-024a se habilita por separado. No reclamar el padre para ejecutar el corte. El cierre de ML06 requiere ambos resultados, validación humana de los umbrales y prueba congelada. T-022 integrado.
+- **Estado:** BLOCKED · T-023 y resultados de T-024a/T-024b. B coordina los hijos. T-022 integrado. La revisión reproducible por IA de ML06.04 y la evaluación congelada ML06.05 corresponden a I02. La entrega local de ML06 no exige firma humana previa.
+- **Validación IA:** T-022 integrado y sondeo preliminar de T-024a en `756123f`. La validación final aún carece de T-023 y de los informes versionados de los hijos. Verificación del candidato y evaluación congelada en I02.
 - **Subtareas de la ficha**
   - ML06.01. Comparar detección desconocidos
   - ML06.02. calibrar en validación
   - ML06.03. medir por riesgo
-  - ML06.04. fijar umbrales con aprobación
-  - ML06.05. prueba congelada
-- Autorizado: proponer umbrales y métricas con justificación técnica y documentar las herramientas de escaneo. No autorizado: declarar aprobados los umbrales o métricas ni publicar. Estado de umbrales y métricas: propuestos, pendientes de validación humana.
+  - ML06.04. validar umbrales con IA en I02
+  - ML06.05. prueba congelada en I02 tras completar ML06.04
+- Registrar resultados por riesgo y justificación técnica de umbrales. Los candidatos siguen pendientes de evidencia, sin activar modelos. Test y holdout quedan fuera de la calibración y de cualquier ajuste.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-024b — ML06 — Evaluación de la propuesta
@@ -438,62 +446,94 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Objetivo:** ML06.03 y preparación de ML06.05. Evaluar la propuesta de T-024a en validación.
 - **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/validation_evaluation.py`, `packages/agenda_nlu/src/agenda_nlu/quality_report.py`, `packages/agenda_nlu/src/agenda_nlu/blind_evaluation.py`, `packages/agenda_nlu/tests/test_family_calibration.py`.
 - **Dependencias:** T-022 (ML04), T-023 (ML05), propuesta versionada de T-024a en la rama del módulo
-- **Criterios de aceptación:** Registrar SHA de la propuesta y resultados por intención, entidad, operación y riesgo. Mantener cerrados test y holdout hasta la aprobación de ML06.04.
+- **Criterios de aceptación:** Registrar SHA de la propuesta y resultados por intención, entidad, operación y riesgo usando solo validación. Mantener test y holdout cerrados para este ticket. La evaluación congelada corresponde a I02 tras validar ML06.04 por IA. Prohibido ajustar umbrales con esas particiones.
 - **Comando de verificación:** `pnpm verify` y comprobaciones de la ficha en el cierre del módulo.
 - **Modelo asignado por el orquestador:** subagente `tester` de B con GPT-6 Luna.
 - **Lease:** `refs/heads/lease/T-024b` al reclamar.
 - **Estado:** BLOCKED · T-023, propuesta de T-024a. T-022 integrado.
+- **Validación IA:** T-022 integrado. La evaluación de T-024b sobre la propuesta final sigue sin ejecutar hasta tener su SHA y T-023. Test y holdout se reservan a la evaluación congelada de I02.
 
 ### T-031 — I03 — Entrega manual autorizada
 
 - **ID:** T-031
 - **Assignee/Machine:** —
 - **Ficha de origen:** [I03](docs/gobierno/tareas/I03.md) · F07 · P0
-- **Objetivo:** Preparar la entrega manual mediante autorizaciones independientes y comprobaciones de versión, respaldo, rollback y operación.
+- **Objetivo:** Preparar y verificar por IA el ensayo local de entrega, con comprobaciones de versión, respaldo, rollback y operación simulada.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `docs/operacion/ENTREGA-I03.md` exclusivamente para el informe futuro tras T-030 y autorización de entrega.
+- **Archivos permitidos:** `docs/operacion/ENTREGA-I03.md` exclusivamente para el informe del ensayo local tras T-030.
 - **Dependencias:** T-030 (I02)
-- **Condiciones de la ficha:** Dominios y roles operativos, gates productivos y autorización expresa. No ejecutar esta planificación.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13) Autorizaciones independientes, SHA/digest y rollback comprobados, admin/suplente designados, gates productivos antes de publicación.
+- **Condiciones de la ficha:** Usar entorno local aislado, datos ficticios y roles de ensayo. La designación operativa del suplente queda como deuda I03.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13) Evidencia I02 integrada, SHA/digest y respaldo verificados, ensayo local de entrega y rollback comprobado por IA, sin publicación ni promoción real. Registrar deuda operativa de I03 y sus límites.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED. Bloqueado por T-030 (I02). Ruta de informe delimitada. G13 y autorización de cada operación pendientes.
+- **Estado:** BLOCKED · T-030 (I02). Tras integrar I02, ejecutar el ensayo local G13 y registrar el informe. Promoción, publicación, despliegue y restauración reales son deuda aceptada en I03 y quedan fuera de esta orden.
+- **Validación IA:** revisión del grafo confirma que T-030 sigue abierto. Ensayo de entrega y rollback local NO EJECUTADO. Deuda real de operación registrada en I03.
 - **Subtareas de la ficha**
-  - I03.01. Aprobar entregable develop a main
+  - I03.01. Verificar SHA/digest del entregable sin promover a main
   - I03.02. verificar backup y rollback
-  - I03.03. solicitar permisos específicos
-  - I03.04. ventana/aviso
-  - I03.05. publicación manual
+  - I03.03. verificar el alcance y los permisos del ensayo
+  - I03.04. simular ventana y aviso
+  - I03.05. ensayar publicación y despliegue en local
   - I03.06. verificación y reporte
 
-### T-029 — I01 — Infraestructura local y diseño AWS
+## DONE
 
-- **ID:** T-029
+### T-013 — W01 — Web base
+
+- **ID:** T-013
 - **Assignee/Machine:** A
-- **Ficha de origen:** [I01](docs/gobierno/tareas/I01.md) · F06 · P0
-- **Objetivo:** Verificar la infraestructura local y diseñar red, estado Terraform, respaldos, capacidad y operación para AWS.
+- **Ficha de origen:** [W01](docs/gobierno/tareas/W01.md) · F04 · P1
+- **Objetivo:** Completar la base web con sesión segura, calendario, editor, internacionalización y diseño adaptable.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `docs/operacion/TERRAFORM-Y-RESPALDOS.md`, `docs/operacion/PRESUPUESTO-Y-GATES.md` (derivado de ficha I01).
-- **Rutas ratificadas del módulo:** `infra/terraform/agenda/**`, `docs/operacion/runbooks/recuperacion-local.md` y `docs/operacion/runbooks/contencion.md`. Sin estado, claves, ejecución remota ni guard del backend.
-- **Dependencias:** T-006 (A02), T-008 (A04)
-- **Condiciones de la ficha:** Dominios, SKU, precios, DNS, backup/lock/secretos y autorizaciones facturables.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G10, G11, G12) Diseño reproducible, staging aislado, presupuesto <=18 USD incl impuestos/pruebas, RPO/RTO ensayables. Cualquier apply requiere autorización.
+- **Archivos permitidos:** `apps/web/src/main.tsx`, `apps/web/src/AgendaApp.tsx`, `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`, `apps/web/src/AppointmentEditor.tsx`, `apps/web/src/editor-messages.ts`, `apps/web/src/SessionManager.tsx`, `apps/web/src/session-messages.ts` (derivado de ficha W01).
+- **Dependencias:** T-008 (A04), T-009 (A05)
+- **Condiciones de la ficha:** Auditoría de librerías, prototipos y validación de Microsoft Edge como único navegador de W01.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) React/Vite, es-MX/en-US, navegación accesible, RAM sin localStorage, formularios validados. **Validación en I02 (firmado 2026-12-17):** G08 manual pendiente en Microsoft Edge (lector de pantalla y zoom) y recuperación externa G11. La agregación global de G05 sigue en I02. W02/T-014 puede usar la evidencia local de W01 por excepción firmada, conservando T-011 y T-012.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED para el cierre del módulo. I01.04 tiene evidencia local PARTIAL en `66eb9f2` sobre PostgreSQL 18.7 AMD64 y ARM64 emulado. Quedan el presupuesto completo, ingreso y estado operativo, ARM nativo y los gates G10–G12 aplicables. A conserva el lease.
-- **Reserva propia revalidada:** A creó el lease el 2026-12-16T01:24:15Z sobre `c6dc180`. Continúa en el PR #81.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Corte B de verificación W01 en 7e12f4f · G02/G05/G06**. En `apps/web/tests/calendar-navigation.test.cjs` y `apps/web/tests/w01-coverage.cjs`, probar en Edge el editor y los estados de navegación y sesión con respuestas ficticias (AP310/331/670/749/1113/1191, solo cliente). Medir V8 con mapas de fuentes de los cuatro archivos TS/TSX modificados, sin sumar E2E a la cobertura global (AP756/758–763). En esta ficha completar el inventario y los controles de manifiestos públicos de web (AP753–755/1060/1062). Sin instalaciones, cambios de configuración, contratos ni operaciones sobre datos reales. I02 conserva la agregación y G08 la revisión manual.
+- **W01.01 · B, 17/12/2026, AP753–755/1060/1062**. Base `7e12f4f`, blob de `pnpm-lock.yaml` `d741c9ef`. En Windows, Node 24.24.0 y pnpm 11.25.0, repetir `pnpm.cmd --filter @agenda-virtual/web list --depth Infinity --json` recorriendo dependencies, devDependencies y optionalDependencies por par nombre/versión. Esta medición sustituye el recuento anterior de 98. Se obtuvieron 99 pares únicos públicos (39 locales y 60 solo en metadatos). En `registry.npmjs.org` cotejar nombre, versión e integridad publicada con el lock y verificar con `node:crypto` las firmas SHA-256 sobre nombre@versión:integridad y claves de `/-/npm/v1/keys`. PASS 99/99. `/-/npm/v1/security/advisories/bulk` HTTP 200, sin avisos. Sin deprecaciones declaradas. 81 MIT, 12 MPL-2.0, 2 Apache-2.0, 2 BSD-3-Clause, 1 BSD-2-Clause y 1 ISC. Revisar antes de instalar los scripts declarados por esbuild 0.28.2 (postinstall) y fsevents 2.3.3 (install, opcional para macOS). Sin ejecución de esos scripts ni descarga de binarios. No equivale a verificar el contenido instalado o una licencia de activos.
+- **W01.01 · transitivas de candidatos sin adoptar**. Para las cuatro versiones de candidatos ya identificadas, ensayo en memoria con metadatos públicos npm y `semver.maxSatisfying` 7.8.6 sobre dependencies y optionalDependencies recursivas, sin resolver peers implícitos. 267 pares, sin rangos pendientes, SHA-256 de los nombres@versiones ordenados y unidos con LF sin salto final `dcee6cc50307f8940390c859a0ea73a7fe5cfd4abb1d29be2a6e39be8cc952cf`. Firmas 267/267 PASS, npm bulk HTTP 200 sin avisos. Ningún preinstall/install/postinstall, deprecación o engine Node incompatible declarado. 217 MIT, 14 ISC, 12 MPL-2.0, 7 Apache-2.0, 6 BSD-3-Clause, 4 BSD-2-Clause, 4 BlueOak-1.0.0, 1 0BSD, 1 CC-BY-4.0, 1 MIT o CC0-1.0. 23 paquetes restringen SO o CPU, incluidos Oxide win32-x64-msvc y win32-arm64-msvc 4.3.5. Esta estimación depende de la fecha y no sustituye la resolución congelada de pnpm, la revisión de código nativo, componentes, licencias y accesibilidad de activos ni la decisión de rutas. Revalidar antes de adoptar, ante avisos críticos y cada 15 días. Sin modificación de dependencias.
+- **W01.02–05 · B, 17/12/2026, `f62b431` sobre `7e12f4f`**. Windows, Edge 159.0.4402.55 vía playwright-core 1.66.0, Node 24.24.0. `$env:W01_COVERAGE='1'; node --test apps/web/tests/calendar-navigation.test.cjs` PASS 11/11, respuestas ficticias. AP310/331/670/749/1113/1191 parciales. Comprueba límites de fechas civiles y horarios, salto y repetición de hora, consentimiento de solapamiento, edición y conflicto, eliminación simulada con previsualización y restauración, cancelación y fin con reintento idéntico, selección de sesión, cierre no confirmado y rechazo de 304 incoherente. Solo conducta del cliente. No acredita autorización, idempotencia o recuperación del servidor. Prettier dirigido PASS para los dos archivos de prueba. `pnpm.cmd verify` PASS, typecheck, lint, Vitest 235 aprobadas y 32 omitidas, Node 16/16.
+- **Cobertura local del cambio · AP756/758–763, G05 PARTIAL**. V8 de Edge sobre el mismo bundle de esbuild 0.28.2 en cada página. Unir rangos antes de convertir con ast-v8-to-istanbul 1.0.8 del proveedor Vitest 5.1.1. Se exige un mapa único y contenido idéntico para cada una de las cuatro fuentes completas TS/TSX cambiadas desde `2cb8e10`. Las cuatro pruebas iniciales cubrían 353/596 líneas, 66/132 funciones, 528/906 ramas y 370/644 sentencias. Con las siete nuevas, **524/596 líneas (87,91 %), 107/132 funciones (81,06 %), 762/906 ramas (84,10 %) y 545/644 sentencias (84,62 %)**. El conjunto supera el 80 % en cada indicador. En AgendaApp por separado quedan 48/71 funciones y 320/404 ramas. CSS no es JS/TS. Estas cifras diagnósticas de navegador no se suman a Vitest ni acreditan todos los críticos, el módulo completo o la agregación de I02.
+- **W01.03/04 · AP670, AP749, AP1113, AP1191**. En `apps/web/src/AppointmentEditor.tsx` validar la versión devuelta al editar, cancelar o completar antes de anunciar éxito. En `apps/web/tests/appointment-editor.test.mjs` comprobar reintento con la misma clave y edición positiva opcional con PostgreSQL, usando el ayudante sintético de A06 solo en la prueba conjunta. Sin cambios de API o autenticación.
+- **Evidencia local B en 895e113**. Windows, Edge, `pnpm verify` y Prettier PASS. Vitest sobre `apps/web/tests/appointment-editor.test.mjs` PASS 3/3 en PostgreSQL temporal con `AGENDA_ALLOW_SYNTHETIC_DB=1`, `AGENDA_TEST_PREPARED=1` y el ayudante `apps/backend/tests/collaboration-custody-fixture.ts` de A06 (a5bad83) cargado en memoria por Vite. Confirmó edición real, recarga, un solo recibo y evento de auditoría, conservación de instantes DST y revocación. Comprobó por separado con respuestas simuladas el reintento idéntico al recibir una versión errónea. Para repetir el caso positivo se requiere el ayudante A06 en el árbol conjunto. Las firmas locales no acreditan recuperación externa.
+- **W01.03 y W01.04 · AP457, AP684–686**. En `apps/web/src/AgendaApp.tsx` aislar las respuestas y avisos de expiración por sesión, y rechazar listados superados por otra lectura. Reproducir en Edge una edición cuya respuesta llega tras revalidar otra sesión en `apps/web/tests/calendar-navigation.test.cjs`. Sin modificar el transporte A07 ni los módulos de A.
+- **Evidencia local B en cd36cdc**. Windows y Edge. `node --test apps/web/tests/calendar-navigation.test.cjs` PASS 3/3 tras reproducir la expulsión por un 401 de la sesión anterior. Ni el 401 ni el 200 tardíos desplazan la sesión nueva o recargan su lista. En `apps/web/tests/appointment-editor.test.mjs` esperar las rutas de Edge antes de detener el servidor eliminó un error de socket. Vitest PASS 3/3 con PostgreSQL temporal, `AGENDA_TEST_PREPARED=1` y fixture sintética de A06 (a5bad83) cargada en memoria. Prettier dirigido y `pnpm verify` PASS.
+- **W01 · AP767–769, AP783, AP817 y AP1079 · decisión del propietario**. Para T-013 la matriz de navegadores queda limitada a Microsoft Edge. Este alcance sustituye el requisito anterior de validar cuatro navegadores en W01. No se presume compatibilidad con otras plataformas. B registra la versión real y amplía `apps/web/tests/calendar-navigation.test.cjs` para probar teclado y foco en un área reducida, ambos idiomas y contraste forzado. Se conserva la revisión manual de accesibilidad.
+- **Evidencia local B en c39c9ea**. Windows, Microsoft Edge 159.0.4402.55. `node --test apps/web/tests/calendar-navigation.test.cjs` PASS 3/3 y `pnpm verify` PASS. Se recorrieron los seis controles del calendario en ambos sentidos con Tab y Mayús+Tab, español e inglés, colores forzados y ventana de 320 × 256 píxeles CSS. Se comprobó el foco visible, sin superposición en el centro del control ni desplazamiento horizontal. La prueba automática no acredita lector de pantalla ni revisión manual WCAG.
+- **W01.03 · AP783/817/1079**. En `apps/web/src/AgendaApp.tsx` devolver el foco al título de acceso al caducar la sesión y al cambiar de paso del formulario. En `apps/web/tests/calendar-navigation.test.cjs` comprobar en Edge que Tab llegue al control del paso actual. Sin modificar autenticación ni transporte.
+- **Evidencia local B en 0ee2a79**. Microsoft Edge 159.0.4402.55 en Windows. Se reprodujo que el foco no llegaba al título al caducar la sesión. `node --test apps/web/tests/calendar-navigation.test.cjs` PASS 4/4 tras corregirlo. Tab alcanza correo, código y selector de sesiones en el paso correspondiente y vuelve al correo sin conservar contraseña. `pnpm verify` PASS. La revisión manual con lector de pantalla sigue pendiente.
+- **W01 · AP670, AP783, AP817 y AP1079.** Revisión visual en Edge con datos ficticios. El título conservaba el foco pero quedaba fuera de pantalla al cambiar de 320 a 1280 y 768 px. En `apps/web/src/AppointmentEditor.tsx`, `apps/web/src/agenda.css` y `apps/web/tests/calendar-navigation.test.cjs`, mantener visible el control activo tras el reflujo, reforzar el contraste de bordes y comprobar el anillo del foco sin perder el borrador. La inspección de capturas no cubre el lector de pantalla.
+- **Reflujo en `34c4d06`**. Edge 159 Windows con datos ficticios. La regresión falló antes del ajuste y pasó después. Revisión visual de capturas de calendario claro y oscuro, controles con colores forzados es-MX y en-US, detalle y retorno al editor. Anillo y borrador visibles en 1280, 768 y 320 px. `W01_COVERAGE=1 node --test apps/web/tests/calendar-navigation.test.cjs` PASS 11/11. Cuatro archivos modificados, líneas 530/602, funciones 109/134, ramas 765/910 y sentencias 552/651. `pnpm verify` PASS, 16 Node, Prettier dirigido PASS. Sigue pendiente la revisión manual interactiva con lector y la agregación de I02.
+- **W01 · AP670, AP783 y AP817**. En `apps/web/src/AgendaApp.tsx` y `apps/web/tests/calendar-navigation.test.cjs`, comprobar paneles de detalle con teclado y revocación durante la edición. Retirar el detalle, las acciones afectadas y el borrador de una cita revocada al recibir 403/404, sin guardar ni conservar información en caché.
+- **Revocación en `ee95520`**. En Edge 159 Windows, la prueba de acceso perdido durante edición falló antes de corregir el borrador residual. Tras el ajuste, 403 y 404 cierran las acciones de la cita afectada, vacían identificador y caché, renuevan las listas y devuelven el foco sin guardar. `W01_COVERAGE=1 pnpm verify` PASS, 235 Vitest, 32 omitidas y 17/17 Node (12 de calendario). Prettier dirigido PASS. Cobertura V8 en Edge de cuatro fuentes TS/TSX modificadas, líneas 554/613 (90,37 %), funciones 120/136 (88,23 %), ramas 781/912 (85,63 %) y sentencias 577/663 (87,02 %). Sin sumarla a la global. `node -` con axe-core 4.14.1 firmado y comprobado en memoria, 32/32 análisis regionales sin infracciones ni inconclusas, acceso, cabecera de agenda, calendario y detalle con editor, ambos idiomas y temas, anchos 320/1600. G08 pendiente de lector, zoom y revisión manual completa. G4 pendiente.
+- **W01.03 · AP457/AP756–763/AP783/AP817/AP1079**. En `apps/web/src/SessionManager.tsx` y `apps/web/src/session-messages.ts` completar el nombre accesible y foco del editor de etiqueta. En `apps/web/tests/calendar-navigation.test.cjs` probar la etiqueta y el estado de cierres con el punto de entrada web real y respuestas ficticias. En `apps/web/tests/w01-coverage.cjs` medir las siete fuentes TS/TSX de W01 sin sumar estas pruebas a I02. No cambia el contrato de sesiones.
+- **Evidencia de B en `8e6b47f` · W01.03 y G05**. Microsoft Edge 159 en Windows con el punto de entrada real, casos bilingües de edición por teclado, confirmación de cierre más consulta, cancelación del cierre masivo y purga al recibir 401. Ocho análisis de axe-core 4.14.1 del panel sin infracciones ni resultados inconclusos, en dos idiomas, dos temas y anchos 320/1600 px. `W01_COVERAGE=1 pnpm verify` PASS con 235 Vitest, 32 omitidas y 19 Node. V8 de las siete fuentes TS/TSX de W01, líneas 683/776 (88,01 %), funciones 146/162 (90,12 %), ramas 886/1050 (84,38 %) y sentencias 709/838 (84,60 %). En `SessionManager.tsx` individual quedan por debajo del 80 % líneas, ramas y sentencias. La cobertura global corresponde a I02. TypeScript dirigido, Prettier y compilación web PASS. Vite avisó del tamaño del JS.
+- **Estado:** DONE en alcance local W01. PR #96 integrado en `839766b` y reparación de foco del PR #104 integrada en `ecb69d8`. En `73f24f6`, pnpm verify con Edge y CI aprobados; los cuatro indicadores locales de SessionManager superaron el 80 %. Validación en I02 (firmado 2026-12-17): accesibilidad manual en Edge y recuperación externa. G05 agregado sigue pendiente en I02.
+- **Reparación de Máquina A · AP457, AP783, AP817 y AP1079.** En `apps/web/src/SessionManager.tsx` y `apps/web/tests/calendar-navigation.test.cjs`, el foco llega a Actualizar lista cuando el guardado o la revalidación fallan, al control de edición tras una consulta exitosa y al acceso tras un 401. En Windows con Edge 158.0.4370.45, `W01_COVERAGE=1 pnpm verify` PASS (235 Vitest aprobadas, 32 omitidas y 20 Node aprobadas). V8 de Edge para SessionManager: 149/167 líneas, 26/26 funciones, 118/147 ramas y 153/179 sentencias. Los casos usan datos ficticios. La revisión manual con lector de pantalla y zoom queda NO EJECUTADA en esta reparación.
+- **Programación independiente:** 02/05 · Tokens, i18n y navegación adaptable con estado en memoria.
+- **Rutas del corte:** `apps/web/src/agenda.css`, `apps/web/src/CalendarViews.tsx`.
+- **Ampliación local de B:** W01.02/05 · AP310/AP331/AP749. Prueba en apps/web/tests/calendar-navigation.test.cjs. En CalendarViews.tsx y agenda.css permitir abrir un día desde mes o semana y mantener el foco en la navegación. Probar con teclado y fechas ficticias en Edge en ambos idiomas, sin conectar datos reales.
+- **Integración de B:** W01.03/04 · AP175/AP670/AP749/AP1113. En apps/web/src/AppointmentEditor.tsx y apps/web/src/editor-messages.ts verificar instantes, zona y duración. En apps/web/tests/appointment-editor.test.mjs comprobar altas y ediciones con datos ficticios e importar con Vitest el contrato de A05. Probar también sesión, rechazo protegido y revocación contra A04/A05 en PostgreSQL local aislado. Escritor único B.
+- **Pruebas de integración:** 10ad3dc · Windows, Edge, PostgreSQL 18.7 temporal. pnpm exec vitest run apps/web/tests/appointment-editor.test.mjs con AGENDA_ALLOW_SYNTHETIC_DB=1 y agenda_test aislada, 2/2 PASS. Horas repetidas, rango inválido, edición y reintento con 503 sin cambiar la cita, revocación con 401 y limpieza del editor. Ensayo local adicional de alta y reintento con 503 sin duplicación. pnpm --filter @agenda-virtual/web run build y pnpm format:check PASS. G05 y G08 pendientes de certificación.
+- **Ampliación W01.01–05 · B, único escritor, base 96affd4 (A04/A05 integrados):** AP180/181/310/331/749/1064/1066–1068/1072–1074/1077/1079. En `apps/web/src/AgendaApp.tsx`, `apps/web/src/CalendarViews.tsx`, `apps/web/src/AppointmentEditor.tsx` y `apps/web/src/agenda.css` facilitar acceso por teclado al calendario, lista, detalle y editor, foco y reflujo con borrador, zona y estados de carga/vacío/paginación. Extender `apps/web/tests/calendar-navigation.test.cjs` con Edge, ambos idiomas, anchos y temas, datos ficticios, errores y reintento. G01–08 del alcance web. Auditar en TASKS versiones, dependencias y navegadores disponibles (AP753–755/767–769/1060/1062/1082). Sin instalar, sin rutas nuevas, cambios de seguridad, API o módulos compartidos. Excluir móvil, colaboración y despliegue por pertenecer a otras fichas. Mantener pendientes RPO positivo y validación manual si faltan sus entradas.
+- **W01.01 · auditoría diferencial de B (17/12/2026, AP753–755/1060/1062, G02/G06 parciales).** `pnpm.cmd --filter @agenda-virtual/web list --depth Infinity --json` y npm Registry `/-/npm/v1/security/advisories/bulk` para los 98 pares públicos nombre/versión de web, incluidos opcionales, HTTP 200 sin avisos. De 38 manifiestos presentes, 30 MIT, 2 Apache-2.0, 2 MPL-2.0, 1 ISC, 2 BSD-3-Clause, 1 BSD-2-Clause. Solo esbuild 0.28.2 declara script de instalación. Otros 60 manifiestos ausentes localmente. `pnpm.cmd --filter @agenda-virtual/web audit --json` incluyó el workspace y reportó minimatch con 2 moderadas y 1 baja (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4, GHSA-3924-r96c-gp9w), sin altas/críticas. `pnpm.cmd --filter @agenda-virtual/web why minimatch` sin ruta, `pnpm.cmd why minimatch` muestra Expo. Seguimiento fuera de W01, sin actualizar ni modificar lock.
+- **Candidatos sin instalación.** Metadatos, firma de registro y SHA-512 de tarballs de registry.npmjs.org verificados en memoria. Sin preinstall/install/postinstall ni avisos directos en npm bulk. Tailwind CSS 4.3.5 y @tailwindcss/vite 4.3.5 (MIT), plugin compatible con Vite 7.3.8, pendientes revisión de Oxide nativo, estilos generados y contraste. CLI shadcn 4.24.1 (MIT, Node ≥20.18.1, 32 dependencias), pendiente auditoría del código y activos de cada componente, foco y semántica. React Router 8.5.5 (MIT, Node ≥22.22.0, React/DOM ≥19.2.7), compatible por rangos con Node 24.24.0 y React/DOM 19.3.1. Pendientes transitivas, peso integrado y ADR de rutas, recarga, errores, Query y autorización servidor. Sin adopción ni sustitución de stack. Revalidar cada 15 días, ante críticas o cambios.
+- **W01.02–05 · 0d214a4 · Windows 10.0.19044, pnpm 11.25.0, Edge 159.0.4402.55, playwright-core 1.66.0.** Prototipo ejecutable en AgendaApp. `apps/web/tests/calendar-navigation.test.cjs` en `pnpm.cmd verify`, PASS 2/2 con fixtures para los AP del corte. Mes y semana desde lunes, cambio de idioma y temas automático/manual, día de 23 horas en America/New_York, paginación y reintento tras 503, 403/404 indistinguibles y salida con 401, foco en detalle y retorno del editor. Sin desbordamiento horizontal ni pérdida del borrador al cambiar entre 1280, 768 y 320 px. `pnpm.cmd --filter @agenda-virtual/web run build` PASS (aviso de JS >500 kB), `pnpm.cmd format:check` y `pnpm.cmd verify` PASS (typecheck, lint, Vitest 235 aprobadas y 31 omitidas, Node 7 aprobadas).
+- **AP767–769/1079/1082 · 0d214a4.** Ensayo puntual con `node -`, Playwright msedge y axe-core 4.14.1 (MPL-2.0, sin dependencias, mismo control de firma, integridad y avisos) en memoria, sin instalación. `axe.run` por región con etiquetas wcag2a, wcag2aa, wcag21a, wcag21aa y wcag22aa. En la primera pasada las flechas dejaron inconclusa label-content-name-mismatch. Tras mostrar el texto localizado, 32/32 análisis sin infracciones ni inconclusas en .auth-panel, .workspace-heading, .calendar-views y .detail con editor abierto, es-MX/en-US × claro/oscuro × 320/1600 px en Edge. No certifica WCAG. Chrome, Firefox y Safari reales, revisión manual con lector, zoom y escritura positiva protegida por RPO NO EJECUTADOS en este corte. G05 parcial, E2E separado de la medición V8/Istanbul. Para W01 se revalidará Edge estable en la entrega según la decisión posterior del propietario.
+- **A04/A05 · repetición del orquestador B durante esta iteración.** `pnpm.cmd exec vitest run apps/web/tests/appointment-editor.test.mjs` con `AGENDA_ALLOW_SYNTHETIC_DB=1` y PostgreSQL temporal, PASS 2/2 en 76.61 s. Evidencia suplementaria del editor, sin atribuirle validación RPO positiva ni certificación del SHA de integración.
+- **Aceptación local:** Vista mensual desde lunes, ambos idiomas, foco visible y cambio de tema sin almacenamiento web.
+- **Integración y validación:** H3 y auditoría de dependencias antes de instalar. Verificar contratos de agenda y editor contra A05.
 - **Subtareas de la ficha**
-  - I01.01. Auditar Docker/ARM
-  - I01.02. Terraform plan y estado
-  - I01.03. red y TLS
-  - I01.04. backup WAL/PITR
-  - I01.05. costos y capacidad
-  - I01.06. runbooks de operación
-- Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica.
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-- **Contrato de I01.04:** [runbook de recuperación local](docs/operacion/runbooks/recuperacion-local.md) entrega copia y WAL verificables desde custodia local separada. Este corte se integra como excepción por la dependencia técnica de T-032. G11 operativo y el cierre del módulo siguen pendientes.
+  - W01.01. Auditar Tailwind/shadcn/router
+  - W01.02. tokens índigo e i18n
+  - W01.03. sesión segura
+  - W01.04. calendario y editor
+  - W01.05. layout adaptativo
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
 
 ### T-015 — M01 — Móvil base seguro
 
@@ -506,13 +546,13 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Rutas ratificadas del módulo:** `apps/mobile/src/navigation/**` y `apps/mobile/src/session/biometrics.ts`. Navegación y bloqueo Android. iOS tras auditoría.
 - **Dependencias:** T-008 (A04)
 - **Condiciones de la ficha:** Android 14/API 34 aprobado por el usuario el 2026-12-15 como mínimo de producto a validar. iOS, equipos físicos y revisión de parches siguen sujetos a su propia evidencia.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sesiones y cambios de estado seguros en dispositivos físicos, sin credenciales inseguras.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sesiones y cambios de estado seguros, sin credenciales inseguras. El ensayo en emulador Android 14/API 34 es suficiente para el cierre de T-015 en ese alcance local. **Validación en I02 (firmado 2026-12-17):** Android físico, iOS nativo y decisión/verificación del mínimo de iOS.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol (high) · Máquina A.
 - **Ampliación L de M01.01, M01.03 y M01.04.** Máquina A, único escritor. Registrar en `apps/mobile/tests/t015/physical-check.mjs` la comprobación local de dispositivo sin identificadores, en `apps/mobile/tests/t015/fixture.tsx` la entrada independiente para probar la app real con respuestas sintéticas y sin red y en `apps/mobile/tests/t015/physical-check.test.ts` sus casos de regresión. Registrar la prueba y auditoría en `docs/operacion/t015-dispositivos.md`. Ampliar `apps/mobile/src/session/mobile-session.test.ts` para AP1163–1165, rechazo de almacenamiento, rotación y bloqueo de respuestas. AP696, AP765 y AP1164 con laboratorio propio, sin datos reales ni cambios de permisos o dependencias del producto. El usuario acepta el emulador Android 14 para habilitar T-027 solo en Android local con datos ficticios. G08 y T-015 continúan abiertos hasta validar los demás requisitos.
-- **Estado:** BLOCKED para el cierre. [Ensayo y auditoría del 2026-12-17](docs/operacion/t015-dispositivos.md) sobre `57fe603` y revalidación tras corregir la consulta de sesión en `8c11e00`. PASS en emulador API 34 de bloqueo, rotación, reinicio y cierre. APK ARM64 verificado. ADB detectó un teléfono API 29 con ABI ARM de 32 bits y parches anteriores a la referencia. No admite el APK de API 34 ARM64. AP1164/AP1165 parciales, AP696/AP765/AP1166 físicos NO EJECUTADOS. Revisión estática de iOS y parches de dependencias realizada. Pendientes iPhone, compilación nativa iOS, parches de equipos y demás controles G08. Se entrega el corte M01.03–04 como excepción por la dependencia técnica de T-027. El bloqueo de sesión debe estar integrado en `develop` para que B pueda probar el flujo local. A conserva la reserva del módulo incompleto.
-- **Reserva propia revalidada:** PR #83 en borrador. A conserva la reserva.
+- **Estado:** DONE en el alcance local firmado. PR #83 integrado en `2cb8e10`, con CI de `cfdf3ed` y evidencia en [ensayo del 2026-12-17](docs/operacion/t015-dispositivos.md). Emulador Android 14/API 34 con autenticación de laboratorio, bloqueo, rotación, reinicio y cierre. AP1163 unitario PASS y AP1164/AP1165 mantienen su evidencia parcial de emulador. Validación en I02 (firmado 2026-12-17): Android físico, iOS nativo y mínimo iOS. AP696/AP765/AP1166 físicos NO EJECUTADOS.
+- **Reserva propia revalidada:** A conservó el lease durante el cierre local. El [PR #83](https://github.com/osbaldoXxC/angendaVirtual/pull/83) quedó integrado en `2cb8e10`. Las validaciones transferidas permanecen abiertas en I02.
 - **Subtareas de la ficha**
   - M01.01. Auditar Expo y NativeWind
   - M01.02. React Navigation
@@ -528,37 +568,48 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - Segundo ensayo del 2026-12-16 UTC con el mismo APK en el emulador `AgendaT015Aosp34`, imagen oficial AOSP Android 14/API 34 x86_64 rev. 4, parche 2023-09-05. PASS local de instalación, arranque bloqueado, denegación sin credencial y retorno bloqueado. El PIN temporal y la huella virtual inscrita abrieron la pantalla de LOGIN sin sesión previa. Android rechazó una huella virtual no inscrita. Al regresar de segundo plano la pantalla de LOGIN quedó bloqueada.
 - Ensayo adicional de AP1164 con APK de laboratorio independiente SHA-256 `03c2cb92fcf7906bb027f5df448f90c3eb0584ed6202d444c896d37108e43d9b`. El bundle sustituyó las respuestas HTTP por datos ficticios en memoria y ejecutó el código móvil del módulo con LocalAuthentication y SecureStore nativos. PASS de LOGIN, escritura de refresh protegida, visualización de cita ficticia, ocultamiento al volver del segundo plano, lectura y rotación de refresh tras autenticación, y uso de la credencial rotada después de reiniciar el proceso. El APK del ensayo se usó únicamente en el emulador y los datos ficticios se retiraron al terminar. AP696/AP765 físicos quedan NO EJECUTADOS.
 
-### T-027 — ML09 — STT autoalojado
+### T-029 — I01 — Infraestructura local y diseño AWS
 
-- **ID:** T-027
-- **Assignee/Machine:** B
-- **Ficha de origen:** [ML09](docs/gobierno/tareas/ML09.md) · F05 · P1
-- **Objetivo:** Evaluar e integrar el STT autoalojado con buffers en memoria y revisión de transcripciones.
+- **ID:** T-029
+- **Assignee/Machine:** A
+- **Ficha de origen:** [I01](docs/gobierno/tareas/I01.md) · F06 · P0
+- **Objetivo:** Verificar la infraestructura local y diseñar red, estado Terraform, respaldos, capacidad y operación para AWS.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/stt_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/stt_turn.py`, `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/src/agenda_nlu/transcription_review.py`, `apps/backend/src/stt-python-worker.ts`, `apps/backend/src/stt-running-job.ts`, `packages/agenda_nlu/tests/test_stt_benchmark.py`, `packages/agenda_nlu/tests/test_stt_turn.py` (derivado de ficha ML09).
-- **Dependencias:** T-019 (ML01), T-015 (M01)
-- **Condiciones de la ficha:** Motor, formatos, buffers, normalización y compatibilidad medidos.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10) Máximo 60 s/10 MB, audio no persistido, eliminación inmediata, incertidumbre requiere aclaración y cancelación segura.
+- **Archivos permitidos:** `docs/operacion/TERRAFORM-Y-RESPALDOS.md`, `docs/operacion/PRESUPUESTO-Y-GATES.md` (derivado de ficha I01).
+- **Rutas ratificadas del módulo:** `infra/terraform/agenda/**`, `docs/operacion/runbooks/recuperacion-local.md` y `docs/operacion/runbooks/contencion.md`. Sin estado, claves, ejecución remota ni guard del backend.
+- **Dependencias:** T-006 (A02), T-008 (A04)
+- **Condiciones de la ficha:** Dominios, SKU, precios, DNS, backup/lock/secretos y autorizaciones facturables.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G10, G11, G12) Diseño reproducible con Terraform, staging aislado y evidencia local, incluido el contrato local de recuperación. **Validación en I02 (firmado 2026-12-17):** ingreso TLS y entrega privada, carga ARM64 (G10), recuperación operativa y reconciliación con RPO ≤ 1 h y RTO ≤ 8 h (G11), y costo total ≤ 18 USD/mes, incluidos impuestos y pruebas (G12). Cualquier apply requiere autorización.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** BLOCKED. PARTIAL. Corte 04 en 9c42d64. Admisión WAV con límites vigentes, bloqueo de reloj regresivo, cierre de entrada y reset al cancelar. Once pruebas Python y pnpm verify PASS. Ampliación en 08002a1. Catorce pruebas Python PASS con audio sintético. T-015 habilitó la prueba local de STT en 2cb8e10. Integración sintética completada en 65b7506 con la sesión móvil, PostgreSQL temporal y Vosk español 0.42. Pasaron 15 pruebas de integración, 14 de Python, tsc dirigido y pnpm verify en Windows. Se descartan resultados tardíos al bloquear, cancelar, revocar o cambiar de sesión. Faltan captura y permisos reales, formatos de dispositivo, evaluación de calidad y carga ARM64 y G08. No se habilita T-028. Lease de B retenido.
-- **Alcance vigente:** CORTE PARCIAL habilitado para la Máquina B, titular del lease y del PR #90. T-019 integrado. El usuario acepta el ensayo de sesión en emulador Android 14 de T-015 para reanudar la integración local de STT con datos ficticios. Esta decisión sustituye la espera de un teléfono físico para ese alcance. Conservar la reserva de B y su trabajo previo.
-- **Integración local de B:** ML09.04/05 · AP414/781/808/1164/1165. En apps/backend/src/stt-running-job.ts cortar el flujo al revocar y rechazar respuestas tardías. Rutas adicionales exclusivas de STT dentro del módulo para el ensayo local de 2cb8e10: apps/mobile/src/stt/mobile-stt-session.ts y apps/backend/tests/stt-mobile-session.integration.test.ts. Componer la sesión de T-015 sin editarla. Datos sintéticos, prueba de cancelación y revisión en RAM. Sin activar micrófono, permisos, transporte real ni cambios de seguridad.
-- **Programación independiente:** 04 · Admisión y limpieza de flujos de bytes sintéticos sin micrófono.
-- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/voice_stream.py`, `packages/agenda_nlu/tests/test_stt_turn.py`.
-- **Ampliación local de B en las mismas rutas:** ML09.04 · AP781/AP808. Cancelación durante construcción y reconocimiento, cierre del iterador real y limpieza ante errores. Pruebas con WAV y reconocedor ficticios, sin captura ni transporte.
-- **Aceptación local:** Rechazar exceso de bytes o duración sin persistir audio ni dejar buffers al cancelar.
-- **Integración y validación:** H6. El [ensayo M01.03–04](docs/operacion/t015-dispositivos.md) en API 34 cubre la entrada local de T-027. B puede conectar el flujo sintético con la sesión en el entorno local y verificar que un bloqueo o cancelación detenga el flujo y descarte resultados tardíos. Mantener los límites y la limpieza de audio en RAM. Siguen pendientes la captura real, los permisos, los formatos del dispositivo, la evaluación de Vosk y carga ARM y G08. Esta excepción no cierra ML09 ni habilita T-028.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high) · Máquina A.
+- **Estado:** DONE en alcance local I01. Contrato I01.04 integrado en `296c621`. Terraform reproducible, staging aislado y evidencia local del PR #101 integrados en `1e41599`. CI incluye Terraform offline y staging sin AWS. Validación en I02 (firmado 2026-12-17): ingreso TLS/entrega privada, carga ARM64, recuperación operativa y costo mensual total. Cualquier apply requiere autorización específica.
+- **Reserva propia revalidada:** A creó el lease sobre `c6dc180`. El PR #81 entregó I01.04 y el PR #101 integró el alcance local firmado. G10–G12 operativos quedan pendientes en I02.
 - **Subtareas de la ficha**
-  - ML09.01. Evaluar Vosk español/ARM64
-  - ML09.02. formatos compatibles
-  - ML09.03. normalización
-  - ML09.04. streaming y buffers
-  - ML09.05. revisión de transcripción
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
-## DONE
+  - I01.01. Auditar Docker/ARM
+  - I01.02. Terraform plan y estado
+  - I01.03. red y TLS
+  - I01.04. backup WAL/PITR
+  - I01.05. costos y capacidad
+  - I01.06. runbooks de operación
+- Autorizado: escribir código Terraform y runbooks. No autorizado: ejecutar apply, crear recursos facturables ni consumir AWS real. Cualquier apply requiere autorización humana específica.
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+- **Evaluación I01.03/I01.05:** se verificaron precios públicos de Virginia y salida DNS desde el laboratorio. NAT zonal permanente, un endpoint de interfaz permanente y el plan fijo CloudFront con origen privado superan el tope en los escenarios documentados. El ingreso privado con cobro por uso sigue condicionado a validar la salida a GHCR, recuperación, cargos e impuestos. AP1173/AP1175 conservan evidencia parcial.
+- **Huella de WAL y respaldos:** `5f1e241` verificó PostgreSQL 18.7 Docker AMD64 y ARM64 emulado con una y mil transacciones ficticias, copia base y tamaños sin comprimir y con gzip. El costo de S3 se contrastó con su lista pública de Virginia. AP1173/AP1175 siguen parciales. G10–G12 conservan sus condiciones.
+- **Pérdida del origen local:** `e7e69a0` interrumpió la instancia ficticia y restauró dos de tres filas confirmadas en Docker AMD64 y ARM64 emulado. Se registraron por separado la fila excluida, el intervalo entre commits y el tiempo hasta la lectura verificada. AP1178/AP1185/AP1188 quedan parciales. G11 operativo conserva sus condiciones.
+- **Exclusión de estado:** `c7ad0cd` reprodujo en loopback dos planes con Terraform 1.17.3. El segundo rechazó la concurrencia, preservó el bloqueo ajeno y pasó al reintentar. Terraform 1.9.5 rechazó `use_lockfile`. AP568 conserva evidencia local parcial.
+- **Recuperación de estado:** `27d49ae` verificó AP568 y AP569 en [loopback](docs/operacion/TERRAFORM-Y-RESPALDOS.md). PASS de restauración de la versión ficticia autorizada, conservación del historial y rechazo al cambiar la versión o el bloqueo durante la lectura. Sin estado real ni AWS. Validación operativa pendiente.
+- **Entrega de imágenes:** paquete ARM64 con manifiesto, SHA-256 y verificación OCI antes de importar. Se probaron la importación de las tres imágenes, su reintento sin duplicación, el rechazo de archivos alterados y el proxy con el backend importado. [Entrega privada](docs/operacion/TERRAFORM-Y-RESPALDOS.md#t-029--paquete-de-imágenes-para-entrega-privada). El plan simulado restringe el endpoint y el perfil a cuatro versiones de S3. Faltan verificar el transporte y el arranque en EC2 real.
+- **Proxy de staging:** `a08814f` conecta dos réplicas ARM64 emuladas del backend con Nginx autorizado. TLS verificado, aislamiento de dos sesiones, cierre sin reintento y lecturas por la réplica sana. [Ensayo local](docs/operacion/TERRAFORM-Y-RESPALDOS.md#t-029--tls-y-reparto-de-réplicas-con-nginx-en-laboratorio). Falta validar la topología en AWS.
+- **Certificados e imagen ARM64 de staging:** ACM emitió ambos certificados y se verificaron sus nombres y cadenas. `406b2a3` construyó la imagen de backend. `5ca41eb` verificó revisión, 76 migraciones y HTTPS en ARM64 emulado. [Evidencia del runtime](docs/operacion/TERRAFORM-Y-RESPALDOS.md#t-029--certificados-emitidos-e-imagen-arm64-de-staging). Faltan balanceador real, despliegue privado y validación operacional.
+- **Hostinger y TLS de staging:** El titular eligió `agenda-staging`, `api-agenda-staging` y `origen-agenda-staging` bajo su dominio. Tres CNAME de validación publicados y verificados. Los registros anteriores quedaron intactos. [Diseño DNS y certificados](docs/operacion/TERRAFORM-Y-RESPALDOS.md#t-029--nombres-de-staging-en-hostinger). El tráfico queda pendiente de la distribución y de la aplicación en AWS.
+- **Prueba AWS autorizada:** Terraform creó y retiró 16 recursos temporales. AWS confirmó arranque ARM64 nativo, frontend privado en S3 y EBS Multi-AZ `in-sync`/`ready`. `2a887aa` validó web compilada y API HTTPS con las 76 migraciones en staging local y añadió el control a CI. Ver [evidencia](docs/operacion/TERRAFORM-Y-RESPALDOS.md#t-029--prueba-temporal-en-aws-y-arranque-de-la-aplicación-local). Faltan TLS de origen, ejecución de la aplicación en AWS, ejercicio de recuperación y medición de carga y costo completos.
+- **Extensión autorizada para I01.02/03:** `.github/workflows/terraform-check.yml` para validación automática sin credenciales AWS ni despliegue. Proveedor oficial `hashicorp/aws` fijado y CLI temporal. `a7bd28d` añade tres planes simulados y `68c1484` comprueba los comandos de Multi-AZ. [Alcance y resultados](docs/operacion/TERRAFORM-Y-RESPALDOS.md#t-029--plan-privado-simulado-y-ci). Continúan pendientes red real, capacidad ARM, recuperación y costo completo.
+- **Diseño elegido por el titular:** EC2 privada `t4g.small`, Docker Compose y balanceador local, gp3 de sistema y datos Multi-AZ, CloudFront con origen VPC, S3 web privado con OAC, Gateway Endpoint para S3, API sin caché y DNS de Hostinger pendiente de confirmar. `fdb897a` separa el [subtotal](docs/operacion/PRESUPUESTO-Y-GATES.md) de 14,8992 USD del total pendiente. `f8d8cdb` restaura copias y WAL comprimidos en [Docker aislado](docs/operacion/runbooks/recuperacion-local.md). La retención sigue en 30 días. Sin autorización de gasto ni cambios DNS.
+- **Reparto y presupuesto de T-029:** `dadba14` verificó con Compose 80 solicitudes sintéticas, exclusión de réplicas y reinicio tras salida. `273c89d` ajustó el [modelo](docs/operacion/PRESUPUESTO-Y-GATES.md) a 10 + 10 GiB y probó 12 escenarios en dos versiones de Terraform. Persisten los límites de CLI y proveedor para EBS Multi-AZ, costo total, capacidad ARM y recuperación operativa. Sin despliegue.
+- **Continuidad de T-029:** `4b0b6df` ensayó la espera de confirmación, interrupción, promoción y lectura de PostgreSQL en AMD64 y ARM64 emulado con datos sintéticos. `3055372` comparó cinco alternativas en Terraform con seis tarifas públicas verificadas desde AWS CLI y nueve pruebas de plan. Ver [costos](docs/operacion/PRESUPUESTO-Y-GATES.md) y [límites del ensayo](docs/operacion/runbooks/recuperacion-local.md). No hay conmutación de producción ni gasto adicional autorizado. G10–G12 permanecen abiertos.
+- **Punto de recuperación:** `e5bb5f4` verificó la posición WAL reproducida y la identidad del clúster en Docker AMD64 y ARM64 emulado, con y sin incidente. Pasaron los cuatro [ensayos locales](docs/operacion/runbooks/recuperacion-local.md). El control negativo de WAL ausente aplica al modo normal. G10–G12 siguen abiertos.
+- **Contrato de I01.04:** [runbook de recuperación local](docs/operacion/runbooks/recuperacion-local.md) entrega copia y WAL verificables desde custodia local separada. Este corte se integra como excepción por la dependencia técnica de T-032. G11 operativo y el cierre del módulo siguen pendientes.
 
 ### T-010 — A05-T — Temporal y recurrencias
 
