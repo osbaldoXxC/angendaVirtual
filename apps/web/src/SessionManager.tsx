@@ -32,15 +32,25 @@ export function SessionManager({
   const labelInput = useRef<HTMLInputElement>(null);
   const labelHelpId = useId();
   const labelButton = useRef<HTMLButtonElement>(null);
+  const refreshButton = useRef<HTMLButtonElement>(null);
+  const closePanelButton = useRef<HTMLButtonElement>(null);
   const restoreLabelFocus = useRef(false);
   useEffect(() => {
+    if (busy || status === "loading") return;
     if (editingLabel) {
       labelInput.current?.focus();
-    } else if (restoreLabelFocus.current && labelButton.current) {
-      labelButton.current.focus();
-      restoreLabelFocus.current = false;
+      return;
     }
-  }, [editingLabel, sessions, busy]);
+    if (!restoreLabelFocus.current) return;
+    restoreLabelFocus.current = false;
+    if (document.activeElement === document.body) {
+      const target =
+        refreshButton.current ??
+        labelButton.current ??
+        closePanelButton.current;
+      target?.focus();
+    }
+  }, [editingLabel, status, busy]);
   useEffect(
     () => () => {
       generation.current++;
@@ -230,8 +240,10 @@ export function SessionManager({
           <button
             type="button"
             disabled={busy}
+            ref={closePanelButton}
             onClick={() => {
               generation.current++;
+              restoreLabelFocus.current = false;
               setOpen(false);
               setSessions([]);
               setSelected(null);
@@ -254,7 +266,19 @@ export function SessionManager({
           {(status === "error" ||
             status === "uncertain" ||
             status === "others-revoked") && (
-            <button type="button" disabled={busy} onClick={() => void load()}>
+            <button
+              type="button"
+              disabled={busy}
+              ref={refreshButton}
+              onClick={() => {
+                if (
+                  !editingLabel &&
+                  document.activeElement === refreshButton.current
+                )
+                  restoreLabelFocus.current = true;
+                void load();
+              }}
+            >
               {t.refresh}
             </button>
           )}

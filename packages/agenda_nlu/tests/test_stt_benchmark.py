@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import struct
@@ -46,6 +47,9 @@ class SttBenchmarkTest(unittest.TestCase):
             self.assertNotIn('cita',json.dumps(result))
             self.assertEqual(fake.input,wav(b'\x01\x00'*RATE))
             self.assertEqual(launch.call_args.kwargs['env']['AGENDA_STT_MODEL'],directory)
+            if os.name == 'nt':
+                self.assertEqual(launch.call_args.kwargs['env']['USERPROFILE'], os.environ['USERPROFILE'])
+                self.assertEqual(launch.call_args.kwargs['env']['PATH'], str(Path(os.environ['SYSTEMROOT']) / 'System32'))
             self.assertEqual(benchmark(wav(b'\0\0'),Path(directory),'cita',cap=45)['status'],'invalid')
             self.assertEqual(launch.call_count,1)
 

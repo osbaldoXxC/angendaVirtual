@@ -641,6 +641,7 @@ test("localized session controls edit by keyboard and verify remote revocation",
   let deviceLabel = "Local";
   let remoteVisible = true;
   let remoteCloses = 0;
+  let revokeStatus = 204;
   let malformed = false;
   await scenario(
     (path, request) => {
@@ -666,6 +667,7 @@ test("localized session controls edit by keyboard and verify remote revocation",
       }
       if (path.startsWith("/api/v1/auth/sessions/")) {
         calls.push([request.method(), path]);
+        if (revokeStatus !== 204) return { status: revokeStatus };
         if (path.endsWith(`/${away}/revoke`))
           remoteVisible = ++remoteCloses === 1;
         return { status: 204 };
@@ -701,6 +703,24 @@ test("localized session controls edit by keyboard and verify remote revocation",
       await button(english, "Edit device name")
         .and(page.locator(":focus"))
         .waitFor();
+
+      // Cancel sends no write. An unconfirmed close requires a fresh list.
+      await button(english, "Close session").press("Enter");
+      await button(english, "Back").press("Enter");
+      assert.equal(calls.length, 1);
+      revokeStatus = 503;
+      await button(english, "Close session").press("Enter");
+      await button(english, "Confirm close").press("Enter");
+      await english
+        .getByRole("alert")
+        .filter({ hasText: /Could not confirm/ })
+        .waitFor();
+      assert.equal(await button(english, "Close session").count(), 0);
+      assert.equal(calls.length, 2);
+      await button(english, "Refresh list").press("Enter");
+      await button(english, "Close session").waitFor();
+      assert.equal(calls.length, 2);
+      revokeStatus = 204;
 
       // 204 alone must not report the target absent while it still appears.
       for (const expected of ["uncertain", "confirmed"]) {
@@ -739,11 +759,140 @@ test("localized session controls edit by keyboard and verify remote revocation",
         ["POST", "/api/v1/auth/sessions/current/label", { label: "Office" }],
         ["POST", `/api/v1/auth/sessions/${away}/revoke`],
         ["POST", `/api/v1/auth/sessions/${away}/revoke`],
+        ["POST", `/api/v1/auth/sessions/${away}/revoke`],
       ]);
       assert.deepEqual(
         await page.evaluate(() => [localStorage.length, sessionStorage.length]),
         [0, 0],
       );
+    },
+  );
+});
+
+test("session label failures return keyboard focus to a safe refresh", async () => {
+  const here = "11111111-1111-4111-8111-111111111111";
+  const sessionsPath = "/api/v1/auth/sessions";
+  const labelPath = sessionsPath + "/current/label";
+  let deviceLabel = "Local";
+  let saveStatus = 503;
+  let listStatus = 200;
+  let listStatusAfterSave = 503;
+  let writes = 0;
+
+  await scenario(
+    (path, request) => {
+      if (path === sessionsPath) {
+        if (listStatus !== 200) return { status: listStatus };
+        return {
+          json: {
+            currentSessionId: here,
+            sessions: [
+              {
+                id: here,
+                deviceLabel,
+                createdAt: fixture.startsAt,
+                lastActivityAt: fixture.startsAt,
+              },
+            ],
+          },
+        };
+      }
+      if (path === labelPath) {
+        writes++;
+        if (saveStatus === 204) {
+          deviceLabel = request.postDataJSON().label;
+          listStatus = listStatusAfterSave;
+        }
+        return { status: saveStatus };
+      }
+    },
+    async (page) => {
+      const cases = [
+        {
+          mode: "rejected",
+          locale: "es-MX",
+          region: "Sesiones",
+          open: "Administrar sesiones",
+          edit: "Editar nombre del dispositivo",
+          input: "Nombre del dispositivo",
+          refresh: "Actualizar lista",
+          alert: /No se pudo confirmar/,
+          writes: 1,
+        },
+        {
+          mode: "disconnected",
+          locale: "en-US",
+          region: "Sessions",
+          open: "Manage sessions",
+          edit: "Edit device name",
+          input: "Device name",
+          refresh: "Refresh list",
+          alert: /Could not confirm/,
+          writes: 2,
+        },
+        {
+          mode: "read failed",
+          locale: "en-US",
+          region: "Sessions",
+          open: "Manage sessions",
+          edit: "Edit device name",
+          input: "Device name",
+          refresh: "Refresh list",
+          alert: /Could not load/,
+          writes: 3,
+        },
+      ];
+      for (const entry of cases) {
+        if (entry.mode === "disconnected") {
+          await page.route(
+            "**" + labelPath,
+            (route) => {
+              writes++;
+              return route.abort("internetdisconnected");
+            },
+            { times: 1 },
+          );
+        }
+        if (entry.mode === "read failed") saveStatus = 204;
+        await page.getByLabel(/^(Idioma|Language)/).selectOption(entry.locale);
+        const panel = page.getByRole("region", {
+          name: entry.region,
+          exact: true,
+        });
+        if (await button(panel, entry.open).count()) {
+          await button(panel, entry.open).press("Enter");
+        }
+        await button(panel, entry.edit).press("Enter");
+        const field = panel.getByRole("textbox", { name: entry.input });
+        const draft = "Cambio ficticio " + entry.mode;
+        await field.fill(draft);
+        await page.keyboard.press("Enter");
+        await panel
+          .getByRole("alert")
+          .filter({ hasText: entry.alert })
+          .waitFor();
+        const refresh = button(panel, entry.refresh);
+        await refresh.and(page.locator(":focus")).waitFor({ timeout: 4000 });
+        assert.equal(await field.count(), 0);
+        assert.equal(await panel.getByText(draft, { exact: true }).count(), 0);
+
+        listStatus = 200;
+        await page.keyboard.press("Enter");
+        await panel.getByText(deviceLabel, { exact: true }).waitFor();
+        await button(panel, entry.edit).and(page.locator(":focus")).waitFor();
+        assert.equal(writes, entry.writes, "refresh must only read sessions");
+      }
+
+      // If revalidation denies access after a save, focus belongs to sign-in.
+      listStatusAfterSave = 401;
+      const panel = page.getByRole("region", { name: "Sessions", exact: true });
+      await button(panel, "Edit device name").press("Enter");
+      await panel.getByRole("textbox", { name: "Device name" }).fill("Private");
+      await page.keyboard.press("Enter");
+      await page.locator("#auth-title:focus").waitFor();
+      assert.equal(await panel.count(), 0);
+      assert.equal(await page.getByText("Private", { exact: true }).count(), 0);
+      assert.equal(writes, 4);
     },
   );
 });

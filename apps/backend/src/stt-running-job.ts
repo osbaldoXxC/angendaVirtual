@@ -27,6 +27,7 @@ const preferences = z.strictObject({
 export class VoicePrivacy {
   #revision = 0;
   #settings?: z.infer<typeof preferences>;
+  #lifetime = new AbortController();
   readonly #scope: Scope;
 
   constructor(scope: Scope) {
@@ -37,6 +38,13 @@ export class VoicePrivacy {
   revoke() {
     ++this.#revision;
     this.#settings = undefined;
+    const previous = this.#lifetime;
+    this.#lifetime = new AbortController();
+    previous.abort();
+  }
+
+  get signal() {
+    return this.#lifetime.signal;
   }
 
   async configure(
@@ -101,22 +109,41 @@ export function bindRunningStt(
       !privacyCurrent()
     )
       return unavailable;
+    const remaining = job.deadline - Date.now();
+    if (remaining <= 0 || remaining > 60_000) return unavailable;
+    const expiry = new AbortController();
+    const signal = AbortSignal.any([job.signal, grant.signal, expiry.signal]);
     const audio = openAudio();
+    const stop = () => audio.destroy();
+    const timer = setTimeout(() => expiry.abort(), remaining);
+    timer.unref();
+    signal.addEventListener("abort", stop, { once: true });
     try {
+      // Opening the source can itself synchronously invalidate the grant.
+      if (signal.aborted || !privacyCurrent()) return unavailable;
       const response = await transcribe(audio, {
         deadline: job.deadline,
-        signal: job.signal,
+        signal,
         isCurrent: async () =>
-          (await job.isCurrent()) && privacyCurrent() === true,
+          !signal.aborted &&
+          (await job.isCurrent()) &&
+          !signal.aborted &&
+          privacyCurrent(),
       });
+      stop();
       if (
+        signal.aborted ||
+        !privacyCurrent() ||
         !(await stillAuthorized(db, accessToken, job, clock)) ||
+        signal.aborted ||
         privacyCurrent() !== true
       )
         return unavailable;
       return parseSttOutput(response);
     } finally {
-      audio.destroy();
+      clearTimeout(timer);
+      signal.removeEventListener("abort", stop);
+      stop();
     }
   });
 }
