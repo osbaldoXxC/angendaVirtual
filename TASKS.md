@@ -356,6 +356,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Objetivo:** Resolver el tiempo de forma determinista y gestionar aclaraciones, contexto y propuestas por cuenta, sesión y ámbito.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
 - **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/spanish_dates.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_times.py`, `packages/agenda_nlu/src/agenda_nlu/spanish_temporal.py`, `packages/agenda_nlu/src/agenda_nlu/temporal_*.py`, `packages/agenda_nlu/src/agenda_nlu/civil_context.py`, `packages/agenda_nlu/src/agenda_nlu/dialogue_turn.py`, `apps/backend/src/nlu-explicit-date.ts`, `apps/backend/src/nlu-proposal-turn.ts`, `packages/agenda_nlu/tests/test_spanish_temporal.py`, `packages/agenda_nlu/tests/test_temporal_features.py` (derivado de ficha ML05).
+- **Rutas adicionales autorizadas por el propietario para ML05.03:** `apps/backend/src/nlu-text-turn.ts` y `apps/backend/src/nlu-running-job.ts`. Solo conexión del ciclo de contexto de 30 minutos por sesión y ámbito al anfitrión. Escritor único T-023 hasta integrar. El alcance restante de ML08 sigue en T-026.
 - **Dependencias:** T-019 (ML01), T-010 (A05-T)
 - **Condiciones de la ficha:** Una conversación activa por sesión. Medir límites y almacenamiento.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09) No inventar fechas/citas, autorización de alternativas y separación por cuenta/sesión/ámbito.
@@ -380,7 +381,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - ML05.04. comparar Redis/RAM y límite turnos
   - ML05.05. propuestas 5 min
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-- **Evidencia IA de Máquina A.** 17 pruebas temporales Python PASS y 6 pruebas de nlu-proposal-turn.integration.test.ts en PostgreSQL sintético PASS en aefab0b. El backend rechaza aclaraciones cuando se revoca la sesión durante la inferencia. Comparación AP990 en 725121c con RAM y Redis 8.0.5 aislado: 16 operaciones, ocho rechazos de ámbito y expiración TTL por opción; huella 13fbd14ba58dcfaee44bc920bc3490f75c3eca4ddd38e979907a262aaa1e899c. La latencia Redis incluye el arranque de redis-cli por operación. Pendiente integrar el ciclo de vida del contexto; requiere el anfitrión de ML08 fuera de las rutas actuales.
+- **Evidencia IA de Máquina A.** 17 pruebas temporales Python PASS y 6 pruebas de nlu-proposal-turn.integration.test.ts en PostgreSQL sintético PASS en aefab0b. El backend rechaza aclaraciones cuando se revoca la sesión durante la inferencia. Comparación AP990 en 725121c con RAM y Redis 8.0.5 aislado: 16 operaciones, ocho rechazos de ámbito y expiración TTL por opción; huella 13fbd14ba58dcfaee44bc920bc3490f75c3eca4ddd38e979907a262aaa1e899c. La latencia Redis incluye el arranque de redis-cli por operación. Pendiente integrar el ciclo de vida del contexto en las dos rutas autorizadas.
 
 ### T-011 — A06 — Colaboración y avisos
 
