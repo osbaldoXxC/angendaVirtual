@@ -3,7 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { delegatedCivilSchema } from "./civil-appointment-service.js";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { mutateCollaboration } from "./collaboration-mutation.js";
 
 type Result =
   | {
@@ -37,7 +37,7 @@ export async function createDelegatedCivilAppointment(
     (input.type === "ALL_DAY" && input.endDate <= input.startDate)
   )
     return { status: "invalid" };
-  return prisma.$transaction(async (tx): Promise<Result> => {
+  return mutateCollaboration<Result>(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" };
     if (actor.userId === owner.data) return { status: "not-found" };
@@ -51,7 +51,7 @@ export async function createDelegatedCivilAppointment(
       SELECT status::text AS status, revision FROM owner_assistant_links WHERE owner_id = ${owner.data}::uuid AND assistant_id = ${actor.userId}::uuid FOR UPDATE
     `;
     if (!link || link.status !== "ACTIVE") return { status: "not-found" };
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
+    await admit();
     const digest = createHash("sha256")
       .update(
         JSON.stringify({

@@ -8,7 +8,7 @@ import {
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { mutateCollaboration } from "./collaboration-mutation.js";
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 const token = z
@@ -54,11 +54,10 @@ export function createPushDeviceService({
       const parsed = register.safeParse(body);
       if (!parsed.success) return { status: "invalid" as const };
       const input = parsed.data;
-      return prisma.$transaction(async (tx) => {
+      return mutateCollaboration(prisma, async (tx, admit) => {
         const actor = await authenticateAccessToken(tx, accessToken, clock);
         if (!actor) return { status: "unauthorized" as const };
-        if (!(await holdRpoWriteAuthority(tx)))
-          return { status: "unavailable" as const };
+        await admit();
         const digest = mac(["token", input.token]);
         const payload = mac([
           "register",

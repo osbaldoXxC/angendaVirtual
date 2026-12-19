@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { mutateCollaboration } from "./collaboration-mutation.js";
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 const text = z
@@ -191,11 +191,10 @@ export async function mutateAppointmentComment(
       }),
     )
     .digest("hex");
-  return prisma.$transaction(async (tx) => {
+  return mutateCollaboration(prisma, async (tx, admit) => {
     const scope = await lockScope(tx, token, target.data, clock);
     if (!scope) return { status: "not-found" as const };
-    if (!(await holdRpoWriteAuthority(tx)))
-      return { status: "unavailable" as const };
+    await admit();
     const [prior] = await tx.$queryRaw<
       Array<{
         comment_id: string;

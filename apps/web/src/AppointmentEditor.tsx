@@ -1,6 +1,6 @@
 import { CreateCategorySelector } from "./CreateCategorySelector";
 import { CustomModalitySelector } from "./CustomModalitySelector";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { getWithSession, post } from "./http";
 import { editorMessages } from "./editor-messages";
 import type { Locale } from "./messages";
@@ -11,6 +11,47 @@ const timeZones = [
     (zone) => zone !== "UTC",
   ),
 ];
+
+// Derive each offset from its own instant. A meeting can span a clock change.
+function editorInstant(value: string | null | undefined, timeZone: string) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+      timeZoneName: "longOffset",
+    }).formatToParts(date);
+    const part = (name: string) =>
+      parts.find((item) => item.type === name)?.value;
+    const offset = part("timeZoneName")?.replace(/^GMT/, "");
+    if (offset === undefined || (offset && !/^[+-]\d{2}:\d{2}$/.test(offset)))
+      return "";
+    const fraction = date.getUTCMilliseconds()
+      ? date.toISOString().slice(19, 23)
+      : "";
+    return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}:${part("second")}${fraction}${offset || "Z"}`;
+  } catch {
+    return "";
+  }
+}
+
+function matchesZone(value: string, timeZone: string) {
+  if (
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(
+      value,
+    )
+  )
+    return false;
+  return editorInstant(value, timeZone).slice(0, 19) === value.slice(0, 19);
+}
 
 export type EditableAppointment = {
   id: string;
@@ -60,6 +101,8 @@ type Outcome =
   | "transitionUnavailable"
   | "conflict"
   | "categoryUnavailable"
+  | "invalidTime"
+  | "invalidRange"
   | "invalid"
   | "success"
   | null;
@@ -82,6 +125,19 @@ export function AppointmentEditor({
   onChanged(): void;
 }) {
   const t = editorMessages[locale];
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+    const editor = heading.current?.closest(".editor");
+    function keepFocusVisible() {
+      const active = document.activeElement;
+      if (active && editor?.contains(active)) {
+        active.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    }
+    window.addEventListener("resize", keepFocusVisible);
+    return () => window.removeEventListener("resize", keepFocusVisible);
+  }, []);
   const timeZoneListId = useId();
   const [draft, setDraft] = useState<Draft>(() => ({
     calendarId: appointment?.calendarId ?? calendarId,
@@ -95,9 +151,12 @@ export function AppointmentEditor({
     priority: appointment?.priority ?? "NORMAL",
     visibility: appointment?.visibility ?? "PRIVATE",
     timeZone: appointment?.timeZone ?? "",
-    // Server instants are UTC and preserve the instant, but the user must explicitly choose the zone-compatible local time and offset.
-    startsAt: "",
-    endsAt: "",
+    startsAt: appointment
+      ? editorInstant(appointment.startsAt, appointment.timeZone)
+      : "",
+    endsAt: appointment
+      ? editorInstant(appointment.endsAt, appointment.timeZone)
+      : "",
   }));
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [editImpact, setEditImpact] = useState(false);
@@ -180,8 +239,8 @@ export function AppointmentEditor({
         return;
       }
       if (response.status === 200 || response.status === 201) {
+        const data = await response.json();
         if (submission.action === "create") {
-          const data = await response.json();
           if (
             typeof data.id !== "string" ||
             !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -192,26 +251,30 @@ export function AppointmentEditor({
             return;
           }
           setCreatedId(data.id);
-        }
-        if (submission.action === "complete") {
-          const data = await response.json();
+        } else if (submission.action === "complete") {
           if (
             !Number.isInteger(data.version) ||
+            data.version !== submission.body.baseVersion ||
             !Number.isInteger(data.completionRevision) ||
             data.completionRevision < 1
           ) {
             setOutcome("uncertain");
             return;
           }
-        }
-        if (submission.action === "delete" || submission.action === "restore") {
-          const data = await response.json();
+        } else {
+          // Edit, cancellation, deletion and restoration each advance one
+          // revision. Keep the original request key on an uncertain receipt.
           if (
             typeof submission.body.baseVersion !== "number" ||
             !Number.isInteger(data.version) ||
-            data.version !== submission.body.baseVersion + 1 ||
-            !submission.targetId
+            data.version !== submission.body.baseVersion + 1
           ) {
+            setOutcome("uncertain");
+            return;
+          }
+        }
+        if (submission.action === "delete" || submission.action === "restore") {
+          if (!submission.targetId) {
             setOutcome("uncertain");
             return;
           }
@@ -301,6 +364,20 @@ export function AppointmentEditor({
     ) {
       setOutcome("invalid");
       return;
+    }
+    if (mode === "create" || mode === "edit") {
+      const { startsAt, endsAt, timeZone } = draft;
+      if (
+        !matchesZone(startsAt, timeZone) ||
+        (endsAt && !matchesZone(endsAt, timeZone))
+      ) {
+        setOutcome("invalidTime");
+        return;
+      }
+      if (endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) {
+        setOutcome("invalidRange");
+        return;
+      }
     }
     const requestKey = crypto.randomUUID();
     let submission: Submission;
@@ -392,7 +469,7 @@ export function AppointmentEditor({
   }
   return (
     <section className="editor" aria-labelledby="editor-title">
-      <h2 id="editor-title">
+      <h2 id="editor-title" ref={heading} tabIndex={-1}>
         {mode === "create"
           ? t.newAppointment
           : mode === "edit"
