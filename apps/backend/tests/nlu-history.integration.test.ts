@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { expect, it } from "vitest";
+import { readPrivateHistory } from "../src/nlu-history.js";
+import { issueAuthenticatedSession } from "../src/session-tokens.js";
 
 function connectToSyntheticDatabase(): PrismaClient {
   const connectionString = process.env.DATABASE_URL;
@@ -102,7 +104,12 @@ it("purges messages on conversation removal without affecting another actor in t
     await db.nluHistoryConversation.createMany({
       data: [
         { id: ownerConversation, actorId: ownerId, ownerId },
-        { id: assistantConversation, actorId: assistantId, ownerId },
+        {
+          id: assistantConversation,
+          actorId: assistantId,
+          ownerId,
+          linkRevision: 1,
+        },
       ],
     });
     await db.nluHistoryMessage.createMany({
@@ -119,7 +126,12 @@ it("purges messages on conversation removal without affecting another actor in t
     });
     expect(deleted.count).toBe(0);
     await db.nluHistoryConversation.deleteMany({
-      where: { id: assistantConversation, actorId: assistantId, ownerId },
+      where: {
+        id: assistantConversation,
+        actorId: assistantId,
+        ownerId,
+        linkRevision: 1,
+      },
     });
     const remaining = await db.nluHistoryMessage.findMany({
       where: { conversationId: { in: ids } },
@@ -130,5 +142,78 @@ it("purges messages on conversation removal without affecting another actor in t
     await db.nluHistoryConversation.deleteMany({ where: { id: { in: ids } } });
     await db.user.deleteMany({ where: { id: { in: [ownerId, assistantId] } } });
     await db.$disconnect();
+  }
+});
+it("reads only the authenticated actor's history under the original active delegation", async () => {
+  const db = connectToSyntheticDatabase();
+  const ownerId = randomUUID();
+  const actorId = randomUUID();
+  const linkId = randomUUID();
+  const conversationId = randomUUID();
+  const userIds = { in: [ownerId, actorId] };
+  const request = { ownerId, conversationId };
+  const clock = () => new Date();
+  try {
+    const [owner, actor] = await db.$transaction(async (tx) => {
+      await tx.user.createMany({ data: [{ id: ownerId }, { id: actorId }] });
+      await tx.ownerAssistantLink.create({
+        data: {
+          id: linkId,
+          ownerId,
+          assistantId: actorId,
+          revision: 1,
+          status: "ACTIVE",
+        },
+      });
+      await tx.nluHistoryConversation.create({
+        data: { id: conversationId, actorId, ownerId, linkRevision: 1 },
+      });
+      await tx.nluHistoryMessage.create({
+        data: {
+          id: randomUUID(),
+          conversationId,
+          role: "user",
+          content: "Consulta ficticia",
+        },
+      });
+      return [
+        await issueAuthenticatedSession(tx, ownerId, null, clock()),
+        await issueAuthenticatedSession(tx, actorId, null, clock()),
+      ];
+    });
+    if (owner.status !== "issued" || actor.status !== "issued")
+      throw new Error("Synthetic sessions required");
+    await expect(
+      readPrivateHistory(db, owner.accessToken, request, clock),
+    ).resolves.toEqual({
+      status: "not-found",
+    });
+    await expect(
+      readPrivateHistory(db, actor.accessToken, request, clock),
+    ).resolves.toMatchObject({
+      status: "ok",
+      messages: [{ role: "user", content: "Consulta ficticia" }],
+    });
+    await db.ownerAssistantLink.update({
+      where: { id: linkId },
+      data: { revision: 2 },
+    });
+    await expect(
+      readPrivateHistory(db, actor.accessToken, request, clock),
+    ).resolves.toEqual({
+      status: "not-found",
+    });
+  } finally {
+    try {
+      await db.$transaction([
+        db.refreshToken.deleteMany({ where: { session: { userId: userIds } } }),
+        db.authSession.deleteMany({ where: { userId: userIds } }),
+        db.nluHistoryConversation.deleteMany({ where: { id: conversationId } }),
+        db.ownerAssistantLink.deleteMany({ where: { id: linkId } }),
+        db.user.deleteMany({ where: { id: userIds } }),
+      ]);
+    } finally {
+      await db.$disconnect();
+    }
   }
 });

@@ -4,12 +4,18 @@ CREATE TABLE nlu_history_conversations (
   id UUID PRIMARY KEY,
   actor_id UUID NOT NULL,
   owner_id UUID NOT NULL,
+  link_revision INTEGER,
   title TEXT,
   revision INTEGER NOT NULL DEFAULT 1,
   CONSTRAINT nlu_history_conversations_actor_fkey
     FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT nlu_history_conversations_owner_fkey
     FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT nlu_history_conversations_scope_check
+    CHECK (
+      (actor_id = owner_id AND link_revision IS NULL)
+      OR (actor_id <> owner_id AND link_revision IS NOT NULL AND link_revision >= 1)
+    ),
   CONSTRAINT nlu_history_conversations_title_check
     CHECK (title IS NULL OR length(btrim(title)) > 0),
   CONSTRAINT nlu_history_conversations_revision_check CHECK (revision >= 1)

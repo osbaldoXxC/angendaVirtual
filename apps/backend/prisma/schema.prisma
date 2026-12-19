@@ -1162,6 +1162,7 @@ model NluHistoryConversation {
   id String @id @db.Uuid
   actorId String @map("actor_id") @db.Uuid
   ownerId String @map("owner_id") @db.Uuid
+  linkRevision Int? @map("link_revision")
   title String? @db.Text
   revision Int @default(1)
   actor User @relation("NluHistoryActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "nlu_history_conversations_actor_fkey")

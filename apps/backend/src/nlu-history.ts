@@ -1,3 +1,7 @@
+import type { PrismaClient } from "@prisma/client";
+import { z } from "zod";
+import { authenticateAccessToken } from "./session-tokens.js";
+
 const MESSAGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type HistoryScope = Readonly<{ actorId: string; ownerId: string }>;
@@ -30,4 +34,88 @@ export function isHistoryMessageVisible(
     age >= 0 &&
     age < MESSAGE_RETENTION_MS
   );
+}
+const historyRequest = z.strictObject({
+  ownerId: z.uuid().transform((id) => id.toLowerCase()),
+  conversationId: z.uuid().transform((id) => id.toLowerCase()),
+});
+
+type PrivateHistoryMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: Date;
+};
+
+type HistoryReadResult =
+  | { status: "invalid" | "unauthorized" | "not-found" }
+  | {
+      status: "ok";
+      title: string | null;
+      revision: number;
+      messages: PrivateHistoryMessage[];
+    };
+
+/**
+ * Read a private conversation using an authenticated session and the current
+ * owner scope. This does not open an active turn or recover a proposal.
+ */
+export async function readPrivateHistory(
+  db: PrismaClient,
+  accessToken: unknown,
+  request: unknown,
+  clock: () => Date,
+): Promise<HistoryReadResult> {
+  const parsed = historyRequest.safeParse(request);
+  if (!parsed.success) return { status: "invalid" };
+  const { ownerId, conversationId } = parsed.data;
+
+  return db.$transaction(async (tx): Promise<HistoryReadResult> => {
+    const actor = await authenticateAccessToken(tx, accessToken, clock);
+    if (!actor) return { status: "unauthorized" };
+    let linkRevision: number | null = null;
+    if (actor.userId !== ownerId) {
+      const [link] = await tx.$queryRaw<
+        Array<{ status: string; revision: number }>
+      >`
+        SELECT status::text AS status, revision FROM owner_assistant_links
+        WHERE owner_id = ${ownerId}::uuid AND assistant_id = ${actor.userId}::uuid
+        FOR SHARE
+      `;
+      if (link?.status !== "ACTIVE") return { status: "not-found" };
+      linkRevision = link.revision;
+    }
+    const current = await authenticateAccessToken(tx, accessToken, clock);
+    if (!current || current.sessionId !== actor.sessionId)
+      return { status: "unauthorized" };
+
+    const rows = await tx.$queryRaw<
+      Array<PrivateHistoryMessage & { title: string | null; revision: number }>
+    >`
+      SELECT message.id, message.role, message.content, message.created_at AS "createdAt",
+        conversation.title, conversation.revision
+      FROM nlu_history_messages message
+      JOIN nlu_history_conversations conversation ON conversation.id = message.conversation_id
+      WHERE conversation.id = ${conversationId}::uuid
+        AND conversation.actor_id = ${actor.userId}::uuid
+        AND conversation.owner_id = ${ownerId}::uuid
+        AND conversation.link_revision IS NOT DISTINCT FROM ${linkRevision}::int
+        AND message.created_at <= statement_timestamp()
+        AND message.expires_at > statement_timestamp()
+      ORDER BY message.created_at, message.id
+    `;
+    const first = rows[0];
+    if (!first) return { status: "not-found" };
+    return {
+      status: "ok",
+      title: first.title,
+      revision: first.revision,
+      messages: rows.map(({ id, role, content, createdAt }) => ({
+        id,
+        role,
+        content,
+        createdAt,
+      })),
+    };
+  });
 }
