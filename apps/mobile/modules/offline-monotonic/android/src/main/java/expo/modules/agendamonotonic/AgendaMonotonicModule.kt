@@ -222,6 +222,7 @@ class AgendaMonotonicModule : Module() {
     ).all { regularFileState(it.path) == "absent" }
   }
 
+  @Synchronized
   private fun writeFixedFile(
     directory: File,
     target: String,
@@ -246,13 +247,15 @@ class AgendaMonotonicModule : Module() {
     }
     targetState = readFixedFile(target, contents)
     if (targetState != "absent") return false
+    // Android denies hard links from app processes. The source and destination
+    // share this app-private directory; rename publishes the fsynced bytes
+    // atomically while concurrent publications are serialized.
     try {
-      Os.link(temporary, target)
+      Os.rename(temporary, target)
     } catch (_: Exception) {
-      if (readFixedFile(target, contents) != "match") return false
+      return false
     }
-    return deleteRegularFileOrConfirmMissing(temporary) &&
-      syncDirectory(directory) &&
+    return syncDirectory(directory) &&
       readFixedFile(target, contents) == "match" &&
       readFixedFile(temporary, contents) == "absent"
   }
