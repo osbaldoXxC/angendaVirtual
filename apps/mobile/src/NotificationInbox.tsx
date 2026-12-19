@@ -1,6 +1,6 @@
 import { ReassignmentProposal } from "./ReassignmentProposal";
-import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { useLayoutEffect, useRef, useState } from "react";
+import { AppState, Pressable, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
 import type { Locale } from "./strings";
 import { MyReminders } from "./MyReminders";
@@ -23,21 +23,47 @@ type Item = {
 };
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-export function NotificationInbox({
-  locale,
-  session,
-  onUnauthorized,
-}: {
+const pageSize = 50;
+type InboxProps = {
   locale: Locale;
   session: ReturnType<typeof createMobileSession>;
   onUnauthorized(): void;
-}) {
+};
+
+export function NotificationInbox(props: InboxProps) {
+  const [foreground, setForeground] = useState(
+    AppState.currentState === "active",
+  );
+  const [boundary, setBoundary] = useState({
+    session: props.session,
+    epoch: 0,
+  });
+  useLayoutEffect(() => {
+    const listener = AppState.addEventListener("change", (state) => {
+      setForeground(state === "active");
+      // Invalidate the previous view even if background and resume are batched.
+      if (state !== "active") {
+        setBoundary((previous) => ({ ...previous, epoch: previous.epoch + 1 }));
+      }
+    });
+    setForeground(AppState.currentState === "active");
+    return () => listener.remove();
+  }, []);
+  if (boundary.session !== props.session) {
+    setBoundary({ session: props.session, epoch: boundary.epoch + 1 });
+    return null;
+  }
+  return foreground ? <SessionInbox key={boundary.epoch} {...props} /> : null;
+}
+
+function SessionInbox({ locale, session, onUnauthorized }: InboxProps) {
   const es = locale === "es-MX";
   const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [listState, setListState] = useState<
+    "idle" | "loading" | "ready" | "denied" | "error"
+  >("idle");
   const [detail, setDetail] = useState<{
     id: string;
     appointmentId: string;
@@ -66,22 +92,57 @@ export function NotificationInbox({
   } | null>(null);
   const flight = useRef(false);
   const generation = useRef(0);
-  useEffect(
+  useLayoutEffect(
     () => () => {
       generation.current++;
     },
     [],
   );
-  async function load(next?: string) {
-    if (flight.current) return;
-    flight.current = true;
-    setBusy(true);
-    setError(false);
+  function clearDetails() {
     setDetail(null);
     setAssigned(null);
     setReminderInfo(null);
     setProgress(null);
     setDetailMessage("");
+  }
+  function clearInbox() {
+    setItems([]);
+    setCursor(null);
+    clearDetails();
+  }
+  function usableResponse(
+    response: Response | null,
+    itemId?: string,
+  ): response is Response {
+    if (!response || response.status === 401) {
+      clearInbox();
+      setListState("denied");
+      onUnauthorized();
+      return false;
+    }
+    if (itemId && (response.status === 403 || response.status === 404)) {
+      setItems((current) => current.filter((item) => item.id !== itemId));
+      setDetailMessage(
+        es
+          ? "Este aviso ya no está disponible."
+          : "This notice is no longer available.",
+      );
+      return false;
+    }
+    if (response.status === 403) {
+      clearInbox();
+      setListState("denied");
+      return false;
+    }
+    return true;
+  }
+  async function load(next?: string) {
+    if (flight.current) return;
+    flight.current = true;
+    setBusy(true);
+    setListState("loading");
+    if (next) clearDetails();
+    else clearInbox();
     const turn = generation.current;
     try {
       const response = await session.read(
@@ -90,19 +151,22 @@ export function NotificationInbox({
           : "/api/v1/notifications/",
       );
       if (turn !== generation.current) return;
-      if (!response || response.status === 401) {
-        onUnauthorized();
-        return;
-      }
+      if (!usableResponse(response)) return;
       if (!response.ok) throw Error();
       const data = await response.json();
       if (turn !== generation.current) return;
       if (
         !Array.isArray(data.items) ||
+        data.items.length > pageSize ||
         !data.items.every(
-          (item: Item) =>
+          (item: Item, index: number) =>
+            item !== null &&
             typeof item.id === "string" &&
             uuid.test(item.id) &&
+            // Canonical UUID strings sort in the same order as PostgreSQL
+            // UUIDs. A continuation must stay strictly after its anchor.
+            item.id.toLowerCase() >
+              (index ? data.items[index - 1].id.toLowerCase() : (next ?? "")) &&
             typeof item.createdAt === "string" &&
             Number.isFinite(Date.parse(item.createdAt)) &&
             [
@@ -120,30 +184,26 @@ export function NotificationInbox({
         ) ||
         !(
           data.nextCursor === null ||
-          (typeof data.nextCursor === "string" && uuid.test(data.nextCursor))
+          (typeof data.nextCursor === "string" &&
+            data.items.length === pageSize &&
+            data.nextCursor.toLowerCase() ===
+              data.items[pageSize - 1].id.toLowerCase())
         )
       )
         throw Error();
-      setItems((old) =>
-        next
-          ? [
-              ...old,
-              ...data.items.map((item: Item) => ({
-                id: item.id,
-                createdAt: item.createdAt,
-                kind: item.kind,
-              })),
-            ]
-          : data.items.map((item: Item) => ({
-              id: item.id,
-              createdAt: item.createdAt,
-              kind: item.kind,
-            })),
-      );
-      setCursor(data.nextCursor);
-      setLoaded(true);
+      const page = data.items.map((item: Item) => ({
+        id: item.id.toLowerCase(),
+        createdAt: item.createdAt,
+        kind: item.kind,
+      }));
+      setItems((old) => (next ? [...old, ...page] : page));
+      setCursor(data.nextCursor?.toLowerCase() ?? null);
+      setListState("ready");
     } catch {
-      if (turn === generation.current) setError(true);
+      if (turn === generation.current) {
+        clearInbox();
+        setListState("error");
+      }
     } finally {
       flight.current = false;
       if (turn === generation.current) setBusy(false);
@@ -164,29 +224,14 @@ export function NotificationInbox({
     if (flight.current) return;
     flight.current = true;
     setBusy(true);
-    setDetail(null);
-    setAssigned(null);
-    setReminderInfo(null);
-    setProgress(null);
-    setDetailMessage("");
+    clearDetails();
     const turn = generation.current;
     try {
       const response = await session.read(
         `/api/v1/notifications/${encodeURIComponent(id)}/assignment-progress`,
       );
       if (turn !== generation.current) return;
-      if (!response || response.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      if (response.status === 404) {
-        setDetailMessage(
-          es
-            ? "El detalle ya no está disponible."
-            : "The detail is no longer available.",
-        );
-        return;
-      }
+      if (!usableResponse(response, id)) return;
       if (!response.ok) throw Error();
       const data = await response.json();
       if (turn !== generation.current) return;
@@ -215,29 +260,14 @@ export function NotificationInbox({
     if (flight.current) return;
     flight.current = true;
     setBusy(true);
-    setDetail(null);
-    setAssigned(null);
-    setReminderInfo(null);
-    setProgress(null);
-    setDetailMessage("");
+    clearDetails();
     const turn = generation.current;
     try {
       const response = await session.read(
         `/api/v1/notifications/${encodeURIComponent(id)}/reminder-confirmation`,
       );
       if (turn !== generation.current) return;
-      if (!response || response.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      if (response.status === 404) {
-        setDetailMessage(
-          es
-            ? "La confirmación ya no está disponible."
-            : "The confirmation is no longer available.",
-        );
-        return;
-      }
+      if (!usableResponse(response, id)) return;
       if (!response.ok) throw Error();
       const data = await response.json();
       if (turn !== generation.current) return;
@@ -263,29 +293,14 @@ export function NotificationInbox({
     if (flight.current) return;
     flight.current = true;
     setBusy(true);
-    setDetail(null);
-    setAssigned(null);
-    setReminderInfo(null);
-    setProgress(null);
-    setDetailMessage("");
+    clearDetails();
     const turn = generation.current;
     try {
       const response = await session.read(
         `/api/v1/notifications/${encodeURIComponent(id)}/assigned-appointment`,
       );
       if (turn !== generation.current) return;
-      if (!response || response.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      if (response.status === 404) {
-        setDetailMessage(
-          es
-            ? "El detalle ya no está disponible."
-            : "The detail is no longer available.",
-        );
-        return;
-      }
+      if (!usableResponse(response, id)) return;
       if (!response.ok) throw Error();
       const data = await response.json();
       if (turn !== generation.current) return;
@@ -310,29 +325,14 @@ export function NotificationInbox({
     if (flight.current) return;
     flight.current = true;
     setBusy(true);
-    setDetail(null);
-    setAssigned(null);
-    setReminderInfo(null);
-    setProgress(null);
-    setDetailMessage("");
+    clearDetails();
     const turn = generation.current;
     try {
       const response = await session.read(
         `/api/v1/notifications/${encodeURIComponent(id)}/change-request`,
       );
       if (turn !== generation.current) return;
-      if (!response || response.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      if (response.status === 404) {
-        setDetailMessage(
-          es
-            ? "El detalle ya no está disponible."
-            : "The detail is no longer available.",
-        );
-        return;
-      }
+      if (!usableResponse(response, id)) return;
       if (!response.ok) throw Error();
       const data = await response.json();
       if (turn !== generation.current) return;
@@ -390,12 +390,22 @@ export function NotificationInbox({
           : "Internal notifications; details require current authorization."}
       </Text>
       {button(es ? "Actualizar" : "Refresh", () => void load())}
-      {error && (
+      {listState === "loading" && (
+        <Text accessibilityLiveRegion="polite">
+          {es ? "Verificando el buzón…" : "Checking the inbox…"}
+        </Text>
+      )}
+      {listState === "denied" && (
+        <Text accessibilityRole="alert">
+          {es ? "El buzón no está disponible." : "The inbox is unavailable."}
+        </Text>
+      )}
+      {listState === "error" && (
         <Text accessibilityRole="alert">
           {es ? "No se pudo cargar el buzón." : "Could not load the inbox."}
         </Text>
       )}
-      {loaded && !items.length && (
+      {listState === "ready" && !items.length && (
         <Text>{es ? "No hay notificaciones." : "No notifications."}</Text>
       )}
       {items.map((item) => (
