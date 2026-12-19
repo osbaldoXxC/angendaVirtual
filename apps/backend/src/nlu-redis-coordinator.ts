@@ -1,0 +1,254 @@
+import {
+  hasSafeRetryEvidence,
+  type SafeRetryEvidence,
+} from "./nlu-queue-policy.js";
+
+/** Isolated admission experiment only. No worker, dispatch or production runtime. */
+export interface NluAdmissionRedis {
+  eval(
+    script: string,
+    keys: readonly string[],
+    args: readonly string[],
+  ): Promise<unknown>;
+}
+
+// Fixed-size pending state plus a bounded lifetime ID registry. Once the latter
+// fills, this experiment fails closed; it never silently permits ID reuse.
+export const NLU_ADMISSION_LUA = `
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local expired = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', now - 60000)
+for _, id in ipairs(expired) do
+  redis.call('ZREM', KEYS[1], id)
+  redis.call('HDEL', KEYS[2], id)
+end
+if redis.call('SISMEMBER', KEYS[3], ARGV[1]) == 1 then return 'duplicate' end
+if redis.call('SCARD', KEYS[3]) >= 1000 then return 'history-limit' end
+if redis.call('ZCARD', KEYS[1]) >= 20 then return 'global-limit' end
+local count = 0
+for _, account in ipairs(redis.call('HVALS', KEYS[2])) do
+  if account == ARGV[2] then count = count + 1 end
+end
+if count >= 5 then return 'account-limit' end
+redis.call('ZADD', KEYS[1], now, ARGV[1])
+redis.call('HSET', KEYS[2], ARGV[1], ARGV[2])
+redis.call('SADD', KEYS[3], ARGV[1])
+return 'admitted'
+`;
+
+// Only a matching worker can relinquish the slot after it has stopped. A
+// processing timeout invalidates its output but never releases the slot.
+export const NLU_WORKER_LUA = `
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local active = redis.call('HMGET', KEYS[3], 'id', 'grant', 'deadline', 'started', 'retried', 'account', 'cancelled')
+if ARGV[1] == 'cancel' then
+  local id, account = ARGV[2], ARGV[3]
+  if active[1] == id then
+    if active[6] ~= account then return 'not-found' end
+    redis.call('HSET', KEYS[3], 'cancelled', '1')
+    return 'cancellation-pending'
+  end
+  if redis.call('HGET', KEYS[2], id) ~= account then return 'not-found' end
+  local admitted = tonumber(redis.call('ZSCORE', KEYS[1], id))
+  redis.call('ZREM', KEYS[1], id)
+  redis.call('HDEL', KEYS[2], id)
+  if not admitted or now < admitted or now - admitted >= 60000 then return 'not-found' end
+  return 'cancelled'
+end
+if ARGV[1] ~= 'claim' then
+  if not active[1] or active[1] ~= ARGV[2] or active[2] ~= ARGV[3] then
+    return 'stale'
+  end
+  if ARGV[1] == 'can-publish' or ARGV[1] == 'retry-stopped' then
+    if active[7] == '1' then return 'cancelled' end
+    local deadline, started = tonumber(active[3]), tonumber(active[4])
+    if not deadline or not started or now < started or now >= deadline then return 'expired' end
+    if ARGV[1] == 'can-publish' then return 'current' end
+    if active[5] ~= '0' then return 'retry-used' end
+    if not ARGV[4] or ARGV[4] == ARGV[3] then return 'invalid' end
+    redis.call('HSET', KEYS[3], 'grant', ARGV[4], 'retried', '1')
+    return {'retried', deadline}
+  end
+  if ARGV[1] ~= 'stopped' then return 'invalid' end
+  redis.call('DEL', KEYS[3])
+  return 'released'
+end
+if active[1] then return 'busy' end
+
+local expired = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', now - 60000)
+for _, id in ipairs(expired) do
+  redis.call('ZREM', KEYS[1], id)
+  redis.call('HDEL', KEYS[2], id)
+end
+local pending = redis.call('ZRANGE', KEYS[1], 0, -1)
+local id, account, oldest
+for _, candidate in ipairs(pending) do
+  local owner = redis.call('HGET', KEYS[2], candidate)
+  if not owner then return 'invalid' end
+  local served = tonumber(redis.call('ZSCORE', KEYS[4], owner)) or 0
+  if not oldest or served < oldest then
+    id, account, oldest = candidate, owner, served
+  end
+end
+if not id then return 'empty' end
+local latest = redis.call('ZREVRANGE', KEYS[4], 0, 0, 'WITHSCORES')
+local sequence = (tonumber(latest[2]) or 0) + 1
+local deadline = now + 60000
+redis.call('HSET', KEYS[3], 'id', id, 'grant', ARGV[2],
+           'deadline', deadline, 'started', now, 'retried', '0',
+           'account', account, 'cancelled', '0')
+redis.call('ZADD', KEYS[4], sequence, account)
+redis.call('ZREM', KEYS[1], id)
+redis.call('HDEL', KEYS[2], id)
+return {id, deadline}
+`;
+
+const uuid =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+type Admission =
+  "admitted" | "duplicate" | "history-limit" | "global-limit" | "account-limit";
+const results = new Set<Admission>([
+  "admitted",
+  "duplicate",
+  "history-limit",
+  "global-limit",
+  "account-limit",
+]);
+
+/** All keys share one hash tag; namespace is a fresh lab-run UUID.
+ * IDs are opaque random UUIDs only: no text, audio, identity or credentials.
+ * The injected evaluator must provide a single atomic Redis EVAL invocation.
+ */
+export function createNluAdmissionExperiment(
+  redis: NluAdmissionRedis,
+  namespace: string,
+) {
+  if (!uuid.test(namespace))
+    throw new TypeError("Expected a synthetic UUID namespace");
+  const prefix = `nlu-lab:{${namespace}}`;
+  const keys = [`${prefix}:pending`, `${prefix}:accounts`, `${prefix}:seen`];
+  const workerKeys = [
+    keys[0],
+    keys[1],
+    `${prefix}:active`,
+    `${prefix}:account-order`,
+  ];
+  async function workerResult(
+    action: "can-publish" | "stopped",
+    jobId: string,
+    grantId: string,
+  ) {
+    if (!uuid.test(jobId) || !uuid.test(grantId))
+      throw new TypeError("Expected opaque UUIDs");
+    return redis.eval(NLU_WORKER_LUA, workerKeys, [action, jobId, grantId]);
+  }
+  return {
+    async claim(grantId: string) {
+      if (!uuid.test(grantId))
+        throw new TypeError("Expected an opaque grant UUID");
+      const reply = await redis.eval(NLU_WORKER_LUA, workerKeys, [
+        "claim",
+        grantId,
+      ]);
+      if (reply === "busy" || reply === "empty") return { status: reply };
+      if (
+        !Array.isArray(reply) ||
+        reply.length !== 2 ||
+        typeof reply[0] !== "string" ||
+        !uuid.test(reply[0]) ||
+        !Number.isSafeInteger(reply[1]) ||
+        reply[1] <= 0
+      )
+        throw new Error("Invalid claim result");
+      return {
+        status: "claimed" as const,
+        jobId: reply[0],
+        deadlineMs: reply[1] as number,
+      };
+    },
+    /** The caller must establish the opaque account's authority before cancelling. */
+    async cancel(jobId: string, accountId: string) {
+      if (!uuid.test(jobId) || !uuid.test(accountId))
+        throw new TypeError("Expected opaque UUIDs");
+      const reply = await redis.eval(NLU_WORKER_LUA, workerKeys, [
+        "cancel",
+        jobId,
+        accountId,
+      ]);
+      if (
+        reply === "not-found" ||
+        reply === "cancelled" ||
+        reply === "cancellation-pending"
+      )
+        return reply;
+      throw new Error("Invalid cancellation result");
+    },
+    async canPublish(jobId: string, grantId: string) {
+      const reply = await workerResult("can-publish", jobId, grantId);
+      if (
+        reply === "current" ||
+        reply === "expired" ||
+        reply === "stale" ||
+        reply === "cancelled"
+      )
+        return reply;
+      throw new Error("Invalid worker result");
+    },
+    /** Retry in the same slot only after trusted worker-stop and authorization evidence. */
+    async retryAfterStop(
+      jobId: string,
+      grantId: string,
+      nextGrantId: string,
+      evidence: SafeRetryEvidence,
+    ) {
+      if (
+        !uuid.test(jobId) ||
+        !uuid.test(grantId) ||
+        !uuid.test(nextGrantId) ||
+        grantId === nextGrantId
+      )
+        throw new TypeError("Expected distinct opaque execution grants");
+      if (!hasSafeRetryEvidence(evidence)) return { status: "denied" as const };
+      const reply = await redis.eval(NLU_WORKER_LUA, workerKeys, [
+        "retry-stopped",
+        jobId,
+        grantId,
+        nextGrantId,
+      ]);
+      if (
+        reply === "stale" ||
+        reply === "expired" ||
+        reply === "retry-used" ||
+        reply === "cancelled"
+      )
+        return { status: reply };
+      if (
+        Array.isArray(reply) &&
+        reply.length === 2 &&
+        reply[0] === "retried" &&
+        typeof reply[1] === "number" &&
+        Number.isSafeInteger(reply[1]) &&
+        reply[1] > 0
+      )
+        return { status: "retried" as const, deadlineMs: reply[1] };
+      throw new Error("Invalid retry result");
+    },
+    async confirmStopped(jobId: string, grantId: string) {
+      const reply = await workerResult("stopped", jobId, grantId);
+      if (reply === "released" || reply === "stale") return reply;
+      throw new Error("Invalid worker result");
+    },
+    async admit(jobId: string, accountId: string): Promise<Admission> {
+      if (!uuid.test(jobId) || !uuid.test(accountId))
+        throw new TypeError("Expected opaque UUIDs");
+      const result = await redis.eval(NLU_ADMISSION_LUA, keys, [
+        jobId,
+        accountId,
+      ]);
+      if (typeof result !== "string" || !results.has(result as Admission))
+        throw new Error("Invalid admission result");
+      return result as Admission;
+    },
+  };
+}

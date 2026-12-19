@@ -100,19 +100,19 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ### T-026 — ML08 — NLU textual
 
 - **ID:** T-026
-- **Assignee/Machine:** —
+- **Assignee/Machine:** A
 - **Ficha de origen:** [ML08](docs/gobierno/tareas/ML08.md) · F05 · P1
 - **Objetivo:** Completar la integración del NLU textual, con coordinador global, cuotas, reintentos, confirmaciones e historial privado.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
 - **Archivos permitidos:** `apps/backend/src/nlu-running-job.ts`, `apps/backend/src/nlu-text-turn.ts`, `apps/backend/src/nlu-proposal-confirmation.ts`, `apps/backend/tests/nlu-text-turn.test.ts`, `apps/backend/tests/nlu-proposal-confirmation.test.ts`, `apps/web/src/NluConversation.tsx` (derivado de ficha ML08).
-- **Rutas ratificadas del módulo:** `apps/backend/src/nlu-queue-policy.ts`, `apps/backend/src/nlu-redis-coordinator.ts`, `apps/backend/src/ml-coordinator.ts`, `apps/backend/src/nlu-history.ts`, `apps/backend/src/nlu-feedback.ts` y `apps/backend/tests/nlu-*.test.ts` del alcance. No reemplazar unilateralmente coordinación SQL, ni cambiar retenciones o esquema.
-- **Contratos compartidos por confirmar:** Comprobar si la integración textual requiere `apps/backend/src/application-http.ts` o tipos exportados en `packages/**`.
+- **Rutas ratificadas del módulo:** `apps/backend/src/nlu-queue-policy.ts`, `apps/backend/src/nlu-redis-coordinator.ts`, `apps/backend/src/ml-coordinator.ts`, `apps/backend/src/nlu-history.ts`, `apps/backend/src/nlu-feedback.ts` y `apps/backend/tests/nlu-*.test.ts` del alcance. El coordinador mantiene una sola autoridad de admisión.
+- **Ampliación autorizada por el propietario:** `apps/backend/src/ml-coordinator-http.ts` y `apps/backend/src/application-http.ts` para montar el coordinador, solo en serie con T-018. `apps/backend/prisma/schema.prisma` y `apps/backend/prisma/migrations/20261218000200_nlu_private_history/migration.sql` para historial privado con caducidad de 30 días por mensaje. Escritor único T-026 en `lease/contract-schema-prisma` y `lease/contract-migrations` sobre `d42f195`. El montaje compartido espera la liberación de `lease/contract-application-http` de T-018. AP419, AP420, AP436, AP481, AP482 y AP1021–AP1024. Migración aditiva y pruebas sintéticas de ámbito y caducidad, sin datos reales.
 - **Dependencias:** T-025 (ML07), T-011 (A06), T-012 (A07)
 - **Condiciones de la ficha:** Lua y equidad por evaluar, acceso feedback pendiente, límites de texto y contexto.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10) Espera y ejecución 60 s independientes, reintento dentro plazo, estados 15 min, historial privado 30 días por mensaje, no bypass.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
 - **Estado:** TODO · T-025, T-011 y T-012 integrados. El lease de Máquina A permanece activo para completar ML08.
 - **Programación independiente:** 01/03 · Simular política de equidad y cuotas, sin crear cola activa.
 - **Rutas del corte:** `apps/backend/src/nlu-queue-policy.ts` (ruta futura), `apps/backend/tests/nlu-queue-policy.test.ts` (ruta futura).
@@ -126,6 +126,9 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - ML08.05. confirmaciones
   - ML08.06. historial/feedback/títulos
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+- **Ampliación local de B en las mismas rutas:** ML08.01/03 · AP798/AP801/AP802/AP804/AP807. Simular rotación entre tres o más cuentas, cancelación y vencimiento con reloj y trabajos ficticios. Pruebas Vitest sin cola real, Redis ni cambios del coordinador. ML08.03 · AP855–AP859. En las mismas rutas, simular un único reintento tras cese efectivo y autorización vigente dentro de los 60 s originales. Sin ejecutar trabajadores, Redis ni audio.
+- **Avance Máquina A:** 3b9abd2, 17 pruebas dirigidas. Redis 8.0.5 aislado concedió 1 de 12 reclamos concurrentes. La plaza permaneció asignada al vencer, el resultado vencido quedó bloqueado y un identificador anterior no pudo reclamar liberación. Tres cuentas recibieron los primeros tres turnos. Cese real del trabajador, historial de 30 días y transición de la autoridad de admisión pendientes de integración.
+- **Reintento y descarte:** ae02ad4 y aee7d97. Redis 8.0.5 concedió un solo reintento entre doce, conservó el plazo original y rechazó concesiones anteriores o expiradas. PostgreSQL 18.7 aislado con 78 migraciones verificó descarte al cambiar la revisión del vínculo y revalidación del trabajador al entregar. 22 pruebas dirigidas y 14 de integración pasaron, con dos omitidas por configuración. Falta conectar la admisión, ejecutar el cese real y persistir historial con retención de 30 días.
 
 ### T-028 — ML10 — Voz y TTS
 

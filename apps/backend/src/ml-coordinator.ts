@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
-import { holdRpoWriteAuthority } from "./rpo-write-authority.js";
+import { runAgendaMutation } from "./calendar-repository.js";
 
 const input = z.strictObject({
   kind: z.enum(["NLU", "STT"]),
@@ -70,18 +70,16 @@ export async function admitMlJob(
 ): Promise<Result> {
   const parsed = input.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
-  return prisma.$transaction(async (tx): Promise<Result> => {
+  return runAgendaMutation<Result>(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
     if (!(await authorizedScope(tx, actor.userId, parsed.data.ownerId)))
       return { status: "not-found" };
-    if (!(await holdRpoWriteAuthority(tx)) || !(await lockCoordinator(tx)))
-      return { status: "unavailable" };
+    if (!(await lockCoordinator(tx))) return { status: "unavailable" };
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId)
       return { status: "unauthorized" };
     const now = clock();
-    await expireWaiting(tx, now);
     const [counts] = await tx.$queryRaw<
       Array<{ global_count: number; user_count: number }>
     >`
@@ -91,6 +89,8 @@ export async function admitMlJob(
     `;
     if (!counts || counts.global_count >= 20 || counts.user_count >= 5)
       return { status: "saturated" };
+    await admit();
+    await expireWaiting(tx, now);
     const jobId = randomUUID(),
       waitUntil = new Date(now.getTime() + 60_000);
     await tx.$executeRaw`
@@ -112,7 +112,7 @@ export async function cancelMlJob(
 ): Promise<Result> {
   const parsed = identifier.safeParse(jobId);
   if (!parsed.success) return { status: "invalid" };
-  return prisma.$transaction(async (tx): Promise<Result> => {
+  return runAgendaMutation<Result>(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
     const [scope] = await tx.$queryRaw<Array<{ owner_id: string }>>`
@@ -124,7 +124,6 @@ export async function cancelMlJob(
     // cancelling its own job. Lock the scope in the same order as admission;
     // this grants no permission to inspect results or start processing.
     await authorizedScope(tx, actor.userId, scope.owner_id);
-    if (!(await holdRpoWriteAuthority(tx))) return { status: "unavailable" };
     if (!(await lockCoordinator(tx))) return { status: "unavailable" };
     const [job] = await tx.$queryRaw<
       Array<{
@@ -150,10 +149,12 @@ export async function cancelMlJob(
       const terminalAt = status === "EXPIRED" ? job.wait_until : now;
       if (now.getTime() - terminalAt.getTime() >= 900_000)
         return { status: "not-found" };
+      await admit();
       await tx.$executeRaw`UPDATE ml_jobs SET status = ${status}, terminal_at = ${terminalAt} WHERE id = ${parsed.data}::uuid`;
       return { status: "cancelled" };
     }
     if (job.status === "RUNNING") {
+      await admit();
       await tx.$executeRaw`UPDATE ml_jobs SET status = 'CANCEL_REQUESTED' WHERE id = ${parsed.data}::uuid`;
       return { status: "cancellation-pending" };
     }

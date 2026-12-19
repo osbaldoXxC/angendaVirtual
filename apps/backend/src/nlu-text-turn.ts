@@ -457,6 +457,20 @@ const restart = () =>
  * ID and the full revised input. Pass null to start a new context. Omitting
  * the control keeps the one-shot transport. Never recover text from history.
  * The coordinator and SQL still authorize before and after inference. */
+/** Dispose of private output that lost its grant before delivery. */
+export function discardAdmittedText(
+  db: PrismaClient,
+  sessionId: string,
+  result: Awaited<ReturnType<typeof prepareAdmittedText>>,
+): void {
+  if (result.status === "review") result.turn.close();
+  if ("continuationId" in result) {
+    const sessions = sessionsFor(db);
+    if (sessions.clarifications.get(sessionId)?.id === result.continuationId)
+      forget(sessions, sessionId);
+  }
+}
+
 export async function prepareAdmittedText(
   db: PrismaClient,
   token: unknown,
