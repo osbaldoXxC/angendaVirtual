@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
+import { runAgendaMutation } from "./calendar-repository.js";
 import { authenticateAccessToken } from "./session-tokens.js";
 
 const MESSAGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -117,5 +118,81 @@ export async function readPrivateHistory(
         createdAt,
       })),
     };
+  });
+}
+const historyId = z.uuid().transform((id) => id.toLowerCase());
+const historyDeletion = z.discriminatedUnion("scope", [
+  z.strictObject({ scope: z.literal("all") }),
+  z.strictObject({
+    scope: z.literal("conversation"),
+    conversationId: historyId,
+  }),
+  z.strictObject({
+    scope: z.literal("message"),
+    conversationId: historyId,
+    messageId: historyId,
+  }),
+]);
+
+type HistoryDeletionResult = {
+  status: "deleted" | "invalid" | "unauthorized" | "not-found" | "unavailable";
+};
+
+/**
+ * Only an authenticated actor can erase their own audit-independent history.
+ * Losing access to a delegated agenda does not take away the right to erase.
+ */
+export async function erasePrivateHistory(
+  db: PrismaClient,
+  accessToken: unknown,
+  request: unknown,
+  clock: () => Date,
+): Promise<HistoryDeletionResult> {
+  const parsed = historyDeletion.safeParse(request);
+  if (!parsed.success) return { status: "invalid" };
+  const target = parsed.data;
+
+  return runAgendaMutation<HistoryDeletionResult>(db, async (tx, admit) => {
+    const actor = await authenticateAccessToken(tx, accessToken, clock);
+    if (!actor) return { status: "unauthorized" };
+    if (target.scope === "all") {
+      await admit();
+      await tx.nluHistoryConversation.deleteMany({
+        where: { actorId: actor.userId },
+      });
+      return { status: "deleted" };
+    }
+
+    const [conversation] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM nlu_history_conversations
+      WHERE id = ${target.conversationId}::uuid AND actor_id = ${actor.userId}::uuid
+      FOR UPDATE
+    `;
+    if (!conversation) return { status: "not-found" };
+    const current = await authenticateAccessToken(tx, accessToken, clock);
+    if (!current || current.sessionId !== actor.sessionId)
+      return { status: "unauthorized" };
+
+    if (target.scope === "conversation") {
+      await admit();
+      await tx.nluHistoryConversation.delete({
+        where: { id: conversation.id },
+      });
+      return { status: "deleted" };
+    }
+
+    const [message] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM nlu_history_messages
+      WHERE id = ${target.messageId}::uuid AND conversation_id = ${conversation.id}::uuid
+      FOR UPDATE
+    `;
+    if (!message) return { status: "not-found" };
+
+    await admit();
+    await tx.nluHistoryMessage.delete({ where: { id: message.id } });
+    await tx.nluHistoryConversation.deleteMany({
+      where: { id: conversation.id, messages: { none: {} } },
+    });
+    return { status: "deleted" };
   });
 }

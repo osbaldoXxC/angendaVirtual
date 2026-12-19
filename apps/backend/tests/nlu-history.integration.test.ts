@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { expect, it } from "vitest";
-import { readPrivateHistory } from "../src/nlu-history.js";
+import { erasePrivateHistory, readPrivateHistory } from "../src/nlu-history.js";
+import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 import { issueAuthenticatedSession } from "../src/session-tokens.js";
 
 function connectToSyntheticDatabase(): PrismaClient {
@@ -217,3 +218,112 @@ it("reads only the authenticated actor's history under the original active deleg
     }
   }
 });
+it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
+  "erases only the actor's chosen message or history through prepared recovery authority",
+  async () => {
+    await withSyntheticCustody(async (db) => {
+      const ownerId = randomUUID();
+      const otherId = randomUUID();
+      const conversationId = randomUUID();
+      const otherConversation = randomUUID();
+      const messageId = randomUUID();
+      const userIds = { in: [ownerId, otherId] };
+      const clock = () => new Date();
+      const request = { scope: "message", conversationId, messageId };
+      try {
+        const [owner, other] = await db.$transaction(async (tx) => {
+          await tx.user.createMany({
+            data: [{ id: ownerId }, { id: otherId }],
+          });
+          await tx.nluHistoryConversation.createMany({
+            data: [
+              { id: conversationId, actorId: ownerId, ownerId },
+              {
+                id: otherConversation,
+                actorId: otherId,
+                ownerId,
+                linkRevision: 1,
+              },
+            ],
+          });
+          await tx.nluHistoryMessage.createMany({
+            data: [
+              {
+                id: messageId,
+                conversationId,
+                role: "user",
+                content: "Turno ficticio",
+              },
+              {
+                id: randomUUID(),
+                conversationId,
+                role: "assistant",
+                content: "Respuesta ficticia",
+              },
+              {
+                id: randomUUID(),
+                conversationId: otherConversation,
+                role: "user",
+                content: "Otro actor ficticio",
+              },
+            ],
+          });
+          return [
+            await issueAuthenticatedSession(tx, ownerId, null, clock()),
+            await issueAuthenticatedSession(tx, otherId, null, clock()),
+          ];
+        });
+        if (owner.status !== "issued" || other.status !== "issued")
+          throw new Error("Synthetic sessions required");
+
+        await expect(
+          erasePrivateHistory(db, other.accessToken, request, clock),
+        ).resolves.toEqual({
+          status: "not-found",
+        });
+        const unguarded = new Proxy(db, {});
+        await expect(
+          erasePrivateHistory(unguarded, owner.accessToken, request, clock),
+        ).resolves.toEqual({
+          status: "unavailable",
+        });
+        await expect(
+          db.nluHistoryMessage.count({ where: { conversationId } }),
+        ).resolves.toBe(2);
+
+        await expect(
+          erasePrivateHistory(db, owner.accessToken, request, clock),
+        ).resolves.toEqual({
+          status: "deleted",
+        });
+        await expect(
+          db.nluHistoryMessage.count({ where: { conversationId } }),
+        ).resolves.toBe(1);
+        await expect(
+          erasePrivateHistory(db, owner.accessToken, { scope: "all" }, clock),
+        ).resolves.toEqual({
+          status: "deleted",
+        });
+        await expect(
+          db.nluHistoryConversation.count({ where: { id: conversationId } }),
+        ).resolves.toBe(0);
+        await expect(
+          db.nluHistoryMessage.count({
+            where: { conversationId: otherConversation },
+          }),
+        ).resolves.toBe(1);
+      } finally {
+        await db.$transaction([
+          db.refreshToken.deleteMany({
+            where: { session: { userId: userIds } },
+          }),
+          db.authSession.deleteMany({ where: { userId: userIds } }),
+          db.nluHistoryConversation.deleteMany({
+            where: { id: { in: [conversationId, otherConversation] } },
+          }),
+          db.user.deleteMany({ where: { id: userIds } }),
+        ]);
+      }
+    });
+  },
+);
