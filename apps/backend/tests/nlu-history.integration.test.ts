@@ -1,0 +1,134 @@
+import { randomUUID } from "node:crypto";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { expect, it } from "vitest";
+
+function connectToSyntheticDatabase(): PrismaClient {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString || process.env.AGENDA_ALLOW_SYNTHETIC_DB !== "1")
+    throw new Error("Requires an isolated synthetic agenda_test database");
+  const url = new URL(connectionString);
+  if (
+    url.hostname !== "127.0.0.1" ||
+    url.pathname !== "/agenda_test" ||
+    !["", "?schema=public"].includes(url.search)
+  )
+    throw new Error("Requires an isolated synthetic agenda_test database");
+
+  return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+}
+
+const retentionMs = 30 * 24 * 60 * 60 * 1000;
+
+it("keeps a server expiry per message independently of conversation edits, even across DST", async () => {
+  const db = connectToSyntheticDatabase();
+  const actorId = randomUUID();
+  const conversationId = randomUUID();
+  const msg = { conversationId, role: "user", content: "Turno ficticio" };
+  try {
+    await db.user.create({ data: { id: actorId } });
+    await db.nluHistoryConversation.create({
+      data: { id: conversationId, actorId, ownerId: actorId },
+    });
+    const generated = await db.nluHistoryMessage.create({
+      data: { ...msg, id: randomUUID() },
+    });
+    expect(generated.expiresAt.getTime() - generated.createdAt.getTime()).toBe(
+      retentionMs,
+    );
+
+    // Use UTC instants on both sides of the transition in a non-UTC database
+    // session to distinguish 720 elapsed hours from 30 civil days.
+    const createdAt = new Date("2026-03-06T12:00:00.000Z");
+    const boundary = new Date(createdAt.getTime() + retentionMs);
+    const olderId = randomUUID();
+    const newerId = randomUUID();
+    const newerAt = new Date(createdAt.getTime() + 1);
+    await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL TIME ZONE 'America/New_York'`;
+      // Bind explicit offsets in the fixture so the PostgreSQL check sees
+      // these instants regardless of Prisma's timestamp parameter encoding.
+      const newerExpiry = new Date(boundary.getTime() + 1);
+      await tx.$executeRaw`
+        INSERT INTO nlu_history_messages(id, conversation_id, role, content, created_at, expires_at)
+        VALUES
+          (${olderId}::uuid, ${conversationId}::uuid, ${msg.role}, ${msg.content},
+            ${createdAt.toISOString()}::timestamptz, ${boundary.toISOString()}::timestamptz),
+          (${newerId}::uuid, ${conversationId}::uuid, ${msg.role}, ${msg.content},
+            ${newerAt.toISOString()}::timestamptz, ${newerExpiry.toISOString()}::timestamptz)
+      `;
+    });
+    await db.nluHistoryConversation.update({
+      where: { id: conversationId },
+      data: { title: "Título ficticio editado", revision: { increment: 1 } },
+    });
+    const boundaryIso = boundary.toISOString();
+    const visible = await db.$queryRaw<Array<{ id: string }>>`
+      SELECT message.id
+      FROM nlu_history_messages message
+      JOIN nlu_history_conversations conversation ON conversation.id = message.conversation_id
+      WHERE conversation.id = ${conversationId}::uuid
+        AND conversation.actor_id = ${actorId}::uuid AND conversation.owner_id = ${actorId}::uuid
+        AND message.created_at <= ${boundaryIso}::timestamptz
+        AND message.expires_at > ${boundaryIso}::timestamptz
+    `;
+    expect(visible).toEqual([{ id: newerId }]);
+    const invalidExpiry = new Date(boundary.getTime() + 1).toISOString();
+    await expect(
+      db.$executeRaw`
+        INSERT INTO nlu_history_messages(id, conversation_id, role, content, created_at, expires_at)
+        VALUES (${randomUUID()}::uuid, ${conversationId}::uuid, ${msg.role}, ${msg.content},
+          ${createdAt.toISOString()}::timestamptz, ${invalidExpiry}::timestamptz)
+      `,
+    ).rejects.toThrow(/nlu_history_messages_retention_check/);
+  } finally {
+    await db.nluHistoryConversation.deleteMany({
+      where: { id: conversationId },
+    });
+    await db.user.deleteMany({ where: { id: actorId } });
+    await db.$disconnect();
+  }
+});
+
+it("purges messages on conversation removal without affecting another actor in the same scope", async () => {
+  const db = connectToSyntheticDatabase();
+  const ownerId = randomUUID();
+  const assistantId = randomUUID();
+  const ownerConversation = randomUUID();
+  const assistantConversation = randomUUID();
+  const ids = [ownerConversation, assistantConversation];
+  try {
+    await db.user.createMany({ data: [{ id: ownerId }, { id: assistantId }] });
+    await db.nluHistoryConversation.createMany({
+      data: [
+        { id: ownerConversation, actorId: ownerId, ownerId },
+        { id: assistantConversation, actorId: assistantId, ownerId },
+      ],
+    });
+    await db.nluHistoryMessage.createMany({
+      data: ids.map((conversationId) => ({
+        id: randomUUID(),
+        conversationId,
+        role: "assistant",
+        content: "Respuesta ficticia",
+      })),
+    });
+
+    const deleted = await db.nluHistoryConversation.deleteMany({
+      where: { id: ownerConversation, actorId: assistantId, ownerId },
+    });
+    expect(deleted.count).toBe(0);
+    await db.nluHistoryConversation.deleteMany({
+      where: { id: assistantConversation, actorId: assistantId, ownerId },
+    });
+    const remaining = await db.nluHistoryMessage.findMany({
+      where: { conversationId: { in: ids } },
+      select: { conversationId: true },
+    });
+    expect(remaining).toEqual([{ conversationId: ownerConversation }]);
+  } finally {
+    await db.nluHistoryConversation.deleteMany({ where: { id: { in: ids } } });
+    await db.user.deleteMany({ where: { id: { in: [ownerId, assistantId] } } });
+    await db.$disconnect();
+  }
+});
