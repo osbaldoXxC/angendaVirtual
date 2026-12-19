@@ -536,9 +536,12 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     setBusy(true);
     setNotice(null);
     try {
-      const clean = offline?.purge();
+      transport.lock();
+      // The vault and refresh token both use Android's biometric prompt.
+      // Finish the vault cleanup before asking SecureStore for the token.
+      const clean = offline ? await offline.purge() : true;
       const revoked = await transport.signOut();
-      if (clean && !(await clean)) {
+      if (!clean) {
         setNotice("cleanup");
         return;
       }
