@@ -87,6 +87,7 @@ export function overlapsOfflineWindow(
 export type OfflineSnapshotItem = {
   id: string;
   title: string;
+  version: number;
   type: "TIMED" | "DATE_ONLY" | "ALL_DAY";
   starts: string;
   ends: string | null;
@@ -104,6 +105,9 @@ function parseSnapshotItem(value: unknown): OfflineSnapshotItem | null {
     typeof row.id !== "string" ||
     !appointmentIdentifier.test(row.id) ||
     typeof row.title !== "string" ||
+    typeof row.version !== "number" ||
+    !Number.isSafeInteger(row.version) ||
+    row.version < 1 ||
     (kind !== "TIMED" && kind !== "DATE_ONLY" && kind !== "ALL_DAY")
   )
     return null;
@@ -121,6 +125,7 @@ function parseSnapshotItem(value: unknown): OfflineSnapshotItem | null {
     return {
       id: row.id,
       title: row.title,
+      version: row.version,
       type: kind,
       starts: startsAt,
       ends: endsAt,
@@ -139,6 +144,7 @@ function parseSnapshotItem(value: unknown): OfflineSnapshotItem | null {
   return {
     id: row.id,
     title: row.title,
+    version: row.version,
     type: kind,
     starts: start,
     ends: typeof end === "string" ? end : null,

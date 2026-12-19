@@ -857,6 +857,7 @@ describe("own agenda snapshot", () => {
             {
               id,
               title: "Ficticia",
+              version: 1,
               type: "TIMED",
               startsAt: day + "T20:00:00Z",
               endsAt: null,
@@ -869,7 +870,13 @@ describe("own agenda snapshot", () => {
       .mockResolvedValueOnce(page([]))
       .mockResolvedValueOnce(
         page([
-          { id, title: "Día ficticio", type: "DATE_ONLY", startDate: day },
+          {
+            id,
+            title: "Día ficticio",
+            version: 1,
+            type: "DATE_ONLY",
+            startDate: day,
+          },
         ]),
       )
       .mockResolvedValueOnce(
@@ -877,6 +884,7 @@ describe("own agenda snapshot", () => {
           {
             id,
             title: "Bloque ficticio",
+            version: 1,
             type: "ALL_DAY",
             startDate: day,
             endDate: "2026-12-22",
@@ -888,14 +896,23 @@ describe("own agenda snapshot", () => {
       {
         id,
         title: "Ficticia",
+        version: 1,
         type: "TIMED",
         starts: day + "T20:00:00Z",
         ends: null,
       },
-      { id, title: "Día ficticio", type: "DATE_ONLY", starts: day, ends: null },
+      {
+        id,
+        title: "Día ficticio",
+        version: 1,
+        type: "DATE_ONLY",
+        starts: day,
+        ends: null,
+      },
       {
         id,
         title: "Bloque ficticio",
+        version: 1,
         type: "ALL_DAY",
         starts: day,
         ends: "2026-12-22",
@@ -914,10 +931,31 @@ describe("own agenda snapshot", () => {
     });
   });
 
+  it.each([undefined, 0, 1.5])(
+    "discards a snapshot with an invalid appointment version %s",
+    async (version) => {
+      const read = vi
+        .fn()
+        .mockResolvedValueOnce(
+          page([
+            {
+              id,
+              title: "Ficticia",
+              version,
+              type: "DATE_ONLY",
+              startDate: day,
+            },
+          ]),
+        );
+      await expect(loadOwnAgendaSnapshot(read, day)).resolves.toBeNull();
+    },
+  );
+
   it("discards the whole snapshot when a next page is denied or repeats a cursor", async () => {
     const item = {
       id,
       title: "Ficticia",
+      version: 1,
       type: "TIMED",
       startsAt: day + "T20:00:00Z",
       endsAt: null,
@@ -953,6 +991,7 @@ it("mounts the Android snapshot lifecycle, permits only a valid lease and purges
     {
       id: "00000000-0000-4000-8000-000000000021",
       title: "Cita ficticia",
+      version: 1,
       type: "DATE_ONLY" as const,
       starts: "2026-12-18",
       ends: null,
