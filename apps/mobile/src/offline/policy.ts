@@ -84,3 +84,122 @@ export function overlapsOfflineWindow(
 
   return eventStartMs < windowEndMs && eventEndMs > windowStartMs;
 }
+export type OfflineSnapshotItem = {
+  id: string;
+  title: string;
+  type: "TIMED" | "DATE_ONLY" | "ALL_DAY";
+  starts: string;
+  ends: string | null;
+};
+
+const appointmentTypes = ["TIMED", "DATE_ONLY", "ALL_DAY"] as const;
+const appointmentIdentifier =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function parseSnapshotItem(value: unknown): OfflineSnapshotItem | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  const kind = row.type;
+  if (
+    typeof row.id !== "string" ||
+    !appointmentIdentifier.test(row.id) ||
+    typeof row.title !== "string" ||
+    (kind !== "TIMED" && kind !== "DATE_ONLY" && kind !== "ALL_DAY")
+  )
+    return null;
+  if (kind === "TIMED") {
+    const { startsAt, endsAt } = row;
+    if (
+      typeof startsAt !== "string" ||
+      !Number.isFinite(Date.parse(startsAt)) ||
+      (endsAt !== null &&
+        (typeof endsAt !== "string" ||
+          !Number.isFinite(Date.parse(endsAt)) ||
+          Date.parse(endsAt) <= Date.parse(startsAt)))
+    )
+      return null;
+    return {
+      id: row.id,
+      title: row.title,
+      type: kind,
+      starts: startsAt,
+      ends: endsAt,
+    };
+  }
+
+  const start = row.startDate;
+  const end = kind === "ALL_DAY" ? row.endDate : null;
+  if (
+    typeof start !== "string" ||
+    !offlineCivilWindow(start) ||
+    (kind === "ALL_DAY" &&
+      (typeof end !== "string" || !offlineCivilWindow(end) || end <= start))
+  )
+    return null;
+  return {
+    id: row.id,
+    title: row.title,
+    type: kind,
+    starts: start,
+    ends: typeof end === "string" ? end : null,
+  };
+}
+
+function localMidnight(isoDate: string): string {
+  // This is a civil-window boundary in the mobile calendar's effective local
+  // zone. The lease itself is measured independently by the monotonic clock.
+  return new Date(isoDate + "T00:00:00").toISOString();
+}
+
+/** Read all three server-authorized own-agenda windows before replacing a snapshot. */
+export async function loadOwnAgendaSnapshot(
+  read: (body: Record<string, unknown>) => Promise<Response | null>,
+  today: string,
+): Promise<OfflineSnapshotItem[] | null> {
+  const window = offlineCivilWindow(today);
+  if (!window) return null;
+  const { startInclusive, endExclusive } = window;
+  const items: OfflineSnapshotItem[] = [];
+  for (const type of appointmentTypes) {
+    const bounds =
+      type === "TIMED"
+        ? {
+            rangeStart: localMidnight(startInclusive),
+            rangeEnd: localMidnight(endExclusive),
+          }
+        : { startDate: startInclusive, endDate: endExclusive };
+    const seenCursors = new Set<string>();
+    const seenItems = new Set<string>();
+    let cursor: string | null = null;
+    do {
+      const response = await read({
+        type,
+        ...bounds,
+        ...(cursor ? { cursor } : {}),
+      });
+      if (!response?.ok) return null;
+      const data: unknown = await response.json();
+      if (!data || typeof data !== "object") return null;
+      const page = data as { items?: unknown; nextCursor?: unknown };
+      const next = page.nextCursor;
+      if (
+        !Array.isArray(page.items) ||
+        (next !== null &&
+          (typeof next !== "string" ||
+            !next ||
+            seenCursors.has(next) ||
+            !page.items.length))
+      )
+        return null;
+      for (const value of page.items) {
+        const item = parseSnapshotItem(value);
+        if (!item || item.type !== type || seenItems.has(item.id)) return null;
+        seenItems.add(item.id);
+        items.push(item);
+      }
+      cursor = next;
+      if (cursor) seenCursors.add(cursor);
+    } while (cursor);
+  }
+  return items;
+}

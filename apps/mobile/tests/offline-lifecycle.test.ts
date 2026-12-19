@@ -15,6 +15,7 @@ import {
   assessOfflineLease,
   OFFLINE_LEASE_MS,
   offlineCivilWindow,
+  loadOwnAgendaSnapshot,
 } from "../src/offline/policy";
 
 const secureStore = vi.hoisted(() => {
@@ -828,5 +829,100 @@ describe("Android offline key and ledger initialization", () => {
     } finally {
       secureStore.values.delete(ledgerKey);
     }
+  });
+});
+describe("own agenda snapshot", () => {
+  const id = "00000000-0000-4000-8000-000000000018";
+  const day = "2026-12-18";
+  function page(items: unknown[], nextCursor: string | null = null) {
+    return Response.json({ items, nextCursor });
+  }
+
+  it("captures all three authorized windows and excludes fields not needed for the offline list", async () => {
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce(
+        page(
+          [
+            {
+              id,
+              title: "Ficticia",
+              type: "TIMED",
+              startsAt: day + "T20:00:00Z",
+              endsAt: null,
+              notes: "no copiar",
+            },
+          ],
+          "next",
+        ),
+      )
+      .mockResolvedValueOnce(page([]))
+      .mockResolvedValueOnce(
+        page([
+          { id, title: "Día ficticio", type: "DATE_ONLY", startDate: day },
+        ]),
+      )
+      .mockResolvedValueOnce(
+        page([
+          {
+            id,
+            title: "Bloque ficticio",
+            type: "ALL_DAY",
+            startDate: day,
+            endDate: "2026-12-22",
+          },
+        ]),
+      );
+    const result = await loadOwnAgendaSnapshot(read, day);
+    expect(result).toEqual([
+      {
+        id,
+        title: "Ficticia",
+        type: "TIMED",
+        starts: day + "T20:00:00Z",
+        ends: null,
+      },
+      { id, title: "Día ficticio", type: "DATE_ONLY", starts: day, ends: null },
+      {
+        id,
+        title: "Bloque ficticio",
+        type: "ALL_DAY",
+        starts: day,
+        ends: "2026-12-22",
+      },
+    ]);
+    expect(read).toHaveBeenNthCalledWith(2, {
+      type: "TIMED",
+      rangeStart: new Date("2026-11-18T00:00:00").toISOString(),
+      rangeEnd: new Date("2027-03-19T00:00:00").toISOString(),
+      cursor: "next",
+    });
+    expect(read).toHaveBeenNthCalledWith(3, {
+      type: "DATE_ONLY",
+      startDate: "2026-11-18",
+      endDate: "2027-03-19",
+    });
+  });
+
+  it("discards the whole snapshot when a next page is denied or repeats a cursor", async () => {
+    const item = {
+      id,
+      title: "Ficticia",
+      type: "TIMED",
+      startsAt: day + "T20:00:00Z",
+      endsAt: null,
+    };
+    const denied = vi
+      .fn()
+      .mockResolvedValueOnce(page([item], "next"))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }));
+    await expect(loadOwnAgendaSnapshot(denied, day)).resolves.toBeNull();
+    const repeated = vi
+      .fn()
+      .mockResolvedValueOnce(page([item], "next"))
+      .mockResolvedValueOnce(
+        page([{ ...item, id: "00000000-0000-4000-8000-000000000019" }], "next"),
+      );
+    await expect(loadOwnAgendaSnapshot(repeated, day)).resolves.toBeNull();
   });
 });

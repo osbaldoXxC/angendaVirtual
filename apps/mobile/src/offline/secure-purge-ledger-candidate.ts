@@ -233,3 +233,99 @@ export function createSecurePurgeLedgerCandidate(): PurgeLedger & {
     },
   };
 }
+const enrollmentKey = "agenda.offline.enrollment.v1";
+const scopeIdPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export type AndroidOfflineEnrollment = {
+  handle: string;
+  origin: string;
+  actorId: string;
+  ownerId: string;
+  sessionId: string;
+  state: "initializing" | "ready";
+};
+
+function validEnrollment(value: unknown): value is AndroidOfflineEnrollment {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const data = value as AndroidOfflineEnrollment;
+  if (
+    Object.keys(data).sort().join(",") !==
+      "actorId,handle,origin,ownerId,sessionId,state" ||
+    typeof data.handle !== "string" ||
+    !handlePattern.test(data.handle) ||
+    (data.state !== "initializing" && data.state !== "ready") ||
+    typeof data.origin !== "string" ||
+    ![data.ownerId, data.actorId, data.sessionId].every(
+      (id) => typeof id === "string" && scopeIdPattern.test(id),
+    ) ||
+    data.ownerId !== data.actorId
+  )
+    return false;
+  try {
+    const url = new URL(data.origin);
+    return url.protocol === "https:" && url.origin === data.origin;
+  } catch {
+    return false;
+  }
+}
+
+/** Device-bound metadata for locating the one own-agenda snapshot. */
+export function createAndroidOfflineEnrollmentStore() {
+  async function load(): Promise<AndroidOfflineEnrollment | null> {
+    const raw = await SecureStore.getItemAsync(enrollmentKey, options);
+    if (raw === null) return null;
+    const value: unknown = JSON.parse(raw);
+    if (!validEnrollment(value)) throw new Error("Invalid offline enrollment");
+    return value;
+  }
+
+  async function write(enrollment: AndroidOfflineEnrollment) {
+    const raw = JSON.stringify(enrollment);
+    await SecureStore.setItemAsync(enrollmentKey, raw, options);
+    if ((await SecureStore.getItemAsync(enrollmentKey, options)) !== raw)
+      throw new Error("Offline enrollment write not confirmed");
+  }
+
+  return {
+    read: () => run(load),
+    begin(enrollment: AndroidOfflineEnrollment) {
+      return run(async () => {
+        if (
+          !validEnrollment(enrollment) ||
+          enrollment.state !== "initializing" ||
+          (await load()) !== null
+        )
+          throw new Error("Offline enrollment already exists or is invalid");
+        find(await read(), enrollment.handle);
+        if ((await readAndroidMarker(enrollment.handle)) !== "absent")
+          throw new Error("Offline enrollment purge is pending");
+        await write(enrollment);
+      });
+    },
+    finish(handle: string) {
+      return run(async () => {
+        const enrollment = await load();
+        if (
+          !enrollment ||
+          enrollment.handle !== handle ||
+          enrollment.state !== "initializing"
+        )
+          throw new Error("Offline enrollment changed");
+        if ((await readAndroidMarker(handle)) !== "absent")
+          throw new Error("Offline enrollment purge is pending");
+        await write({ ...enrollment, state: "ready" });
+      });
+    },
+    removeAfterPurge(handle: string) {
+      return run(async () => {
+        const enrollment = await load();
+        if (!enrollment || enrollment.handle !== handle)
+          throw new Error("Offline enrollment changed");
+        await SecureStore.deleteItemAsync(enrollmentKey, options);
+        if (await load())
+          throw new Error("Offline enrollment removal not confirmed");
+      });
+    },
+  };
+}
