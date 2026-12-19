@@ -1,3 +1,4 @@
+import { getRandomBytesAsync } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 
 /**
@@ -41,12 +42,11 @@ async function serialized<T>(
   }
 }
 
-function randomKey(): string {
-  if (!globalThis.crypto?.getRandomValues)
-    throw new Error("Secure random source unavailable");
-  const bytes = new Uint8Array(32);
+async function randomKey(): Promise<string> {
+  const bytes = await getRandomBytesAsync(32);
   try {
-    globalThis.crypto.getRandomValues(bytes);
+    if (!(bytes instanceof Uint8Array) || bytes.length !== 32)
+      throw new Error("Secure random source unavailable");
     return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
       "",
     );
@@ -65,7 +65,7 @@ export async function provisionOfflineKey(handle: string): Promise<void> {
   await serialized(handle, async () => {
     const existing = await SecureStore.getItemAsync(keyName, options);
     if (existing !== null) throw new Error("Vault key already exists");
-    await SecureStore.setItemAsync(keyName, randomKey(), options);
+    await SecureStore.setItemAsync(keyName, await randomKey(), options);
   });
 }
 

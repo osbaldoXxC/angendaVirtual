@@ -45,7 +45,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ### T-017 — S01 — Offline cifrado
 
 - **ID:** T-017
-- **Assignee/Machine:** —
+- **Assignee/Machine:** A
 - **Ficha de origen:** [S01](docs/gobierno/tareas/S01.md) · F04 · P1
 - **Objetivo:** Completar el almacenamiento cifrado del snapshot móvil, el desbloqueo, el vencimiento y la purga de datos y claves.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
@@ -55,8 +55,8 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin acceso vencido, sin persistencia web, datos/claves purgados y aislamiento probado.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · T-012 y T-016 integrados. Dependencias técnicas satisfechas para completar S01.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** IN_PROGRESS · Máquina A. T-012 y T-016 integrados. S01 integra la captura cifrada y el ciclo de bloqueo, vencimiento y purga en Android.
 - **Programación independiente:** 02/04 · Política pura de vencimiento y ventana con tiempo inyectado en pruebas.
 - **Rutas del corte:** `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/offline-gate.ts`.
 - **Aceptación local:** Bloqueo si el reloj es dudoso. Purga antes de leer a 168 h. Desbloquear no extiende el plazo.
@@ -68,6 +68,10 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - S01.04. vencimiento 7 días/avisos
   - S01.05. purga logout/revocación
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- **Reserva:** Máquina A creó `refs/heads/lease/T-017` el 2026-12-16T05:55:21Z sobre `296c621a2c342dbe5028dc674e4575b6f2c7ba4c`. Git confirmó `[new branch]`.
+- **Evidencia inicial:** `cedc214` (base `296c621`), Node 24.22.3 con reloj, autenticación y almacenamiento ficticios. Pasa ventana civil de 121 fechas, extremos por solapamiento, expiración a 168 h tras desbloqueo, bloqueo ante retroceso y purga ante vencimiento. Reproduje en la base una escritura que volvía a poblar el almacén después de purgar. El ajuste registra la intención durable y espera el fin del acceso antes de borrar. AP187–AP192 y AP212 tienen evidencia parcial según sus casos locales; AP213 requiere suspensión real. Falta integrar el marcador durable y validar almacenamiento y autenticación en equipos físicos.
+- **Alcance autorizado:** el propietario autoriza `apps/mobile/src/MobileApp.tsx` y `apps/mobile/tests/offline-lifecycle.test.ts` para integrar bloqueo, purga y cifrado en el ciclo móvil. Máquina A, escritor único de `MobileApp.tsx` con `lease/contract-mobile-app` sobre `b43017e`; Git confirmó `[new branch]` después de liberar la reserva de T-016.
+- **Avance Máquina A:** fe84ee4, 22 pruebas dirigidas. Chequeo de avisos a 48/24/1 horas sin desbloquear, purga a 168 horas antes de leer y descarte de muestras al bloquear. Marcador nativo de Android compilado en SDK 37. Montaje y ejecución nativa del ciclo completo pendientes de T-016. Dispositivos físicos, iOS y copias fuera del ámbito controlado quedan en I02.
 
 ### T-018 — S02 — Sincronización offline
 

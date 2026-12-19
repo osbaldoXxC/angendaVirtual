@@ -22,6 +22,11 @@ type Anchor = {
   elapsedMs: number;
 };
 type NativeClock = { sample(): Promise<unknown> };
+type OwnAgendaSessionState = { status: string; id?: unknown };
+export type OwnAgendaRevalidationTransport = {
+  loadCurrentSession(): Promise<OwnAgendaSessionState>;
+  read(path: string): Promise<Response | null>;
+};
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const handlePattern = /^[a-f0-9]{32}$/;
@@ -59,6 +64,67 @@ function sameScope(a: Scope, b: Scope) {
     a.ownerId === b.ownerId &&
     a.sessionId === b.sessionId
   );
+}
+
+/**
+ * Revalidates only the signed-in user's own agenda through existing auth APIs.
+ * `apiOrigin` must be the same origin supplied to createMobileSession; no
+ * delegated owner or caller-provided owner is accepted by this adapter.
+ */
+export function createOwnAgendaScopeRevalidator(
+  scopeInput: Scope,
+  apiOrigin: string,
+  transport: OwnAgendaRevalidationTransport,
+): () => Promise<Scope | null> {
+  const scope = normalized(scopeInput);
+  let exactOrigin = false;
+  try {
+    const url = new URL(apiOrigin);
+    exactOrigin =
+      !!scope &&
+      url.protocol === "https:" &&
+      url.origin === apiOrigin &&
+      !url.username &&
+      !url.password &&
+      scope.origin === apiOrigin;
+  } catch {
+    exactOrigin = false;
+  }
+  const currentSessionMatches = async () => {
+    const current = await transport.loadCurrentSession();
+    return (
+      current?.status === "active" &&
+      typeof current.id === "string" &&
+      uuid.test(current.id) &&
+      current.id.toLowerCase() === scope?.sessionId
+    );
+  };
+  return async () => {
+    if (!exactOrigin || !scope || scope.actorId !== scope.ownerId) return null;
+    try {
+      if (!(await currentSessionMatches())) return null;
+      const response = await transport.read("/api/v1/appointments/mine");
+      if (!response || response.status !== 200) return null;
+      const value: unknown = await response.json();
+      if (!value || typeof value !== "object" || Array.isArray(value))
+        return null;
+      const data = value as { calendarId?: unknown; ownerId?: unknown };
+      if (
+        Object.keys(data).sort().join(",") !== "calendarId,ownerId" ||
+        typeof data.calendarId !== "string" ||
+        !uuid.test(data.calendarId) ||
+        typeof data.ownerId !== "string" ||
+        !uuid.test(data.ownerId) ||
+        data.ownerId.toLowerCase() !== scope.actorId ||
+        data.ownerId.toLowerCase() !== scope.ownerId
+      )
+        return null;
+      if (!(await currentSessionMatches())) return null;
+      return scope;
+    } catch {
+      return null;
+    }
+  };
 }
 function sampleValue(value: unknown): value is Sample {
   if (!value || typeof value !== "object") return false;
