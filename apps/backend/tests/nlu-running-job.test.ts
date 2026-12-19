@@ -70,3 +70,39 @@ it("drops output when abort is observed during the final grant lookup", async ()
 
   await expect(execute()).resolves.toEqual({ status: "unavailable" });
 });
+
+it("disposes the worker result if the final authorization query fails", async () => {
+  const { dispatch, deadline, query, db } = scenario();
+  query
+    .mockResolvedValueOnce([{ execution_until: deadline }])
+    .mockRejectedValueOnce(new Error("Database unavailable"));
+  const result = { status: "review", turn: { close: vi.fn() } };
+  const discard = vi.fn((value: typeof result) => value.turn.close());
+  const execute = bindRunningExecution(
+    db,
+    dispatch,
+    "NLU",
+    async () => result,
+    discard,
+  );
+
+  await expect(execute()).resolves.toEqual({ status: "unavailable" });
+  expect(discard).toHaveBeenCalledExactlyOnceWith(result);
+  expect(result.turn.close).toHaveBeenCalledOnce();
+});
+
+it("leaves delivered private output open for the authorized caller", async () => {
+  const { dispatch, db } = scenario();
+  const result = { status: "review" };
+  const discard = vi.fn();
+  const execute = bindRunningExecution(
+    db,
+    dispatch,
+    "NLU",
+    async () => result,
+    discard,
+  );
+
+  await expect(execute()).resolves.toBe(result);
+  expect(discard).not.toHaveBeenCalled();
+});

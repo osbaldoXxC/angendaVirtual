@@ -1,6 +1,10 @@
 import type { PrismaClient } from "@prisma/client";
 import { digestOpaqueToken } from "./opaque-token.js";
-import { prepareAdmittedText, type AdmittedTextJob } from "./nlu-text-turn.js";
+import {
+  discardAdmittedText,
+  prepareAdmittedText,
+  type AdmittedTextJob,
+} from "./nlu-text-turn.js";
 import type { TextInference } from "./nlu-python-worker.js";
 
 export interface Dispatch {
@@ -24,6 +28,7 @@ export function bindRunningExecution<T>(
   dispatch: Dispatch,
   kind: "NLU" | "STT",
   run: (job: AdmittedTextJob) => Promise<T>,
+  discard?: (result: T) => void,
 ) {
   const {
     jobId,
@@ -82,13 +87,19 @@ export function bindRunningExecution<T>(
       // A worker can return after the coordinator revoked its grant. Keep the
       // final delivery bound to the same execution, even if a worker stopped
       // checking isCurrent as it finished.
-      if (
-        signal.aborted ||
-        (await readDeadline()) !== deadline ||
-        signal.aborted
-      )
-        return unavailable;
-      return result;
+      let delivered = false;
+      try {
+        if (
+          signal.aborted ||
+          (await readDeadline()) !== deadline ||
+          signal.aborted
+        )
+          return unavailable;
+        delivered = true;
+        return result;
+      } finally {
+        if (!delivered) discard?.(result);
+      }
     } catch {
       return unavailable;
     }
@@ -106,16 +117,21 @@ export function bindRunningText(
   continuationId?: string | null,
 ) {
   const options = structuredClone(controls);
-  return bindRunningExecution(db, dispatch, "NLU", (job) =>
-    prepareAdmittedText(
-      db,
-      accessToken,
-      job,
-      text,
-      options,
-      infer,
-      clock,
-      continuationId,
-    ),
+  return bindRunningExecution(
+    db,
+    dispatch,
+    "NLU",
+    (job) =>
+      prepareAdmittedText(
+        db,
+        accessToken,
+        job,
+        text,
+        options,
+        infer,
+        clock,
+        continuationId,
+      ),
+    (result) => discardAdmittedText(db, dispatch.sessionId, result),
   );
 }
