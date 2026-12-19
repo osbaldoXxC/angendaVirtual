@@ -70,36 +70,40 @@ export async function admitMlJob(
 ): Promise<Result> {
   const parsed = input.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
-  return runAgendaMutation<Result>(prisma, async (tx, admit) => {
-    const actor = await authenticateAccessToken(tx, accessToken, clock);
-    if (!actor) return { status: "unauthorized" };
-    if (!(await authorizedScope(tx, actor.userId, parsed.data.ownerId)))
-      return { status: "not-found" };
-    if (!(await lockCoordinator(tx))) return { status: "unavailable" };
-    const current = await authenticateAccessToken(tx, accessToken, clock);
-    if (!current || current.sessionId !== actor.sessionId)
-      return { status: "unauthorized" };
-    const now = clock();
-    const [counts] = await tx.$queryRaw<
-      Array<{ global_count: number; user_count: number }>
-    >`
+  const result = await runAgendaMutation<Result | { status: "state-conflict" }>(
+    prisma,
+    async (tx, admit) => {
+      const actor = await authenticateAccessToken(tx, accessToken, clock);
+      if (!actor) return { status: "unauthorized" };
+      if (!(await authorizedScope(tx, actor.userId, parsed.data.ownerId)))
+        return { status: "not-found" };
+      if (!(await lockCoordinator(tx))) return { status: "unavailable" };
+      const current = await authenticateAccessToken(tx, accessToken, clock);
+      if (!current || current.sessionId !== actor.sessionId)
+        return { status: "unauthorized" };
+      const now = clock();
+      const [counts] = await tx.$queryRaw<
+        Array<{ global_count: number; user_count: number }>
+      >`
       SELECT COUNT(*)::int AS global_count,
         COUNT(*) FILTER (WHERE user_id = ${actor.userId}::uuid)::int AS user_count
       FROM ml_jobs WHERE status = 'WAITING' AND wait_until > ${now}
     `;
-    if (!counts || counts.global_count >= 20 || counts.user_count >= 5)
-      return { status: "saturated" };
-    await admit();
-    await expireWaiting(tx, now);
-    const jobId = randomUUID(),
-      waitUntil = new Date(now.getTime() + 60_000);
-    await tx.$executeRaw`
+      if (!counts || counts.global_count >= 20 || counts.user_count >= 5)
+        return { status: "state-conflict" };
+      await admit();
+      await expireWaiting(tx, now);
+      const jobId = randomUUID(),
+        waitUntil = new Date(now.getTime() + 60_000);
+      await tx.$executeRaw`
       INSERT INTO ml_jobs (id, user_id, session_id, owner_id, kind, status, admitted_at, wait_until)
       VALUES (${jobId}::uuid, ${actor.userId}::uuid, ${actor.sessionId}::uuid, ${parsed.data.ownerId}::uuid,
         ${parsed.data.kind}, 'WAITING', ${now}, ${waitUntil})
     `;
-    return { status: "admitted", jobId };
-  });
+      return { status: "admitted", jobId };
+    },
+  );
+  return result.status === "state-conflict" ? { status: "saturated" } : result;
 }
 
 /** Cancel pending work immediately. Active work keeps its global slot until
@@ -112,7 +116,13 @@ export async function cancelMlJob(
 ): Promise<Result> {
   const parsed = identifier.safeParse(jobId);
   if (!parsed.success) return { status: "invalid" };
-  return runAgendaMutation<Result>(prisma, async (tx, admit) => {
+  const result = await runAgendaMutation<
+    | Result
+    | {
+        status: "state-conflict";
+        cancellation: "cancelled" | "cancellation-pending";
+      }
+  >(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
     if (!actor) return { status: "unauthorized" };
     const [scope] = await tx.$queryRaw<Array<{ owner_id: string }>>`
@@ -159,9 +169,12 @@ export async function cancelMlJob(
       return { status: "cancellation-pending" };
     }
     if (job.status === "CANCEL_REQUESTED" || job.status === "STOP_REQUIRED")
-      return { status: "cancellation-pending" };
-    return { status: "cancelled" };
+      return { status: "state-conflict", cancellation: "cancellation-pending" };
+    return { status: "state-conflict", cancellation: "cancelled" };
   });
+  return result.status === "state-conflict"
+    ? { status: result.cancellation }
+    : result;
 }
 
 /** Polling does not renew either deadline or terminal retention. */

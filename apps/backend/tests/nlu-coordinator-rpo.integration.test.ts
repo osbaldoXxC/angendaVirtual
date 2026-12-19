@@ -79,6 +79,22 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
         ).resolves.toEqual({
           status: "CANCELLED",
         });
+        await expect(
+          cancelMlJob(db, session.accessToken, result.jobId, clock),
+        ).resolves.toEqual({ status: "cancelled" });
+        for (let queued = 0; queued < 5; queued++) {
+          await expect(
+            admitMlJob(
+              db,
+              session.accessToken,
+              { ownerId, kind: "NLU" },
+              clock,
+            ),
+          ).resolves.toMatchObject({ status: "admitted" });
+        }
+        await expect(
+          admitMlJob(db, session.accessToken, { ownerId, kind: "NLU" }, clock),
+        ).resolves.toEqual({ status: "saturated" });
       } finally {
         await db.$transaction([
           db.refreshToken.deleteMany({
