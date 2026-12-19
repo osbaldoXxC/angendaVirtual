@@ -445,8 +445,8 @@ export function createAndroidOfflineSnapshot(
             state: "initializing",
           };
           await ledger.register(enrollment.handle);
-          await enrollmentStore.begin(enrollment);
           newEnrollment = true;
+          await enrollmentStore.begin(enrollment);
           if (!active(expected)) return "unavailable";
 
           const context = createContext(enrollment);

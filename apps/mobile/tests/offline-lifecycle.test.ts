@@ -1028,9 +1028,29 @@ it("mounts the Android snapshot lifecycle, permits only a valid lease and purges
   vi.mocked(requireOptionalNativeModule).mockReturnValue(native as never);
   openDatabaseAsync.mockResolvedValue(connection);
   getRandomBytesAsync.mockResolvedValueOnce(new Uint8Array(32).fill(0x4c));
+  const setSecureItem = secureStore.setItemAsync.getMockImplementation();
+  if (!setSecureItem)
+    throw new Error("Synthetic store implementation required");
+  let failEnrollment = true;
+  secureStore.setItemAsync.mockImplementation(async (key, value) => {
+    if (key === "agenda.offline.enrollment.v1" && failEnrollment) {
+      failEnrollment = false;
+      throw new Error("Simulated interrupted enrollment");
+    }
+    await setSecureItem(key, value);
+  });
   const authenticate = vi.fn(async () => true);
   const snapshot = createAndroidOfflineSnapshot(scope.origin, authenticate);
   try {
+    await expect(
+      snapshot.capture(scope, async () => ({ scope, items })),
+    ).resolves.toBe("unavailable");
+    expect(secureStore.values.get("agenda.offline.purge-ledger.v1")).toBe(
+      '{"format":1,"entries":[]}',
+    );
+    expect(openCount()).toBe(0);
+    expect(marked.size).toBe(0);
+
     await expect(
       snapshot.capture(scope, async () => ({ scope, items })),
     ).resolves.toBe("saved");
@@ -1051,6 +1071,7 @@ it("mounts the Android snapshot lifecycle, permits only a valid lease and purges
     snapshot.lock();
     vi.mocked(requireOptionalNativeModule).mockReturnValue(null);
     secureStore.values.clear();
+    secureStore.setItemAsync.mockImplementation(setSecureItem);
     openDatabaseAsync.mockReset();
   }
 });

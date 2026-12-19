@@ -320,15 +320,15 @@ export function createAndroidOfflineEnrollmentStore() {
     removeAfterPurge(handle: string) {
       return run(async () => {
         const enrollment = await load();
-        if (!enrollment || enrollment.handle !== handle)
-          throw new Error("Offline enrollment changed");
         const registry = await read();
         const entry = find(registry, handle);
         if (entry.pending || (await readAndroidMarker(handle)) !== "absent")
           throw new Error("Offline purge remains pending");
-        await SecureStore.deleteItemAsync(enrollmentKey, options);
-        if (await load())
-          throw new Error("Offline enrollment removal not confirmed");
+        if (enrollment?.handle === handle) {
+          await SecureStore.deleteItemAsync(enrollmentKey, options);
+          if (await load())
+            throw new Error("Offline enrollment removal not confirmed");
+        }
         registry.entries = registry.entries.filter(
           (item) => item.handle !== handle,
         );
