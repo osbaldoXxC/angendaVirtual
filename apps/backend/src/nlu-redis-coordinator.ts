@@ -23,15 +23,18 @@ for _, id in ipairs(expired) do
   redis.call('HDEL', KEYS[2], id)
 end
 if redis.call('SISMEMBER', KEYS[3], ARGV[1]) == 1 then return 'duplicate' end
-if redis.call('SCARD', KEYS[3]) >= 1000 then return 'history-limit' end
+local sequence = redis.call('SCARD', KEYS[3]) + 1
+if sequence > 1000 then return 'history-limit' end
 if redis.call('ZCARD', KEYS[1]) >= 20 then return 'global-limit' end
 local count = 0
-for _, account in ipairs(redis.call('HVALS', KEYS[2])) do
+for _, entry in ipairs(redis.call('HVALS', KEYS[2])) do
+  local account, ordinal = string.match(entry, '^([^:]+):(%d+)$')
+  if not account or #account ~= 36 or not ordinal then return 'invalid' end
   if account == ARGV[2] then count = count + 1 end
 end
 if count >= 5 then return 'account-limit' end
 redis.call('ZADD', KEYS[1], now, ARGV[1])
-redis.call('HSET', KEYS[2], ARGV[1], ARGV[2])
+redis.call('HSET', KEYS[2], ARGV[1], ARGV[2] .. ':' .. sequence)
 redis.call('SADD', KEYS[3], ARGV[1])
 return 'admitted'
 `;
@@ -49,7 +52,8 @@ if ARGV[1] == 'cancel' then
     redis.call('HSET', KEYS[3], 'cancelled', '1')
     return 'cancellation-pending'
   end
-  if redis.call('HGET', KEYS[2], id) ~= account then return 'not-found' end
+  local entry = redis.call('HGET', KEYS[2], id)
+  if not entry or string.sub(entry, 1, 36) ~= account then return 'not-found' end
   local admitted = tonumber(redis.call('ZSCORE', KEYS[1], id))
   redis.call('ZREM', KEYS[1], id)
   redis.call('HDEL', KEYS[2], id)
@@ -82,13 +86,16 @@ for _, id in ipairs(expired) do
   redis.call('HDEL', KEYS[2], id)
 end
 local pending = redis.call('ZRANGE', KEYS[1], 0, -1)
-local id, account, oldest
+local id, account, oldest, firstOrdinal
 for _, candidate in ipairs(pending) do
-  local owner = redis.call('HGET', KEYS[2], candidate)
-  if not owner then return 'invalid' end
+  local entry = redis.call('HGET', KEYS[2], candidate)
+  if not entry then return 'invalid' end
+  local owner, ordinalText = string.match(entry, '^([^:]+):(%d+)$')
+  local ordinal = tonumber(ordinalText)
+  if not owner or #owner ~= 36 or not ordinal or ordinal < 1 or ordinal > 1000 then return 'invalid' end
   local served = tonumber(redis.call('ZSCORE', KEYS[4], owner)) or 0
-  if not oldest or served < oldest then
-    id, account, oldest = candidate, owner, served
+  if not oldest or served < oldest or (served == oldest and ordinal < firstOrdinal) then
+    id, account, oldest, firstOrdinal = candidate, owner, served, ordinal
   end
 end
 if not id then return 'empty' end
