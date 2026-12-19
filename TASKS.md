@@ -42,34 +42,6 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
 
-### T-016 — M02 — Móvil agenda
-
-- **ID:** T-016
-- **Assignee/Machine:** —
-- **Ficha de origen:** [M02](docs/gobierno/tareas/M02.md) · F04 · P1
-- **Objetivo:** Completar la agenda móvil con calendario, editor, colaboración y avisos, con pruebas nativas y de conectividad.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/mobile/src/CalendarViews.tsx`, `apps/mobile/src/AppointmentEditor.tsx`, `apps/mobile/src/Collaboration*.tsx`, `apps/mobile/src/NotificationInbox.tsx`, `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/Reminder*.tsx`, `apps/mobile/src/useCivilCalendar.ts`, `apps/mobile/src/useTimedCalendar.ts` (derivado de ficha M02).
-- **Rutas ratificadas del módulo:** `apps/mobile/.maestro/agenda/**`. Flujos de agenda y consentimiento con datos ficticios.
-- **Dependencias:** T-015 (M01), T-011 (A06), T-012 (A07)
-- **Condiciones de la ficha:** Matriz de emuladores y auditoría de dependencias. Registrar en I02 las combinaciones físicas no ejecutadas.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Maestro o pruebas reproducibles en emulador, semántica accesible, consentimiento y permisos. Registrar deuda I02 de pruebas físicas y de TalkBack/VoiceOver no reproducidos.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · T-015, T-011 y T-012 integrados. M02 puede completarse.
-- **Programación independiente:** 02/03 · Panel de consentimiento y estados de aviso sin registrar token.
-- **Rutas del corte:** `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/NotificationInbox.tsx`.
-- **Aceptación local:** Denegar push conserva aviso interno. Revocar limpia vista sin filtrar contenido.
-- **Integración y validación:** H2/H3, sesión M01, API A06 y revalidación A07. Verificar permisos, accesibilidad y conexión irregular en emulador. Registrar como deuda I02 las pruebas físicas y las comprobaciones de TalkBack/VoiceOver no reproducidas.
-- **Subtareas de la ficha**
-  - M02.01. Calendario y editor
-  - M02.02. delegación y avisos
-  - M02.03. accesibilidad nativa
-  - M02.04. red 4G/WiFi y errores
-  - M02.05. E2E
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
 ### T-017 — S01 — Offline cifrado
 
 - **ID:** T-017
@@ -216,6 +188,49 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ## IN_PROGRESS
+
+### T-016 — M02 — Móvil agenda
+
+- **ID:** T-016
+- **Assignee/Machine:** A
+- **Ficha de origen:** [M02](docs/gobierno/tareas/M02.md) · F04 · P1
+- **Objetivo:** Completar la agenda móvil con calendario, editor, colaboración y avisos, con pruebas nativas y de conectividad.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/mobile/src/CalendarViews.tsx`, `apps/mobile/src/AppointmentEditor.tsx`, `apps/mobile/src/Collaboration*.tsx`, `apps/mobile/src/NotificationInbox.tsx`, `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/Reminder*.tsx`, `apps/mobile/src/useCivilCalendar.ts`, `apps/mobile/src/useTimedCalendar.ts` (derivado de ficha M02).
+- **Rutas ratificadas del módulo:** `apps/mobile/.maestro/agenda/**`. Flujos de agenda y consentimiento con datos ficticios.
+- **Ampliación autorizada por el propietario:** apps/mobile/src/MobileApp.tsx, solo ajuste de la fila de acciones del detalle a 480 px. Escritor único T-016 antes de T-017. Verificar acceso y edición en el AVD con el fixture M02, más pnpm verify.
+- **Autorización adicional del propietario:** `expo-crypto@58.0.9`, manifiesto móvil, lockfile y `apps/mobile/src/push-device-id.ts` para usar UUID v4 nativo en el editor y el flujo de consentimiento. Lease `contract-mobile-uuid` adquirido por Máquina A sobre `bf9bf06`. El cotejo del tarball MIT oficial y SRI coincide con el lockfile. No solicita permisos adicionales.
+- **Dependencias:** T-015 (M01), T-011 (A06), T-012 (A07)
+- **Condiciones de la ficha:** Matriz plataformas y dispositivos, auditoría dependencias.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Maestro y pruebas físicas, TalkBack/VoiceOver, consentimiento y permisos.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Corte independiente de B (M02.02/03, AP24, AP1076, AP1164)**. En `apps/mobile/src/PushConsent.tsx` descartar decisiones y operaciones pendientes al cambiar de sesión o salir del primer plano. En `apps/mobile/tests/notification-inbox.test.mjs` simular permiso tardío y denegación de una sesión previa, sin registrar tokens ni alterar la sesión de M01.
+- **Evidencia local B en 1a5b779**. Windows, `vitest run apps/mobile/tests/notification-inbox.test.mjs` PASS en Edge con entorno simulado y `pnpm verify` PASS. Permiso tardío descartado tras cambio de sesión y segundo plano, 401 anterior sin cerrar la sesión nueva y sin generar tokens. Siguen pendientes la integración de M01, A06 y A07, Maestro y dispositivos reales.
+- **M02.02/03 · AP24, AP1076, AP1077, AP1164**. En `apps/mobile/src/NotificationInbox.tsx` validar el orden de la página, su límite y el avance del cursor conforme al buzón del backend, sin recuperar entradas anteriores ni conservar detalles si se pierde acceso. En `apps/mobile/tests/notification-inbox.test.mjs` simular paginación válida, repetida y denegada. Sin cambiar la API ni registrar tokens.
+- **Evidencia local B en b08f0df**. Windows y Edge. `vitest run apps/mobile/tests/notification-inbox.test.mjs` y `pnpm verify` PASS. Primera página de 50 y continuación a 51 avisos, repetición del último elemento, orden inválido, cursor incongruente y 403. La prueba con entorno móvil simulado descartó los detalles y no solicitó tokens. Validación nativa y dependencias de integración pendientes.
+- **Estado:** IN_PROGRESS · Máquina A retoma #98 tras integrar T-015, T-011 y T-012. La edición a 480 px pasa en el AVD. Pendientes `pnpm verify`, revisión y CI del candidato final.
+- **Validación IA nativa en `5eb2630` (AP24, AP1076, AP1077, AP1164).** AVD Android 14/API 34 x86_64 aislado, modo avión, APK firmado v2 y alineado SHA-256 `d016c1a44cecd71152c73f10c176cce1516eb3cad4e061a9acb6ce4191767aa6`, bundle Hermes `ba2d4fa38b020c1c0612b99de31956a54edc8e9d2f70d4c98e2ae94a730a4521`. PASS inicio bloqueado, huella virtual, LOGIN ficticio, edición de título a 960 px con UUID v4 exigido por el fixture, solicitud y denegación del permiso, detalle de buzón disponible sin push, 403 retira detalle y regreso de segundo plano bloqueado sin datos. `pnpm exec vitest run apps/mobile/tests/notification-inbox.test.mjs` PASS. FAIL a 480 px: no se puede alcanzar «Editar cita» porque su fila desborda. I02 conserva matriz física, iOS, TalkBack/VoiceOver y entrega push real.
+- **Regresión nativa en `6ec183c` (AP24, AP1076, AP1077, AP1164).** PASS en Android 14/API 34 x86_64, 480 × 960 px y 240 dpi, con modo avión y Wi-Fi desactivado. Desde el detalle, «Editar cita» quedó dentro del viewport (`[274,721][414,787]`), abrió la revisión 1 y guardó el título ficticio «Cita ficticia M02 480», visible de nuevo en buzón y agenda. Bundle Hermes SHA-256 `820493dae4d6e29b016f5a49c479273b1c0580de05de550a4059f61154f40c02`. APK alineado, con firma v3 verificada, SHA-256 `21d22931c01c0ad50ef27856d599e87de41c2a2eb3c6c4a35e13a37d8c9b700f`. Reserva `lease/contract-mobile-app` de Máquina A sobre `d42f195` hasta cerrar T-016.
+- **Programación independiente:** 02/03 · Panel de consentimiento y estados de aviso sin registrar token.
+- **Rutas del corte:** `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/NotificationInbox.tsx`.
+- **Ampliación local de B:** M02.02/03 · AP1076/AP1164. Prueba local en apps/mobile/tests/notification-inbox.test.mjs. En NotificationInbox.tsx descartar la vista y respuestas tardías del buzón al cambiar de sesión o salir del primer plano. Probar en Edge con sesión, eventos de aplicación y datos ficticios. Sin registrar tokens ni modificar el transporte.
+- **Aceptación local:** Denegar push conserva aviso interno. Revocar limpia vista sin filtrar contenido.
+- **Integración y validación:** H2/H3, sesión M01, API A06 y revalidación A07. Maestro, TalkBack, VoiceOver y conexión irregular antes de cierre.
+- **Subtareas de la ficha**
+  - M02.01. Calendario y editor
+  - M02.02. delegación y avisos
+  - M02.03. accesibilidad nativa
+  - M02.04. red 4G/WiFi y errores
+  - M02.05. E2E
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+- **Laboratorio M02 de Máquina A.** En 9c17389, export:embed de apps/mobile/.maestro/agenda/fixture.tsx generó bundle Android x86_64 de laboratorio, SHA-256 d235e204ce3af4e1f475a626a5a537cae16bc5a908874b38118e357802a87540. El fixture rechaza tráfico externo y simula LOGIN, citas, notificaciones y revocación. Generación nativa y AVD Android 36 en Máquina A. El bundle por sí solo no acredita un escenario de emulador.
+
+
+- **Ensayo API 34 en Máquina A.** Android 14 x86_64 sin red, APK de laboratorio v3 en `2eb04d6…` con bundle previo a Expo Crypto. LOGIN ficticio y huella virtual, detalle de asignación visible, revocación 403 elimina detalle y muestra acceso perdido, y retorno desde segundo plano exige desbloqueo. El intento de consentimiento detectó la ausencia de `globalThis.crypto.randomUUID` en Hermes; sustituido en `9a7af4d` con autorización. Falta compilar y repetir con la nueva dependencia nativa antes de declarar permisos y edición aprobados. Despliegue, tokens de push reales y lectores de pantalla físicos quedan en I02.
+
+Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
 ## BLOCKED
 
