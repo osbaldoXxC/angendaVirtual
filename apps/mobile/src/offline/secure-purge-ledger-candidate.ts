@@ -280,7 +280,7 @@ export function createAndroidOfflineEnrollmentStore() {
     return value;
   }
 
-  async function write(enrollment: AndroidOfflineEnrollment) {
+  async function writeEnrollment(enrollment: AndroidOfflineEnrollment) {
     const raw = JSON.stringify(enrollment);
     await SecureStore.setItemAsync(enrollmentKey, raw, options);
     if ((await SecureStore.getItemAsync(enrollmentKey, options)) !== raw)
@@ -300,7 +300,7 @@ export function createAndroidOfflineEnrollmentStore() {
         find(await read(), enrollment.handle);
         if ((await readAndroidMarker(enrollment.handle)) !== "absent")
           throw new Error("Offline enrollment purge is pending");
-        await write(enrollment);
+        await writeEnrollment(enrollment);
       });
     },
     finish(handle: string) {
@@ -314,7 +314,7 @@ export function createAndroidOfflineEnrollmentStore() {
           throw new Error("Offline enrollment changed");
         if ((await readAndroidMarker(handle)) !== "absent")
           throw new Error("Offline enrollment purge is pending");
-        await write({ ...enrollment, state: "ready" });
+        await writeEnrollment({ ...enrollment, state: "ready" });
       });
     },
     removeAfterPurge(handle: string) {
@@ -322,9 +322,17 @@ export function createAndroidOfflineEnrollmentStore() {
         const enrollment = await load();
         if (!enrollment || enrollment.handle !== handle)
           throw new Error("Offline enrollment changed");
+        const registry = await read();
+        const entry = find(registry, handle);
+        if (entry.pending || (await readAndroidMarker(handle)) !== "absent")
+          throw new Error("Offline purge remains pending");
         await SecureStore.deleteItemAsync(enrollmentKey, options);
         if (await load())
           throw new Error("Offline enrollment removal not confirmed");
+        registry.entries = registry.entries.filter(
+          (item) => item.handle !== handle,
+        );
+        await write(registry);
       });
     },
   };

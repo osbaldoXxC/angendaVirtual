@@ -1,7 +1,21 @@
 import { AppState, Platform } from "react-native";
 import * as SQLite from "expo-sqlite";
-import { readOfflineKey } from "./secure-key-store";
-import { getAndroidOfflineDatabaseDirectory } from "./purge-candidate";
+import { randomUUID } from "expo-crypto";
+import { provisionOfflineKey, readOfflineKey } from "./secure-key-store";
+import {
+  createAndroidNativePurgeProvider,
+  createPurgeCandidate,
+  getAndroidOfflineDatabaseDirectory,
+} from "./purge-candidate";
+import {
+  canInitializeAndroidOfflineLedger,
+  createAndroidOfflineEnrollmentStore,
+  createSecurePurgeLedgerCandidate,
+  type AndroidOfflineEnrollment,
+} from "./secure-purge-ledger-candidate";
+import { createAndroidPersistentClockCandidate } from "./android-persistent-clock-candidate";
+import { createOfflineGate } from "./offline-gate";
+import type { OfflineSnapshotItem } from "./policy";
 
 const handlePattern = /^[a-f0-9]{32}$/;
 const keyPattern = /^[a-f0-9]{64}$/;
@@ -38,7 +52,7 @@ export async function openSqlCipherCandidate(input: {
   const subscription = AppState.addEventListener("change", (state) => {
     if (state !== "active") {
       invalid = true;
-      void close();
+      void close().catch(() => {});
     }
   });
   async function close(): Promise<void> {
@@ -243,4 +257,284 @@ export async function openSqlCipherCandidate(input: {
     await close().catch(() => {});
     throw error;
   }
+}
+type OfflineScope = Pick<
+  AndroidOfflineEnrollment,
+  "origin" | "actorId" | "ownerId" | "sessionId"
+>;
+type SnapshotStore = Awaited<ReturnType<typeof openSqlCipherCandidate>>;
+const snapshotKey = "00000000000000000000000000000001";
+
+/** Only Android has the complete clock and backup-excluded vault adapters. */
+export function createAndroidOfflineSnapshot(
+  origin: string,
+  authenticate: () => Promise<boolean>,
+) {
+  const enrollmentStore = createAndroidOfflineEnrollmentStore();
+  const ledger = createSecurePurgeLedgerCandidate();
+  const native = createAndroidNativePurgeProvider();
+  let version = 0;
+  let tail = Promise.resolve();
+  let current: ReturnType<typeof createContext> | null = null;
+
+  function run<T>(action: () => Promise<T>): Promise<T> {
+    const result = tail.then(action, action);
+    tail = result.then(
+      () => {},
+      () => {},
+    );
+    return result;
+  }
+
+  function active(expected: number) {
+    return (
+      Platform.OS === "android" &&
+      AppState.currentState === "active" &&
+      version === expected
+    );
+  }
+
+  function createContext(enrollment: AndroidOfflineEnrollment) {
+    const { handle, actorId, ownerId } = enrollment;
+    let database: SnapshotStore | null = null;
+    const clock = createAndroidPersistentClockCandidate({
+      handle,
+      scope: {
+        origin: enrollment.origin,
+        actorId,
+        ownerId,
+        sessionId: enrollment.sessionId,
+      },
+      mayAccessScope: async () => !(await ledger.isMarked(handle)),
+    });
+    async function closeStore() {
+      if (!database) return;
+      await database.close();
+      database = null;
+    }
+    const purge = createPurgeCandidate({
+      handle,
+      ledger,
+      native,
+      closeStore,
+      deleteClockAnchor: () => clock.deleteForPurge(),
+    });
+    const gate = createOfflineGate({
+      trustedElapsedMs: () => clock.trustedElapsedMs(),
+      unlockDevice: authenticate,
+      markPurgeRequired: () => ledger.mark(handle),
+      async purgeScope() {
+        if ((await purge.resume()) !== "complete")
+          throw new Error("Offline cleanup incomplete");
+        await enrollmentStore.removeAfterPurge(handle);
+      },
+    });
+    return {
+      clock,
+      gate,
+      lock() {
+        gate.lock();
+        clock.invalidate();
+      },
+      async close() {
+        clock.dispose();
+        await closeStore();
+      },
+      async openStore(initialize: boolean) {
+        database = await openSqlCipherCandidate({
+          handle,
+          accountId: actorId,
+          ownerId,
+          initialize,
+        });
+        return database;
+      },
+    };
+  }
+
+  async function clearCurrent() {
+    const context = current;
+    if (context) {
+      context.lock();
+      await context.close();
+      current = null;
+    }
+  }
+
+  function lock() {
+    version++;
+    current?.lock();
+    void run(clearCurrent).catch(() => {});
+  }
+
+  async function purgeEnrollment(enrollment: AndroidOfflineEnrollment) {
+    await clearCurrent();
+    const context = createContext(enrollment);
+    try {
+      return await context.gate.purgeScope();
+    } finally {
+      await context.close();
+    }
+  }
+
+  return {
+    lock,
+    async purge(): Promise<boolean> {
+      lock();
+      try {
+        return await run(async () => {
+          if (Platform.OS !== "android") return true;
+          const enrollment = await enrollmentStore.read();
+          return enrollment === null || (await purgeEnrollment(enrollment));
+        });
+      } catch {
+        return false;
+      }
+    },
+    capture(
+      scope: OfflineScope,
+      revalidateAndLoad: () => Promise<{
+        scope: OfflineScope;
+        items: OfflineSnapshotItem[];
+      } | null>,
+    ) {
+      const expected = version;
+      return run(async (): Promise<"saved" | "existing" | "unavailable"> => {
+        if (!active(expected) || scope.origin !== origin) return "unavailable";
+        let enrollment: AndroidOfflineEnrollment | null = null;
+        let newEnrollment = false;
+        try {
+          await clearCurrent();
+          const prior = await enrollmentStore.read();
+          if (prior) {
+            const same =
+              prior.origin === scope.origin &&
+              prior.actorId === scope.actorId &&
+              prior.ownerId === scope.ownerId &&
+              prior.sessionId === scope.sessionId;
+            const marked = await ledger.isMarked(prior.handle);
+            if (same && prior.state === "ready" && !marked) {
+              const context = createContext(prior);
+              current = context;
+              if (await context.clock.restore()) {
+                const lease = await context.gate.checkLease();
+                if (lease.state === "valid") return "existing";
+              }
+              // Expiry can already have removed the enrollment through the gate.
+              await clearCurrent();
+            }
+            const remaining = await enrollmentStore.read();
+            if (remaining && !(await purgeEnrollment(remaining)))
+              return "unavailable";
+          }
+          if (!active(expected)) return "unavailable";
+          if (await canInitializeAndroidOfflineLedger()) {
+            try {
+              await ledger.initializeEmpty(canInitializeAndroidOfflineLedger);
+            } catch {
+              // An existing ledger must still pass the readback before use.
+              await ledger.listPending();
+            }
+          }
+          const pending = await ledger.listPending();
+          if (pending.length || !active(expected)) return "unavailable";
+
+          enrollment = {
+            ...scope,
+            handle: randomUUID().replaceAll("-", ""),
+            state: "initializing",
+          };
+          await ledger.register(enrollment.handle);
+          await enrollmentStore.begin(enrollment);
+          newEnrollment = true;
+          if (!active(expected)) return "unavailable";
+
+          const context = createContext(enrollment);
+          current = context;
+          const items: OfflineSnapshotItem[] = [];
+          const validated = await context.clock.validateOnline(async () => {
+            const loaded = await revalidateAndLoad();
+            if (!loaded || !active(expected)) return null;
+            items.push(...loaded.items);
+            return loaded.scope;
+          });
+          if (!validated || !active(expected)) return "unavailable";
+          await provisionOfflineKey(enrollment.handle);
+          if (!active(expected) || !(await context.gate.unlock()))
+            return "unavailable";
+
+          const written = await context.gate.write(async () => {
+            const store = await context.openStore(true);
+            const payload = new TextEncoder().encode(JSON.stringify(items));
+            try {
+              await store.write("snapshot", snapshotKey, payload);
+            } finally {
+              payload.fill(0);
+            }
+          });
+          if (!written || !active(expected)) return "unavailable";
+          await enrollmentStore.finish(enrollment.handle);
+          newEnrollment = false;
+          return active(expected) ? "saved" : "unavailable";
+        } catch {
+          return "unavailable";
+        } finally {
+          if (newEnrollment && enrollment) {
+            await purgeEnrollment(enrollment).catch(() => false);
+          } else {
+            await clearCurrent().catch(() => {});
+          }
+        }
+      });
+    },
+    open() {
+      const expected = version;
+      return run(async (): Promise<OfflineSnapshotItem[] | null> => {
+        if (!active(expected)) return null;
+        let opened = false;
+        try {
+          await clearCurrent();
+          const enrollment = await enrollmentStore.read();
+          if (!enrollment || enrollment.origin !== origin) return null;
+          if (
+            enrollment.state !== "ready" ||
+            (await ledger.isMarked(enrollment.handle))
+          ) {
+            await purgeEnrollment(enrollment);
+            return null;
+          }
+          const context = createContext(enrollment);
+          current = context;
+          if (!(await context.clock.restore()) || !active(expected))
+            return null;
+          if (!(await context.gate.unlock()) || !active(expected)) return null;
+          const payload = await context.gate.read(async () => {
+            const store = await context.openStore(false);
+            return (
+              (await store.read("snapshot", snapshotKey)) ?? new Uint8Array()
+            );
+          });
+          if (!payload) return null;
+          try {
+            if (!active(expected)) return null;
+            const items: unknown = JSON.parse(
+              new TextDecoder().decode(payload),
+            );
+            if (!Array.isArray(items)) return null;
+            opened = true;
+            return items as OfflineSnapshotItem[];
+          } finally {
+            payload.fill(0);
+          }
+        } catch {
+          return null;
+        } finally {
+          if (!opened) await clearCurrent().catch(() => {});
+        }
+      });
+    },
+    checkLease() {
+      return run(async () => current?.gate.checkLease());
+    },
+  };
 }

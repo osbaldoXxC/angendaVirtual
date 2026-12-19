@@ -10,6 +10,7 @@ import {
   createSecurePurgeLedgerCandidate,
 } from "../src/offline/secure-purge-ledger-candidate";
 import { provisionOfflineKey } from "../src/offline/secure-key-store";
+import { createAndroidOfflineSnapshot } from "../src/offline/sqlcipher-candidate";
 import { createOwnAgendaScopeRevalidator } from "../src/offline/android-persistent-clock-candidate";
 import {
   assessOfflineLease,
@@ -36,7 +37,12 @@ const secureStore = vi.hoisted(() => {
 });
 
 const getRandomBytesAsync = vi.hoisted(() => vi.fn());
-vi.mock("expo-crypto", () => ({ getRandomBytesAsync }));
+const openDatabaseAsync = vi.hoisted(() => vi.fn());
+vi.mock("expo-sqlite", () => ({ openDatabaseAsync }));
+vi.mock("expo-crypto", () => ({
+  getRandomBytesAsync,
+  randomUUID: () => "11111111-1111-4111-a111-111111111111",
+}));
 
 vi.mock("expo-secure-store", () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: "when-unlocked-device-only",
@@ -51,6 +57,10 @@ vi.mock("expo", () => ({
 
 vi.mock("react-native", () => ({
   Platform: { OS: "android" },
+  AppState: {
+    currentState: "active",
+    addEventListener: () => ({ remove() {} }),
+  },
 }));
 
 function gateWithElapsed(elapsed: () => number | null) {
@@ -925,4 +935,122 @@ describe("own agenda snapshot", () => {
       );
     await expect(loadOwnAgendaSnapshot(repeated, day)).resolves.toBeNull();
   });
+});
+it("mounts the Android snapshot lifecycle, permits only a valid lease and purges before a late read", async () => {
+  secureStore.values.clear();
+  secureStore.events.length = 0;
+  const registration = new Set<string>();
+  const marked = new Set<string>();
+  const ownerId = "00000000-0000-4000-8000-000000000017";
+  const sessionId = "00000000-0000-4000-8000-000000000018";
+  const scope = {
+    origin: "https://agenda.example.test",
+    ownerId,
+    actorId: ownerId,
+    sessionId,
+  };
+  const items = [
+    {
+      id: "00000000-0000-4000-8000-000000000021",
+      title: "Cita ficticia",
+      type: "DATE_ONLY" as const,
+      starts: "2026-12-18",
+      ends: null,
+    },
+  ];
+  let elapsedMs = 100;
+  let databaseHasScope = false;
+  let payload: Uint8Array | null = null;
+  const openCount = () => openDatabaseAsync.mock.calls.length;
+  const native = {
+    canInitializeOfflineLedger: async () => registration.size === 0,
+    registerOfflineScope: async (handle: string) => {
+      registration.add(handle);
+      return "android-no-backup-v1";
+    },
+    databaseDirectory: async () =>
+      "/synthetic/noBackupFilesDir/agenda-offline-v1",
+    readPurgeMarker: async (handle: string) =>
+      marked.has(handle) ? "pending" : "absent",
+    markPurgeMarker: async (handle: string) => {
+      marked.add(handle);
+      return "pending";
+    },
+    clearPurgeMarker: async (handle: string) => {
+      marked.delete(handle);
+      return "absent";
+    },
+    sample: async () => ({
+      source: "android.elapsedRealtime.bootCount",
+      bootCount: 5,
+      elapsedMs,
+      processToken: sessionId,
+    }),
+    removeAndConfirm: async (handle: string) => {
+      expect(marked.has(handle)).toBe(true);
+      payload = null;
+      databaseHasScope = false;
+      return {
+        handle,
+        scopeVersion: "android-no-backup-v1",
+        standardBackupExclusion: "confirmed",
+        database: "absent",
+        wal: "absent",
+        shm: "absent",
+        journal: "absent",
+        backups: "unconfirmed",
+        durable: true,
+      };
+    },
+  };
+  const connection = {
+    closeAsync: vi.fn(async () => {}),
+    getFirstAsync: async (query: string) => {
+      if (query === "PRAGMA cipher_version")
+        return { cipher_version: "synthetic" };
+      if (query.includes("COUNT") || query.includes("count(*)"))
+        return { count: 1 };
+      if (query.includes("sqlite_master"))
+        return databaseHasScope ? { name: "scope_metadata" } : null;
+      if (query.includes("FROM scope_metadata"))
+        return { account_id: ownerId, owner_id: ownerId };
+      return payload ? { payload: payload.slice() } : null;
+    },
+    execAsync: async () => {},
+    withTransactionAsync: async (operation: () => Promise<void>) => operation(),
+    runAsync: async (query: string, ...params: unknown[]) => {
+      if (query.startsWith("INSERT INTO scope_metadata"))
+        databaseHasScope = true;
+      if (query.startsWith("INSERT INTO payloads"))
+        payload = (params[2] as Uint8Array).slice();
+    },
+  };
+  vi.mocked(requireOptionalNativeModule).mockReturnValue(native as never);
+  openDatabaseAsync.mockResolvedValue(connection);
+  getRandomBytesAsync.mockResolvedValueOnce(new Uint8Array(32).fill(0x4c));
+  const authenticate = vi.fn(async () => true);
+  const snapshot = createAndroidOfflineSnapshot(scope.origin, authenticate);
+  try {
+    await expect(
+      snapshot.capture(scope, async () => ({ scope, items })),
+    ).resolves.toBe("saved");
+    expect(openCount()).toBe(1);
+    expect(connection.closeAsync).toHaveBeenCalledTimes(1);
+    await expect(snapshot.open()).resolves.toEqual(items);
+    expect(openCount()).toBe(2);
+    snapshot.lock();
+    elapsedMs += OFFLINE_LEASE_MS;
+    await expect(snapshot.open()).resolves.toBeNull();
+    expect(openCount()).toBe(2);
+    expect(marked.size).toBe(0);
+    expect(payload).toBeNull();
+    expect([...secureStore.values.keys()]).toEqual([
+      "agenda.offline.purge-ledger.v1",
+    ]);
+  } finally {
+    snapshot.lock();
+    vi.mocked(requireOptionalNativeModule).mockReturnValue(null);
+    secureStore.values.clear();
+    openDatabaseAsync.mockReset();
+  }
 });
