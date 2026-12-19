@@ -17,6 +17,7 @@ import { PrivatizeAppointment } from "./PrivatizeAppointment";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
+  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -43,6 +44,13 @@ import { assignmentMessages } from "./assignment-messages";
 import { AssignmentPanel } from "./AssignmentPanel";
 import { SharedAgenda } from "./SharedAgenda";
 import { Comments } from "./Comments";
+import { createAndroidOfflineSnapshot } from "./offline/sqlcipher-candidate";
+import { createOwnAgendaScopeRevalidator } from "./offline/android-persistent-clock-candidate";
+import {
+  OFFLINE_LEASE_MS,
+  loadOwnAgendaSnapshot,
+  type OfflineSnapshotItem,
+} from "./offline/policy";
 
 type Stage =
   | "locked"
@@ -51,6 +59,7 @@ type Stage =
   | "code"
   | "selection"
   | "agenda"
+  | "offline-agenda"
   | "cleanup";
 type Challenge = { challengeId: string; attemptToken: string };
 type Session = { id: string; deviceLabel: string | null };
@@ -65,6 +74,19 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
       return null;
     }
   }, [apiOrigin]);
+  const offline = useMemo(() => {
+    if (!transport || Platform.OS !== "android") return null;
+    try {
+      return createAndroidOfflineSnapshot(apiOrigin, async () => {
+        const result = await LocalAuthentication.authenticateAsync({
+          disableDeviceFallback: false,
+        });
+        return result.success && AppState.currentState === "active";
+      });
+    } catch {
+      return null;
+    }
+  }, [apiOrigin, transport]);
   const [locale, setLocale] = useState<Locale>("es-MX");
   const t = strings[locale];
   const [stage, setStage] = useState<Stage>("locked");
@@ -77,7 +99,6 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
   const [code, setCode] = useState("");
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- TODO: ticket pendiente
   const [currentSession, setCurrentSession] = useState("");
   const [identifier, setIdentifier] = useState("");
   const [appointment, setAppointment] = useState<Appointment | null>(null);
@@ -97,8 +118,20 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
   const generation = useRef(0);
   const detailRequest = useRef(0);
   const cleanupRequired = useRef(false);
+  const [offerOffline, setOfferOffline] = useState(false);
+  const [offlineItems, setOfflineItems] = useState<OfflineSnapshotItem[]>([]);
+  const [offlineStatus, setOfflineStatus] = useState<
+    "saved" | "existing" | "unavailable" | null
+  >(null);
+  const [offlineRemainingMs, setOfflineRemainingMs] = useState<number | null>(
+    null,
+  );
   function clearPrivate() {
     detailRequest.current++;
+    setOfferOffline(false);
+    setOfflineItems([]);
+    setOfflineStatus(null);
+    setOfflineRemainingMs(null);
     setEmail("");
     setPassword("");
     setCode("");
@@ -122,6 +155,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
       if (next !== "active") {
         generation.current++;
         transport?.lock();
+        offline?.lock();
         clearPrivate();
         setBusy(false);
         setStage(cleanupRequired.current ? "cleanup" : "locked");
@@ -130,9 +164,10 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     return () => {
       generation.current++;
       transport?.lock();
+      offline?.lock();
       subscription.remove();
     };
-  }, [transport]);
+  }, [transport, offline]);
   async function loadSession(turn: number) {
     if (!transport) return;
     const result = await transport.loadCurrentSession();
@@ -140,9 +175,10 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     if (result.status !== "active") {
       clearPrivate();
       if (result.status === "login") {
-        setStage("login");
+        await discardRevokedOffline("login");
       } else {
         setNotice(result.status);
+        setOfferOffline(result.status === "offline");
         setStage("locked");
       }
       return;
@@ -166,9 +202,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
       });
       if (turn !== generation.current) return;
       if (!response || response.status === 401) {
-        transport.lock();
-        clearPrivate();
-        setStage("locked");
+        await discardRevokedOffline();
         return;
       }
       if (!response.ok) {
@@ -232,13 +266,14 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
       const resumed = await transport.resumeAfterDeviceAuthentication();
       if (turn !== generation.current) return;
       if (!resumed) {
-        setStage("login");
+        await discardRevokedOffline("login");
         return;
       }
       await loadSession(turn);
     } catch {
       if (turn === generation.current) {
         transport.lock();
+        setOfferOffline(true);
         setNotice("offline");
       }
     } finally {
@@ -341,10 +376,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
       const response = await transport.read(`/api/v1/appointments/${target}`);
       if (!current()) return;
       if (!response || response.status === 401) {
-        transport.lock();
-        clearPrivate();
-        setBusy(false);
-        setStage("locked");
+        await discardRevokedOffline();
         return;
       }
       if (response.status === 404) {
@@ -374,6 +406,136 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
       if (current()) setBusy(false);
     }
   }
+  async function discardRevokedOffline(next: "locked" | "login" = "locked") {
+    generation.current++;
+    transport?.lock();
+    clearPrivate();
+    setBusy(false);
+    if (!offline) {
+      setStage(next);
+      return;
+    }
+    cleanupRequired.current = true;
+    setStage("cleanup");
+    setBusy(true);
+    const cleaned = await offline.purge();
+    setBusy(false);
+    if (cleaned) {
+      cleanupRequired.current = false;
+      setStage(next);
+    } else {
+      setNotice("cleanup");
+    }
+  }
+  async function saveOfflineAgenda() {
+    if (!offline || !transport || !currentSession || busy) return;
+    const turn = generation.current;
+    setBusy(true);
+    setOfflineStatus(null);
+    try {
+      const own = await transport.read("/api/v1/appointments/mine");
+      if (turn !== generation.current) return;
+      if (!own || own.status === 401 || own.status === 403) {
+        await discardRevokedOffline();
+        return;
+      }
+      if (!own.ok) throw new Error("Own agenda unavailable");
+      const data: unknown = await own.json();
+      if (turn !== generation.current) return;
+      if (
+        !data ||
+        typeof data !== "object" ||
+        !("ownerId" in data) ||
+        typeof data.ownerId !== "string"
+      )
+        throw new Error("Own agenda scope unavailable");
+      const scope = {
+        origin: apiOrigin,
+        actorId: data.ownerId,
+        ownerId: data.ownerId,
+        sessionId: currentSession,
+      };
+      const revalidate = createOwnAgendaScopeRevalidator(
+        scope,
+        apiOrigin,
+        transport,
+      );
+      const now = new Date();
+      const today = [
+        now.getFullYear().toString().padStart(4, "0"),
+        (now.getMonth() + 1).toString().padStart(2, "0"),
+        now.getDate().toString().padStart(2, "0"),
+      ].join("-");
+      const result = await offline.capture(scope, async () => {
+        const verified = await revalidate();
+        if (!verified || turn !== generation.current) return null;
+        const items = await loadOwnAgendaSnapshot(
+          (query) => transport.read("/api/v1/appointment-search/", query),
+          today,
+        );
+        if (!items || turn !== generation.current) return null;
+        const refreshed = await revalidate();
+        return refreshed && turn === generation.current
+          ? { scope: refreshed, items }
+          : null;
+      });
+      if (turn === generation.current) setOfflineStatus(result);
+    } catch {
+      if (turn === generation.current) setOfflineStatus("unavailable");
+    } finally {
+      if (turn === generation.current) setBusy(false);
+    }
+  }
+  async function openOfflineAgenda() {
+    if (!offline || !offerOffline || busy || cleanupRequired.current) return;
+    const turn = generation.current;
+    setBusy(true);
+    setNotice(null);
+    const items = await offline.open();
+    if (turn !== generation.current) return;
+    setBusy(false);
+    if (!items) {
+      setOfflineStatus("unavailable");
+      return;
+    }
+    setOfflineStatus(null);
+    setOfflineItems(items);
+    setStage("offline-agenda");
+  }
+  useEffect(() => {
+    if (stage !== "offline-agenda" || !offline) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let displayTimer: ReturnType<typeof setInterval> | undefined;
+    async function inspect() {
+      setOfflineRemainingMs(null);
+      const lease = await offline?.checkLease();
+      if (!live) return;
+      if (lease?.state !== "valid") {
+        offline?.lock();
+        clearPrivate();
+        setNotice("offline");
+        setOfflineStatus("unavailable");
+        setStage("locked");
+        return;
+      }
+      const displayDeadline = performance.now() + lease.remainingMs;
+      setOfflineRemainingMs(lease.remainingMs);
+      displayTimer = setInterval(() => {
+        setOfflineRemainingMs(Math.max(0, displayDeadline - performance.now()));
+      }, 30_000);
+      timer = setTimeout(() => {
+        clearInterval(displayTimer);
+        void inspect();
+      }, Math.ceil(lease.remainingMs));
+    }
+    void inspect();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      clearInterval(displayTimer);
+    };
+  }, [stage, offline]);
   async function signOut() {
     if (!transport) return;
     generation.current++;
@@ -383,7 +545,15 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     setBusy(true);
     setNotice(null);
     try {
+      transport.lock();
+      // The vault and refresh token both use Android's biometric prompt.
+      // Finish the vault cleanup before asking SecureStore for the token.
+      const clean = offline ? await offline.purge() : true;
       const revoked = await transport.signOut();
+      if (!clean) {
+        setNotice("cleanup");
+        return;
+      }
       cleanupRequired.current = false;
       setStage("login");
       if (!revoked) setNotice("logoutUnknown");
@@ -398,6 +568,10 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     setBusy(true);
     try {
       await transport.purge();
+      if (offline && !(await offline.purge())) {
+        setNotice("cleanup");
+        return;
+      }
       cleanupRequired.current = false;
       setStage("login");
       setNotice("logoutUnknown");
@@ -433,12 +607,41 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
       </Text>
     </Pressable>
   );
+  const es = locale === "es-MX";
+  const offlineMessage =
+    offlineStatus === "saved"
+      ? es
+        ? "Copia cifrada guardada en este dispositivo."
+        : "Encrypted copy saved on this device."
+      : offlineStatus === "existing"
+        ? es
+          ? "Ya hay una copia cifrada en este dispositivo."
+          : "An encrypted copy is already saved on this device."
+        : offlineStatus === "unavailable"
+          ? es
+            ? "La copia local no está disponible. Conéctate para validar tu agenda."
+            : "The local copy is unavailable. Connect to validate your agenda."
+          : null;
   const fmt = (value: string) =>
     new Intl.DateTimeFormat(locale, {
       dateStyle: "medium",
       timeStyle: "short",
       hour12: true,
     }).format(new Date(value));
+  const minutesRemaining = Math.floor((offlineRemainingMs ?? 0) / 60_000);
+  const minutesSinceValidation = Math.floor(
+    (OFFLINE_LEASE_MS - (offlineRemainingMs ?? 0)) / 60_000,
+  );
+  const expiryWarning = [1, 24, 48].find(
+    (hours) => (offlineRemainingMs ?? Infinity) <= hours * 3_600_000,
+  );
+  const localCopyVisible =
+    offlineRemainingMs !== null && offlineRemainingMs > 0;
+  const duration = (minutes: number) => {
+    if (minutes < 1) return es ? "menos de 1 min" : "less than 1 min";
+    if (minutes < 60) return `${minutes} min`;
+    return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  };
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView
@@ -461,6 +664,9 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
           </Text>
         )}
         {busy && <Text accessibilityLiveRegion="polite">{t.busy}</Text>}
+        {offlineMessage && (
+          <Text accessibilityLiveRegion="polite">{offlineMessage}</Text>
+        )}
         {stage === "cleanup" && (
           <View style={styles.panel}>
             <Text>{t.cleanup}</Text>
@@ -472,6 +678,13 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
             <Text style={styles.title}>{t.locked}</Text>
             {!transport && <Text>{t.config}</Text>}
             {button(t.unlock, unlock)}
+            {offline &&
+              offerOffline &&
+              button(
+                es ? "Abrir copia local" : "Open local copy",
+                openOfflineAgenda,
+                true,
+              )}
           </View>
         )}
         {stage === "login" && (
@@ -578,6 +791,53 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
             )}
           </View>
         )}
+        {stage === "offline-agenda" && (
+          <View style={styles.panel}>
+            <Text accessibilityRole="header" style={styles.title}>
+              {es ? "Agenda sin conexión" : "Offline agenda"}
+            </Text>
+            <Text>
+              {es
+                ? "Copia local sin verificación actual del servidor."
+                : "Local copy without current server verification."}
+            </Text>
+            {localCopyVisible && (
+              <Text>
+                {es
+                  ? `Última validación hace ${duration(minutesSinceValidation)}. Quedan ${duration(minutesRemaining)}.`
+                  : `Last validated ${duration(minutesSinceValidation)} ago. ${duration(minutesRemaining)} remaining.`}
+              </Text>
+            )}
+            {localCopyVisible && expiryWarning !== undefined && (
+              <Text accessibilityLiveRegion="polite">
+                {es
+                  ? `La copia vence en ${expiryWarning} h o menos y se borrará de este dispositivo.`
+                  : `This copy expires in ${expiryWarning} h or less and will be erased from this device.`}
+              </Text>
+            )}
+            {localCopyVisible &&
+              (offlineItems.length ? (
+                offlineItems.map((item) => (
+                  <Text key={item.type + item.id}>
+                    {item.title} ·{" "}
+                    {item.type === "TIMED" ? fmt(item.starts) : item.starts}
+                  </Text>
+                ))
+              ) : (
+                <Text>{t.noAppointments}</Text>
+              ))}
+            {button(
+              t.unlock,
+              () => {
+                offline?.lock();
+                clearPrivate();
+                setStage("locked");
+              },
+              true,
+            )}
+            {button(t.signOut, signOut, true)}
+          </View>
+        )}
         {stage === "agenda" && (
           <>
             <View style={styles.heading}>
@@ -586,6 +846,14 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
               </Text>
               {button(t.signOut, signOut, true)}
             </View>
+            {offline &&
+              button(
+                es
+                  ? "Guardar copia para usar sin conexión"
+                  : "Save a copy for offline use",
+                saveOfflineAgenda,
+                true,
+              )}
             {transport && (
               <CalendarViews
                 locale={locale}
@@ -604,12 +872,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                   setIdentifier(id);
                   void find(id);
                 }}
-                onUnauthorized={() => {
-                  generation.current++;
-                  transport.lock();
-                  clearPrivate();
-                  setStage("locked");
-                }}
+                onUnauthorized={() => void discardRevokedOffline()}
               />
             )}
             <View style={styles.panel}>
@@ -812,12 +1075,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                       session={transport}
                       appointmentId={appointment.id}
                       appointmentVersion={appointment.version}
-                      onUnauthorized={() => {
-                        generation.current++;
-                        transport.lock();
-                        clearPrivate();
-                        setStage("locked");
-                      }}
+                      onUnauthorized={() => void discardRevokedOffline()}
                       onScopeLost={() => {
                         setAppointment(null);
                         setNotice("notFound");
@@ -841,12 +1099,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                       setAppointment(null);
                       void loadAppointments();
                     }}
-                    onUnauthorized={() => {
-                      generation.current++;
-                      transport.lock();
-                      clearPrivate();
-                      setStage("locked");
-                    }}
+                    onUnauthorized={() => void discardRevokedOffline()}
                   />
                 )}
               {appointment && transport && (
@@ -855,12 +1108,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                   locale={locale}
                   session={transport}
                   appointmentId={appointment.id}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                 />
               )}
               {remindersOpen && appointment && transport && (
@@ -871,12 +1119,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                   appointmentId={appointment.id}
                   revision={appointment.version}
                   onClose={() => setRemindersOpen(false)}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                 />
               )}
               {shareOpen && appointment && transport && (
@@ -887,12 +1130,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                   appointmentId={appointment.id}
                   version={appointment.version}
                   onClose={() => setShareOpen(false)}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                   onChanged={() => {
                     setShareOpen(false);
                     setAppointment(null);
@@ -907,12 +1145,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                   session={transport}
                   appointmentId={appointment.id}
                   onClose={() => setPrivacyOpen(false)}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                   onChanged={() => {
                     setPrivacyOpen(false);
                     setAppointment(null);
@@ -927,12 +1160,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                   appointmentId={appointment.id}
                   baseVersion={appointment.version}
                   onClose={() => setAssignOpen(false)}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                   onChanged={() => {
                     setAssignOpen(false);
                     setAppointment(null);
@@ -950,12 +1178,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                   appointment={editor === "create" ? null : appointment}
                   session={transport}
                   onClose={() => setEditor(null)}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                   onChanged={() => {
                     setAppointment(null);
                     void loadAppointments();
@@ -980,12 +1203,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                     setIdentifier(id);
                     void find(id);
                   }}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                 />
                 <DateRangeSearch
                   locale={locale}
@@ -1002,32 +1220,17 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                     setIdentifier(id);
                     void find(id);
                   }}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                 />
                 <CustomModalities
                   locale={locale}
                   session={transport}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                 />
                 <Categories
                   locale={locale}
                   session={transport}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                   onChanged={() => {
                     if (
                       !editor &&
@@ -1044,102 +1247,52 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                   locale={locale}
                   calendarId={calendarId}
                   session={transport}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                 />
                 <NotificationInbox
                   locale={locale}
                   session={transport}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                 />
                 <PushConsent
                   locale={locale}
                   session={transport}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                 />
                 <ReminderPreferences
                   locale={locale}
                   session={transport}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                 />
                 <Collaboration
                   locale={locale}
                   session={transport}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                 />
                 <RecoveryCodes
                   locale={locale}
                   session={transport}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                 />
                 <SessionManager
                   locale={locale}
                   session={transport}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                 />
                 <Availability
                   locale={locale}
                   session={transport}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                 />
                 <SharedAgenda
                   locale={locale}
                   session={transport}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                 />
                 <AssignmentPanel
                   locale={locale}
                   session={transport}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                   onChanged={() => {
                     if (
                       !editor &&
@@ -1155,12 +1308,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                 <DeletedAppointments
                   locale={locale}
                   session={transport}
-                  onUnauthorized={() => {
-                    generation.current++;
-                    transport.lock();
-                    clearPrivate();
-                    setStage("locked");
-                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
                   onChanged={() => void loadAppointments()}
                 />
               </>
