@@ -84,6 +84,19 @@ function androidMarkerModule(): AndroidPurgeMarkerModule {
     throw new Error("Android purge marker unavailable");
   return module;
 }
+/** Verify the native backup-excluded vault namespace has never been created. */
+export async function canInitializeAndroidOfflineLedger(): Promise<boolean> {
+  if (Platform.OS !== "android") return false;
+  try {
+    const native = requireOptionalNativeModule<{
+      canInitializeOfflineLedger(): Promise<unknown>;
+    }>("AgendaMonotonicCandidate");
+    return (await native?.canInitializeOfflineLedger()) === true;
+  } catch {
+    return false;
+  }
+}
+
 async function readAndroidMarker(handle: string): Promise<NativeMarkerState> {
   const state = await androidMarkerModule().readPurgeMarker(handle);
   if (state !== "absent" && state !== "pending" && state !== "unconfirmed")

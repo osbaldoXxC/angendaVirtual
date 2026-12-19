@@ -307,6 +307,14 @@ class AgendaMonotonicModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("AgendaMonotonicCandidate")
+    AsyncFunction("canInitializeOfflineLedger") {
+      val context = appContext.reactContext ?: return@AsyncFunction false
+      val root = context.noBackupFilesDir.canonicalFile
+      val namespace = File(root, offlineNamespace).absoluteFile
+      verifiedDirectory(root.path) &&
+        standardBackupExclusion(namespace) &&
+        directoryState(namespace.path) == "absent"
+    }
     AsyncFunction("registerOfflineScope") { handle: String ->
       val directory = offlineDirectory()
       if (

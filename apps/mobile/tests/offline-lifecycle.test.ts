@@ -5,7 +5,11 @@ import {
   createAndroidNativePurgeProvider,
   createPurgeCandidate,
 } from "../src/offline/purge-candidate";
-import { createSecurePurgeLedgerCandidate } from "../src/offline/secure-purge-ledger-candidate";
+import {
+  canInitializeAndroidOfflineLedger,
+  createSecurePurgeLedgerCandidate,
+} from "../src/offline/secure-purge-ledger-candidate";
+import { provisionOfflineKey } from "../src/offline/secure-key-store";
 import { createOwnAgendaScopeRevalidator } from "../src/offline/android-persistent-clock-candidate";
 import {
   assessOfflineLease,
@@ -29,6 +33,9 @@ const secureStore = vi.hoisted(() => {
     }),
   };
 });
+
+const getRandomBytesAsync = vi.hoisted(() => vi.fn());
+vi.mock("expo-crypto", () => ({ getRandomBytesAsync }));
 
 vi.mock("expo-secure-store", () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: "when-unlocked-device-only",
@@ -772,4 +779,54 @@ it("discards an expiry sample taken before the foreground lock", async () => {
   expect(await check).toEqual({ state: "unverifiable" });
   expect(deleteScope).not.toHaveBeenCalled();
   expect(gate.getState()).toBe("locked");
+});
+describe("Android offline key and ledger initialization", () => {
+  const handle = "c".repeat(32);
+  const key = "agenda.offline.key." + handle;
+
+  it("stores a 256-bit key from native entropy and clears the temporary bytes", async () => {
+    const bytes = new Uint8Array(32).fill(0x9c);
+    getRandomBytesAsync.mockResolvedValueOnce(bytes);
+    try {
+      await provisionOfflineKey(handle);
+      expect(getRandomBytesAsync).toHaveBeenCalledWith(32);
+      expect(secureStore.values.get(key)).toBe("9c".repeat(32));
+      expect(bytes.every((byte) => byte === 0)).toBe(true);
+    } finally {
+      secureStore.values.delete(key);
+    }
+  });
+
+  it("keeps the vault unprovisioned when native entropy is unavailable", async () => {
+    getRandomBytesAsync.mockRejectedValueOnce(new Error("No secure module"));
+    await expect(provisionOfflineKey(handle)).rejects.toThrow(
+      "No secure module",
+    );
+    expect(secureStore.values.has(key)).toBe(false);
+  });
+
+  it("only initializes an empty ledger on confirmed absence of the native namespace", async () => {
+    const ledgerKey = "agenda.offline.purge-ledger.v1";
+    secureStore.values.delete(ledgerKey);
+    const ledger = createSecurePurgeLedgerCandidate();
+    const mock = vi.mocked(requireOptionalNativeModule);
+    mock.mockReturnValueOnce(null);
+    try {
+      await expect(
+        ledger.initializeEmpty(canInitializeAndroidOfflineLedger),
+      ).rejects.toThrow("Cannot initialize purge ledger");
+      expect(secureStore.values.has(ledgerKey)).toBe(false);
+      mock.mockReturnValueOnce({
+        canInitializeOfflineLedger: async () => true,
+      });
+      await expect(
+        ledger.initializeEmpty(canInitializeAndroidOfflineLedger),
+      ).resolves.toBeUndefined();
+      expect(secureStore.values.get(ledgerKey)).toBe(
+        '{"format":1,"entries":[]}',
+      );
+    } finally {
+      secureStore.values.delete(ledgerKey);
+    }
+  });
 });
