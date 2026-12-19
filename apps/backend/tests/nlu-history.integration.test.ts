@@ -1,8 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { expect, it } from "vitest";
-import { erasePrivateHistory, readPrivateHistory } from "../src/nlu-history.js";
+import {
+  erasePrivateHistory,
+  purgeExpiredPrivateHistory,
+  readPrivateHistory,
+} from "../src/nlu-history.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 import { issueAuthenticatedSession } from "../src/session-tokens.js";
 
@@ -323,6 +327,56 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
           }),
           db.user.deleteMany({ where: { id: userIds } }),
         ]);
+      }
+    });
+  },
+);
+it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
+  "physically purges expired messages and only removes conversations that become empty",
+  async () => {
+    await withSyntheticCustody(async (db) => {
+      const [fixture] = await db.$queryRaw<Array<{ name: string }>>`
+        SELECT current_schema()::text AS name
+      `;
+      if (!fixture || !/^a06_[a-f0-9]{32}$/.test(fixture.name))
+        throw new Error("Private custody fixture schema required");
+      const schema = Prisma.raw(fixture.name);
+      const actorId = randomUUID();
+      const mixedConversation = randomUUID();
+      const oldConversation = randomUUID();
+      const freshId = randomUUID();
+      try {
+        await db.$executeRaw`CREATE TABLE ${schema}.nlu_history_conversations (LIKE public.nlu_history_conversations INCLUDING ALL)`;
+        await db.$executeRaw`CREATE TABLE ${schema}.nlu_history_messages (LIKE public.nlu_history_messages INCLUDING ALL)`;
+        await db.$executeRaw`
+          INSERT INTO nlu_history_conversations (id, actor_id, owner_id)
+          VALUES (${mixedConversation}::uuid, ${actorId}::uuid, ${actorId}::uuid),
+            (${oldConversation}::uuid, ${actorId}::uuid, ${actorId}::uuid)
+        `;
+        await db.$executeRaw`
+          INSERT INTO nlu_history_messages (id, conversation_id, role, content, created_at, expires_at)
+          SELECT fixture.id, fixture.conversation_id, 'user', 'Turno ficticio',
+            statement_timestamp() - INTERVAL '721 hours', statement_timestamp() - INTERVAL '1 hour'
+          FROM (VALUES (${randomUUID()}::uuid, ${mixedConversation}::uuid),
+            (${randomUUID()}::uuid, ${oldConversation}::uuid)) AS fixture(id, conversation_id)
+        `;
+        await db.$executeRaw`
+          INSERT INTO nlu_history_messages (id, conversation_id, role, content)
+          VALUES (${freshId}::uuid, ${mixedConversation}::uuid, 'user', 'Turno reciente ficticio')
+        `;
+        await expect(purgeExpiredPrivateHistory(db)).resolves.toEqual({
+          status: "purged",
+          messages: 2,
+        });
+        await expect(
+          db.$queryRaw`SELECT id FROM nlu_history_conversations`,
+        ).resolves.toEqual([{ id: mixedConversation }]);
+        await expect(
+          db.$queryRaw`SELECT id FROM nlu_history_messages`,
+        ).resolves.toEqual([{ id: freshId }]);
+      } finally {
+        await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.nlu_history_messages`;
+        await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.nlu_history_conversations`;
       }
     });
   },

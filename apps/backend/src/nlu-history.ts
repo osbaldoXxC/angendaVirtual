@@ -196,3 +196,45 @@ export async function erasePrivateHistory(
     return { status: "deleted" };
   });
 }
+/** Maintenance entry point for the trusted host. Reads exclude expired rows
+ * regardless of when this protected cleanup runs. */
+export async function purgeExpiredPrivateHistory(db: PrismaClient) {
+  return runAgendaMutation<{ status: "purged"; messages: number }>(
+    db,
+    async (tx, admit) => {
+      await admit();
+      const expired = await tx.$queryRaw<Array<{ conversationId: string }>>`
+        WITH due_conversations AS (
+          SELECT conversation.id
+          FROM nlu_history_conversations conversation
+          WHERE EXISTS (
+            SELECT 1 FROM nlu_history_messages message
+            WHERE message.conversation_id = conversation.id
+              AND message.expires_at <= statement_timestamp()
+          )
+          ORDER BY conversation.id
+          LIMIT 100
+          FOR UPDATE OF conversation SKIP LOCKED
+        )
+        DELETE FROM nlu_history_messages message
+        USING due_conversations
+        WHERE message.conversation_id = due_conversations.id
+          AND message.expires_at <= statement_timestamp()
+        RETURNING message.conversation_id AS "conversationId"
+      `;
+      const conversationIds = [
+        ...new Set(expired.map(({ conversationId }) => conversationId)),
+      ];
+      if (conversationIds.length > 0)
+        await tx.$executeRaw`
+          DELETE FROM nlu_history_conversations conversation
+          WHERE conversation.id = ANY(${conversationIds}::uuid[])
+            AND NOT EXISTS (
+              SELECT 1 FROM nlu_history_messages message
+              WHERE message.conversation_id = conversation.id
+            )
+        `;
+      return { status: "purged", messages: expired.length };
+    },
+  );
+}
