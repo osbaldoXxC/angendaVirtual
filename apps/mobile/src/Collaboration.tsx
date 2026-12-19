@@ -1,3 +1,4 @@
+import { randomUUID } from "expo-crypto";
 import { ReassignmentProposal } from "./ReassignmentProposal";
 import { SelectAssignedForRequest } from "./SelectAssignedForRequest";
 import { useState } from "react";
@@ -109,15 +110,21 @@ export function Collaboration({
         place.trim() ||
         (uuid.test(assignmentId) && uuid.test(targetAssigneeId))) &&
       ((!assignmentId && !targetAssigneeId) ||
-        (uuid.test(assignmentId) && uuid.test(targetAssigneeId))) &&
-      globalThis.crypto?.randomUUID
+        (uuid.test(assignmentId) && uuid.test(targetAssigneeId)))
     ) {
+      let requestKey: string;
+      try {
+        requestKey = randomUUID();
+      } catch {
+        setStatus("unavailable");
+        return;
+      }
       value = {
         action,
         path: "/api/v1/change-requests/",
         body: {
           appointmentId,
-          requestKey: globalThis.crypto.randomUUID(),
+          requestKey,
           baseVersion: Number(version),
           patch: {
             ...(title.trim() ? { title: title.trim() } : {}),
