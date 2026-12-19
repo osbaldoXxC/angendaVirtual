@@ -47,6 +47,7 @@ import { Comments } from "./Comments";
 import { createAndroidOfflineSnapshot } from "./offline/sqlcipher-candidate";
 import { createOwnAgendaScopeRevalidator } from "./offline/android-persistent-clock-candidate";
 import {
+  OFFLINE_LEASE_MS,
   loadOwnAgendaSnapshot,
   type OfflineSnapshotItem,
 } from "./offline/policy";
@@ -122,13 +123,15 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
   const [offlineStatus, setOfflineStatus] = useState<
     "saved" | "existing" | "unavailable" | null
   >(null);
-  const [offlineWarning, setOfflineWarning] = useState<number | null>(null);
+  const [offlineRemainingMs, setOfflineRemainingMs] = useState<number | null>(
+    null,
+  );
   function clearPrivate() {
     detailRequest.current++;
     setOfferOffline(false);
     setOfflineItems([]);
     setOfflineStatus(null);
-    setOfflineWarning(null);
+    setOfflineRemainingMs(null);
     setEmail("");
     setPassword("");
     setCode("");
@@ -503,7 +506,9 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     if (stage !== "offline-agenda" || !offline) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let displayTimer: ReturnType<typeof setInterval> | undefined;
     async function inspect() {
+      setOfflineRemainingMs(null);
       const lease = await offline?.checkLease();
       if (!live) return;
       if (lease?.state !== "valid") {
@@ -514,17 +519,21 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
         setStage("locked");
         return;
       }
-      setOfflineWarning(lease.warningsDueHours.at(-1) ?? null);
-      const nextWarning = [48, 24, 1, 0]
-        .map((hours) => lease.remainingMs - hours * 60 * 60 * 1000)
-        .find((delay) => delay > 0);
-      if (nextWarning !== undefined)
-        timer = setTimeout(() => void inspect(), nextWarning);
+      const displayDeadline = performance.now() + lease.remainingMs;
+      setOfflineRemainingMs(lease.remainingMs);
+      displayTimer = setInterval(() => {
+        setOfflineRemainingMs(Math.max(0, displayDeadline - performance.now()));
+      }, 30_000);
+      timer = setTimeout(() => {
+        clearInterval(displayTimer);
+        void inspect();
+      }, Math.ceil(lease.remainingMs));
     }
     void inspect();
     return () => {
       live = false;
       clearTimeout(timer);
+      clearInterval(displayTimer);
     };
   }, [stage, offline]);
   async function signOut() {
@@ -619,6 +628,20 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
       timeStyle: "short",
       hour12: true,
     }).format(new Date(value));
+  const minutesRemaining = Math.floor((offlineRemainingMs ?? 0) / 60_000);
+  const minutesSinceValidation = Math.floor(
+    (OFFLINE_LEASE_MS - (offlineRemainingMs ?? 0)) / 60_000,
+  );
+  const expiryWarning = [1, 24, 48].find(
+    (hours) => (offlineRemainingMs ?? Infinity) <= hours * 3_600_000,
+  );
+  const localCopyVisible =
+    offlineRemainingMs !== null && offlineRemainingMs > 0;
+  const duration = (minutes: number) => {
+    if (minutes < 1) return es ? "menos de 1 min" : "less than 1 min";
+    if (minutes < 60) return `${minutes} min`;
+    return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  };
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView
@@ -773,20 +796,36 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
             <Text accessibilityRole="header" style={styles.title}>
               {es ? "Agenda sin conexión" : "Offline agenda"}
             </Text>
-            {offlineWarning !== null && (
-              <Text accessibilityLiveRegion="polite">
+            <Text>
+              {es
+                ? "Copia local sin verificación actual del servidor."
+                : "Local copy without current server verification."}
+            </Text>
+            {localCopyVisible && (
+              <Text>
                 {es
-                  ? `La copia vence en menos de ${offlineWarning} h.`
-                  : `The copy expires in less than ${offlineWarning} h.`}
+                  ? `Última validación hace ${duration(minutesSinceValidation)}. Quedan ${duration(minutesRemaining)}.`
+                  : `Last validated ${duration(minutesSinceValidation)} ago. ${duration(minutesRemaining)} remaining.`}
               </Text>
             )}
-            {!offlineItems.length && <Text>{t.noAppointments}</Text>}
-            {offlineItems.map((item) => (
-              <Text key={item.type + item.id}>
-                {item.title} ·{" "}
-                {item.type === "TIMED" ? fmt(item.starts) : item.starts}
+            {localCopyVisible && expiryWarning !== undefined && (
+              <Text accessibilityLiveRegion="polite">
+                {es
+                  ? `La copia vence en ${expiryWarning} h o menos y se borrará de este dispositivo.`
+                  : `This copy expires in ${expiryWarning} h or less and will be erased from this device.`}
               </Text>
-            ))}
+            )}
+            {localCopyVisible &&
+              (offlineItems.length ? (
+                offlineItems.map((item) => (
+                  <Text key={item.type + item.id}>
+                    {item.title} ·{" "}
+                    {item.type === "TIMED" ? fmt(item.starts) : item.starts}
+                  </Text>
+                ))
+              ) : (
+                <Text>{t.noAppointments}</Text>
+              ))}
             {button(
               t.unlock,
               () => {
