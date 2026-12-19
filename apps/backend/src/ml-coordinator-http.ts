@@ -10,6 +10,12 @@ import {
   type AuthHttpChannel,
 } from "./auth-http-boundary.js";
 import { admitMlJob, cancelMlJob, getMlJobStatus } from "./ml-coordinator.js";
+import {
+  erasePrivateHistory,
+  listPrivateHistory,
+  readPrivateHistory,
+  renamePrivateHistory,
+} from "./nlu-history.js";
 import { readAppointmentAccessToken } from "./timed-appointment-http.js";
 
 const admission = z.strictObject({
@@ -17,6 +23,14 @@ const admission = z.strictObject({
   kind: z.enum(["NLU", "STT"]).default("NLU"),
 });
 const empty = z.strictObject({});
+const historyStatus = {
+  deleted: 204,
+  invalid: 400,
+  unauthorized: 401,
+  "not-found": 404,
+  conflict: 409,
+  unavailable: 503,
+} as const;
 const visibleStatuses = new Set([
   "WAITING",
   "RUNNING",
@@ -28,7 +42,7 @@ const visibleStatuses = new Set([
   "FAILED",
 ]);
 
-/** Mount before body parsers. This router only admits metadata; it does not dispatch a model. */
+/** Mount before body parsers. This router serves authorized queue metadata and private history. */
 export function createMlCoordinatorRouter({
   prisma,
   clock,
@@ -84,6 +98,116 @@ export function createMlCoordinatorRouter({
             response.status(503).end();
             return;
         }
+      } catch {
+        response.status(503).end();
+      }
+    });
+
+  router
+    .route("/history/:ownerId")
+    .options(handleAuthPreflight(origin, "GET"))
+    .get(get, async (request, response) => {
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) {
+        response.status(401).end();
+        return;
+      }
+      try {
+        const result = await listPrivateHistory(
+          prisma,
+          token,
+          { ownerId: request.params.ownerId, after: request.query.after },
+          clock,
+        );
+        if (result.status === "ok") {
+          sendAuthJson(response, 200, {
+            conversations: result.conversations,
+            nextCursor: result.nextCursor,
+          });
+          return;
+        }
+        response.status(historyStatus[result.status]).end();
+      } catch {
+        response.status(503).end();
+      }
+    });
+
+  router
+    .route("/history/:ownerId/:conversationId")
+    .options(handleAuthPreflight(origin, "GET"))
+    .get(get, async (request, response) => {
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) {
+        response.status(401).end();
+        return;
+      }
+      try {
+        const result = await readPrivateHistory(
+          prisma,
+          token,
+          {
+            ownerId: request.params.ownerId,
+            conversationId: request.params.conversationId,
+          },
+          clock,
+        );
+        if (result.status === "ok") {
+          sendAuthJson(response, 200, {
+            title: result.title,
+            revision: result.revision,
+            messages: result.messages,
+          });
+          return;
+        }
+        response.status(historyStatus[result.status]).end();
+      } catch {
+        response.status(503).end();
+      }
+    });
+
+  router
+    .route("/history/rename")
+    .options(handleAuthPreflight(origin, "POST"))
+    .post(post, readAuthJson, async (request, response) => {
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) {
+        response.status(401).end();
+        return;
+      }
+      try {
+        const result = await renamePrivateHistory(
+          prisma,
+          token,
+          request.body,
+          clock,
+        );
+        if (result.status === "renamed") {
+          sendAuthJson(response, 200, { revision: result.revision });
+          return;
+        }
+        response.status(historyStatus[result.status]).end();
+      } catch {
+        response.status(503).end();
+      }
+    });
+
+  router
+    .route("/history/delete")
+    .options(handleAuthPreflight(origin, "POST"))
+    .post(post, readAuthJson, async (request, response) => {
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) {
+        response.status(401).end();
+        return;
+      }
+      try {
+        const result = await erasePrivateHistory(
+          prisma,
+          token,
+          request.body,
+          clock,
+        );
+        response.status(historyStatus[result.status]).end();
       } catch {
         response.status(503).end();
       }

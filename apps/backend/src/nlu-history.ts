@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { runAgendaMutation } from "./calendar-repository.js";
 import { authenticateAccessToken } from "./session-tokens.js";
@@ -57,6 +57,36 @@ type HistoryReadResult =
       messages: PrivateHistoryMessage[];
     };
 
+type AuthorizedHistoryScope =
+  | { status: "ok"; actorId: string; linkRevision: number | null }
+  | { status: "unauthorized" | "not-found" };
+
+async function authorizeHistoryScope(
+  tx: Prisma.TransactionClient,
+  accessToken: unknown,
+  ownerId: string,
+  clock: () => Date,
+): Promise<AuthorizedHistoryScope> {
+  const actor = await authenticateAccessToken(tx, accessToken, clock);
+  if (!actor) return { status: "unauthorized" };
+  let linkRevision: number | null = null;
+  if (actor.userId !== ownerId) {
+    const [link] = await tx.$queryRaw<
+      Array<{ status: string; revision: number }>
+    >`
+      SELECT status::text AS status, revision FROM owner_assistant_links
+      WHERE owner_id = ${ownerId}::uuid AND assistant_id = ${actor.userId}::uuid
+      FOR SHARE
+    `;
+    if (link?.status !== "ACTIVE") return { status: "not-found" };
+    linkRevision = link.revision;
+  }
+  const current = await authenticateAccessToken(tx, accessToken, clock);
+  if (!current || current.sessionId !== actor.sessionId)
+    return { status: "unauthorized" };
+  return { status: "ok", actorId: actor.userId, linkRevision };
+}
+
 /**
  * Read a private conversation using an authenticated session and the current
  * owner scope. This does not open an active turn or recover a proposal.
@@ -72,23 +102,9 @@ export async function readPrivateHistory(
   const { ownerId, conversationId } = parsed.data;
 
   return db.$transaction(async (tx): Promise<HistoryReadResult> => {
-    const actor = await authenticateAccessToken(tx, accessToken, clock);
-    if (!actor) return { status: "unauthorized" };
-    let linkRevision: number | null = null;
-    if (actor.userId !== ownerId) {
-      const [link] = await tx.$queryRaw<
-        Array<{ status: string; revision: number }>
-      >`
-        SELECT status::text AS status, revision FROM owner_assistant_links
-        WHERE owner_id = ${ownerId}::uuid AND assistant_id = ${actor.userId}::uuid
-        FOR SHARE
-      `;
-      if (link?.status !== "ACTIVE") return { status: "not-found" };
-      linkRevision = link.revision;
-    }
-    const current = await authenticateAccessToken(tx, accessToken, clock);
-    if (!current || current.sessionId !== actor.sessionId)
-      return { status: "unauthorized" };
+    const scope = await authorizeHistoryScope(tx, accessToken, ownerId, clock);
+    if (scope.status !== "ok") return scope;
+    const { actorId, linkRevision } = scope;
 
     const rows = await tx.$queryRaw<
       Array<PrivateHistoryMessage & { title: string | null; revision: number }>
@@ -98,7 +114,7 @@ export async function readPrivateHistory(
       FROM nlu_history_messages message
       JOIN nlu_history_conversations conversation ON conversation.id = message.conversation_id
       WHERE conversation.id = ${conversationId}::uuid
-        AND conversation.actor_id = ${actor.userId}::uuid
+        AND conversation.actor_id = ${actorId}::uuid
         AND conversation.owner_id = ${ownerId}::uuid
         AND conversation.link_revision IS NOT DISTINCT FROM ${linkRevision}::int
         AND message.created_at <= statement_timestamp()
@@ -237,4 +253,125 @@ export async function purgeExpiredPrivateHistory(db: PrismaClient) {
       return { status: "purged", messages: expired.length };
     },
   );
+}
+const historyIndex = z.strictObject({
+  ownerId: historyId,
+  after: historyId.optional(),
+});
+const historyRename = z.strictObject({
+  ownerId: historyId,
+  conversationId: historyId,
+  revision: z.number().int().positive().max(2147483646),
+  title: z.string().trim().min(1),
+});
+
+type HistoryIndexResult =
+  | { status: "invalid" | "unauthorized" | "not-found" }
+  | {
+      status: "ok";
+      conversations: Array<{
+        id: string;
+        title: string | null;
+        revision: number;
+      }>;
+      nextCursor: string | null;
+    };
+
+export async function listPrivateHistory(
+  db: PrismaClient,
+  accessToken: unknown,
+  request: unknown,
+  clock: () => Date,
+): Promise<HistoryIndexResult> {
+  const parsed = historyIndex.safeParse(request);
+  if (!parsed.success) return { status: "invalid" };
+  const { ownerId, after = null } = parsed.data;
+  return db.$transaction(async (tx): Promise<HistoryIndexResult> => {
+    const scope = await authorizeHistoryScope(tx, accessToken, ownerId, clock);
+    if (scope.status !== "ok") return scope;
+    const rows = await tx.$queryRaw<
+      Array<{ id: string; title: string | null; revision: number }>
+    >`
+      SELECT conversation.id, conversation.title, conversation.revision
+      FROM nlu_history_conversations conversation
+      WHERE conversation.actor_id = ${scope.actorId}::uuid
+        AND conversation.owner_id = ${ownerId}::uuid
+        AND conversation.link_revision IS NOT DISTINCT FROM ${scope.linkRevision}::int
+        AND (${after}::uuid IS NULL OR conversation.id > ${after}::uuid)
+        AND EXISTS (
+          SELECT 1 FROM nlu_history_messages message
+          WHERE message.conversation_id = conversation.id
+            AND message.created_at <= statement_timestamp()
+            AND message.expires_at > statement_timestamp()
+        )
+      ORDER BY conversation.id
+      LIMIT 51
+    `;
+    const conversations = rows.slice(0, 50);
+    return {
+      status: "ok",
+      conversations,
+      nextCursor: rows.length > 50 ? conversations[49].id : null,
+    };
+  });
+}
+
+type HistoryRenameResult =
+  | {
+      status:
+        "invalid" | "unauthorized" | "not-found" | "conflict" | "unavailable";
+    }
+  | { status: "renamed"; revision: number };
+
+export async function renamePrivateHistory(
+  db: PrismaClient,
+  accessToken: unknown,
+  request: unknown,
+  clock: () => Date,
+): Promise<HistoryRenameResult> {
+  const parsed = historyRename.safeParse(request);
+  if (!parsed.success) return { status: "invalid" };
+  const { ownerId, conversationId, revision, title } = parsed.data;
+
+  const result = await runAgendaMutation<
+    HistoryRenameResult | { status: "version-conflict" }
+  >(db, async (tx, admit) => {
+    const scope = await authorizeHistoryScope(tx, accessToken, ownerId, clock);
+    if (scope.status !== "ok") return scope;
+    const [conversation] = await tx.$queryRaw<Array<{ revision: number }>>`
+      SELECT conversation.revision FROM nlu_history_conversations conversation
+      WHERE conversation.id = ${conversationId}::uuid
+        AND conversation.actor_id = ${scope.actorId}::uuid
+        AND conversation.owner_id = ${ownerId}::uuid
+        AND conversation.link_revision IS NOT DISTINCT FROM ${scope.linkRevision}::int
+        AND EXISTS (
+          SELECT 1 FROM nlu_history_messages message
+          WHERE message.conversation_id = conversation.id
+            AND message.created_at <= statement_timestamp()
+            AND message.expires_at > statement_timestamp()
+        )
+      FOR UPDATE OF conversation
+    `;
+    if (!conversation) return { status: "not-found" };
+    if (conversation.revision !== revision)
+      return { status: "version-conflict" };
+
+    await admit();
+    const [renamed] = await tx.$queryRaw<Array<{ revision: number }>>`
+      UPDATE nlu_history_conversations conversation
+      SET title = ${title}, revision = conversation.revision + 1
+      WHERE conversation.id = ${conversationId}::uuid AND conversation.revision = ${revision}::int
+        AND EXISTS (
+          SELECT 1 FROM nlu_history_messages message
+          WHERE message.conversation_id = conversation.id
+            AND message.created_at <= statement_timestamp()
+            AND message.expires_at > statement_timestamp()
+        )
+      RETURNING conversation.revision
+    `;
+    return renamed
+      ? { status: "renamed", revision: renamed.revision }
+      : { status: "not-found" };
+  });
+  return result.status === "version-conflict" ? { status: "conflict" } : result;
 }

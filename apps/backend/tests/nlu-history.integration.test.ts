@@ -4,6 +4,8 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import { expect, it } from "vitest";
 import {
   erasePrivateHistory,
+  listPrivateHistory,
+  renamePrivateHistory,
   purgeExpiredPrivateHistory,
   readPrivateHistory,
 } from "../src/nlu-history.js";
@@ -199,6 +201,16 @@ it("reads only the authenticated actor's history under the original active deleg
       status: "ok",
       messages: [{ role: "user", content: "Consulta ficticia" }],
     });
+    await expect(
+      listPrivateHistory(db, owner.accessToken, { ownerId }, clock),
+    ).resolves.toEqual({ status: "ok", conversations: [], nextCursor: null });
+    await expect(
+      listPrivateHistory(db, actor.accessToken, { ownerId }, clock),
+    ).resolves.toEqual({
+      status: "ok",
+      conversations: [{ id: conversationId, title: null, revision: 1 }],
+      nextCursor: null,
+    });
     await db.ownerAssistantLink.update({
       where: { id: linkId },
       data: { revision: 2 },
@@ -285,6 +297,33 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
         ).resolves.toEqual({
           status: "not-found",
         });
+        const before = await db.nluHistoryMessage.findUniqueOrThrow({
+          where: { id: messageId },
+          select: { createdAt: true, expiresAt: true },
+        });
+        const titleChange = {
+          ownerId,
+          conversationId,
+          revision: 1,
+          title: "Agenda ficticia",
+        };
+        await expect(
+          renamePrivateHistory(db, owner.accessToken, titleChange, clock),
+        ).resolves.toEqual({
+          status: "renamed",
+          revision: 2,
+        });
+        await expect(
+          renamePrivateHistory(db, owner.accessToken, titleChange, clock),
+        ).resolves.toEqual({
+          status: "conflict",
+        });
+        await expect(
+          db.nluHistoryMessage.findUniqueOrThrow({
+            where: { id: messageId },
+            select: { createdAt: true, expiresAt: true },
+          }),
+        ).resolves.toEqual(before);
         const unguarded = new Proxy(db, {});
         await expect(
           erasePrivateHistory(unguarded, owner.accessToken, request, clock),
