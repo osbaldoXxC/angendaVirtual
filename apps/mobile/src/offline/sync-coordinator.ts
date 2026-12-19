@@ -865,15 +865,53 @@ export function createOfflineSyncCoordinator(input: {
     return true;
   }
 
+  async function transmit(
+    id: string,
+    row: QueuedOwnedAction,
+  ): Promise<State | "blocked"> {
+    if (
+      stopped ||
+      gate.getState() !== "open" ||
+      !(await write(id, { ...row, state: "sending" }))
+    )
+      return "blocked";
+    if (stopped || gate.getState() !== "open") return "uncertain";
+    const operation = toSyncOperation(row);
+    const response = await session.write("/api/v1/sync/operations", {
+      operations: [operation],
+    });
+    if (stopped || gate.getState() !== "open") return "uncertain";
+    if (response?.status === 401) {
+      await gate.purgeScope();
+      return "blocked";
+    }
+    const { state, resultId } =
+      response?.status === 200
+        ? readSyncReceipt(row, await response.json())
+        : {
+            state:
+              response && [400, 403, 404].includes(response.status)
+                ? ("rejected" as const)
+                : ("uncertain" as const),
+            resultId: undefined,
+          };
+    const updated: QueuedOwnedAction =
+      (row.action === "create" || row.action === "createComment") &&
+      state === "applied" &&
+      resultId
+        ? { ...row, state, resultId }
+        : row.action === "delegatedChange" && state === "submitted" && resultId
+          ? { ...row, state, resultId }
+          : { ...row, state };
+    if (!(await write(id, updated))) return "uncertain";
+    return state;
+  }
+
   async function sync(id: string): Promise<State | "blocked"> {
     const row = await read(id);
     if (!row) return "blocked";
-    if (row.state === "sending") {
-      return (await write(id, { ...row, state: "uncertain" }))
-        ? "uncertain"
-        : "blocked";
-    }
-    if (row.state !== "queued") return row.state;
+    const recovering = row.state === "sending" || row.state === "uncertain";
+    if (row.state !== "queued" && !recovering) return row.state;
     if (!(await dependenciesApplied(row))) return "blocked";
     try {
       const sessionResponse = await session.read("/api/v1/auth/sessions");
@@ -896,6 +934,10 @@ export function createOfflineSyncCoordinator(input: {
         await gate.purgeScope();
         return "blocked";
       }
+      // The previous attempt might have advanced the server version. Repeat the
+      // original envelope so the authorized service can replay its receipt or
+      // reject the original precondition if it never committed.
+      if (recovering) return await transmit(id, row);
       if (row.action === "create") {
         const list = await session.read("/api/v1/appointments/list", {
           limit: 1,
@@ -1145,44 +1187,7 @@ export function createOfflineSyncCoordinator(input: {
           if (!found) return "blocked";
         }
       }
-      if (
-        stopped ||
-        gate.getState() !== "open" ||
-        !(await write(id, { ...row, state: "sending" }))
-      )
-        return "blocked";
-      if (stopped || gate.getState() !== "open") return "uncertain";
-      const operation = toSyncOperation(row);
-      const response = await session.write("/api/v1/sync/operations", {
-        operations: [operation],
-      });
-      if (stopped || gate.getState() !== "open") return "uncertain";
-      if (response?.status === 401) {
-        await gate.purgeScope();
-        return "blocked";
-      }
-      const { state, resultId } =
-        response?.status === 200
-          ? readSyncReceipt(row, await response.json())
-          : {
-              state:
-                response && [400, 403, 404].includes(response.status)
-                  ? ("rejected" as const)
-                  : ("uncertain" as const),
-              resultId: undefined,
-            };
-      const updated: QueuedOwnedAction =
-        (row.action === "create" || row.action === "createComment") &&
-        state === "applied" &&
-        resultId
-          ? { ...row, state, resultId }
-          : row.action === "delegatedChange" &&
-              state === "submitted" &&
-              resultId
-            ? { ...row, state, resultId }
-            : { ...row, state };
-      if (!(await write(id, updated))) return "uncertain";
-      return state;
+      return await transmit(id, row);
     } catch {
       const latest = await read(id).catch(() => null);
       if (latest?.state === "sending") {
@@ -1247,7 +1252,12 @@ export function createOfflineSyncCoordinator(input: {
               continue;
             remaining.delete(id);
             progressed = true;
-            if (row.state !== "queued" && row.state !== "sending") continue;
+            if (
+              row.state !== "queued" &&
+              row.state !== "sending" &&
+              row.state !== "uncertain"
+            )
+              continue;
 
             const state = await sync(id);
             results.push({ id, state });

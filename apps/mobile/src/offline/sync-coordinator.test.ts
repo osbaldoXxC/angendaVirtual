@@ -92,16 +92,13 @@ it("retains version conflicts and treats explicit rejection as final", () => {
     state: "uncertain",
   });
 });
-it("reconnects independent operations while preserving children of unresolved conflicts", async () => {
+async function openQueue() {
   const gate = createOfflineGate({
     trustedElapsedMs: async () => 1,
     unlockDevice: async () => true,
     markPurgeRequired: async () => {},
     purgeScope: async () => {},
   });
-  const parent = "2".repeat(32);
-  const child = "1".repeat(32);
-  const independent = "3".repeat(32);
   const encoder = new TextEncoder();
   const codec = {
     encode: (value: string) => encoder.encode(value),
@@ -132,6 +129,14 @@ it("reconnects independent operations while preserving children of unresolved co
     sessionId: row.sessionId,
   });
   expect(await gate.unlock()).toBe(true);
+  return { codec, coordinator, records, openSession, send };
+}
+
+it("reconnects independent operations while preserving children of unresolved conflicts", async () => {
+  const { codec, coordinator, records, openSession, send } = await openQueue();
+  const parent = "2".repeat(32);
+  const child = "1".repeat(32);
+  const independent = "3".repeat(32);
   records.set(
     parent,
     codec.encode(JSON.stringify({ ...row, state: "conflict" })),
@@ -171,3 +176,32 @@ it("reconnects independent operations while preserving children of unresolved co
   ]);
   expect(openSession).toHaveBeenCalledTimes(2);
 });
+
+it.each(["sending", "uncertain"] as const)(
+  "recovers a missing receipt from %s after verifying the same session",
+  async (state) => {
+    const { codec, coordinator, records, openSession, send } =
+      await openQueue();
+    const id = "1".repeat(32);
+    records.set(id, codec.encode(JSON.stringify({ ...row, state })));
+    openSession.mockResolvedValueOnce(
+      Response.json({ currentSessionId: row.sessionId }),
+    );
+    send.mockResolvedValueOnce(
+      Response.json({ results: [{ opId, status: "replayed", version: 10 }] }),
+    );
+
+    await expect(coordinator.syncPending()).resolves.toEqual([
+      { id, state: "applied" },
+    ]);
+    expect(openSession).toHaveBeenCalledExactlyOnceWith(
+      "/api/v1/auth/sessions",
+    );
+    expect(send).toHaveBeenCalledExactlyOnceWith("/api/v1/sync/operations", {
+      operations: [toSyncOperation(row)],
+    });
+    await expect(coordinator.get(id)).resolves.toMatchObject({
+      state: "applied",
+    });
+  },
+);
