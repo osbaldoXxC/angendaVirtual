@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import express from "express";
 import { once } from "node:events";
+import { request } from "node:http";
 import {
   afterAll,
   beforeAll,
@@ -10,11 +11,15 @@ import {
   it,
   vi,
 } from "vitest";
+import { createApplicationHttpApp } from "../src/application-http.js";
 import { assignAppointment } from "../src/appointment-assignments.js";
 import { authenticateAccessToken } from "../src/session-tokens.js";
 import { createSyncRouter } from "../src/sync-http.js";
 import { createOwnedTimedAppointment } from "../src/timed-appointment-service.js";
 
+vi.mock("../src/identity-http.js", () => ({
+  createIdentityHttpApp: () => express.Router(),
+}));
 vi.mock("../src/session-tokens.js", async (original) => ({
   ...(await original<typeof import("../src/session-tokens.js")>()),
   authenticateAccessToken: vi.fn(),
@@ -181,4 +186,95 @@ describe("sync HTTP boundary", () => {
       { requestKey: opId, assigneeId, baseVersion: 7 },
     ]);
   });
+});
+it("mounts sync in the normal mobile application and leaves it unavailable to web clients", async () => {
+  const prisma = {
+    $transaction: (callback: (tx: object) => unknown) => callback({}),
+  } as unknown as PrismaClient;
+  type Identity = Parameters<typeof createApplicationHttpApp>[0]["identity"];
+  const clock = () => new Date();
+  async function fromApp(
+    channel: Identity["channel"],
+    headers: Record<string, string>,
+  ) {
+    const app = createApplicationHttpApp({
+      identity: { channel } as Identity,
+      appointments: { prisma, clock },
+    });
+    const listener = app.listen(0, "127.0.0.1");
+    try {
+      await once(listener, "listening");
+      const address = listener.address();
+      if (!address || typeof address === "string")
+        throw new Error("Test listener unavailable");
+      // Native callers send bearer headers without Fetch Metadata. Node fetch
+      // always adds Sec-Fetch-Mode, which the mobile boundary correctly rejects.
+      const payload = JSON.stringify(createTimed);
+      return await new Promise<{ status: number; body: unknown }>(
+        (resolve, reject) => {
+          const client = request(
+            {
+              hostname: "127.0.0.1",
+              port: address.port,
+              path: "/api/v1/sync/operations",
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Content-Length": Buffer.byteLength(payload),
+                ...headers,
+              },
+            },
+            (response) => {
+              response.setEncoding("utf8");
+              let data = "";
+              response.on("data", (chunk: string) => {
+                data += chunk;
+              });
+              response.on("error", reject);
+              response.on("end", () => {
+                const status = response.statusCode ?? 0;
+                try {
+                  resolve({
+                    status,
+                    body: status === 200 ? JSON.parse(data) : null,
+                  });
+                } catch (error) {
+                  reject(error);
+                }
+              });
+            },
+          );
+          client.on("error", reject);
+          client.end(payload);
+        },
+      );
+    } finally {
+      listener.closeAllConnections();
+      await new Promise<void>((resolve, reject) =>
+        listener.close((error) => (error ? reject(error) : resolve())),
+      );
+    }
+  }
+
+  authenticate.mockResolvedValue({ userId: actorId, sessionId });
+  createAppointment.mockResolvedValue({ status: "calendar-not-found" });
+
+  await expect(fromApp({ kind: "mobile" }, {})).resolves.toEqual({
+    status: 401,
+    body: null,
+  });
+  await expect(
+    fromApp({ kind: "web", origin }, { Authorization: `Bearer ${token}` }),
+  ).resolves.toEqual({
+    status: 404,
+    body: null,
+  });
+  expect(authenticate).not.toHaveBeenCalled();
+  await expect(
+    fromApp({ kind: "mobile" }, { Authorization: `Bearer ${token}` }),
+  ).resolves.toEqual({
+    status: 200,
+    body: { results: [{ opId, status: "rejected", code: "NOT_AVAILABLE" }] },
+  });
+  expect(createAppointment).toHaveBeenCalledOnce();
 });
