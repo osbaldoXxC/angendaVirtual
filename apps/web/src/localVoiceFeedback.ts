@@ -1,3 +1,5 @@
+import type { VoicePreferences } from "./VoicePrivacyPanel";
+
 /** Fixed public Spanish notices played only by an on-device browser voice. */
 export type VoiceNotice =
   | "review"
@@ -23,6 +25,44 @@ const notices: Record<VoiceNotice, string> = {
   discarded: "La propuesta se descartó.",
   overlap: "Hay un cruce de horario para revisar.",
 };
+
+const sensitiveFields = ["name", "case", "address", "time", "reason"] as const;
+type SensitiveField = (typeof sensitiveFields)[number];
+
+// Only explicit data properties of this snapshot count as consent.
+function ownValue(value: unknown, key: string): unknown {
+  if (typeof value !== "object" || value === null) return undefined;
+  return Object.getOwnPropertyDescriptor(value, key)?.value;
+}
+
+export function selectLocalSpeech(
+  fragments: readonly { field: string; text: string }[],
+  context: {
+    source: "voice" | "text";
+    authorizationVerified: boolean;
+    visible: boolean;
+    preferences?: Pick<VoicePreferences, SensitiveField | "notices">;
+  },
+): string | null {
+  const preferences = ownValue(context, "preferences");
+  if (
+    ownValue(context, "source") !== "voice" ||
+    ownValue(context, "authorizationVerified") !== true ||
+    ownValue(context, "visible") !== true ||
+    ownValue(preferences, "notices") !== true
+  )
+    return null;
+
+  const parts: string[] = [];
+  for (const fragment of fragments) {
+    const field = ownValue(fragment, "field");
+    const knownField = sensitiveFields.find((allowed) => allowed === field);
+    if (!knownField || ownValue(preferences, knownField) !== true) continue;
+    const text = ownValue(fragment, "text");
+    if (typeof text === "string" && text.trim()) parts.push(text.trim());
+  }
+  return parts.length ? parts.join(" ") : null;
+}
 
 export function createLocalVoiceFeedback(onState: (state: Playback) => void) {
   let current: SpeechSynthesisUtterance | undefined;

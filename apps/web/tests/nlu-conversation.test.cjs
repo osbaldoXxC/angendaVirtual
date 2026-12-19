@@ -81,6 +81,7 @@ test("individual proposals, voice transcript review and session cleanup", async 
           window.calls.push(['wav',wav.type,wav.size,bytes.getUint32(24,true),bytes.getUint16(22,true),
             bytes.getUint32(40,true),signal.aborted,[tag(0),tag(8),tag(12),tag(36)],
             bytes.getUint16(20,true),bytes.getUint16(34,true)]);
+          if(window.failTranscription) throw Error('Synthetic transcription failure');
           return {status:'review_required',text:window.civilTitleVoice?'  Agenda Taller mañana sin hora para revisar cuentas en oficina modalidad virtual  ':window.multiVoice?'  📅 Consulta mis citas; Cancela la cita; Completa la cita  ':'Cancela la cita equivocada',revision:7};
         },
         prepare:async(input)=>{window.calls.push(['voice.prepare',input]);
@@ -1205,6 +1206,8 @@ test("individual proposals, voice transcript review and session cleanup", async 
         value: {
           getVoices: () => [{ lang: "es-MX", localService: true }],
           speak: (u) => {
+            if (window.failSynthesis)
+              throw Error("Synthetic synthesis failure");
             window.spoken.push([u.text, u.rate]);
             u.onstart();
           },
@@ -1479,6 +1482,59 @@ test("individual proposals, voice transcript review and session cleanup", async 
       ),
       3,
     );
+    // Synthetic transport and oscillator exercise browser fallback, not real STT/TTS.
+    await page.evaluate(() => {
+      window.failTranscription = true;
+      window.testAudioReceivedSamples = false;
+    });
+    await record.click();
+    await page.getByText("Micrófono activo").waitFor();
+    await page.waitForFunction(() => window.testAudioReceivedSamples === true);
+    await page.getByRole("button", { name: "Terminar grabación" }).click();
+    await page
+      .getByText(
+        "No se pudo grabar o transcribir. Puedes escribir la instrucción.",
+      )
+      .waitFor();
+    await page.waitForFunction(() =>
+      window.testAudioTracks.every((t) => t.readyState === "ended"),
+    );
+    const spokenBeforeText = await page.evaluate(() => window.spoken.length);
+    await page.getByLabel("Instrucción en español").fill("Consulta mis citas");
+    await page.getByRole("button", { name: "Revisar instrucción" }).click();
+    await page.getByText("Faltan datos.").waitFor();
+    assert.equal(
+      await page.evaluate(() => window.spoken.length),
+      spokenBeforeText,
+    );
+
+    await page.evaluate(() => {
+      window.failTranscription = false;
+      window.failSynthesis = true;
+      window.testAudioReceivedSamples = false;
+    });
+    await record.click();
+    await page.getByText("Micrófono activo").waitFor();
+    await page.waitForFunction(() => window.testAudioReceivedSamples === true);
+    await page.getByRole("button", { name: "Terminar grabación" }).click();
+    await transcript.waitFor();
+    assert.equal(await transcript.inputValue(), "Cancela la cita equivocada");
+    await page
+      .getByRole("button", { name: "Interpretar transcripción" })
+      .click();
+    await page.getByText("¿Cuál cita?").waitFor();
+    assert.equal(
+      await page.evaluate(() => window.spoken.length),
+      spokenBeforeText,
+    );
+    await page.getByRole("button", { name: "Cancelar audio" }).click();
+    await page.waitForFunction(() =>
+      window.testAudioTracks.every((t) => t.readyState === "ended"),
+    );
+    await page.evaluate(() => {
+      window.failSynthesis = false;
+    });
+
     await page
       .getByLabel("Instrucción en español")
       .fill("Texto privado ficticio");

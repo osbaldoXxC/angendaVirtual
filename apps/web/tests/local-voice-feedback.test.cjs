@@ -18,7 +18,7 @@ async function load(window) {
     exports: module.exports,
     window,
   });
-  return module.exports.createLocalVoiceFeedback;
+  return module.exports;
 }
 function fake(voices) {
   const calls = [];
@@ -49,7 +49,7 @@ test("fixed local voices, state, busy protection and late events", async () => {
   const spain = { lang: "es-ES", localService: true };
   const mexico = { lang: "es-MX", localService: true };
   const { window, synth, calls } = fake([remote, spain, mexico]);
-  const create = await load(window);
+  const { createLocalVoiceFeedback: create } = await load(window);
   const states = [];
   const controller = create((value) => states.push(value));
   controller.play("arbitrary private string", 1);
@@ -93,7 +93,7 @@ test("fixed local voices, state, busy protection and late events", async () => {
 });
 
 test("missing or remote voice degrades and never interrupts foreign speech", async () => {
-  const create = await load({});
+  const { createLocalVoiceFeedback: create } = await load({});
   const states = [];
   create((s) => states.push(s)).play("proposal", 1);
   assert.deepEqual(states, ["unavailable"]);
@@ -101,7 +101,9 @@ test("missing or remote voice degrades and never interrupts foreign speech", asy
     { lang: "es-MX", localService: false },
     { lang: "en-US", localService: true },
   ]);
-  const controller = (await load(env.window))((s) => states.push(s));
+  const controller = (await load(env.window)).createLocalVoiceFeedback((s) =>
+    states.push(s),
+  );
   controller.play("proposal", 1);
   assert.equal(states.at(-1), "unavailable");
   assert.equal(env.calls.length, 0);
@@ -117,4 +119,112 @@ test("missing or remote voice degrades and never interrupts foreign speech", asy
   env.synth.pending = true;
   controller.stop();
   assert.equal(env.calls.filter((c) => c[0] === "cancel").length, 0);
+});
+
+test("speech selection is silent without fresh verified permission or consent", async () => {
+  const { selectLocalSpeech } = await load({});
+  const parts = [
+    { field: "name", text: "Persona ficticia" },
+    { field: "case", text: "Expediente sintético" },
+    { field: "address", text: "Dirección ficticia" },
+    { field: "time", text: "Horario ficticio" },
+    { field: "reason", text: "Motivo ficticio" },
+    { field: "unclassified", text: "Campo desconocido" },
+  ];
+  const context = {
+    source: "voice",
+    authorizationVerified: true,
+    visible: true,
+  };
+  assert.equal(selectLocalSpeech(parts, context), null);
+  assert.equal(
+    selectLocalSpeech(parts, { ...context, preferences: { notices: true } }),
+    null,
+  );
+  const preferences = {
+    notices: true,
+    name: true,
+    time: true,
+    unclassified: true,
+  };
+  assert.equal(
+    selectLocalSpeech(parts, { ...context, preferences }),
+    "Persona ficticia Horario ficticio",
+  );
+  for (const disabled of [
+    { source: "text" },
+    { authorizationVerified: false },
+    { authorizationVerified: undefined },
+    { visible: false },
+    { preferences: { ...preferences, notices: false } },
+  ]) {
+    assert.equal(
+      selectLocalSpeech(parts, { ...context, preferences, ...disabled }),
+      null,
+    );
+  }
+});
+
+test("each consent combination selects only its own fields and rechecks revocation", async () => {
+  const { selectLocalSpeech } = await load({});
+  const fields = ["name", "case", "address", "time", "reason"];
+  const parts = fields.map((field) => ({ field, text: "fixture-" + field }));
+  const preferences = { notices: true };
+  const context = {
+    source: "voice",
+    authorizationVerified: true,
+    visible: true,
+    preferences,
+  };
+  for (let mask = 0; mask < 2 ** fields.length; mask++) {
+    const selected = [];
+    for (const [index, field] of fields.entries()) {
+      preferences[field] = Boolean(mask & (1 << index));
+      if (preferences[field]) selected.push("fixture-" + field);
+    }
+    assert.equal(selectLocalSpeech(parts, context), selected.join(" ") || null);
+    context.authorizationVerified = false;
+    assert.equal(selectLocalSpeech(parts, context), null);
+    context.authorizationVerified = true;
+  }
+  preferences.case = false;
+  assert.equal(
+    selectLocalSpeech(parts, context),
+    "fixture-name fixture-address fixture-time fixture-reason",
+  );
+  assert.equal(parts[1].text, "fixture-case");
+});
+
+test("inherited values cannot stand in for verified consent", async () => {
+  const { selectLocalSpeech } = await load({});
+  const parts = [{ field: "case", text: "Expediente ficticio" }];
+  const base = { source: "voice", authorizationVerified: true, visible: true };
+  const preferences = { notices: true, case: true };
+  for (const context of [
+    {
+      ...base,
+      preferences: Object.assign(Object.create({ case: true }), {
+        notices: true,
+      }),
+    },
+    {
+      ...base,
+      preferences: Object.assign(Object.create({ notices: true }), {
+        case: true,
+      }),
+    },
+    Object.assign(Object.create(base), { preferences }),
+    Object.assign(Object.create({ preferences }), base),
+  ]) {
+    assert.equal(selectLocalSpeech(parts, context), null);
+  }
+  const verified = { ...base, preferences };
+  const privateFragment = {
+    field: "case",
+    get text() {
+      throw new Error("must not read getter");
+    },
+  };
+  assert.equal(selectLocalSpeech([privateFragment], verified), null);
+  assert.equal(selectLocalSpeech([Object.create(parts[0])], verified), null);
 });
