@@ -100,18 +100,19 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ### T-018 — S02 — Sincronización offline
 
 - **ID:** T-018
-- **Assignee/Machine:** —
+- **Assignee/Machine:** A
 - **Ficha de origen:** [S02](docs/gobierno/tareas/S02.md) · F04 · P1
 - **Objetivo:** Completar la sincronización offline con cola cifrada, revalidación, idempotencia y resolución manual de conflictos.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
 - **Archivos permitidos:** `apps/mobile/src/offline/preparation.ts`, `apps/mobile/src/offline/sync-coordinator.ts`, `apps/mobile/src/offline/conflict.ts` (derivado de ficha S02).
 - **Rutas ratificadas del módulo:** `apps/backend/src/sync-http.ts`, `apps/backend/src/sync-batch.ts` y `apps/mobile/src/offline/sync-*.ts`. Endpoint y lotes. Añadir `apps/backend/tests/sync-*.test.ts` mediante L. Composición HTTP y tipos aparte.
+- **Ampliación autorizada por el propietario:** `apps/backend/src/application-http.ts` y `apps/backend/tests/sync-*.test.ts` para montar y verificar el lote con las autorizaciones de cada operación. Escritor único Máquina A bajo `lease/contract-application-http` sobre `a99abd0`. `apps/mobile/src/MobileApp.tsx` y `apps/mobile/src/offline/sqlcipher-candidate.ts` autorizados para conectar la cola cifrada, sincronizar al reconectar y resolver conflictos manualmente. La composición espera el cierre de T-017 y la transferencia de `lease/contract-mobile-app`.
 - **Dependencias:** T-017 (S01), T-011 (A06)
 - **Condiciones de la ficha:** Contrato sync y manejo de rechazos/transacciones antes de ejecutar.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin overwrites ni bypass, borradores autorizados hasta resolución/vencimiento, recuperación y revocación probadas.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
 - **Estado:** TODO · CORTE PARCIAL. T-011 integrado. Falta T-017 para completar S02.
 - **Programación independiente:** 04 · Comparación por campo y propuestas manuales en memoria ficticia.
 - **Rutas del corte:** `apps/mobile/src/offline/conflict.ts`, `apps/mobile/src/offline/preparation.ts`.
