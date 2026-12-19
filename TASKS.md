@@ -56,7 +56,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. T-012 integrado. Falta T-016 para completar S01.
+- **Estado:** TODO · T-012 y T-016 integrados. Dependencias técnicas satisfechas para completar S01.
 - **Programación independiente:** 02/04 · Política pura de vencimiento y ventana con tiempo inyectado en pruebas.
 - **Rutas del corte:** `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/offline-gate.ts`.
 - **Aceptación local:** Bloqueo si el reloj es dudoso. Purga antes de leer a 168 h. Desbloquear no extiende el plazo.
@@ -174,7 +174,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. T-029 y T-014 integrados. Faltan T-016, T-018 y T-028. I02 conserva las validaciones trasladadas como deuda operativa aceptada.
+- **Estado:** TODO · CORTE PARCIAL. T-029, T-014 y T-016 integrados. Faltan T-018 y T-028. I02 conserva las validaciones trasladadas como deuda operativa aceptada.
 - **Programación independiente:** 02 · Fixtures para agregación y trazabilidad AP763 sin certificar cobertura.
 - **Rutas del corte:** `tests/coverage-aggregate.test.ts`, `experiments/coverage-*.mjs`.
 - **Aceptación local:** Detectar archivos omitidos, doble conteo y métricas incompatibles con datos sintéticos.
@@ -213,7 +213,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Evidencia local B en 1a5b779**. Windows, `vitest run apps/mobile/tests/notification-inbox.test.mjs` PASS en Edge con entorno simulado y `pnpm verify` PASS. Permiso tardío descartado tras cambio de sesión y segundo plano, 401 anterior sin cerrar la sesión nueva y sin generar tokens. Siguen pendientes la integración de M01, A06 y A07, Maestro y dispositivos reales.
 - **M02.02/03 · AP24, AP1076, AP1077, AP1164**. En `apps/mobile/src/NotificationInbox.tsx` validar el orden de la página, su límite y el avance del cursor conforme al buzón del backend, sin recuperar entradas anteriores ni conservar detalles si se pierde acceso. En `apps/mobile/tests/notification-inbox.test.mjs` simular paginación válida, repetida y denegada. Sin cambiar la API ni registrar tokens.
 - **Evidencia local B en b08f0df**. Windows y Edge. `vitest run apps/mobile/tests/notification-inbox.test.mjs` y `pnpm verify` PASS. Primera página de 50 y continuación a 51 avisos, repetición del último elemento, orden inválido, cursor incongruente y 403. La prueba con entorno móvil simulado descartó los detalles y no solicitó tokens. Validación nativa y dependencias de integración pendientes.
-- **Estado:** IN_PROGRESS · Máquina A retoma #98 tras integrar T-015, T-011 y T-012. La edición a 480 px pasa en el AVD. Pendientes `pnpm verify`, revisión y CI del candidato final.
+- **Estado:** DONE · Máquina A · [PR #98](https://github.com/osbaldoXxC/angendaVirtual/pull/98), squash `5d18fc6`. `pnpm verify` PASS (263 Vitest y 20 Node/Edge) y revisión independiente sobre `6ede255`; CI `quality` y `windows-security` PASS. Android emulado a 960 y 480 px, edición persistida, permiso denegado, buzón accesible, revocación y bloqueo de regreso verificados. Dispositivos físicos, iOS, lectores nativos y entrega push real quedan como deuda I02.
 - **Validación IA nativa en `5eb2630` (AP24, AP1076, AP1077, AP1164).** AVD Android 14/API 34 x86_64 aislado, modo avión, APK firmado v2 y alineado SHA-256 `d016c1a44cecd71152c73f10c176cce1516eb3cad4e061a9acb6ce4191767aa6`, bundle Hermes `ba2d4fa38b020c1c0612b99de31956a54edc8e9d2f70d4c98e2ae94a730a4521`. PASS inicio bloqueado, huella virtual, LOGIN ficticio, edición de título a 960 px con UUID v4 exigido por el fixture, solicitud y denegación del permiso, detalle de buzón disponible sin push, 403 retira detalle y regreso de segundo plano bloqueado sin datos. `pnpm exec vitest run apps/mobile/tests/notification-inbox.test.mjs` PASS. FAIL a 480 px: no se puede alcanzar «Editar cita» porque su fila desborda. I02 conserva matriz física, iOS, TalkBack/VoiceOver y entrega push real.
 - **Regresión nativa en `6ec183c` (AP24, AP1076, AP1077, AP1164).** PASS en Android 14/API 34 x86_64, 480 × 960 px y 240 dpi, con modo avión y Wi-Fi desactivado. Desde el detalle, «Editar cita» quedó dentro del viewport (`[274,721][414,787]`), abrió la revisión 1 y guardó el título ficticio «Cita ficticia M02 480», visible de nuevo en buzón y agenda. Bundle Hermes SHA-256 `820493dae4d6e29b016f5a49c479273b1c0580de05de550a4059f61154f40c02`. APK alineado, con firma v3 verificada, SHA-256 `21d22931c01c0ad50ef27856d599e87de41c2a2eb3c6c4a35e13a37d8c9b700f`. Reserva `lease/contract-mobile-app` de Máquina A sobre `d42f195` hasta cerrar T-016.
 - **Programación independiente:** 02/03 · Panel de consentimiento y estados de aviso sin registrar token.
