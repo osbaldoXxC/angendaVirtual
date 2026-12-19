@@ -37,6 +37,7 @@ type Shared = {
   requestKey: string;
   state: State;
   supersedes?: string;
+  dependsOn?: string[];
   resolution?: { choice: "keepServer" | "reprepare"; successorId?: string };
 };
 export type QueuedOwnedAction = Shared &
@@ -169,6 +170,7 @@ function valid(value: unknown): value is QueuedOwnedAction {
     "sessionId",
     "state",
     "supersedes",
+    "dependsOn",
     "resolution",
   ];
   if (
@@ -182,6 +184,13 @@ function valid(value: unknown): value is QueuedOwnedAction {
   if (
     row.supersedes !== undefined &&
     (typeof row.supersedes !== "string" || !itemId.test(row.supersedes))
+  )
+    return false;
+  if (
+    row.dependsOn !== undefined &&
+    (!Array.isArray(row.dependsOn) ||
+      new Set(row.dependsOn).size !== row.dependsOn.length ||
+      !row.dependsOn.every((id) => typeof id === "string" && itemId.test(id)))
   )
     return false;
   if (row.state === "resolved") {
@@ -839,6 +848,23 @@ export function createOfflineSyncCoordinator(input: {
       raw.fill(0);
     }
   }
+  async function listIds(): Promise<string[]> {
+    let ids: string[] = [];
+    const marker = await gate.read(async () => {
+      ids = await store.list("queue");
+      return new Uint8Array([1]);
+    });
+    marker?.fill(0);
+    return marker && !stopped ? ids : [];
+  }
+
+  async function dependenciesApplied(row: QueuedOwnedAction) {
+    for (const dependency of row.dependsOn ?? []) {
+      if ((await read(dependency))?.state !== "applied") return false;
+    }
+    return true;
+  }
+
   async function sync(id: string): Promise<State | "blocked"> {
     const row = await read(id);
     if (!row) return "blocked";
@@ -848,6 +874,7 @@ export function createOfflineSyncCoordinator(input: {
         : "blocked";
     }
     if (row.state !== "queued") return row.state;
+    if (!(await dependenciesApplied(row))) return "blocked";
     try {
       const sessionResponse = await session.read("/api/v1/auth/sessions");
       if (!sessionResponse) return "blocked";
@@ -1171,18 +1198,7 @@ export function createOfflineSyncCoordinator(input: {
     stop() {
       stopped = true;
     },
-    list(): Promise<string[]> {
-      return enqueueWork(async () => {
-        let ids: string[] = [];
-        const marker = await gate.read(async () => {
-          ids = await store.list("queue");
-          return new Uint8Array([1]);
-        });
-        if (!marker || stopped) return [];
-        marker.fill(0);
-        return ids;
-      });
-    },
+    list: () => enqueueWork(listIds),
     get(id: string) {
       return enqueueWork(() => read(id));
     },
@@ -1207,11 +1223,40 @@ export function createOfflineSyncCoordinator(input: {
         });
         if (!marker) return false;
         marker.fill(0);
-        return !occupied && write(id, row);
+        if (occupied) return false;
+        for (const dependency of row.dependsOn ?? []) {
+          if (dependency === id || !(await read(dependency))) return false;
+        }
+        return write(id, row);
       });
     },
     sync(id: string) {
       return enqueueWork(() => sync(id));
+    },
+    /** Drain eligible operations after the UI has revalidated the active session. */
+    syncPending() {
+      return enqueueWork(async () => {
+        const remaining = new Set(await listIds());
+        const results: Array<{ id: string; state: State | "blocked" }> = [];
+        while (remaining.size > 0 && !stopped) {
+          let progressed = false;
+          for (const id of remaining) {
+            const row = await read(id);
+            if (!row || stopped) return results;
+            if (row.state === "queued" && !(await dependenciesApplied(row)))
+              continue;
+            remaining.delete(id);
+            progressed = true;
+            if (row.state !== "queued" && row.state !== "sending") continue;
+
+            const state = await sync(id);
+            results.push({ id, state });
+            if (state === "uncertain" || state === "blocked") return results;
+          }
+          if (!progressed) break;
+        }
+        return results;
+      });
     },
     /** Fresh, authorized server data for a person to review; never a cached snapshot. */
     inspectConflict(id: string) {
@@ -1248,6 +1293,11 @@ export function createOfflineSyncCoordinator(input: {
           row.supersedes
         )
           return false;
+        for (const otherId of await listIds()) {
+          if (otherId === id) continue;
+          const other = await read(otherId);
+          if (!other || other.dependsOn?.includes(id)) return false;
+        }
         return gate.write(() => store.remove("queue", id));
       });
     },

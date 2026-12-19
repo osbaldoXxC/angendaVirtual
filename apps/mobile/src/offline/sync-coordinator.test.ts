@@ -1,5 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { createOfflineGate } from "./offline-gate";
 import {
+  createOfflineSyncCoordinator,
   readSyncReceipt,
   toSyncOperation,
   type QueuedOwnedAction,
@@ -89,4 +91,83 @@ it("retains version conflicts and treats explicit rejection as final", () => {
   ).toEqual({
     state: "uncertain",
   });
+});
+it("reconnects independent operations while preserving children of unresolved conflicts", async () => {
+  const gate = createOfflineGate({
+    trustedElapsedMs: async () => 1,
+    unlockDevice: async () => true,
+    markPurgeRequired: async () => {},
+    purgeScope: async () => {},
+  });
+  const parent = "2".repeat(32);
+  const child = "1".repeat(32);
+  const independent = "3".repeat(32);
+  const encoder = new TextEncoder();
+  const codec = {
+    encode: (value: string) => encoder.encode(value),
+    decode: (bytes: Uint8Array) => new TextDecoder().decode(bytes),
+  };
+  const records = new Map<string, Uint8Array>();
+  const store = {
+    scope: { accountId: row.actorId, ownerId: row.ownerId },
+    list: async () => [...records.keys()].sort(),
+    read: async (_area: string, id: string) => records.get(id)?.slice() ?? null,
+    write: async (_area: string, id: string, value: Uint8Array) => {
+      records.set(id, value.slice());
+    },
+    remove: async (_area: string, id: string) => records.delete(id),
+  } as unknown as Parameters<typeof createOfflineSyncCoordinator>[0]["store"];
+  const openSession = vi.fn(async () => new Response(null, { status: 503 }));
+  const send = vi.fn();
+  const session = { read: openSession, write: send } as unknown as Parameters<
+    typeof createOfflineSyncCoordinator
+  >[0]["session"];
+  const coordinator = createOfflineSyncCoordinator({
+    gate,
+    store,
+    session,
+    codec,
+    actorId: row.actorId,
+    ownerId: row.ownerId,
+    sessionId: row.sessionId,
+  });
+  expect(await gate.unlock()).toBe(true);
+  records.set(
+    parent,
+    codec.encode(JSON.stringify({ ...row, state: "conflict" })),
+  );
+  await expect(
+    coordinator.put(child, {
+      ...row,
+      requestKey: "00000000-0000-4000-8000-000000000093",
+      state: "queued",
+      dependsOn: [parent],
+    }),
+  ).resolves.toBe(true);
+  await expect(
+    coordinator.put(independent, {
+      ...row,
+      requestKey: "00000000-0000-4000-8000-000000000094",
+      state: "queued",
+    }),
+  ).resolves.toBe(true);
+
+  await expect(coordinator.syncPending()).resolves.toEqual([
+    { id: independent, state: "blocked" },
+  ]);
+  expect(openSession).toHaveBeenCalledTimes(1);
+  expect(send).not.toHaveBeenCalled();
+  await expect(coordinator.get(child)).resolves.toMatchObject({
+    state: "queued",
+  });
+
+  records.set(
+    parent,
+    codec.encode(JSON.stringify({ ...row, state: "applied" })),
+  );
+  await expect(coordinator.discard(parent)).resolves.toBe(false);
+  await expect(coordinator.syncPending()).resolves.toEqual([
+    { id: child, state: "blocked" },
+  ]);
+  expect(openSession).toHaveBeenCalledTimes(2);
 });
