@@ -718,7 +718,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                       appointment.customModalityName,
                     )}
                   {!appointment.cancelledAt && !appointment.completedAt && (
-                    <View style={styles.row}>
+                    <View style={[styles.row, styles.appointmentActions]}>
                       {button(
                         locale === "es-MX" ? "Recordatorios" : "Reminders",
                         () => setRemindersOpen(true),
@@ -1182,6 +1182,7 @@ const styles = StyleSheet.create({
   },
   brand: { fontSize: 22, fontWeight: "700", color: "#312e81" },
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
+  appointmentActions: { flexWrap: "wrap" },
   panel: {
     backgroundColor: "#fff",
     borderColor: "#d9dce8",
