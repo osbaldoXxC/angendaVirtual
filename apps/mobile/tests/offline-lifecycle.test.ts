@@ -934,19 +934,17 @@ describe("own agenda snapshot", () => {
   it.each([undefined, 0, 1.5])(
     "discards a snapshot with an invalid appointment version %s",
     async (version) => {
-      const read = vi
-        .fn()
-        .mockResolvedValueOnce(
-          page([
-            {
-              id,
-              title: "Ficticia",
-              version,
-              type: "DATE_ONLY",
-              startDate: day,
-            },
-          ]),
-        );
+      const read = vi.fn().mockResolvedValueOnce(
+        page([
+          {
+            id,
+            title: "Ficticia",
+            version,
+            type: "DATE_ONLY",
+            startDate: day,
+          },
+        ]),
+      );
       await expect(loadOwnAgendaSnapshot(read, day)).resolves.toBeNull();
     },
   );
