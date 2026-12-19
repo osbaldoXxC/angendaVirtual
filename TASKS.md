@@ -226,6 +226,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
 - **Archivos permitidos:** `apps/mobile/src/CalendarViews.tsx`, `apps/mobile/src/AppointmentEditor.tsx`, `apps/mobile/src/Collaboration*.tsx`, `apps/mobile/src/NotificationInbox.tsx`, `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/Reminder*.tsx`, `apps/mobile/src/useCivilCalendar.ts`, `apps/mobile/src/useTimedCalendar.ts` (derivado de ficha M02).
 - **Rutas ratificadas del módulo:** `apps/mobile/.maestro/agenda/**`. Flujos de agenda y consentimiento con datos ficticios.
+- **Ampliación autorizada por el propietario:** apps/mobile/src/MobileApp.tsx, solo ajuste de la fila de acciones del detalle a 480 px. Escritor único T-016 antes de T-017. Verificar acceso y edición en el AVD con el fixture M02, más pnpm verify.
 - **Autorización adicional del propietario:** `expo-crypto@58.0.9`, manifiesto móvil, lockfile y `apps/mobile/src/push-device-id.ts` para usar UUID v4 nativo en el editor y el flujo de consentimiento. Lease `contract-mobile-uuid` adquirido por Máquina A sobre `bf9bf06`. El cotejo del tarball MIT oficial y SRI coincide con el lockfile. No solicita permisos adicionales.
 - **Dependencias:** T-015 (M01), T-011 (A06), T-012 (A07)
 - **Condiciones de la ficha:** Matriz plataformas y dispositivos, auditoría dependencias.
