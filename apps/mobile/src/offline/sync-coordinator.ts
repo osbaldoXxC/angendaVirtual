@@ -327,6 +327,130 @@ function valid(value: unknown): value is QueuedOwnedAction {
  * Shared changes, approval and other actions remain blocked until their own
  * authorization and mutation contracts are explicitly integrated.
  */
+/** Preserve the original request identity across retry, reconnect and replay. */
+export function toSyncOperation(row: QueuedOwnedAction) {
+  const opId = row.requestKey.toLowerCase();
+  switch (row.action) {
+    case "create":
+      return {
+        opId,
+        action: "createTimed",
+        payload: { calendarId: row.calendarId, ...row.payload },
+      };
+    case "edit":
+      return {
+        opId,
+        action: "editTimed",
+        payload: {
+          appointmentId: row.appointmentId,
+          baseVersion: row.baseVersion,
+          ...row.payload,
+        },
+      };
+    case "cancel":
+    case "delete":
+      return {
+        opId,
+        action: row.action === "cancel" ? "cancelTimed" : "deleteTimed",
+        payload: {
+          appointmentId: row.appointmentId,
+          baseVersion: row.baseVersion,
+          confirmed: true,
+        },
+      };
+    case "delegatedChange":
+      return {
+        opId,
+        action: "requestChange",
+        payload: {
+          appointmentId: row.appointmentId,
+          baseVersion: row.baseVersion,
+          patch: row.patch,
+        },
+      };
+    case "acknowledge":
+    case "completeAssignment":
+      return {
+        opId,
+        action:
+          row.action === "acknowledge"
+            ? "acknowledgeAssignment"
+            : "completeAssignment",
+        payload: {
+          assignmentId: row.assignmentId,
+          revision: row.baseVersion,
+          ...(row.action === "completeAssignment" ? { confirmed: true } : {}),
+        },
+      };
+    case "createComment":
+    case "editComment":
+      return {
+        opId,
+        action: row.action,
+        payload: {
+          appointmentId: row.appointmentId,
+          appointmentVersion: row.baseVersion,
+          text: row.text,
+          ...(row.action === "editComment"
+            ? { commentId: row.commentId, commentVersion: row.commentVersion }
+            : {}),
+        },
+      };
+  }
+}
+
+export function readSyncReceipt(
+  row: QueuedOwnedAction,
+  value: unknown,
+): { state: State; resultId?: string } {
+  const uncertain = { state: "uncertain" } as const;
+  if (!value || typeof value !== "object" || !("results" in value))
+    return uncertain;
+  const { results } = value;
+  if (!Array.isArray(results) || results.length !== 1) return uncertain;
+  const result: unknown = results[0];
+  if (!result || typeof result !== "object") return uncertain;
+  const receipt = result as Record<string, unknown>;
+  if (receipt.opId !== row.requestKey.toLowerCase()) return uncertain;
+  if (receipt.status === "conflict") return { state: "conflict" };
+  if (receipt.status === "rejected") return { state: "rejected" };
+  if (receipt.status !== "applied" && receipt.status !== "replayed")
+    return uncertain;
+
+  const resultId =
+    typeof receipt.resultId === "string" && uuid.test(receipt.resultId)
+      ? receipt.resultId.toLowerCase()
+      : undefined;
+  switch (row.action) {
+    case "delegatedChange":
+      return resultId &&
+        typeof receipt.expiresAt === "string" &&
+        Number.isFinite(Date.parse(receipt.expiresAt))
+        ? { state: "submitted", resultId }
+        : uncertain;
+    case "create":
+      return resultId ? { state: "applied", resultId } : uncertain;
+    case "createComment":
+      return resultId && receipt.version === 1
+        ? { state: "applied", resultId }
+        : uncertain;
+    case "editComment":
+      return resultId === row.commentId.toLowerCase() &&
+        receipt.version === row.commentVersion + 1
+        ? { state: "applied" }
+        : uncertain;
+    case "acknowledge":
+    case "completeAssignment":
+      return receipt.version === row.baseVersion
+        ? { state: "applied" }
+        : uncertain;
+    default:
+      return receipt.version === row.baseVersion + 1
+        ? { state: "applied" }
+        : uncertain;
+  }
+}
+
 export function createOfflineSyncCoordinator(input: {
   gate: Gate;
   store: Store;
@@ -1001,133 +1125,25 @@ export function createOfflineSyncCoordinator(input: {
       )
         return "blocked";
       if (stopped || gate.getState() !== "open") return "uncertain";
-      const path =
-        row.action === "create"
-          ? "/api/v1/appointments/"
-          : row.action === "delegatedChange"
-            ? "/api/v1/change-requests/"
-            : row.action === "acknowledge" ||
-                row.action === "completeAssignment"
-              ? `/api/v1/assignments/${row.assignmentId}/${row.action === "acknowledge" ? "acknowledge" : "complete"}`
-              : row.action === "createComment"
-                ? `/api/v1/appointments/${row.appointmentId}/comments`
-                : row.action === "editComment"
-                  ? `/api/v1/appointments/${row.appointmentId}/comments/${row.commentId}/edit`
-                  : `/api/v1/appointments/${row.appointmentId}/${row.action}`;
-      // Assignment endpoints are idempotent by assignment and revision, and do not accept requestKey.
-      const body =
-        row.action === "create"
-          ? {
-              requestKey: row.requestKey,
-              calendarId: row.calendarId,
-              ...row.payload,
-            }
-          : row.action === "delegatedChange"
-            ? {
-                appointmentId: row.appointmentId,
-                requestKey: row.requestKey,
-                baseVersion: row.baseVersion,
-                patch: row.patch,
-              }
-            : row.action === "edit"
-              ? {
-                  requestKey: row.requestKey,
-                  baseVersion: row.baseVersion,
-                  ...row.payload,
-                }
-              : row.action === "acknowledge"
-                ? { revision: row.baseVersion }
-                : row.action === "completeAssignment"
-                  ? { revision: row.baseVersion, confirmed: true }
-                  : row.action === "createComment"
-                    ? {
-                        requestKey: row.requestKey,
-                        appointmentVersion: row.baseVersion,
-                        text: row.text,
-                      }
-                    : row.action === "editComment"
-                      ? {
-                          requestKey: row.requestKey,
-                          appointmentVersion: row.baseVersion,
-                          commentVersion: row.commentVersion,
-                          text: row.text,
-                        }
-                      : {
-                          requestKey: row.requestKey,
-                          baseVersion: row.baseVersion,
-                          confirmed: true,
-                        };
-      const response = await session.write(path, body);
-      let state: State = "uncertain";
-      let resultId: string | undefined;
-      if (
-        response &&
-        (response.status === 200 ||
-          ((row.action === "create" ||
-            row.action === "createComment" ||
-            row.action === "delegatedChange") &&
-            response.status === 201))
-      ) {
-        const result = await response.json();
-        if (row.action === "delegatedChange") {
-          if (
-            typeof result.id === "string" &&
-            uuid.test(result.id) &&
-            typeof result.expiresAt === "string" &&
-            Number.isFinite(Date.parse(result.expiresAt))
-          ) {
-            resultId = result.id;
-            state = "submitted";
-          }
-        } else if (row.action === "create") {
-          if (typeof result.id === "string" && uuid.test(result.id)) {
-            resultId = result.id;
-            state = "applied";
-          }
-        } else if (row.action === "createComment") {
-          if (
-            typeof result.id === "string" &&
-            uuid.test(result.id) &&
-            result.version === 1
-          ) {
-            resultId = result.id;
-            state = "applied";
-          }
-        } else if (row.action === "editComment") {
-          if (
-            typeof result.id === "string" &&
-            result.id.toLowerCase() === row.commentId.toLowerCase() &&
-            result.version === row.commentVersion + 1
-          )
-            state = "applied";
-        } else if (row.action === "acknowledge") {
-          if (
-            result.revision === row.baseVersion &&
-            typeof result.acknowledgedAt === "string" &&
-            Number.isFinite(Date.parse(result.acknowledgedAt))
-          )
-            state = "applied";
-        } else if (row.action === "completeAssignment") {
-          if (
-            result.revision === row.baseVersion &&
-            typeof result.completedAt === "string" &&
-            Number.isFinite(Date.parse(result.completedAt)) &&
-            typeof result.appointmentCompleted === "boolean"
-          )
-            state = "applied";
-        } else if (
-          Number.isInteger(result.version) &&
-          result.version === row.baseVersion + 1
-        )
-          state = "applied";
-      } else if (response?.status === 409 || response?.status === 412)
-        state = "conflict";
-      else if (response && [400, 403, 404].includes(response.status))
-        state = "rejected";
-      else if (response?.status === 401) {
+      const operation = toSyncOperation(row);
+      const response = await session.write("/api/v1/sync/operations", {
+        operations: [operation],
+      });
+      if (stopped || gate.getState() !== "open") return "uncertain";
+      if (response?.status === 401) {
         await gate.purgeScope();
         return "blocked";
       }
+      const { state, resultId } =
+        response?.status === 200
+          ? readSyncReceipt(row, await response.json())
+          : {
+              state:
+                response && [400, 403, 404].includes(response.status)
+                  ? ("rejected" as const)
+                  : ("uncertain" as const),
+              resultId: undefined,
+            };
       const updated: QueuedOwnedAction =
         (row.action === "create" || row.action === "createComment") &&
         state === "applied" &&
