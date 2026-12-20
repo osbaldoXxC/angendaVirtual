@@ -99,3 +99,31 @@ En `8e42558`, las campañas V8 e Istanbul ejecutaron 612 pruebas verdes cada una
 | Istanbul | 6.245/24.382 (25,61 %) | 968/3.891 (24,88 %) | 5.245/28.647 (18,31 %) | 6.621/27.062 (24,47 %) |
 
 SHA-256 del mapa V8 `e45779a72fab839d325e1b5a543fdc061cd8d95bf2642208b5a78df33630842c` y del mapa Istanbul `7b6f2240e724d553dddbecf8ca76c909f8b7ca1372e77fce64c00a2cfab1b630`. El router de citas temporizadas pasó de 66 a 167 de 644 ramas en V8. Persisten las diferencias de mapa en 305 fuentes. G05 sigue parcial.
+
+### Evidencia combinada de Vitest y Edge en `c607c63`
+
+En el árbol `c607c636dea7e9b7f557280c60b65f0b5251cb33`, Vitest V8 ejecutó 628 pruebas con PostgreSQL 18.7 sintético en `127.0.0.1:55497`, omitió 36 y cotejó las 327 fuentes de aplicación con Git. El primer intento usó un puerto distinto y la prueba web de notificaciones rechazó la configuración. La repetición usó las mismas aserciones. La huella del mapa Vitest es `c6606a33ee42d1a9437fa3c3d41f33bc2214d7b0bbb037ad0ca0e223ce8ab412`.
+
+La captura con Edge 158.0.4370.45 ejecutó las 20 pruebas Node/Edge y registró 21 páginas, cuatro compilaciones y 85 fuentes de aplicación. La huella del informe Edge es `4b6c4d3198a708e361f104ddecb32726511d919bd3995cff322a5afe52b92f64`. Con ambos informes del mismo SHA, `node experiments/coverage-edge-overlay.mjs <vitest.json> <edge.json>` acreditó solo los elementos con rangos completos y correspondencia única en ambos mapas.
+
+| Perfil V8 | Líneas | Funciones | Ramas | Sentencias |
+| --- | ---: | ---: | ---: | ---: |
+| Vitest preparado | 7.233/24.361 | 1.065/3.897 | 6.156/28.647 | 7.647/27.041 |
+| Vitest preparado más coincidencias de Edge | 7.266/24.361 | 1.066/3.897 | 6.396/28.647 | 7.681/27.041 |
+
+El diagnóstico añade 33 líneas, una función, 240 ramas y 34 sentencias con los mismos denominadores. G05 sigue parcial por las cuatro métricas globales y la compatibilidad pendiente entre los proveedores.
+
+### Perfil preparado con Redis, voz sintética y Edge
+
+El mismo SHA obtuvo 634 pruebas verdes y 30 omitidas con PostgreSQL 18.7, Redis 8.0.5, el trabajador Python con Vosk y los recorridos opcionales de Edge con axe 4.14.1. La prueba de caché confirmó un acierto con revisión vigente, recuperación desde PostgreSQL ante el error de Redis y denegación tras revocar. Las pruebas de voz usaron audio sintético o un flujo interrumpido de laboratorio.
+
+Para repetir, usar PostgreSQL desechable preparado en el puerto 55497 con `AGENDA_ALLOW_SYNTHETIC_DB=1` y `AGENDA_TEST_PREPARED=1`. Configurar `AGENDA_SYNTHETIC_REDIS_PORT` y un `AGENDA_SYNTHETIC_REDIS_CLI` que entregue el código de salida y la salida estándar de la instancia Redis local. Configurar `AGENDA_STT_SYNTHETIC_LAB` con Python y el modelo Vosk locales, `AGENDA_I02_EDGE=1`, `AGENDA_W02_E2E=1` y `AGENDA_W02_AXE_SCRIPT` con la copia de axe cuya huella valida la suite. Ejecutar `node experiments/coverage-collect.mjs v8 <ruta-nueva-del-reporte-json>` y cruzar el informe con la captura Edge del mismo SHA.
+
+Los primeros intentos del perfil completo detectaron problemas en los lanzadores temporales de Redis. Se corrigió el entorno y la repetición conservó las mismas aserciones. El colector cotejó las 327 fuentes. Huella del mapa Vitest V8 `7ec99c0890342640e39af482cf1e3990e33c36345b4be5b69838c9eac2da06b2`.
+
+| Perfil V8 ampliado | Líneas | Funciones | Ramas | Sentencias |
+| --- | ---: | ---: | ---: | ---: |
+| Vitest preparado | 7.294/24.361 | 1.078/3.897 | 6.197/28.647 | 7.710/27.041 |
+| Vitest preparado más coincidencias de Edge | 7.327/24.361 (30,07 %) | 1.079/3.897 (27,68 %) | 6.437/28.647 (22,47 %) | 7.744/27.041 (28,63 %) |
+
+La validación del perfil ampliado se hizo en Windows AMD64. G05 conserva la exigencia del 80 % en cada métrica y el cruce estricto entre proveedores. Las validaciones de hardware y operación real siguen en I02/I03.
