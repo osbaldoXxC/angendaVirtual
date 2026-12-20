@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
+import { mkdtemp, rmdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { Prisma } from "@prisma/client";
 import { expect, it, vi } from "vitest";
@@ -23,7 +26,10 @@ import {
   type NluAdmissionRedis,
 } from "../src/nlu-redis-coordinator.js";
 import { outsideAgenda } from "../src/nlu-text-turn.js";
-import type { TextInference } from "../src/nlu-python-worker.js";
+import {
+  pythonTextInference,
+  type TextInference,
+} from "../src/nlu-python-worker.js";
 import { nluStoppedBeforeInference } from "../src/nlu-queue-policy.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 
@@ -1601,6 +1607,102 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             );
           } finally {
             await retryHost.close();
+          }
+
+          const python = process.env.AGENDA_SYNTHETIC_COORDINATOR_PYTHON;
+          if (python) {
+            const modelRoot = await mkdtemp(
+              join(tmpdir(), "agenda-nlu-empty-"),
+            );
+            const inferPython = vi.fn(
+              pythonTextInference(
+                python,
+                resolve("packages/agenda_nlu/src"),
+                modelRoot,
+              ),
+            );
+            const pythonHost = createMlTextRuntime({
+              prisma: db,
+              redis: queue,
+              opaqueAccount: (id) => id,
+              infer: inferPython,
+              clock,
+            });
+            const app = createApplicationHttpApp({
+              identity,
+              appointments,
+              mlTextRuntime: pythonHost,
+            });
+            const listener = app.listen(0, "127.0.0.1");
+            try {
+              await once(listener, "listening");
+              const address = listener.address();
+              if (!address || typeof address === "string")
+                throw new Error("Synthetic Python host address unavailable");
+              const endpoint = `http://127.0.0.1:${address.port}/api/v1/ml/`;
+              const headers = {
+                Origin: origin,
+                Cookie: `__Host-agenda_access=${session.accessToken}`,
+              };
+              const missingModelText = "Consulta mi agenda para mañana";
+              const refusedText = "Envía un correo ficticio";
+              const scenarios = [
+                [missingModelText, { status: "FAILED" }],
+                [
+                  refusedText,
+                  {
+                    status: "SUCCEEDED",
+                    result: {
+                      status: "unsupported",
+                      questions: [outsideAgenda],
+                    },
+                  },
+                ],
+              ] as const;
+              for (const [text, expected] of scenarios) {
+                const submitted = await fetch(endpoint, {
+                  method: "POST",
+                  headers: {
+                    ...headers,
+                    "Content-Type": "application/json",
+                    "X-Agenda-CSRF": "1",
+                  },
+                  body: JSON.stringify({ ownerId, text, controls: [] }),
+                });
+                expect(submitted.status).toBe(201);
+                const { id } = await submitted.json();
+                await vi.waitFor(
+                  async () => {
+                    const response = await fetch(endpoint + id, { headers });
+                    expect(response.status).toBe(200);
+                    expect(await response.json()).toEqual(expected);
+                    await expect(queue.claim(randomUUID())).resolves.toEqual({
+                      status: "empty",
+                    });
+                  },
+                  { timeout: 8000, interval: 100 },
+                );
+              }
+              expect(inferPython.mock.calls.map(([text]) => text)).toEqual([
+                missingModelText,
+                refusedText,
+              ]);
+              await expect(
+                inferPython.mock.results[0].value,
+              ).resolves.toMatchObject({
+                status: "unavailable",
+              });
+              await expect(
+                inferPython.mock.results[1].value,
+              ).resolves.toMatchObject({
+                status: "unsupported",
+              });
+            } finally {
+              listener.closeAllConnections();
+              await new Promise<void>((done) => listener.close(() => done()));
+              await pythonHost.close();
+              await rmdir(modelRoot);
+            }
           }
         }
       } finally {
