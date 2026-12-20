@@ -4,6 +4,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { expect, it, vi } from "vitest";
 import { startMlRetentionMaintenance } from "../src/ml-coordinator.js";
+import { purgeExpiredNluFeedback } from "../src/nlu-feedback.js";
 import {
   erasePrivateHistory,
   listPrivateHistory,
@@ -31,6 +32,57 @@ function connectToSyntheticDatabase(): PrismaClient {
 }
 
 const retentionMs = 30 * 24 * 60 * 60 * 1000;
+
+const restoredFeedbackFixture = process.env.AGENDA_SYNTHETIC_FEEDBACK_RESTORE;
+it.runIf(process.env.AGENDA_TEST_PREPARED === "1" && !!restoredFeedbackFixture)(
+  "purges expired ratings restored from a synthetic backup",
+  async () => {
+    const [expiredId, currentId, ...rest] = (
+      restoredFeedbackFixture ?? ""
+    ).split(",");
+    const uuid =
+      /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+    if (
+      rest.length ||
+      !uuid.test(expiredId) ||
+      !uuid.test(currentId) ||
+      expiredId === currentId
+    )
+      throw new Error("Expected two distinct synthetic backup row IDs");
+
+    await withSyntheticCustody(async (db) => {
+      const where = { jobId: { in: [expiredId, currentId] } };
+      const [expired, current] = await Promise.all([
+        db.nluFeedback.findUniqueOrThrow({ where: { jobId: expiredId } }),
+        db.nluFeedback.findUniqueOrThrow({ where: { jobId: currentId } }),
+      ]);
+      const [server] = await db.$queryRaw<Array<{ now: Date }>>`
+      SELECT statement_timestamp() AS now
+    `;
+      expect(expired.expiresAt.getTime()).toBeLessThanOrEqual(
+        server.now.getTime(),
+      );
+      expect(current.expiresAt.getTime()).toBeGreaterThan(server.now.getTime());
+      for (const row of [expired, current]) {
+        expect(row.expiresAt.getTime() - row.createdAt.getTime()).toBe(
+          retentionMs,
+        );
+      }
+
+      await expect(purgeExpiredNluFeedback(db)).resolves.toEqual({
+        status: "purged",
+        deleted: 1,
+      });
+      await expect(db.nluFeedback.findMany({ where })).resolves.toEqual([
+        current,
+      ]);
+      await expect(purgeExpiredNluFeedback(db)).resolves.toEqual({
+        status: "purged",
+        deleted: 0,
+      });
+    });
+  },
+);
 
 it("keeps a server expiry per message independently of conversation edits, even across DST", async () => {
   const db = connectToSyntheticDatabase();
