@@ -202,3 +202,26 @@ El backend ARM64, PostgreSQL 18.7 AMD64 (78 migraciones) y el generador Node 24.
 Para repetir, empaquetar `infra/quality/k6/api_fixture.ts` con esbuild `bundle: true`, `platform: "node"`, `format: "esm"` y resolución adicional en `apps/backend/node_modules`. Incluir en el banner `import { createRequire } from "node:module"; const require = createRequire(import.meta.url);`. Arrancar la base como en la campaña previa y ejecutar el paquete ARM64 en su namespace con el puerto de fixture `18767`. Ejecutar `node infra/quality/k6/i02-node-loopback.mjs` con Node AMD64 en el mismo namespace. Bundle medido SHA-256 `d534d1ad1bce5332f38776d6baa2688c55f67a88d55c97e03194e9f04ef6d12d`; generador medido SHA-256 `dc8f3aeb03df21bc2a69c4afc2b45d168e6e1253d5c99141deeea80b60c45627`. El generador versionado conserva la carga y usa un mensaje de éxito genérico.
 
 Se midieron lecturas cortas bajo emulación con otras verificaciones en el host. No se comparan las cifras con k6 AMD64 ni con objetivos Graviton. G10 conserva como pendientes las mutaciones, la inferencia concurrente y los recursos; G11 mantiene pendiente repetir la recuperación con PostgreSQL ARM64.
+
+## Campaña mixta de citas civiles con custodia sintética
+
+El ejecutador `infra/quality/k6/i02-mixed.ps1` construye el mismo paquete para Linux AMD64 y Linux ARM64 bajo QEMU. Después de aplicar las 78 migraciones a PostgreSQL 18.7 AMD64 desechable, ejecuta el servidor Express y el generador de solicitudes en un proceso Node 24.22.3. Ambos se comunican por HTTP en loopback. La aplicación verifica la identidad del clúster antes de crear las sesiones o preparar escrituras. El ensayo usa el router de citas civiles y la autoridad de recuperación de laboratorio con evidencia firmada ficticia. La custodia externa se verificará por separado.
+
+Cada ejecución tuvo **49 comprobaciones HTTP para diez propietarios**. Se verificaron diez altas, diez repeticiones idempotentes, 19 consultas propias, nueve lecturas ajenas rechazadas y un 503 durante la contención controlada. Mientras la primera escritura estaba preparada, la segunda devolvió 503 y su propietario quedó con cero citas. Al completar la primera, la segunda se ingresó con la misma clave. La comprobación posterior leyó diez identificadores distintos y exactamente una cita por propietario en PostgreSQL. Las operaciones restantes intercalaron altas con lecturas propias y ajenas.
+
+| Operación | Muestras | p50 AMD64 (ms) | p95 AMD64 (ms) | p50 ARM64 emulado (ms) | p95 ARM64 emulado (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Alta civil | 10 | 23,555 | 71,823 | 202,158 | 966,702 |
+| Detalle propio | 19 | 5,190 | 19,995 | 34,008 | 235,015 |
+| Detalle ajeno rechazado | 9 | 9,281 | 25,662 | 95,737 | 257,861 |
+| Repetición idempotente | 10 | 10,871 | 13,680 | 57,778 | 67,606 |
+| Escritura rechazada durante contención | 1 | 9,870 | 9,870 | 120,110 | 120,110 |
+
+Los percentiles usan rango más próximo. El RSS máximo del proceso conjunto fue **201.360 KiB** en AMD64 y **389.180 KiB** en ARM64 emulado. La medida incluye aplicación, generador y entorno de ejecución, con el coste de emulación en ARM64. El paquete ejecutado tuvo SHA-256 `450056d096f1bcf73c7db3bf230752d122801d0675e6caf538820a6ab0f1c85e`. Los puertos y contenedores pertenecen solo al ensayo. El ejecutador usa imágenes fijadas y comprueba la huella del QEMU auditado.
+
+```powershell
+./infra/quality/k6/i02-mixed.ps1 -Arch amd64
+./infra/quality/k6/i02-mixed.ps1 -Arch arm64 -QemuPath <ruta-del-binario-auditado>
+```
+
+**G10 parcial.** La campaña verifica escrituras protegidas y lecturas concurrentes en laboratorio. Quedan pendientes la inferencia simultánea, el perfil sostenido de recursos y la carga nativa de destino como deuda de I02/I03. Las cifras describen este ensayo local y no constituyen umbrales de producción.
