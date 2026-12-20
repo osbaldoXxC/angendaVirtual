@@ -1053,9 +1053,27 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             await allowWorkerStop.promise;
             return { status: "unsupported", questions: [] };
           });
+          const confirmations: Array<{ jobId: string; grantId: string }> = [];
+          let finalConfirmation: "released" | "stale" | undefined;
           const contendedHost = createMlTextRuntime({
             prisma: db,
-            redis: queue,
+            redis: {
+              ...queue,
+              async confirmStopped(jobId, grantId) {
+                confirmations.push({ jobId, grantId });
+                if (confirmations.length === 1)
+                  throw new Error(
+                    "Synthetic failure before releasing the grant",
+                  );
+                const reply = await queue.confirmStopped(jobId, grantId);
+                if (confirmations.length === 2) {
+                  expect(reply).toBe("released");
+                  throw new Error("Synthetic lost response after release");
+                }
+                finalConfirmation = reply;
+                return reply;
+              },
+            },
             opaqueAccount: (id) => id,
             infer: contendedInfer,
             clock,
@@ -1094,6 +1112,7 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
           try {
             await vi.waitFor(
               async () => {
+                expect(finalConfirmation).toBe("stale");
                 await expect(
                   contendedHost.poll(session.accessToken, contended.jobId),
                 ).resolves.toMatchObject({ status: "SUCCEEDED" });
@@ -1107,6 +1126,19 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
               text,
               expect.anything(),
             );
+            expect(confirmations).toHaveLength(3);
+            expect(confirmations).toEqual(
+              Array.from({ length: 3 }, () => ({
+                jobId: contended.jobId,
+                grantId: confirmations[0].grantId,
+              })),
+            );
+            await expect(
+              contendedHost.poll(session.accessToken, contended.jobId),
+            ).resolves.toEqual({
+              status: "SUCCEEDED",
+              result: { status: "unsupported", questions: [outsideAgenda] },
+            });
           } finally {
             await contendedHost.close();
           }

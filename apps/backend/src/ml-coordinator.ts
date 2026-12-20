@@ -770,6 +770,19 @@ export function createMlTextRuntime(input: {
     };
   }
 
+  async function confirmRedisStop(jobId: string, grantId: string) {
+    // This command is fenced by both IDs. An ambiguous response can be
+    // retried without freeing the next worker or executing inference again.
+    for (const delay of coordinatorRetryDelaysMs) {
+      if (delay) await pause(delay);
+      const confirmation = await redis
+        .confirmStopped(jobId, grantId)
+        .catch(() => undefined);
+      if (confirmation === "released" || confirmation === "stale") return true;
+    }
+    return false;
+  }
+
   async function drain() {
     if (!pending.size) return;
     try {
@@ -783,12 +796,12 @@ export function createMlTextRuntime(input: {
       if (!job) {
         // Cancellation or expiry can remove the payload while Redis replies.
         // No worker has started for this grant.
-        await redis.confirmStopped(grant.jobId, grantId);
+        await confirmRedisStop(grant.jobId, grantId);
         return;
       }
       if (job.abort.signal.aborted) {
         pending.delete(grant.jobId);
-        await redis.confirmStopped(grant.jobId, grantId);
+        await confirmRedisStop(grant.jobId, grantId);
         return;
       }
       executing = { id: grant.jobId, job };
@@ -820,13 +833,13 @@ export function createMlTextRuntime(input: {
         }
       }
       if (promoted.status !== "running") {
-        await prisma.$transaction(async (tx) => {
+        const slotEmpty = await prisma.$transaction(async (tx) => {
           const [slot] = await tx.$queryRaw<
             Array<{ active_job_id: string | null }>
           >`SELECT active_job_id FROM ml_coordinator WHERE singleton = TRUE FOR UPDATE`;
-          if (slot?.active_job_id === null)
-            await redis.confirmStopped(grant.jobId, grantId);
+          return slot?.active_job_id === null;
         });
+        if (slotEmpty) await confirmRedisStop(grant.jobId, grantId);
         return;
       }
 
@@ -923,7 +936,10 @@ export function createMlTextRuntime(input: {
         return;
       }
       if (done.terminal !== "SUCCEEDED") discardResult(grant.jobId);
-      await redis.confirmStopped(grant.jobId, grantId);
+      if (!(await confirmRedisStop(grant.jobId, grantId))) {
+        discardResult(grant.jobId);
+        return;
+      }
       if (done.terminal === "SUCCEEDED" && !job.abort.signal.aborted)
         await storeHistory(job, value).catch(() => {});
     } catch {
