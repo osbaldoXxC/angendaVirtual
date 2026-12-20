@@ -26,6 +26,7 @@ import { createAvailabilityRouter } from "./availability-http.js";
 import { createTolerantSearchRouter } from "./tolerant-search-http.js";
 import { createPushDevicesRouter } from "./push-devices-http.js";
 import { createApprovalRouter } from "./approval-http.js";
+import { createSyncRouter } from "./sync-http.js";
 
 type IdentityDependencies = Parameters<typeof createIdentityHttpApp>[0];
 
@@ -41,6 +42,15 @@ export function createApplicationHttpApp(deps: {
   const app = express();
   app.disable("x-powered-by");
   app.enable("case sensitive routing");
+  if (deps.identity.channel.kind === "mobile")
+    app.use(
+      "/api/v1/sync",
+      createSyncRouter({
+        prisma: deps.appointments.prisma,
+        clock: deps.appointments.clock,
+        channel: deps.identity.channel,
+      }),
+    );
   if (deps.approval)
     app.use(
       "/api/v1/approval",

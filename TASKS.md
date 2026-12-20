@@ -34,68 +34,14 @@ Serializar A05 antes de A07 en `owned-agenda-http.ts` y `timed-appointment-http.
 | `apps/backend/prisma/schema.prisma` | — | Sin ticket activo. Comprueba el lease remoto antes de adquirir el contrato. |
 | `apps/backend/prisma/migrations/**` | — | Sin ticket activo. Comprueba el lease remoto antes de adquirir el contrato. |
 | Tipos exportados en `packages/**` | — | Libre. Validar las rutas al delimitar los contratos de cada ticket. |
-| `apps/backend/src/application-http.ts` | — | Libre. Validar necesidad al delimitar los tickets con composición HTTP. |
+| `apps/backend/src/application-http.ts` | — | Cierre T-018 integrado. Comprobar el lease remoto antes de transferir a T-026. |
+| `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/offline/sqlcipher-candidate.ts` | — | Cierre T-018 integrado. Comprobar el lease remoto antes del siguiente escritor. |
 
 Al adquirir el lease de un contrato compartido, registra el ID responsable para auditoría. Actualiza el registro al cerrar o devolver el ticket.
 
 ## TODO
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
-
-### T-017 — S01 — Offline cifrado
-
-- **ID:** T-017
-- **Assignee/Machine:** —
-- **Ficha de origen:** [S01](docs/gobierno/tareas/S01.md) · F04 · P1
-- **Objetivo:** Completar el almacenamiento cifrado del snapshot móvil, el desbloqueo, el vencimiento y la purga de datos y claves.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/mobile/src/offline/offline-gate.ts`, `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/sqlcipher-candidate.ts`, `apps/mobile/src/offline/secure-key-store.ts`, `apps/mobile/src/offline/secure-purge-ledger-candidate.ts`, `apps/mobile/src/offline/purge-candidate.ts`, `apps/mobile/src/offline/*clock-candidate.ts`, `apps/mobile/modules/offline-monotonic/**` (derivado de ficha S01).
-- **Dependencias:** T-016 (M02), T-012 (A07)
-- **Condiciones de la ficha:** Cifrado, gestión de claves, reloj y alcance del snapshot con pruebas aisladas o emulador. Registrar los escenarios físicos como deuda I02.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin acceso vencido, sin persistencia web, datos/claves purgados y aislamiento probado.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · T-012 y T-016 integrados. Dependencias técnicas satisfechas para completar S01.
-- **Programación independiente:** 02/04 · Política pura de vencimiento y ventana con tiempo inyectado en pruebas.
-- **Rutas del corte:** `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/offline-gate.ts`.
-- **Aceptación local:** Bloqueo si el reloj es dudoso. Purga antes de leer a 168 h. Desbloquear no extiende el plazo.
-- **Integración y validación:** H4. Integrar solo con M02 y A07. Probar cifrado de archivos auxiliares, protección de claves y reinstalación con emulador y pruebas aisladas. Registrar el comportamiento de Keystore/Keychain sin verificar en equipos reales como deuda I02.
-- **Subtareas de la ficha**
-  - S01.01. Auditar almacenamiento/llaves
-  - S01.02. ventana 30/90 días por solapamiento
-  - S01.03. desbloqueo y reloj
-  - S01.04. vencimiento 7 días/avisos
-  - S01.05. purga logout/revocación
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
-### T-018 — S02 — Sincronización offline
-
-- **ID:** T-018
-- **Assignee/Machine:** —
-- **Ficha de origen:** [S02](docs/gobierno/tareas/S02.md) · F04 · P1
-- **Objetivo:** Completar la sincronización offline con cola cifrada, revalidación, idempotencia y resolución manual de conflictos.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/mobile/src/offline/preparation.ts`, `apps/mobile/src/offline/sync-coordinator.ts`, `apps/mobile/src/offline/conflict.ts` (derivado de ficha S02).
-- **Rutas ratificadas del módulo:** `apps/backend/src/sync-http.ts`, `apps/backend/src/sync-batch.ts` y `apps/mobile/src/offline/sync-*.ts`. Endpoint y lotes. Añadir `apps/backend/tests/sync-*.test.ts` mediante L. Composición HTTP y tipos aparte.
-- **Dependencias:** T-017 (S01), T-011 (A06)
-- **Condiciones de la ficha:** Contrato sync y manejo de rechazos/transacciones antes de ejecutar.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin overwrites ni bypass, borradores autorizados hasta resolución/vencimiento, recuperación y revocación probadas.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. T-011 integrado. Falta T-017 para completar S02.
-- **Programación independiente:** 04 · Comparación por campo y propuestas manuales en memoria ficticia.
-- **Rutas del corte:** `apps/mobile/src/offline/conflict.ts`, `apps/mobile/src/offline/preparation.ts`.
-- **Aceptación local:** Dos ediciones en conflicto exigen elección explícita. No superar las ocho operaciones.
-- **Integración y validación:** H4. T-017 y T-011 antes de persistir o enviar. Contrato de lotes, OTP en línea, versión, idempotencia y RPO para aplicar.
-- **Subtareas de la ficha**
-  - S02.01. Cola cifrada
-  - S02.02. revalidación y reautenticación
-  - S02.03. versiones/idempotencia
-  - S02.04. conflicto manual y borradores
-  - S02.05. purga y reintentos
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-026 — ML08 — NLU textual
 
@@ -173,7 +119,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. T-029, T-014 y T-016 integrados. Faltan T-018 y T-028. I02 conserva las validaciones trasladadas como deuda operativa aceptada.
+- **Estado:** TODO · CORTE PARCIAL. T-029, T-014, T-016 y T-018 integrados. Falta T-028. I02 conserva las validaciones trasladadas como deuda operativa aceptada.
 - **Programación independiente:** 02 · Fixtures para agregación y trazabilidad AP763 sin certificar cobertura.
 - **Rutas del corte:** `tests/coverage-aggregate.test.ts`, `experiments/coverage-*.mjs`.
 - **Aceptación local:** Detectar archivos omitidos, doble conteo y métricas incompatibles con datos sintéticos.
@@ -261,6 +207,72 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
   - I03.06. verificación y reporte
 
 ## DONE
+
+### T-018 — S02 — Sincronización offline
+
+- **ID:** T-018
+- **Assignee/Machine:** A
+- **Ficha de origen:** [S02](docs/gobierno/tareas/S02.md) · F04 · P1
+- **Objetivo:** Completar la sincronización offline con cola cifrada, revalidación, idempotencia y resolución manual de conflictos.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/mobile/src/offline/preparation.ts`, `apps/mobile/src/offline/sync-coordinator.ts`, `apps/mobile/src/offline/conflict.ts` (derivado de ficha S02).
+- **Rutas ratificadas del módulo:** `apps/backend/src/sync-http.ts`, `apps/backend/src/sync-batch.ts` y `apps/mobile/src/offline/sync-*.ts`. Endpoint y lotes. Añadir `apps/backend/tests/sync-*.test.ts` mediante L. Composición HTTP y tipos aparte.
+- **Ampliación autorizada por el propietario:** `apps/backend/src/application-http.ts` y `apps/backend/tests/sync-*.test.ts` para montar y verificar el lote con la autoridad de cada operación. `apps/mobile/src/MobileApp.tsx` y `apps/mobile/src/offline/sqlcipher-candidate.ts` para conectar la cola cifrada, sincronizar al reconectar y presentar conflictos manuales. Máquina A adquirió el contrato móvil tras integrar T-017.
+- **Dependencias:** T-017 (S01), T-011 (A06)
+- **Condiciones de la ficha:** Contrato sync y manejo de rechazos/transacciones antes de ejecutar.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin overwrites ni bypass, borradores autorizados hasta resolución/vencimiento, recuperación y revocación probadas.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** DONE · Máquina A · [PR #100](https://github.com/osbaldoXxC/angendaVirtual/pull/100), squash `14f30f1`. `pnpm verify` PASS con 322 Vitest y 20 Node/Edge, `quality` y `windows-security` PASS sobre `22e0970`. Android emulado, PostgreSQL de custodia y ensayos de conflicto/OTP, con deuda física I02.
+- **Evidencia IA parcial S02:** `d3bab24`, APK de fixture `ad33812b8091225c45aa096fb7a1aaf55ca5c3cb8eb753647996d9b0707374c6`, firma v2/v3 y alineación confirmadas. Android 14/API 34 x86_64, 480 × 960 px, huella virtual y red ficticia sin salida. Se preparó una cancelación cifrada contra revisión 1; la reconexión detectó revisión 2 y suspendió el envío. La decisión explícita en pantalla preparó una nueva operación, y un recibo correlacionado del servidor de prueba confirmó revisión 3. `596a685` y `be380f1` verifican recuperación de recibos perdidos y borrado de rechazos definitivos. `122104e` prepara creación privada, edición de campos permitidos y comparación manual en Android; su prueba de dispositivo sigue pendiente. Conserva pruebas físicas, iOS y variantes reales de red como deuda I02.
+- **Combinación y custodia:** `66015c1`, APK v2/v3 `1e3516af7821af30cb4e92e13c0b1780ac47984235195d05c15acc630632c47c`, Android 14/API 34 x86_64 y 480 px. El borrador editó el título sin red; al reconectar comparó las revisiones 1 y 2, y la combinación explícita preservó el motivo nuevo del servidor. Se observó el nuevo título en agenda y «Edición · Confirmado por el servidor» para revisión 3. El fixture rechaza un motivo desactualizado. La eliminación exige vista de impacto vigente antes de enviar; el borrador sustituido se retira atómicamente.
+- **Colaboración y OTP:** `de0ec8b` guarda solo comentarios propios, encargos propios, delegaciones del propietario y referencias de solicitudes autorizadas. La aprobación queda fuera del lote y usa la ruta en línea del propietario con OTP. `pnpm exec vitest run apps/mobile/src/offline/sync-coordinator.test.ts apps/mobile/src/offline/conflict.test.ts apps/mobile/tests/offline-lifecycle.test.ts` PASS 46/46 y `pnpm verify` PASS 321 Vitest + 20 Node/Edge. Datos ficticios y caducidad de 168 h sin renovar por abrir el almacén.
+- **Trazabilidad S02, emulador:** AP193, AP195, AP205 y AP1125 PASS, comandos de fixture Hermes `expo export:embed` y `adb` en Windows y Android 14/API 34 x86_64, `d3bab24` y `66015c1`. Reconexión, conflicto retenido, cancelación y edición con combinación explícita. AP194, AP197 y AP1126 PASS en `de0ec8b`, APK `12b42ecf98931e5ab3b8c0d0ab6502b27911eee6484d1a33f513c4508f7aec2f`. Se guardó una cancelación pendiente, el backend de fixture devolvió 401 al reconectar y la app retiró los datos y volvió al inicio de sesión, con avión activo y Wi‑Fi apagado. Prueba de red y credencial ficticias.
+- **Trazabilidad S02, backend y contrato:** AP194 y AP203 PASS en PostgreSQL 18.7 desechable con custodia preparada, `pnpm exec vitest run --config vitest.full-coverage.config.mjs --coverage.enabled=false --no-file-parallelism apps/backend/tests/sync-postgres.integration.test.ts`, 1/1 sobre `c8cc6c7`. Una creación persistida, reenvío idempotente, rechazo por ámbito ajeno, conflicto que detiene descendientes y sesión revocada con 401, sin mutaciones adicionales. `89b4185`, `pnpm exec vitest run apps/mobile/src/offline/sync-coordinator.test.ts apps/backend/tests/sync-http.test.ts`, 17/17 PASS. AP196, AP198, AP204, AP208–AP211 y AP1127 en el alcance de contrato: revisión que vuelve a cambiar, delegación y edición de asistente encaminadas a los servicios existentes, exclusión de la aprobación del lote, código online del propietario, revisión obsoleta y descarte seguro. AP187–AP192 y AP212, control sintético heredado del ciclo S01; AP213 simula reanudación. Deuda I02, NO EJECUTADO en dispositivos físicos, iOS, suspensión real y matrices de red comerciales.
+- **Programación independiente:** 04 · Comparación por campo y propuestas manuales en memoria ficticia.
+- **Rutas del corte:** `apps/mobile/src/offline/conflict.ts`, `apps/mobile/src/offline/preparation.ts`.
+- **Aceptación local:** Dos ediciones en conflicto exigen elección explícita. No superar las ocho operaciones.
+- **Integración y validación:** H4. T-017 y T-011 antes de persistir o enviar. Contrato de lotes, OTP en línea, versión, idempotencia y RPO para aplicar.
+- **Subtareas de la ficha**
+  - S02.01. Cola cifrada
+  - S02.02. revalidación y reautenticación
+  - S02.03. versiones/idempotencia
+  - S02.04. conflicto manual y borradores
+  - S02.05. purga y reintentos
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+
+### T-017 — S01 — Offline cifrado
+
+- **ID:** T-017
+- **Assignee/Machine:** A
+- **Ficha de origen:** [S01](docs/gobierno/tareas/S01.md) · F04 · P1
+- **Objetivo:** Completar el almacenamiento cifrado del snapshot móvil, el desbloqueo, el vencimiento y la purga de datos y claves.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/mobile/src/offline/offline-gate.ts`, `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/sqlcipher-candidate.ts`, `apps/mobile/src/offline/secure-key-store.ts`, `apps/mobile/src/offline/secure-purge-ledger-candidate.ts`, `apps/mobile/src/offline/purge-candidate.ts`, `apps/mobile/src/offline/*clock-candidate.ts`, `apps/mobile/modules/offline-monotonic/**` (derivado de ficha S01).
+- **Dependencias:** T-016 (M02), T-012 (A07)
+- **Condiciones de la ficha:** Cifrado, gestión de claves, reloj y alcance del snapshot con pruebas aisladas o emulador. Registrar los escenarios físicos como deuda I02.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin acceso vencido, sin persistencia web, datos/claves purgados y aislamiento probado.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** DONE · Máquina A · [PR #99](https://github.com/osbaldoXxC/angendaVirtual/pull/99), squash `b7532b8`. `pnpm verify` PASS (294 Vitest y 20 Node/Edge), `quality` y `windows-security` PASS sobre `a104adf`. Captura, bloqueo, reapertura biométrica, vigencia visible y cierre local al primer intento en AVD, con deuda I02.
+- **Programación independiente:** 02/04 · Política pura de vencimiento y ventana con tiempo inyectado en pruebas.
+- **Rutas del corte:** `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/offline-gate.ts`.
+- **Aceptación local:** Bloqueo si el reloj es dudoso. Purga antes de leer a 168 h. Desbloquear no extiende el plazo.
+- **Integración y validación:** H4. Integrar solo con M02 y A07. Probar cifrado de archivos auxiliares, protección de claves y reinstalación con emulador y pruebas aisladas. Registrar el comportamiento de Keystore/Keychain sin verificar en equipos reales como deuda I02.
+- **Subtareas de la ficha**
+  - S01.01. Auditar almacenamiento/llaves
+  - S01.02. ventana 30/90 días por solapamiento
+  - S01.03. desbloqueo y reloj
+  - S01.04. vencimiento 7 días/avisos
+  - S01.05. purga logout/revocación
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- **Reserva:** Máquina A creó `refs/heads/lease/T-017` el 2026-12-16T05:55:21Z sobre `296c621a2c342dbe5028dc674e4575b6f2c7ba4c`. Git confirmó `[new branch]`.
+- **Evidencia inicial:** `cedc214` (base `296c621`), Node 24.22.3 con reloj, autenticación y almacenamiento ficticios. Pasa ventana civil de 121 fechas, extremos por solapamiento, expiración a 168 h tras desbloqueo, bloqueo ante retroceso y purga ante vencimiento. Reproduje en la base una escritura que volvía a poblar el almacén después de purgar. El ajuste registra la intención durable y espera el fin del acceso antes de borrar. AP187–AP192 y AP212 tienen evidencia parcial según sus casos locales; AP213 requiere suspensión real. Falta integrar el marcador durable y validar almacenamiento y autenticación en equipos físicos.
+- **Alcance autorizado:** el propietario autoriza `apps/mobile/src/MobileApp.tsx` y `apps/mobile/tests/offline-lifecycle.test.ts` para integrar bloqueo, purga y cifrado en el ciclo móvil. Máquina A, escritor único de `MobileApp.tsx` con `lease/contract-mobile-app` sobre `b43017e`; Git confirmó `[new branch]` después de liberar la reserva de T-016.
+- **Avance Máquina A:** fe84ee4, 22 pruebas dirigidas. Chequeo de avisos a 48/24/1 horas sin desbloquear, purga a 168 horas antes de leer y descarte de muestras al bloquear. Marcador nativo de Android compilado en SDK 37. Montaje y ejecución nativa del ciclo completo pendientes de T-016. Dispositivos físicos, iOS y copias fuera del ámbito controlado quedan en I02.
+- **Evidencia IA S01:** `60f2930` en Windows y Android 14/API 34 x86_64, AVD ficticio 480 × 960 px, Wi‑Fi apagado y modo avión. APK `ef00f1819a1dfad09f3af9f3736cec431b663131b9ad215940ad1cb801b3807d`, firma v2/v3 verificada. `adb` y la huella virtual confirmaron captura cifrada con revisión del servidor, ocultación al ir a Home, reapertura autenticada sin red y cierre local exitoso al primer intento. El servidor quedó sin confirmación de cierre porque la red estaba cortada. AP187–AP192 y AP212: `pnpm exec vitest run apps/mobile/tests/offline-lifecycle.test.ts`, 31 PASS con reloj y credencial controlados; vencimiento exacto a 168 h, bloqueo, purga y aislamiento. AP213: simulación de reanudación, sin afirmar purga durante suspensión física. `d8a1fe3` incorpora edad de validación, plazo restante y ocultación al llegar al límite. Validación de dispositivos físicos, OEM/Keychain iOS, suspensión prolongada y ensayos de copias o reinstalación fuera del AVD quedan como deuda aceptada I02.
 
 ### T-025 — ML07 — Optimización y registro
 
