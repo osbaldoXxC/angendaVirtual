@@ -378,6 +378,21 @@ it("replaces an authorized conflicted draft without retaining the previous priva
       kind: "reprepare",
       confirmed: true,
       successorId,
+      successor: { ...successor, baseVersion: 9 },
+    }),
+  ).resolves.toBe("blocked");
+  expect(records.has(id)).toBe(true);
+  expect(records.has(successorId)).toBe(false);
+  openSession
+    .mockResolvedValueOnce(Response.json({ currentSessionId: row.sessionId }))
+    .mockResolvedValueOnce(
+      Response.json({ id: appointmentId, version: 10, visibility: "PRIVATE" }),
+    );
+  await expect(
+    coordinator.resolveConflict(id, {
+      kind: "reprepare",
+      confirmed: true,
+      successorId,
       successor,
     }),
   ).resolves.toBe("resolved");
@@ -420,6 +435,10 @@ it("keeps approval in the vault until the original owner reviews it and submits 
   >[0];
   openSession.mockResolvedValueOnce(
     Response.json({ ...visible, role: "REQUESTER" }),
+  );
+  await expect(readApprovalPreview(session, draft)).resolves.toBeNull();
+  openSession.mockResolvedValueOnce(
+    Response.json({ ...visible, versionMatches: false }),
   );
   await expect(readApprovalPreview(session, draft)).resolves.toBeNull();
   openSession.mockResolvedValueOnce(Response.json(visible));

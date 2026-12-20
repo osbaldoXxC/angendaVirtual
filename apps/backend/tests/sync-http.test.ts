@@ -13,6 +13,7 @@ import {
 } from "vitest";
 import { createApplicationHttpApp } from "../src/application-http.js";
 import { assignAppointment } from "../src/appointment-assignments.js";
+import { createAppointmentChangeRequest } from "../src/appointment-change-requests.js";
 import { authenticateAccessToken } from "../src/session-tokens.js";
 import { createSyncRouter } from "../src/sync-http.js";
 import { createOwnedTimedAppointment } from "../src/timed-appointment-service.js";
@@ -32,6 +33,10 @@ vi.mock("../src/appointment-assignments.js", async (original) => ({
   ...(await original<typeof import("../src/appointment-assignments.js")>()),
   assignAppointment: vi.fn(),
 }));
+vi.mock("../src/appointment-change-requests.js", async (original) => ({
+  ...(await original<typeof import("../src/appointment-change-requests.js")>()),
+  createAppointmentChangeRequest: vi.fn(),
+}));
 
 const origin = "https://agenda.example.invalid";
 const actorId = "00000000-0000-4000-8000-000000000010";
@@ -41,6 +46,7 @@ const token = "A".repeat(43);
 const authenticate = vi.mocked(authenticateAccessToken);
 const createAppointment = vi.mocked(createOwnedTimedAppointment);
 const assign = vi.mocked(assignAppointment);
+const changeRequest = vi.mocked(createAppointmentChangeRequest);
 
 const createTimed = {
   operations: [
@@ -99,6 +105,7 @@ beforeEach(() => {
   authenticate.mockReset();
   createAppointment.mockReset();
   assign.mockReset();
+  changeRequest.mockReset();
 });
 
 function send(headers: Record<string, string>, body: unknown = createTimed) {
@@ -185,6 +192,48 @@ describe("sync HTTP boundary", () => {
       appointmentId,
       { requestKey: opId, assigneeId, baseVersion: 7 },
     ]);
+  });
+
+  it("routes a deferred assistant edit only through the normal change request service", async () => {
+    const appointmentId = "00000000-0000-4000-8000-000000000019";
+    const requestId = "00000000-0000-4000-8000-000000000024";
+    const expiresAt = new Date("2026-12-19T10:20:00Z");
+    authenticate.mockResolvedValue({ userId: actorId, sessionId });
+    changeRequest.mockResolvedValueOnce({
+      status: "created",
+      requestId,
+      expiresAt,
+    });
+    const payload = {
+      appointmentId,
+      baseVersion: 4,
+      patch: { title: "Propuesta ficticia" },
+    };
+    const response = await send(
+      {
+        Origin: origin,
+        "X-Agenda-CSRF": "1",
+        Cookie: `__Host-agenda_access=${token}`,
+      },
+      { operations: [{ opId, action: "requestChange", payload }] },
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      results: [
+        {
+          opId,
+          status: "applied",
+          resultId: requestId,
+          expiresAt: expiresAt.toISOString(),
+        },
+      ],
+    });
+    expect(changeRequest).toHaveBeenCalledOnce();
+    expect(changeRequest.mock.calls[0].slice(1, 3)).toEqual([
+      token,
+      { ...payload, requestKey: opId },
+    ]);
+    expect(createAppointment).not.toHaveBeenCalled();
   });
 });
 it("mounts sync in the normal mobile application and leaves it unavailable to web clients", async () => {
