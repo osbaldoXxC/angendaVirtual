@@ -260,3 +260,26 @@ Las dos ejecuciones pasaron las 4.900 comprobaciones HTTP. Los valores de latenc
 CPU y RSS corresponden al proceso conjunto de Express y el generador. El RSS es un máximo acumulado informado por `process.resourceUsage()`. En el ensayo preliminar ARM64, el RSS instantáneo de Node devolvió cero bajo QEMU y se descartó como métrica. PostgreSQL se ejecutó por separado en AMD64 y queda fuera de estas cifras.
 
 G10 sigue parcial. La evidencia de AP771 cubre lecturas, escrituras protegidas y consumo del proceso durante una campaña más larga en laboratorio. AP773 queda parcial hasta ensayar la inferencia simultánea. Queda pendiente un perfil con la arquitectura física de destino. El ensayo tampoco mide renovación continua de custodia ni establece umbrales productivos.
+
+## Carga de agenda simultánea con inferencia sintética en el anfitrión
+
+Se repitió el perfil de 100 rondas y cinco custodias con el mismo paquete. El lanzador inició primero un proceso Python en Windows y esperó a que completara una inferencia antes de abrir la pila de agenda. PyTorch 2.12.0+cpu ejecutó `infer_batch` con un BiGRU de 32 dimensiones de incrustación y 24 unidades ocultas, semilla 7, un hilo de inferencia y un hilo entre operaciones. Se usaron tres frases ficticias y pesos inicializados para el ensayo. El lanzador comprobó que el proceso siguiera activo hasta terminar la carga y lo detuvo al cerrar la pila. Los totales de inferencia incluyen el arranque y la retirada del laboratorio.
+
+```powershell
+./infra/quality/k6/i02-mixed-inference.ps1 -Arch amd64 -Rounds 100 -RoundsPerCustody 20
+./infra/quality/k6/i02-mixed-inference.ps1 -Arch arm64 -Rounds 100 -RoundsPerCustody 20 -QemuPath <ruta-del-binario-auditado>
+```
+
+El primer arranque falló porque la opción Python `-s` excluía la instalación local de PyTorch. El ensayo final usó la instalación existente. No hizo falta descargar dependencias o pesos.
+
+| Operación HTTP | Muestras por arquitectura | p95 AMD64 sin/con inferencia (ms) | p95 ARM64 emulado sin/con inferencia (ms) |
+| --- | ---: | ---: | ---: |
+| Escritura concurrente rechazada | 100 | 1,840 / 1,881 | 18,127 / 53,627 |
+| Alta protegida | 1.000 | 14,314 / 15,706 | 93,244 / 101,691 |
+| Lectura propia | 1.900 | 5,605 / 6,409 | 42,132 / 45,240 |
+| Lectura ajena rechazada | 900 | 5,833 / 6,119 | 46,307 / 51,047 |
+| Reintento idempotente | 1.000 | 9,146 / 10,015 | 49,410 / 51,868 |
+
+Cada arquitectura completó 4.900 comprobaciones. La campaña concurrente duró 24,686 s en AMD64 y 157,183 s en ARM64 emulado. Los máximos de RSS de la agenda y el generador juntos fueron 480.016 y 664.472 KiB, respectivamente. El proceso Python completó 39.027 y 211.232 inferencias en 31,656 y 166,844 s y registró 30,734 y 163,906 s de CPU.
+
+AP773 y G10 avanzan con evidencia de competencia local por CPU. El proceso Python ejecutó el paso de inferencia en el anfitrión y no recibió peticiones desde el backend. Quedan pendientes el modelo entrenado en la ruta ML08 normal, el recorrido con voz y Redis, y la validación nativa de destino. Los p95 son observaciones de este laboratorio, sin umbral productivo asociado.
