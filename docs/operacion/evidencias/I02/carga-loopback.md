@@ -185,3 +185,20 @@ En el árbol de db145b2, k6 2.4.0 ejecutó 50 iteraciones desde Windows AMD64 (1
 | `POST /api/v1/appointment-search/tolerant/` | 50 | 0 | 49,325 | 58,563 | 62,502 |
 
 Comando `k6 run --no-usage-report --summary-export <resumen> --out json=<muestras> infra/quality/k6/i02-api-loopback.js`. Resumen SHA-256 `dceabc53b40ca998c96057fea9911dce270dbe7127644bd4a51413a573a6bb7d`; muestras SHA-256 `b72f1c54b7321791d6aee4c9ba2ef5af04d8cd743baa6f2de83efba357c3114a`. La latencia incluye el adaptador y dos saltos HTTP locales. Se detuvieron la aplicación de laboratorio y su clúster temporal. G10 sigue parcial. Faltan mutaciones, carga simultánea de inferencia, métricas de recursos y el candidato ARM64.
+
+## Backend ARM64 emulado en una pila mixta
+
+El código `2b27c97` del adaptador anterior se empaquetó con esbuild 0.28.2. Node 24.22.3 informó `linux/arm64` al arrancar mediante QEMU user-mode 10.2.1. Se utilizó la imagen Node Linux ARM64 fijada en el Dockerfile de I01, `sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54`. Se montó `qemu-aarch64` de solo lectura y se invocó explícitamente como proceso inicial. Su SHA-256 fue `d1e62de58bc53965da495299ed52788620f23850e59b4dfdc0fd7371d51d601a`. Esto funciona sin modificar el registro de intérpretes del host.
+
+El backend ARM64, PostgreSQL 18.7 AMD64 (78 migraciones) y el generador Node 24.22.3 AMD64 compartieron un namespace de red Docker. La aplicación y el generador circularon exclusivamente por loopback. Diez usuarios sintéticos hicieron cinco iteraciones de cuatro lecturas cada uno. Pasaron **200/200** comprobaciones de identificación, calendario y cita propia. La base y el backend se detuvieron tras el ensayo.
+
+| Operación | Lecturas | Errores | p50 (ms) | p95 (ms) | p99 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Listado | 50 | 0 | 651,865 | 3.657,355 | 3.852,648 |
+| Calendario propio | 50 | 0 | 560,555 | 1.007,811 | 1.086,670 |
+| Búsqueda exacta | 50 | 0 | 558,056 | 814,161 | 874,560 |
+| Búsqueda tolerante | 50 | 0 | 544,416 | 1.576,471 | 2.303,035 |
+
+Para repetir, empaquetar `infra/quality/k6/api_fixture.ts` con esbuild `bundle: true`, `platform: "node"`, `format: "esm"` y resolución adicional en `apps/backend/node_modules`. Incluir en el banner `import { createRequire } from "node:module"; const require = createRequire(import.meta.url);`. Arrancar la base como en la campaña previa y ejecutar el paquete ARM64 en su namespace con el puerto de fixture `18767`. Ejecutar `node infra/quality/k6/i02-node-loopback.mjs` con Node AMD64 en el mismo namespace. Bundle medido SHA-256 `d534d1ad1bce5332f38776d6baa2688c55f67a88d55c97e03194e9f04ef6d12d`; generador medido SHA-256 `dc8f3aeb03df21bc2a69c4afc2b45d168e6e1253d5c99141deeea80b60c45627`. El generador versionado conserva la carga y usa un mensaje de éxito genérico.
+
+Se midieron lecturas cortas bajo emulación con otras verificaciones en el host. No se comparan las cifras con k6 AMD64 ni con objetivos Graviton. G10 conserva como pendientes las mutaciones, la inferencia concurrente y los recursos; G11 mantiene pendiente repetir la recuperación con PostgreSQL ARM64.
