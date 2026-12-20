@@ -3,7 +3,8 @@ param(
   [Parameter(Mandatory)][ValidateSet('amd64','arm64')][string] $Arch,
   [string] $QemuPath,
   [ValidateRange(1,100)] [int] $Rounds=1,
-  [ValidateRange(1,100)] [int] $RoundsPerCustody=$Rounds
+  [ValidateRange(1,100)] [int] $RoundsPerCustody=$Rounds,
+  [switch] $MeasurePostgres
 )
 $ErrorActionPreference='Stop'
 if ($RoundsPerCustody -gt $Rounds) {throw 'RoundsPerCustody excede Rounds'}
@@ -22,6 +23,18 @@ $node='node:24.22.3-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f11
 function Invoke-Checked([string] $runner) {
   & $runner @args
   if ($LASTEXITCODE -ne 0) {throw "Fallo $runner $($args[0])"}
+}
+function Read-PostgresResources {
+  $probe='set -eu; test -r /sys/fs/cgroup/cpu.stat; test -r /sys/fs/cgroup/memory.peak; cat /sys/fs/cgroup/cpu.stat /sys/fs/cgroup/memory.peak'
+  $result=@(Invoke-Checked docker exec $lab sh -ec $probe)
+  $cpu=@($result | Select-String -CaseSensitive -Pattern '^usage_usec ([0-9]+)$')
+  if ($cpu.Count -ne 1 -or $result[-1] -notmatch '^[0-9]+$') {
+    throw 'Contadores cgroup v2 de PostgreSQL no verificables'
+  }
+  [pscustomobject]@{
+    CpuMicroseconds=[int64]$cpu[0].Matches[0].Groups[1].Value
+    PeakMemoryBytes=[int64]$result[-1]
+  }
 }
 New-Item -ItemType Directory -Path $work | Out-Null
 $containerRunning=$false
@@ -50,7 +63,19 @@ try {
     $runtime=@('--mount',"type=bind,source=$qemu,target=/qemu-arm64,readonly",'--entrypoint','/qemu-arm64')
     $main=@('/usr/local/bin/node','/fixture.mjs')
   }
+  if ($MeasurePostgres) {$before=Read-PostgresResources}
   Invoke-Checked docker run --rm --pull never --platform "linux/$arch" --network "container:$lab" --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$bundle,target=/fixture.mjs,readonly" -e AGENDA_ALLOW_SYNTHETIC_DB=1 -e AGENDA_TEST_PREPARED=1 -e "AGENDA_SYNTHETIC_CLUSTER_ID=$cluster" -e "AGENDA_I02_MIXED_ROUNDS=$Rounds" -e "AGENDA_I02_MIXED_ROUNDS_PER_CUSTODY=$RoundsPerCustody" -e 'DATABASE_URL=postgresql://agenda_test:synthetic-test-only@127.0.0.1:5432/agenda_test' @runtime $node @main
+  if ($MeasurePostgres) {
+    $after=Read-PostgresResources
+    if ($after.CpuMicroseconds -lt $before.CpuMicroseconds -or $after.PeakMemoryBytes -lt $before.PeakMemoryBytes) {
+      throw 'Los contadores de PostgreSQL retrocedieron durante el ensayo'
+    }
+    'POSTGRES_RESOURCES=' + (@{
+      cpuDeltaMicroseconds=($after.CpuMicroseconds-$before.CpuMicroseconds)
+      peakBeforeBytes=$before.PeakMemoryBytes
+      peakAfterBytes=$after.PeakMemoryBytes
+    } | ConvertTo-Json -Compress)
+  }
 } finally {
   $env:NODE_PATH=$previousNodePath
   $env:DATABASE_URL=$previousDatabaseUrl

@@ -283,3 +283,19 @@ El primer arranque falló porque la opción Python `-s` excluía la instalación
 Cada arquitectura completó 4.900 comprobaciones. La campaña concurrente duró 24,686 s en AMD64 y 157,183 s en ARM64 emulado. Los máximos de RSS de la agenda y el generador juntos fueron 480.016 y 664.472 KiB, respectivamente. El proceso Python completó 39.027 y 211.232 inferencias en 31,656 y 166,844 s y registró 30,734 y 163,906 s de CPU.
 
 AP773 y G10 avanzan con evidencia de competencia local por CPU. El proceso Python ejecutó el paso de inferencia en el anfitrión y no recibió peticiones desde el backend. Quedan pendientes el modelo entrenado en la ruta ML08 normal, el recorrido con voz y Redis, y la validación nativa de destino. Los p95 son observaciones de este laboratorio, sin umbral productivo asociado.
+
+## Recursos de PostgreSQL durante la carga mixta
+
+El perfil optativo `-MeasurePostgres` registra `cpu.stat` y `memory.peak` del cgroup v2 de PostgreSQL antes y después de la carga. El delta de CPU comienza después de aplicar las migraciones. La memoria es un máximo acumulado del contenedor e incluye el arranque y las migraciones. Los valores corresponden al contenedor PostgreSQL y se pueden leer junto a las métricas del proceso Node y del motor Python.
+
+```powershell
+./infra/quality/k6/i02-mixed.ps1 -Arch amd64 -Rounds 5 -MeasurePostgres
+./infra/quality/k6/i02-mixed-inference.ps1 -Arch arm64 -Rounds 30 -RoundsPerCustody 10 -QemuPath <qemu-auditado> -PythonPath <python-local> -MeasurePostgres
+```
+
+| Ensayo | Comprobaciones HTTP | CPU PostgreSQL durante la carga | Pico PostgreSQL antes / después |
+| --- | ---: | ---: | ---: |
+| Node AMD64 | 245 | 536.563 µs | 148.905.984 / 151.633.920 bytes |
+| Node ARM64 emulado e inferencia en el anfitrión | 1.470 | 4.254.224 µs | 95.629.312 / 123.908.096 bytes |
+
+PostgreSQL 18.7 fue AMD64 en ambos casos. La ejecución ARM64 registró 44.776 inferencias sintéticas y 71,050 s de campaña, con p95 de 315,055 ms en altas protegidas y 102,719 ms en lecturas propias. Los perfiles tienen distinta carga y entorno. Se conserva G10 parcial hasta validar el recorrido NLU habitual y la operación nativa.

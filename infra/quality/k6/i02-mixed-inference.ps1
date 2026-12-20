@@ -5,7 +5,8 @@ param(
   [ValidateRange(1,100)][int] $Rounds=100,
   [ValidateRange(1,100)][int] $RoundsPerCustody=[Math]::Min($Rounds,20),
   [string] $PythonPath=(Get-Command python -CommandType Application -ErrorAction Stop |
-    Select-Object -First 1 -ExpandProperty Source)
+    Select-Object -First 1 -ExpandProperty Source),
+  [switch] $MeasurePostgres
 )
 $ErrorActionPreference='Stop'
 if ($RoundsPerCustody -gt $Rounds) {throw 'RoundsPerCustody excede Rounds'}
@@ -30,7 +31,7 @@ try {
     if ($process.HasExited) {throw "La inferencia sintética falló: $($errors.GetAwaiter().GetResult())"}
     throw 'La inferencia sintética no completó el primer turno'
   }
-  & (Join-Path $PSScriptRoot 'i02-mixed.ps1') -Arch $Arch -QemuPath $QemuPath -Rounds $Rounds -RoundsPerCustody $RoundsPerCustody
+  & (Join-Path $PSScriptRoot 'i02-mixed.ps1') -Arch $Arch -QemuPath $QemuPath -Rounds $Rounds -RoundsPerCustody $RoundsPerCustody -MeasurePostgres:$MeasurePostgres
   if ($process.HasExited) {throw 'La inferencia se detuvo antes de terminar la carga'}
   New-Item -ItemType File -Path $stopFile | Out-Null
   if (!$process.WaitForExit(10000)) {throw 'La inferencia no se detuvo al terminar la carga'}
