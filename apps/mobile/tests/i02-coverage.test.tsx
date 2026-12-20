@@ -62,6 +62,22 @@ async function reconnectFixture(actorId = owner) {
     remove: async (_area: string, id: string) => {
       records.delete(id);
     },
+    removeAndInsert: async (
+      id: string,
+      expected: Uint8Array,
+      nextId: string,
+      next: Uint8Array,
+    ) => {
+      const current = records.get(id);
+      if (
+        !current ||
+        records.has(nextId) ||
+        !Buffer.from(current).equals(expected)
+      )
+        throw new Error("Queue changed");
+      records.delete(id);
+      records.set(nextId, next.slice());
+    },
     list: async () => [...records.keys()].sort(),
   } as unknown as Dependencies["store"];
   const read = vi.fn<Dependencies["session"]["read"]>();
@@ -186,6 +202,100 @@ describe("I02 mobile synchronization boundaries", () => {
   } satisfies QueuedOwnedAction;
   const parent = "2".repeat(32);
   const child = "1".repeat(32);
+
+  it("requires a fresh deletion review and replaces a stale queued operation before sending it", async () => {
+    const { openCoordinator, read, write } = await reconnectFixture();
+    const coordinator = openCoordinator();
+    const deletion = {
+      ...cancel,
+      action: "delete",
+    } satisfies QueuedOwnedAction;
+    const impactToken = "a".repeat(64);
+    const version = cancel.baseVersion + 1;
+    const path = `/api/v1/appointments/${cancel.appointmentId}`;
+    read.mockImplementation(async (url) => {
+      if (url === "/api/v1/auth/sessions")
+        return Response.json({ currentSessionId: cancel.sessionId });
+      if (url === path)
+        return Response.json({
+          id: cancel.appointmentId,
+          version,
+          title: "Cita de ensayo",
+        });
+      if (url === path + "/deletion-preview")
+        return Response.json({
+          version,
+          impactToken,
+          assignments: [{ completed: false }],
+        });
+      throw new Error("Unexpected read");
+    });
+
+    expect(await coordinator.put(parent, deletion)).toBe(true);
+    await expect(coordinator.syncPending()).resolves.toEqual([]);
+    expect(read).not.toHaveBeenCalled();
+    await expect(coordinator.inspectDeletion(parent)).resolves.toEqual({
+      version,
+      impactToken,
+      assignments: 1,
+      title: "Cita de ensayo",
+    });
+    const choice = {
+      confirmed: true as const,
+      version,
+      impactToken,
+      successorId: child,
+      requestKey: draft.requestId,
+    };
+    await expect(
+      coordinator.confirmDeletion(parent, { ...choice, version: version - 1 }),
+    ).resolves.toBe(false);
+    await expect(
+      coordinator.confirmDeletion(parent, {
+        ...choice,
+        impactToken: "b".repeat(64),
+      }),
+    ).resolves.toBe(false);
+    expect(await coordinator.get(parent)).toEqual(deletion);
+    expect(await coordinator.list()).toEqual([parent]);
+
+    await expect(coordinator.confirmDeletion(parent, choice)).resolves.toBe(
+      true,
+    );
+    expect(await coordinator.list()).toEqual([child]);
+    expect(await coordinator.get(child)).toMatchObject({
+      state: "queued",
+      supersedes: parent,
+      baseVersion: version,
+      requestKey: choice.requestKey,
+      impactToken,
+    });
+    expect(write).not.toHaveBeenCalled();
+    write.mockResolvedValueOnce(
+      Response.json({
+        results: [
+          { opId: choice.requestKey, status: "applied", version: version + 1 },
+        ],
+      }),
+    );
+    await expect(coordinator.syncPending()).resolves.toEqual([
+      { id: child, state: "applied" },
+    ]);
+    expect(write).toHaveBeenCalledExactlyOnceWith("/api/v1/sync/operations", {
+      operations: [
+        {
+          opId: choice.requestKey,
+          action: "deleteTimed",
+          payload: {
+            appointmentId: cancel.appointmentId,
+            baseVersion: version,
+            impactToken,
+            confirmed: true,
+          },
+        },
+      ],
+    });
+  });
 
   it("keeps a changed comment in conflict and exposes only the current author's server version", async () => {
     const commentId = "00000000-0000-4000-8000-000000000014";
