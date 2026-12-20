@@ -60,6 +60,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
 - **Estado:** IN_PROGRESS · T-011 y T-017 integrados. Máquina A continúa el PR #100 con los leases HTTP y móvil verificados.
+- **Evidencia IA parcial S02:** `d3bab24`, APK de fixture `ad33812b8091225c45aa096fb7a1aaf55ca5c3cb8eb753647996d9b0707374c6`, firma v2/v3 y alineación confirmadas. Android 14/API 34 x86_64, 480 × 960 px, huella virtual y red ficticia sin salida. Se preparó una cancelación cifrada contra revisión 1; la reconexión detectó revisión 2 y suspendió el envío. La decisión explícita en pantalla preparó una nueva operación, y un recibo correlacionado del servidor de prueba confirmó revisión 3. `596a685` y `be380f1` verifican recuperación de recibos perdidos y borrado de rechazos definitivos. `122104e` prepara creación privada, edición de campos permitidos y comparación manual en Android; su prueba de dispositivo sigue pendiente. Conserva pruebas físicas, iOS y variantes reales de red como deuda I02.
 - **Programación independiente:** 04 · Comparación por campo y propuestas manuales en memoria ficticia.
 - **Rutas del corte:** `apps/mobile/src/offline/conflict.ts`, `apps/mobile/src/offline/preparation.ts`.
 - **Aceptación local:** Dos ediciones en conflicto exigen elección explícita. No superar las ocho operaciones.
