@@ -969,7 +969,13 @@ export function createMlTextRuntime(input: {
     account: string,
   ) {
     await cancelMlJob(prisma, accessToken, id, clock).catch(() => {});
-    await redis.cancel(id, account).catch(() => {});
+    // Redis cancellation is scoped to the same job and account. A retry
+    // after a lost reply either removes the reservation or finds it gone.
+    for (const delay of coordinatorRetryDelaysMs) {
+      if (delay) await pause(delay);
+      const cancelled = await redis.cancel(id, account).catch(() => undefined);
+      if (cancelled !== undefined) return;
+    }
   }
 
   async function admitText(accessToken: string, body: unknown) {

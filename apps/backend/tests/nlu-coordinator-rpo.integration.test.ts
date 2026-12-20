@@ -315,6 +315,8 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             questions: [],
           }));
           let lostJob: string | undefined;
+          let cancellationAttempts = 0;
+          const cancellationReplies: string[] = [];
           const lostReplyHost = createMlTextRuntime({
             prisma: db,
             redis: {
@@ -326,6 +328,19 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
                   lostJob = id;
                   throw new Error("Synthetic Redis response loss");
                 }
+                return status;
+              },
+              async cancel(id, accountId) {
+                if (id !== lostJob) return queue.cancel(id, accountId);
+                cancellationAttempts++;
+                if (cancellationAttempts === 1)
+                  throw new Error(
+                    "Synthetic Redis failure before cancellation",
+                  );
+                const status = await queue.cancel(id, accountId);
+                cancellationReplies.push(status);
+                if (cancellationAttempts === 2)
+                  throw new Error("Synthetic Redis cancellation response loss");
                 return status;
               },
             },
@@ -345,6 +360,8 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             await expect(queue.claim(randomUUID())).resolves.toEqual({
               status: "empty",
             });
+            expect(cancellationAttempts).toBe(3);
+            expect(cancellationReplies).toEqual(["cancelled", "not-found"]);
             await expect(
               db.mlJob.count({ where: { id: lostJob } }),
             ).resolves.toBe(0);
