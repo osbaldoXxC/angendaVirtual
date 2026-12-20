@@ -400,6 +400,10 @@ export async function getMlJobStatus(
 
 type Promotion =
   | { status: "running"; kind: "NLU" | "STT"; dispatch: Dispatch }
+  | {
+      status: "undispatched";
+      grant: Pick<Dispatch, "jobId" | "generation" | "executionToken">;
+    }
   | { status: "unavailable" };
 
 /** Project the already-selected Redis grant into the durable execution fence.
@@ -525,18 +529,27 @@ export async function promoteMlJob(
       );
       if (settled.status === "finished")
         return { status: "unavailable" as const };
+      if (settled.status === "unavailable")
+        return { status: "undispatched" as const, grant: stagedGrant };
     }
     throw error;
   });
   if (promoted.status !== "running" || (await active())) return promoted;
   // The durable grant committed, but this caller has never started a worker.
   // Close that exact grant under the same write authority before returning.
-  await settleStoppedMlGrantWithRetry(
+  const settled = await settleStoppedMlGrantWithRetry(
     prisma,
     promoted.dispatch,
     "failed",
     clock,
   );
+  if (settled.status === "unavailable") {
+    const { jobId, generation, executionToken } = promoted.dispatch;
+    return {
+      status: "undispatched",
+      grant: { jobId, generation, executionToken },
+    };
+  }
   return { status: "unavailable" };
 }
 
@@ -936,6 +949,16 @@ export function createMlTextRuntime(input: {
           >`SELECT active_job_id FROM ml_coordinator WHERE singleton = TRUE`;
           if (slot?.active_job_id !== null) return;
         }
+      }
+      if (promoted.status === "undispatched") {
+        // No worker received this projection. Keep the exact fences for the
+        // next sweep when PostgreSQL cannot confirm its settlement yet.
+        stoppedGrant = {
+          jobId: grant.jobId,
+          redisGrants: [grantId],
+          durable: promoted.grant,
+        };
+        return;
       }
       if (promoted.status !== "running") {
         const slotEmpty = await prisma.$transaction(async (tx) => {

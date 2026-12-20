@@ -62,7 +62,7 @@ write_artifact(output, model, tokenizer, (), ("QUERY_EVENTS", "OUT_OF_SCOPE"), {
 `;
 
 const fault = vi.hoisted(() => ({
-  afterPromotion: undefined as (() => void) | undefined,
+  afterPromotion: undefined as (() => void | Promise<void>) | undefined,
 }));
 
 vi.mock(import("../src/calendar-repository.js"), async (loadOriginal) => {
@@ -77,7 +77,7 @@ vi.mock(import("../src/calendar-repository.js"), async (loadOriginal) => {
         "status" in result &&
         result.status === "running"
       )
-        fault.afterPromotion?.();
+        await fault.afterPromotion?.();
       return result;
     }) as typeof original.runAgendaMutation,
   };
@@ -507,6 +507,91 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
           } finally {
             fault.afterPromotion = undefined;
             await interruptedHost.close();
+          }
+
+          const promotionWorker = vi.fn<TextInference>(async () => ({
+            status: "unsupported",
+            questions: [],
+          }));
+          const recoveringPromotion = createMlTextRuntime({
+            prisma: db,
+            redis: queue,
+            opaqueAccount: (id) => id,
+            infer: promotionWorker,
+            clock,
+          });
+          const promotionLockHeld = Promise.withResolvers<void>();
+          const restoreWriteAuthority = Promise.withResolvers<void>();
+          let promotionLock: Promise<void> | undefined;
+          try {
+            fault.afterPromotion = async () => {
+              fault.afterPromotion = undefined;
+              promotionLock = db.$transaction(async (tx) => {
+                await tx.$executeRaw`SELECT pg_advisory_xact_lock(320009)`;
+                promotionLockHeld.resolve();
+                await restoreWriteAuthority.promise;
+              });
+              await Promise.race([promotionLockHeld.promise, promotionLock]);
+              throw new Error("Synthetic lost promotion response");
+            };
+            const original = await recoveringPromotion.submit(
+              session.accessToken,
+              {
+                ownerId,
+                text: "Consulta con promoción incierta",
+                controls: [],
+              },
+            );
+            if (original.status !== "admitted")
+              throw new Error("Expected admission before the synthetic outage");
+            await promotionLockHeld.promise;
+            // Keep the write authority occupied beyond the immediate retries.
+            await new Promise((resolve) => setTimeout(resolve, 1350));
+            expect(promotionWorker).not.toHaveBeenCalled();
+            await expect(queue.claim(randomUUID())).resolves.toEqual({
+              status: "busy",
+            });
+            await expect(
+              recoveringPromotion.poll(session.accessToken, original.jobId),
+            ).resolves.toEqual({ status: "RUNNING" });
+            restoreWriteAuthority.resolve();
+            await promotionLock;
+            await vi.waitFor(
+              async () => {
+                await expect(
+                  recoveringPromotion.poll(session.accessToken, original.jobId),
+                ).resolves.toEqual({ status: "FAILED" });
+                await expect(queue.claim(randomUUID())).resolves.toEqual({
+                  status: "empty",
+                });
+              },
+              { timeout: 6000, interval: 150 },
+            );
+            const nextText = "Consulta posterior a la promoción incierta";
+            const next = await recoveringPromotion.submit(session.accessToken, {
+              ownerId,
+              text: nextText,
+              controls: [],
+            });
+            if (next.status !== "admitted")
+              throw new Error("Expected a new admission after recovery");
+            await vi.waitFor(
+              async () => {
+                await expect(
+                  recoveringPromotion.poll(session.accessToken, next.jobId),
+                ).resolves.toMatchObject({ status: "SUCCEEDED" });
+              },
+              { timeout: 6000, interval: 150 },
+            );
+            expect(promotionWorker).toHaveBeenCalledExactlyOnceWith(
+              nextText,
+              expect.anything(),
+            );
+          } finally {
+            fault.afterPromotion = undefined;
+            restoreWriteAuthority.resolve();
+            await promotionLock;
+            await recoveringPromotion.close();
           }
 
           const infer = vi
