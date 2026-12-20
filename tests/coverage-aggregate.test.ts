@@ -1,8 +1,13 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   aggregateCoverageReports,
   aggregateWithCriticalScenarios,
 } from "../experiments/coverage-aggregate.mjs";
+import { createCoverageSnapshot } from "../experiments/coverage-source-snapshot.mjs";
 
 const root = "C:/repo";
 const digests = {
@@ -244,4 +249,45 @@ describe("AP763 synthetic critical scenario evidence", () => {
       }),
     ).toThrow("coverage revision");
   });
+});
+
+it("excludes ignored caches without losing ignored JavaScript application sources", () => {
+  const temporary = mkdtempSync(join(tmpdir(), "agenda-coverage-snapshot-"));
+  try {
+    const app = join(temporary, "apps/web");
+    const generated = join(app, "generated");
+    mkdirSync(generated, { recursive: true });
+    writeFileSync(join(temporary, ".gitignore"), "generated/\n");
+    writeFileSync(join(app, "app.ts"), "export const app = true;\n");
+    writeFileSync(join(generated, "cache.pyc"), "fake cache");
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-C", temporary, ...args], { stdio: "pipe" });
+    git("init", "--quiet");
+    git("add", ".gitignore", "apps/web/app.ts");
+    git(
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "--quiet",
+      "-m",
+      "synthetic snapshot",
+    );
+
+    const snapshot = createCoverageSnapshot(temporary);
+    expect(Object.keys(snapshot.sourceDigests)).toEqual(["apps/web/app.ts"]);
+
+    writeFileSync(
+      join(generated, "compiled.js"),
+      "export const ignored = true;",
+    );
+    expect(() => createCoverageSnapshot(temporary)).toThrow(
+      "Ignored application paths prevent complete coverage inventory",
+    );
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
 });

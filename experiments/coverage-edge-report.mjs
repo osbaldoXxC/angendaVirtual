@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import {
   createCoverageSnapshot,
@@ -77,7 +78,7 @@ for (const { definition, samples } of bundles.values()) {
     throw new Error("Edge bundle contains no application sources");
   const scripts = samples.map((functions, index) => ({
     scriptId: String(index),
-    url: "file:///edge-" + id + ".js",
+    url: pathToFileURL(join(directory, "edge-" + id + ".js")).href,
     functions,
   }));
   const coverage = mergeScriptCovs(scripts);
