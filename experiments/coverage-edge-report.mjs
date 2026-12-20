@@ -35,6 +35,8 @@ for (const name of batches) {
   const file = join(capture, name);
   if (!lstatSync(file).isFile()) throw new Error("Invalid browser capture");
   const batch = JSON.parse(readFileSync(file, "utf8"));
+  if (!isDeepStrictEqual(batch.snapshot, snapshot))
+    throw new Error("Edge capture belongs to another Git source snapshot");
   if (
     !Number.isSafeInteger(batch.pages) ||
     batch.pages < 1 ||

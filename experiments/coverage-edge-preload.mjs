@@ -3,12 +3,17 @@ import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { after } from "node:test";
+import {
+  createCoverageSnapshot,
+  verifyCoverageSnapshot,
+} from "./coverage-source-snapshot.mjs";
 
 const output = process.env.AGENDA_EDGE_COVERAGE_RAW;
 if (output) collect(output);
 
 function collect(directory) {
   const root = process.cwd();
+  const snapshot = createCoverageSnapshot(root);
   const require = createRequire(join(root, "apps/web/package.json"));
   const esbuild = require("esbuild");
   const { chromium } = require("playwright-core");
@@ -101,9 +106,11 @@ function collect(directory) {
     if (!pagesStarted) return;
     if (pagesCaptured !== pagesStarted || captured.size < 1)
       throw new Error("Edge coverage did not capture every E2E page");
+    verifyCoverageSnapshot(snapshot);
     writeFileSync(
       join(directory, `edge-${process.pid}.json`),
       JSON.stringify({
+        snapshot,
         pages: pagesCaptured,
         bundles: [...captured.values()],
       }),

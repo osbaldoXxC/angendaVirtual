@@ -1,10 +1,29 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { matchesGlob, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { applicationCoverage } from "../coverage.config.mjs";
+
+function isApplicationSource(file) {
+  return (
+    applicationCoverage.include.some((pattern) => matchesGlob(file, pattern)) &&
+    !applicationCoverage.exclude.some((pattern) => matchesGlob(file, pattern))
+  );
+}
+
+function hasIgnoredSource(root, relativePath) {
+  const path = relativePath.replace(/\/$/, "");
+  if (path.split("/").includes("node_modules")) return false;
+  const absolute = resolve(root, path);
+  const stat = lstatSync(absolute);
+  if (stat.isSymbolicLink()) return true;
+  if (!stat.isDirectory()) return isApplicationSource(path);
+  return readdirSync(absolute).some((entry) =>
+    hasIgnoredSource(root, path + "/" + entry),
+  );
+}
 
 /** Capture committed application sources, including files never hit by tests. */
 export function createCoverageSnapshot(root) {
@@ -37,8 +56,8 @@ export function createCoverageSnapshot(root) {
     )
       .split("\0")
       .filter(Boolean);
-    // Fail conservatively: ignored build output can still match coverage.include.
-    if (ignored.some((file) => !file.split("/").includes("node_modules")))
+    // Ignored build output still counts if it matches the source inventory.
+    if (ignored.some((file) => hasIgnoredSource(root, file)))
       throw new Error(
         "Ignored application paths prevent complete coverage inventory",
       );
@@ -48,15 +67,7 @@ export function createCoverageSnapshot(root) {
   const sources = git("ls-files", "-z", "--", "apps", "packages")
     .split("\0")
     .filter(Boolean)
-    .filter((file) =>
-      applicationCoverage.include.some((pattern) => matchesGlob(file, pattern)),
-    )
-    .filter(
-      (file) =>
-        !applicationCoverage.exclude.some((pattern) =>
-          matchesGlob(file, pattern),
-        ),
-    )
+    .filter(isApplicationSource)
     .sort();
   if (sources.length === 0)
     throw new Error("No application sources to measure");
