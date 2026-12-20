@@ -117,6 +117,9 @@ export function simulateNluDispatch(
   };
 }
 
+/** Only the trusted inference adapter can report this outcome after closure. */
+export const nluStoppedBeforeInference = Symbol("nluStoppedBeforeInference");
+
 export type SafeRetryEvidence = Readonly<{
   cause: "safe-transient" | "permanent" | "cancelled" | "interrupted";
   previousAttemptStopped: boolean;

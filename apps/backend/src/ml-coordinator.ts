@@ -5,7 +5,8 @@ import { authenticateAccessToken } from "./session-tokens.js";
 import { runAgendaMutation } from "./calendar-repository.js";
 import { bindRunningText, type Dispatch } from "./nlu-running-job.js";
 import { digestOpaqueToken, generateOpaqueToken } from "./opaque-token.js";
-import type { TextInference } from "./nlu-python-worker.js";
+import { currentExecution, type TextInference } from "./nlu-python-worker.js";
+import { nluStoppedBeforeInference } from "./nlu-queue-policy.js";
 import { authorizedScope as authorizeExecutionScope } from "./nlu-text-turn.js";
 import type { createNluAdmissionExperiment } from "./nlu-redis-coordinator.js";
 import { NluReviewSession } from "./nlu-review-session.js";
@@ -631,7 +632,7 @@ export function createMlTextRuntime(input: {
     if (draining || admitting || !pending.size) return;
     draining = true;
     try {
-      const grantId = randomUUID();
+      let grantId = randomUUID();
       const grant = await redis.claim(grantId);
       if (grant.status !== "claimed") return;
       const job = pending.get(grant.jobId);
@@ -656,8 +657,9 @@ export function createMlTextRuntime(input: {
           accessToken: job.accessToken,
           linkRevision: job.scope.linkRevision,
           signal: job.abort.signal,
-          isCoordinatorCurrent: async (id, lease) =>
-            (await redis.canPublish(id, lease)) === "current",
+          isCoordinatorCurrent: async (id) =>
+            id === grant.jobId &&
+            (await redis.canPublish(id, grantId)) === "current",
         },
         clock,
       );
@@ -672,6 +674,57 @@ export function createMlTextRuntime(input: {
         return;
       }
 
+      const inferWithRetry: TextInference = async (text, execution) => {
+        const firstGrant = grantId;
+        let firstStopped = false;
+        const first = await infer(text, {
+          ...execution,
+          isCurrent: async () =>
+            !firstStopped && (await execution.isCurrent()) && !firstStopped,
+        }).finally(() => {
+          firstStopped = true;
+        });
+        if (first !== nluStoppedBeforeInference) return first;
+        if (
+          !(await currentExecution(execution)) ||
+          !(await authorizeExecutionScope(
+            prisma,
+            job.accessToken,
+            job.scope,
+            clock,
+          ))
+        )
+          return null;
+
+        const nextGrant = randomUUID();
+        const retried = await redis.retryAfterStop(
+          grant.jobId,
+          firstGrant,
+          nextGrant,
+          {
+            cause: "safe-transient",
+            previousAttemptStopped: true,
+            authorizationCurrent: true,
+            effectsExcluded: true,
+            inputStillAvailable: true,
+          },
+        );
+        if (retried.status !== "retried") return null;
+        grantId = nextGrant;
+        if (
+          retried.deadlineMs !== execution.deadline ||
+          !(await currentExecution(execution)) ||
+          !(await authorizeExecutionScope(
+            prisma,
+            job.accessToken,
+            job.scope,
+            clock,
+          ))
+        )
+          return null;
+        const second = await infer(text, execution);
+        return second === nluStoppedBeforeInference ? null : second;
+      };
       const review = new NluReviewSession();
       const value = await review.prepare(
         bindRunningText(
@@ -680,7 +733,7 @@ export function createMlTextRuntime(input: {
           job.accessToken,
           job.text,
           job.controls,
-          infer,
+          inferWithRetry,
           clock,
           job.continuationId,
         ),

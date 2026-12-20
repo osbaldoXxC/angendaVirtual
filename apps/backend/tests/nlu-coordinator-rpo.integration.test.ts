@@ -22,6 +22,7 @@ import {
 } from "../src/nlu-redis-coordinator.js";
 import { outsideAgenda } from "../src/nlu-text-turn.js";
 import type { TextInference } from "../src/nlu-python-worker.js";
+import { nluStoppedBeforeInference } from "../src/nlu-queue-policy.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 
 it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
@@ -259,10 +260,12 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
                 },
             randomUUID(),
           );
-          const infer = vi.fn(async () => ({
-            status: "unsupported",
-            questions: [],
-          }));
+          const infer = vi
+            .fn<TextInference>(async () => ({
+              status: "unsupported",
+              questions: [],
+            }))
+            .mockResolvedValueOnce(nluStoppedBeforeInference);
           const runtime = createMlTextRuntime({
             prisma: db,
             redis: queue,
@@ -278,7 +281,7 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
           expect(submitted.status).toBe("admitted");
           if (submitted.status !== "admitted")
             throw new Error("Expected Redis admission");
-          await vi.waitFor(() => expect(infer).toHaveBeenCalledTimes(1), {
+          await vi.waitFor(() => expect(infer).toHaveBeenCalledTimes(2), {
             timeout: 4000,
           });
           await vi.waitFor(
@@ -292,7 +295,14 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             },
             { timeout: 8_000, interval: 200 },
           );
-          expect(infer).toHaveBeenCalledTimes(1);
+          expect(infer).toHaveBeenCalledTimes(2);
+          const [
+            [originalText, originalExecution],
+            [retryText, retryExecution],
+          ] = infer.mock.calls;
+          expect(retryText).toBe(originalText);
+          expect(retryExecution.deadline).toBe(originalExecution.deadline);
+          await expect(originalExecution.isCurrent()).resolves.toBe(false);
           await expect(
             runtime.poll(generateOpaqueToken(), submitted.jobId),
           ).resolves.toEqual({ status: "unauthorized" });
@@ -354,7 +364,7 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
               },
               { timeout: 8000, interval: 200 },
             );
-            expect(infer).toHaveBeenCalledTimes(2);
+            expect(infer).toHaveBeenCalledTimes(3);
             await vi.waitFor(
               async () => {
                 const index = await fetch(endpoint + "history/" + ownerId, {
@@ -499,6 +509,59 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             "Instrucción después de cancelar",
           ]);
           expect(projectedCancellation).toBe("cancellation-pending");
+
+          const repeatedFailure = "Instrucción con dos fallos transitorios";
+          const waitingForClose = "Instrucción cancelada durante la inferencia";
+          const started = Promise.withResolvers<void>();
+          const closed = Promise.withResolvers<void>();
+          guardedWorker.mockImplementation(async (text) => {
+            if (text === waitingForClose) {
+              started.resolve();
+              await closed.promise;
+            }
+            return nluStoppedBeforeInference;
+          });
+          const failedRetry = await fenced.submit(session.accessToken, {
+            ownerId,
+            text: repeatedFailure,
+            controls: [],
+          });
+          if (failedRetry.status !== "admitted")
+            throw new Error("Expected a retry candidate");
+          await vi.waitFor(
+            async () => {
+              await expect(
+                fenced.poll(session.accessToken, failedRetry.jobId),
+              ).resolves.toMatchObject({ status: "FAILED" });
+            },
+            { timeout: 6000, interval: 200 },
+          );
+          const cancelled = await fenced.submit(session.accessToken, {
+            ownerId,
+            text: waitingForClose,
+            controls: [],
+          });
+          if (cancelled.status !== "admitted")
+            throw new Error("Expected a cancellation candidate");
+          try {
+            await started.promise;
+            await expect(
+              fenced.cancel(session.accessToken, cancelled.jobId),
+            ).resolves.toEqual({ status: "cancellation-pending" });
+          } finally {
+            closed.resolve();
+          }
+          await vi.waitFor(
+            async () => {
+              await expect(
+                fenced.poll(session.accessToken, cancelled.jobId),
+              ).resolves.toMatchObject({ status: "CANCELLED" });
+            },
+            { timeout: 6000, interval: 200 },
+          );
+          expect(
+            guardedWorker.mock.calls.slice(2).map(([text]) => text),
+          ).toEqual([repeatedFailure, repeatedFailure, waitingForClose]);
         }
       } finally {
         await db.$transaction([
