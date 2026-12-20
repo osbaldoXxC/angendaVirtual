@@ -12,6 +12,7 @@ import {
   finishStoppedMlGrant,
   getMlJobStatus,
   promoteMlJob,
+  purgeExpiredMlJobs,
 } from "../src/ml-coordinator.js";
 import { issueAuthenticatedSession } from "../src/session-tokens.js";
 import { generateOpaqueToken } from "../src/opaque-token.js";
@@ -141,6 +142,54 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
         await expect(
           getMlJobStatus(db, session.accessToken, grant.jobId, clock),
         ).resolves.toEqual({ status: "RUNNING" });
+        // Age a synthetic terminal row without expiring the real fixture
+        // session. The boundary is inclusive, while the live grant is retained.
+        const cutoffClock = clock();
+        await db.$executeRaw`
+          UPDATE ${schema}.ml_jobs SET
+            admitted_at = ${new Date(cutoffClock.getTime() - 960_000).toISOString()}::timestamptz,
+            wait_until = ${new Date(cutoffClock.getTime() - 900_000).toISOString()}::timestamptz,
+            terminal_at = ${new Date(cutoffClock.getTime() - 900_000).toISOString()}::timestamptz
+          WHERE id = ${result.jobId}::uuid
+        `;
+        await expect(
+          getMlJobStatus(
+            db,
+            session.accessToken,
+            result.jobId,
+            () => cutoffClock,
+          ),
+        ).resolves.toEqual({ status: "not-found" });
+        await expect(
+          purgeExpiredMlJobs(unguarded, () => cutoffClock),
+        ).resolves.toEqual({ status: "unavailable" });
+        const terminalRows = () => db.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM ${schema}.ml_jobs WHERE id = ${result.jobId}::uuid
+        `;
+        await expect(terminalRows()).resolves.toHaveLength(1);
+        await expect(
+          purgeExpiredMlJobs(db, () => cutoffClock),
+        ).resolves.toEqual({ status: "purged", jobs: 1 });
+        await expect(terminalRows()).resolves.toHaveLength(0);
+        await db.$executeRaw`
+          UPDATE ${schema}.ml_jobs SET
+            admitted_at = ${new Date(cutoffClock.getTime() - 960_000).toISOString()}::timestamptz,
+            wait_until = ${new Date(cutoffClock.getTime() - 900_000).toISOString()}::timestamptz
+          WHERE id = ${pending[4].id}::uuid AND status = 'WAITING'
+        `;
+        await expect(
+          purgeExpiredMlJobs(db, () => cutoffClock),
+        ).resolves.toEqual({ status: "purged", jobs: 1 });
+        await expect(
+          getMlJobStatus(db, session.accessToken, pending[4].id, clock),
+        ).resolves.toEqual({ status: "not-found" });
+        await expect(
+          getMlJobStatus(db, session.accessToken, pending[1].id, clock),
+        ).resolves.toEqual({ status: "WAITING" });
+        await expect(
+          getMlJobStatus(db, session.accessToken, grant.jobId, clock),
+        ).resolves.toEqual({ status: "RUNNING" });
+
         await expect(
           promoteMlJob(
             db,

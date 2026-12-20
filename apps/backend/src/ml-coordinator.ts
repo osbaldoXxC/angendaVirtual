@@ -65,6 +65,46 @@ async function expireWaiting(
   `;
 }
 
+const terminalRetentionMs = 15 * 60_000;
+
+async function deleteExpiredJobs(tx: Prisma.TransactionClient, now: Date) {
+  const cutoff = new Date(now.getTime() - terminalRetentionMs).toISOString();
+  return tx.$executeRaw`
+    WITH eligible AS (
+      SELECT job.id
+      FROM ml_jobs job
+      WHERE (
+        job.terminal_at <= ${cutoff}::timestamptz
+        OR (job.status = 'WAITING' AND job.wait_until <= ${cutoff}::timestamptz)
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM ml_coordinator coordinator
+        WHERE coordinator.active_job_id = job.id
+      )
+      ORDER BY COALESCE(job.terminal_at, job.wait_until), job.id
+      LIMIT 100
+      FOR UPDATE OF job SKIP LOCKED
+    )
+    DELETE FROM ml_jobs job USING eligible WHERE job.id = eligible.id
+  `;
+}
+
+/** Trusted maintenance for idle hosts. Active and stop-required work retains
+ * its slot. The same recovery authority protects deletion and admission. */
+export async function purgeExpiredMlJobs(
+  prisma: PrismaClient,
+  clock: () => Date,
+) {
+  return runAgendaMutation(prisma, async (tx, admit) => {
+    if (!(await lockCoordinator(tx))) return { status: "unavailable" as const };
+    await admit();
+    return {
+      status: "purged" as const,
+      jobs: await deleteExpiredJobs(tx, clock()),
+    };
+  });
+}
+
 async function authorizedScope(
   tx: Prisma.TransactionClient,
   userId: string,
@@ -132,6 +172,7 @@ export async function admitMlJob(
         if (decision === "saturated") return { status: "state-conflict" };
         if (decision !== "admitted") return { status: "unavailable" };
       }
+      await deleteExpiredJobs(tx, now);
       await expireWaiting(tx, now);
       await tx.$executeRaw`
       INSERT INTO ml_jobs (id, user_id, session_id, owner_id, kind, status, admitted_at, wait_until)
@@ -203,13 +244,14 @@ export async function cancelMlJob(
     const now = clock().getTime();
     if (
       job.terminal_at_ms !== null &&
-      now - Number(job.terminal_at_ms) >= 900_000
+      now - Number(job.terminal_at_ms) >= terminalRetentionMs
     )
       return { status: "not-found" };
     if (job.status === "WAITING") {
       const status = Number(job.wait_until_ms) <= now ? "EXPIRED" : "CANCELLED";
       const terminalAt = status === "EXPIRED" ? Number(job.wait_until_ms) : now;
-      if (now - terminalAt >= 900_000) return { status: "not-found" };
+      if (now - terminalAt >= terminalRetentionMs)
+        return { status: "not-found" };
       await admit();
       await tx.$executeRaw`UPDATE ml_jobs SET status = ${status}, terminal_at = ${new Date(terminalAt).toISOString()}::timestamptz WHERE id = ${parsed.data}::uuid`;
       return { status: "cancelled" };
@@ -269,7 +311,7 @@ export async function getMlJobStatus(
     const expiredWaiting =
       job.status === "WAITING" && Number(job.wait_until_ms) <= now;
     const terminalAt = expiredWaiting ? job.wait_until_ms : job.terminal_at_ms;
-    if (terminalAt !== null && now - Number(terminalAt) >= 900_000)
+    if (terminalAt !== null && now - Number(terminalAt) >= terminalRetentionMs)
       return { status: "not-found" };
     if (expiredWaiting) return { status: "EXPIRED" };
     if (
@@ -638,7 +680,10 @@ export function createMlTextRuntime(input: {
         results.size < 1000
       ) {
         results.set(grant.jobId, { scope: job.scope, value, review });
-        const expires = setTimeout(() => discardResult(grant.jobId), 900_000);
+        const expires = setTimeout(
+          () => discardResult(grant.jobId),
+          terminalRetentionMs,
+        );
         expires.unref();
       } else review.close();
       // The worker promise settles only after the child has stopped.
