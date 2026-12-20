@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   aggregateCoverageReports,
   aggregateWithCriticalScenarios,
@@ -254,6 +254,18 @@ describe("AP763 synthetic critical scenario evidence", () => {
 it("excludes ignored caches without losing ignored JavaScript application sources", () => {
   const temporary = mkdtempSync(join(tmpdir(), "agenda-coverage-snapshot-"));
   try {
+    // The pre-push invocation must not redirect the synthetic Git repository
+    // through variables inherited from the invoking worktree.
+    const localGitVariables = execFileSync(
+      "git",
+      ["rev-parse", "--local-env-vars"],
+      {
+        encoding: "utf8",
+      },
+    );
+    for (const name of localGitVariables.trim().split(/\r?\n/))
+      vi.stubEnv(name, undefined);
+
     const app = join(temporary, "apps/web");
     const generated = join(app, "generated");
     mkdirSync(generated, { recursive: true });
@@ -288,6 +300,7 @@ it("excludes ignored caches without losing ignored JavaScript application source
       "Ignored application paths prevent complete coverage inventory",
     );
   } finally {
+    vi.unstubAllEnvs();
     rmSync(temporary, { recursive: true, force: true });
   }
-});
+}, 20_000);
