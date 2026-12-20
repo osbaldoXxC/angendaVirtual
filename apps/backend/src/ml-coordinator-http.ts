@@ -295,6 +295,31 @@ export function createMlCoordinatorRouter({
         response.status(503).end();
       }
     });
+  const feedback = textRuntime?.feedback;
+  if (feedback) {
+    router
+      .route("/:id/feedback")
+      .options(handleAuthPreflight(origin, "POST"))
+      .post(post, readAuthJson, async (request, response) => {
+        const token = readAppointmentAccessToken(request, channel);
+        if (!token) {
+          response.status(401).end();
+          return;
+        }
+        try {
+          const { status } = await feedback(
+            token,
+            request.params.id,
+            request.body,
+          );
+          response
+            .status(status === "recorded" ? 204 : historyStatus[status])
+            .end();
+        } catch {
+          response.status(503).end();
+        }
+      });
+  }
   if (textRuntime) {
     router
       .route("/:id/click")

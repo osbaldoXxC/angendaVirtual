@@ -15,6 +15,11 @@ import {
   purgeExpiredPrivateHistory,
   recordPrivateHistoryTurn,
 } from "./nlu-history.js";
+import {
+  nluFeedbackInput,
+  purgeExpiredNluFeedback,
+  recordNluFeedback,
+} from "./nlu-feedback.js";
 
 const input = z.strictObject({
   kind: z.enum(["NLU", "STT"]),
@@ -134,6 +139,8 @@ export function startMlRetentionMaintenance(
     await purgeExpiredMlJobs(prisma, clock).catch(() => undefined);
     if (stopped) return;
     await purgeExpiredPrivateHistory(prisma).catch(() => undefined);
+    if (stopped) return;
+    await purgeExpiredNluFeedback(prisma).catch(() => undefined);
     if (!stopped) {
       timer = setTimeout(() => {
         active = sweep();
@@ -701,6 +708,7 @@ export function createMlTextRuntime(input: {
   opaqueAccount: (actorId: string) => string;
   infer: TextInference;
   clock: () => Date;
+  feedbackEnabled?: boolean;
 }) {
   const { prisma, redis, opaqueAccount, infer, clock } = input;
   const pending = new Map<string, QueuedText>();
@@ -1251,6 +1259,26 @@ export function createMlTextRuntime(input: {
         return { status: "unavailable" as const };
       return result.review.click(accessToken, event);
     },
+    feedback: input.feedbackEnabled
+      ? async (accessToken: string, rawJobId: string, body: unknown) => {
+          const jobId = identifier.safeParse(rawJobId);
+          const value = nluFeedbackInput.safeParse(body);
+          if (!jobId.success || !value.success)
+            return { status: "invalid" as const };
+          const id = jobId.data;
+          const result = results.get(id);
+          return recordNluFeedback(
+            prisma,
+            accessToken,
+            result?.scope,
+            id,
+            value.data,
+            clock,
+            terminalRetentionMs,
+            () => !closed && results.get(id) === result,
+          );
+        }
+      : undefined,
     async cancel(accessToken: string, jobId: string) {
       const result = await cancelMlJobForActor(
         prisma,

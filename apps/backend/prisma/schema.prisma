@@ -85,6 +85,7 @@ model User {
   ownedMlJobs MlJob[] @relation("MlJobOwner")
   submittedMlJobs MlJob[] @relation("MlJobUser")
   nluHistoryConversations NluHistoryConversation[] @relation("NluHistoryActor")
+  nluFeedback NluFeedback[]
   ownedNluHistoryScopes NluHistoryConversation[] @relation("NluHistoryOwner")
   timedHistoricalCorrections TimedAppointmentHistoricalCorrection[]
 
@@ -1186,6 +1187,20 @@ model NluHistoryMessage {
   @@index([conversationId, createdAt, id], map: "nlu_history_messages_conversation_order_idx")
   @@index([expiresAt], map: "nlu_history_messages_expiry_idx")
   @@map("nlu_history_messages")
+}
+
+model NluFeedback {
+  jobId String @id @map("job_id") @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  rating String @db.Text
+  reason String? @db.Text
+  createdAt DateTime @default(dbgenerated("statement_timestamp()")) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime @default(dbgenerated("(statement_timestamp() + '720:00:00'::interval)")) @map("expires_at") @db.Timestamptz(3)
+  actor User @relation(fields: [actorId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "nlu_feedback_actor_fkey")
+
+  @@index([actorId], map: "nlu_feedback_actor_idx")
+  @@index([expiresAt, jobId], map: "nlu_feedback_expiry_idx")
+  @@map("nlu_feedback")
 }
 
 model AppointmentChangeRequestAudit {

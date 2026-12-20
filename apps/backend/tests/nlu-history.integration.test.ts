@@ -440,6 +440,7 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
       try {
         await db.$executeRaw`CREATE TABLE ${schema}.ml_coordinator (LIKE public.ml_coordinator INCLUDING ALL)`;
         await db.$executeRaw`CREATE TABLE ${schema}.ml_jobs (LIKE public.ml_jobs INCLUDING ALL)`;
+        await db.$executeRaw`CREATE TABLE ${schema}.nlu_feedback (LIKE public.nlu_feedback INCLUDING ALL)`;
         await db.$executeRaw`CREATE TABLE ${schema}.nlu_history_conversations (LIKE public.nlu_history_conversations INCLUDING ALL)`;
         await db.$executeRaw`CREATE TABLE ${schema}.nlu_history_messages (LIKE public.nlu_history_messages INCLUDING ALL)`;
         await db.$executeRaw`INSERT INTO ${schema}.ml_coordinator (singleton) VALUES (TRUE)`;
@@ -461,6 +462,11 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
             await tx.$executeRaw`
               INSERT INTO ${schema}.nlu_history_messages (id, conversation_id, role, content, created_at, expires_at)
               VALUES (${randomUUID()}::uuid, ${conversationId}::uuid, 'user', 'Turno sintético vencido',
+                statement_timestamp() - INTERVAL '721 hours', statement_timestamp() - INTERVAL '1 hour')
+            `;
+            await tx.$executeRaw`
+              INSERT INTO ${schema}.nlu_feedback(job_id, actor_id, rating, created_at, expires_at)
+              VALUES (${jobId}::uuid, ${actorId}::uuid, 'positive',
                 statement_timestamp() - INTERVAL '721 hours', statement_timestamp() - INTERVAL '1 hour')
             `;
           });
@@ -489,8 +495,21 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
           );
         }
         const initial = await seedExpired();
+        const unexpiredFeedback = randomUUID();
+        await db.$executeRaw`
+          INSERT INTO ${schema}.nlu_feedback(job_id, actor_id, rating)
+          VALUES (${unexpiredFeedback}::uuid, ${actorId}::uuid, 'negative')
+        `;
         stop = startMlRetentionMaintenance(db, () => new Date(), 1000);
         await verifyExpired(initial);
+        await vi.waitFor(async () => {
+          await expect(db.$queryRaw`
+            SELECT job_id FROM ${schema}.nlu_feedback WHERE job_id = ${initial.jobId}::uuid
+          `).resolves.toEqual([]);
+        });
+        await expect(db.$queryRaw`
+          SELECT job_id AS id FROM ${schema}.nlu_feedback WHERE job_id = ${unexpiredFeedback}::uuid
+        `).resolves.toEqual([{ id: unexpiredFeedback }]);
         const later = await seedExpired();
         await verifyExpired(later);
         await stop();
@@ -504,6 +523,7 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
         ).resolves.toEqual([{ id: afterStop.conversationId }]);
       } finally {
         await stop?.();
+        await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.nlu_feedback`;
         await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.nlu_history_messages`;
         await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.nlu_history_conversations`;
         await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.ml_coordinator`;

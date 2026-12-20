@@ -653,6 +653,7 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             opaqueAccount: (syntheticId) => syntheticId,
             infer,
             clock,
+            feedbackEnabled: true,
           });
           const submitted = await runtime.submit(session.accessToken, {
             ownerId,
@@ -755,6 +756,66 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
               { timeout: 8000, interval: 200 },
             );
             expect(infer).toHaveBeenCalledTimes(3);
+            const feedbackPath = endpoint + receipt.id + "/feedback";
+            const rate = (value: object, cookie = headers.Cookie, csrf = "1") =>
+              fetch(feedbackPath, {
+                method: "POST",
+                headers: { ...headers, Cookie: cookie, "X-Agenda-CSRF": csrf },
+                body: JSON.stringify(value),
+              });
+            expect(
+              await db.nluFeedback.count({ where: { jobId: receipt.id } }),
+            ).toBe(0);
+            await expect(
+              rate({ rating: "positive" }, headers.Cookie, "0"),
+            ).resolves.toMatchObject({ status: 403 });
+            await expect(
+              rate({ rating: "positive", transcript: "texto ficticio" }),
+            ).resolves.toMatchObject({ status: 400 });
+            await expect(
+              rate({ rating: "negative", reason: "motivo libre" }),
+            ).resolves.toMatchObject({ status: 400 });
+            const otherSession = await db.$transaction((tx) =>
+              issueAuthenticatedSession(tx, ownerId, null, clock()),
+            );
+            if (otherSession.status !== "issued")
+              throw new Error("Expected an independent synthetic session");
+            await expect(
+              rate(
+                { rating: "positive" },
+                `__Host-agenda_access=${otherSession.accessToken}`,
+              ),
+            ).resolves.toMatchObject({ status: 404 });
+            const feedback = { rating: "negative", reason: "clarity" };
+            await expect(rate(feedback)).resolves.toMatchObject({
+              status: 204,
+            });
+            const storedFeedback = await db.nluFeedback.findUniqueOrThrow({
+              where: { jobId: receipt.id },
+            });
+            await expect(
+              fetch(feedbackPath, { headers }),
+            ).resolves.toMatchObject({
+              status: 404,
+            });
+            expect(storedFeedback).toEqual({
+              ...feedback,
+              jobId: receipt.id,
+              actorId: ownerId,
+              createdAt: expect.any(Date),
+              expiresAt: new Date(
+                storedFeedback.createdAt.getTime() + 30 * 24 * 60 * 60_000,
+              ),
+            });
+            await expect(rate(feedback)).resolves.toMatchObject({
+              status: 204,
+            });
+            await expect(rate({ rating: "positive" })).resolves.toMatchObject({
+              status: 409,
+            });
+            await expect(
+              db.nluFeedback.findUnique({ where: { jobId: receipt.id } }),
+            ).resolves.toEqual(storedFeedback);
             await vi.waitFor(
               async () => {
                 const index = await fetch(endpoint + "history/" + ownerId, {
@@ -854,7 +915,9 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
               },
             );
             try {
-              const transport = createHttpNluTransport();
+              const transport = createHttpNluTransport({
+                feedbackEnabled: true,
+              });
               const result = await transport.prepare(
                 {
                   text: "Consulta sintética desde el transporte web",
@@ -879,6 +942,19 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
               expect(infer.mock.calls.at(-1)?.[0]).toBe(
                 "Consulta sintética desde el transporte web",
               );
+              await expect(
+                transport.feedback?.({ rating: "positive" }),
+              ).resolves.toBe("recorded");
+              expect(requests.at(-1)).toEqual({
+                path: reads[0].path + "/feedback",
+                method: "POST",
+              });
+              await expect(
+                db.nluFeedback.findUnique({
+                  where: { jobId: reads[0].path.slice(nluPath.length) },
+                  select: { rating: true, reason: true },
+                }),
+              ).resolves.toEqual({ rating: "positive", reason: null });
               await vi.waitFor(
                 async () => {
                   await expect(
