@@ -157,6 +157,89 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
             where: { ownerId, operation: "EDIT" },
           }),
         ).resolves.toBe(1);
+
+        let now = new Date("2028-02-28T23:59:00.000Z");
+        const currentSession = await db.$transaction((tx) =>
+          issueAuthenticatedSession(tx, ownerId, null, now),
+        );
+        if (currentSession.status !== "issued")
+          throw new Error("Synthetic session required at date boundary");
+        const runAtBoundary = (payload: object) =>
+          operateCivilSeries(
+            db,
+            currentSession.accessToken,
+            id,
+            payload,
+            () => now,
+          );
+        const editRemaining = {
+          ...edit,
+          requestKey: randomUUID(),
+          baseVersion: 3,
+          scope: { kind: "FROM", ordinal: 1 },
+          changes: { place: "Sala de ensayo actualizada" },
+        };
+        const beforeMidnight = await runAtBoundary(editRemaining);
+        expect(beforeMidnight).toMatchObject({
+          status: "overlap",
+          affected: 2,
+          preserved: 0,
+          first: 1,
+        });
+        if (beforeMidnight.status !== "overlap")
+          throw new Error("Expected a preview before midnight");
+        now = new Date("2028-02-29T00:01:00.000Z");
+        const afterMidnight = await runAtBoundary({
+          ...editRemaining,
+          confirmationToken: beforeMidnight.confirmationToken,
+        });
+        expect(afterMidnight).toMatchObject({
+          status: "overlap",
+          affected: 1,
+          preserved: 1,
+          first: 2,
+        });
+        if (afterMidnight.status !== "overlap")
+          throw new Error("Expected a fresh preview after midnight");
+        expect(afterMidnight.confirmationToken).not.toBe(
+          beforeMidnight.confirmationToken,
+        );
+        const listPlaces = () =>
+          db.civilRecurrenceOccurrence.findMany({
+            where: { seriesId: id, ownerId },
+            orderBy: { ordinal: "asc" },
+            select: {
+              ordinal: true,
+              sourceRevision: true,
+              appointment: {
+                select: { place: true, version: true },
+              },
+            },
+          });
+        const before = await listPlaces();
+        expect(before.map((row) => row.appointment.place)).toEqual([
+          "Local",
+          "Local",
+          "Local",
+        ]);
+        await expect(
+          runAtBoundary({
+            ...editRemaining,
+            confirmationToken: afterMidnight.confirmationToken,
+          }),
+        ).resolves.toEqual({ status: "applied", revision: 4 });
+        expect(await listPlaces()).toEqual([
+          before[0],
+          before[1],
+          {
+            ordinal: 2,
+            sourceRevision: 4,
+            appointment: {
+              place: editRemaining.changes.place,
+              version: 2,
+            },
+          },
+        ]);
       } finally {
         await db.$transaction([
           db.civilRecurrenceOccurrence.deleteMany({ where: { ownerId } }),
