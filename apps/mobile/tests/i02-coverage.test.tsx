@@ -149,6 +149,24 @@ describe("I02 mobile transcription session boundary", () => {
     expect(overlapping).not.toHaveBeenCalled();
   });
 
+  it("does not open a new recording when retiring the previous review synchronously locks the device", async () => {
+    const { request, session } = await mobileSttFixture();
+    await expect(
+      session.transcribe(sessionId, async (signal) => {
+        signal.addEventListener("abort", () => session.lock(), { once: true });
+        return transcript;
+      }),
+    ).resolves.toEqual(transcript);
+
+    request.mockClear();
+    const recognize = vi.fn(async () => transcript);
+    await expect(session.transcribe(sessionId, recognize)).resolves.toEqual(
+      unavailable,
+    );
+    expect(request).not.toHaveBeenCalled();
+    expect(recognize).not.toHaveBeenCalled();
+  });
+
   it("discards an otherwise valid transcript when post-inference validation sees another session", async () => {
     const { server, session } = await mobileSttFixture();
     const started = Promise.withResolvers<AbortSignal>();
