@@ -787,6 +787,7 @@ export function createMlTextRuntime(input: {
     if (!pending.size) return;
     try {
       let grantId = randomUUID();
+      let unconfirmedRetryGrant: string | undefined;
       // Bound the local execution window from before the Redis round trip.
       // Redis enforces its independent deadline on its own clock.
       const executionDeadline = clock().getTime() + 60_000;
@@ -866,19 +867,21 @@ export function createMlTextRuntime(input: {
           return null;
 
         const nextGrant = randomUUID();
-        const retried = await redis.retryAfterStop(
-          grant.jobId,
-          firstGrant,
-          nextGrant,
-          {
+        const retried = await redis
+          .retryAfterStop(grant.jobId, firstGrant, nextGrant, {
             cause: "safe-transient",
             previousAttemptStopped: true,
             authorizationCurrent: true,
             effectsExcluded: true,
             inputStillAvailable: true,
-          },
-        );
-        if (retried.status !== "retried") return null;
+          })
+          .catch(() => {
+            // Redis may already hold the replacement grant. No worker may
+            // use it without confirmation, but the stopped host owns both IDs.
+            unconfirmedRetryGrant = nextGrant;
+            return undefined;
+          });
+        if (retried?.status !== "retried") return null;
         grantId = nextGrant;
         if (
           retried.deadlineMs !== grant.deadlineMs ||
@@ -936,7 +939,11 @@ export function createMlTextRuntime(input: {
         return;
       }
       if (done.terminal !== "SUCCEEDED") discardResult(grant.jobId);
-      if (!(await confirmRedisStop(grant.jobId, grantId))) {
+      const originalReleased = await confirmRedisStop(grant.jobId, grantId);
+      const replacementReleased =
+        !unconfirmedRetryGrant ||
+        (await confirmRedisStop(grant.jobId, unconfirmedRetryGrant));
+      if (!originalReleased || !replacementReleased) {
         discardResult(grant.jobId);
         return;
       }

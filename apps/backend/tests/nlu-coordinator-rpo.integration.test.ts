@@ -1142,6 +1142,88 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
           } finally {
             await contendedHost.close();
           }
+
+          const firstAttemptOnly = vi
+            .fn<TextInference>(async () => ({
+              status: "unsupported",
+              questions: [],
+            }))
+            .mockResolvedValueOnce(nluStoppedBeforeInference);
+          const rotated = Promise.withResolvers<{
+            jobId: string;
+            original: string;
+            replacement: string;
+          }>();
+          let loseRetryReply = true;
+          const retryHost = createMlTextRuntime({
+            prisma: db,
+            redis: {
+              ...queue,
+              async retryAfterStop(...args) {
+                const result = await queue.retryAfterStop(...args);
+                if (loseRetryReply && result.status === "retried") {
+                  loseRetryReply = false;
+                  const [jobId, original, replacement] = args;
+                  rotated.resolve({ jobId, original, replacement });
+                  throw new Error("Synthetic lost rotation response");
+                }
+                return result;
+              },
+            },
+            opaqueAccount: (id) => id,
+            infer: firstAttemptOnly,
+            clock,
+          });
+          const submitRetryTurn = (text: string) =>
+            retryHost.submit(session.accessToken, {
+              ownerId,
+              text,
+              controls: [],
+              continuationId: null,
+            });
+          try {
+            const text = "Turno con confirmación de reintento perdida";
+            const first = await submitRetryTurn(text);
+            if (first.status !== "admitted")
+              throw new Error("Expected a retryable synthetic turn");
+            await vi.waitFor(() => expect(loseRetryReply).toBe(false));
+            const pair = await rotated.promise;
+            expect(pair.jobId).toBe(first.jobId);
+            expect(pair.original).not.toBe(pair.replacement);
+            await vi.waitFor(
+              async () => {
+                await expect(
+                  retryHost.poll(session.accessToken, first.jobId),
+                ).resolves.toEqual({ status: "FAILED" });
+                await expect(queue.claim(randomUUID())).resolves.toEqual({
+                  status: "empty",
+                });
+              },
+              { timeout: 6000, interval: 100 },
+            );
+            expect(firstAttemptOnly).toHaveBeenCalledExactlyOnceWith(
+              text,
+              expect.anything(),
+            );
+            await expect(
+              db.nluHistoryMessage.count({ where: { content: text } }),
+            ).resolves.toBe(0);
+            const next = await submitRetryTurn(
+              "Instrucción posterior al reintento incierto",
+            );
+            if (next.status !== "admitted")
+              throw new Error("Expected admission after ambiguous rotation");
+            await vi.waitFor(
+              async () => {
+                await expect(
+                  retryHost.poll(session.accessToken, next.jobId),
+                ).resolves.toMatchObject({ status: "SUCCEEDED" });
+              },
+              { timeout: 6000, interval: 100 },
+            );
+          } finally {
+            await retryHost.close();
+          }
         }
       } finally {
         await db.$transaction([
