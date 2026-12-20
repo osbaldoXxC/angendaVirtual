@@ -38,7 +38,7 @@ const request = {
   current: { title: "Título ficticio actual", priority: "NORMAL" },
 };
 
-async function reconnectFixture(actorId = owner) {
+async function reconnectFixture(actorId = owner, failRemoval = false) {
   type Dependencies = Parameters<typeof createOfflineSyncCoordinator>[0];
   const records = new Map<string, Uint8Array>();
   const purgeSteps: string[] = [];
@@ -60,6 +60,7 @@ async function reconnectFixture(actorId = owner) {
       records.set(id, value.slice());
     },
     remove: async (_area: string, id: string) => {
+      if (failRemoval) throw new Error("Synthetic vault deletion failure");
       records.delete(id);
     },
     removeAndInsert: async (
@@ -202,6 +203,40 @@ describe("I02 mobile synchronization boundaries", () => {
   } satisfies QueuedOwnedAction;
   const parent = "2".repeat(32);
   const child = "1".repeat(32);
+
+  it("seals and purges the vault if a definitive rejection cannot be removed", async () => {
+    const { openCoordinator, gate, records, purgeSteps, read, write } =
+      await reconnectFixture(owner, true);
+    const coordinator = openCoordinator();
+    await expect(coordinator.put(parent, cancel)).resolves.toBe(true);
+    await expect(
+      coordinator.put(child, {
+        ...cancel,
+        requestKey: draft.requestId,
+        dependsOn: [parent],
+      }),
+    ).resolves.toBe(true);
+    read
+      .mockResolvedValueOnce(
+        Response.json({ currentSessionId: cancel.sessionId }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          id: cancel.appointmentId,
+          version: cancel.baseVersion,
+        }),
+      );
+    write.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    await expect(coordinator.syncPending()).resolves.toEqual([
+      { id: parent, state: "blocked" },
+    ]);
+    expect(gate.getState()).toBe("locked");
+    expect(purgeSteps).toEqual(["sealed", "purged"]);
+    expect(records.size).toBe(0);
+    await expect(gate.unlock()).resolves.toBe(true);
+    await expect(openCoordinator().syncPending()).resolves.toEqual([]);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
 
   it("requires a fresh deletion review and replaces a stale queued operation before sending it", async () => {
     const { openCoordinator, read, write } = await reconnectFixture();
@@ -540,6 +575,80 @@ describe("I02 mobile synchronization boundaries", () => {
       resultId: draft.requestId,
     });
     expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends offline completion only after finding the current actor's acknowledged assignment", async () => {
+    const actorId = "00000000-0000-4000-8000-000000000012";
+    const assignmentId = "00000000-0000-4000-8000-000000000013";
+    const cursor = "00000000-0000-4000-8000-000000000014";
+    const { openCoordinator, read, write } = await reconnectFixture(actorId);
+    const coordinator = openCoordinator();
+    const row = {
+      ...cancel,
+      actorId,
+      assignmentId,
+      action: "completeAssignment",
+    } satisfies QueuedOwnedAction;
+    await expect(coordinator.put(parent, row)).resolves.toBe(true);
+    const scope = () => Response.json({ currentSessionId: row.sessionId });
+    const detail = () =>
+      Response.json({
+        id: row.appointmentId,
+        ownerId: owner,
+        assignmentId,
+        version: row.baseVersion,
+      });
+    const assignmentPage = (assigneeId: string, acknowledgment: string) =>
+      Response.json({
+        revision: row.baseVersion,
+        items: [
+          { id: assignmentId, assigneeId, acknowledgment, completedAt: null },
+        ],
+        nextCursor: null,
+      });
+    for (const response of [
+      assignmentPage(actorId, "pending"),
+      assignmentPage(owner, "acknowledged"),
+    ]) {
+      read
+        .mockResolvedValueOnce(scope())
+        .mockResolvedValueOnce(detail())
+        .mockResolvedValueOnce(response);
+      await expect(coordinator.sync(parent)).resolves.toBe("blocked");
+      expect(write).not.toHaveBeenCalled();
+      await expect(coordinator.get(parent)).resolves.toEqual(row);
+    }
+    read
+      .mockResolvedValueOnce(scope())
+      .mockResolvedValueOnce(detail())
+      .mockResolvedValueOnce(
+        Response.json({
+          revision: row.baseVersion,
+          items: [],
+          nextCursor: cursor,
+        }),
+      )
+      .mockResolvedValueOnce(assignmentPage(actorId, "acknowledged"));
+    write.mockResolvedValueOnce(
+      Response.json({
+        results: [
+          { opId: row.requestKey, status: "applied", version: row.baseVersion },
+        ],
+      }),
+    );
+    await expect(coordinator.sync(parent)).resolves.toBe("applied");
+    expect(read).toHaveBeenLastCalledWith(
+      `/api/v1/appointments/${row.appointmentId}/assignments/page/${cursor}`,
+    );
+    expect(write).toHaveBeenCalledExactlyOnceWith("/api/v1/sync/operations", {
+      operations: [
+        {
+          opId: row.requestKey,
+          action: "completeAssignment",
+          payload: { assignmentId, revision: row.baseVersion, confirmed: true },
+        },
+      ],
+    });
   });
 
   it("refuses incompatible modalities, contact data and inverted time ranges", () => {
