@@ -567,20 +567,51 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
           const modality = await request(modalities + "/create", modalityInput);
           expect(modality.status).toBe(201);
           const savedModality = await modality.json();
-          const editModality = await request(
-            modalities + "/" + savedModality.id + "/edit",
-            {
-              ...retire,
-              requestKey: randomUUID(),
-              name: "Modalidad editada I02",
-            },
+          const createReplay = await request(
+            modalities + "/create",
+            modalityInput,
           );
+          expect(createReplay.status).toBe(200);
+          expect(await createReplay.json()).toEqual(savedModality);
+          await expect(
+            request(modalities + "/create", {
+              ...modalityInput,
+              requestKey: randomUUID(),
+              name: "modalidad i02",
+            }),
+          ).resolves.toMatchObject({ status: 409 });
+          const modalityPath = modalities + "/" + savedModality.id;
+          const editInput = {
+            ...retire,
+            requestKey: randomUUID(),
+            name: "Modalidad editada I02",
+          };
+          const editModality = await request(modalityPath + "/edit", editInput);
           expect(editModality.status).toBe(200);
           expect(await editModality.json()).toEqual({
             id: savedModality.id,
             version: 2,
           });
-          const modalityPath = modalities + "/" + savedModality.id;
+          const editReplay = await request(modalityPath + "/edit", editInput);
+          expect(editReplay.status).toBe(200);
+          expect(await editReplay.json()).toEqual({
+            id: savedModality.id,
+            version: 2,
+          });
+          await expect(
+            request(modalityPath + "/edit", {
+              ...editInput,
+              name: "Otro nombre",
+            }),
+          ).resolves.toMatchObject({ status: 409 });
+          await expect(
+            fetch(modalityPath + "/history", {
+              headers: {
+                Origin: origin,
+                Cookie: "__Host-agenda_access=" + foreign.session.accessToken,
+              },
+            }),
+          ).resolves.toMatchObject({ status: 404 });
           const modalityHistory = await request(modalityPath + "/history");
           expect(modalityHistory.status).toBe(200);
           expect(await modalityHistory.json()).toMatchObject({
@@ -604,12 +635,32 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
           await expect(
             request(modalityPath + "/retire", retire),
           ).resolves.toMatchObject({ status: 412 });
-          const modalityRetired = await request(modalityPath + "/retire", {
+          const retireModalityInput = {
             ...retire,
             requestKey: randomUUID(),
             baseVersion: 2,
-          });
+          };
+          const modalityRetired = await request(
+            modalityPath + "/retire",
+            retireModalityInput,
+          );
           expect(modalityRetired.status).toBe(200);
+          const retireReplay = await request(
+            modalityPath + "/retire",
+            retireModalityInput,
+          );
+          expect(retireReplay.status).toBe(200);
+          expect(await retireReplay.json()).toEqual({
+            id: savedModality.id,
+            version: 3,
+          });
+          await expect(
+            request(modalityPath + "/edit", {
+              ...editInput,
+              requestKey: randomUUID(),
+              baseVersion: 3,
+            }),
+          ).resolves.toMatchObject({ status: 409 });
           const activeModalities = await request(modalities);
           expect(await activeModalities.json()).toEqual({
             items: [],
@@ -618,6 +669,16 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
           const retiredModalities = await request(modalities + "/retired");
           expect(await retiredModalities.json()).toMatchObject({
             items: [{ id: savedModality.id, name: "Modalidad editada I02" }],
+            nextCursor: null,
+          });
+          const retiredHistory = await request(modalityPath + "/history");
+          expect(retiredHistory.status).toBe(200);
+          expect(await retiredHistory.json()).toMatchObject({
+            items: [
+              { version: 3, operation: "RETIRE", name: editInput.name },
+              { version: 2, operation: "EDIT", name: editInput.name },
+              { version: 1, operation: "CREATE", name: modalityInput.name },
+            ],
             nextCursor: null,
           });
 
