@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -174,9 +175,24 @@ describe("I02 web appointment editor", () => {
     );
   });
 
-  it.runIf(process.env.AGENDA_I02_EDGE === "1")(
-    "exposes deletion readiness and recovery in the Edge accessibility tree",
-    async () => {
+  it.runIf(process.env.AGENDA_I02_EDGE === "1").each([
+    {
+      locale: "es-MX",
+      deletion: "Eliminar cita",
+      reviewLabel: "Consultar responsables afectados",
+      confirmation: "Confirmar eliminación",
+      backLabel: "Volver",
+    },
+    {
+      locale: "en-US",
+      deletion: "Delete appointment",
+      reviewLabel: "Review affected assignees",
+      confirmation: "Confirm deletion",
+      backLabel: "Back",
+    },
+  ])(
+    "exposes deletion readiness and recovery in Edge ($locale)",
+    async ({ locale, deletion, reviewLabel, confirmation, backLabel }) => {
       const [bundle, css, html] = await Promise.all([
         build({
           entryPoints: [
@@ -248,27 +264,98 @@ describe("I02 web appointment editor", () => {
         await page.goto(origin);
         await page.addStyleTag({ content: css });
         await page.addScriptTag({ content: bundle.outputFiles[0].text });
+        if (locale === "en-US")
+          await page.getByLabel(/^Idioma/).selectOption(locale);
+        const axePath = process.env.AGENDA_W02_AXE_SCRIPT;
+        if (axePath) {
+          const script = await readFile(axePath);
+          expect(createHash("sha256").update(script).digest("hex")).toBe(
+            "29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c",
+          );
+          await page.addScriptTag({ content: script.toString("utf8") });
+        }
+        const auditEditor = async (stage: string) => {
+          if (!axePath) return;
+          for (const colorScheme of ["light", "dark"] as const) {
+            await page.emulateMedia({ colorScheme });
+            expect(
+              await page
+                .locator(".agenda-app")
+                .evaluate((app) => getComputedStyle(app).colorScheme),
+            ).toBe(colorScheme);
+            for (const width of [320, 1600]) {
+              await page.setViewportSize({ width, height: 680 });
+              const result = await page.evaluate(async () => {
+                const { axe } = window as unknown as {
+                  axe: {
+                    run(
+                      selector: string,
+                      options: object,
+                    ): Promise<{
+                      violations: {
+                        id: string;
+                        nodes: { target: string[] }[];
+                      }[];
+                      incomplete: {
+                        id: string;
+                        nodes: { target: string[] }[];
+                      }[];
+                    }>;
+                  };
+                };
+                const { violations, incomplete } = await axe.run(".editor", {
+                  runOnly: {
+                    type: "tag",
+                    values: [
+                      "wcag2a",
+                      "wcag2aa",
+                      "wcag21a",
+                      "wcag21aa",
+                      "wcag22aa",
+                    ],
+                  },
+                });
+                return {
+                  violations: violations.map(({ id, nodes }) => ({
+                    id,
+                    targets: nodes.map(({ target }) => target),
+                  })),
+                  incomplete: incomplete.map(({ id, nodes }) => ({
+                    id,
+                    targets: nodes.map(({ target }) => target),
+                  })),
+                };
+              });
+              expect(
+                result,
+                `${locale} ${stage} ${colorScheme} ${width}px`,
+              ).toEqual({ violations: [], incomplete: [] });
+            }
+          }
+          await page.emulateMedia({ colorScheme: "light" });
+          await page.setViewportSize({ width: 320, height: 680 });
+        };
         await page
           .locator(".agenda-list")
           .getByRole("button", { name: fixture.title })
           .press("Enter");
         const trigger = page
           .locator(".appointment")
-          .getByRole("button", { name: "Eliminar cita", exact: true });
+          .getByRole("button", { name: deletion, exact: true });
         await trigger.press("Enter");
         const editor = page.getByRole("region", {
-          name: "Eliminar cita",
+          name: deletion,
           exact: true,
         });
         await editor.locator("h2:focus").waitFor();
         const review = editor.getByRole("button", {
-          name: "Consultar responsables afectados",
+          name: reviewLabel,
         });
         const confirm = editor.getByRole("button", {
-          name: "Confirmar eliminación",
+          name: confirmation,
         });
         const back = editor.getByRole("button", {
-          name: "Volver",
+          name: backLabel,
           exact: true,
         });
         const tree = await page.context().newCDPSession(page);
@@ -278,7 +365,7 @@ describe("I02 web appointment editor", () => {
             (node) =>
               !node.ignored &&
               node.role?.value === "button" &&
-              node.name?.value === "Confirmar eliminación",
+              node.name?.value === confirmation,
           );
           expect(target).toBeDefined();
           return (
@@ -287,20 +374,25 @@ describe("I02 web appointment editor", () => {
           );
         };
         expect(await confirmationState()).toBe(true);
+        await auditEditor("before-preview");
         await page.keyboard.press("Tab");
         await review.and(page.locator(":focus")).waitFor();
         await page.keyboard.press("Enter");
         await editor
           .getByRole("alert")
-          .getByText(/No se pudo consultar/)
+          .getByText(
+            locale === "es-MX" ? /No se pudo consultar/ : /Could not review/,
+          )
           .waitFor();
         expect(await confirmationState()).toBe(true);
+        await auditEditor("preview-error");
         await review.press("Enter");
         await vi.waitFor(
           async () => expect(await confirm.isEnabled()).toBe(true),
           { timeout: 5000 },
         );
         expect(await confirmationState()).toBe(false);
+        await auditEditor("preview-ready");
         await page.keyboard.press("Tab");
         await confirm.and(page.locator(":focus")).waitFor();
         await page.keyboard.press("Tab");
@@ -314,6 +406,6 @@ describe("I02 web appointment editor", () => {
         await browser.close();
       }
     },
-    20_000,
+    45_000,
   );
 });

@@ -12,4 +12,6 @@ $env:AGENDA_I02_EDGE = '1'
 pnpm exec vitest run --config vitest.full-coverage.config.mjs --coverage.enabled=false apps/web/tests/i02-coverage.test.tsx
 ```
 
-**G08 parcial.** La evidencia corresponde al árbol accesible y la secuencia de teclado de este flujo en Edge. Quedan por comprobar la campaña axe-core, el resto de los flujos críticos, la conformidad WCAG 2.2 AA y las validaciones físicas trasladadas a I02/I03.
+Con `AGENDA_W02_AXE_SCRIPT` apuntando a la copia auditada de `axe.min.js` 4.14.1, la suite verifica su SHA-256 antes de cargarla. Los 24 análisis regionales cubren los estados inicial, error de vista previa y confirmación habilitada, en español de México e inglés de EE. UU., con temas claro y oscuro y anchos de 320 y 1.600 px. Se aplican las etiquetas `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` y `wcag22aa`. La campaña local en Edge obtuvo cero infracciones y cero resultados inconclusos en esos estados.
+
+**G08 parcial.** La evidencia corresponde al editor de eliminación. Quedan por cubrir los demás flujos críticos, la revisión de conformidad WCAG 2.2 AA y las comprobaciones físicas trasladadas a I02/I03.
