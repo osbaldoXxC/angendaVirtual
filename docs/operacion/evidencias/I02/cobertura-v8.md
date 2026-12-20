@@ -75,3 +75,16 @@ node experiments/coverage-collect.mjs v8 <ruta-nueva-del-reporte-json>
 ```
 
 Las cifras globales son las de la campaña de custodia anterior. G05 sigue parcial. El informe de Edge permanece separado. El proveedor Istanbul es una dependencia opcional de Vitest y requiere la autorización del proyecto para instalarse. El colector rechaza la medición si falta ese proveedor, antes de lanzar la suite. [Documentación de cobertura de Vitest](https://vitest.dev/guide/coverage#coverage-providers).
+
+### Primera campaña con ambos proveedores y las nuevas suites I02
+
+En `c0f974c`, V8 e Istanbul 5.1.1 ejecutaron por separado la misma configuración sobre PostgreSQL 18.7 sintético con custodia preparada. Cada campaña registró **608 pruebas verdes y 34 omitidas** y conservó las mismas 327 fuentes verificadas de Git. Las nuevas suites cubrieron renovación web concurrente, ausencia de reenvío de mutaciones, revocación antes de responder a una lectura condicional, búsqueda aislada entre dos propietarios y comprobación móvil de propietario, versión y recibo de aprobación.
+
+| Proveedor | Líneas | Funciones | Ramas | Sentencias |
+| --- | ---: | ---: | ---: | ---: |
+| V8 | 6.020/24.361 (24,71 %) | 942/3.897 (24,17 %) | 4.976/28.647 (17,37 %) | 6.392/27.041 (23,64 %) |
+| Istanbul | 5.998/24.382 (24,60 %) | 936/3.891 (24,06 %) | 4.959/28.647 (17,31 %) | 6.370/27.062 (23,54 %) |
+
+Comandos: `node experiments/coverage-collect.mjs v8 <v8.json>` y `node experiments/coverage-collect.mjs istanbul <istanbul.json>`, en clústeres independientes preparados en `127.0.0.1:55497`. SHA-256 de los mapas producidos: V8 `b68bc84ed34df5501db139bf8901395082349a07a1d612827be8b0194b362bee`; Istanbul `02b0ba8f09a5ba13c3e21eefe731b693cc198528f25c1a0670c57a7a446430c7`.
+
+El agregado estricto rechazó los mapas en `apps/backend/src/application-http.ts`. Al cotejar todas las fuentes por ruta canónica, 22 coincidieron exactamente y 305 presentaron diferencias de mapa. Entre ellas hay extremos de sentencias con columna final ausente e intervalos distintos para declaraciones. Se conservan las mediciones independientes. Unir contadores de esos mapas sin correspondencia demostrada duplicaría u ocultaría elementos. G05 sigue parcial y el 80 % global permanece pendiente.
