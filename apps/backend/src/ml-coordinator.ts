@@ -656,6 +656,9 @@ export function createMlTextRuntime(input: {
   >();
   const historyContinuations = new Map<string, string>();
   const admissions = new Set<Promise<unknown>>();
+  let claimRequest:
+    | { grantId: string; localJobIds: string[]; executionDeadline: number }
+    | undefined;
   let running: Promise<void> | undefined;
   let executing: { id: string; job: QueuedText } | undefined;
   let scheduled: ReturnType<typeof setTimeout> | undefined;
@@ -668,7 +671,13 @@ export function createMlTextRuntime(input: {
   }
 
   function schedule(delay = 0) {
-    if (closed || scheduled || running || admissions.size || !pending.size)
+    if (
+      closed ||
+      scheduled ||
+      running ||
+      admissions.size ||
+      (!pending.size && !claimRequest)
+    )
       return;
     scheduled = setTimeout(() => {
       scheduled = undefined;
@@ -784,21 +793,29 @@ export function createMlTextRuntime(input: {
   }
 
   async function drain() {
-    if (!pending.size) return;
+    if (!pending.size && !claimRequest) return;
     try {
-      let grantId = randomUUID();
+      // Retain an ambiguous grant through later scheduler passes, even
+      // after its payload is gone. A new ID cannot recover the old grant.
+      const request = (claimRequest ??= {
+        grantId: randomUUID(),
+        localJobIds: [...pending.keys()],
+        // Redis enforces its independent deadline on its own clock.
+        executionDeadline: clock().getTime() + 60_000,
+      });
+      let { grantId } = request;
+      const { localJobIds, executionDeadline } = request;
       let unconfirmedRetryGrant: string | undefined;
-      // Bound the local execution window from before the Redis round trip.
-      // Redis enforces its independent deadline on its own clock.
-      const executionDeadline = clock().getTime() + 60_000;
-      const localJobIds = [...pending.keys()];
       let grant: Awaited<ReturnType<typeof redis.claim>> | undefined;
       for (const delay of coordinatorRetryDelaysMs) {
         if (delay) await pause(delay);
+        if (closed) break;
         grant = await redis.claim(grantId, localJobIds).catch(() => undefined);
         if (grant) break;
       }
-      if (grant?.status !== "claimed") return;
+      if (!grant) return;
+      claimRequest = undefined;
+      if (grant.status !== "claimed") return;
       const job = pending.get(grant.jobId);
       if (!job) {
         // Cancellation or expiry can remove the payload while Redis replies.
@@ -1063,7 +1080,16 @@ export function createMlTextRuntime(input: {
           discardWaiting(id, job.accessToken, job.account),
         ),
         running,
-      ]).then(() => {});
+      ]).then(async () => {
+        if (!claimRequest) return;
+        // Every possible job is local to the original claim, and drain
+        // never promoted it. Confirm the exact pair without claiming work.
+        const { grantId, localJobIds } = claimRequest;
+        claimRequest = undefined;
+        await Promise.all(
+          localJobIds.map((id) => confirmRedisStop(id, grantId)),
+        );
+      });
       return closing;
     },
     async poll(accessToken: string, jobId: string) {

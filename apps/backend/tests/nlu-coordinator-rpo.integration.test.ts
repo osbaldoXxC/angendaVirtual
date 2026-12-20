@@ -396,12 +396,16 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             .mockResolvedValueOnce(nluStoppedBeforeInference);
           let lostClaim:
             { id: string; jobId: string; deadlineMs: number } | undefined;
+          const claimAttempts: string[] = [];
+          let firstClaimSentAt: number | undefined;
           let recoveredClaims = 0;
           const runtime = createMlTextRuntime({
             prisma: db,
             redis: {
               ...queue,
               async claim(...args) {
+                firstClaimSentAt ??= clock().getTime();
+                claimAttempts.push(args[0]);
                 const result = await queue.claim(...args);
                 if (!lostClaim && result.status === "claimed") {
                   lostClaim = {
@@ -419,6 +423,8 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
                   });
                   throw new Error("Synthetic lost claim response");
                 }
+                if (claimAttempts.length <= 4)
+                  throw new Error("Synthetic lost claim retry response");
                 if (lostClaim?.id === args[0]) {
                   expect(result).toEqual({
                     status: "claimed",
@@ -466,6 +472,14 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
           );
           expect(infer).toHaveBeenCalledTimes(2);
           expect(recoveredClaims).toBe(1);
+          expect(claimAttempts.slice(0, 5)).toEqual(
+            Array.from({ length: 5 }, () => lostClaim?.id),
+          );
+          if (firstClaimSentAt === undefined)
+            throw new Error("Expected the original claim time");
+          const latestDeadline = firstClaimSentAt + 60_000;
+          for (const [, execution] of infer.mock.calls)
+            expect(execution.deadline).toBeLessThanOrEqual(latestDeadline);
           const [
             [originalText, originalExecution],
             [retryText, retryExecution],
@@ -1030,6 +1044,48 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
           } finally {
             workerStopped.resolve();
             await stoppingHost.close();
+          }
+
+          const hiddenGrant =
+            Promise.withResolvers<Awaited<ReturnType<typeof queue.claim>>>();
+          const noShutdownInference = vi.fn<TextInference>();
+          const unconfirmedHost = createMlTextRuntime({
+            prisma: db,
+            redis: {
+              ...queue,
+              async claim(...args) {
+                hiddenGrant.resolve(await queue.claim(...args));
+                throw new Error(
+                  "Synthetic claim response lost during shutdown",
+                );
+              },
+            },
+            opaqueAccount: (id) => id,
+            infer: noShutdownInference,
+            clock,
+          });
+          try {
+            const waiting = await unconfirmedHost.submit(session.accessToken, {
+              ownerId,
+              text: "Turno sin concesión confirmada durante el cierre",
+              controls: [],
+            });
+            if (waiting.status !== "admitted")
+              throw new Error("Expected an unconfirmed shutdown candidate");
+            await expect(hiddenGrant.promise).resolves.toMatchObject({
+              status: "claimed",
+              jobId: waiting.jobId,
+            });
+            await unconfirmedHost.close();
+            await expect(queue.claim(randomUUID())).resolves.toEqual({
+              status: "empty",
+            });
+            await expect(
+              unconfirmedHost.poll(session.accessToken, waiting.jobId),
+            ).resolves.toEqual({ status: "CANCELLED" });
+            expect(noShutdownInference).not.toHaveBeenCalled();
+          } finally {
+            await unconfirmedHost.close();
           }
 
           const remoteWorkerStarted = Promise.withResolvers<AbortSignal>();
