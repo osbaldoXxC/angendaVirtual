@@ -1,3 +1,4 @@
+import { createConnection } from "node:net";
 import {
   hasSafeRetryEvidence,
   type SafeRetryEvidence,
@@ -10,6 +11,94 @@ export interface NluAdmissionRedis {
     keys: readonly string[],
     args: readonly string[],
   ): Promise<unknown>;
+}
+
+/** Local synthetic Redis adapter. The port is only reachable through loopback;
+ * this host accepts no network URLs, credentials, or arbitrary Redis commands. */
+export function createLoopbackNluRedisEvaluator(
+  port: number,
+): NluAdmissionRedis {
+  if (!Number.isInteger(port) || port < 1024 || port > 65_535)
+    throw new RangeError("Expected a loopback Redis port");
+
+  return {
+    eval(script, keys, args) {
+      if (script !== NLU_ADMISSION_LUA && script !== NLU_WORKER_LUA)
+        return Promise.reject(new Error("Unexpected local Redis script"));
+      const request = ["EVAL", script, String(keys.length), ...keys, ...args];
+      const encoded = request.map(
+        (part) => "$" + Buffer.byteLength(part) + "\r\n" + part + "\r\n",
+      );
+      const command = "*" + request.length + "\r\n" + encoded.join("");
+
+      return new Promise((resolve, reject) => {
+        const socket = createConnection({ host: "127.0.0.1", port }, () =>
+          socket.write(command),
+        );
+        const fail = () => {
+          clearTimeout(timeout);
+          socket.destroy();
+          reject(new Error("Unavailable local Redis evaluator"));
+        };
+        const timeout = setTimeout(fail, 2000);
+        let response = Buffer.alloc(0);
+        socket.on("data", (chunk: Buffer) => {
+          if (response.length + chunk.length > 2048) return fail();
+          response = Buffer.concat([response, chunk]);
+          try {
+            const decoded = readRedisEvalReply(response, 0);
+            if (!decoded) return;
+            if (decoded.end !== response.length) return fail();
+            clearTimeout(timeout);
+            socket.destroy();
+            resolve(decoded.value);
+          } catch {
+            fail();
+          }
+        });
+        socket.on("error", fail);
+        socket.on("end", fail);
+        socket.on("close", () => clearTimeout(timeout));
+      });
+    },
+  };
+}
+
+type RedisEvalValue = string | number | RedisEvalValue[];
+function readRedisEvalReply(
+  response: Buffer,
+  start: number,
+  nested = false,
+): { value: RedisEvalValue; end: number } | undefined {
+  const headerEnd = response.indexOf("\r\n", start);
+  if (headerEnd < 0) return;
+  const tag = response[start];
+  const header = response.toString("ascii", start + 1, headerEnd);
+  const body = headerEnd + 2;
+  if (tag === 43) return { value: header, end: body };
+  if (!/^(0|[1-9]\d*)$/.test(header)) throw new Error("Invalid Redis reply");
+  const amount = Number(header);
+  if (!Number.isSafeInteger(amount)) throw new Error("Invalid Redis size");
+  if (tag === 58) return { value: amount, end: body };
+  if (tag === 36 && amount <= 256) {
+    const end = body + amount;
+    if (response.length < end + 2) return;
+    if (response[end] !== 13 || response[end + 1] !== 10)
+      throw new Error("Invalid Redis bulk reply");
+    return { value: response.toString("utf8", body, end), end: end + 2 };
+  }
+  if (tag === 42 && !nested && amount <= 4) {
+    let end = body;
+    const value: RedisEvalValue[] = [];
+    for (let index = 0; index < amount; index++) {
+      const entry = readRedisEvalReply(response, end, true);
+      if (!entry) return;
+      value.push(entry.value);
+      end = entry.end;
+    }
+    return { value, end };
+  }
+  throw new Error("Unexpected Redis reply");
 }
 
 // Fixed-size pending state plus a bounded lifetime ID registry. Once the latter

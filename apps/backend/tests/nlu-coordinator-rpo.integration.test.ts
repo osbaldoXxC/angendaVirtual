@@ -15,7 +15,10 @@ import {
 } from "../src/ml-coordinator.js";
 import { issueAuthenticatedSession } from "../src/session-tokens.js";
 import { generateOpaqueToken } from "../src/opaque-token.js";
-import { createNluAdmissionExperiment } from "../src/nlu-redis-coordinator.js";
+import {
+  createLoopbackNluRedisEvaluator,
+  createNluAdmissionExperiment,
+} from "../src/nlu-redis-coordinator.js";
 import { outsideAgenda } from "../src/nlu-text-turn.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 
@@ -172,30 +175,38 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
         ).resolves.toEqual({ status: "CANCELLED" });
 
         const container = process.env.AGENDA_SYNTHETIC_NLU_REDIS_CONTAINER;
-        if (container) {
-          if (!/^agenda-t026-runtime-[0-9a-f]{10}$/.test(container))
+        const port = process.env.AGENDA_SYNTHETIC_NLU_REDIS_PORT;
+        if (port || container) {
+          if (port && port !== "55187")
+            throw new Error("Expected the isolated Redis loopback fixture");
+          if (
+            container &&
+            !/^agenda-t026-runtime-[0-9a-f]{10}$/.test(container)
+          )
             throw new Error("Expected an isolated runtime fixture container");
           const queue = createNluAdmissionExperiment(
-            {
-              async eval(script, keys, args) {
-                const response = await promisify(execFile)(
-                  "docker",
-                  [
-                    "exec",
-                    container,
-                    "redis-cli",
-                    "--json",
-                    "EVAL",
-                    script,
-                    String(keys.length),
-                    ...keys,
-                    ...args,
-                  ],
-                  { timeout: 3000, maxBuffer: 2048 },
-                );
-                return JSON.parse(response.stdout);
-              },
-            },
+            port
+              ? createLoopbackNluRedisEvaluator(Number(port))
+              : {
+                  async eval(script, keys, args) {
+                    const response = await promisify(execFile)(
+                      "docker",
+                      [
+                        "exec",
+                        container!,
+                        "redis-cli",
+                        "--json",
+                        "EVAL",
+                        script,
+                        String(keys.length),
+                        ...keys,
+                        ...args,
+                      ],
+                      { timeout: 3000, maxBuffer: 2048 },
+                    );
+                    return JSON.parse(response.stdout);
+                  },
+                },
             randomUUID(),
           );
           const infer = vi.fn(async () => ({
