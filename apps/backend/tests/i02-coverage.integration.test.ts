@@ -118,6 +118,129 @@ async function verifyInitialReminders(
     items: [items[1]],
     nextCursor: null,
   });
+  const history = detail + "/history";
+  const historyPage = await request(history);
+  expect(historyPage.status).toBe(200);
+  const cancelled = await db.scheduledReminder.findUniqueOrThrow({
+    where: { id: items[0].id },
+  });
+  expect(cancelled.cancelledAt).toBeInstanceOf(Date);
+  expect(await historyPage.json()).toEqual({
+    items: [
+      {
+        id: items[0].id,
+        recipientId: appointment.ownerId,
+        dueAt: items[0].dueAt,
+        revision: items[0].revision,
+        cancelledAt: cancelled.cancelledAt?.toISOString(),
+        processedAt: null,
+      },
+    ],
+    nextCursor: null,
+  });
+  const afterHistoryItem = await request(history + "/page/" + items[0].id);
+  expect(afterHistoryItem.status).toBe(200);
+  expect(await afterHistoryItem.json()).toEqual({
+    items: [],
+    nextCursor: null,
+  });
+  await expect(
+    request(history + "/page/" + items[1].id),
+  ).resolves.toMatchObject({ status: 400 });
+  await expect(
+    fetch(history, { headers: foreignHeaders }),
+  ).resolves.toMatchObject({ status: 404 });
+}
+
+async function verifyAssignmentReminderDecision(
+  db: PrismaClient,
+  base: string,
+  request: (path: string, input?: object) => Promise<Response>,
+  assistantHeaders: Record<string, string>,
+  assignment: { appointmentId: string; ownerId: string; assigneeId: string },
+) {
+  const reminders = base + "/api/v1/reminders";
+  const detail = reminders + "/appointment/" + assignment.appointmentId;
+  const pendingPath = detail + "/pending-assignment-confirmations";
+  const pending = await request(pendingPath);
+  expect(pending.status).toBe(200);
+  const decision = await db.appointmentAssignment.findFirstOrThrow({
+    where: assignment,
+  });
+  expect(await pending.json()).toEqual({
+    revision: 3,
+    items: [
+      {
+        assignmentId: decision.id,
+        assigneeId: assignment.assigneeId,
+        reminders: [],
+      },
+    ],
+  });
+  const recipients = await request(detail + "/recipients");
+  expect(recipients.status).toBe(200);
+  expect(await recipients.json()).toEqual({
+    ownerId: assignment.ownerId,
+    revision: 3,
+    items: [{ id: decision.id, assigneeId: assignment.assigneeId }],
+    nextCursor: null,
+  });
+  await expect(
+    fetch(pendingPath, { headers: assistantHeaders }),
+  ).resolves.toMatchObject({ status: 404 });
+
+  const confirmPath = reminders + "/confirm-assignment";
+  const input = {
+    requestKey: randomUUID(),
+    assignmentId: decision.id,
+    revision: 3,
+    mode: "NONE",
+    customOffsetMs: [],
+    confirmed: true,
+  };
+  await expect(
+    fetch(confirmPath, {
+      method: "POST",
+      headers: {
+        ...assistantHeaders,
+        "Content-Type": "application/json",
+        "X-Agenda-CSRF": "1",
+      },
+      body: JSON.stringify(input),
+    }),
+  ).resolves.toMatchObject({ status: 404 });
+  await expect(
+    request(confirmPath, { ...input, revision: 2 }),
+  ).resolves.toMatchObject({ status: 412 });
+  await expect(
+    request(confirmPath, { ...input, confirmed: false }),
+  ).resolves.toMatchObject({ status: 400 });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const confirmed = await request(confirmPath, input);
+    expect(confirmed.status).toBe(200);
+    expect(await confirmed.json()).toEqual({ status: "without-reminders" });
+  }
+  const configured = await request(confirmPath, {
+    ...input,
+    requestKey: randomUUID(),
+  });
+  expect(configured.status).toBe(409);
+  expect(await configured.json()).toEqual({ code: "ALREADY_CONFIGURED" });
+  const conflicting = await request(confirmPath, {
+    ...input,
+    mode: "CONFIGURE",
+    customOffsetMs: [60_000],
+  });
+  expect(conflicting.status).toBe(409);
+  expect(await conflicting.json()).toEqual({ code: "IDEMPOTENCY_CONFLICT" });
+  const resolved = await request(pendingPath);
+  expect(resolved.status).toBe(200);
+  expect(await resolved.json()).toEqual({ revision: 3, items: [] });
+  expect(
+    await db.scheduledReminder.count({
+      where: { appointmentId: assignment.appointmentId },
+    }),
+  ).toBe(0);
 }
 
 async function verifySharedCivilAgenda({
@@ -1019,6 +1142,17 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
             });
             expect(assign.status).toBe(200);
             expect(await assign.json()).toEqual({ version: 3 });
+            await verifyAssignmentReminderDecision(
+              db,
+              base,
+              request,
+              otherAuth,
+              {
+                appointmentId: fixture.id,
+                ownerId,
+                assigneeId: foreign.ownerId,
+              },
+            );
             const delegated = await fetch(sharedPath, { headers: otherAuth });
             expect(delegated.status).toBe(200);
             expect(await delegated.json()).toMatchObject({
