@@ -16,7 +16,10 @@ import {
 import { createAndroidPersistentClockCandidate } from "./android-persistent-clock-candidate";
 import { createOfflineGate } from "./offline-gate";
 import type { OfflineSnapshotItem } from "./policy";
-import { createOfflineSyncCoordinator } from "./sync-coordinator";
+import {
+  createOfflineSyncCoordinator,
+  type TimedPayload,
+} from "./sync-coordinator";
 import type { createMobileSession } from "../session/mobile-session";
 
 const handlePattern = /^[a-f0-9]{32}$/;
@@ -265,6 +268,9 @@ type OfflineScope = Pick<
   "origin" | "actorId" | "ownerId" | "sessionId"
 >;
 type SnapshotStore = Awaited<ReturnType<typeof openSqlCipherCandidate>>;
+export type OfflineAgendaItem = OfflineSnapshotItem & {
+  draftBase?: TimedPayload;
+};
 const snapshotKey = "00000000000000000000000000000001";
 
 /** Only Android has the complete clock and backup-excluded vault adapters. */
@@ -299,6 +305,7 @@ export function createAndroidOfflineSnapshot(
   function createContext(enrollment: AndroidOfflineEnrollment) {
     const { handle, actorId, ownerId, sessionId } = enrollment;
     let database: SnapshotStore | null = null;
+    let calendarId: string | undefined;
     let coordinator: ReturnType<typeof createOfflineSyncCoordinator> | null =
       null;
     const clock = createAndroidPersistentClockCandidate({
@@ -350,7 +357,11 @@ export function createAndroidOfflineSnapshot(
             decode: (value) => new TextDecoder().decode(value),
           },
         });
-        return { coordinator, scope: { origin, actorId, ownerId, sessionId } };
+        return {
+          coordinator,
+          scope: { origin, actorId, ownerId, sessionId },
+          calendarId,
+        };
       },
       lock() {
         coordinator?.stop();
@@ -370,10 +381,16 @@ export function createAndroidOfflineSnapshot(
         });
         return database;
       },
-      async replaceSnapshot(items: readonly OfflineSnapshotItem[]) {
+      setCalendar(id: unknown) {
+        calendarId =
+          typeof id === "string" && uuidPattern.test(id) ? id : undefined;
+      },
+      async replaceSnapshot(items: readonly OfflineAgendaItem[]) {
         if (!database) return false;
         const store = database;
-        const payload = new TextEncoder().encode(JSON.stringify(items));
+        const payload = new TextEncoder().encode(
+          JSON.stringify({ items, calendarId }),
+        );
         try {
           return await gate.write(() =>
             store.write("snapshot", snapshotKey, payload),
@@ -428,7 +445,8 @@ export function createAndroidOfflineSnapshot(
       scope: OfflineScope,
       revalidateAndLoad: () => Promise<{
         scope: OfflineScope;
-        items: OfflineSnapshotItem[];
+        items: OfflineAgendaItem[];
+        calendarId?: string;
       } | null>,
     ) {
       const expected = version;
@@ -484,11 +502,13 @@ export function createAndroidOfflineSnapshot(
 
           const context = createContext(enrollment);
           current = context;
-          const items: OfflineSnapshotItem[] = [];
+          const items: OfflineAgendaItem[] = [];
+          let calendarId: string | undefined;
           const validated = await context.clock.validateOnline(async () => {
             const loaded = await revalidateAndLoad();
             if (!loaded || !active(expected)) return null;
             items.push(...loaded.items);
+            calendarId = loaded.calendarId;
             return loaded.scope;
           });
           if (!validated || !active(expected)) return "unavailable";
@@ -498,7 +518,9 @@ export function createAndroidOfflineSnapshot(
 
           const written = await context.gate.write(async () => {
             const store = await context.openStore(true);
-            const payload = new TextEncoder().encode(JSON.stringify(items));
+            const payload = new TextEncoder().encode(
+              JSON.stringify({ items, calendarId }),
+            );
             try {
               await store.write("snapshot", snapshotKey, payload);
             } finally {
@@ -525,7 +547,7 @@ export function createAndroidOfflineSnapshot(
       verifyScope: (scope: OfflineScope) => Promise<boolean>;
     }) {
       const expected = version;
-      return run(async (): Promise<OfflineSnapshotItem[] | null> => {
+      return run(async (): Promise<OfflineAgendaItem[] | null> => {
         if (!active(expected)) return null;
         let opened = false;
         try {
@@ -562,12 +584,20 @@ export function createAndroidOfflineSnapshot(
           if (!payload) return null;
           try {
             if (!active(expected)) return null;
-            const items: unknown = JSON.parse(
+            const saved: unknown = JSON.parse(
               new TextDecoder().decode(payload),
             );
+            // S01 stored an array. Preserve access to those encrypted copies.
+            const items = Array.isArray(saved)
+              ? saved
+              : saved && typeof saved === "object" && "items" in saved
+                ? saved.items
+                : null;
             if (!Array.isArray(items)) return null;
+            if (saved && typeof saved === "object" && "calendarId" in saved)
+              context.setCalendar(saved.calendarId);
             opened = true;
-            return items as OfflineSnapshotItem[];
+            return items as OfflineAgendaItem[];
           } finally {
             payload.fill(0);
           }
@@ -587,7 +617,7 @@ export function createAndroidOfflineSnapshot(
         active(expected) ? (current?.queue(session) ?? null) : null,
       );
     },
-    replaceSnapshot(items: readonly OfflineSnapshotItem[]) {
+    replaceSnapshot(items: readonly OfflineAgendaItem[]) {
       const expected = version;
       return run(async () =>
         active(expected)

@@ -3,6 +3,7 @@ import { createOfflineGate } from "./offline-gate";
 import {
   createOfflineSyncCoordinator,
   readSyncReceipt,
+  readTimedPayload,
   toSyncOperation,
   type QueuedOwnedAction,
 } from "./sync-coordinator";
@@ -21,6 +22,30 @@ const row = {
   appointmentId,
   baseVersion: 9,
 } satisfies QueuedOwnedAction;
+
+it("copies the editable server fields without carrying unrelated data into an offline draft", () => {
+  const form = {
+    title: "Cita ficticia",
+    reason: "Ensayo",
+    place: "Local",
+    modality: "VIRTUAL",
+    startsAt: "2027-01-12T09:30:00-06:00",
+    timeZone: "America/Mexico_City",
+    priority: "NORMAL",
+    visibility: "PRIVATE",
+  };
+  expect(
+    readTimedPayload({
+      ...form,
+      id: appointmentId,
+      notes: "no se copia",
+      address: null,
+    }),
+  ).toEqual(form);
+  expect(
+    readTimedPayload({ ...form, startsAt: "2027-01-12T09:30" }),
+  ).toBeNull();
+});
 
 it("sends one operation with the original request identity and no client authority fields", () => {
   expect(toSyncOperation(row)).toEqual({

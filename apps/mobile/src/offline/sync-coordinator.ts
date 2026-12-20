@@ -14,7 +14,7 @@ type State =
   | "applied"
   | "submitted"
   | "resolved";
-type TimedPayload = {
+export type TimedPayload = {
   title: string;
   reason: string;
   place: string;
@@ -29,6 +29,11 @@ type TimedPayload = {
   startsAt: string;
   endsAt?: string;
 };
+export const offlineEditableTextFields = ["title", "reason", "place"] as const;
+export type OfflineEditableText = Pick<
+  TimedPayload,
+  (typeof offlineEditableTextFields)[number]
+>;
 type Shared = {
   format: 1;
   actorId: string;
@@ -52,6 +57,7 @@ export type QueuedOwnedAction = Shared &
         appointmentId: string;
         baseVersion: number;
         payload: TimedPayload;
+        baseText?: OfflineEditableText;
       }
     | {
         action: "create";
@@ -105,24 +111,25 @@ const states: readonly State[] = [
   "submitted",
   "resolved",
 ];
+const timedPayloadFields = [
+  "title",
+  "reason",
+  "place",
+  "address",
+  "modality",
+  "customModalityId",
+  "meetingLink",
+  "phoneNumber",
+  "priority",
+  "visibility",
+  "timeZone",
+  "startsAt",
+  "endsAt",
+];
+
 function validPayload(value: unknown): value is TimedPayload {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const row = value as TimedPayload;
-  const allowed = [
-    "title",
-    "reason",
-    "place",
-    "address",
-    "modality",
-    "customModalityId",
-    "meetingLink",
-    "phoneNumber",
-    "priority",
-    "visibility",
-    "timeZone",
-    "startsAt",
-    "endsAt",
-  ];
   const text = (x: unknown) =>
     typeof x === "string" && x.trim().length > 0 && x.trim().length <= 4096;
   const instant = (x: unknown) =>
@@ -132,7 +139,7 @@ function validPayload(value: unknown): value is TimedPayload {
     ) &&
     Number.isFinite(Date.parse(x));
   return (
-    Object.keys(row).every((k) => allowed.includes(k)) &&
+    Object.keys(row).every((k) => timedPayloadFields.includes(k)) &&
     text(row.title) &&
     text(row.reason) &&
     text(row.place) &&
@@ -157,6 +164,19 @@ function validPayload(value: unknown): value is TimedPayload {
       (instant(row.endsAt) &&
         Date.parse(row.endsAt) > Date.parse(row.startsAt)))
   );
+}
+
+/** Copy only fields that can be submitted through the existing timed contract. */
+export function readTimedPayload(
+  value: Record<string, unknown>,
+): TimedPayload | null {
+  const candidate = Object.fromEntries(
+    timedPayloadFields.flatMap((key) => {
+      const field = value[key];
+      return field === undefined || field === null ? [] : [[key, field]];
+    }),
+  );
+  return validPayload(candidate) ? candidate : null;
 }
 function valid(value: unknown): value is QueuedOwnedAction {
   if (!value || typeof value !== "object") return false;
@@ -317,7 +337,7 @@ function valid(value: unknown): value is QueuedOwnedAction {
         ...common,
         "appointmentId",
         "baseVersion",
-        ...(row.action === "edit" ? ["payload"] : []),
+        ...(row.action === "edit" ? ["payload", "baseText"] : []),
       ].includes(k),
     ) &&
     typeof row.appointmentId === "string" &&
@@ -325,7 +345,18 @@ function valid(value: unknown): value is QueuedOwnedAction {
     Number.isInteger(row.baseVersion) &&
     row.baseVersion > 0 &&
     row.baseVersion < 2147483647 &&
-    (row.action !== "edit" || validPayload(row.payload))
+    (row.action !== "edit" ||
+      (validPayload(row.payload) &&
+        (row.baseText === undefined ||
+          (row.baseText !== null &&
+            typeof row.baseText === "object" &&
+            Object.keys(row.baseText).length ===
+              offlineEditableTextFields.length &&
+            offlineEditableTextFields.every(
+              (field) =>
+                typeof row.baseText?.[field] === "string" &&
+                row.baseText[field].length <= 4096,
+            )))))
   );
 }
 
