@@ -34,7 +34,8 @@ Serializar A05 antes de A07 en `owned-agenda-http.ts` y `timed-appointment-http.
 | `apps/backend/prisma/schema.prisma` | — | Sin ticket activo. Comprueba el lease remoto antes de adquirir el contrato. |
 | `apps/backend/prisma/migrations/**` | — | Sin ticket activo. Comprueba el lease remoto antes de adquirir el contrato. |
 | Tipos exportados en `packages/**` | — | Libre. Validar las rutas al delimitar los contratos de cada ticket. |
-| `apps/backend/src/application-http.ts` | — | Libre. Validar necesidad al delimitar los tickets con composición HTTP. |
+| `apps/backend/src/application-http.ts` | T-018 · A | `lease/contract-application-http` sobre `a99abd0`. Montaje del lote S02. |
+| `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/offline/sqlcipher-candidate.ts` | T-018 · A | `lease/contract-mobile-app` sobre `18d6c72`. Git confirmó `[new branch]` después del cierre de T-017. |
 
 Al adquirir el lease de un contrato compartido, registra el ID responsable para auditoría. Actualiza el registro al cerrar o devolver el ticket.
 
@@ -42,77 +43,28 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
 
-### T-016 — M02 — Móvil agenda
-
-- **ID:** T-016
-- **Assignee/Machine:** —
-- **Ficha de origen:** [M02](docs/gobierno/tareas/M02.md) · F04 · P1
-- **Objetivo:** Completar la agenda móvil con calendario, editor, colaboración y avisos, con pruebas nativas y de conectividad.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/mobile/src/CalendarViews.tsx`, `apps/mobile/src/AppointmentEditor.tsx`, `apps/mobile/src/Collaboration*.tsx`, `apps/mobile/src/NotificationInbox.tsx`, `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/Reminder*.tsx`, `apps/mobile/src/useCivilCalendar.ts`, `apps/mobile/src/useTimedCalendar.ts` (derivado de ficha M02).
-- **Rutas ratificadas del módulo:** `apps/mobile/.maestro/agenda/**`. Flujos de agenda y consentimiento con datos ficticios.
-- **Dependencias:** T-015 (M01), T-011 (A06), T-012 (A07)
-- **Condiciones de la ficha:** Matriz de emuladores y auditoría de dependencias. Registrar en I02 las combinaciones físicas no ejecutadas.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Maestro o pruebas reproducibles en emulador, semántica accesible, consentimiento y permisos. Registrar deuda I02 de pruebas físicas y de TalkBack/VoiceOver no reproducidos.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · T-015, T-011 y T-012 integrados. M02 puede completarse.
-- **Programación independiente:** 02/03 · Panel de consentimiento y estados de aviso sin registrar token.
-- **Rutas del corte:** `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/NotificationInbox.tsx`.
-- **Aceptación local:** Denegar push conserva aviso interno. Revocar limpia vista sin filtrar contenido.
-- **Integración y validación:** H2/H3, sesión M01, API A06 y revalidación A07. Verificar permisos, accesibilidad y conexión irregular en emulador. Registrar como deuda I02 las pruebas físicas y las comprobaciones de TalkBack/VoiceOver no reproducidas.
-- **Subtareas de la ficha**
-  - M02.01. Calendario y editor
-  - M02.02. delegación y avisos
-  - M02.03. accesibilidad nativa
-  - M02.04. red 4G/WiFi y errores
-  - M02.05. E2E
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
-### T-017 — S01 — Offline cifrado
-
-- **ID:** T-017
-- **Assignee/Machine:** —
-- **Ficha de origen:** [S01](docs/gobierno/tareas/S01.md) · F04 · P1
-- **Objetivo:** Completar el almacenamiento cifrado del snapshot móvil, el desbloqueo, el vencimiento y la purga de datos y claves.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/mobile/src/offline/offline-gate.ts`, `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/sqlcipher-candidate.ts`, `apps/mobile/src/offline/secure-key-store.ts`, `apps/mobile/src/offline/secure-purge-ledger-candidate.ts`, `apps/mobile/src/offline/purge-candidate.ts`, `apps/mobile/src/offline/*clock-candidate.ts`, `apps/mobile/modules/offline-monotonic/**` (derivado de ficha S01).
-- **Dependencias:** T-016 (M02), T-012 (A07)
-- **Condiciones de la ficha:** Cifrado, gestión de claves, reloj y alcance del snapshot con pruebas aisladas o emulador. Registrar los escenarios físicos como deuda I02.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin acceso vencido, sin persistencia web, datos/claves purgados y aislamiento probado.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. T-012 integrado. Falta T-016 para completar S01.
-- **Programación independiente:** 02/04 · Política pura de vencimiento y ventana con tiempo inyectado en pruebas.
-- **Rutas del corte:** `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/offline-gate.ts`.
-- **Aceptación local:** Bloqueo si el reloj es dudoso. Purga antes de leer a 168 h. Desbloquear no extiende el plazo.
-- **Integración y validación:** H4. Integrar solo con M02 y A07. Probar cifrado de archivos auxiliares, protección de claves y reinstalación con emulador y pruebas aisladas. Registrar el comportamiento de Keystore/Keychain sin verificar en equipos reales como deuda I02.
-- **Subtareas de la ficha**
-  - S01.01. Auditar almacenamiento/llaves
-  - S01.02. ventana 30/90 días por solapamiento
-  - S01.03. desbloqueo y reloj
-  - S01.04. vencimiento 7 días/avisos
-  - S01.05. purga logout/revocación
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
-
 ### T-018 — S02 — Sincronización offline
 
 - **ID:** T-018
-- **Assignee/Machine:** —
+- **Assignee/Machine:** A
 - **Ficha de origen:** [S02](docs/gobierno/tareas/S02.md) · F04 · P1
 - **Objetivo:** Completar la sincronización offline con cola cifrada, revalidación, idempotencia y resolución manual de conflictos.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
 - **Archivos permitidos:** `apps/mobile/src/offline/preparation.ts`, `apps/mobile/src/offline/sync-coordinator.ts`, `apps/mobile/src/offline/conflict.ts` (derivado de ficha S02).
 - **Rutas ratificadas del módulo:** `apps/backend/src/sync-http.ts`, `apps/backend/src/sync-batch.ts` y `apps/mobile/src/offline/sync-*.ts`. Endpoint y lotes. Añadir `apps/backend/tests/sync-*.test.ts` mediante L. Composición HTTP y tipos aparte.
+- **Ampliación autorizada por el propietario:** `apps/backend/src/application-http.ts` y `apps/backend/tests/sync-*.test.ts` para montar y verificar el lote con la autoridad de cada operación. `apps/mobile/src/MobileApp.tsx` y `apps/mobile/src/offline/sqlcipher-candidate.ts` para conectar la cola cifrada, sincronizar al reconectar y presentar conflictos manuales. Máquina A adquirió el contrato móvil tras integrar T-017.
 - **Dependencias:** T-017 (S01), T-011 (A06)
 - **Condiciones de la ficha:** Contrato sync y manejo de rechazos/transacciones antes de ejecutar.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin overwrites ni bypass, borradores autorizados hasta resolución/vencimiento, recuperación y revocación probadas.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. T-011 integrado. Falta T-017 para completar S02.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** IN_PROGRESS · T-011 y T-017 integrados. Máquina A continúa el PR #100 con los leases HTTP y móvil verificados.
+- **Evidencia IA parcial S02:** `d3bab24`, APK de fixture `ad33812b8091225c45aa096fb7a1aaf55ca5c3cb8eb753647996d9b0707374c6`, firma v2/v3 y alineación confirmadas. Android 14/API 34 x86_64, 480 × 960 px, huella virtual y red ficticia sin salida. Se preparó una cancelación cifrada contra revisión 1; la reconexión detectó revisión 2 y suspendió el envío. La decisión explícita en pantalla preparó una nueva operación, y un recibo correlacionado del servidor de prueba confirmó revisión 3. `596a685` y `be380f1` verifican recuperación de recibos perdidos y borrado de rechazos definitivos. `122104e` prepara creación privada, edición de campos permitidos y comparación manual en Android; su prueba de dispositivo sigue pendiente. Conserva pruebas físicas, iOS y variantes reales de red como deuda I02.
+- **Combinación y custodia:** `66015c1`, APK v2/v3 `1e3516af7821af30cb4e92e13c0b1780ac47984235195d05c15acc630632c47c`, Android 14/API 34 x86_64 y 480 px. El borrador editó el título sin red; al reconectar comparó las revisiones 1 y 2, y la combinación explícita preservó el motivo nuevo del servidor. Se observó el nuevo título en agenda y «Edición · Confirmado por el servidor» para revisión 3. El fixture rechaza un motivo desactualizado. La eliminación exige vista de impacto vigente antes de enviar; el borrador sustituido se retira atómicamente.
+- **Colaboración y OTP:** `de0ec8b` guarda solo comentarios propios, encargos propios, delegaciones del propietario y referencias de solicitudes autorizadas. La aprobación queda fuera del lote y usa la ruta en línea del propietario con OTP. `pnpm exec vitest run apps/mobile/src/offline/sync-coordinator.test.ts apps/mobile/src/offline/conflict.test.ts apps/mobile/tests/offline-lifecycle.test.ts` PASS 46/46 y `pnpm verify` PASS 321 Vitest + 20 Node/Edge. Datos ficticios y caducidad de 168 h sin renovar por abrir el almacén.
+- **Trazabilidad S02, emulador:** AP193, AP195, AP205 y AP1125 PASS, comandos de fixture Hermes `expo export:embed` y `adb` en Windows y Android 14/API 34 x86_64, `d3bab24` y `66015c1`. Reconexión, conflicto retenido, cancelación y edición con combinación explícita. AP194, AP197 y AP1126 PASS en `de0ec8b`, APK `12b42ecf98931e5ab3b8c0d0ab6502b27911eee6484d1a33f513c4508f7aec2f`. Se guardó una cancelación pendiente, el backend de fixture devolvió 401 al reconectar y la app retiró los datos y volvió al inicio de sesión, con avión activo y Wi‑Fi apagado. Prueba de red y credencial ficticias.
+- **Trazabilidad S02, backend y contrato:** AP194 y AP203 PASS en PostgreSQL 18.7 desechable con custodia preparada, `pnpm exec vitest run --config vitest.full-coverage.config.mjs --coverage.enabled=false --no-file-parallelism apps/backend/tests/sync-postgres.integration.test.ts`, 1/1 sobre `c8cc6c7`. Una creación persistida, reenvío idempotente, rechazo por ámbito ajeno, conflicto que detiene descendientes y sesión revocada con 401, sin mutaciones adicionales. `89b4185`, `pnpm exec vitest run apps/mobile/src/offline/sync-coordinator.test.ts apps/backend/tests/sync-http.test.ts`, 17/17 PASS. AP196, AP198, AP204, AP208–AP211 y AP1127 en el alcance de contrato: revisión que vuelve a cambiar, delegación y edición de asistente encaminadas a los servicios existentes, exclusión de la aprobación del lote, código online del propietario, revisión obsoleta y descarte seguro. AP187–AP192 y AP212, control sintético heredado del ciclo S01; AP213 simula reanudación. Deuda I02, NO EJECUTADO en dispositivos físicos, iOS, suspensión real y matrices de red comerciales.
 - **Programación independiente:** 04 · Comparación por campo y propuestas manuales en memoria ficticia.
 - **Rutas del corte:** `apps/mobile/src/offline/conflict.ts`, `apps/mobile/src/offline/preparation.ts`.
 - **Aceptación local:** Dos ediciones en conflicto exigen elección explícita. No superar las ocho operaciones.
@@ -123,34 +75,6 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
   - S02.03. versiones/idempotencia
   - S02.04. conflicto manual y borradores
   - S02.05. purga y reintentos
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-
-### T-025 — ML07 — Optimización y registro
-
-- **ID:** T-025
-- **Assignee/Machine:** —
-- **Ficha de origen:** [ML07](docs/gobierno/tareas/ML07.md) · F05 · P2
-- **Objetivo:** Comparar candidatos optimizados en ARM64 y preparar su registro, activación y reversión con evidencia.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/weak_onnx.py`, `packages/agenda_nlu/src/agenda_nlu/int8_turn.py`, `packages/agenda_nlu/src/agenda_nlu/cpu_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/compact_benchmark.py`, `packages/agenda_nlu/tests/test_weak_onnx.py` (derivado de ficha ML07).
-- **Rutas ratificadas del módulo:** `packages/agenda_nlu/src/agenda_nlu/artifact_manifest.py`, `packages/agenda_nlu/src/agenda_nlu/artifact_registry.py` y tests homónimos con prefijo `test_` en `packages/agenda_nlu/tests/`. Metadatos y registro local ficticio, sin pesos o carga S3.
-- **Dependencias:** T-024 (ML06)
-- **Condiciones de la ficha:** Compatibilidad reproducible local o emulada, activación y retorno simulados. Compatibilidad y activación en infraestructura real quedan como deuda I02/I03.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10, G12) Candidato seleccionado por IA con evidencia, registro local con contrato S3 privado simulado, últimas tres versiones y activo/rollback protegidos, reserva RAM 20%. Acceso real a S3 y presupuesto de cuenta quedan como deuda I02.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · T-024 integrado en a113a36. Continuar con registro local, comparación ARM64 y reserva de RAM; el lease existente se conserva.
-- **Programación independiente:** 04 · Validar esquema local de manifiesto y digest con artefacto ficticio.
-- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/artifact_manifest.py` (ruta futura), `packages/agenda_nlu/tests/test_artifact_manifest.py` (ruta futura).
-- **Aceptación local:** Rechazar digest alterado y proteger versiones activa y de retorno. Sin subir objetos.
-- **Integración y validación:** T-024 para optimizar candidato real. Medir ONNX, precisión y ARM, margen 20 % en sustitución. Activación y S3 separados.
-- **Subtareas de la ficha**
-  - ML07.01. Evaluar ONNX ARM64
-  - ML07.02. comparar FP32 FP16 INT8
-  - ML07.03. medir paridad/CPU/RAM
-  - ML07.04. manifest/hash
-  - ML07.05. plan de activación y rollback
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-026 — ML08 — NLU textual
@@ -169,7 +93,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. T-011 y T-012 integrados. Falta T-025 para completar ML08.
+- **Estado:** TODO · T-025, T-011 y T-012 integrados. El lease de Máquina A permanece activo para completar ML08.
 - **Programación independiente:** 01/03 · Simular política de equidad y cuotas, sin crear cola activa.
 - **Rutas del corte:** `apps/backend/src/nlu-queue-policy.ts` (ruta futura), `apps/backend/tests/nlu-queue-policy.test.ts` (ruta futura).
 - **Aceptación local:** Límite global 1, pendientes 20/5, tiempos independientes, ningún trabajo duplicado al vencer.
@@ -227,7 +151,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. T-029 y T-014 integrados. Faltan T-016, T-018 y T-028. I02 conserva las validaciones trasladadas como deuda operativa aceptada.
+- **Estado:** TODO · CORTE PARCIAL. T-029, T-014 y T-016 integrados. Faltan T-018 y T-028. I02 conserva las validaciones trasladadas como deuda operativa aceptada.
 - **Programación independiente:** 02 · Fixtures para agregación y trazabilidad AP763 sin certificar cobertura.
 - **Rutas del corte:** `tests/coverage-aggregate.test.ts`, `experiments/coverage-*.mjs`.
 - **Aceptación local:** Detectar archivos omitidos, doble conteo y métricas incompatibles con datos sintéticos.
@@ -244,6 +168,47 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ## IN_PROGRESS
+
+### T-016 — M02 — Móvil agenda
+
+- **ID:** T-016
+- **Assignee/Machine:** A
+- **Ficha de origen:** [M02](docs/gobierno/tareas/M02.md) · F04 · P1
+- **Objetivo:** Completar la agenda móvil con calendario, editor, colaboración y avisos, con pruebas nativas y de conectividad.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/mobile/src/CalendarViews.tsx`, `apps/mobile/src/AppointmentEditor.tsx`, `apps/mobile/src/Collaboration*.tsx`, `apps/mobile/src/NotificationInbox.tsx`, `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/Reminder*.tsx`, `apps/mobile/src/useCivilCalendar.ts`, `apps/mobile/src/useTimedCalendar.ts` (derivado de ficha M02).
+- **Rutas ratificadas del módulo:** `apps/mobile/.maestro/agenda/**`. Flujos de agenda y consentimiento con datos ficticios.
+- **Ampliación autorizada por el propietario:** apps/mobile/src/MobileApp.tsx, solo ajuste de la fila de acciones del detalle a 480 px. Escritor único T-016 antes de T-017. Verificar acceso y edición en el AVD con el fixture M02, más pnpm verify.
+- **Autorización adicional del propietario:** `expo-crypto@58.0.9`, manifiesto móvil, lockfile y `apps/mobile/src/push-device-id.ts` para usar UUID v4 nativo en el editor y el flujo de consentimiento. Lease `contract-mobile-uuid` adquirido por Máquina A sobre `bf9bf06`. El cotejo del tarball MIT oficial y SRI coincide con el lockfile. No solicita permisos adicionales.
+- **Dependencias:** T-015 (M01), T-011 (A06), T-012 (A07)
+- **Condiciones de la ficha:** Matriz plataformas y dispositivos, auditoría dependencias.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Maestro y pruebas físicas, TalkBack/VoiceOver, consentimiento y permisos.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Corte independiente de B (M02.02/03, AP24, AP1076, AP1164)**. En `apps/mobile/src/PushConsent.tsx` descartar decisiones y operaciones pendientes al cambiar de sesión o salir del primer plano. En `apps/mobile/tests/notification-inbox.test.mjs` simular permiso tardío y denegación de una sesión previa, sin registrar tokens ni alterar la sesión de M01.
+- **Evidencia local B en 1a5b779**. Windows, `vitest run apps/mobile/tests/notification-inbox.test.mjs` PASS en Edge con entorno simulado y `pnpm verify` PASS. Permiso tardío descartado tras cambio de sesión y segundo plano, 401 anterior sin cerrar la sesión nueva y sin generar tokens. Siguen pendientes la integración de M01, A06 y A07, Maestro y dispositivos reales.
+- **M02.02/03 · AP24, AP1076, AP1077, AP1164**. En `apps/mobile/src/NotificationInbox.tsx` validar el orden de la página, su límite y el avance del cursor conforme al buzón del backend, sin recuperar entradas anteriores ni conservar detalles si se pierde acceso. En `apps/mobile/tests/notification-inbox.test.mjs` simular paginación válida, repetida y denegada. Sin cambiar la API ni registrar tokens.
+- **Evidencia local B en b08f0df**. Windows y Edge. `vitest run apps/mobile/tests/notification-inbox.test.mjs` y `pnpm verify` PASS. Primera página de 50 y continuación a 51 avisos, repetición del último elemento, orden inválido, cursor incongruente y 403. La prueba con entorno móvil simulado descartó los detalles y no solicitó tokens. Validación nativa y dependencias de integración pendientes.
+- **Estado:** DONE · Máquina A · [PR #98](https://github.com/osbaldoXxC/angendaVirtual/pull/98), squash `5d18fc6`. `pnpm verify` PASS (263 Vitest y 20 Node/Edge) y revisión independiente sobre `6ede255`; CI `quality` y `windows-security` PASS. Android emulado a 960 y 480 px, edición persistida, permiso denegado, buzón accesible, revocación y bloqueo de regreso verificados. Dispositivos físicos, iOS, lectores nativos y entrega push real quedan como deuda I02.
+- **Validación IA nativa en `5eb2630` (AP24, AP1076, AP1077, AP1164).** AVD Android 14/API 34 x86_64 aislado, modo avión, APK firmado v2 y alineado SHA-256 `d016c1a44cecd71152c73f10c176cce1516eb3cad4e061a9acb6ce4191767aa6`, bundle Hermes `ba2d4fa38b020c1c0612b99de31956a54edc8e9d2f70d4c98e2ae94a730a4521`. PASS inicio bloqueado, huella virtual, LOGIN ficticio, edición de título a 960 px con UUID v4 exigido por el fixture, solicitud y denegación del permiso, detalle de buzón disponible sin push, 403 retira detalle y regreso de segundo plano bloqueado sin datos. `pnpm exec vitest run apps/mobile/tests/notification-inbox.test.mjs` PASS. FAIL a 480 px: no se puede alcanzar «Editar cita» porque su fila desborda. I02 conserva matriz física, iOS, TalkBack/VoiceOver y entrega push real.
+- **Regresión nativa en `6ec183c` (AP24, AP1076, AP1077, AP1164).** PASS en Android 14/API 34 x86_64, 480 × 960 px y 240 dpi, con modo avión y Wi-Fi desactivado. Desde el detalle, «Editar cita» quedó dentro del viewport (`[274,721][414,787]`), abrió la revisión 1 y guardó el título ficticio «Cita ficticia M02 480», visible de nuevo en buzón y agenda. Bundle Hermes SHA-256 `820493dae4d6e29b016f5a49c479273b1c0580de05de550a4059f61154f40c02`. APK alineado, con firma v3 verificada, SHA-256 `21d22931c01c0ad50ef27856d599e87de41c2a2eb3c6c4a35e13a37d8c9b700f`. Reserva `lease/contract-mobile-app` de Máquina A sobre `d42f195` hasta cerrar T-016.
+- **Programación independiente:** 02/03 · Panel de consentimiento y estados de aviso sin registrar token.
+- **Rutas del corte:** `apps/mobile/src/PushConsent.tsx`, `apps/mobile/src/NotificationInbox.tsx`.
+- **Ampliación local de B:** M02.02/03 · AP1076/AP1164. Prueba local en apps/mobile/tests/notification-inbox.test.mjs. En NotificationInbox.tsx descartar la vista y respuestas tardías del buzón al cambiar de sesión o salir del primer plano. Probar en Edge con sesión, eventos de aplicación y datos ficticios. Sin registrar tokens ni modificar el transporte.
+- **Aceptación local:** Denegar push conserva aviso interno. Revocar limpia vista sin filtrar contenido.
+- **Integración y validación:** H2/H3, sesión M01, API A06 y revalidación A07. Maestro, TalkBack, VoiceOver y conexión irregular antes de cierre.
+- **Subtareas de la ficha**
+  - M02.01. Calendario y editor
+  - M02.02. delegación y avisos
+  - M02.03. accesibilidad nativa
+  - M02.04. red 4G/WiFi y errores
+  - M02.05. E2E
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+- **Laboratorio M02 de Máquina A.** En 9c17389, export:embed de apps/mobile/.maestro/agenda/fixture.tsx generó bundle Android x86_64 de laboratorio, SHA-256 d235e204ce3af4e1f475a626a5a537cae16bc5a908874b38118e357802a87540. El fixture rechaza tráfico externo y simula LOGIN, citas, notificaciones y revocación. Generación nativa y AVD Android 36 en Máquina A. El bundle por sí solo no acredita un escenario de emulador.
+
+
+- **Ensayo API 34 en Máquina A.** Android 14 x86_64 sin red, APK de laboratorio v3 en `2eb04d6…` con bundle previo a Expo Crypto. LOGIN ficticio y huella virtual, detalle de asignación visible, revocación 403 elimina detalle y muestra acceso perdido, y retorno desde segundo plano exige desbloqueo. El intento de consentimiento detectó la ausencia de `globalThis.crypto.randomUUID` en Hermes; sustituido en `9a7af4d` con autorización. Falta compilar y repetir con la nueva dependencia nativa antes de declarar permisos y edición aprobados. Despliegue, tokens de push reales y lectores de pantalla físicos quedan en I02.
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
@@ -274,6 +239,71 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
   - I03.06. verificación y reporte
 
 ## DONE
+
+### T-017 — S01 — Offline cifrado
+
+- **ID:** T-017
+- **Assignee/Machine:** A
+- **Ficha de origen:** [S01](docs/gobierno/tareas/S01.md) · F04 · P1
+- **Objetivo:** Completar el almacenamiento cifrado del snapshot móvil, el desbloqueo, el vencimiento y la purga de datos y claves.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/mobile/src/offline/offline-gate.ts`, `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/sqlcipher-candidate.ts`, `apps/mobile/src/offline/secure-key-store.ts`, `apps/mobile/src/offline/secure-purge-ledger-candidate.ts`, `apps/mobile/src/offline/purge-candidate.ts`, `apps/mobile/src/offline/*clock-candidate.ts`, `apps/mobile/modules/offline-monotonic/**` (derivado de ficha S01).
+- **Dependencias:** T-016 (M02), T-012 (A07)
+- **Condiciones de la ficha:** Cifrado, gestión de claves, reloj y alcance del snapshot con pruebas aisladas o emulador. Registrar los escenarios físicos como deuda I02.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08) Sin acceso vencido, sin persistencia web, datos/claves purgados y aislamiento probado.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** DONE · Máquina A · [PR #99](https://github.com/osbaldoXxC/angendaVirtual/pull/99), squash `b7532b8`. `pnpm verify` PASS (294 Vitest y 20 Node/Edge), `quality` y `windows-security` PASS sobre `a104adf`. Captura, bloqueo, reapertura biométrica, vigencia visible y cierre local al primer intento en AVD, con deuda I02.
+- **Programación independiente:** 02/04 · Política pura de vencimiento y ventana con tiempo inyectado en pruebas.
+- **Rutas del corte:** `apps/mobile/src/offline/policy.ts`, `apps/mobile/src/offline/offline-gate.ts`.
+- **Aceptación local:** Bloqueo si el reloj es dudoso. Purga antes de leer a 168 h. Desbloquear no extiende el plazo.
+- **Integración y validación:** H4. Integrar solo con M02 y A07. Probar cifrado de archivos auxiliares, protección de claves y reinstalación con emulador y pruebas aisladas. Registrar el comportamiento de Keystore/Keychain sin verificar en equipos reales como deuda I02.
+- **Subtareas de la ficha**
+  - S01.01. Auditar almacenamiento/llaves
+  - S01.02. ventana 30/90 días por solapamiento
+  - S01.03. desbloqueo y reloj
+  - S01.04. vencimiento 7 días/avisos
+  - S01.05. purga logout/revocación
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas. Ver autorizaciones específicas del paso 2.
+- **Reserva:** Máquina A creó `refs/heads/lease/T-017` el 2026-12-16T05:55:21Z sobre `296c621a2c342dbe5028dc674e4575b6f2c7ba4c`. Git confirmó `[new branch]`.
+- **Evidencia inicial:** `cedc214` (base `296c621`), Node 24.22.3 con reloj, autenticación y almacenamiento ficticios. Pasa ventana civil de 121 fechas, extremos por solapamiento, expiración a 168 h tras desbloqueo, bloqueo ante retroceso y purga ante vencimiento. Reproduje en la base una escritura que volvía a poblar el almacén después de purgar. El ajuste registra la intención durable y espera el fin del acceso antes de borrar. AP187–AP192 y AP212 tienen evidencia parcial según sus casos locales; AP213 requiere suspensión real. Falta integrar el marcador durable y validar almacenamiento y autenticación en equipos físicos.
+- **Alcance autorizado:** el propietario autoriza `apps/mobile/src/MobileApp.tsx` y `apps/mobile/tests/offline-lifecycle.test.ts` para integrar bloqueo, purga y cifrado en el ciclo móvil. Máquina A, escritor único de `MobileApp.tsx` con `lease/contract-mobile-app` sobre `b43017e`; Git confirmó `[new branch]` después de liberar la reserva de T-016.
+- **Avance Máquina A:** fe84ee4, 22 pruebas dirigidas. Chequeo de avisos a 48/24/1 horas sin desbloquear, purga a 168 horas antes de leer y descarte de muestras al bloquear. Marcador nativo de Android compilado en SDK 37. Montaje y ejecución nativa del ciclo completo pendientes de T-016. Dispositivos físicos, iOS y copias fuera del ámbito controlado quedan en I02.
+- **Evidencia IA S01:** `60f2930` en Windows y Android 14/API 34 x86_64, AVD ficticio 480 × 960 px, Wi‑Fi apagado y modo avión. APK `ef00f1819a1dfad09f3af9f3736cec431b663131b9ad215940ad1cb801b3807d`, firma v2/v3 verificada. `adb` y la huella virtual confirmaron captura cifrada con revisión del servidor, ocultación al ir a Home, reapertura autenticada sin red y cierre local exitoso al primer intento. El servidor quedó sin confirmación de cierre porque la red estaba cortada. AP187–AP192 y AP212: `pnpm exec vitest run apps/mobile/tests/offline-lifecycle.test.ts`, 31 PASS con reloj y credencial controlados; vencimiento exacto a 168 h, bloqueo, purga y aislamiento. AP213: simulación de reanudación, sin afirmar purga durante suspensión física. `d8a1fe3` incorpora edad de validación, plazo restante y ocultación al llegar al límite. Validación de dispositivos físicos, OEM/Keychain iOS, suspensión prolongada y ensayos de copias o reinstalación fuera del AVD quedan como deuda aceptada I02.
+
+### T-025 — ML07 — Optimización y registro
+
+- **ID:** T-025
+- **Assignee/Machine:** A
+- **Ficha de origen:** [ML07](docs/gobierno/tareas/ML07.md) · F05 · P2
+- **Objetivo:** Comparar candidatos optimizados en ARM64 y preparar su registro, activación y reversión con evidencia.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/weak_onnx.py`, `packages/agenda_nlu/src/agenda_nlu/int8_turn.py`, `packages/agenda_nlu/src/agenda_nlu/cpu_benchmark.py`, `packages/agenda_nlu/src/agenda_nlu/compact_benchmark.py`, `packages/agenda_nlu/tests/test_weak_onnx.py` (derivado de ficha ML07).
+- **Rutas ratificadas del módulo:** `packages/agenda_nlu/src/agenda_nlu/artifact_manifest.py`, `packages/agenda_nlu/src/agenda_nlu/artifact_registry.py` y tests homónimos con prefijo `test_` en `packages/agenda_nlu/tests/`. Metadatos y registro local ficticio, sin pesos o carga S3.
+- **Dependencias:** T-024 (ML06)
+- **Condiciones de la ficha:** Compatibilidad reproducible local o emulada, activación y retorno simulados. Compatibilidad y activación en infraestructura real quedan como deuda I02/I03.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G06, G07, G08, G09, G10, G12) Candidato seleccionado por IA con evidencia, registro local con contrato S3 privado simulado, últimas tres versiones y activo/rollback protegidos, reserva RAM 20%. Acceso real a S3 y presupuesto de cuenta quedan como deuda I02.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol (high).
+- **Estado:** DONE · PR #87, squash 3ecd23a. FP32 seleccionado para la referencia local.
+- **Registro local.** `65787ef` verifica manifiesto y huellas, activación y rollback explícitos y retención de tres versiones más activa y retorno. Pruebas Python de `test_artifact*.py` PASS 10/10. El almacenamiento y principal son simulados.
+- **Artefactos y paridad.** `e78d0f5` reproduce BigRU ML06 semilla 101 con desarrollo LF autenticado y mide solo 139 casos de validación. FP32 `f453032866f895ba7cd845c67b09c9a025965c7d4c175f24b8354e6b52ab9ab8` se exportó dos veces con la misma huella. Linux aarch64 emulado en QEMU 10.2.1, Python 3.12.16 y ORT 1.32.0 CPU. Fixture `807f5157066f8497bad4bb6055e57f7ed91da85626f2e62469690f147d40674b`. FP32 0/139 cambios de intención y BIO, error máximo 2,3842e-6. INT8 `7a965e13ff9692ae737f6c522760786f19bde53ca121b9cff4e5001c2db3c1ca`: cuatro secuencias con cambio BIO en ARM64 y cinco en Windows. FP16 dc6dffd5e04d1aedd6b302a4128b19bd4c8470aa101abf338ceba8093f84deb8: 0/139 cambios de intención, una secuencia con cambio BIO y error máximo 0,0052414 en ARM64 emulado. FP32 es la representación con paridad demostrada.
+- **Recursos del proceso de ensayo.** Una muestra por secuencia después de recalentar, sin base ni otros servicios: FP32 p50/p95/p99 18,04/26,12/27,37 ms y RSS máximo 192.472 KiB; INT8 17,19/26,00/27,48 ms y 194.348 KiB; FP16 27,63/43,97/57,41 ms y 205.544 KiB. Simular carga, calentamiento, conmutación y retorno entre los FP32 de semillas 101 y 202 conservó paridad en los 139 casos de cada fase, con picos de 204.928 KiB inicial, 213.196 KiB en coexistencia y 221.324 KiB al volver. Incluye intérprete/emulación. La medición de ese proceso se limita a esa fase aislada. No se registraron pesos en Git/S3 ni se activó el candidato.
+- **AP982–AP986. Ensayo local de pila mixta:** cgroup v2 de 2.147.483.648 bytes, muestreo cada 50 ms (472 muestras), swap deshabilitado, pico de 1.587.544.064 bytes y reserva mínima del 26,07 %. PostgreSQL 18.7 con 78 migraciones, Redis 8.0.5, Nginx, API Node 22 con heap viejo de 128 MiB, Vosk x86_64 y QEMU ARM64 para ONNX Runtime 1.32.0. 2.294 lecturas correctas con diez propietarios ficticios, p95 de agenda 20,01 ms y 944 operaciones Redis. El STT del repositorio procesó dos entradas ficticias de 60 s en aproximadamente 1,58 y 1,54 s, ambas con estado de revisión requerida. Conservó paridad FP32 en los 139 casos de validación durante inicio, coexistencia, conmutación y retorno. Cero swap y OOM. G4 y CI verdes.
+- **Deuda I02/I03:** repetir con pila completa en ARM64 real, S3 privado, activación, costo y recuperación operativa. Los ensayos con Vosk en QEMU interrumpieron el candidato al caer por debajo del 20 % y no acreditan esa configuración. Mantener test y holdout cerrados.
+- **Programación independiente:** 04 · Validar esquema local de manifiesto y digest con artefacto ficticio.
+- **Rutas del corte:** `packages/agenda_nlu/src/agenda_nlu/artifact_manifest.py` (ruta futura), `packages/agenda_nlu/tests/test_artifact_manifest.py` (ruta futura).
+- **Aceptación local:** Rechazar digest alterado y proteger versiones activa y de retorno. Sin subir objetos.
+- **Integración y validación:** T-024 para optimizar candidato real. Medir ONNX, precisión y ARM, margen 20 % en sustitución. Activación y S3 separados.
+- **Subtareas de la ficha**
+  - ML07.01. Evaluar ONNX ARM64
+  - ML07.02. comparar FP32 FP16 INT8
+  - ML07.03. medir paridad/CPU/RAM
+  - ML07.04. manifest/hash
+  - ML07.05. plan de activación y rollback
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-024 — ML06 — Calibración y calidad
 

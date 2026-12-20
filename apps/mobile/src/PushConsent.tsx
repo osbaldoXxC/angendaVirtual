@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   AppState,
   Linking,
@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import Constants from "expo-constants";
+import { randomUUID } from "expo-crypto";
 import * as Notifications from "expo-notifications";
 import type { Locale } from "./strings";
 import type { createMobileSession } from "./session/mobile-session";
@@ -23,17 +24,60 @@ const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const tokenPattern =
   /^(?:ExpoPushToken|ExponentPushToken)\[[A-Za-z0-9_-]{1,256}\]$/;
-export function PushConsent({
-  locale,
-  session,
-  onUnauthorized,
-}: {
+type ConsentProps = {
   locale: Locale;
   session: ReturnType<typeof createMobileSession>;
   onUnauthorized(): void;
-}) {
+};
+
+// A foreground lock can unmount the screen while a server mutation is still in
+// flight. Keep its lifetime tied to the transport, across screen remounts.
+const deviceWrites = new WeakSet<ConsentProps["session"]>();
+const writeListeners = new Set<() => void>();
+
+function subscribeToDeviceWrites(listener: () => void) {
+  writeListeners.add(listener);
+  return () => {
+    writeListeners.delete(listener);
+  };
+}
+
+async function writeDevice(
+  session: ConsentProps["session"],
+  path: "/api/v1/push-devices/register" | "/api/v1/push-devices/revoke",
+  body: object,
+) {
+  if (deviceWrites.has(session)) throw new Error("Device update in progress");
+  deviceWrites.add(session);
+  try {
+    for (const listener of writeListeners) listener();
+    return await session.write(path, body);
+  } finally {
+    deviceWrites.delete(session);
+    for (const listener of writeListeners) listener();
+  }
+}
+
+export function PushConsent(props: ConsentProps) {
+  const [boundary, setBoundary] = useState({
+    session: props.session,
+    epoch: 0,
+  });
+  if (boundary.session !== props.session) {
+    setBoundary({ session: props.session, epoch: boundary.epoch + 1 });
+    return null;
+  }
+  return <SessionConsent key={boundary.epoch} {...props} />;
+}
+
+function SessionConsent({ locale, session, onUnauthorized }: ConsentProps) {
   const es = locale === "es-MX";
-  const [busy, setBusy] = useState(false);
+  const [active, setActive] = useState(AppState.currentState === "active");
+  const [preparing, setPreparing] = useState(false);
+  const writing = useSyncExternalStore(subscribeToDeviceWrites, () =>
+    deviceWrites.has(session),
+  );
+  const busy = preparing || writing;
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState<Registration | null>(null);
   const [denied, setDenied] = useState(false);
@@ -43,25 +87,34 @@ export function PushConsent({
     Constants.expoConfig?.extra?.eas?.projectId ??
     Constants.easConfig?.projectId;
   const configured = typeof projectId === "string" && uuid.test(projectId);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const listener = AppState.addEventListener("change", (state) => {
+      setActive(state === "active");
       if (state !== "active") {
         generation.current++;
+        flight.current = false;
         setPending(null);
-        setBusy(false);
+        setPreparing(false);
         setDenied(false);
         setMessage("");
       }
     });
+    setActive(AppState.currentState === "active");
     return () => {
       generation.current++;
       listener.remove();
     };
   }, []);
+  if (!active) return null;
   async function sendRegistration(body: Registration) {
-    if (flight.current) return;
+    if (
+      flight.current ||
+      deviceWrites.has(session) ||
+      AppState.currentState !== "active"
+    )
+      return;
     flight.current = true;
-    setBusy(true);
+    setPreparing(true);
     setMessage("");
     const turn = generation.current;
     try {
@@ -72,12 +125,13 @@ export function PushConsent({
         setDenied(true);
         setMessage(
           es
-            ? "El permiso ya no está concedido. Puedes desactivar el registro en este dispositivo."
-            : "Permission is no longer granted. You can disable this device registration.",
+            ? "El permiso ya no está concedido. El buzón interno sigue disponible. Puedes desactivar el registro de este dispositivo."
+            : "Permission is no longer granted. The internal inbox remains available. You can disable registration for this device.",
         );
         return;
       }
-      const response = await session.write(
+      const response = await writeDevice(
+        session,
         "/api/v1/push-devices/register",
         body,
       );
@@ -118,12 +172,20 @@ export function PushConsent({
             : "Registration could not be confirmed. Retry the same request or disable the device.",
         );
     } finally {
-      flight.current = false;
-      if (turn === generation.current) setBusy(false);
+      if (turn === generation.current) {
+        flight.current = false;
+        setPreparing(false);
+      }
     }
   }
   async function enable() {
-    if (flight.current || pending) return;
+    if (
+      flight.current ||
+      deviceWrites.has(session) ||
+      pending ||
+      AppState.currentState !== "active"
+    )
+      return;
     if (!configured) {
       setMessage(
         es
@@ -132,16 +194,8 @@ export function PushConsent({
       );
       return;
     }
-    if (!globalThis.crypto?.randomUUID) {
-      setMessage(
-        es
-          ? "No se puede generar una clave segura."
-          : "A secure request key cannot be generated.",
-      );
-      return;
-    }
     flight.current = true;
-    setBusy(true);
+    setPreparing(true);
     setDenied(false);
     setMessage("");
     const turn = generation.current;
@@ -166,6 +220,8 @@ export function PushConsent({
         );
         return;
       }
+      const requestKey = randomUUID();
+      if (!uuid.test(requestKey)) throw Error("Key unavailable");
       const token = (
         await Notifications.getExpoPushTokenAsync({
           projectId: projectId as string,
@@ -176,12 +232,10 @@ export function PushConsent({
       const deviceId = await getPushDeviceId(true);
       if (turn !== generation.current) return;
       if (!deviceId) throw Error("Device unavailable");
-      const requestKey = globalThis.crypto.randomUUID();
-      if (!uuid.test(requestKey)) throw Error("Key unavailable");
       const body: Registration = { requestKey, deviceId, token, consent: true };
       setPending(body);
       flight.current = false;
-      setBusy(false);
+      setPreparing(false);
       await sendRegistration(body);
     } catch {
       if (turn === generation.current)
@@ -191,14 +245,21 @@ export function PushConsent({
             : "Could not prepare registration. Check configuration and try again.",
         );
     } finally {
-      flight.current = false;
-      if (turn === generation.current) setBusy(false);
+      if (turn === generation.current) {
+        flight.current = false;
+        setPreparing(false);
+      }
     }
   }
   async function disable() {
-    if (flight.current) return;
+    if (
+      flight.current ||
+      deviceWrites.has(session) ||
+      AppState.currentState !== "active"
+    )
+      return;
     flight.current = true;
-    setBusy(true);
+    setPreparing(true);
     setMessage("");
     const turn = generation.current;
     try {
@@ -214,9 +275,13 @@ export function PushConsent({
         return;
       }
       setPending(null);
-      const response = await session.write("/api/v1/push-devices/revoke", {
-        deviceId,
-      });
+      const response = await writeDevice(
+        session,
+        "/api/v1/push-devices/revoke",
+        {
+          deviceId,
+        },
+      );
       if (turn !== generation.current) return;
       if (!response || response.status === 401) {
         setPending(null);
@@ -227,8 +292,8 @@ export function PushConsent({
         setPending(null);
         setMessage(
           es
-            ? "Registro del dispositivo desactivado. El permiso del sistema se cambia en ajustes."
-            : "Device registration disabled. System permission is changed in settings.",
+            ? "Registro del dispositivo desactivado. El buzón interno sigue disponible. El permiso del sistema se cambia en ajustes."
+            : "Device registration disabled. The internal inbox remains available. System permission is changed in settings.",
         );
         return;
       }
@@ -245,14 +310,16 @@ export function PushConsent({
             : "Deactivation could not be confirmed. You can retry.",
         );
     } finally {
-      flight.current = false;
-      if (turn === generation.current) setBusy(false);
+      if (turn === generation.current) {
+        flight.current = false;
+        setPreparing(false);
+      }
     }
   }
   const button = (label: string, action: () => void, disabled = false) => (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: busy || disabled }}
+      accessibilityState={{ disabled: busy || disabled, busy }}
       disabled={busy || disabled}
       onPress={action}
       style={{

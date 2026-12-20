@@ -1,3 +1,4 @@
+import { randomUUID } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 
 const key = "agenda.push.device.v1";
@@ -27,9 +28,7 @@ export function getPushDeviceId(create: boolean): Promise<string | null> {
       return existing;
     }
     if (!create) return null;
-    if (!globalThis.crypto?.randomUUID)
-      throw new Error("Secure identifier unavailable");
-    const id = globalThis.crypto.randomUUID();
+    const id = randomUUID();
     if (!uuid.test(id)) throw new Error("Secure identifier unavailable");
     await SecureStore.setItemAsync(key, id, options);
     if ((await SecureStore.getItemAsync(key, options)) !== id)

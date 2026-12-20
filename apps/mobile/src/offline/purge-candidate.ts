@@ -1,4 +1,6 @@
 import { deleteOfflineKey, readOfflineKey } from "./secure-key-store";
+import { requireOptionalNativeModule } from "expo";
+import { Platform } from "react-native";
 
 /**
  * Trusted native integration contract. The marker operations must be durable
@@ -12,24 +14,109 @@ export type PurgeLedger = {
 };
 
 /**
- * The provider must remove and verify the database, SQLite sidecars and every
- * native backup/export of this scope. "absent" includes files never created.
- * A provider unable to establish any part of this contract must throw or
- * report an unconfirmed field; Expo SQLite alone is not such a provider.
+ * The provider must remove and verify local database/sidecar files and report
+ * current standard-backup exclusion separately. External, OEM and historical
+ * copies are never enumerated or claimed deleted here. "absent" includes
+ * files never created. Expo SQLite alone is not such a provider.
  */
+export type NativePurgeReport = {
+  handle: string;
+  scopeVersion: "android-no-backup-v1" | "unconfirmed";
+  /** Runtime confirmation for this versioned noBackupFilesDir scope. */
+  standardBackupExclusion: "confirmed" | "unconfirmed";
+  /** Absence inside the configured private database directory. */
+  database: "absent" | "unconfirmed";
+  wal: "absent" | "unconfirmed";
+  shm: "absent" | "unconfirmed";
+  journal: "absent" | "unconfirmed";
+  /** External/OEM/historical copies are never enumerated or claimed deleted here. */
+  backups: "unconfirmed";
+  durable: boolean;
+};
 export type NativePurgeProvider = {
-  removeAndConfirm(handle: string): Promise<{
-    handle: string;
-    database: "absent" | "unconfirmed";
-    wal: "absent" | "unconfirmed";
-    shm: "absent" | "unconfirmed";
-    journal: "absent" | "unconfirmed";
-    backups: "absent" | "unconfirmed";
-    durable: boolean;
-  }>;
+  removeAndConfirm(handle: string): Promise<NativePurgeReport>;
 };
 export type PurgeResult = "complete" | "pending" | "no-pending-intent";
 const handlePattern = /^[a-f0-9]{32}$/;
+
+type AndroidOfflineModule = {
+  databaseDirectory(handle: string): Promise<unknown>;
+  registerOfflineScope(handle: string): Promise<unknown>;
+  removeAndConfirm(handle: string): Promise<unknown>;
+};
+
+function androidOfflineModule(): AndroidOfflineModule {
+  if (Platform.OS !== "android")
+    throw new Error("Android offline storage unavailable");
+  const module = requireOptionalNativeModule<AndroidOfflineModule>(
+    "AgendaMonotonicCandidate",
+  );
+  if (
+    !module ||
+    typeof module.databaseDirectory !== "function" ||
+    typeof module.registerOfflineScope !== "function" ||
+    typeof module.removeAndConfirm !== "function"
+  )
+    throw new Error("Android offline storage unavailable");
+  return module;
+}
+
+/** Registers only a new path-versioned scope; it never migrates a prior database. */
+export async function registerAndroidOfflineScope(
+  handle: string,
+): Promise<string> {
+  if (!handlePattern.test(handle))
+    throw new TypeError("Invalid offline scope handle");
+  const module = androidOfflineModule();
+  if ((await module.registerOfflineScope(handle)) !== "android-no-backup-v1")
+    throw new Error("Android offline scope unavailable");
+  const directory = await module.databaseDirectory(handle);
+  if (typeof directory !== "string" || !directory.startsWith("/"))
+    throw new Error("Android offline storage unavailable");
+  return directory;
+}
+
+/** Resolves the exact registered v1 namespace used by SQLite and purge. */
+export async function getAndroidOfflineDatabaseDirectory(
+  handle: string,
+): Promise<string> {
+  if (!handlePattern.test(handle))
+    throw new TypeError("Invalid offline scope handle");
+  const directory = await androidOfflineModule().databaseDirectory(handle);
+  if (typeof directory !== "string" || !directory.startsWith("/"))
+    throw new Error("Android offline storage unavailable");
+  return directory;
+}
+
+/** Native deletion is accepted only when every local file and the directory sync are confirmed. */
+export function createAndroidNativePurgeProvider(): NativePurgeProvider {
+  const module = androidOfflineModule();
+  return {
+    async removeAndConfirm(handle) {
+      if (!handlePattern.test(handle))
+        throw new TypeError("Invalid offline scope handle");
+      const value = await module.removeAndConfirm(handle);
+      if (!value || typeof value !== "object")
+        throw new Error("Android purge unconfirmed");
+      const report = value as NativePurgeReport;
+      if (
+        report.handle !== handle ||
+        !["absent", "unconfirmed"].includes(report.database) ||
+        !["absent", "unconfirmed"].includes(report.wal) ||
+        !["absent", "unconfirmed"].includes(report.shm) ||
+        !["absent", "unconfirmed"].includes(report.journal) ||
+        (report.scopeVersion !== "android-no-backup-v1" &&
+          report.scopeVersion !== "unconfirmed") ||
+        (report.standardBackupExclusion !== "confirmed" &&
+          report.standardBackupExclusion !== "unconfirmed") ||
+        report.backups !== "unconfirmed" ||
+        typeof report.durable !== "boolean"
+      )
+        throw new Error("Android purge unconfirmed");
+      return report;
+    },
+  };
+}
 
 /**
  * Isolated candidate, not wired to the app or an offline authorization gate.
@@ -67,11 +154,13 @@ export function createPurgeCandidate(input: {
       if (
         report.handle !== handle ||
         report.durable !== true ||
+        report.scopeVersion !== "android-no-backup-v1" ||
+        report.standardBackupExclusion !== "confirmed" ||
         report.database !== "absent" ||
         report.wal !== "absent" ||
         report.shm !== "absent" ||
         report.journal !== "absent" ||
-        report.backups !== "absent"
+        report.backups !== "unconfirmed"
       )
         return "pending";
       // Never clear the marker unless every native deletion was confirmed.
