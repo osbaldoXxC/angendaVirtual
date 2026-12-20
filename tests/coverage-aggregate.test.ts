@@ -293,6 +293,14 @@ it("excludes ignored caches without losing ignored JavaScript application source
     );
 
     const snapshot = createCoverageSnapshot(temporary);
+    if (process.platform === "win32") {
+      const alternateDriveCase =
+        temporary[0].toLowerCase() + temporary.slice(1);
+      expect(createCoverageSnapshot(alternateDriveCase)).toEqual(snapshot);
+    }
+    expect(() => createCoverageSnapshot(app)).toThrow(
+      "Coverage root must be the repository root",
+    );
     expect(Object.keys(snapshot.sourceDigests)).toEqual([
       "apps/web/.fixture/included.tsx",
       "apps/web/app.ts",

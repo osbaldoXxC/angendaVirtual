@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, readdirSync } from "node:fs";
-import { resolve } from "node:path";
+import { lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { relative, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -33,7 +33,7 @@ function hasIgnoredSource(root, relativePath) {
 
 /** Capture committed application sources, including files never hit by tests. */
 export function createCoverageSnapshot(root) {
-  root = resolve(root);
+  root = realpathSync.native(resolve(root));
   const git = (...args) => {
     const result = spawnSync("git", ["-C", root, ...args], {
       encoding: "utf8",
@@ -43,7 +43,10 @@ export function createCoverageSnapshot(root) {
       throw new Error("Cannot verify coverage source repository");
     return result.stdout;
   };
-  if (resolve(git("rev-parse", "--show-toplevel").trim()) !== root)
+  const gitRoot = realpathSync.native(
+    git("rev-parse", "--show-toplevel").trim(),
+  );
+  if (relative(root, gitRoot) !== "")
     throw new Error("Coverage root must be the repository root");
   const assertClean = () => {
     if (git("status", "--porcelain", "--untracked-files=all"))
