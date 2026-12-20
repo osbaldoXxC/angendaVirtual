@@ -43,3 +43,23 @@ En `e3ae94b`, la campaña sintética con custodia PostgreSQL registró 601 prueb
 | Global | 5.934/24.361 (24,35 %) | 917/3.897 (23,53 %) | 4.896/28.647 (17,09 %) | 6.294/27.041 (23,27 %) |
 
 SHA-256 del resumen `fc77b34dd9305b6bccc351f681d8b80bf86c519aaf6efc6f3f38f1ce6a0e4e2f` y mapa `cc88284a9cb502fc50012cb27450dc4eba93a650dc5d5fd83e25a06f4cca0470`. Los ensayos web que lanzan Edge no vuelcan contadores al proceso V8 de Vitest. La medición separada W01 anterior acredita ejecución web y permite identificar la brecha de instrumentación. G05 sigue PARTIAL.
+
+### Cobertura E2E de Edge vinculada al SHA
+
+En `c73c4c0`, las 20 pruebas Node/Edge existentes pasaron bajo captura V8 en Microsoft Edge 158.0.4370.45. Se recogieron 21 páginas y cuatro compilaciones esbuild. Los mapas se resolvieron a las fuentes originales y sus bytes coincidieron con el inventario Git antes y después de la captura. No se modificaron los escenarios, las aserciones ni el flujo normal de `pnpm verify`. El informe comprobó 85 fuentes de aplicación distintas, de las 326 del inventario global.
+
+| Compilación | Páginas | Fuentes | Líneas | Funciones | Ramas | Sentencias |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Aplicación web | 18 | 85 | 1.682/6.660 | 286/1.254 | 1.697/8.790 | 1.725/7.364 |
+| Conversación NLU | 1 | 10 | 753/900 | 133/158 | 810/1.078 | 796/999 |
+| Aclaración de hora | 1 | 3 | 64/65 | 8/8 | 52/61 | 67/70 |
+| Aclaración de día | 1 | 2 | 58/60 | 6/6 | 56/66 | 60/66 |
+
+Para repetir desde el raíz Git limpio, asignar `AGENDA_EDGE_COVERAGE_RAW` a un directorio temporal vacío y ejecutar:
+
+```powershell
+node --import ./experiments/coverage-edge-preload.mjs --test apps/web/tests/calendar-navigation.test.cjs apps/web/tests/nlu-conversation.test.cjs apps/web/tests/local-voice-feedback.test.cjs
+node experiments/coverage-edge-report.mjs $env:AGENDA_EDGE_COVERAGE_RAW <ruta-de-salida-json>
+```
+
+SHA-256 del informe `d32baea8da6dbc088b8a868f295891bd19e49719e4d1480c05ffd869ad420bb6`. Las cuatro filas se conservan como evidencia E2E. Diez fuentes se repiten y dos presentan mapas de elementos distintos entre compilaciones (`NluClockClarification.tsx` y `NluWeekdayClarification.tsx`). Las cifras no se suman ni se trasladan al global de Vitest. G05 sigue parcial hasta medir y verificar la agregación del candidato completo con las cuatro métricas exigidas.
