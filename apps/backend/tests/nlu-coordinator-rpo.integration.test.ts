@@ -1370,6 +1370,68 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             await unconfirmedHost.close();
           }
 
+          const claimedBeforeCancel = Promise.withResolvers<void>();
+          const returnClaim = Promise.withResolvers<void>();
+          let stopConfirmations = 0;
+          const cancelledBeforeInference = vi.fn<TextInference>();
+          const cancelledClaimHost = createMlTextRuntime({
+            prisma: db,
+            redis: {
+              ...queue,
+              async claim(...args) {
+                const grant = await queue.claim(...args);
+                if (grant.status === "claimed") {
+                  claimedBeforeCancel.resolve();
+                  await returnClaim.promise;
+                }
+                return grant;
+              },
+              async confirmStopped(jobId, grantId) {
+                if (++stopConfirmations <= 4)
+                  throw new Error(
+                    "Synthetic Redis outage while releasing an undispatched claim",
+                  );
+                return queue.confirmStopped(jobId, grantId);
+              },
+            },
+            opaqueAccount: (id) => id,
+            infer: cancelledBeforeInference,
+            clock,
+          });
+          try {
+            const waiting = await cancelledClaimHost.submit(
+              session.accessToken,
+              {
+                ownerId,
+                text: "Turno cancelado antes de recibir la concesión",
+                controls: [],
+              },
+            );
+            if (waiting.status !== "admitted")
+              throw new Error("Expected synthetic admission");
+            await claimedBeforeCancel.promise;
+            await expect(
+              cancelledClaimHost.cancel(session.accessToken, waiting.jobId),
+            ).resolves.toEqual({ status: "cancelled" });
+            returnClaim.resolve();
+            await vi.waitFor(
+              async () => {
+                await expect(queue.claim(randomUUID())).resolves.toEqual({
+                  status: "empty",
+                });
+              },
+              { timeout: 5000, interval: 100 },
+            );
+            expect(stopConfirmations).toBe(5);
+            expect(cancelledBeforeInference).not.toHaveBeenCalled();
+            await expect(
+              cancelledClaimHost.poll(session.accessToken, waiting.jobId),
+            ).resolves.toEqual({ status: "CANCELLED" });
+          } finally {
+            returnClaim.resolve();
+            await cancelledClaimHost.close();
+          }
+
           const originReachedClaim = Promise.withResolvers<void>();
           const resumeOrigin = Promise.withResolvers<void>();
           const originInfer = vi.fn<TextInference>();

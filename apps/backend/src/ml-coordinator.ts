@@ -865,6 +865,12 @@ export function createMlTextRuntime(input: {
     return false;
   }
 
+  async function releaseUndispatchedRedisGrant(jobId: string, grantId: string) {
+    if (!(await confirmRedisStop(jobId, grantId))) {
+      stoppedGrant = { jobId, redisGrants: [grantId] };
+    }
+  }
+
   async function reconcileStoppedGrant() {
     const stopped = stoppedGrant;
     if (!stopped) return;
@@ -919,15 +925,11 @@ export function createMlTextRuntime(input: {
       claimRequest = undefined;
       if (grant.status !== "claimed") return;
       const job = pending.get(grant.jobId);
-      if (!job) {
+      if (!job || job.abort.signal.aborted) {
         // Cancellation or expiry can remove the payload while Redis replies.
         // No worker has started for this grant.
-        await confirmRedisStop(grant.jobId, grantId);
-        return;
-      }
-      if (job.abort.signal.aborted) {
         pending.delete(grant.jobId);
-        await confirmRedisStop(grant.jobId, grantId);
+        await releaseUndispatchedRedisGrant(grant.jobId, grantId);
         return;
       }
       executing = { id: grant.jobId, job };
@@ -975,7 +977,8 @@ export function createMlTextRuntime(input: {
           >`SELECT active_job_id FROM ml_coordinator WHERE singleton = TRUE FOR UPDATE`;
           return slot?.active_job_id === null;
         });
-        if (slotEmpty) await confirmRedisStop(grant.jobId, grantId);
+        if (slotEmpty)
+          await releaseUndispatchedRedisGrant(grant.jobId, grantId);
         return;
       }
 
