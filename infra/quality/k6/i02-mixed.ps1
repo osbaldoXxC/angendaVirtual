@@ -1,9 +1,12 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory)][ValidateSet('amd64','arm64')][string] $Arch,
-  [string] $QemuPath
+  [string] $QemuPath,
+  [ValidateRange(1,100)] [int] $Rounds=1,
+  [ValidateRange(1,100)] [int] $RoundsPerCustody=$Rounds
 )
 $ErrorActionPreference='Stop'
+if ($RoundsPerCustody -gt $Rounds) {throw 'RoundsPerCustody excede Rounds'}
 if ($Arch -eq 'arm64') {
   $qemu=(Resolve-Path -LiteralPath $QemuPath -ErrorAction Stop).Path
   if ((Get-FileHash -LiteralPath $qemu).Hash -ne 'd1e62de58bc53965da495299ed52788620f23850e59b4dfdc0fd7371d51d601a') {
@@ -47,7 +50,7 @@ try {
     $runtime=@('--mount',"type=bind,source=$qemu,target=/qemu-arm64,readonly",'--entrypoint','/qemu-arm64')
     $main=@('/usr/local/bin/node','/fixture.mjs')
   }
-  Invoke-Checked docker run --rm --pull never --platform "linux/$arch" --network "container:$lab" --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$bundle,target=/fixture.mjs,readonly" -e AGENDA_ALLOW_SYNTHETIC_DB=1 -e AGENDA_TEST_PREPARED=1 -e "AGENDA_SYNTHETIC_CLUSTER_ID=$cluster" -e 'DATABASE_URL=postgresql://agenda_test:synthetic-test-only@127.0.0.1:5432/agenda_test' @runtime $node @main
+  Invoke-Checked docker run --rm --pull never --platform "linux/$arch" --network "container:$lab" --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$bundle,target=/fixture.mjs,readonly" -e AGENDA_ALLOW_SYNTHETIC_DB=1 -e AGENDA_TEST_PREPARED=1 -e "AGENDA_SYNTHETIC_CLUSTER_ID=$cluster" -e "AGENDA_I02_MIXED_ROUNDS=$Rounds" -e "AGENDA_I02_MIXED_ROUNDS_PER_CUSTODY=$RoundsPerCustody" -e 'DATABASE_URL=postgresql://agenda_test:synthetic-test-only@127.0.0.1:5432/agenda_test' @runtime $node @main
 } finally {
   $env:NODE_PATH=$previousNodePath
   $env:DATABASE_URL=$previousDatabaseUrl

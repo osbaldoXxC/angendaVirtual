@@ -225,3 +225,38 @@ Los percentiles usan rango más próximo. El RSS máximo del proceso conjunto fu
 ```
 
 **G10 parcial.** La campaña verifica escrituras protegidas y lecturas concurrentes en laboratorio. Quedan pendientes la inferencia simultánea, el perfil sostenido de recursos y la carga nativa de destino como deuda de I02/I03. Las cifras describen este ensayo local y no constituyen umbrales de producción.
+
+## Carga mixta en cinco tramos de custodia sintética
+
+Se ejecutaron 100 rondas, en tramos de 20 sobre un clúster PostgreSQL sintético desechable por arquitectura. Cada tramo obtiene su propia prueba de custodia y crea, usa y elimina diez cuentas ficticias. Cada ronda exige que la escritura concurrente rechazada deje intacto el número de citas del propietario, comprueba el aislamiento entre cuentas y verifica que el reintento devuelva el recibo original sin duplicar filas. El contador valida 49 solicitudes por ronda.
+
+Una primera corrida ARM64 de 100 rondas con una sola prueba de custodia devolvió HTTP 503 al reintentar una escritura. La prueba de custodia sintética tiene 60 s de vigencia. El ejecutador por tramos conserva ese plazo y registra por separado el tiempo de las operaciones y el tiempo total, que comprende el relevo y la limpieza de cada tramo.
+
+```powershell
+./infra/quality/k6/i02-mixed.ps1 -Arch amd64 -Rounds 100 -RoundsPerCustody 20
+./infra/quality/k6/i02-mixed.ps1 -Arch arm64 -Rounds 100 -RoundsPerCustody 20 -QemuPath <ruta-del-binario-auditado>
+```
+
+SHA-256 del paquete `6368e3005136030a4d1e13f3978ae0b4f400818ffa3ef062f536adc7a024edb3`.
+
+Las dos ejecuciones pasaron las 4.900 comprobaciones HTTP. Los valores de latencia están en milisegundos y usan el rango más próximo.
+
+| Operación | Muestras por arquitectura | p50 AMD64 | p95 AMD64 | p50 ARM64 emulado | p95 ARM64 emulado |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Escritura concurrente rechazada | 100 | 1,070 | 1,840 | 9,455 | 18,127 |
+| Alta protegida | 1.000 | 10,402 | 14,314 | 59,660 | 93,244 |
+| Lectura propia | 1.900 | 3,688 | 5,605 | 20,763 | 42,132 |
+| Lectura ajena rechazada | 900 | 3,728 | 5,833 | 28,364 | 46,307 |
+| Reintento idempotente | 1.000 | 6,557 | 9,146 | 33,391 | 49,410 |
+
+| Recurso | AMD64 | ARM64 emulado |
+| --- | ---: | ---: |
+| Tiempo total de campaña | 22,115 s | 139,223 s |
+| Tiempo entre solicitudes y comprobaciones en los cinco tramos | 21,219 s | 126,264 s |
+| CPU de usuario durante los tramos | 12,240 s | 125,299 s |
+| CPU de sistema durante los tramos | 2,714 s | 7,694 s |
+| RSS máximo al terminar la campaña | 449.996 KiB | 655.056 KiB |
+
+CPU y RSS corresponden al proceso conjunto de Express y el generador. El RSS es un máximo acumulado informado por `process.resourceUsage()`. En el ensayo preliminar ARM64, el RSS instantáneo de Node devolvió cero bajo QEMU y se descartó como métrica. PostgreSQL se ejecutó por separado en AMD64 y queda fuera de estas cifras.
+
+G10 sigue parcial. La evidencia de AP771 cubre lecturas, escrituras protegidas y consumo del proceso durante una campaña más larga en laboratorio. AP773 queda parcial hasta ensayar la inferencia simultánea. Queda pendiente un perfil con la arquitectura física de destino. El ensayo tampoco mide renovación continua de custodia ni establece umbrales productivos.
