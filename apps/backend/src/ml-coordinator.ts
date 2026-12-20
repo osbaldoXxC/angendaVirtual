@@ -3,6 +3,8 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { runAgendaMutation } from "./calendar-repository.js";
+import type { Dispatch } from "./nlu-running-job.js";
+import { digestOpaqueToken, generateOpaqueToken } from "./opaque-token.js";
 
 const input = z.strictObject({
   kind: z.enum(["NLU", "STT"]),
@@ -227,8 +229,180 @@ export async function getMlJobStatus(
   });
 }
 
-/** Promotion is intentionally disabled: the fair selection policy and the
- * fencing/confirmed-stop protocol have not been approved or verified. */
-export function promoteMlJob(): { status: "unavailable" } {
-  return { status: "unavailable" };
+type Promotion =
+  | { status: "running"; kind: "NLU" | "STT"; dispatch: Dispatch }
+  | { status: "unavailable" };
+
+/** Project the already-selected Redis grant into the durable execution fence.
+ * This operation never selects a pending job or creates another active grant. */
+export async function promoteMlJob(
+  prisma: PrismaClient,
+  input: {
+    jobId: string;
+    grantId: string;
+    deadlineMs: number;
+    accessToken: string;
+    linkRevision: number | null;
+    signal: AbortSignal;
+    isCoordinatorCurrent: (jobId: string, grantId: string) => Promise<boolean>;
+  },
+  clock: () => Date,
+): Promise<Promotion> {
+  const jobId = identifier.safeParse(input.jobId);
+  const grantId = identifier.safeParse(input.grantId);
+  if (
+    !jobId.success ||
+    !grantId.success ||
+    !Number.isSafeInteger(input.deadlineMs)
+  )
+    return { status: "unavailable" };
+  const startedAt = new Date(input.deadlineMs - 60_000);
+  const executionUntil = new Date(input.deadlineMs);
+  const requestedAt = clock();
+  if (!(requestedAt >= startedAt && requestedAt < executionUntil))
+    return { status: "unavailable" };
+  const active = async () =>
+    !input.signal.aborted &&
+    (await input
+      .isCoordinatorCurrent(jobId.data, grantId.data)
+      .catch(() => false)) &&
+    !input.signal.aborted;
+  if (!(await active())) return { status: "unavailable" };
+  const promoted = await runAgendaMutation<Promotion>(
+    prisma,
+    async (tx, admit) => {
+      const actor = await authenticateAccessToken(tx, input.accessToken, clock);
+      if (!actor) return { status: "unavailable" };
+      const [scope] = await tx.$queryRaw<Array<{ owner_id: string }>>`
+      SELECT owner_id FROM ml_jobs WHERE id = ${jobId.data}::uuid
+        AND user_id = ${actor.userId}::uuid AND session_id = ${actor.sessionId}::uuid
+    `;
+      if (!scope || !(await authorizedScope(tx, actor.userId, scope.owner_id)))
+        return { status: "unavailable" };
+      if (scope.owner_id !== actor.userId) {
+        const [link] = await tx.$queryRaw<Array<{ revision: number }>>`
+        SELECT revision FROM owner_assistant_links
+        WHERE owner_id = ${scope.owner_id}::uuid AND assistant_id = ${actor.userId}::uuid
+      `;
+        if (!link || link.revision !== input.linkRevision)
+          return { status: "unavailable" };
+      } else if (input.linkRevision !== null) {
+        return { status: "unavailable" };
+      }
+      const [coordinator] = await tx.$queryRaw<
+        Array<{ generation: bigint; active_job_id: string | null }>
+      >`SELECT generation, active_job_id FROM ml_coordinator WHERE singleton = TRUE FOR UPDATE`;
+      if (!coordinator || coordinator.active_job_id !== null)
+        return { status: "unavailable" };
+      const [job] = await tx.$queryRaw<Array<{ kind: "NLU" | "STT" }>>`
+      SELECT kind FROM ml_jobs WHERE id = ${jobId.data}::uuid AND status = 'WAITING'
+        AND user_id = ${actor.userId}::uuid AND session_id = ${actor.sessionId}::uuid
+        AND owner_id = ${scope.owner_id}::uuid AND admitted_at <= ${startedAt}
+        AND wait_until > ${startedAt} FOR UPDATE
+    `;
+      const now = clock();
+      const current = await authenticateAccessToken(
+        tx,
+        input.accessToken,
+        clock,
+      );
+      if (
+        !job ||
+        current?.sessionId !== actor.sessionId ||
+        !(now >= startedAt && now < executionUntil)
+      )
+        return { status: "unavailable" };
+      await admit();
+      if (!(await active())) return { status: "unavailable" };
+      const generation = coordinator.generation + 1n;
+      const executionToken = generateOpaqueToken();
+      const digest = digestOpaqueToken(executionToken);
+      await tx.$executeRaw`
+      UPDATE ml_jobs SET status = 'RUNNING', started_at = ${startedAt},
+        execution_until = ${executionUntil}, generation = ${generation}, execution_digest = ${digest}
+      WHERE id = ${jobId.data}::uuid
+    `;
+      await tx.$executeRaw`
+      UPDATE ml_coordinator SET generation = ${generation}, active_job_id = ${jobId.data}::uuid
+      WHERE singleton = TRUE
+    `;
+      return {
+        status: "running",
+        kind: job.kind,
+        dispatch: {
+          jobId: jobId.data,
+          generation,
+          executionToken,
+          signal: input.signal,
+          actorId: actor.userId,
+          ownerId: scope.owner_id,
+          sessionId: actor.sessionId,
+          linkRevision: input.linkRevision,
+          isCoordinatorCurrent: active,
+        },
+      };
+    },
+  );
+  return promoted.status === "running" && (await active())
+    ? promoted
+    : { status: "unavailable" };
+}
+
+/** The worker host calls this only after the process has actually stopped.
+ * Release the Redis grant only after the durable fence reports completion. */
+export async function finishStoppedMlGrant(
+  prisma: PrismaClient,
+  grant: Pick<Dispatch, "jobId" | "generation" | "executionToken">,
+  outcome: "succeeded" | "failed",
+  clock: () => Date,
+) {
+  const digest = digestOpaqueToken(grant.executionToken);
+  const result = await runAgendaMutation<
+    | { status: "finished" }
+    | { status: "state-conflict"; outcome: "stale" | "finished" }
+  >(prisma, async (tx, admit) => {
+    const [coordinator] = await tx.$queryRaw<
+      Array<{ generation: bigint; active_job_id: string | null }>
+    >`SELECT generation, active_job_id FROM ml_coordinator WHERE singleton = TRUE FOR UPDATE`;
+    if (coordinator?.generation !== grant.generation)
+      return { status: "state-conflict", outcome: "stale" };
+    const [job] = await tx.$queryRaw<
+      Array<{ status: string; execution_until: Date }>
+    >`
+        SELECT status, execution_until FROM ml_jobs WHERE id = ${grant.jobId}::uuid
+          AND generation = ${grant.generation} AND execution_digest = ${digest} FOR UPDATE
+      `;
+    if (!job) return { status: "state-conflict", outcome: "stale" };
+    if (
+      coordinator.active_job_id === null &&
+      ["CANCELLED", "EXPIRED", "SUCCEEDED", "FAILED"].includes(job.status)
+    )
+      return { status: "state-conflict", outcome: "finished" };
+    if (
+      coordinator.active_job_id !== grant.jobId ||
+      !["CANCEL_REQUESTED", "STOP_REQUIRED", "RUNNING"].includes(job.status)
+    )
+      return { status: "state-conflict", outcome: "stale" };
+
+    await admit();
+    const now = clock();
+    const expired =
+      job.status === "STOP_REQUIRED" || job.execution_until <= now;
+    const status =
+      job.status === "CANCEL_REQUESTED"
+        ? "CANCELLED"
+        : expired
+          ? "EXPIRED"
+          : outcome === "succeeded"
+            ? "SUCCEEDED"
+            : "FAILED";
+    await tx.$executeRaw`
+        UPDATE ml_jobs SET status = ${status}, terminal_at = ${now} WHERE id = ${grant.jobId}::uuid
+      `;
+    await tx.$executeRaw`UPDATE ml_coordinator SET active_job_id = NULL WHERE singleton = TRUE`;
+    return { status: "finished" };
+  });
+  return result.status === "state-conflict"
+    ? { status: result.outcome }
+    : result;
 }

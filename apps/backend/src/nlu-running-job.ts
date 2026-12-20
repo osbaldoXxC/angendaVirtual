@@ -16,6 +16,7 @@ export interface Dispatch {
   sessionId: string;
   ownerId: string;
   linkRevision: number | null;
+  isCoordinatorCurrent?: () => Promise<boolean>;
 }
 
 const unavailable = { status: "unavailable" } as const;
@@ -39,6 +40,7 @@ export function bindRunningExecution<T>(
     sessionId,
     ownerId,
     linkRevision,
+    isCoordinatorCurrent,
   } = dispatch;
   let consumed = false;
   return async () => {
@@ -47,6 +49,8 @@ export function bindRunningExecution<T>(
     try {
       const digest = digestOpaqueToken(executionToken);
       async function readDeadline() {
+        if (isCoordinatorCurrent && !(await isCoordinatorCurrent()))
+          return undefined;
         const rows = await db.$queryRaw<Array<{ execution_until: Date }>>`
           SELECT j.execution_until FROM ml_coordinator c
           JOIN ml_jobs j ON j.id=c.active_job_id AND j.generation=c.generation

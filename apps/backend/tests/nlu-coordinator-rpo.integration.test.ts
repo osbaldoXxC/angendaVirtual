@@ -4,9 +4,12 @@ import { expect, it } from "vitest";
 import {
   admitMlJob,
   cancelMlJob,
+  finishStoppedMlGrant,
   getMlJobStatus,
+  promoteMlJob,
 } from "../src/ml-coordinator.js";
 import { issueAuthenticatedSession } from "../src/session-tokens.js";
+import { generateOpaqueToken } from "../src/opaque-token.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 
 it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
@@ -95,6 +98,71 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
         await expect(
           admitMlJob(db, session.accessToken, { ownerId, kind: "NLU" }, clock),
         ).resolves.toEqual({ status: "saturated" });
+
+        const pending = await db.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM ${schema}.ml_jobs
+          WHERE owner_id = ${ownerId}::uuid AND status = 'WAITING'
+          ORDER BY admitted_at, id
+        `;
+        expect(pending).toHaveLength(5);
+        const grant = {
+          jobId: pending[0].id,
+          grantId: randomUUID(),
+          deadlineMs: clock().getTime() + 60_000,
+          accessToken: session.accessToken,
+          linkRevision: null,
+          signal: new AbortController().signal,
+          isCoordinatorCurrent: async () => true,
+        };
+        await expect(promoteMlJob(unguarded, grant, clock)).resolves.toEqual({
+          status: "unavailable",
+        });
+        await expect(
+          promoteMlJob(
+            db,
+            { ...grant, isCoordinatorCurrent: async () => false },
+            clock,
+          ),
+        ).resolves.toEqual({ status: "unavailable" });
+        const running = await promoteMlJob(db, grant, clock);
+        expect(running.status).toBe("running");
+        if (running.status !== "running")
+          throw new Error("Grant not projected");
+        await expect(
+          getMlJobStatus(db, session.accessToken, grant.jobId, clock),
+        ).resolves.toEqual({ status: "RUNNING" });
+        await expect(
+          promoteMlJob(
+            db,
+            { ...grant, jobId: pending[1].id, grantId: randomUUID() },
+            clock,
+          ),
+        ).resolves.toEqual({ status: "unavailable" });
+        await expect(
+          cancelMlJob(db, session.accessToken, grant.jobId, clock),
+        ).resolves.toEqual({ status: "cancellation-pending" });
+        await expect(
+          finishStoppedMlGrant(
+            db,
+            { ...running.dispatch, executionToken: generateOpaqueToken() },
+            "succeeded",
+            clock,
+          ),
+        ).resolves.toEqual({ status: "stale" });
+        await expect(
+          finishStoppedMlGrant(unguarded, running.dispatch, "succeeded", clock),
+        ).resolves.toEqual({ status: "unavailable" });
+        await expect(
+          getMlJobStatus(db, session.accessToken, grant.jobId, clock),
+        ).resolves.toEqual({ status: "CANCEL_REQUESTED" });
+        for (let attempt = 0; attempt < 2; attempt++) {
+          await expect(
+            finishStoppedMlGrant(db, running.dispatch, "succeeded", clock),
+          ).resolves.toEqual({ status: "finished" });
+        }
+        await expect(
+          getMlJobStatus(db, session.accessToken, grant.jobId, clock),
+        ).resolves.toEqual({ status: "CANCELLED" });
       } finally {
         await db.$transaction([
           db.refreshToken.deleteMany({
