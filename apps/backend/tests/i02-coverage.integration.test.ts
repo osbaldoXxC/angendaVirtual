@@ -1,8 +1,9 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { expect, it } from "vitest";
 import { createApplicationHttpApp } from "../src/application-http.js";
 import { issueAuthenticatedSession } from "../src/session-tokens.js";
+import { hashPasswordBytes } from "../src/password-hash.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 
 async function verifyCivilDraft(
@@ -188,6 +189,7 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
             if (session.status !== "issued")
               throw new Error("Synthetic session required");
             created.push({
+              ownerId: id,
               calendarId: calendar.id,
               appointmentId: appointment.id,
               session,
@@ -197,7 +199,7 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
         });
 
         const verifyRevocation: Array<() => Promise<void>> = [];
-        for (const { calendarId, appointmentId, session } of records) {
+        for (const { ownerId, calendarId, appointmentId, session } of records) {
           const auth = {
             Origin: origin,
             Cookie: "__Host-agenda_access=" + session.accessToken,
@@ -537,6 +539,135 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
             await db.civilAppointment.count({ where: { calendarId } }),
           ).toBe(1);
 
+          if (ownerId === owners[0]) {
+            const [fixture, link] = await db.$transaction([
+              db.timedAppointment.create({
+                data: {
+                  id: randomUUID(),
+                  ownerId,
+                  calendarId,
+                  createdAt: clock(),
+                  startsAt: new Date(clock().getTime() + 172_800_000),
+                  timeZone: "UTC",
+                  title: "Contenido privado al revocar la cita compartida",
+                  reason: "Ensayo",
+                  place: "Local",
+                  modality: "VIRTUAL",
+                  priority: "NORMAL",
+                  visibility: "PRIVATE",
+                },
+              }),
+              db.ownerAssistantLink.create({
+                data: {
+                  id: randomUUID(),
+                  ownerId,
+                  assistantId: foreign.ownerId,
+                  status: "ACTIVE",
+                  revision: 1,
+                },
+              }),
+            ]);
+            await db.userCredential.create({
+              data: {
+                userId: foreign.ownerId,
+                localPart: foreign.ownerId,
+                domainAscii: "example.invalid",
+                passwordHash: await hashPasswordBytes(randomBytes(32)),
+                verifiedAt: clock(),
+              },
+            });
+            const target = appointments + fixture.id;
+            const sharedPath =
+              base +
+              `/api/v1/shared-agendas/${ownerId}/appointments/${fixture.id}`;
+            const otherAuth = {
+              Origin: origin,
+              Cookie: "__Host-agenda_access=" + foreign.session.accessToken,
+            };
+            const previewPath = target + "/privatization-preview";
+            const privatize = target + "/privatize";
+            await expect(request(previewPath)).resolves.toMatchObject({
+              status: 409,
+            });
+            const share = await request(target + "/share", {
+              requestKey: randomUUID(),
+              baseVersion: 1,
+              confirmed: true,
+            });
+            expect(share.status).toBe(200);
+            expect(await share.json()).toEqual({ version: 2 });
+            const beforeAssignment = await request(previewPath);
+            expect(beforeAssignment.status).toBe(200);
+            const oldImpact = await beforeAssignment.json();
+            expect(oldImpact.removedAssignments).toEqual([]);
+            const assign = await request(target + "/assign", {
+              requestKey: randomUUID(),
+              baseVersion: 2,
+              assigneeId: foreign.ownerId,
+            });
+            expect(assign.status).toBe(200);
+            expect(await assign.json()).toEqual({ version: 3 });
+            const delegated = await fetch(sharedPath, { headers: otherAuth });
+            expect(delegated.status).toBe(200);
+            expect(await delegated.json()).toMatchObject({
+              id: fixture.id,
+              title: fixture.title,
+            });
+            const confirmation = {
+              requestKey: randomUUID(),
+              baseVersion: 3,
+              confirmed: true,
+            };
+            const stale = await request(privatize, {
+              ...confirmation,
+              impactToken: oldImpact.impactToken,
+            });
+            expect(stale.status).toBe(409);
+            expect(await stale.json()).toEqual({ code: "IMPACT_CHANGED" });
+            const currentPreview = await request(previewPath);
+            expect(currentPreview.status).toBe(200);
+            const currentImpact = await currentPreview.json();
+            expect(currentImpact).toMatchObject({
+              version: 3,
+              removedAssignments: [
+                { id: expect.any(String), assigneeId: foreign.ownerId },
+              ],
+            });
+            expect(currentImpact.impactToken).not.toBe(oldImpact.impactToken);
+            const input = {
+              ...confirmation,
+              impactToken: currentImpact.impactToken,
+            };
+            for (let attempt = 0; attempt < 2; attempt++) {
+              const changed = await request(privatize, input);
+              expect(changed.status).toBe(200);
+              expect(await changed.json()).toEqual({ version: 4 });
+            }
+            const isolated = await fetch(sharedPath, { headers: otherAuth });
+            expect(isolated.status).toBe(404);
+            expect(await isolated.text()).not.toContain(fixture.title);
+            const ownerDetail = await request(target);
+            expect(await ownerDetail.json()).toMatchObject({
+              visibility: "PRIVATE",
+              version: 4,
+            });
+            expect(
+              await db.appointmentAssignment.findFirstOrThrow({
+                where: { appointmentId: fixture.id },
+              }),
+            ).toMatchObject({ removedAt: expect.any(Date) });
+            expect(
+              await db.ownerAssistantLink.findUnique({
+                where: { id: link.id },
+              }),
+            ).toMatchObject({ status: "ACTIVE", revision: 1 });
+            expect(
+              await db.timedAppointmentRevision.count({
+                where: { appointmentId: fixture.id, operation: "PRIVATIZE" },
+              }),
+            ).toBe(1);
+          }
+
           verifyRevocation.push(async () => {
             await db.authSession.update({
               where: { id: session.sessionId },
@@ -555,6 +686,28 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
         listener.closeAllConnections();
         await new Promise<void>((resolve) => listener.close(() => resolve()));
         await db.$transaction([
+          db.internalNotificationOutbox.deleteMany({
+            where: { notification: { recipientId: { in: owners } } },
+          }),
+          db.internalNotification.deleteMany({
+            where: { recipientId: { in: owners } },
+          }),
+          db.assignmentReminderConfirmation.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.appointmentAcknowledgment.deleteMany({
+            where: { assignment: { ownerId: { in: owners } } },
+          }),
+          db.appointmentAssignmentAudit.deleteMany({
+            where: { assignment: { ownerId: { in: owners } } },
+          }),
+          db.appointmentAssignment.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.ownerAssistantLink.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.userCredential.deleteMany({ where: { userId: { in: owners } } }),
           db.civilSeriesDraftEditReceipt.deleteMany({
             where: { ownerId: { in: owners } },
           }),
