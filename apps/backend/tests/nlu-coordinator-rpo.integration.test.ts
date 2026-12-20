@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
+import { once } from "node:events";
 import { promisify } from "node:util";
 import { Prisma } from "@prisma/client";
 import { expect, it, vi } from "vitest";
+import express from "express";
 import {
   admitMlJob,
   cancelMlJob,
@@ -15,6 +17,7 @@ import { issueAuthenticatedSession } from "../src/session-tokens.js";
 import { generateOpaqueToken } from "../src/opaque-token.js";
 import { createNluAdmissionExperiment } from "../src/nlu-redis-coordinator.js";
 import { outsideAgenda } from "../src/nlu-text-turn.js";
+import { createMlCoordinatorRouter } from "../src/ml-coordinator-http.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 
 it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
@@ -233,6 +236,70 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
           await expect(
             runtime.poll(generateOpaqueToken(), submitted.jobId),
           ).resolves.toEqual({ status: "unauthorized" });
+
+          const origin = "https://agenda.example.invalid";
+          const app = express();
+          app.use(
+            "/api/v1/ml",
+            createMlCoordinatorRouter({
+              prisma: db,
+              clock,
+              channel: { kind: "web", origin },
+              textRuntime: runtime,
+            }),
+          );
+          const server = app.listen(0, "127.0.0.1");
+          try {
+            await once(server, "listening");
+            const address = server.address();
+            if (!address || typeof address === "string")
+              throw new Error("Synthetic listener unavailable");
+            const endpoint = `http://127.0.0.1:${address.port}/api/v1/ml/`;
+            const headers = {
+              Origin: origin,
+              Cookie: `__Host-agenda_access=${session.accessToken}`,
+              "Content-Type": "application/json",
+            };
+            const body = JSON.stringify({
+              ownerId,
+              text: "Otra instrucción ficticia",
+              controls: [],
+            });
+            const denied = await fetch(endpoint, {
+              method: "POST",
+              headers,
+              body,
+            });
+            expect(denied.status).toBe(403);
+            const accepted = await fetch(endpoint, {
+              method: "POST",
+              headers: { ...headers, "X-Agenda-CSRF": "1" },
+              body,
+            });
+            expect(accepted.status).toBe(201);
+            const receipt = await accepted.json();
+            expect(receipt).toEqual({ id: expect.any(String) });
+            await vi.waitFor(
+              async () => {
+                const result = await fetch(endpoint + receipt.id, { headers });
+                expect(result.status).toBe(200);
+                expect(result.headers.get("cache-control")).toContain(
+                  "no-store",
+                );
+                expect(await result.json()).toEqual({
+                  status: "SUCCEEDED",
+                  result: { status: "unsupported", questions: [outsideAgenda] },
+                });
+              },
+              { timeout: 8000, interval: 200 },
+            );
+            expect(infer).toHaveBeenCalledTimes(2);
+          } finally {
+            server.closeAllConnections();
+            await new Promise<void>((resolve, reject) =>
+              server.close((error) => (error ? reject(error) : resolve())),
+            );
+          }
         }
       } finally {
         await db.$transaction([
