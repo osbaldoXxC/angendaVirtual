@@ -124,6 +124,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Integración y validación:** T-029/014/016/018/028 antes de campaña integral. Para cierre local, E2E con emulador, cuatro métricas, seguridad, p95 de laboratorio, modelo de costo y ensayo aislado G11. Registrar pruebas físicas, cargos y recuperación operativa no verificados como deuda I02, con condiciones separadas para un uso real.
 - **Ampliación autorizada por el propietario:** `package.json` y `pnpm-lock.yaml`, solo para `@vitest/coverage-istanbul@5.1.1` de desarrollo. `apps/backend/tests/i02-coverage.integration.test.ts`, `apps/web/tests/i02-coverage.test.tsx` y `apps/mobile/tests/i02-coverage.test.tsx` para las suites sintéticas de I02. Conserva los criterios y el umbral global por métrica.
 - **Ampliación autorizada por el propietario:** `apps/backend/src/timed-appointment-http.ts` para tipar los cuatro límites de paginación de revisiones y correcciones de citas temporizadas y civiles. Pruebas sintéticas en la suite backend de I02. Los contratos HTTP, permisos y criterios se conservan.
+- **Ampliación autorizada por el propietario:** `apps/backend/src/custom-modalities-http.ts` solo para tipar el límite de la primera página del historial de modalidades personalizadas y verificar la regresión con PostgreSQL sintético en I02. T-030 es el único escritor de esa ruta durante la corrección.
 - **Subtareas de la ficha**
   - I02.01. Regresión integral
   - I02.02. agregación V8/Istanbul

@@ -258,6 +258,122 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
               status: 400,
             });
 
+          const categories = base + "/api/v1/categories";
+          const categoryInput = {
+            requestKey: randomUUID(),
+            name: "Ensayo de catálogo I02",
+            color: "#346EA8",
+          };
+          const category = await request(categories + "/", categoryInput);
+          expect(category.status).toBe(201);
+          const savedCategory = await category.json();
+          expect(savedCategory).toMatchObject({ version: 1 });
+          const categoryReplay = await request(categories + "/", categoryInput);
+          expect(categoryReplay.status).toBe(200);
+          expect(await categoryReplay.json()).toEqual(savedCategory);
+          await expect(
+            request(categories + "/", {
+              ...categoryInput,
+              name: "Otro nombre",
+            }),
+          ).resolves.toMatchObject({ status: 409 });
+          const catalog = await request(categories + "/");
+          expect(catalog.status).toBe(200);
+          expect(await catalog.json()).toEqual({
+            items: [
+              {
+                ...savedCategory,
+                name: categoryInput.name,
+                color: categoryInput.color,
+              },
+            ],
+            nextCursor: null,
+          });
+          await expect(
+            request(categories + "/page/" + randomUUID()),
+          ).resolves.toMatchObject({ status: 400 });
+          await expect(
+            request(categories + "/appointments/" + foreign.appointmentId),
+          ).resolves.toMatchObject({ status: 404 });
+          const retire = {
+            requestKey: randomUUID(),
+            baseVersion: 1,
+            confirmed: true,
+          };
+          const categoryRetired = await request(
+            categories + "/" + savedCategory.id + "/retire",
+            retire,
+          );
+          expect(categoryRetired.status).toBe(200);
+          expect(await categoryRetired.json()).toEqual({ version: 2 });
+          const activeCategories = await request(categories + "/");
+          expect(await activeCategories.json()).toEqual({
+            items: [],
+            nextCursor: null,
+          });
+
+          const modalities = base + "/api/v1/custom-modalities/me";
+          const modalityInput = {
+            requestKey: randomUUID(),
+            name: "Modalidad I02",
+          };
+          const modality = await request(modalities + "/create", modalityInput);
+          expect(modality.status).toBe(201);
+          const savedModality = await modality.json();
+          const editModality = await request(
+            modalities + "/" + savedModality.id + "/edit",
+            {
+              ...retire,
+              requestKey: randomUUID(),
+              name: "Modalidad editada I02",
+            },
+          );
+          expect(editModality.status).toBe(200);
+          expect(await editModality.json()).toEqual({
+            id: savedModality.id,
+            version: 2,
+          });
+          const modalityPath = modalities + "/" + savedModality.id;
+          const modalityHistory = await request(modalityPath + "/history");
+          expect(modalityHistory.status).toBe(200);
+          expect(await modalityHistory.json()).toMatchObject({
+            items: [
+              { version: 2, name: "Modalidad editada I02" },
+              { version: 1, name: modalityInput.name },
+            ],
+            nextCursor: null,
+          });
+          const olderModalityRevisions = await request(
+            modalityPath + "/history/page/2",
+          );
+          expect(olderModalityRevisions.status).toBe(200);
+          expect(await olderModalityRevisions.json()).toMatchObject({
+            items: [{ version: 1, name: modalityInput.name }],
+            nextCursor: null,
+          });
+          await expect(
+            request(modalityPath + "/history/page/3"),
+          ).resolves.toMatchObject({ status: 400 });
+          await expect(
+            request(modalityPath + "/retire", retire),
+          ).resolves.toMatchObject({ status: 412 });
+          const modalityRetired = await request(modalityPath + "/retire", {
+            ...retire,
+            requestKey: randomUUID(),
+            baseVersion: 2,
+          });
+          expect(modalityRetired.status).toBe(200);
+          const activeModalities = await request(modalities);
+          expect(await activeModalities.json()).toEqual({
+            items: [],
+            nextCursor: null,
+          });
+          const retiredModalities = await request(modalities + "/retired");
+          expect(await retiredModalities.json()).toMatchObject({
+            items: [{ id: savedModality.id, name: "Modalidad editada I02" }],
+            nextCursor: null,
+          });
+
           await db.authSession.update({
             where: { id: session.sessionId },
             data: { revokedAt: clock() },
@@ -273,6 +389,18 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
         listener.closeAllConnections();
         await new Promise<void>((resolve) => listener.close(() => resolve()));
         await db.$transaction([
+          db.customModalityReceipt.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.customModalityRevision.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.customModality.deleteMany({ where: { ownerId: { in: owners } } }),
+          db.categoryReceipt.deleteMany({ where: { ownerId: { in: owners } } }),
+          db.categoryRevision.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.category.deleteMany({ where: { ownerId: { in: owners } } }),
           db.civilAppointmentRevision.deleteMany({
             where: { ownerId: { in: owners } },
           }),
