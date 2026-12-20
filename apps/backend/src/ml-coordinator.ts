@@ -704,6 +704,13 @@ export function createMlTextRuntime(input: {
   let claimRequest:
     | { grantId: string; localJobIds: string[]; executionDeadline: number }
     | undefined;
+  let stoppedGrant:
+    | {
+        jobId: string;
+        redisGrants: string[];
+        durable?: Pick<Dispatch, "jobId" | "generation" | "executionToken">;
+      }
+    | undefined;
   let running: Promise<void> | undefined;
   let executing: { id: string; job: QueuedText } | undefined;
   let scheduled: ReturnType<typeof setTimeout> | undefined;
@@ -721,7 +728,7 @@ export function createMlTextRuntime(input: {
       scheduled ||
       running ||
       admissions.size ||
-      (!pending.size && !claimRequest)
+      (!pending.size && !claimRequest && !stoppedGrant)
     )
       return;
     scheduled = setTimeout(() => {
@@ -837,7 +844,36 @@ export function createMlTextRuntime(input: {
     return false;
   }
 
+  async function reconcileStoppedGrant() {
+    const stopped = stoppedGrant;
+    if (!stopped) return;
+    // Only the stopped worker's fence survives an outage. Its result is
+    // already discarded, so a delayed settlement cannot publish it.
+    if (stopped.durable) {
+      const done = await settleStoppedMlGrantWithRetry(
+        prisma,
+        stopped.durable,
+        "failed",
+        clock,
+      );
+      if (done.status === "unavailable") return;
+      if (done.status !== "finished") {
+        stoppedGrant = undefined;
+        return;
+      }
+      stopped.durable = undefined;
+    }
+    for (const id of stopped.redisGrants) {
+      if (!(await confirmRedisStop(stopped.jobId, id))) return;
+    }
+    stoppedGrant = undefined;
+  }
+
   async function drain() {
+    if (stoppedGrant) {
+      await reconcileStoppedGrant();
+      return;
+    }
     if (!pending.size && !claimRequest) return;
     try {
       // Retain an ambiguous grant through later scheduler passes, even
@@ -1004,6 +1040,16 @@ export function createMlTextRuntime(input: {
       );
       if (done.status !== "finished") {
         discardResult(grant.jobId);
+        if (done.status === "unavailable") {
+          const { jobId, generation, executionToken } = promoted.dispatch;
+          stoppedGrant = {
+            jobId,
+            redisGrants: unconfirmedRetryGrant
+              ? [grantId, unconfirmedRetryGrant]
+              : [grantId],
+            durable: { jobId, generation, executionToken },
+          };
+        }
         return;
       }
       if (done.terminal !== "SUCCEEDED") discardResult(grant.jobId);
@@ -1013,6 +1059,15 @@ export function createMlTextRuntime(input: {
         (await confirmRedisStop(grant.jobId, unconfirmedRetryGrant));
       if (!originalReleased || !replacementReleased) {
         discardResult(grant.jobId);
+        stoppedGrant = {
+          jobId: grant.jobId,
+          redisGrants: [
+            ...(!originalReleased ? [grantId] : []),
+            ...(!replacementReleased && unconfirmedRetryGrant
+              ? [unconfirmedRetryGrant]
+              : []),
+          ],
+        };
         return;
       }
       if (done.terminal === "SUCCEEDED" && !job.abort.signal.aborted)
@@ -1130,6 +1185,7 @@ export function createMlTextRuntime(input: {
         ),
         running,
       ]).then(async () => {
+        await reconcileStoppedGrant();
         if (!claimRequest) return;
         // Every possible job is local to the original claim, and drain
         // never promoted it. Confirm the exact pair without claiming work.

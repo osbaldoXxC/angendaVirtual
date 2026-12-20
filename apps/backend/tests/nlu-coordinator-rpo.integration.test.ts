@@ -1423,6 +1423,104 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             await contendedHost.close();
           }
 
+          const beforeLongStop = Promise.withResolvers<void>();
+          const finishLongStop = Promise.withResolvers<void>();
+          const allowReconciliation = Promise.withResolvers<void>();
+          const reconciliationLockHeld = Promise.withResolvers<void>();
+          const recoveryConfirmations: Array<[string, string]> = [];
+          const recoveringInference = vi.fn<TextInference>(async () => {
+            beforeLongStop.resolve();
+            await finishLongStop.promise;
+            return { status: "unsupported", questions: [] };
+          });
+          const recoveringHost = createMlTextRuntime({
+            prisma: db,
+            redis: {
+              ...queue,
+              async confirmStopped(jobId, grantId) {
+                recoveryConfirmations.push([jobId, grantId]);
+                if (recoveryConfirmations.length <= 4)
+                  throw new Error("Synthetic Redis outage during settlement");
+                return queue.confirmStopped(jobId, grantId);
+              },
+            },
+            opaqueAccount: (id) => id,
+            infer: recoveringInference,
+            clock,
+          });
+          try {
+            const original = await recoveringHost.submit(session.accessToken, {
+              ownerId,
+              text: "Turno con un corte durante su finalización",
+              controls: [],
+            });
+            if (original.status !== "admitted")
+              throw new Error("Expected a synthetic reconciliation candidate");
+            await beforeLongStop.promise;
+            const lock = db.$transaction(async (tx) => {
+              await tx.$executeRaw`SELECT pg_advisory_xact_lock(320009)`;
+              reconciliationLockHeld.resolve();
+              await allowReconciliation.promise;
+            });
+            try {
+              await Promise.race([reconciliationLockHeld.promise, lock]);
+              finishLongStop.resolve();
+              // Exceed all four immediate retries while keeping the slot held.
+              await new Promise((resolve) => setTimeout(resolve, 1350));
+              await expect(queue.claim(randomUUID())).resolves.toEqual({
+                status: "busy",
+              });
+              await expect(
+                recoveringHost.poll(session.accessToken, original.jobId),
+              ).resolves.toEqual({ status: "RUNNING" });
+            } finally {
+              allowReconciliation.resolve();
+              await lock;
+            }
+            await vi.waitFor(
+              async () => {
+                await expect(queue.claim(randomUUID())).resolves.toEqual({
+                  status: "empty",
+                });
+              },
+              { timeout: 5000, interval: 150 },
+            );
+            await expect(
+              recoveringHost.poll(session.accessToken, original.jobId),
+            ).resolves.toEqual({ status: "FAILED" });
+            expect(recoveryConfirmations).toHaveLength(5);
+            expect(new Set(recoveryConfirmations.map(([id]) => id))).toEqual(
+              new Set([original.jobId]),
+            );
+            expect(
+              new Set(recoveryConfirmations.map(([, grant]) => grant)).size,
+            ).toBe(1);
+            expect(recoveringInference).toHaveBeenCalledTimes(1);
+            const nextText = "Turno posterior al corte de PostgreSQL";
+            const next = await recoveringHost.submit(session.accessToken, {
+              ownerId,
+              text: nextText,
+              controls: [],
+            });
+            if (next.status !== "admitted")
+              throw new Error("Expected a turn after PostgreSQL recovery");
+            await vi.waitFor(
+              async () => {
+                await expect(
+                  recoveringHost.poll(session.accessToken, next.jobId),
+                ).resolves.toMatchObject({ status: "SUCCEEDED" });
+              },
+              { timeout: 5000, interval: 150 },
+            );
+            expect(
+              recoveringInference.mock.calls.map(([text]) => text),
+            ).toEqual(["Turno con un corte durante su finalización", nextText]);
+          } finally {
+            finishLongStop.resolve();
+            allowReconciliation.resolve();
+            await recoveringHost.close();
+          }
+
           const firstAttemptOnly = vi
             .fn<TextInference>(async () => ({
               status: "unsupported",
