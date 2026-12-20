@@ -1,3 +1,8 @@
+import {
+  readSyncReceipt,
+  readTimedPayload,
+  type QueuedOwnedAction,
+} from "../src/offline/sync-coordinator";
 import { describe, expect, it, vi } from "vitest";
 import {
   confirmOnlineApproval,
@@ -115,5 +120,88 @@ describe("I02 mobile offline approval handoff", () => {
         valid,
       );
     }
+  });
+});
+
+describe("I02 mobile synchronization boundaries", () => {
+  it("refuses incompatible modalities, contact data and inverted time ranges", () => {
+    const payload = {
+      title: "Cita ficticia",
+      reason: "Ensayo",
+      place: "Local",
+      modality: "VIRTUAL",
+      timeZone: "UTC",
+      priority: "NORMAL",
+      visibility: "PRIVATE",
+      startsAt: "2027-01-11T09:00:00Z",
+      endsAt: "2027-01-11T10:00:00Z",
+    };
+    expect(
+      readTimedPayload({
+        ...payload,
+        meetingLink: "https://agenda.example.invalid/fixture",
+      }),
+    ).toMatchObject({ modality: "VIRTUAL" });
+    for (const changed of [
+      { modality: "IN_PERSON" },
+      { modality: "CUSTOM", customModalityId: "invalid" },
+      { phoneNumber: "5551234567" },
+      {
+        modality: "PHONE",
+        meetingLink: "https://agenda.example.invalid/fixture",
+      },
+      { endsAt: "2027-01-11T08:00:00Z" },
+      { visibility: "INVALID" },
+    ])
+      expect(readTimedPayload({ ...payload, ...changed })).toBeNull();
+  });
+
+  it("requires typed server receipts before reporting a delegated proposal or comment saved", () => {
+    const delegated = {
+      ...draft,
+      action: "delegatedChange",
+      patch: { title: "Propuesta ficticia" },
+    } satisfies QueuedOwnedAction;
+    const commentId = "00000000-0000-4000-8000-000000000007";
+    const comment = {
+      ...draft,
+      action: "editComment",
+      commentId,
+      commentVersion: 4,
+      text: "Comentario ficticio",
+    } satisfies QueuedOwnedAction;
+    const receipt = (fields: Record<string, unknown>) => ({
+      results: [{ opId: draft.requestKey, status: "applied", ...fields }],
+    });
+    expect(
+      readSyncReceipt(delegated, receipt({ resultId: draft.requestId })),
+    ).toEqual({ state: "uncertain" });
+    expect(
+      readSyncReceipt(
+        delegated,
+        receipt({ resultId: draft.requestId, expiresAt: "invalid" }),
+      ),
+    ).toEqual({ state: "uncertain" });
+    expect(
+      readSyncReceipt(
+        delegated,
+        receipt({
+          resultId: draft.requestId,
+          expiresAt: "2027-01-12T00:00:00Z",
+        }),
+      ),
+    ).toEqual({ state: "submitted", resultId: draft.requestId });
+    expect(
+      readSyncReceipt(comment, receipt({ resultId: commentId, version: 4 })),
+    ).toEqual({ state: "uncertain" });
+    expect(
+      readSyncReceipt(
+        comment,
+        receipt({ resultId: draft.requestId, version: 5 }),
+      ),
+    ).toEqual({ state: "uncertain" });
+    expect(
+      readSyncReceipt(comment, receipt({ resultId: commentId, version: 5 })),
+    ).toEqual({ state: "applied" });
   });
 });

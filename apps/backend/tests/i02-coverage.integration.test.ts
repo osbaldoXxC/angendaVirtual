@@ -6,7 +6,7 @@ import { issueAuthenticatedSession } from "../src/session-tokens.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 
 it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
-  "I02 isolates live search and conditional calendar reads by identity and session state",
+  "I02 isolates reads, timed lifecycle writes and revision pages by owner and session",
   async () => {
     await withSyntheticCustody(async (db) => {
       const origin = "https://agenda.example.invalid";
@@ -102,6 +102,162 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
           await expect(
             search("tolerant/", { type: "TIMED", text: "I02", maxEdits: 3 }),
           ).resolves.toMatchObject({ status: 400 });
+          const appointments = base + "/api/v1/appointments/";
+          const detail = appointments + appointmentId;
+          const request = (path: string, input?: object) =>
+            fetch(path, {
+              method: input ? "POST" : "GET",
+              headers: {
+                ...auth,
+                ...(input
+                  ? { "Content-Type": "application/json", "X-Agenda-CSRF": "1" }
+                  : {}),
+              },
+              ...(input ? { body: JSON.stringify(input) } : {}),
+            });
+          const foreign = records.find(
+            (entry) => entry.appointmentId !== appointmentId,
+          );
+          if (!foreign) throw new Error("Second synthetic owner required");
+          await expect(
+            request(appointments + foreign.appointmentId),
+          ).resolves.toMatchObject({ status: 404 });
+          await expect(
+            request(appointments + foreign.appointmentId + "/cancel", {
+              requestKey: randomUUID(),
+              baseVersion: 1,
+              confirmed: true,
+            }),
+          ).resolves.toMatchObject({ status: 404 });
+
+          const original = await request(detail);
+          expect(original.status).toBe(200);
+          expect(await original.json()).toMatchObject({
+            id: appointmentId,
+            version: 1,
+            cancelledAt: null,
+          });
+          const detailTag = original.headers.get("etag");
+          if (!detailTag) throw new Error("Detail must supply a validator");
+          const conditionalDetail = { ...auth, "If-None-Match": detailTag };
+          await expect(
+            fetch(detail, { headers: conditionalDetail }),
+          ).resolves.toMatchObject({ status: 304 });
+
+          const cancel = {
+            requestKey: randomUUID(),
+            baseVersion: 1,
+            confirmed: true,
+          };
+          await expect(
+            request(detail + "/cancel", { ...cancel, confirmed: false }),
+          ).resolves.toMatchObject({ status: 400 });
+          await expect(
+            request(detail + "/cancel", { ...cancel, baseVersion: 2 }),
+          ).resolves.toMatchObject({ status: 412 });
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const cancelled = await request(detail + "/cancel", cancel);
+            expect(cancelled.status).toBe(200);
+            expect(await cancelled.json()).toEqual({ version: 2 });
+          }
+          const changed = await fetch(detail, { headers: conditionalDetail });
+          expect(changed.status).toBe(200);
+          expect(changed.headers.get("etag")).not.toBe(detailTag);
+          expect(await changed.json()).toMatchObject({
+            id: appointmentId,
+            version: 2,
+            cancelledAt: expect.any(String),
+          });
+
+          const preview = await request(detail + "/deletion-preview");
+          expect(preview.status).toBe(200);
+          const impact = await preview.json();
+          expect(impact).toMatchObject({
+            version: 2,
+            assignments: [],
+            impactToken: expect.stringMatching(/^[0-9a-f]{64}$/),
+          });
+          const deletion = await request(detail + "/delete", {
+            requestKey: randomUUID(),
+            baseVersion: 2,
+            confirmed: true,
+            impactToken: impact.impactToken,
+          });
+          expect(deletion.status).toBe(200);
+          expect(await deletion.json()).toEqual({ version: 3 });
+          await expect(request(detail)).resolves.toMatchObject({ status: 404 });
+          const deleted = await request(appointments + "deleted");
+          expect(deleted.status).toBe(200);
+          expect(await deleted.json()).toMatchObject({
+            items: [{ id: appointmentId, version: 3 }],
+          });
+          const restored = await request(detail + "/restore", {
+            requestKey: randomUUID(),
+            baseVersion: 3,
+            confirmed: true,
+          });
+          expect(restored.status).toBe(200);
+          expect(await restored.json()).toEqual({ version: 4 });
+          const history = await request(detail + "/revisions");
+          expect(history.status).toBe(200);
+          expect(await history.json()).toMatchObject({
+            items: [
+              { version: 4, operation: "RESTORE" },
+              { version: 3, operation: "DELETE" },
+              { version: 2, operation: "CANCEL" },
+            ],
+            nextCursor: null,
+          });
+          const timedPage = await request(detail + "/revisions/page/4");
+          expect(timedPage.status).toBe(200);
+          expect(await timedPage.json()).toMatchObject({
+            items: [{ version: 3 }, { version: 2 }],
+            nextCursor: null,
+          });
+          const civil = await request(appointments + "civil", {
+            calendarId,
+            requestKey: randomUUID(),
+            type: "DATE_ONLY",
+            startDate: new Date(clock().getTime() + 604_800_000)
+              .toISOString()
+              .slice(0, 10),
+            title: "Cita civil sintética",
+            reason: "Ensayo",
+            place: "Local",
+            modality: "VIRTUAL",
+            visibility: "PRIVATE",
+          });
+          expect(civil.status).toBe(201);
+          const civilId: string = (await civil.json()).id;
+          const civilDetail = appointments + "civil/" + civilId;
+          const civilHistory = await request(civilDetail + "/revisions");
+          expect(civilHistory.status).toBe(200);
+          expect(await civilHistory.json()).toMatchObject({
+            items: [{ version: 1, operation: "CREATE" }],
+            nextCursor: null,
+          });
+          for (const empty of [
+            civilDetail + "/revisions/page/1",
+            civilDetail + "/historical-corrections/history",
+            detail + "/historical-corrections/history",
+          ]) {
+            const response = await request(empty);
+            expect(response.status).toBe(200);
+            expect(await response.json()).toEqual({
+              items: [],
+              nextCursor: null,
+            });
+          }
+          for (const invalid of [
+            detail + "/revisions/page/2147483648",
+            civilDetail + "/revisions/page/2147483648",
+            civilDetail + "/historical-corrections/history/page/2147483648",
+            detail + "/historical-corrections/history/page/2147483648",
+          ])
+            await expect(request(invalid)).resolves.toMatchObject({
+              status: 400,
+            });
+
           await db.authSession.update({
             where: { id: session.sessionId },
             data: { revokedAt: clock() },
@@ -117,6 +273,27 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
         listener.closeAllConnections();
         await new Promise<void>((resolve) => listener.close(() => resolve()));
         await db.$transaction([
+          db.civilAppointmentRevision.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.civilAppointmentRequest.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.civilAppointmentCategorySet.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.civilAppointment.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.timedAppointmentMutationReceipt.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.timedAppointmentRevision.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.timedAppointmentAudit.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
           db.timedAppointment.deleteMany({
             where: { ownerId: { in: owners } },
           }),

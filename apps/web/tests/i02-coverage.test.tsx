@@ -1,3 +1,9 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  AppointmentEditor,
+  type EditableAppointment,
+} from "../src/AppointmentEditor";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getConditionalAppointment,
@@ -111,5 +117,56 @@ describe("I02 private web transport", () => {
         status: 200,
       });
     expect(fetch.mock.calls.map(([path]) => path)).toEqual(allowed);
+  });
+});
+
+describe("I02 web appointment editor", () => {
+  const appointment = {
+    id: "00000000-0000-4000-8000-000000000008",
+    calendarId: "00000000-0000-4000-8000-000000000009",
+    title: "Cita <b>ficticia</b>",
+    reason: "Ensayo",
+    place: "Local",
+    address: null,
+    modality: "VIRTUAL",
+    meetingLink: "https://agenda.example.invalid/fixture",
+    priority: "NORMAL",
+    visibility: "PRIVATE",
+    timeZone: "America/New_York",
+    startsAt: "2026-11-01T05:30:00Z",
+    endsAt: "2026-11-01T06:30:00Z",
+    version: 3,
+  } satisfies EditableAppointment;
+  const render = (mode: "edit" | "delete", temporal = appointment) =>
+    renderToStaticMarkup(
+      createElement(AppointmentEditor, {
+        locale: "es-MX",
+        appointment: temporal,
+        calendarId: appointment.calendarId,
+        mode,
+        onClose: vi.fn(),
+        onUnauthorized: vi.fn(),
+        onChanged: vi.fn(),
+      }),
+    );
+
+  it("represents each instant with its own offset during the duplicated DST hour", () => {
+    const page = render("edit");
+    expect(page).toContain('value="2026-11-01T01:30:00-04:00"');
+    expect(page).toContain('value="2026-11-01T01:30:00-05:00"');
+    expect(page).toContain("Cita &lt;b&gt;ficticia&lt;/b&gt;");
+    const invalid = render("edit", {
+      ...appointment,
+      timeZone: "Invalid/Synthetic",
+    });
+    expect(invalid).not.toContain('value="2026-11-01T01:30:00-04:00"');
+    expect(invalid).not.toContain('value="2026-11-01T01:30:00-05:00"');
+  });
+
+  it("keeps deletion disabled before obtaining the server impact preview", () => {
+    const page = render("delete");
+    expect(page).toMatch(
+      /<button[^>]*disabled=""[^>]*>Confirmar eliminación<\/button>/,
+    );
   });
 });
