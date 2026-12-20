@@ -299,6 +299,70 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
           await expect(
             queue.confirmStopped(newJob, syntheticGrant),
           ).resolves.toBe("released");
+
+          const freshInstruction =
+            "Consulta válida después de perder la respuesta";
+          const lostReplyWorker = vi.fn<TextInference>(async () => ({
+            status: "unsupported",
+            questions: [],
+          }));
+          let lostJob: string | undefined;
+          const lostReplyHost = createMlTextRuntime({
+            prisma: db,
+            redis: {
+              ...queue,
+              async admit(id, accountId) {
+                const status = await queue.admit(id, accountId);
+                if (!lostJob) {
+                  expect(status).toBe("admitted");
+                  lostJob = id;
+                  throw new Error("Synthetic Redis response loss");
+                }
+                return status;
+              },
+            },
+            opaqueAccount: (id) => id,
+            infer: lostReplyWorker,
+            clock,
+          });
+          try {
+            await expect(
+              lostReplyHost.submit(session.accessToken, {
+                ownerId,
+                text: "Consulta cuya respuesta Redis se pierde",
+                controls: [],
+              }),
+            ).resolves.toEqual({ status: "unavailable" });
+            expect(lostJob).toBeDefined();
+            await expect(queue.claim(randomUUID())).resolves.toEqual({
+              status: "empty",
+            });
+            await expect(
+              db.mlJob.count({ where: { id: lostJob } }),
+            ).resolves.toBe(0);
+            const next = await lostReplyHost.submit(session.accessToken, {
+              ownerId,
+              text: freshInstruction,
+              controls: [],
+            });
+            if (next.status !== "admitted")
+              throw new Error("Expected a fresh turn after failed admission");
+            await vi.waitFor(
+              async () => {
+                await expect(
+                  lostReplyHost.poll(session.accessToken, next.jobId),
+                ).resolves.toMatchObject({ status: "SUCCEEDED" });
+              },
+              { timeout: 6000, interval: 100 },
+            );
+            expect(lostReplyWorker).toHaveBeenCalledExactlyOnceWith(
+              freshInstruction,
+              expect.anything(),
+            );
+          } finally {
+            await lostReplyHost.close();
+          }
+
           const infer = vi
             .fn<TextInference>(async () => ({
               status: "unsupported",

@@ -930,15 +930,20 @@ export function createMlTextRuntime(input: {
     }
   }
 
-  async function discardWaiting(id: string, job: QueuedText) {
-    await cancelMlJob(prisma, job.accessToken, id, clock).catch(() => {});
-    await redis.cancel(id, job.account).catch(() => {});
+  async function discardWaiting(
+    id: string,
+    accessToken: string,
+    account: string,
+  ) {
+    await cancelMlJob(prisma, accessToken, id, clock).catch(() => {});
+    await redis.cancel(id, account).catch(() => {});
   }
 
   async function admitText(accessToken: string, body: unknown) {
     const parsed = textSubmission.safeParse(body);
     if (!parsed.success) return { status: "invalid" as const };
     let queuedAt = 0;
+    let reservation: { id: string; account: string } | undefined;
     try {
       const admitted = await admitMlJob(
         prisma,
@@ -952,7 +957,12 @@ export function createMlTextRuntime(input: {
           async admit(jobId, actorId) {
             if (closed) return "unavailable";
             queuedAt = clock().getTime();
-            const decision = await redis.admit(jobId, opaqueAccount(actorId));
+            const account = opaqueAccount(actorId);
+            // Record the opaque identity before sending. A lost reply does
+            // not prove that Redis failed to enqueue it.
+            reservation = { id: jobId, account };
+            const decision = await redis.admit(jobId, account);
+            if (decision !== "admitted") reservation = undefined;
             if (decision === "global-limit" || decision === "account-limit")
               return "saturated";
             return decision === "admitted" ? "admitted" : "unavailable";
@@ -960,18 +970,17 @@ export function createMlTextRuntime(input: {
         },
       );
       if (admitted.status !== "admitted" || !admitted.scope) return admitted;
+      if (!reservation) return { status: "unavailable" as const };
       const job: QueuedText = {
         ...parsed.data,
         accessToken,
         scope: admitted.scope,
-        account: opaqueAccount(admitted.scope.actorId),
+        account: reservation.account,
         abort: new AbortController(),
       };
-      if (closed) {
-        await discardWaiting(admitted.jobId, job);
-        return { status: "unavailable" as const };
-      }
+      if (closed) return { status: "unavailable" as const };
       pending.set(admitted.jobId, job);
+      reservation = undefined;
       const expire = setTimeout(
         () => pending.delete(admitted.jobId),
         Math.max(0, queuedAt + 60_000 - clock().getTime()),
@@ -980,6 +989,9 @@ export function createMlTextRuntime(input: {
       return { status: "admitted" as const, jobId: admitted.jobId };
     } catch {
       return { status: "unavailable" as const };
+    } finally {
+      if (reservation)
+        await discardWaiting(reservation.id, accessToken, reservation.account);
     }
   }
 
@@ -1008,7 +1020,9 @@ export function createMlTextRuntime(input: {
       pending.clear();
       closing = Promise.allSettled([
         ...admissions,
-        ...waiting.map(([id, job]) => discardWaiting(id, job)),
+        ...waiting.map(([id, job]) =>
+          discardWaiting(id, job.accessToken, job.account),
+        ),
         running,
       ]).then(() => {});
       return closing;
