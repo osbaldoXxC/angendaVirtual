@@ -55,6 +55,51 @@ class PiperCandidateTests(unittest.TestCase):
             self.assertEqual(sorted(path.name for path in Path(root).iterdir()),
                              ["voice.onnx", "voice.onnx.json"])
 
+    def test_stops_on_the_first_write_that_exceeds_the_preview_budget(self):
+        with TemporaryDirectory() as root:
+            files = self.write_fixture(Path(root))
+            completed_chunks = []
+
+            def synthesize_wav(text, output, *, syn_config):
+                output.setnchannels(1)
+                output.setsampwidth(2)
+                output.setframerate(22050)
+                chunks = 2 if text == "Dentro del límite" else 4
+                for index in range(chunks):
+                    output.writeframesraw(b"\x01\x02" * 10)
+                    completed_chunks.append(index)
+
+            module = SimpleNamespace(
+                PiperVoice=SimpleNamespace(
+                    load=lambda *args, **kwargs: SimpleNamespace(
+                        synthesize_wav=synthesize_wav
+                    )
+                ),
+                SynthesisConfig=lambda **kwargs: SimpleNamespace(**kwargs),
+            )
+            with (
+                patch.dict("sys.modules", {"piper_tts": module}),
+                patch(
+                    "agenda_nlu.piper_adapter.MAX_PREVIEW_WAV_BYTES",
+                    84,
+                    create=True,
+                ),
+            ):
+                candidate = PiperSynthesisCandidate(files)
+                exact = candidate.synthesize("Dentro del límite")
+                self.assertIsInstance(exact, bytes)
+                self.assertEqual(len(exact), 84)
+                with wave.open(BytesIO(exact), "rb") as audio:
+                    self.assertEqual(audio.getnframes(), 20)
+
+                completed_chunks.clear()
+                self.assertIsNone(candidate.synthesize("Fuera del límite"))
+                self.assertEqual(completed_chunks, [0, 1])
+                self.assertEqual(candidate.synthesize("Dentro del límite"), exact)
+
+            self.assertEqual(sorted(path.name for path in Path(root).iterdir()),
+                             ["voice.onnx", "voice.onnx.json"])
+
     @staticmethod
     def write_fixture(path):
         model = path / "voice.onnx"

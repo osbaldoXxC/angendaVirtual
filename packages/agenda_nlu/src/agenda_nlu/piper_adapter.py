@@ -10,6 +10,17 @@ import wave
 from .local_speech import RATES
 
 
+# Laboratory budget for one preview, including the WAV header.
+MAX_PREVIEW_WAV_BYTES = 2 * 1024 * 1024
+
+
+class _PreviewBuffer(BytesIO):
+    def write(self, data) -> int:
+        if self.tell() + memoryview(data).nbytes > MAX_PREVIEW_WAV_BYTES:
+            raise ValueError("Piper preview exceeds the WAV buffer budget")
+        return super().write(data)
+
+
 @dataclass(frozen=True)
 class PiperVoiceFiles:
     model: Path
@@ -64,7 +75,7 @@ class PiperSynthesisCandidate:
         ):
             return None
 
-        with BytesIO() as audio:
+        with _PreviewBuffer() as audio:
             try:
                 with wave.open(audio, "wb") as output:
                     self._voice.synthesize_wav(
