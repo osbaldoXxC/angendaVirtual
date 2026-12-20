@@ -18,6 +18,19 @@ Terraform 1.9.5 en Windows AMD64. Sobre `infra/terraform/agenda/continuity` pasa
 
 G12 sigue parcial. La evidencia cubre aritmética y validación de límites AP549/AP1173/AP1175, con facturación y pruebas reales como deuda. [Fuentes y partidas del presupuesto](../../PRESUPUESTO-Y-GATES.md).
 
+### Comportamiento del modelo en el límite
+
+En Terraform 1.9.5 se comprobó el plan JSON de cuatro escenarios sintéticos mediante `./docs/operacion/evidencias/I02/presupuesto-limites.ps1`. El ejecutor usa un directorio temporal y comprueba que cada plan carezca de cambios de recursos. Las ocho partidas, excepto el impuesto, suman 1,10 USD ficticios. Se varía solo el importe del impuesto en el modelo.
+
+| Escenario sintético | Total USD | Resultado |
+| --- | ---: | --- |
+| Impuesto desconocido | Sin total | `incomplete` |
+| Un microdólar por debajo | 17,999999 | `review_required` |
+| Límite exacto | 18,000000 | `review_required` |
+| Un microdólar por encima | 18,000001 | `over_cap` |
+
+Los cuatro planes conservaron `deployment_ready=false`. Los importes del ensayo son entradas de prueba. G12 conserva pendientes el costo total medido, los impuestos aplicables y el gasto de pruebas y recuperación.
+
 ## PostgreSQL ARM64 con recuperación hasta un punto marcado
 
 Sobre el árbol de `8e42558`, se repitió el incidente con PostgreSQL 18.7 aarch64 emulado en origen y destino. La imagen fijada del laboratorio es `postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a`. QEMU user-mode invocó explícitamente los binarios ARM64 sin instalar intérpretes en el host. Una instancia desechable AMD64 inicializó el directorio; el origen ARM64 generó la copia y el WAL y el destino ARM64 hizo el replay. Los tres volúmenes llevaban etiqueta exclusiva y ningún contenedor publicó puertos ni tuvo red.
