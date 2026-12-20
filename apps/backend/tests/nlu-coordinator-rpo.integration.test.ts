@@ -19,6 +19,7 @@ import { generateOpaqueToken } from "../src/opaque-token.js";
 import {
   createLoopbackNluRedisEvaluator,
   createNluAdmissionExperiment,
+  type NluAdmissionRedis,
 } from "../src/nlu-redis-coordinator.js";
 import { outsideAgenda } from "../src/nlu-text-turn.js";
 import type { TextInference } from "../src/nlu-python-worker.js";
@@ -235,31 +236,68 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             !/^agenda-t026-runtime-[0-9a-f]{10}$/.test(container)
           )
             throw new Error("Expected an isolated runtime fixture container");
-          const queue = createNluAdmissionExperiment(
-            port
-              ? createLoopbackNluRedisEvaluator(Number(port))
-              : {
-                  async eval(script, keys, args) {
-                    const response = await promisify(execFile)(
-                      "docker",
-                      [
-                        "exec",
-                        container!,
-                        "redis-cli",
-                        "--json",
-                        "EVAL",
-                        script,
-                        String(keys.length),
-                        ...keys,
-                        ...args,
-                      ],
-                      { timeout: 3000, maxBuffer: 2048 },
-                    );
-                    return JSON.parse(response.stdout);
-                  },
+          const redis: NluAdmissionRedis = port
+            ? createLoopbackNluRedisEvaluator(Number(port))
+            : {
+                async eval(script, keys, args) {
+                  const response = await promisify(execFile)(
+                    "docker",
+                    [
+                      "exec",
+                      container!,
+                      "redis-cli",
+                      "--json",
+                      "EVAL",
+                      script,
+                      String(keys.length),
+                      ...keys,
+                      ...args,
+                    ],
+                    { timeout: 3000, maxBuffer: 2048 },
+                  );
+                  return JSON.parse(response.stdout);
                 },
-            randomUUID(),
+              };
+          const namespace = randomUUID();
+          const queue = createNluAdmissionExperiment(redis, namespace);
+          const account = randomUUID();
+          const registry = [`nlu-lab:{${namespace}}:seen`];
+          const fillRegistry = `
+            local clock = redis.call('TIME')
+            local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+            for i = 1, 1000 do
+              redis.call('ZADD', KEYS[1], now + tonumber(ARGV[1]), 'synthetic-' .. i)
+            end
+            return redis.call('ZCARD', KEYS[1])
+          `;
+          await expect(
+            redis.eval(fillRegistry, registry, ["60000"]),
+          ).resolves.toBe(1000);
+          await expect(queue.admit(randomUUID(), account)).resolves.toBe(
+            "history-limit",
           );
+          await expect(
+            redis.eval(fillRegistry, registry, ["-1"]),
+          ).resolves.toBe(1000);
+          const newJob = randomUUID();
+          await expect(queue.admit(newJob, account)).resolves.toBe("admitted");
+          await expect(
+            redis.eval("return redis.call('ZCARD', KEYS[1])", registry, []),
+          ).resolves.toBe(1);
+          const syntheticGrant = randomUUID();
+          await expect(queue.claim(syntheticGrant)).resolves.toMatchObject({
+            status: "claimed",
+            jobId: newJob,
+          });
+          await redis.eval(
+            "return redis.call('ZADD', KEYS[1], 0, ARGV[1])",
+            registry,
+            [newJob],
+          );
+          await expect(queue.admit(newJob, account)).resolves.toBe("duplicate");
+          await expect(
+            queue.confirmStopped(newJob, syntheticGrant),
+          ).resolves.toBe("released");
           const infer = vi
             .fn<TextInference>(async () => ({
               status: "unsupported",

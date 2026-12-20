@@ -101,30 +101,37 @@ function readRedisEvalReply(
   throw new Error("Unexpected Redis reply");
 }
 
-// Fixed-size pending state plus a bounded lifetime ID registry. Once the latter
-// fills, this experiment fails closed; it never silently permits ID reuse.
+// Keep admitted IDs for both 60-second processing windows and the 15-minute
+// terminal window. The active marker is retained until the worker stops.
 export const NLU_ADMISSION_LUA = `
 local clock = redis.call('TIME')
 local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local retention = 1020000
 local expired = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', now - 60000)
 for _, id in ipairs(expired) do
   redis.call('ZREM', KEYS[1], id)
   redis.call('HDEL', KEYS[2], id)
 end
-if redis.call('SISMEMBER', KEYS[3], ARGV[1]) == 1 then return 'duplicate' end
-local sequence = redis.call('SCARD', KEYS[3]) + 1
-if sequence > 1000 then return 'history-limit' end
+redis.call('ZREMRANGEBYSCORE', KEYS[3], '-inf', now)
+if redis.call('ZSCORE', KEYS[3], ARGV[1]) or
+   redis.call('HGET', KEYS[2], 'active-id') == ARGV[1] then return 'duplicate' end
+if redis.call('ZCARD', KEYS[3]) >= 1000 then return 'history-limit' end
 if redis.call('ZCARD', KEYS[1]) >= 20 then return 'global-limit' end
-local count = 0
-for _, entry in ipairs(redis.call('HVALS', KEYS[2])) do
-  local account, ordinal = string.match(entry, '^([^:]+):(%d+)$')
-  if not account or #account ~= 36 or not ordinal then return 'invalid' end
+local count, greatest = 0, 0
+for _, id in ipairs(redis.call('ZRANGE', KEYS[1], 0, -1)) do
+  local entry = redis.call('HGET', KEYS[2], id)
+  if not entry then return 'invalid' end
+  local account, ordinalText = string.match(entry, '^([^:]+):(%d+)$')
+  local ordinal = tonumber(ordinalText)
+  if not account or #account ~= 36 or not ordinal or ordinal < 1 then return 'invalid' end
   if account == ARGV[2] then count = count + 1 end
+  greatest = math.max(greatest, ordinal)
 end
 if count >= 5 then return 'account-limit' end
 redis.call('ZADD', KEYS[1], now, ARGV[1])
-redis.call('HSET', KEYS[2], ARGV[1], ARGV[2] .. ':' .. sequence)
-redis.call('SADD', KEYS[3], ARGV[1])
+redis.call('HSET', KEYS[2], ARGV[1], ARGV[2] .. ':' .. (greatest + 1))
+redis.call('ZADD', KEYS[3], now + retention, ARGV[1])
+redis.call('PEXPIRE', KEYS[3], retention)
 return 'admitted'
 `;
 
@@ -164,6 +171,7 @@ if ARGV[1] ~= 'claim' and ARGV[1] ~= 'claim-local' then
     return {'retried', deadline}
   end
   if ARGV[1] ~= 'stopped' then return 'invalid' end
+  redis.call('HDEL', KEYS[2], 'active-id')
   redis.call('DEL', KEYS[3])
   return 'released'
 end
@@ -181,7 +189,7 @@ for _, candidate in ipairs(pending) do
   if not entry then return 'invalid' end
   local owner, ordinalText = string.match(entry, '^([^:]+):(%d+)$')
   local ordinal = tonumber(ordinalText)
-  if not owner or #owner ~= 36 or not ordinal or ordinal < 1 or ordinal > 1000 then return 'invalid' end
+  if not owner or #owner ~= 36 or not ordinal or ordinal < 1 then return 'invalid' end
   local served = tonumber(redis.call('ZSCORE', KEYS[4], owner)) or 0
   if not oldest or served < oldest or (served == oldest and ordinal < firstOrdinal) then
     id, account, oldest, firstOrdinal = candidate, owner, served, ordinal
@@ -201,6 +209,7 @@ local deadline = now + 60000
 redis.call('HSET', KEYS[3], 'id', id, 'grant', ARGV[2],
            'deadline', deadline, 'started', now, 'retried', '0',
            'account', account, 'cancelled', '0')
+redis.call('HSET', KEYS[2], 'active-id', id)
 redis.call('ZADD', KEYS[4], sequence, account)
 redis.call('ZREM', KEYS[1], id)
 redis.call('HDEL', KEYS[2], id)
