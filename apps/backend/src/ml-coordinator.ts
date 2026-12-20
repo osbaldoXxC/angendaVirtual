@@ -720,7 +720,10 @@ export function createMlTextRuntime(input: {
       review: NluReviewSession;
     }
   >();
-  const historyContinuations = new Map<string, string>();
+  const historyContinuations = new Map<
+    string,
+    { conversationId: string; sessionId: string }
+  >();
   const admissions = new Set<Promise<unknown>>();
   let claimRequest:
     | { grantId: string; localJobIds: string[]; executionDeadline: number }
@@ -770,10 +773,8 @@ export function createMlTextRuntime(input: {
     if (job.continuationId === undefined || value.status === "unavailable")
       return;
     const previous = job.continuationId;
-    const conversationId = previous
-      ? historyContinuations.get(previous)
-      : undefined;
-    if (previous && !conversationId) return;
+    const history = previous ? historyContinuations.get(previous) : undefined;
+    if (previous && history?.sessionId !== job.scope.sessionId) return;
     const continuation =
       value.status === "clarification_required" &&
       "continuationId" in value &&
@@ -783,6 +784,9 @@ export function createMlTextRuntime(input: {
     // The same clarification is returned for unchanged input. Do not store
     // another message or renew the conversation reference for that response.
     if (previous && previous === continuation) return;
+    // A restart prompt did not resume the original context.
+    if (previous && value.status === "clarification_required" && !continuation)
+      return;
 
     const replies = {
       review: "Instrucción revisada.",
@@ -803,7 +807,7 @@ export function createMlTextRuntime(input: {
       prisma,
       job.accessToken,
       job.scope,
-      conversationId,
+      history?.conversationId,
       {
         intent: intents.length === 1 ? intents[0] : undefined,
         messages: [
@@ -820,7 +824,10 @@ export function createMlTextRuntime(input: {
       continuation &&
       historyContinuations.size < 1000
     ) {
-      historyContinuations.set(continuation, result.conversationId);
+      historyContinuations.set(continuation, {
+        conversationId: result.conversationId,
+        sessionId: job.scope.sessionId,
+      });
       const expiry = setTimeout(
         () => historyContinuations.delete(continuation),
         30 * 60_000,

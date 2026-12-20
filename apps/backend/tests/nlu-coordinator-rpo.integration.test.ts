@@ -1860,6 +1860,98 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             await retryHost.close();
           }
 
+          const missingDate = "Consulta mis citas";
+          const completedText = "Envía un correo ficticio";
+          const contextInference = vi.fn<TextInference>(async (text) => ({
+            status:
+              text === missingDate ? "clarification_required" : "unsupported",
+            questions: text === missingDate ? ["Indica la fecha."] : [],
+          }));
+          const contextHost = createMlTextRuntime({
+            prisma: db,
+            redis: queue,
+            opaqueAccount: (id) => id,
+            infer: contextInference,
+            clock,
+          });
+          try {
+            const submit = async (
+              text: string,
+              continuationId: string | null,
+            ) => {
+              const admission = await contextHost.submit(session.accessToken, {
+                ownerId,
+                text,
+                controls: [],
+                continuationId,
+              });
+              if (admission.status !== "admitted")
+                throw new Error("Expected synthetic history turn");
+              return vi.waitFor(
+                async () => {
+                  const response = await contextHost.poll(
+                    session.accessToken,
+                    admission.jobId,
+                  );
+                  expect(response.status).toBe("SUCCEEDED");
+                  if (!("result" in response))
+                    throw new Error("Expected an authorized result");
+                  return response.result;
+                },
+                { timeout: 6000, interval: 120 },
+              );
+            };
+            const initial = await submit(missingDate, null);
+            expect(initial.status).toBe("clarification_required");
+            if (
+              !("continuationId" in initial) ||
+              typeof initial.continuationId !== "string"
+            )
+              throw new Error("Expected an active clarification");
+            const conversation = await vi.waitFor(async () =>
+              db.nluHistoryConversation.findFirstOrThrow({
+                where: {
+                  actorId: ownerId,
+                  messages: { some: { content: missingDate } },
+                },
+                select: { id: true },
+              }),
+            );
+            const unchanged = await submit(missingDate, initial.continuationId);
+            expect(unchanged).toMatchObject({
+              status: "clarification_required",
+              continuationId: initial.continuationId,
+            });
+            expect(contextInference).toHaveBeenCalledTimes(1);
+            expect(
+              await submit(completedText, initial.continuationId),
+            ).toMatchObject({
+              status: "unsupported",
+            });
+            await vi.waitFor(
+              async () => {
+                const rows = await db.nluHistoryMessage.findMany({
+                  where: { conversationId: conversation.id },
+                  select: { role: true, content: true },
+                });
+                expect(rows).toHaveLength(4);
+                expect(rows).toEqual(
+                  expect.arrayContaining([
+                    { role: "user", content: missingDate },
+                    { role: "user", content: completedText },
+                  ]),
+                );
+              },
+              { timeout: 6000, interval: 120 },
+            );
+            expect(contextInference.mock.calls.map(([text]) => text)).toEqual([
+              missingDate,
+              completedText,
+            ]);
+          } finally {
+            await contextHost.close();
+          }
+
           const python = process.env.AGENDA_SYNTHETIC_COORDINATOR_PYTHON;
           if (python) {
             const temporaryRoot = await realpath(tmpdir());
