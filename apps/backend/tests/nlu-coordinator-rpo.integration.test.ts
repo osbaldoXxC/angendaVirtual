@@ -934,6 +934,73 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             remoteWorkerStopped.resolve();
             await remoteHost.close();
           }
+
+          const finalizationStarted = Promise.withResolvers<void>();
+          const allowWorkerStop = Promise.withResolvers<void>();
+          const allowCommit = Promise.withResolvers<void>();
+          const lockHeld = Promise.withResolvers<void>();
+          const contendedInfer = vi.fn<TextInference>(async () => {
+            finalizationStarted.resolve();
+            await allowWorkerStop.promise;
+            return { status: "unsupported", questions: [] };
+          });
+          const contendedHost = createMlTextRuntime({
+            prisma: db,
+            redis: queue,
+            opaqueAccount: (id) => id,
+            infer: contendedInfer,
+            clock,
+          });
+          const text = "Turno con cierre en contención";
+          const contended = await contendedHost.submit(session.accessToken, {
+            ownerId,
+            text,
+            controls: [],
+          });
+          if (contended.status !== "admitted")
+            throw new Error(
+              "Expected a worker that can finish under contention",
+            );
+          await finalizationStarted.promise;
+          const lock = db.$transaction(async (tx) => {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(320009)`;
+            lockHeld.resolve();
+            await allowCommit.promise;
+          });
+          try {
+            await Promise.race([lockHeld.promise, lock]);
+            allowWorkerStop.resolve();
+            await new Promise((resolve) => setTimeout(resolve, 210));
+            await expect(queue.claim(randomUUID())).resolves.toEqual({
+              status: "busy",
+            });
+            await expect(
+              contendedHost.poll(session.accessToken, contended.jobId),
+            ).resolves.toEqual({ status: "RUNNING" });
+          } finally {
+            allowCommit.resolve();
+            allowWorkerStop.resolve();
+            await lock;
+          }
+          try {
+            await vi.waitFor(
+              async () => {
+                await expect(
+                  contendedHost.poll(session.accessToken, contended.jobId),
+                ).resolves.toMatchObject({ status: "SUCCEEDED" });
+                await expect(queue.claim(randomUUID())).resolves.toEqual({
+                  status: "empty",
+                });
+              },
+              { timeout: 4000, interval: 100 },
+            );
+            expect(contendedInfer).toHaveBeenCalledExactlyOnceWith(
+              text,
+              expect.anything(),
+            );
+          } finally {
+            await contendedHost.close();
+          }
         }
       } finally {
         await db.$transaction([

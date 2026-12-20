@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as pause } from "node:timers/promises";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
@@ -70,6 +71,7 @@ async function expireWaiting(
 }
 
 const terminalRetentionMs = 15 * 60_000;
+const coordinatorRetryDelaysMs = [0, 100, 250, 500];
 
 async function deleteExpiredJobs(tx: Prisma.TransactionClient, now: Date) {
   const cutoff = new Date(now.getTime() - terminalRetentionMs).toISOString();
@@ -484,7 +486,12 @@ export async function promoteMlJob(
   if (promoted.status !== "running" || (await active())) return promoted;
   // The durable grant committed, but this caller has never started a worker.
   // Close that exact grant under the same write authority before returning.
-  await finishStoppedMlGrant(prisma, promoted.dispatch, "failed", clock);
+  await settleStoppedMlGrantWithRetry(
+    prisma,
+    promoted.dispatch,
+    "failed",
+    clock,
+  );
   return { status: "unavailable" };
 }
 
@@ -578,6 +585,27 @@ async function settleStoppedMlGrant(
   return result.outcome === "finished"
     ? { status: "finished" as const, terminal: result.terminal }
     : { status: "stale" as const };
+}
+
+/** A stopped worker can reconcile the same fenced write after short
+ * PostgreSQL contention. Neither inference nor domain mutations are replayed. */
+async function settleStoppedMlGrantWithRetry(
+  prisma: PrismaClient,
+  grant: Pick<Dispatch, "jobId" | "generation" | "executionToken">,
+  outcome: "succeeded" | "failed",
+  clock: () => Date,
+) {
+  for (const delay of coordinatorRetryDelaysMs) {
+    if (delay) await pause(delay);
+    const result = await settleStoppedMlGrant(
+      prisma,
+      grant,
+      outcome,
+      clock,
+    ).catch(() => ({ status: "unavailable" as const }));
+    if (result.status !== "unavailable") return result;
+  }
+  return { status: "unavailable" as const };
 }
 
 const textSubmission = z.strictObject({
@@ -762,20 +790,31 @@ export function createMlTextRuntime(input: {
       }
       executing = { id: grant.jobId, job };
       pending.delete(grant.jobId);
-      const promoted = await promoteMlJob(
-        prisma,
-        {
-          ...grant,
-          grantId,
-          accessToken: job.accessToken,
-          linkRevision: job.scope.linkRevision,
-          signal: job.abort.signal,
-          isCoordinatorCurrent: async (id) =>
-            id === grant.jobId &&
-            (await redis.canPublish(id, grantId)) === "current",
-        },
-        clock,
-      );
+      const projection: Parameters<typeof promoteMlJob>[1] = {
+        ...grant,
+        grantId,
+        accessToken: job.accessToken,
+        linkRevision: job.scope.linkRevision,
+        signal: job.abort.signal,
+        isCoordinatorCurrent: async (id) =>
+          id === grant.jobId &&
+          (await redis.canPublish(id, grantId)) === "current",
+      };
+      let promoted: Promotion = { status: "unavailable" };
+      for (const delay of coordinatorRetryDelaysMs) {
+        if (delay) await pause(delay);
+        try {
+          promoted = await promoteMlJob(prisma, projection, clock);
+          break;
+        } catch {
+          // Retry only if PostgreSQL proves that this projection did not
+          // leave a durable grant. No worker has been dispatched yet.
+          const [slot] = await prisma.$queryRaw<
+            Array<{ active_job_id: string | null }>
+          >`SELECT active_job_id FROM ml_coordinator WHERE singleton = TRUE`;
+          if (slot?.active_job_id !== null) return;
+        }
+      }
       if (promoted.status !== "running") {
         await prisma.$transaction(async (tx) => {
           const [slot] = await tx.$queryRaw<
@@ -867,7 +906,7 @@ export function createMlTextRuntime(input: {
         expires.unref();
       } else review.close();
       // The worker promise settles only after the child has stopped.
-      const done = await settleStoppedMlGrant(
+      const done = await settleStoppedMlGrantWithRetry(
         prisma,
         promoted.dispatch,
         job.abort.signal.aborted || value.status === "unavailable"
