@@ -408,6 +408,8 @@ export async function promoteMlJob(
       .catch(() => false)) &&
     !input.signal.aborted;
   if (!(await active())) return { status: "unavailable" };
+  let stagedGrant:
+    Pick<Dispatch, "jobId" | "generation" | "executionToken"> | undefined;
   const promoted = await runAgendaMutation<Promotion>(
     prisma,
     async (tx, admit) => {
@@ -466,13 +468,12 @@ export async function promoteMlJob(
       UPDATE ml_coordinator SET generation = ${generation}, active_job_id = ${jobId.data}::uuid
       WHERE singleton = TRUE
     `;
+      stagedGrant = { jobId: jobId.data, generation, executionToken };
       return {
         status: "running",
         kind: job.kind,
         dispatch: {
-          jobId: jobId.data,
-          generation,
-          executionToken,
+          ...stagedGrant,
           signal: input.signal,
           actorId: actor.userId,
           ownerId: scope.owner_id,
@@ -482,7 +483,22 @@ export async function promoteMlJob(
         },
       };
     },
-  );
+  ).catch(async (error: unknown) => {
+    // The transaction may have committed before its response was lost.
+    // This host has never dispatched the worker. The durable fence permits
+    // settlement only if the exact staged grant became current.
+    if (stagedGrant) {
+      const settled = await settleStoppedMlGrantWithRetry(
+        prisma,
+        stagedGrant,
+        "failed",
+        clock,
+      );
+      if (settled.status === "finished")
+        return { status: "unavailable" as const };
+    }
+    throw error;
+  });
   if (promoted.status !== "running" || (await active())) return promoted;
   // The durable grant committed, but this caller has never started a worker.
   // Close that exact grant under the same write authority before returning.

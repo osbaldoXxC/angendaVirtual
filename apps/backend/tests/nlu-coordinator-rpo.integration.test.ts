@@ -27,6 +27,28 @@ import type { TextInference } from "../src/nlu-python-worker.js";
 import { nluStoppedBeforeInference } from "../src/nlu-queue-policy.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 
+const fault = vi.hoisted(() => ({
+  afterPromotion: undefined as (() => void) | undefined,
+}));
+
+vi.mock(import("../src/calendar-repository.js"), async (loadOriginal) => {
+  const original = await loadOriginal();
+  return {
+    ...original,
+    runAgendaMutation: (async (...args) => {
+      const result = await original.runAgendaMutation(...args);
+      if (
+        result !== null &&
+        typeof result === "object" &&
+        "status" in result &&
+        result.status === "running"
+      )
+        fault.afterPromotion?.();
+      return result;
+    }) as typeof original.runAgendaMutation,
+  };
+});
+
 it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
   "writes admission and cancellation under prepared recovery authority",
   async () => {
@@ -386,6 +408,71 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             );
           } finally {
             await lostReplyHost.close();
+          }
+
+          const interruptedInference = vi.fn<TextInference>(async () => ({
+            status: "unsupported",
+            questions: [],
+          }));
+          const interruptedHost = createMlTextRuntime({
+            prisma: db,
+            redis: queue,
+            opaqueAccount: (id) => id,
+            infer: interruptedInference,
+            clock,
+          });
+          let droppedCommitReplies = 0;
+          try {
+            fault.afterPromotion = () => {
+              fault.afterPromotion = undefined;
+              droppedCommitReplies++;
+              throw new Error(
+                "Synthetic lost response after durable promotion",
+              );
+            };
+            const interrupted = await interruptedHost.submit(
+              session.accessToken,
+              {
+                ownerId,
+                text: "Turno sin respuesta de confirmación",
+                controls: [],
+              },
+            );
+            if (interrupted.status !== "admitted")
+              throw new Error("Expected a synthetic admission");
+            await vi.waitFor(
+              async () => {
+                await expect(
+                  interruptedHost.poll(session.accessToken, interrupted.jobId),
+                ).resolves.toEqual({ status: "FAILED" });
+              },
+              { timeout: 5000 },
+            );
+            expect(droppedCommitReplies).toBe(1);
+            expect(interruptedInference).not.toHaveBeenCalled();
+            const followupText = "Turno después de reconciliar PostgreSQL";
+            const next = await interruptedHost.submit(session.accessToken, {
+              ownerId,
+              text: followupText,
+              controls: [],
+            });
+            if (next.status !== "admitted")
+              throw new Error("Expected admission after reconciliation");
+            await vi.waitFor(
+              async () => {
+                await expect(
+                  interruptedHost.poll(session.accessToken, next.jobId),
+                ).resolves.toMatchObject({ status: "SUCCEEDED" });
+              },
+              { timeout: 5000 },
+            );
+            expect(interruptedInference).toHaveBeenCalledExactlyOnceWith(
+              followupText,
+              expect.anything(),
+            );
+          } finally {
+            fault.afterPromotion = undefined;
+            await interruptedHost.close();
           }
 
           const infer = vi
