@@ -16,6 +16,11 @@ import {
 import { createAndroidPersistentClockCandidate } from "./android-persistent-clock-candidate";
 import { createOfflineGate } from "./offline-gate";
 import type { OfflineSnapshotItem } from "./policy";
+import {
+  createOfflineSyncCoordinator,
+  type TimedPayload,
+} from "./sync-coordinator";
+import type { createMobileSession } from "../session/mobile-session";
 
 const handlePattern = /^[a-f0-9]{32}$/;
 const keyPattern = /^[a-f0-9]{64}$/;
@@ -195,33 +200,25 @@ export async function openSqlCipherCandidate(input: {
         );
         assertOpen();
       },
-      async replaceIfUnchanged(
+      async removeIfUnchanged(
         itemId: string,
         expected: Uint8Array,
-        replacement: Uint8Array,
       ): Promise<void> {
         validate("queue", itemId);
-        if (
-          !(expected instanceof Uint8Array) ||
-          !(replacement instanceof Uint8Array) ||
-          !expected.byteLength ||
-          !replacement.byteLength
-        )
+        if (!(expected instanceof Uint8Array) || !expected.byteLength)
           throw new TypeError("Invalid queue transition");
         const result = await assertOpen().runAsync(
-          "UPDATE payloads SET payload = ? WHERE area = 'queue' AND item_id = ? AND payload = ?",
-          replacement,
+          "DELETE FROM payloads WHERE area = 'queue' AND item_id = ? AND payload = ?",
           itemId,
           expected,
         );
         if (result.changes !== 1) throw new Error("Queue item changed");
         assertOpen();
       },
-      /** Compare-and-swap the old record and insert its successor atomically. */
-      async replaceAndInsert(
+      /** Remove the obsolete draft with a compare-and-swap and insert its successor atomically. */
+      async removeAndInsert(
         oldId: string,
         expected: Uint8Array,
-        replacement: Uint8Array,
         newId: string,
         successor: Uint8Array,
       ): Promise<void> {
@@ -229,7 +226,7 @@ export async function openSqlCipherCandidate(input: {
         validate("queue", newId);
         if (
           oldId === newId ||
-          ![expected, replacement, successor].every(
+          ![expected, successor].every(
             (x) => x instanceof Uint8Array && x.byteLength > 0,
           )
         )
@@ -238,8 +235,7 @@ export async function openSqlCipherCandidate(input: {
         await db.withTransactionAsync(async () => {
           assertOpen();
           const changed = await db.runAsync(
-            "UPDATE payloads SET payload = ? WHERE area = 'queue' AND item_id = ? AND payload = ?",
-            replacement,
+            "DELETE FROM payloads WHERE area = 'queue' AND item_id = ? AND payload = ?",
             oldId,
             expected,
           );
@@ -263,6 +259,17 @@ type OfflineScope = Pick<
   "origin" | "actorId" | "ownerId" | "sessionId"
 >;
 type SnapshotStore = Awaited<ReturnType<typeof openSqlCipherCandidate>>;
+export type OfflineOwnedComment = { id: string; text: string; version: number };
+export type OfflineOwnAssignment = {
+  id: string;
+  acknowledgment: "pending" | "acknowledged";
+};
+export type OfflineAgendaItem = OfflineSnapshotItem & {
+  draftBase?: TimedPayload;
+  ownComments?: OfflineOwnedComment[];
+  ownAssignments?: OfflineOwnAssignment[];
+  pendingOwnerRequests?: string[];
+};
 const snapshotKey = "00000000000000000000000000000001";
 
 /** Only Android has the complete clock and backup-excluded vault adapters. */
@@ -295,8 +302,12 @@ export function createAndroidOfflineSnapshot(
   }
 
   function createContext(enrollment: AndroidOfflineEnrollment) {
-    const { handle, actorId, ownerId } = enrollment;
+    const { handle, actorId, ownerId, sessionId } = enrollment;
     let database: SnapshotStore | null = null;
+    let calendarId: string | undefined;
+    let assignees: readonly string[] = [];
+    let coordinator: ReturnType<typeof createOfflineSyncCoordinator> | null =
+      null;
     const clock = createAndroidPersistentClockCandidate({
       handle,
       scope: {
@@ -332,7 +343,29 @@ export function createAndroidOfflineSnapshot(
     return {
       clock,
       gate,
+      queue(session: ReturnType<typeof createMobileSession>) {
+        if (!database || gate.getState() !== "open") return null;
+        coordinator ??= createOfflineSyncCoordinator({
+          gate,
+          store: database,
+          session,
+          actorId,
+          ownerId,
+          sessionId,
+          codec: {
+            encode: (value) => new TextEncoder().encode(value),
+            decode: (value) => new TextDecoder().decode(value),
+          },
+        });
+        return {
+          coordinator,
+          scope: { origin, actorId, ownerId, sessionId },
+          calendarId,
+          assignees,
+        };
+      },
       lock() {
+        coordinator?.stop();
         gate.lock();
         clock.invalidate();
       },
@@ -348,6 +381,34 @@ export function createAndroidOfflineSnapshot(
           initialize,
         });
         return database;
+      },
+      setSnapshotMetadata(id: unknown, values: unknown) {
+        calendarId =
+          typeof id === "string" && uuidPattern.test(id) ? id : undefined;
+        assignees = Array.isArray(values)
+          ? [
+              ...new Set(
+                values.filter(
+                  (value): value is string =>
+                    typeof value === "string" && uuidPattern.test(value),
+                ),
+              ),
+            ]
+          : [];
+      },
+      async replaceSnapshot(items: readonly OfflineAgendaItem[]) {
+        if (!database) return false;
+        const store = database;
+        const payload = new TextEncoder().encode(
+          JSON.stringify({ items, calendarId, assignees }),
+        );
+        try {
+          return await gate.write(() =>
+            store.write("snapshot", snapshotKey, payload),
+          );
+        } finally {
+          payload.fill(0);
+        }
       },
     };
   }
@@ -395,7 +456,9 @@ export function createAndroidOfflineSnapshot(
       scope: OfflineScope,
       revalidateAndLoad: () => Promise<{
         scope: OfflineScope;
-        items: OfflineSnapshotItem[];
+        items: OfflineAgendaItem[];
+        calendarId?: string;
+        assignees?: string[];
       } | null>,
     ) {
       const expected = version;
@@ -451,11 +514,15 @@ export function createAndroidOfflineSnapshot(
 
           const context = createContext(enrollment);
           current = context;
-          const items: OfflineSnapshotItem[] = [];
+          const items: OfflineAgendaItem[] = [];
+          let calendarId: string | undefined;
+          let assignees: string[] | undefined;
           const validated = await context.clock.validateOnline(async () => {
             const loaded = await revalidateAndLoad();
             if (!loaded || !active(expected)) return null;
             items.push(...loaded.items);
+            calendarId = loaded.calendarId;
+            assignees = loaded.assignees;
             return loaded.scope;
           });
           if (!validated || !active(expected)) return "unavailable";
@@ -465,7 +532,9 @@ export function createAndroidOfflineSnapshot(
 
           const written = await context.gate.write(async () => {
             const store = await context.openStore(true);
-            const payload = new TextEncoder().encode(JSON.stringify(items));
+            const payload = new TextEncoder().encode(
+              JSON.stringify({ items, calendarId, assignees }),
+            );
             try {
               await store.write("snapshot", snapshotKey, payload);
             } finally {
@@ -487,15 +556,27 @@ export function createAndroidOfflineSnapshot(
         }
       });
     },
-    open() {
+    open(online?: {
+      sessionId: string;
+      verifyScope: (scope: OfflineScope) => Promise<boolean>;
+    }) {
       const expected = version;
-      return run(async (): Promise<OfflineSnapshotItem[] | null> => {
+      return run(async (): Promise<OfflineAgendaItem[] | null> => {
         if (!active(expected)) return null;
         let opened = false;
         try {
           await clearCurrent();
           const enrollment = await enrollmentStore.read();
           if (!enrollment || enrollment.origin !== origin) return null;
+          if (online && enrollment.sessionId !== online.sessionId) {
+            await purgeEnrollment(enrollment);
+            return null;
+          }
+          if (
+            online &&
+            (!(await online.verifyScope(enrollment)) || !active(expected))
+          )
+            return null;
           if (
             enrollment.state !== "ready" ||
             (await ledger.isMarked(enrollment.handle))
@@ -517,12 +598,23 @@ export function createAndroidOfflineSnapshot(
           if (!payload) return null;
           try {
             if (!active(expected)) return null;
-            const items: unknown = JSON.parse(
+            const saved: unknown = JSON.parse(
               new TextDecoder().decode(payload),
             );
+            // S01 stored an array. Preserve access to those encrypted copies.
+            const items = Array.isArray(saved)
+              ? saved
+              : saved && typeof saved === "object" && "items" in saved
+                ? saved.items
+                : null;
             if (!Array.isArray(items)) return null;
+            if (saved && typeof saved === "object" && "calendarId" in saved)
+              context.setSnapshotMetadata(
+                saved.calendarId,
+                "assignees" in saved ? saved.assignees : undefined,
+              );
             opened = true;
-            return items as OfflineSnapshotItem[];
+            return items as OfflineAgendaItem[];
           } finally {
             payload.fill(0);
           }
@@ -535,6 +627,20 @@ export function createAndroidOfflineSnapshot(
     },
     checkLease() {
       return run(async () => current?.gate.checkLease());
+    },
+    queue(session: ReturnType<typeof createMobileSession>) {
+      const expected = version;
+      return run(async () =>
+        active(expected) ? (current?.queue(session) ?? null) : null,
+      );
+    },
+    replaceSnapshot(items: readonly OfflineAgendaItem[]) {
+      const expected = version;
+      return run(async () =>
+        active(expected)
+          ? ((await current?.replaceSnapshot(items)) ?? false)
+          : false,
+      );
     },
   };
 }
