@@ -774,6 +774,9 @@ export function createMlTextRuntime(input: {
     if (!pending.size) return;
     try {
       let grantId = randomUUID();
+      // Bound the local execution window from before the Redis round trip.
+      // Redis enforces its independent deadline on its own clock.
+      const executionDeadline = clock().getTime() + 60_000;
       const grant = await redis.claim(grantId, [...pending.keys()]);
       if (grant.status !== "claimed") return;
       const job = pending.get(grant.jobId);
@@ -791,8 +794,9 @@ export function createMlTextRuntime(input: {
       executing = { id: grant.jobId, job };
       pending.delete(grant.jobId);
       const projection: Parameters<typeof promoteMlJob>[1] = {
-        ...grant,
+        jobId: grant.jobId,
         grantId,
+        deadlineMs: executionDeadline,
         accessToken: job.accessToken,
         linkRevision: job.scope.linkRevision,
         signal: job.abort.signal,
@@ -864,7 +868,7 @@ export function createMlTextRuntime(input: {
         if (retried.status !== "retried") return null;
         grantId = nextGrant;
         if (
-          retried.deadlineMs !== execution.deadline ||
+          retried.deadlineMs !== grant.deadlineMs ||
           !(await currentExecution(execution)) ||
           !(await authorizeExecutionScope(
             prisma,

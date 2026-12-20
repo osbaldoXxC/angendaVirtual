@@ -233,32 +233,36 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
           if (port && port !== "55187")
             throw new Error("Expected the isolated Redis loopback fixture");
           if (
-            container &&
+            !container ||
             !/^agenda-t026-runtime-[0-9a-f]{10}$/.test(container)
           )
             throw new Error("Expected an isolated runtime fixture container");
+          const setupRedis: NluAdmissionRedis = {
+            async eval(script, keys, args) {
+              const response = await promisify(execFile)(
+                "docker",
+                [
+                  "exec",
+                  container,
+                  "redis-cli",
+                  "--json",
+                  "EVAL",
+                  script,
+                  String(keys.length),
+                  ...keys,
+                  ...args,
+                ],
+                { timeout: 3000, maxBuffer: 2048 },
+              );
+              return JSON.parse(response.stdout);
+            },
+          };
+          // Seed the disposable Redis via its fixture console. The runtime
+          // path can then exercise the real loopback evaluator, which accepts
+          // only the two runtime scripts and rejects the seed operations.
           const redis: NluAdmissionRedis = port
             ? createLoopbackNluRedisEvaluator(Number(port))
-            : {
-                async eval(script, keys, args) {
-                  const response = await promisify(execFile)(
-                    "docker",
-                    [
-                      "exec",
-                      container!,
-                      "redis-cli",
-                      "--json",
-                      "EVAL",
-                      script,
-                      String(keys.length),
-                      ...keys,
-                      ...args,
-                    ],
-                    { timeout: 3000, maxBuffer: 2048 },
-                  );
-                  return JSON.parse(response.stdout);
-                },
-              };
+            : setupRedis;
           const namespace = randomUUID();
           const queue = createNluAdmissionExperiment(redis, namespace);
           const account = randomUUID();
@@ -272,25 +276,29 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             return redis.call('ZCARD', KEYS[1])
           `;
           await expect(
-            redis.eval(fillRegistry, registry, ["60000"]),
+            setupRedis.eval(fillRegistry, registry, ["60000"]),
           ).resolves.toBe(1000);
           await expect(queue.admit(randomUUID(), account)).resolves.toBe(
             "history-limit",
           );
           await expect(
-            redis.eval(fillRegistry, registry, ["-1"]),
+            setupRedis.eval(fillRegistry, registry, ["-1"]),
           ).resolves.toBe(1000);
           const newJob = randomUUID();
           await expect(queue.admit(newJob, account)).resolves.toBe("admitted");
           await expect(
-            redis.eval("return redis.call('ZCARD', KEYS[1])", registry, []),
+            setupRedis.eval(
+              "return redis.call('ZCARD', KEYS[1])",
+              registry,
+              [],
+            ),
           ).resolves.toBe(1);
           const syntheticGrant = randomUUID();
           await expect(queue.claim(syntheticGrant)).resolves.toMatchObject({
             status: "claimed",
             jobId: newJob,
           });
-          await redis.eval(
+          await setupRedis.eval(
             "return redis.call('ZADD', KEYS[1], 0, ARGV[1])",
             registry,
             [newJob],
@@ -371,7 +379,21 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             .mockResolvedValueOnce(nluStoppedBeforeInference);
           const runtime = createMlTextRuntime({
             prisma: db,
-            redis: queue,
+            redis: {
+              ...queue,
+              async claim(...args) {
+                const result = await queue.claim(...args);
+                return result.status === "claimed"
+                  ? { ...result, deadlineMs: result.deadlineMs + 2000 }
+                  : result;
+              },
+              async retryAfterStop(...args) {
+                const result = await queue.retryAfterStop(...args);
+                return result.status === "retried"
+                  ? { ...result, deadlineMs: result.deadlineMs + 2000 }
+                  : result;
+              },
+            },
             opaqueAccount: (syntheticId) => syntheticId,
             infer,
             clock,
@@ -509,6 +531,11 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             const nluPath = "/api/v1/ml/";
             const base = new URL(endpoint).origin;
             const requests: Array<{ path: string; method: string }> = [];
+            const responses: Array<{
+              operation: string;
+              status: number;
+              jobState?: string;
+            }> = [];
             const nativeFetch = globalThis.fetch;
             let interrupted = false;
             vi.stubGlobal(
@@ -524,6 +551,7 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
                   !interrupted
                 ) {
                   interrupted = true;
+                  responses.push({ operation: "poll (injected)", status: 503 });
                   return new Response(null, { status: 503 });
                 }
                 if (method === "POST" && path === nluPath)
@@ -536,23 +564,40 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
                 const browserHeaders = new Headers(options.headers);
                 browserHeaders.set("Origin", origin);
                 browserHeaders.set("Cookie", headers.Cookie);
-                return nativeFetch(base + path, {
+                const response = await nativeFetch(base + path, {
                   ...options,
                   headers: browserHeaders,
                 });
+                const operation =
+                  path === agendaPath
+                    ? "scope"
+                    : method === "GET"
+                      ? "poll"
+                      : path === nluPath
+                        ? "admission"
+                        : "cancel";
+                const sample: (typeof responses)[number] = {
+                  operation,
+                  status: response.status,
+                };
+                if (operation === "poll" && response.ok) {
+                  const { status } = await response.clone().json();
+                  if (typeof status === "string") sample.jobState = status;
+                }
+                responses.push(sample);
+                return response;
               },
             );
             try {
               const transport = createHttpNluTransport();
-              await expect(
-                transport.prepare(
-                  {
-                    text: "Consulta sintética desde el transporte web",
-                    controls: [],
-                  },
-                  AbortSignal.timeout(10000),
-                ),
-              ).resolves.toEqual({
+              const result = await transport.prepare(
+                {
+                  text: "Consulta sintética desde el transporte web",
+                  controls: [],
+                },
+                AbortSignal.timeout(10000),
+              );
+              expect(result, JSON.stringify(responses)).toEqual({
                 status: "unsupported",
                 questions: [outsideAgenda],
               });
