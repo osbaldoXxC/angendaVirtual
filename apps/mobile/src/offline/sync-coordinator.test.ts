@@ -1,6 +1,11 @@
 import { expect, it, vi } from "vitest";
 import { createOfflineGate } from "./offline-gate";
 import {
+  confirmOnlineApproval,
+  readApprovalPreview,
+  type OfflineApproval,
+} from "./sync-approval";
+import {
   createOfflineSyncCoordinator,
   readSyncReceipt,
   readTimedPayload,
@@ -381,4 +386,57 @@ it("replaces an authorized conflicted draft without retaining the previous priva
     ...successor,
     supersedes: id,
   });
+});
+
+it("keeps approval in the vault until the original owner reviews it and submits a valid online code", async () => {
+  const { coordinator, openSession, send } = await openQueue();
+  const id = "1".repeat(32);
+  const requestId = "00000000-0000-4000-8000-000000000042";
+  const draft: OfflineApproval = {
+    ...row,
+    action: "prepareApproval",
+    state: "queued",
+    requestId,
+  };
+  await expect(coordinator.put(id, draft)).resolves.toBe(true);
+  await expect(coordinator.syncPending()).resolves.toEqual([]);
+  await expect(coordinator.sync(id)).resolves.toBe("blocked");
+  expect(openSession).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+
+  const visible = {
+    id: requestId,
+    appointmentId,
+    ownerId: row.ownerId,
+    role: "OWNER",
+    status: "PENDING",
+    baseVersion: 9,
+    versionMatches: true,
+    current: { title: "Original" },
+    patch: { title: "Solicitud" },
+  };
+  const session = { read: openSession, write: send } as unknown as Parameters<
+    typeof readApprovalPreview
+  >[0];
+  openSession.mockResolvedValueOnce(
+    Response.json({ ...visible, role: "REQUESTER" }),
+  );
+  await expect(readApprovalPreview(session, draft)).resolves.toBeNull();
+  openSession.mockResolvedValueOnce(Response.json(visible));
+  await expect(readApprovalPreview(session, draft)).resolves.toEqual([
+    { field: "title", current: "Original", proposed: "Solicitud" },
+  ]);
+  const approval = { challengeId: appointmentId, requestKey, code: "ABCDEFGH" };
+  await expect(
+    confirmOnlineApproval(session, draft, { ...approval, code: "00000000" }),
+  ).resolves.toBe("invalid");
+  expect(send).not.toHaveBeenCalled();
+  send.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await expect(confirmOnlineApproval(session, draft, approval)).resolves.toBe(
+    "applied",
+  );
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    `/api/v1/approval/${requestId}/approve`,
+    approval,
+  );
 });

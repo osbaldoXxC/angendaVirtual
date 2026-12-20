@@ -48,6 +48,8 @@ import { Comments } from "./Comments";
 import {
   createAndroidOfflineSnapshot,
   type OfflineAgendaItem,
+  type OfflineOwnAssignment,
+  type OfflineOwnedComment,
 } from "./offline/sqlcipher-candidate";
 import { createOwnAgendaScopeRevalidator } from "./offline/android-persistent-clock-candidate";
 import {
@@ -57,6 +59,12 @@ import {
   type QueuedOwnedAction,
 } from "./offline/sync-coordinator";
 import { prepareManualTextProposal } from "./offline/conflict";
+import {
+  confirmOnlineApproval,
+  readApprovalPreview,
+  startOnlineApproval,
+  type OfflineApproval,
+} from "./offline/sync-approval";
 import { OFFLINE_LEASE_MS, loadOwnAgendaSnapshot } from "./offline/policy";
 
 type Stage =
@@ -80,6 +88,18 @@ type OfflinePreparation =
       action: "cancel" | "delete" | "createComment" | "edit";
       item: OfflineAgendaItem;
     }
+  | {
+      action: "editComment";
+      item: OfflineAgendaItem;
+      comment: OfflineOwnedComment;
+    }
+  | {
+      action: "acknowledge" | "completeAssignment";
+      item: OfflineAgendaItem;
+      assignment: OfflineOwnAssignment;
+    }
+  | { action: "prepareDelegation"; item: OfflineAgendaItem }
+  | { action: "prepareApproval"; item: OfflineAgendaItem; requestId: string }
   | { action: "create" };
 type ConflictReview = {
   entry: QueueEntry;
@@ -95,6 +115,15 @@ type DeletionReview = {
   preview: NonNullable<
     Awaited<ReturnType<OfflineQueue["coordinator"]["inspectDeletion"]>>
   >;
+};
+type ApprovalReview = {
+  id: string;
+  draft: OfflineApproval;
+  changes: NonNullable<Awaited<ReturnType<typeof readApprovalPreview>>>;
+  startKey: string;
+  verifyKey: string;
+  challengeId?: string;
+  sentCode?: string;
 };
 
 function compareOfflineEdit(review: ConflictReview | null) {
@@ -127,12 +156,17 @@ function todayInDeviceZone() {
 
 async function loadOfflineItems(
   session: ReturnType<typeof createMobileSession>,
+  actorId: string,
 ) {
   const items = await loadOwnAgendaSnapshot(
     (query) => session.read("/api/v1/appointment-search/", query),
     todayInDeviceZone(),
   );
   if (!items) return null;
+  const ownerRequests = await loadOfflinePages(
+    session,
+    "/api/v1/change-requests/",
+  );
   const result: OfflineAgendaItem[] = [];
   for (const item of items) {
     if (item.type !== "TIMED") {
@@ -146,9 +180,109 @@ async function loadOfflineItems(
     const detail = await response.json();
     if (detail.id !== item.id || detail.version !== item.version) continue;
     const draftBase = readTimedPayload(detail);
-    result.push(draftBase ? { ...item, draftBase } : item);
+    const root = `/api/v1/appointments/${item.id}`;
+    const [comments, assignments] = await Promise.all([
+      loadOfflinePages(session, `${root}/comments`),
+      loadOfflinePages(session, `${root}/assignments`, item.version),
+    ]);
+    const ownComments = comments.flatMap((row): OfflineOwnedComment[] =>
+      typeof row.authorId === "string" &&
+      row.authorId.toLowerCase() === actorId.toLowerCase() &&
+      typeof row.id === "string" &&
+      validOfflineId.test(row.id) &&
+      typeof row.text === "string" &&
+      row.text.length <= 4096 &&
+      typeof row.version === "number" &&
+      Number.isSafeInteger(row.version) &&
+      row.version > 0
+        ? [{ id: row.id, text: row.text, version: row.version }]
+        : [],
+    );
+    const ownAssignments = assignments.flatMap((row): OfflineOwnAssignment[] =>
+      typeof row.assigneeId === "string" &&
+      row.assigneeId.toLowerCase() === actorId.toLowerCase() &&
+      typeof row.id === "string" &&
+      validOfflineId.test(row.id) &&
+      row.completedAt === null &&
+      (row.acknowledgment === "pending" ||
+        row.acknowledgment === "acknowledged")
+        ? [{ id: row.id, acknowledgment: row.acknowledgment }]
+        : [],
+    );
+    result.push({
+      ...item,
+      draftBase: draftBase ?? undefined,
+      ownComments,
+      ownAssignments,
+      pendingOwnerRequests: ownerRequests.flatMap((request) =>
+        request.role === "OWNER" &&
+        request.ownerId === actorId &&
+        request.appointmentId === item.id &&
+        request.baseVersion === item.version &&
+        request.status === "PENDING" &&
+        typeof request.id === "string" &&
+        validOfflineId.test(request.id)
+          ? [request.id]
+          : [],
+      ),
+    });
   }
   return result;
+}
+
+const validOfflineId =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+async function loadOfflinePages(
+  session: ReturnType<typeof createMobileSession>,
+  root: string,
+  revision?: number,
+): Promise<Record<string, unknown>[]> {
+  const items: Record<string, unknown>[] = [];
+  const cursors = new Set<string>();
+  let cursor: string | null = null;
+  for (let page = 0; page < 100; page++) {
+    const response = await session.read(
+      cursor ? `${root.replace(/\/$/, "")}/page/${cursor}` : root,
+    );
+    if (!response?.ok) return [];
+    const data = await response.json();
+    if (
+      !Array.isArray(data?.items) ||
+      (revision !== undefined && data.revision !== revision)
+    )
+      return [];
+    for (const item of data.items) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+      items.push(item);
+    }
+    if (data.nextCursor === null) return items;
+    if (
+      typeof data.nextCursor !== "string" ||
+      !validOfflineId.test(data.nextCursor) ||
+      cursors.has(data.nextCursor)
+    )
+      return [];
+    cursor = data.nextCursor as string;
+    cursors.add(cursor);
+  }
+  return [];
+}
+
+async function loadOwnOfflineAssignees(
+  session: ReturnType<typeof createMobileSession>,
+  ownerId: string,
+) {
+  const links = await loadOfflinePages(session, "/api/v1/assistant-links/");
+  return links.flatMap((link) =>
+    link.role === "OWNER" &&
+    typeof link.ownerId === "string" &&
+    link.ownerId.toLowerCase() === ownerId.toLowerCase() &&
+    typeof link.assistantId === "string" &&
+    validOfflineId.test(link.assistantId)
+      ? [link.assistantId]
+      : [],
+  );
 }
 
 const emptyOfflineText = { title: "", reason: "", place: "" };
@@ -260,8 +394,9 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     "VIRTUAL" | "PHONE" | "IN_PERSON" | null
   >(null);
   const [offlineAddress, setOfflineAddress] = useState("");
+  const [offlineAssignee, setOfflineAssignee] = useState<string | null>(null);
   const [queueMessage, setQueueMessage] = useState<
-    "saved" | "rejected" | "unavailable" | null
+    "saved" | "approved" | "rejected" | "unavailable" | null
   >(null);
   const [conflictReview, setConflictReview] = useState<ConflictReview | null>(
     null,
@@ -270,6 +405,10 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
   const [deletionReview, setDeletionReview] = useState<DeletionReview | null>(
     null,
   );
+  const [approvalReview, setApprovalReview] = useState<ApprovalReview | null>(
+    null,
+  );
+  const [approvalCode, setApprovalCode] = useState("");
   function clearPrivate() {
     detailRequest.current++;
     setOfferOffline(false);
@@ -284,6 +423,8 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     setConflictReview(null);
     setFieldChoices({});
     setDeletionReview(null);
+    setApprovalReview(null);
+    setApprovalCode("");
     setEmail("");
     setPassword("");
     setCode("");
@@ -641,13 +782,18 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
       const result = await offline.capture(scope, async () => {
         const verified = await revalidate();
         if (!verified || turn !== generation.current) return null;
-        const items = await loadOfflineItems(transport);
+        const items = await loadOfflineItems(transport, scope.actorId);
         if (!items || turn !== generation.current) return null;
+        const assignees = await loadOwnOfflineAssignees(
+          transport,
+          scope.ownerId,
+        );
         const refreshed = await revalidate();
         return refreshed && turn === generation.current
           ? {
               scope: refreshed,
               items,
+              assignees,
               calendarId:
                 "calendarId" in data && typeof data.calendarId === "string"
                   ? data.calendarId
@@ -724,7 +870,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
       );
       try {
         if (!(await revalidate()) || turn !== generation.current) return false;
-        const items = await loadOfflineItems(transport);
+        const items = await loadOfflineItems(transport, queue.scope.actorId);
         if (turn !== generation.current) return false;
         if (
           !items ||
@@ -745,7 +891,8 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     if (!offlineQueue || !queuedSelection || busy) return;
     const { action } = queuedSelection;
     const text = offlineComment.trim();
-    if (action === "createComment" && !text) return;
+    if ((action === "createComment" || action === "editComment") && !text)
+      return;
     const turn = generation.current;
     const requestKey = randomUUID();
     const intent = {
@@ -807,11 +954,48 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
             place: base.place,
           },
         };
+      } else if (queuedSelection.action === "editComment") {
+        draft = {
+          ...target,
+          action: queuedSelection.action,
+          text,
+          commentId: queuedSelection.comment.id,
+          commentVersion: queuedSelection.comment.version,
+        };
+      } else if (
+        queuedSelection.action === "acknowledge" ||
+        queuedSelection.action === "completeAssignment"
+      ) {
+        draft = {
+          ...target,
+          action: queuedSelection.action,
+          assignmentId: queuedSelection.assignment.id,
+        };
+      } else if (queuedSelection.action === "prepareDelegation") {
+        if (
+          !offlineAssignee ||
+          !offlineQueue.assignees.includes(offlineAssignee)
+        )
+          return;
+        draft = {
+          ...target,
+          action: queuedSelection.action,
+          assigneeId: offlineAssignee,
+        };
+      } else if (queuedSelection.action === "prepareApproval") {
+        if (!item.pendingOwnerRequests?.includes(queuedSelection.requestId))
+          return;
+        draft = {
+          ...target,
+          action: queuedSelection.action,
+          requestId: queuedSelection.requestId,
+        };
       } else {
         draft =
-          action === "cancel" || action === "delete"
-            ? { ...target, action }
-            : { ...target, action, text };
+          queuedSelection.action === "cancel" ||
+          queuedSelection.action === "delete"
+            ? { ...target, action: queuedSelection.action }
+            : { ...target, action: "createComment", text };
       }
     }
     setBusy(true);
@@ -835,10 +1019,13 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
 
   function prepareOffline(preparation: OfflinePreparation | null) {
     setQueuedSelection(preparation);
-    setOfflineComment("");
+    setOfflineComment(
+      preparation?.action === "editComment" ? preparation.comment.text : "",
+    );
     setOfflineStart("");
     setOfflineModality(null);
     setOfflineAddress("");
+    setOfflineAssignee(null);
     const base =
       preparation?.action === "edit" ? preparation.item.draftBase : undefined;
     setOfflineText(
@@ -972,6 +1159,115 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     }
   }
 
+  async function inspectQueuedApproval(entry: QueueEntry) {
+    if (
+      !transport ||
+      !offlineQueue ||
+      entry.action.action !== "prepareApproval" ||
+      busy
+    )
+      return;
+    const turn = generation.current;
+    const draft = entry.action;
+    setApprovalReview(null);
+    setApprovalCode("");
+    setBusy(true);
+    try {
+      const scope = await verifyOfflineQueueScope(
+        offlineQueue.scope,
+        transport,
+      );
+      if (turn !== generation.current) return;
+      if (scope === "revoked") {
+        await discardRevokedOffline("login");
+        return;
+      }
+      const changes =
+        scope === "valid" ? await readApprovalPreview(transport, draft) : null;
+      if (turn !== generation.current) return;
+      if (!changes) {
+        setQueueMessage("unavailable");
+        return;
+      }
+      setApprovalReview({
+        id: entry.id,
+        draft,
+        changes,
+        startKey: randomUUID(),
+        verifyKey: randomUUID(),
+      });
+    } catch {
+      if (turn === generation.current) setQueueMessage("unavailable");
+    } finally {
+      if (turn === generation.current) setBusy(false);
+    }
+  }
+
+  async function requestQueuedApprovalCode() {
+    if (!transport || !approvalReview || busy || approvalReview.challengeId)
+      return;
+    const turn = generation.current;
+    setBusy(true);
+    try {
+      const challengeId = await startOnlineApproval(
+        transport,
+        approvalReview.draft,
+        approvalReview.startKey,
+      );
+      if (turn !== generation.current) return;
+      if (challengeId) setApprovalReview({ ...approvalReview, challengeId });
+      else setQueueMessage("unavailable");
+    } catch {
+      if (turn === generation.current) setQueueMessage("unavailable");
+    } finally {
+      if (turn === generation.current) setBusy(false);
+    }
+  }
+
+  async function applyQueuedApproval() {
+    if (!transport || !offlineQueue || !approvalReview?.challengeId || busy)
+      return;
+    const code = approvalReview.sentCode ?? approvalCode.trim().toUpperCase();
+    const turn = generation.current;
+    setBusy(true);
+    setApprovalReview({ ...approvalReview, sentCode: code });
+    try {
+      const applied = await confirmOnlineApproval(
+        transport,
+        approvalReview.draft,
+        {
+          challengeId: approvalReview.challengeId,
+          requestKey: approvalReview.verifyKey,
+          code,
+        },
+      );
+      if (turn !== generation.current) return;
+      if (applied === "applied") {
+        setApprovalCode("");
+        setApprovalReview(null);
+        await offlineQueue.coordinator.discard(approvalReview.id);
+        await readQueue(offlineQueue, turn);
+        if (turn !== generation.current) return;
+        setQueueMessage("approved");
+        await loadAppointments();
+      } else if (applied === "invalid") {
+        setApprovalCode("");
+        setApprovalReview({
+          ...approvalReview,
+          sentCode: undefined,
+          verifyKey: randomUUID(),
+        });
+        setQueueMessage("unavailable");
+      } else {
+        setQueueMessage("unavailable");
+      }
+    } catch {
+      if (turn === generation.current) setQueueMessage("unavailable");
+    } finally {
+      if (turn === generation.current) setBusy(false);
+    }
+  }
+
   async function retryQueue() {
     if (!offlineQueue || !transport || busy) return;
     const turn = generation.current;
@@ -1015,6 +1311,20 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
         baseVersion: server.version,
       };
       if (action.action === "cancel" || action.action === "createComment") {
+        successor = { ...action, ...identity };
+      }
+      if (action.action === "editComment" && server.commentVersion) {
+        successor = {
+          ...action,
+          ...identity,
+          commentVersion: server.commentVersion,
+        };
+      }
+      if (
+        action.action === "acknowledge" ||
+        action.action === "completeAssignment" ||
+        action.action === "prepareDelegation"
+      ) {
         successor = { ...action, ...identity };
       }
       if (action.action === "edit" && server.appointment) {
@@ -1246,6 +1556,8 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     create: es ? "Cita nueva" : "New appointment",
     acknowledge: es ? "Acuse" : "Acknowledgment",
     completeAssignment: es ? "Encargo realizado" : "Assignment completion",
+    prepareDelegation: es ? "Delegación" : "Delegation",
+    prepareApproval: es ? "Aprobación por revisar" : "Approval to review",
     createComment: es ? "Comentario nuevo" : "New comment",
     editComment: es ? "Edición de comentario" : "Comment edit",
     delegatedChange: es ? "Solicitud de cambio" : "Change request",
@@ -1256,6 +1568,9 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     place: es ? "Lugar" : "Place",
   };
   const conflictFields = compareOfflineEdit(conflictReview);
+  const approvalCodeValid = /^[A-HJ-NP-Z2-9]{8}$/.test(
+    approvalCode.trim().toUpperCase(),
+  );
   const queuePanel = (online: boolean) =>
     (queueEntries.length > 0 || queueMessage) && (
       <View style={styles.panel}>
@@ -1272,9 +1587,13 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                 ? es
                   ? "El servidor rechazó el cambio y se borró el borrador local."
                   : "The server rejected the change and the local draft was removed."
-                : es
-                  ? "No se pudo comprobar o guardar el cambio."
-                  : "Could not verify or save the change."}
+                : queueMessage === "approved"
+                  ? es
+                    ? "El servidor confirmó la aprobación."
+                    : "The server confirmed the approval."
+                  : es
+                    ? "No se pudo comprobar o guardar el cambio."
+                    : "Could not verify or save the change."}
           </Text>
         )}
         {queueEntries.map((entry) => (
@@ -1283,6 +1602,14 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
               {queueAction[entry.action.action]} ·{" "}
               {queueState[entry.action.state]}
             </Text>
+            {online &&
+              entry.action.action === "prepareApproval" &&
+              entry.action.state === "queued" &&
+              button(
+                es ? "Revisar solicitud en línea" : "Review request online",
+                () => void inspectQueuedApproval(entry),
+                true,
+              )}
             {online &&
               entry.action.action === "delete" &&
               ((entry.action.state === "queued" && !entry.action.impactToken) ||
@@ -1305,6 +1632,60 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
               )}
           </View>
         ))}
+        {online && approvalReview && (
+          <View style={styles.panel}>
+            <Text accessibilityRole="header">
+              {es ? "Revisar aprobación" : "Review approval"}
+            </Text>
+            {approvalReview.changes.map(({ field, current, proposed }) => (
+              <View key={field}>
+                <Text>{offlineTextLabel[field]}</Text>
+                <Text>
+                  {es ? "Valor actual" : "Current value"} · {current}
+                </Text>
+                <Text>
+                  {es ? "Valor solicitado" : "Requested value"} · {proposed}
+                </Text>
+              </View>
+            ))}
+            {approvalReview.challengeId ? (
+              <>
+                <TextInput
+                  style={styles.input}
+                  accessibilityLabel={
+                    es ? "Código de aprobación" : "Approval code"
+                  }
+                  value={approvalCode}
+                  onChangeText={setApprovalCode}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  secureTextEntry
+                  maxLength={8}
+                  editable={!approvalReview.sentCode}
+                />
+                {button(
+                  es ? "Confirmar aprobación" : "Confirm approval",
+                  () => void applyQueuedApproval(),
+                  false,
+                  !approvalReview.sentCode && !approvalCodeValid,
+                )}
+              </>
+            ) : (
+              button(
+                es ? "Solicitar código" : "Request code",
+                () => void requestQueuedApprovalCode(),
+              )
+            )}
+            {button(
+              t.back,
+              () => {
+                setApprovalReview(null);
+                setApprovalCode("");
+              },
+              true,
+            )}
+          </View>
+        )}
         {online && deletionReview && (
           <View style={styles.panel}>
             <Text accessibilityRole="header">
@@ -1355,8 +1736,15 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                 {conflictReview.server.version ?? "—"}
               </Text>
             )}
-            {conflictReview.entry.action.action === "createComment" && (
+            {(conflictReview.entry.action.action === "createComment" ||
+              conflictReview.entry.action.action === "editComment") && (
               <Text>{conflictReview.entry.action.text}</Text>
+            )}
+            {conflictReview.server.comment && (
+              <Text>
+                {es ? "Comentario en el servidor" : "Server comment"} ·{" "}
+                {conflictReview.server.comment.text}
+              </Text>
             )}
             {conflictFields
               .filter(({ server, draft }) => server !== draft)
@@ -1393,6 +1781,10 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
             )}
             {(conflictReview.entry.action.action === "cancel" ||
               conflictReview.entry.action.action === "createComment" ||
+              conflictReview.entry.action.action === "editComment" ||
+              conflictReview.entry.action.action === "acknowledge" ||
+              conflictReview.entry.action.action === "completeAssignment" ||
+              conflictReview.entry.action.action === "prepareDelegation" ||
               conflictFields.length > 0) &&
               button(
                 es
@@ -1628,8 +2020,81 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                             false,
                             `${es ? "Preparar edición" : "Prepare edit"} · ${item.title}`,
                           )}
+                        {offlineQueue.assignees.length > 0 &&
+                          button(
+                            es ? "Preparar delegación" : "Prepare delegation",
+                            () =>
+                              prepareOffline({
+                                item,
+                                action: "prepareDelegation",
+                              }),
+                            true,
+                          )}
                       </View>
                     )}
+                    {offlineQueue &&
+                      item.ownComments?.map((comment) => (
+                        <View key={comment.id}>
+                          <Text>{comment.text}</Text>
+                          {button(
+                            es
+                              ? "Preparar edición del comentario"
+                              : "Prepare comment edit",
+                            () =>
+                              prepareOffline({
+                                action: "editComment",
+                                item,
+                                comment,
+                              }),
+                            true,
+                          )}
+                        </View>
+                      ))}
+                    {offlineQueue &&
+                      item.ownAssignments?.map((assignment) => (
+                        <View key={assignment.id}>
+                          {assignment.acknowledgment === "pending"
+                            ? button(
+                                es
+                                  ? "Preparar acuse"
+                                  : "Prepare acknowledgment",
+                                () =>
+                                  prepareOffline({
+                                    action: "acknowledge",
+                                    item,
+                                    assignment,
+                                  }),
+                                true,
+                              )
+                            : button(
+                                es
+                                  ? "Preparar encargo realizado"
+                                  : "Prepare assignment completion",
+                                () =>
+                                  prepareOffline({
+                                    action: "completeAssignment",
+                                    item,
+                                    assignment,
+                                  }),
+                                true,
+                              )}
+                        </View>
+                      ))}
+                    {offlineQueue &&
+                      item.pendingOwnerRequests?.map((requestId) => (
+                        <View key={requestId}>
+                          {button(
+                            es ? "Preparar aprobación" : "Prepare approval",
+                            () =>
+                              prepareOffline({
+                                action: "prepareApproval",
+                                item,
+                                requestId,
+                              }),
+                            true,
+                          )}
+                        </View>
+                      ))}
                   </View>
                 ))
               ) : (
@@ -1654,6 +2119,23 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                       : "Review the impact after reconnecting before sending."}
                   </Text>
                 )}
+                {queuedSelection.action === "prepareApproval" && (
+                  <Text>
+                    {es
+                      ? "La solicitud requiere revisión y un código en línea antes de aprobar."
+                      : "Review the request and enter a code online before approval."}
+                  </Text>
+                )}
+                {queuedSelection.action === "prepareDelegation" &&
+                  offlineQueue?.assignees.map((id) => (
+                    <View key={id}>
+                      {button(
+                        id,
+                        () => setOfflineAssignee(id),
+                        offlineAssignee !== id,
+                      )}
+                    </View>
+                  ))}
                 {(queuedSelection.action === "create" ||
                   queuedSelection.action === "edit") &&
                   offlineEditableTextFields.map((field) => (
@@ -1718,7 +2200,8 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                     )}
                   </>
                 )}
-                {queuedSelection.action === "createComment" && (
+                {(queuedSelection.action === "createComment" ||
+                  queuedSelection.action === "editComment") && (
                   <TextInput
                     accessibilityLabel={
                       es ? "Comentario local" : "Local comment"
@@ -1735,7 +2218,8 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                     ? es
                       ? "Guardar cancelación pendiente"
                       : "Save pending cancellation"
-                    : queuedSelection.action === "createComment"
+                    : queuedSelection.action === "createComment" ||
+                        queuedSelection.action === "editComment"
                       ? es
                         ? "Guardar comentario pendiente"
                         : "Save pending comment"
@@ -1744,8 +2228,11 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                         : "Save pending draft",
                   () => void saveOfflineAction(),
                   false,
-                  queuedSelection.action === "createComment" &&
-                    !offlineComment.trim(),
+                  (queuedSelection.action === "prepareDelegation" &&
+                    !offlineAssignee) ||
+                    ((queuedSelection.action === "createComment" ||
+                      queuedSelection.action === "editComment") &&
+                      !offlineComment.trim()),
                 )}
                 {button(t.back, () => prepareOffline(null), true)}
               </View>

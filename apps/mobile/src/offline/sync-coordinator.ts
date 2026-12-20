@@ -78,6 +78,18 @@ export type QueuedOwnedAction = Shared &
         baseVersion: number;
       }
     | {
+        action: "prepareDelegation";
+        appointmentId: string;
+        assigneeId: string;
+        baseVersion: number;
+      }
+    | {
+        action: "prepareApproval";
+        appointmentId: string;
+        requestId: string;
+        baseVersion: number;
+      }
+    | {
         action: "createComment";
         appointmentId: string;
         baseVersion: number;
@@ -320,6 +332,32 @@ function valid(value: unknown): value is QueuedOwnedAction {
           row.commentVersion < 2147483647;
   }
   if (row.actorId.toLowerCase() !== row.ownerId.toLowerCase()) return false;
+  if (row.action === "prepareApproval")
+    return (
+      Object.keys(row).every((key) =>
+        [...common, "appointmentId", "requestId", "baseVersion"].includes(key),
+      ) &&
+      typeof row.appointmentId === "string" &&
+      uuid.test(row.appointmentId) &&
+      typeof row.requestId === "string" &&
+      uuid.test(row.requestId) &&
+      Number.isInteger(row.baseVersion) &&
+      row.baseVersion > 0 &&
+      row.baseVersion < 2147483647
+    );
+  if (row.action === "prepareDelegation")
+    return (
+      Object.keys(row).every((key) =>
+        [...common, "appointmentId", "assigneeId", "baseVersion"].includes(key),
+      ) &&
+      typeof row.appointmentId === "string" &&
+      uuid.test(row.appointmentId) &&
+      typeof row.assigneeId === "string" &&
+      uuid.test(row.assigneeId) &&
+      Number.isInteger(row.baseVersion) &&
+      row.baseVersion > 0 &&
+      row.baseVersion < 2147483647
+    );
   if (row.action === "create")
     return (
       Object.keys(row).every((k) =>
@@ -420,6 +458,26 @@ export function toSyncOperation(row: QueuedOwnedAction) {
           appointmentId: row.appointmentId,
           baseVersion: row.baseVersion,
           patch: row.patch,
+        },
+      };
+    case "prepareDelegation":
+      return {
+        opId,
+        action: "prepareDelegation",
+        payload: {
+          appointmentId: row.appointmentId,
+          baseVersion: row.baseVersion,
+          assigneeId: row.assigneeId,
+        },
+      };
+    case "prepareApproval":
+      return {
+        opId,
+        action: "prepareApproval",
+        payload: {
+          requestId: row.requestId,
+          appointmentId: row.appointmentId,
+          baseVersion: row.baseVersion,
         },
       };
     case "acknowledge":
@@ -853,6 +911,12 @@ export function createOfflineSyncCoordinator(input: {
               original.assignmentId.toLowerCase())
         )
           return "blocked";
+        if (
+          original.action === "prepareDelegation" &&
+          (next.action !== "prepareDelegation" ||
+            next.assigneeId.toLowerCase() !== original.assigneeId.toLowerCase())
+        )
+          return "blocked";
       }
       const successor: QueuedOwnedAction = { ...next, supersedes: id };
       const successorBytes = codec.encode(JSON.stringify(successor));
@@ -977,6 +1041,7 @@ export function createOfflineSyncCoordinator(input: {
   async function sync(id: string): Promise<State | "blocked"> {
     const row = await read(id);
     if (!row) return "blocked";
+    if (row.action === "prepareApproval") return "blocked";
     const recovering = row.state === "sending" || row.state === "uncertain";
     if (row.state !== "queued" && !recovering) return row.state;
     if (row.action === "delete" && !row.impactToken) return "blocked";
@@ -1311,6 +1376,10 @@ export function createOfflineSyncCoordinator(input: {
           for (const id of remaining) {
             const row = await read(id);
             if (!row || stopped) return results;
+            if (row.action === "prepareApproval") {
+              remaining.delete(id);
+              continue;
+            }
             if (
               row.action === "delete" &&
               row.state === "queued" &&

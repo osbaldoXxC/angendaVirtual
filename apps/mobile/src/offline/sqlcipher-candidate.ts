@@ -259,8 +259,16 @@ type OfflineScope = Pick<
   "origin" | "actorId" | "ownerId" | "sessionId"
 >;
 type SnapshotStore = Awaited<ReturnType<typeof openSqlCipherCandidate>>;
+export type OfflineOwnedComment = { id: string; text: string; version: number };
+export type OfflineOwnAssignment = {
+  id: string;
+  acknowledgment: "pending" | "acknowledged";
+};
 export type OfflineAgendaItem = OfflineSnapshotItem & {
   draftBase?: TimedPayload;
+  ownComments?: OfflineOwnedComment[];
+  ownAssignments?: OfflineOwnAssignment[];
+  pendingOwnerRequests?: string[];
 };
 const snapshotKey = "00000000000000000000000000000001";
 
@@ -297,6 +305,7 @@ export function createAndroidOfflineSnapshot(
     const { handle, actorId, ownerId, sessionId } = enrollment;
     let database: SnapshotStore | null = null;
     let calendarId: string | undefined;
+    let assignees: readonly string[] = [];
     let coordinator: ReturnType<typeof createOfflineSyncCoordinator> | null =
       null;
     const clock = createAndroidPersistentClockCandidate({
@@ -352,6 +361,7 @@ export function createAndroidOfflineSnapshot(
           coordinator,
           scope: { origin, actorId, ownerId, sessionId },
           calendarId,
+          assignees,
         };
       },
       lock() {
@@ -372,15 +382,25 @@ export function createAndroidOfflineSnapshot(
         });
         return database;
       },
-      setCalendar(id: unknown) {
+      setSnapshotMetadata(id: unknown, values: unknown) {
         calendarId =
           typeof id === "string" && uuidPattern.test(id) ? id : undefined;
+        assignees = Array.isArray(values)
+          ? [
+              ...new Set(
+                values.filter(
+                  (value): value is string =>
+                    typeof value === "string" && uuidPattern.test(value),
+                ),
+              ),
+            ]
+          : [];
       },
       async replaceSnapshot(items: readonly OfflineAgendaItem[]) {
         if (!database) return false;
         const store = database;
         const payload = new TextEncoder().encode(
-          JSON.stringify({ items, calendarId }),
+          JSON.stringify({ items, calendarId, assignees }),
         );
         try {
           return await gate.write(() =>
@@ -438,6 +458,7 @@ export function createAndroidOfflineSnapshot(
         scope: OfflineScope;
         items: OfflineAgendaItem[];
         calendarId?: string;
+        assignees?: string[];
       } | null>,
     ) {
       const expected = version;
@@ -495,11 +516,13 @@ export function createAndroidOfflineSnapshot(
           current = context;
           const items: OfflineAgendaItem[] = [];
           let calendarId: string | undefined;
+          let assignees: string[] | undefined;
           const validated = await context.clock.validateOnline(async () => {
             const loaded = await revalidateAndLoad();
             if (!loaded || !active(expected)) return null;
             items.push(...loaded.items);
             calendarId = loaded.calendarId;
+            assignees = loaded.assignees;
             return loaded.scope;
           });
           if (!validated || !active(expected)) return "unavailable";
@@ -510,7 +533,7 @@ export function createAndroidOfflineSnapshot(
           const written = await context.gate.write(async () => {
             const store = await context.openStore(true);
             const payload = new TextEncoder().encode(
-              JSON.stringify({ items, calendarId }),
+              JSON.stringify({ items, calendarId, assignees }),
             );
             try {
               await store.write("snapshot", snapshotKey, payload);
@@ -586,7 +609,10 @@ export function createAndroidOfflineSnapshot(
                 : null;
             if (!Array.isArray(items)) return null;
             if (saved && typeof saved === "object" && "calendarId" in saved)
-              context.setCalendar(saved.calendarId);
+              context.setSnapshotMetadata(
+                saved.calendarId,
+                "assignees" in saved ? saved.assignees : undefined,
+              );
             opened = true;
             return items as OfflineAgendaItem[];
           } finally {
