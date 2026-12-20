@@ -121,6 +121,47 @@ test("missing or remote voice degrades and never interrupts foreign speech", asy
   assert.equal(env.calls.filter((c) => c[0] === "cancel").length, 0);
 });
 
+test("a synchronous stop before speak keeps this notice out of the browser queue", async () => {
+  const { window, calls } = fake([{ lang: "es-MX", localService: true }]);
+  const { createLocalVoiceFeedback: create } = await load(window);
+  const states = [];
+  let revoke = true;
+  const controller = create((state) => {
+    states.push(state);
+    if (state === "playing" && revoke) controller.stop();
+  });
+
+  controller.play("review", 1);
+  assert.deepEqual(states, ["playing", "idle"]);
+  assert.deepEqual(calls, []);
+
+  revoke = false;
+  controller.play("proposal", 1);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "speak");
+  assert.equal(calls[0][1].text, "Hay una propuesta para revisar.");
+});
+
+test("a browser completion during a playback control leaves the notice idle", async () => {
+  const { window, synth, calls } = fake([
+    { lang: "es-MX", localService: true },
+  ]);
+  const { createLocalVoiceFeedback: create } = await load(window);
+  const states = [];
+  const controller = create((state) => states.push(state));
+  for (const action of ["pause", "resume"]) {
+    controller.play("review", 1);
+    const utterance = calls.at(-1)[1];
+    utterance.onstart();
+    if (action === "resume") controller.pause();
+    const original = synth[action];
+    synth[action] = () => utterance.onend();
+    controller[action]();
+    assert.equal(states.at(-1), "idle");
+    synth[action] = original;
+  }
+});
+
 test("speech selection is silent without fresh verified permission or consent", async () => {
   const { selectLocalSpeech } = await load({});
   const parts = [
