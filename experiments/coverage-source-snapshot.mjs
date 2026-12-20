@@ -1,16 +1,22 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
-import { matchesGlob, resolve } from "node:path";
+import { resolve } from "node:path";
+import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { applicationCoverage } from "../coverage.config.mjs";
 
+// Resolve the same locked matcher as Vitest, including its treatment of
+// hidden source directories. No separate glob implementation is needed.
+const require = createRequire(import.meta.url);
+const vitestRequire = createRequire(require.resolve("vitest/package.json"));
+const picomatch = vitestRequire("picomatch");
+const include = picomatch(applicationCoverage.include, { dot: true });
+const exclude = picomatch(applicationCoverage.exclude, { dot: true });
+
 function isApplicationSource(file) {
-  return (
-    applicationCoverage.include.some((pattern) => matchesGlob(file, pattern)) &&
-    !applicationCoverage.exclude.some((pattern) => matchesGlob(file, pattern))
-  );
+  return include(file) && !exclude(file);
 }
 
 function hasIgnoredSource(root, relativePath) {

@@ -271,11 +271,14 @@ it("excludes ignored caches without losing ignored JavaScript application source
     mkdirSync(generated, { recursive: true });
     writeFileSync(join(temporary, ".gitignore"), "generated/\n");
     writeFileSync(join(app, "app.ts"), "export const app = true;\n");
+    const hidden = join(app, ".fixture");
+    mkdirSync(hidden);
+    writeFileSync(join(hidden, "included.tsx"), "export const fixture = 1;\n");
     writeFileSync(join(generated, "cache.pyc"), "fake cache");
     const git = (...args: string[]) =>
       execFileSync("git", ["-C", temporary, ...args], { stdio: "pipe" });
     git("init", "--quiet");
-    git("add", ".gitignore", "apps/web/app.ts");
+    git("add", ".gitignore", "apps/web");
     git(
       "-c",
       "user.name=Fixture",
@@ -290,7 +293,10 @@ it("excludes ignored caches without losing ignored JavaScript application source
     );
 
     const snapshot = createCoverageSnapshot(temporary);
-    expect(Object.keys(snapshot.sourceDigests)).toEqual(["apps/web/app.ts"]);
+    expect(Object.keys(snapshot.sourceDigests)).toEqual([
+      "apps/web/.fixture/included.tsx",
+      "apps/web/app.ts",
+    ]);
 
     writeFileSync(
       join(generated, "compiled.js"),
