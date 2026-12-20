@@ -48,9 +48,15 @@ type Shared = {
 export type QueuedOwnedAction = Shared &
   (
     | {
-        action: "cancel" | "delete";
+        action: "cancel";
         appointmentId: string;
         baseVersion: number;
+      }
+    | {
+        action: "delete";
+        appointmentId: string;
+        baseVersion: number;
+        impactToken?: string;
       }
     | {
         action: "edit";
@@ -101,6 +107,7 @@ type Codec = {
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const itemId = /^[a-f0-9]{32}$/;
+const impactTokenPattern = /^[a-f0-9]{64}$/;
 const states: readonly State[] = [
   "queued",
   "sending",
@@ -338,6 +345,7 @@ function valid(value: unknown): value is QueuedOwnedAction {
         "appointmentId",
         "baseVersion",
         ...(row.action === "edit" ? ["payload", "baseText"] : []),
+        ...(row.action === "delete" ? ["impactToken"] : []),
       ].includes(k),
     ) &&
     typeof row.appointmentId === "string" &&
@@ -345,6 +353,9 @@ function valid(value: unknown): value is QueuedOwnedAction {
     Number.isInteger(row.baseVersion) &&
     row.baseVersion > 0 &&
     row.baseVersion < 2147483647 &&
+    (row.action !== "delete" ||
+      row.impactToken === undefined ||
+      impactTokenPattern.test(row.impactToken)) &&
     (row.action !== "edit" ||
       (validPayload(row.payload) &&
         (row.baseText === undefined ||
@@ -396,6 +407,9 @@ export function toSyncOperation(row: QueuedOwnedAction) {
           appointmentId: row.appointmentId,
           baseVersion: row.baseVersion,
           confirmed: true,
+          ...(row.action === "delete" && row.impactToken
+            ? { impactToken: row.impactToken }
+            : {}),
         },
       };
     case "delegatedChange":
@@ -788,21 +802,9 @@ export function createOfflineSyncCoordinator(input: {
       const current = await currentVersions(original);
       if (!current || stopped || gate.getState() !== "open") return "blocked";
       if (choice.kind === "keepServer") {
-        const resolved: QueuedOwnedAction = {
-          ...original,
-          state: "resolved",
-          resolution: { choice: "keepServer" },
-        };
-        const bytes = codec.encode(JSON.stringify(resolved));
-        try {
-          return (await gate.write(() =>
-            store.replaceIfUnchanged(id, raw, bytes),
-          ))
-            ? "resolved"
-            : "blocked";
-        } finally {
-          bytes.fill(0);
-        }
+        return (await gate.write(() => store.removeIfUnchanged(id, raw)))
+          ? "resolved"
+          : "blocked";
       }
       const next = choice.successor;
       if (
@@ -852,28 +854,15 @@ export function createOfflineSyncCoordinator(input: {
         )
           return "blocked";
       }
-      const resolved: QueuedOwnedAction = {
-        ...original,
-        state: "resolved",
-        resolution: { choice: "reprepare", successorId: choice.successorId },
-      };
       const successor: QueuedOwnedAction = { ...next, supersedes: id };
-      const resolvedBytes = codec.encode(JSON.stringify(resolved));
       const successorBytes = codec.encode(JSON.stringify(successor));
       try {
         return (await gate.write(() =>
-          store.replaceAndInsert(
-            id,
-            raw,
-            resolvedBytes,
-            choice.successorId,
-            successorBytes,
-          ),
+          store.removeAndInsert(id, raw, choice.successorId, successorBytes),
         ))
           ? "resolved"
           : "blocked";
       } finally {
-        resolvedBytes.fill(0);
         successorBytes.fill(0);
       }
     } catch {
@@ -897,6 +886,41 @@ export function createOfflineSyncCoordinator(input: {
       if ((await read(dependency))?.state !== "applied") return false;
     }
     return true;
+  }
+
+  async function readDeletionPreview(row: QueuedOwnedAction) {
+    if (
+      row.action !== "delete" ||
+      (row.state !== "queued" && row.state !== "conflict")
+    )
+      return null;
+    const current = await currentVersions(row);
+    if (!current?.version || stopped || gate.getState() !== "open") return null;
+    const response = await session.read(
+      `/api/v1/appointments/${row.appointmentId}/deletion-preview`,
+    );
+    if (!response?.ok || stopped || gate.getState() !== "open") return null;
+    const preview = await response.json();
+    if (
+      preview.version !== current.version ||
+      typeof preview.impactToken !== "string" ||
+      !impactTokenPattern.test(preview.impactToken) ||
+      !Array.isArray(preview.assignments) ||
+      !preview.assignments.every(
+        (item: { completed?: unknown } | null) =>
+          typeof item?.completed === "boolean",
+      )
+    )
+      return null;
+    return {
+      version: current.version,
+      impactToken: preview.impactToken as string,
+      assignments: preview.assignments.length as number,
+      title:
+        typeof current.appointment?.title === "string"
+          ? current.appointment.title
+          : null,
+    };
   }
 
   async function discardRejected(id: string): Promise<"rejected" | "blocked"> {
@@ -955,6 +979,7 @@ export function createOfflineSyncCoordinator(input: {
     if (!row) return "blocked";
     const recovering = row.state === "sending" || row.state === "uncertain";
     if (row.state !== "queued" && !recovering) return row.state;
+    if (row.action === "delete" && !row.impactToken) return "blocked";
     if (!(await dependenciesApplied(row))) return "blocked";
     try {
       const sessionResponse = await session.read("/api/v1/auth/sessions");
@@ -1250,6 +1275,7 @@ export function createOfflineSyncCoordinator(input: {
         if (
           !valid(row) ||
           row.state !== "queued" ||
+          (row.action === "delete" && row.impactToken !== undefined) ||
           row.supersedes !== undefined ||
           row.resolution !== undefined ||
           !inScope(row) ||
@@ -1285,6 +1311,14 @@ export function createOfflineSyncCoordinator(input: {
           for (const id of remaining) {
             const row = await read(id);
             if (!row || stopped) return results;
+            if (
+              row.action === "delete" &&
+              row.state === "queued" &&
+              !row.impactToken
+            ) {
+              remaining.delete(id);
+              continue;
+            }
             if (row.state === "queued" && !(await dependenciesApplied(row)))
               continue;
             remaining.delete(id);
@@ -1303,6 +1337,64 @@ export function createOfflineSyncCoordinator(input: {
           if (!progressed) break;
         }
         return results;
+      });
+    },
+    inspectDeletion(id: string) {
+      return enqueueWork(async () => {
+        const row = await read(id);
+        return row ? readDeletionPreview(row).catch(() => null) : null;
+      });
+    },
+    confirmDeletion(
+      id: string,
+      choice: {
+        confirmed: true;
+        version: number;
+        impactToken: string;
+        successorId: string;
+        requestKey: string;
+      },
+    ) {
+      return enqueueWork(async () => {
+        try {
+          const row = await read(id);
+          if (row?.action !== "delete" || choice.confirmed !== true)
+            return false;
+          const preview = await readDeletionPreview(row);
+          if (
+            !preview ||
+            preview.impactToken !== choice.impactToken ||
+            preview.version !== choice.version
+          )
+            return false;
+          if (row.state === "queued" && row.baseVersion === preview.version)
+            return await write(id, {
+              ...row,
+              impactToken: preview.impactToken,
+            });
+          if (
+            row.state === "queued" &&
+            !(await write(id, { ...row, state: "conflict" }))
+          )
+            return false;
+          return (
+            (await resolveConflict(id, {
+              kind: "reprepare",
+              confirmed: true,
+              successorId: choice.successorId,
+              successor: {
+                ...row,
+                supersedes: undefined,
+                state: "queued",
+                baseVersion: preview.version,
+                requestKey: choice.requestKey,
+                impactToken: preview.impactToken,
+              },
+            })) === "resolved"
+          );
+        } catch {
+          return false;
+        }
       });
     },
     /** Fresh, authorized server data for a person to review; never a cached snapshot. */

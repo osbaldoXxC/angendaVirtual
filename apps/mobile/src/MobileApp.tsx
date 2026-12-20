@@ -76,7 +76,10 @@ type OfflineQueue = NonNullable<
 >;
 type QueueEntry = { id: string; action: QueuedOwnedAction };
 type OfflinePreparation =
-  | { action: "cancel" | "createComment" | "edit"; item: OfflineAgendaItem }
+  | {
+      action: "cancel" | "delete" | "createComment" | "edit";
+      item: OfflineAgendaItem;
+    }
   | { action: "create" };
 type ConflictReview = {
   entry: QueueEntry;
@@ -87,6 +90,12 @@ type ConflictReview = {
 type FieldChoices = Partial<
   Record<keyof OfflineEditableText, "draft" | "server">
 >;
+type DeletionReview = {
+  id: string;
+  preview: NonNullable<
+    Awaited<ReturnType<OfflineQueue["coordinator"]["inspectDeletion"]>>
+  >;
+};
 
 function compareOfflineEdit(review: ConflictReview | null) {
   const action = review?.entry.action;
@@ -258,6 +267,9 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     null,
   );
   const [fieldChoices, setFieldChoices] = useState<FieldChoices>({});
+  const [deletionReview, setDeletionReview] = useState<DeletionReview | null>(
+    null,
+  );
   function clearPrivate() {
     detailRequest.current++;
     setOfferOffline(false);
@@ -271,6 +283,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     setQueueMessage(null);
     setConflictReview(null);
     setFieldChoices({});
+    setDeletionReview(null);
     setEmail("");
     setPassword("");
     setCode("");
@@ -796,7 +809,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
         };
       } else {
         draft =
-          action === "cancel"
+          action === "cancel" || action === "delete"
             ? { ...target, action }
             : { ...target, action, text };
       }
@@ -903,12 +916,57 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     const turn = generation.current;
     setConflictReview(null);
     setFieldChoices({});
+    setDeletionReview(null);
     setBusy(true);
     try {
       const server = await offlineQueue.coordinator.inspectConflict(entry.id);
       if (turn !== generation.current) return;
       if (server) setConflictReview({ entry, server });
       else setQueueMessage("unavailable");
+    } finally {
+      if (turn === generation.current) setBusy(false);
+    }
+  }
+
+  async function inspectQueuedDeletion(id: string) {
+    if (!offlineQueue || busy) return;
+    const turn = generation.current;
+    setConflictReview(null);
+    setDeletionReview(null);
+    setBusy(true);
+    try {
+      const preview = await offlineQueue.coordinator.inspectDeletion(id);
+      if (turn !== generation.current) return;
+      if (preview) setDeletionReview({ id, preview });
+      else setQueueMessage("unavailable");
+    } finally {
+      if (turn === generation.current) setBusy(false);
+    }
+  }
+
+  async function approveQueuedDeletion() {
+    if (!offlineQueue || !deletionReview || busy) return;
+    const turn = generation.current;
+    const requestKey = randomUUID();
+    setBusy(true);
+    setDeletionReview(null);
+    try {
+      const approved = await offlineQueue.coordinator.confirmDeletion(
+        deletionReview.id,
+        {
+          confirmed: true,
+          version: deletionReview.preview.version,
+          impactToken: deletionReview.preview.impactToken,
+          successorId: requestKey.replaceAll("-", ""),
+          requestKey,
+        },
+      );
+      if (turn !== generation.current) return;
+      if (!approved) {
+        setQueueMessage("unavailable");
+        return;
+      }
+      if (await synchronizeQueue(offlineQueue, turn)) await loadAppointments();
     } finally {
       if (turn === generation.current) setBusy(false);
     }
@@ -952,6 +1010,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     if (!keepServer && server.version) {
       const identity = {
         requestKey,
+        supersedes: undefined,
         state: "queued" as const,
         baseVersion: server.version,
       };
@@ -1225,6 +1284,17 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
               {queueState[entry.action.state]}
             </Text>
             {online &&
+              entry.action.action === "delete" &&
+              ((entry.action.state === "queued" && !entry.action.impactToken) ||
+                entry.action.state === "conflict") &&
+              button(
+                es
+                  ? "Revisar impacto de eliminación"
+                  : "Review deletion impact",
+                () => void inspectQueuedDeletion(entry.id),
+                true,
+              )}
+            {online &&
               entry.action.state === "conflict" &&
               button(
                 es ? "Revisar conflicto" : "Review conflict",
@@ -1235,6 +1305,28 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
               )}
           </View>
         ))}
+        {online && deletionReview && (
+          <View style={styles.panel}>
+            <Text accessibilityRole="header">
+              {es ? "Confirmar eliminación" : "Confirm deletion"}
+            </Text>
+            {deletionReview.preview.title && (
+              <Text>{deletionReview.preview.title}</Text>
+            )}
+            <Text>
+              {es ? "Versión" : "Version"} {deletionReview.preview.version} ·{" "}
+              {es ? "Encargos afectados" : "Affected assignments"}{" "}
+              {deletionReview.preview.assignments}
+            </Text>
+            {button(
+              es
+                ? "Confirmar y enviar eliminación"
+                : "Confirm and send deletion",
+              () => void approveQueuedDeletion(),
+            )}
+            {button(t.back, () => setDeletionReview(null), true)}
+          </View>
+        )}
         {online &&
           queueEntries.some(({ action }) =>
             ["queued", "sending", "uncertain"].includes(action.state),
@@ -1505,13 +1597,20 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                       {item.type === "TIMED" ? fmt(item.starts) : item.starts}
                     </Text>
                     {offlineQueue && item.type === "TIMED" && (
-                      <View style={styles.row}>
+                      <View style={[styles.row, styles.appointmentActions]}>
                         {button(
                           es ? "Preparar cancelación" : "Prepare cancellation",
                           () => prepareOffline({ item, action: "cancel" }),
                           true,
                           false,
                           `${es ? "Preparar cancelación" : "Prepare cancellation"} · ${item.title}`,
+                        )}
+                        {button(
+                          es ? "Preparar eliminación" : "Prepare deletion",
+                          () => prepareOffline({ item, action: "delete" }),
+                          true,
+                          false,
+                          `${es ? "Preparar eliminación" : "Prepare deletion"} · ${item.title}`,
                         )}
                         {button(
                           es ? "Preparar comentario" : "Prepare comment",
@@ -1547,6 +1646,13 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
               <View style={styles.panel}>
                 {queuedSelection.action !== "create" && (
                   <Text>{queuedSelection.item.title}</Text>
+                )}
+                {queuedSelection.action === "delete" && (
+                  <Text>
+                    {es
+                      ? "Al conectar podrás revisar el impacto antes de enviar."
+                      : "Review the impact after reconnecting before sending."}
+                  </Text>
                 )}
                 {(queuedSelection.action === "create" ||
                   queuedSelection.action === "edit") &&
@@ -1584,7 +1690,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                       placeholder="2027-01-12T09:30:00-06:00"
                       autoCapitalize="none"
                     />
-                    <View style={styles.row}>
+                    <View style={[styles.row, styles.appointmentActions]}>
                       {button(
                         "Virtual",
                         () => setOfflineModality("VIRTUAL"),

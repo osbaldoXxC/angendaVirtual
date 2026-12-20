@@ -138,6 +138,25 @@ async function openQueue() {
       records.set(id, value.slice());
     },
     remove: async (_area: string, id: string) => records.delete(id),
+    removeIfUnchanged: async (id: string, expected: Uint8Array) => {
+      if (!Buffer.from(records.get(id) ?? []).equals(expected))
+        throw new Error("Queue item changed");
+      records.delete(id);
+    },
+    removeAndInsert: async (
+      id: string,
+      expected: Uint8Array,
+      newId: string,
+      successor: Uint8Array,
+    ) => {
+      if (
+        records.has(newId) ||
+        !Buffer.from(records.get(id) ?? []).equals(expected)
+      )
+        throw new Error("Queue item changed");
+      records.delete(id);
+      records.set(newId, successor.slice());
+    },
   } as unknown as Parameters<typeof createOfflineSyncCoordinator>[0]["store"];
   const openSession = vi.fn(async () => new Response(null, { status: 503 }));
   const send = vi.fn();
@@ -250,4 +269,116 @@ it("removes a definitively rejected draft instead of sending it again", async ()
   expect(records.has(id)).toBe(false);
   await expect(coordinator.syncPending()).resolves.toEqual([]);
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("holds deletion until the user confirms a current online impact preview", async () => {
+  const { coordinator, openSession, send } = await openQueue();
+  const id = "1".repeat(32);
+  const draft = { ...row, action: "delete", state: "queued" } as const;
+  const impactToken = "a".repeat(64);
+  await expect(coordinator.put(id, { ...draft, impactToken })).resolves.toBe(
+    false,
+  );
+  await expect(coordinator.put(id, draft)).resolves.toBe(true);
+  await expect(coordinator.syncPending()).resolves.toEqual([]);
+  expect(openSession).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+
+  function nextPreview() {
+    openSession
+      .mockResolvedValueOnce(Response.json({ currentSessionId: row.sessionId }))
+      .mockResolvedValueOnce(
+        Response.json({ id: appointmentId, title: "Ficticia", version: 9 }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          version: 9,
+          impactToken,
+          assignments: [{ completed: false }],
+        }),
+      );
+  }
+  nextPreview();
+  await expect(coordinator.inspectDeletion(id)).resolves.toEqual({
+    version: 9,
+    impactToken,
+    assignments: 1,
+    title: "Ficticia",
+  });
+  nextPreview();
+  await expect(
+    coordinator.confirmDeletion(id, {
+      confirmed: true,
+      version: 9,
+      impactToken: "b".repeat(64),
+      successorId: "2".repeat(32),
+      requestKey,
+    }),
+  ).resolves.toBe(false);
+  nextPreview();
+  await expect(
+    coordinator.confirmDeletion(id, {
+      confirmed: true,
+      version: 9,
+      impactToken,
+      successorId: "2".repeat(32),
+      requestKey,
+    }),
+  ).resolves.toBe(true);
+  openSession
+    .mockResolvedValueOnce(Response.json({ currentSessionId: row.sessionId }))
+    .mockResolvedValueOnce(
+      Response.json({ id: appointmentId, version: 9, visibility: "PRIVATE" }),
+    );
+  send.mockResolvedValueOnce(
+    Response.json({ results: [{ opId, status: "applied", version: 10 }] }),
+  );
+  await expect(coordinator.syncPending()).resolves.toEqual([
+    { id, state: "applied" },
+  ]);
+  expect(send).toHaveBeenCalledExactlyOnceWith("/api/v1/sync/operations", {
+    operations: [
+      {
+        opId,
+        action: "deleteTimed",
+        payload: {
+          appointmentId,
+          baseVersion: 9,
+          confirmed: true,
+          impactToken,
+        },
+      },
+    ],
+  });
+});
+
+it("replaces an authorized conflicted draft without retaining the previous private data", async () => {
+  const { codec, coordinator, records, openSession } = await openQueue();
+  const id = "1".repeat(32);
+  const successorId = "2".repeat(32);
+  records.set(id, codec.encode(JSON.stringify({ ...row, state: "conflict" })));
+  openSession
+    .mockResolvedValueOnce(Response.json({ currentSessionId: row.sessionId }))
+    .mockResolvedValueOnce(
+      Response.json({ id: appointmentId, version: 10, visibility: "PRIVATE" }),
+    );
+  const successor = {
+    ...row,
+    state: "queued",
+    baseVersion: 10,
+    requestKey: "00000000-0000-4000-8000-000000000091",
+  } as const;
+  await expect(
+    coordinator.resolveConflict(id, {
+      kind: "reprepare",
+      confirmed: true,
+      successorId,
+      successor,
+    }),
+  ).resolves.toBe("resolved");
+  expect(records.has(id)).toBe(false);
+  await expect(coordinator.get(successorId)).resolves.toEqual({
+    ...successor,
+    supersedes: id,
+  });
 });

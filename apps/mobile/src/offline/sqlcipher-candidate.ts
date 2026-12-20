@@ -200,33 +200,25 @@ export async function openSqlCipherCandidate(input: {
         );
         assertOpen();
       },
-      async replaceIfUnchanged(
+      async removeIfUnchanged(
         itemId: string,
         expected: Uint8Array,
-        replacement: Uint8Array,
       ): Promise<void> {
         validate("queue", itemId);
-        if (
-          !(expected instanceof Uint8Array) ||
-          !(replacement instanceof Uint8Array) ||
-          !expected.byteLength ||
-          !replacement.byteLength
-        )
+        if (!(expected instanceof Uint8Array) || !expected.byteLength)
           throw new TypeError("Invalid queue transition");
         const result = await assertOpen().runAsync(
-          "UPDATE payloads SET payload = ? WHERE area = 'queue' AND item_id = ? AND payload = ?",
-          replacement,
+          "DELETE FROM payloads WHERE area = 'queue' AND item_id = ? AND payload = ?",
           itemId,
           expected,
         );
         if (result.changes !== 1) throw new Error("Queue item changed");
         assertOpen();
       },
-      /** Compare-and-swap the old record and insert its successor atomically. */
-      async replaceAndInsert(
+      /** Remove the obsolete draft with a compare-and-swap and insert its successor atomically. */
+      async removeAndInsert(
         oldId: string,
         expected: Uint8Array,
-        replacement: Uint8Array,
         newId: string,
         successor: Uint8Array,
       ): Promise<void> {
@@ -234,7 +226,7 @@ export async function openSqlCipherCandidate(input: {
         validate("queue", newId);
         if (
           oldId === newId ||
-          ![expected, replacement, successor].every(
+          ![expected, successor].every(
             (x) => x instanceof Uint8Array && x.byteLength > 0,
           )
         )
@@ -243,8 +235,7 @@ export async function openSqlCipherCandidate(input: {
         await db.withTransactionAsync(async () => {
           assertOpen();
           const changed = await db.runAsync(
-            "UPDATE payloads SET payload = ? WHERE area = 'queue' AND item_id = ? AND payload = ?",
-            replacement,
+            "DELETE FROM payloads WHERE area = 'queue' AND item_id = ? AND payload = ?",
             oldId,
             expected,
           );
