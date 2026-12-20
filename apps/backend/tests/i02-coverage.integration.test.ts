@@ -7,6 +7,119 @@ import { issueAuthenticatedSession } from "../src/session-tokens.js";
 import { hashPasswordBytes } from "../src/password-hash.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 
+async function verifyInitialReminders(
+  db: PrismaClient,
+  base: string,
+  request: (path: string, input?: object) => Promise<Response>,
+  foreignHeaders: Record<string, string>,
+  appointment: { id: string; ownerId: string; startsAt: Date },
+) {
+  const reminders = base + "/api/v1/reminders";
+  const initial = reminders + "/initial";
+  const mine = reminders + "/mine";
+  const detail = reminders + "/appointment/" + appointment.id;
+  const recipients = [appointment.ownerId];
+  const offsets = [60_000, 120_000];
+  const input = {
+    appointmentId: appointment.id,
+    requestKey: randomUUID(),
+    revision: 4,
+    recipientIds: recipients,
+    observedRecipientIds: recipients,
+    customOffsetMs: offsets,
+    confirmed: true,
+  };
+  await expect(
+    request(initial, { ...input, revision: 3 }),
+  ).resolves.toMatchObject({ status: 412 });
+  await expect(
+    request(initial, { ...input, confirmed: false }),
+  ).resolves.toMatchObject({ status: 400 });
+  for (const customOffsetMs of [offsets, [...offsets].reverse()]) {
+    const response = await request(initial, { ...input, customOffsetMs });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "scheduled" });
+  }
+  const conflicts = [
+    [{ ...input, customOffsetMs: [60_000] }, "IDEMPOTENCY_CONFLICT"],
+    [{ ...input, requestKey: randomUUID() }, "ALREADY_CONFIGURED"],
+  ] as const;
+  for (const [payload, code] of conflicts) {
+    const response = await request(initial, payload);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ code });
+  }
+  const listed = await request(mine);
+  expect(listed.status).toBe(200);
+  const { items, nextCursor } = (await listed.json()) as {
+    items: {
+      id: string;
+      dueAt: string;
+      appointmentId: string;
+      revision: number;
+    }[];
+    nextCursor: string | null;
+  };
+  expect(items).toEqual(
+    expect.arrayContaining(
+      offsets.map((offset) => ({
+        id: expect.any(String),
+        dueAt: new Date(appointment.startsAt.getTime() - offset).toISOString(),
+        appointmentId: appointment.id,
+        revision: 4,
+      })),
+    ),
+  );
+  expect(items).toHaveLength(2);
+  expect(nextCursor).toBeNull();
+  const stored = await db.scheduledReminder.findMany({
+    where: { appointmentId: appointment.id },
+    orderBy: { id: "asc" },
+    include: { outbox: true },
+  });
+  expect(stored).toMatchObject(
+    items.map(({ id }) => ({
+      id,
+      processedAt: null,
+      outbox: { dispatchedAt: null, deliveryAttemptedAt: null },
+    })),
+  );
+  const summary = await request(detail);
+  expect(summary.status).toBe(200);
+  expect(await summary.json()).toMatchObject({
+    items: items.map(({ id, dueAt }) => ({
+      id,
+      recipientId: appointment.ownerId,
+      dueAt,
+      revision: 4,
+      processedAt: null,
+    })),
+  });
+  await expect(
+    fetch(detail, { headers: foreignHeaders }),
+  ).resolves.toMatchObject({
+    status: 404,
+  });
+  await expect(
+    fetch(mine + "/page/" + items[0].id, { headers: foreignHeaders }),
+  ).resolves.toMatchObject({ status: 400 });
+  await expect(
+    request(reminders + "/cancel", { reminderId: items[0].id }),
+  ).resolves.toMatchObject({ status: 204 });
+  await expect(
+    db.reminderOutbox.findUnique({ where: { reminderId: items[0].id } }),
+  ).resolves.toMatchObject({
+    cancelledAt: expect.any(Date),
+    dispatchedAt: null,
+  });
+  const afterCancel = await request(mine);
+  expect(afterCancel.status).toBe(200);
+  expect(await afterCancel.json()).toEqual({
+    items: [items[1]],
+    nextCursor: null,
+  });
+}
+
 async function verifySharedCivilAgenda({
   db,
   base,
@@ -975,6 +1088,7 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
               ownerHeaders: auth,
               assistantHeaders: otherAuth,
             });
+            await verifyInitialReminders(db, base, request, otherAuth, fixture);
           }
 
           verifyRevocation.push(async () => {
@@ -1002,6 +1116,18 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
             where: { recipientId: { in: owners } },
           }),
           db.assignmentReminderConfirmation.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.reminderOutbox.deleteMany({
+            where: { reminder: { ownerId: { in: owners } } },
+          }),
+          db.scheduledReminder.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.appointmentReminderPreference.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.initialReminderBatch.deleteMany({
             where: { ownerId: { in: owners } },
           }),
           db.appointmentAcknowledgment.deleteMany({
