@@ -1,8 +1,10 @@
 import {
+  createOfflineSyncCoordinator,
   readSyncReceipt,
   readTimedPayload,
   type QueuedOwnedAction,
 } from "../src/offline/sync-coordinator";
+import { createOfflineGate } from "../src/offline/offline-gate";
 import { describe, expect, it, vi } from "vitest";
 import {
   confirmOnlineApproval,
@@ -35,6 +37,53 @@ const request = {
   patch: { title: "Título ficticio nuevo", priority: "URGENT" },
   current: { title: "Título ficticio actual", priority: "NORMAL" },
 };
+
+async function reconnectFixture(actorId = owner) {
+  type Dependencies = Parameters<typeof createOfflineSyncCoordinator>[0];
+  const records = new Map<string, Uint8Array>();
+  const purgeSteps: string[] = [];
+  const gate = createOfflineGate({
+    trustedElapsedMs: async () => 1,
+    unlockDevice: async () => true,
+    markPurgeRequired: async () => {
+      purgeSteps.push("sealed");
+    },
+    purgeScope: async () => {
+      records.clear();
+      purgeSteps.push("purged");
+    },
+  });
+  const store = {
+    scope: { accountId: actorId, ownerId: owner },
+    read: async (_area: string, id: string) => records.get(id)?.slice() ?? null,
+    write: async (_area: string, id: string, value: Uint8Array) => {
+      records.set(id, value.slice());
+    },
+    remove: async (_area: string, id: string) => {
+      records.delete(id);
+    },
+    list: async () => [...records.keys()].sort(),
+  } as unknown as Dependencies["store"];
+  const read = vi.fn<Dependencies["session"]["read"]>();
+  const write = vi.fn<Dependencies["session"]["write"]>();
+  const session = { read, write } as Dependencies["session"];
+  const codec = {
+    encode: (value: string) => new TextEncoder().encode(value),
+    decode: (value: Uint8Array) => new TextDecoder().decode(value),
+  };
+  const openCoordinator = () =>
+    createOfflineSyncCoordinator({
+      actorId,
+      ownerId: owner,
+      sessionId: draft.sessionId,
+      gate,
+      store,
+      session,
+      codec,
+    });
+  expect(await gate.unlock()).toBe(true);
+  return { openCoordinator, records, purgeSteps, gate, read, write };
+}
 
 function transport() {
   const read = vi.fn<Parameters<typeof readApprovalPreview>[0]["read"]>();
@@ -124,6 +173,265 @@ describe("I02 mobile offline approval handoff", () => {
 });
 
 describe("I02 mobile synchronization boundaries", () => {
+  const cancel = {
+    format: 1,
+    actorId: owner,
+    ownerId: owner,
+    sessionId: draft.sessionId,
+    requestKey: draft.requestKey,
+    state: "queued",
+    action: "cancel",
+    appointmentId: draft.appointmentId,
+    baseVersion: draft.baseVersion,
+  } satisfies QueuedOwnedAction;
+  const parent = "2".repeat(32);
+  const child = "1".repeat(32);
+
+  it("keeps a changed comment in conflict and exposes only the current author's server version", async () => {
+    const commentId = "00000000-0000-4000-8000-000000000014";
+    const cursor = "00000000-0000-4000-8000-000000000015";
+    const { openCoordinator, read, write } = await reconnectFixture();
+    const coordinator = openCoordinator();
+    const edit = {
+      ...cancel,
+      action: "editComment",
+      commentId,
+      commentVersion: 1,
+      text: "Cambio pendiente ficticio",
+    } satisfies QueuedOwnedAction;
+    expect(await coordinator.put(parent, edit)).toBe(true);
+    const sessionReceipt = () =>
+      Response.json({ currentSessionId: cancel.sessionId });
+    const appointment = () =>
+      Response.json({
+        id: cancel.appointmentId,
+        version: 5,
+        title: "Cita ficticia",
+      });
+    read
+      .mockResolvedValueOnce(sessionReceipt())
+      .mockResolvedValueOnce(appointment());
+    await expect(coordinator.sync(parent)).resolves.toBe("conflict");
+
+    const comment = {
+      id: commentId,
+      text: "Comentario actual de prueba",
+      version: 2,
+    };
+    for (const authorId of [draft.requestId, owner]) {
+      read
+        .mockResolvedValueOnce(sessionReceipt())
+        .mockResolvedValueOnce(appointment());
+      read.mockResolvedValueOnce(
+        Response.json({ items: [], nextCursor: cursor }),
+      );
+      read.mockResolvedValueOnce(
+        Response.json({ items: [{ ...comment, authorId }], nextCursor: null }),
+      );
+      const inspected = await coordinator.inspectConflict(parent);
+      if (authorId === owner) {
+        expect(inspected).toMatchObject({
+          version: 5,
+          commentVersion: 2,
+          comment,
+        });
+      } else expect(inspected).toBeNull();
+    }
+    expect(read).toHaveBeenCalledWith(
+      `/api/v1/appointments/${cancel.appointmentId}/comments/page/${cursor}`,
+    );
+    expect(await coordinator.get(parent)).toMatchObject({
+      state: "conflict",
+      text: edit.text,
+    });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("replays only the original envelope after backgrounding while a write is in flight", async () => {
+    const { openCoordinator, gate, read, write } = await reconnectFixture();
+    const active = openCoordinator();
+    const started = Promise.withResolvers<unknown>();
+    const response = Promise.withResolvers<Response>();
+    const sessionRead = () =>
+      Response.json({ currentSessionId: cancel.sessionId });
+    const detail = () =>
+      Response.json({ id: cancel.appointmentId, version: cancel.baseVersion });
+    read.mockResolvedValueOnce(sessionRead()).mockResolvedValueOnce(detail());
+    write.mockImplementationOnce(async (_path, body) => {
+      started.resolve(body);
+      return response.promise;
+    });
+    expect(await active.put(parent, cancel)).toBe(true);
+    const successor = {
+      ...cancel,
+      action: "createComment",
+      text: "Nota sintética posterior",
+      baseVersion: 5,
+      requestKey: draft.requestId,
+      dependsOn: [parent],
+    } satisfies QueuedOwnedAction;
+    expect(await active.put(child, successor)).toBe(true);
+    const result = active.syncPending();
+    const envelope = await started.promise;
+    active.stop();
+    gate.lock();
+    response.resolve(
+      Response.json({
+        results: [{ opId: cancel.requestKey, status: "applied", version: 5 }],
+      }),
+    );
+    await expect(result).resolves.toEqual([{ id: parent, state: "uncertain" }]);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(await gate.unlock()).toBe(true);
+    const resumed = openCoordinator();
+    expect(await resumed.get(parent)).toMatchObject({ state: "sending" });
+    expect(await resumed.get(child)).toMatchObject({ state: "queued" });
+
+    read.mockClear();
+    read.mockImplementation(async (path) => {
+      if (path === "/api/v1/auth/sessions") return sessionRead();
+      if (path.endsWith("/comments"))
+        return Response.json({ items: [], nextCursor: null });
+      return Response.json({ id: cancel.appointmentId, version: 5 });
+    });
+    write.mockResolvedValueOnce(
+      Response.json({
+        results: [{ opId: cancel.requestKey, status: "replayed", version: 5 }],
+      }),
+    );
+    write.mockResolvedValueOnce(
+      Response.json({
+        results: [
+          {
+            opId: successor.requestKey,
+            status: "applied",
+            resultId: "00000000-0000-4000-8000-000000000011",
+            version: 1,
+          },
+        ],
+      }),
+    );
+    await expect(resumed.syncPending()).resolves.toEqual([
+      { id: parent, state: "applied" },
+      { id: child, state: "applied" },
+    ]);
+    expect(write.mock.calls[1]).toEqual(["/api/v1/sync/operations", envelope]);
+    expect(write.mock.calls[2][1]).toMatchObject({
+      operations: [{ opId: successor.requestKey }],
+    });
+    expect(read.mock.calls[0][0]).toBe("/api/v1/auth/sessions");
+    expect(read.mock.calls[1][0]).toBe("/api/v1/auth/sessions");
+  });
+
+  it.each(["expired-session", "changed-session", "revoked-during-write"])(
+    "seals and purges the queue on %s",
+    async (reason) => {
+      const { openCoordinator, gate, records, purgeSteps, read, write } =
+        await reconnectFixture();
+      const coordinator = openCoordinator();
+      expect(await coordinator.put(parent, cancel)).toBe(true);
+      if (reason === "expired-session")
+        read.mockResolvedValueOnce(new Response(null, { status: 401 }));
+      else if (reason === "changed-session")
+        read.mockResolvedValueOnce(
+          Response.json({ currentSessionId: draft.requestId }),
+        );
+      else {
+        read.mockResolvedValueOnce(
+          Response.json({ currentSessionId: cancel.sessionId }),
+        );
+        read.mockResolvedValueOnce(
+          Response.json({
+            id: cancel.appointmentId,
+            version: cancel.baseVersion,
+          }),
+        );
+        write.mockResolvedValueOnce(new Response(null, { status: 401 }));
+      }
+      await expect(coordinator.syncPending()).resolves.toEqual([
+        { id: parent, state: "blocked" },
+      ]);
+      expect(purgeSteps).toEqual(["sealed", "purged"]);
+      expect(gate.getState()).toBe("locked");
+      expect(records.size).toBe(0);
+      expect(write).toHaveBeenCalledTimes(
+        reason === "revoked-during-write" ? 1 : 0,
+      );
+      await expect(coordinator.syncPending()).resolves.toEqual([]);
+    },
+  );
+
+  it("rejects repeated cursor pages before sending a delegated change", async () => {
+    const actor = "00000000-0000-4000-8000-000000000012";
+    const cursor = "00000000-0000-4000-8000-000000000013";
+    const { openCoordinator, read, write } = await reconnectFixture(actor);
+    const coordinator = openCoordinator();
+    const delegated = {
+      ...cancel,
+      actorId: actor,
+      action: "delegatedChange",
+      patch: { title: "Propuesta sintética" },
+    } satisfies QueuedOwnedAction;
+    expect(await coordinator.put(parent, delegated)).toBe(true);
+    read.mockResolvedValueOnce(
+      Response.json({ currentSessionId: cancel.sessionId }),
+    );
+    read.mockResolvedValueOnce(
+      Response.json({ items: [], nextCursor: cursor }),
+    );
+    read.mockResolvedValueOnce(
+      Response.json({ items: [], nextCursor: cursor }),
+    );
+    await expect(coordinator.sync(parent)).resolves.toBe("blocked");
+    expect(write).not.toHaveBeenCalled();
+    expect(await coordinator.get(parent)).toMatchObject({ state: "queued" });
+
+    read.mockResolvedValueOnce(
+      Response.json({ currentSessionId: cancel.sessionId }),
+    );
+    read.mockResolvedValueOnce(
+      Response.json({ items: [], nextCursor: cursor }),
+    );
+    read.mockResolvedValueOnce(
+      Response.json({
+        items: [
+          {
+            ownerId: owner,
+            assistantId: actor,
+            role: "ASSISTANT",
+            revision: 2,
+          },
+        ],
+        nextCursor: null,
+      }),
+    );
+    read.mockResolvedValueOnce(
+      Response.json({
+        id: cancel.appointmentId,
+        ownerId: owner,
+        version: cancel.baseVersion,
+      }),
+    );
+    write.mockResolvedValueOnce(
+      Response.json({
+        results: [
+          {
+            opId: cancel.requestKey,
+            status: "applied",
+            resultId: draft.requestId,
+            expiresAt: "2027-01-12T00:00:00Z",
+          },
+        ],
+      }),
+    );
+    await expect(coordinator.sync(parent)).resolves.toBe("submitted");
+    expect(await coordinator.get(parent)).toMatchObject({
+      state: "submitted",
+      resultId: draft.requestId,
+    });
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses incompatible modalities, contact data and inverted time ranges", () => {
     const payload = {
       title: "Cita ficticia",
