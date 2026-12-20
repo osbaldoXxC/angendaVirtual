@@ -496,10 +496,39 @@ export async function finishStoppedMlGrant(
   outcome: "succeeded" | "failed",
   clock: () => Date,
 ) {
+  const result = await settleStoppedMlGrant(prisma, grant, outcome, clock);
+  return result.status === "finished"
+    ? { status: "finished" as const }
+    : result;
+}
+
+type TerminalMlState = "CANCELLED" | "EXPIRED" | "SUCCEEDED" | "FAILED";
+const terminalMlStates = new Set<string>([
+  "CANCELLED",
+  "EXPIRED",
+  "SUCCEEDED",
+  "FAILED",
+]);
+
+function isTerminalMlState(status: string): status is TerminalMlState {
+  return terminalMlStates.has(status);
+}
+
+async function settleStoppedMlGrant(
+  prisma: PrismaClient,
+  grant: Pick<Dispatch, "jobId" | "generation" | "executionToken">,
+  outcome: "succeeded" | "failed",
+  clock: () => Date,
+) {
   const digest = digestOpaqueToken(grant.executionToken);
   const result = await runAgendaMutation<
-    | { status: "finished" }
-    | { status: "state-conflict"; outcome: "stale" | "finished" }
+    | { status: "finished"; terminal: TerminalMlState }
+    | { status: "state-conflict"; outcome: "stale" }
+    | {
+        status: "state-conflict";
+        outcome: "finished";
+        terminal: TerminalMlState;
+      }
   >(prisma, async (tx, admit) => {
     const [coordinator] = await tx.$queryRaw<
       Array<{ generation: bigint; active_job_id: string | null }>
@@ -514,11 +543,12 @@ export async function finishStoppedMlGrant(
           AND generation = ${grant.generation} AND execution_digest = ${digest} FOR UPDATE
       `;
     if (!job) return { status: "state-conflict", outcome: "stale" };
-    if (
-      coordinator.active_job_id === null &&
-      ["CANCELLED", "EXPIRED", "SUCCEEDED", "FAILED"].includes(job.status)
-    )
-      return { status: "state-conflict", outcome: "finished" };
+    if (coordinator.active_job_id === null && isTerminalMlState(job.status))
+      return {
+        status: "state-conflict",
+        outcome: "finished",
+        terminal: job.status,
+      };
     if (
       coordinator.active_job_id !== grant.jobId ||
       !["CANCEL_REQUESTED", "STOP_REQUIRED", "RUNNING"].includes(job.status)
@@ -542,11 +572,12 @@ export async function finishStoppedMlGrant(
         UPDATE ml_jobs SET status = ${status}, terminal_at = ${now.toISOString()}::timestamptz WHERE id = ${grant.jobId}::uuid
       `;
     await tx.$executeRaw`UPDATE ml_coordinator SET active_job_id = NULL WHERE singleton = TRUE`;
-    return { status: "finished" };
+    return { status: "finished", terminal: status };
   });
-  return result.status === "state-conflict"
-    ? { status: result.outcome }
-    : result;
+  if (result.status !== "state-conflict") return result;
+  return result.outcome === "finished"
+    ? { status: "finished" as const, terminal: result.terminal }
+    : { status: "stale" as const };
 }
 
 const textSubmission = z.strictObject({
@@ -810,7 +841,7 @@ export function createMlTextRuntime(input: {
         expires.unref();
       } else review.close();
       // The worker promise settles only after the child has stopped.
-      const done = await finishStoppedMlGrant(
+      const done = await settleStoppedMlGrant(
         prisma,
         promoted.dispatch,
         job.abort.signal.aborted || value.status === "unavailable"
@@ -822,10 +853,12 @@ export function createMlTextRuntime(input: {
         discardResult(grant.jobId);
         return;
       }
+      if (done.terminal !== "SUCCEEDED") discardResult(grant.jobId);
       await redis.confirmStopped(grant.jobId, grantId);
-      if (!job.abort.signal.aborted)
+      if (done.terminal === "SUCCEEDED" && !job.abort.signal.aborted)
         await storeHistory(job, value).catch(() => {});
     } catch {
+      if (executing) discardResult(executing.id);
       // An unverified stop or coordinator failure cannot release the slot.
     } finally {
       executing = undefined;

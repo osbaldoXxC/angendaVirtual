@@ -674,6 +674,64 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             "Segundo turno desde esta instancia",
           ]);
 
+          const lateText = "Turno ficticio completado fuera de plazo";
+          let expireAt: number | undefined;
+          const expiringHost = createMlTextRuntime({
+            prisma: db,
+            redis: queue,
+            opaqueAccount: (id) => id,
+            infer: async (text, execution) => {
+              if (text === lateText) expireAt = execution.deadline;
+              return { status: "unsupported", questions: [] };
+            },
+            // Let the worker finish but advance the durable finalization
+            // clock to the inclusive cutoff without sleeping for a minute.
+            clock: () => new Date(expireAt ?? Date.now()),
+          });
+          try {
+            const late = await expiringHost.submit(session.accessToken, {
+              ownerId,
+              text: lateText,
+              controls: [],
+              continuationId: null,
+            });
+            if (late.status !== "admitted")
+              throw new Error("Expected a turn near expiry");
+            await vi.waitFor(
+              async () => {
+                const [job] = await db.$queryRaw<Array<{ status: string }>>`
+                  SELECT status FROM ml_jobs WHERE id = ${late.jobId}::uuid
+                `;
+                expect(job?.status).toBe("EXPIRED");
+              },
+              { timeout: 6000, interval: 100 },
+            );
+            expireAt = undefined;
+            const next = await expiringHost.submit(session.accessToken, {
+              ownerId,
+              text: "Turno de comprobación posterior al vencimiento",
+              controls: [],
+            });
+            if (next.status !== "admitted")
+              throw new Error("Expected a turn after expiry");
+            await vi.waitFor(
+              async () => {
+                await expect(
+                  expiringHost.poll(session.accessToken, next.jobId),
+                ).resolves.toMatchObject({ status: "SUCCEEDED" });
+              },
+              { timeout: 6000, interval: 100 },
+            );
+            await expect(
+              expiringHost.poll(session.accessToken, late.jobId),
+            ).resolves.toEqual({ status: "EXPIRED" });
+            await expect(
+              db.nluHistoryMessage.count({ where: { content: lateText } }),
+            ).resolves.toBe(0);
+          } finally {
+            await expiringHost.close();
+          }
+
           const shutdownStarted = Promise.withResolvers<AbortSignal>();
           const workerStopped = Promise.withResolvers<void>();
           const shutdownInfer = vi.fn<TextInference>(async (_text, control) => {
