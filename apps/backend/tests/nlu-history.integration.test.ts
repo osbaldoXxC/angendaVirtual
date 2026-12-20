@@ -535,13 +535,13 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
           sessionId: session.sessionId,
           linkRevision: null,
         };
-        const record = (conversationId?: string) =>
+        const record = (conversationId?: string, intent = "CREATE_EVENT") =>
           recordPrivateHistoryTurn(
             db,
             session.accessToken,
             scope,
             conversationId,
-            message,
+            { ...message, intent },
             clock,
           );
         await expect(
@@ -560,7 +560,24 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
           throw new Error("Synthetic history required");
         const conversationId = created.conversationId;
         const target = { ownerId: actorId, conversationId };
-        await expect(record(conversationId)).resolves.toEqual(created);
+        await expect(
+          readPrivateHistory(db, session.accessToken, target, clock),
+        ).resolves.toMatchObject({
+          status: "ok",
+          title: "Propuesta de creación",
+          revision: 1,
+        });
+        await expect(
+          renamePrivateHistory(
+            db,
+            session.accessToken,
+            { ...target, revision: 1, title: "Título manual ficticio" },
+            clock,
+          ),
+        ).resolves.toEqual({ status: "renamed", revision: 2 });
+        await expect(record(conversationId, "QUERY_EVENTS")).resolves.toEqual(
+          created,
+        );
         const history = await readPrivateHistory(
           db,
           session.accessToken,
@@ -569,6 +586,8 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
         );
         expect(history).toMatchObject({
           status: "ok",
+          title: "Título manual ficticio",
+          revision: 2,
           messages: [message.messages[0], message.messages[0]],
         });
         await expect(

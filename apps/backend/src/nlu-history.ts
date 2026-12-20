@@ -148,7 +148,22 @@ export async function readPrivateHistory(
   });
 }
 const historyId = z.uuid().transform((id) => id.toLowerCase());
+const historyIntent = z.enum([
+  "CREATE_EVENT",
+  "CANCEL_EVENT",
+  "COMPLETE_EVENT",
+  "CHECK_AVAILABILITY",
+  "QUERY_EVENTS",
+]);
+const titlesByIntent = {
+  CREATE_EVENT: "Propuesta de creación",
+  CANCEL_EVENT: "Propuesta de cancelación",
+  COMPLETE_EVENT: "Propuesta de realización",
+  CHECK_AVAILABILITY: "Consulta de disponibilidad",
+  QUERY_EVENTS: "Consulta de agenda",
+} satisfies Record<z.infer<typeof historyIntent>, string>;
 const historyTurn = z.strictObject({
+  intent: historyIntent.optional(),
   messages: z
     .array(
       z.strictObject({
@@ -220,7 +235,9 @@ export async function recordPrivateHistoryTurn(
           actorId: scope.actorId,
           ownerId: expected.ownerId,
           linkRevision: scope.linkRevision,
-          title: "Conversación de agenda",
+          title: parsed.data.intent
+            ? titlesByIntent[parsed.data.intent]
+            : "Conversación de agenda",
         },
       });
     await tx.nluHistoryMessage.createMany({

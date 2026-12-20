@@ -649,12 +649,22 @@ export function createMlTextRuntime(input: {
       unsupported: "La instrucción quedó fuera del alcance de agenda.",
       split_required: "Se solicitó dividir la instrucción.",
     };
+    const intents =
+      value.status === "review"
+        ? [
+            ...value.views.map(({ action }) => action),
+            ...("answers" in value ? value.answers : []).map((answer) =>
+              "intervals" in answer ? "CHECK_AVAILABILITY" : "QUERY_EVENTS",
+            ),
+          ]
+        : [];
     const result = await recordPrivateHistoryTurn(
       prisma,
       job.accessToken,
       job.scope,
       conversationId,
       {
+        intent: intents.length === 1 ? intents[0] : undefined,
         messages: [
           { role: "user", content: job.text },
           { role: "assistant", content: replies[value.status] },
