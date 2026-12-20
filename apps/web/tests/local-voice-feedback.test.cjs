@@ -162,6 +162,39 @@ test("a browser completion during a playback control leaves the notice idle", as
   }
 });
 
+test("a failed playback control retires the notice and preserves the text fallback", async () => {
+  const { window, synth, calls } = fake([
+    { lang: "es-MX", localService: true },
+  ]);
+  const states = [];
+  const controller = (await load(window)).createLocalVoiceFeedback((state) =>
+    states.push(state),
+  );
+  for (const action of ["pause", "resume"]) {
+    const original = synth[action];
+    controller.play("review", 1);
+    const utterance = calls.at(-1)[1];
+    const lateEnd = utterance.onend;
+    utterance.onstart();
+    if (action === "resume") controller.pause();
+    synth[action] = () => {
+      throw new Error("Synthetic engine failure");
+    };
+
+    controller[action]();
+
+    assert.equal(calls.at(-1)[0], "cancel");
+    assert.equal(utterance.onend, null);
+    assert.equal(states.at(-1), "unavailable");
+    lateEnd();
+    assert.equal(states.at(-1), "unavailable");
+    synth[action] = original;
+  }
+  controller.play("proposal", 1);
+  assert.equal(calls.at(-1)[0], "speak");
+  assert.equal(states.at(-1), "playing");
+});
+
 test("speech selection is silent without fresh verified permission or consent", async () => {
   const { selectLocalSpeech } = await load({});
   const parts = [

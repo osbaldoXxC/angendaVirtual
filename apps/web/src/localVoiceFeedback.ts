@@ -172,7 +172,7 @@ export function createLocalVoiceFeedback(onState: (state: Playback) => void) {
       synth.pause();
       if (current === playback) emit("paused");
     } catch {
-      if (current === playback) emit("unavailable");
+      if (current === playback) finish("unavailable");
     }
   }
   function resume() {
@@ -184,16 +184,16 @@ export function createLocalVoiceFeedback(onState: (state: Playback) => void) {
       synth.resume();
       if (current === playback) emit("playing");
     } catch {
-      if (current === playback) emit("unavailable");
+      if (current === playback) finish("unavailable");
     }
   }
-  function stop() {
+  function finish(next: "idle" | "unavailable") {
     if (!current) return;
     const { utterance, submitted, started } = current;
     detach(utterance);
     current = undefined;
     if (!submitted) {
-      emit("idle");
+      emit(next);
       return;
     }
     const synth = engine();
@@ -210,7 +210,7 @@ export function createLocalVoiceFeedback(onState: (state: Playback) => void) {
       emit("unavailable");
       return;
     }
-    if (!current) emit("idle");
+    if (!current) emit(next);
   }
-  return { play, pause, resume, stop };
+  return { play, pause, resume, stop: () => finish("idle") };
 }
