@@ -21,6 +21,7 @@ import {
   createNluAdmissionExperiment,
 } from "../src/nlu-redis-coordinator.js";
 import { outsideAgenda } from "../src/nlu-text-turn.js";
+import type { TextInference } from "../src/nlu-python-worker.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 
 it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
@@ -394,6 +395,110 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
               server.close((error) => (error ? reject(error) : resolve())),
             );
           }
+
+          const revokedSession = await db.$transaction((tx) =>
+            issueAuthenticatedSession(tx, ownerId, null, clock()),
+          );
+          if (revokedSession.status !== "issued")
+            throw new Error("Expected a second synthetic session");
+          let revokeOnClaim = true;
+          let cancelProjectedJob: string | undefined;
+          let projectedCancellation: string | undefined;
+          const guardedWorker = vi.fn<TextInference>(async () => ({
+            status: "unsupported",
+            questions: [],
+          }));
+          const fenced = createMlTextRuntime({
+            prisma: db,
+            redis: {
+              ...queue,
+              async claim(grantId) {
+                const grant = await queue.claim(grantId);
+                if (grant.status === "claimed" && revokeOnClaim) {
+                  revokeOnClaim = false;
+                  await db.authSession.update({
+                    where: { id: revokedSession.sessionId },
+                    data: { revokedAt: clock() },
+                  });
+                }
+                return grant;
+              },
+              async canPublish(jobId, grantId) {
+                if (cancelProjectedJob === jobId) {
+                  const [job] = await db.$queryRaw<Array<{ status: string }>>`
+                    SELECT status FROM ml_jobs WHERE id = ${jobId}::uuid
+                  `;
+                  if (job?.status === "RUNNING") {
+                    cancelProjectedJob = undefined;
+                    projectedCancellation = await queue.cancel(jobId, ownerId);
+                  }
+                }
+                return queue.canPublish(jobId, grantId);
+              },
+            },
+            opaqueAccount: (syntheticId) => syntheticId,
+            infer: guardedWorker,
+            clock,
+          });
+          const rejected = await fenced.submit(revokedSession.accessToken, {
+            ownerId,
+            text: "Instrucción de la sesión revocada",
+            controls: [],
+          });
+          expect(rejected.status).toBe("admitted");
+          const next = await fenced.submit(session.accessToken, {
+            ownerId,
+            text: "Siguiente instrucción autorizada",
+            controls: [],
+          });
+          if (next.status !== "admitted")
+            throw new Error("Expected a second queued turn");
+          await vi.waitFor(
+            async () => {
+              await expect(
+                fenced.poll(session.accessToken, next.jobId),
+              ).resolves.toMatchObject({ status: "SUCCEEDED" });
+            },
+            { timeout: 6000, interval: 200 },
+          );
+          expect(guardedWorker).toHaveBeenCalledExactlyOnceWith(
+            "Siguiente instrucción autorizada",
+            expect.anything(),
+          );
+
+          const projected = await fenced.submit(session.accessToken, {
+            ownerId,
+            text: "Turno cancelado antes del despacho",
+            controls: [],
+          });
+          if (projected.status !== "admitted")
+            throw new Error("Expected a turn to cancel after SQL promotion");
+          cancelProjectedJob = projected.jobId;
+          const afterCancellation = await fenced.submit(session.accessToken, {
+            ownerId,
+            text: "Instrucción después de cancelar",
+            controls: [],
+          });
+          if (afterCancellation.status !== "admitted")
+            throw new Error(
+              "Expected a queued successor to the cancelled turn",
+            );
+          await vi.waitFor(
+            async () => {
+              await expect(
+                fenced.poll(session.accessToken, projected.jobId),
+              ).resolves.toMatchObject({ status: "FAILED" });
+              await expect(
+                fenced.poll(session.accessToken, afterCancellation.jobId),
+              ).resolves.toMatchObject({ status: "SUCCEEDED" });
+            },
+            { timeout: 6000, interval: 200 },
+          );
+          expect(guardedWorker.mock.calls.map(([text]) => text)).toEqual([
+            "Siguiente instrucción autorizada",
+            "Instrucción después de cancelar",
+          ]);
+          expect(projectedCancellation).toBe("cancellation-pending");
         }
       } finally {
         await db.$transaction([

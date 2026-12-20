@@ -438,9 +438,11 @@ export async function promoteMlJob(
       };
     },
   );
-  return promoted.status === "running" && (await active())
-    ? promoted
-    : { status: "unavailable" };
+  if (promoted.status !== "running" || (await active())) return promoted;
+  // The durable grant committed, but this caller has never started a worker.
+  // Close that exact grant under the same write authority before returning.
+  await finishStoppedMlGrant(prisma, promoted.dispatch, "failed", clock);
+  return { status: "unavailable" };
 }
 
 /** The worker host calls this only after the process has actually stopped.
@@ -659,7 +661,16 @@ export function createMlTextRuntime(input: {
         },
         clock,
       );
-      if (promoted.status !== "running") return;
+      if (promoted.status !== "running") {
+        await prisma.$transaction(async (tx) => {
+          const [slot] = await tx.$queryRaw<
+            Array<{ active_job_id: string | null }>
+          >`SELECT active_job_id FROM ml_coordinator WHERE singleton = TRUE FOR UPDATE`;
+          if (slot?.active_job_id === null)
+            await redis.confirmStopped(grant.jobId, grantId);
+        });
+        return;
+      }
 
       const review = new NluReviewSession();
       const value = await review.prepare(
