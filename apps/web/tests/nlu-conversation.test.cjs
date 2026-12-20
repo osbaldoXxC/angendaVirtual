@@ -82,6 +82,13 @@ test("individual proposals, voice transcript review and session cleanup", async 
             bytes.getUint32(40,true),signal.aborted,[tag(0),tag(8),tag(12),tag(36)],
             bytes.getUint16(20,true),bytes.getUint16(34,true)]);
           if(window.failTranscription) throw Error('Synthetic transcription failure');
+          if(window.holdVoiceReply){
+            const delivery=Promise.withResolvers();
+            window.pendingVoiceReply={signal,release:delivery.resolve};
+            await delivery.promise;
+            window.lateVoiceDelivered=true;
+            return {status:'review_required',text:'Transcripción ficticia fuera de ámbito',revision:7};
+          }
           return {status:'review_required',text:window.civilTitleVoice?'  Agenda Taller mañana sin hora para revisar cuentas en oficina modalidad virtual  ':window.multiVoice?'  📅 Consulta mis citas; Cancela la cita; Completa la cita  ':'Cancela la cita equivocada',revision:7};
         },
         prepare:async(input)=>{window.calls.push(['voice.prepare',input]);
@@ -1231,6 +1238,11 @@ test("individual proposals, voice transcript review and session cleanup", async 
       Object.defineProperty(navigator, "mediaDevices", {
         value: {
           getUserMedia: async () => {
+            if (window.holdMicPermission) {
+              const permission = Promise.withResolvers();
+              window.releaseMicPermission = permission.resolve;
+              await permission.promise;
+            }
             const audio = new AudioContext({ sampleRate: 16000 });
             const output = audio.createMediaStreamDestination();
             const oscillator = audio.createOscillator();
@@ -1534,6 +1546,80 @@ test("individual proposals, voice transcript review and session cleanup", async 
     await page.evaluate(() => {
       window.failSynthesis = false;
     });
+
+    const spokenBeforeRevocation = await page.evaluate(
+      () => window.spoken.length,
+    );
+    await page.evaluate(() => {
+      window.holdVoiceReply = true;
+      window.testAudioReceivedSamples = false;
+    });
+    await record.click();
+    await page.getByText("Micrófono activo").waitFor();
+    await page.waitForFunction(() => window.testAudioReceivedSamples === true);
+    await page.getByRole("button", { name: "Terminar grabación" }).click();
+    await page.waitForFunction(() => Boolean(window.pendingVoiceReply));
+    await page
+      .getByRole("button", { name: "Desactivar voz y revisar privacidad" })
+      .click();
+    await enable.waitFor();
+    assert.equal(await notices.isChecked(), false);
+    assert.equal(await record.count(), 0);
+    assert.equal(
+      await page.evaluate(() => window.pendingVoiceReply.signal.aborted),
+      true,
+    );
+    await page.evaluate(async () => {
+      window.pendingVoiceReply.release();
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+    });
+    assert.equal(await page.evaluate(() => window.lateVoiceDelivered), true);
+    assert.equal(await transcript.count(), 0);
+    assert.equal(
+      await page.getByLabel("Instrucción en español").inputValue(),
+      "",
+    );
+    assert.equal(
+      await page.evaluate(() => window.spoken.length),
+      spokenBeforeRevocation,
+    );
+    await page.waitForFunction(() =>
+      window.testAudioTracks.every((track) => track.readyState === "ended"),
+    );
+    const beforePermission = await page.evaluate(() => {
+      window.holdMicPermission = true;
+      return {
+        tracks: window.testAudioTracks.length,
+        transfers: window.calls.filter(([kind]) => kind === "wav").length,
+      };
+    });
+    await notices.check();
+    await enable.click();
+    await record.click();
+    await page.waitForFunction(() => Boolean(window.releaseMicPermission));
+    await page
+      .getByRole("button", { name: "Desactivar voz y revisar privacidad" })
+      .click();
+    await enable.waitFor();
+    await page.evaluate(() => window.releaseMicPermission());
+    await page.waitForFunction(
+      (count) =>
+        window.testAudioTracks.length === count + 1 &&
+        window.testAudioTracks.at(-1).readyState === "ended",
+      beforePermission.tracks,
+    );
+    assert.equal(await record.count(), 0);
+    assert.equal(await notices.isChecked(), false);
+    assert.equal(
+      await page.evaluate(
+        () => window.calls.filter(([kind]) => kind === "wav").length,
+      ),
+      beforePermission.transfers,
+    );
+    await notices.check();
+    await enable.click();
 
     await page
       .getByLabel("Instrucción en español")
