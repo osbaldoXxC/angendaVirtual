@@ -422,8 +422,8 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             prisma: db,
             redis: {
               ...queue,
-              async claim(grantId) {
-                const grant = await queue.claim(grantId);
+              async claim(...args) {
+                const grant = await queue.claim(...args);
                 if (grant.status === "claimed" && revokeOnClaim) {
                   revokeOnClaim = false;
                   await db.authSession.update({
@@ -562,6 +562,79 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
           expect(
             guardedWorker.mock.calls.slice(2).map(([text]) => text),
           ).toEqual([repeatedFailure, repeatedFailure, waitingForClose]);
+
+          const firstReady = Promise.withResolvers<void>();
+          const releaseFirst = Promise.withResolvers<void>();
+          const otherClaim = Promise.withResolvers<string>();
+          const firstDevice = createMlTextRuntime({
+            prisma: db,
+            redis: {
+              ...queue,
+              async claim(...args) {
+                firstReady.resolve();
+                await releaseFirst.promise;
+                return queue.claim(...args);
+              },
+            },
+            opaqueAccount: (id) => id,
+            infer,
+            clock,
+          });
+          const otherDevice = createMlTextRuntime({
+            prisma: db,
+            redis: {
+              ...queue,
+              async claim(...args) {
+                const grant = await queue.claim(...args);
+                otherClaim.resolve(grant.status);
+                return grant;
+              },
+            },
+            opaqueAccount: (id) => id,
+            infer,
+            clock,
+          });
+          const firstDeviceTurn = await firstDevice.submit(
+            session.accessToken,
+            {
+              ownerId,
+              controls: [],
+              text: "Primer turno en otro proceso",
+            },
+          );
+          if (firstDeviceTurn.status !== "admitted")
+            throw new Error("Expected the first process to admit a job");
+          const secondDeviceTurn = await otherDevice.submit(
+            session.accessToken,
+            {
+              ownerId,
+              controls: [],
+              text: "Segundo turno desde esta instancia",
+            },
+          );
+          if (secondDeviceTurn.status !== "admitted")
+            throw new Error("Expected the second process to admit a job");
+          try {
+            await firstReady.promise;
+            await expect(otherClaim.promise).resolves.toBe("deferred");
+          } finally {
+            releaseFirst.resolve();
+          }
+          await vi.waitFor(
+            async () => {
+              await expect(
+                firstDevice.poll(session.accessToken, firstDeviceTurn.jobId),
+              ).resolves.toMatchObject({ status: "SUCCEEDED" });
+              await expect(
+                otherDevice.poll(session.accessToken, secondDeviceTurn.jobId),
+              ).resolves.toMatchObject({ status: "SUCCEEDED" });
+            },
+            { timeout: 8000, interval: 200 },
+          );
+          expect(infer.mock.calls.slice(-2).map(([text]) => text)).toEqual([
+            "Primer turno en otro proceso",
+            "Segundo turno desde esta instancia",
+          ]);
         }
       } finally {
         await db.$transaction([

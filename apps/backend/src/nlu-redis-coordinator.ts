@@ -149,7 +149,7 @@ if ARGV[1] == 'cancel' then
   if not admitted or now < admitted or now - admitted >= 60000 then return 'not-found' end
   return 'cancelled'
 end
-if ARGV[1] ~= 'claim' then
+if ARGV[1] ~= 'claim' and ARGV[1] ~= 'claim-local' then
   if not active[1] or active[1] ~= ARGV[2] or active[2] ~= ARGV[3] then
     return 'stale'
   end
@@ -188,6 +188,13 @@ for _, candidate in ipairs(pending) do
   end
 end
 if not id then return 'empty' end
+if ARGV[1] == 'claim-local' then
+  local available = false
+  for index = 3, #ARGV do
+    if ARGV[index] == id then available = true; break end
+  end
+  if not available then return 'deferred' end
+end
 local latest = redis.call('ZREVRANGE', KEYS[4], 0, 0, 'WITHSCORES')
 local sequence = (tonumber(latest[2]) or 0) + 1
 local deadline = now + 60000
@@ -240,14 +247,21 @@ export function createNluAdmissionExperiment(
     return redis.eval(NLU_WORKER_LUA, workerKeys, [action, jobId, grantId]);
   }
   return {
-    async claim(grantId: string) {
+    async claim(grantId: string, localJobIds?: readonly string[]) {
       if (!uuid.test(grantId))
         throw new TypeError("Expected an opaque grant UUID");
-      const reply = await redis.eval(NLU_WORKER_LUA, workerKeys, [
-        "claim",
-        grantId,
-      ]);
-      if (reply === "busy" || reply === "empty")
+      if (
+        localJobIds &&
+        (localJobIds.length > 20 || localJobIds.some((id) => !uuid.test(id)))
+      )
+        throw new TypeError("Expected at most 20 opaque pending job UUIDs");
+      // Keep the global order. An instance without the selected text must not
+      // remove the job or move its account to the end of the rotation.
+      const args = localJobIds
+        ? ["claim-local", grantId, ...localJobIds]
+        : ["claim", grantId];
+      const reply = await redis.eval(NLU_WORKER_LUA, workerKeys, args);
+      if (reply === "busy" || reply === "empty" || reply === "deferred")
         return { status: reply } as const;
       if (
         !Array.isArray(reply) ||
@@ -255,7 +269,8 @@ export function createNluAdmissionExperiment(
         typeof reply[0] !== "string" ||
         !uuid.test(reply[0]) ||
         !Number.isSafeInteger(reply[1]) ||
-        reply[1] <= 0
+        reply[1] <= 0 ||
+        (localJobIds && !localJobIds.includes(reply[0]))
       )
         throw new Error("Invalid claim result");
       return {

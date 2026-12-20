@@ -633,12 +633,12 @@ export function createMlTextRuntime(input: {
     draining = true;
     try {
       let grantId = randomUUID();
-      const grant = await redis.claim(grantId);
+      const grant = await redis.claim(grantId, [...pending.keys()]);
       if (grant.status !== "claimed") return;
       const job = pending.get(grant.jobId);
       if (!job) {
-        // A volatile payload can disappear on restart. This holder did not
-        // start any worker for this new grant, so there is no input to replay.
+        // Cancellation or expiry can remove the payload while Redis replies.
+        // No worker has started for this grant.
         await redis.confirmStopped(grant.jobId, grantId);
         return;
       }

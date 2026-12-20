@@ -52,6 +52,41 @@ describe("isolated Redis admission boundary", () => {
 });
 
 describe("isolated Redis worker boundary", () => {
+  it("limits the Redis claim to opaque local job IDs and rejects a foreign reply", async () => {
+    const localJob = randomUUID();
+    const grant = randomUUID();
+    const calls: string[][] = [];
+    const queue = createNluAdmissionExperiment(
+      {
+        async eval(_script, _keys, args) {
+          calls.push([...args]);
+          return calls.length === 1 ? "deferred" : [randomUUID(), 61_000];
+        },
+      },
+      randomUUID(),
+    );
+    await expect(queue.claim(grant, ["private input"])).rejects.toThrow(
+      "opaque pending job",
+    );
+    await expect(
+      queue.claim(
+        grant,
+        Array.from({ length: 21 }, () => randomUUID()),
+      ),
+    ).rejects.toThrow("opaque pending job");
+    expect(calls).toEqual([]);
+    await expect(queue.claim(grant, [localJob])).resolves.toEqual({
+      status: "deferred",
+    });
+    await expect(queue.claim(grant, [localJob])).rejects.toThrow(
+      "Invalid claim",
+    );
+    expect(calls).toEqual([
+      ["claim-local", grant, localJob],
+      ["claim-local", grant, localJob],
+    ]);
+  });
+
   it("claims an opaque grant and checks the same job and grant before release", async () => {
     const run = randomUUID(),
       job = randomUUID(),
