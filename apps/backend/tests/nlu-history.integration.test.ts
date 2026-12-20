@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as pause } from "node:timers/promises";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Prisma, PrismaClient } from "@prisma/client";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { startMlRetentionMaintenance } from "../src/ml-coordinator.js";
 import {
   erasePrivateHistory,
   listPrivateHistory,
@@ -417,6 +419,95 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
       } finally {
         await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.nlu_history_messages`;
         await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.nlu_history_conversations`;
+      }
+    });
+  },
+);
+
+it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
+  "sweeps terminal metadata and private history on an idle host across multiple passes",
+  async () => {
+    await withSyntheticCustody(async (db) => {
+      const [fixture] = await db.$queryRaw<Array<{ name: string }>>`
+        SELECT current_schema()::text AS name
+      `;
+      if (!fixture || !/^a06_[a-f0-9]{32}$/.test(fixture.name))
+        throw new Error("Private custody fixture schema required");
+      const schema = Prisma.raw(fixture.name);
+      const actorId = randomUUID();
+      const sessionId = randomUUID();
+      let stop: ReturnType<typeof startMlRetentionMaintenance> | undefined;
+      try {
+        await db.$executeRaw`CREATE TABLE ${schema}.ml_coordinator (LIKE public.ml_coordinator INCLUDING ALL)`;
+        await db.$executeRaw`CREATE TABLE ${schema}.ml_jobs (LIKE public.ml_jobs INCLUDING ALL)`;
+        await db.$executeRaw`CREATE TABLE ${schema}.nlu_history_conversations (LIKE public.nlu_history_conversations INCLUDING ALL)`;
+        await db.$executeRaw`CREATE TABLE ${schema}.nlu_history_messages (LIKE public.nlu_history_messages INCLUDING ALL)`;
+        await db.$executeRaw`INSERT INTO ${schema}.ml_coordinator (singleton) VALUES (TRUE)`;
+
+        async function seedExpired() {
+          const jobId = randomUUID();
+          const conversationId = randomUUID();
+          await db.$transaction(async (tx) => {
+            await tx.$executeRaw`
+              INSERT INTO ${schema}.ml_jobs (id, user_id, owner_id, session_id, kind, status, admitted_at, wait_until, terminal_at)
+              VALUES (${jobId}::uuid, ${actorId}::uuid, ${actorId}::uuid, ${sessionId}::uuid,
+                'NLU', 'EXPIRED', statement_timestamp() - INTERVAL '20 minutes',
+                statement_timestamp() - INTERVAL '19 minutes', statement_timestamp() - INTERVAL '19 minutes')
+            `;
+            await tx.$executeRaw`
+              INSERT INTO ${schema}.nlu_history_conversations (id, actor_id, owner_id)
+              VALUES (${conversationId}::uuid, ${actorId}::uuid, ${actorId}::uuid)
+            `;
+            await tx.$executeRaw`
+              INSERT INTO ${schema}.nlu_history_messages (id, conversation_id, role, content, created_at, expires_at)
+              VALUES (${randomUUID()}::uuid, ${conversationId}::uuid, 'user', 'Turno sintético vencido',
+                statement_timestamp() - INTERVAL '721 hours', statement_timestamp() - INTERVAL '1 hour')
+            `;
+          });
+          return { jobId, conversationId };
+        }
+        async function verifyExpired({
+          jobId,
+          conversationId,
+        }: Awaited<ReturnType<typeof seedExpired>>) {
+          await vi.waitFor(
+            async () => {
+              const [counts] = await db.$queryRaw<
+                Array<{ jobs: bigint; messages: bigint; conversations: bigint }>
+              >`
+              SELECT (SELECT count(*) FROM ${schema}.ml_jobs WHERE id = ${jobId}::uuid) AS jobs,
+                     (SELECT count(*) FROM ${schema}.nlu_history_messages WHERE conversation_id = ${conversationId}::uuid) AS messages,
+                     (SELECT count(*) FROM ${schema}.nlu_history_conversations WHERE id = ${conversationId}::uuid) AS conversations
+            `;
+              expect(counts).toEqual({
+                jobs: 0n,
+                messages: 0n,
+                conversations: 0n,
+              });
+            },
+            { timeout: 5000, interval: 100 },
+          );
+        }
+        const initial = await seedExpired();
+        stop = startMlRetentionMaintenance(db, () => new Date(), 1000);
+        await verifyExpired(initial);
+        const later = await seedExpired();
+        await verifyExpired(later);
+        await stop();
+        const afterStop = await seedExpired();
+        await pause(1200);
+        await expect(
+          db.$queryRaw`SELECT id FROM ${schema}.ml_jobs WHERE id = ${afterStop.jobId}::uuid`,
+        ).resolves.toEqual([{ id: afterStop.jobId }]);
+        await expect(
+          db.$queryRaw`SELECT id FROM ${schema}.nlu_history_conversations WHERE id = ${afterStop.conversationId}::uuid`,
+        ).resolves.toEqual([{ id: afterStop.conversationId }]);
+      } finally {
+        await stop?.();
+        await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.nlu_history_messages`;
+        await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.nlu_history_conversations`;
+        await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.ml_coordinator`;
+        await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.ml_jobs`;
       }
     });
   },

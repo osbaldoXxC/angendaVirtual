@@ -10,7 +10,10 @@ import { nluStoppedBeforeInference } from "./nlu-queue-policy.js";
 import { authorizedScope as authorizeExecutionScope } from "./nlu-text-turn.js";
 import type { createNluAdmissionExperiment } from "./nlu-redis-coordinator.js";
 import { NluReviewSession } from "./nlu-review-session.js";
-import { recordPrivateHistoryTurn } from "./nlu-history.js";
+import {
+  purgeExpiredPrivateHistory,
+  recordPrivateHistoryTurn,
+} from "./nlu-history.js";
 
 const input = z.strictObject({
   kind: z.enum(["NLU", "STT"]),
@@ -104,6 +107,45 @@ export async function purgeExpiredMlJobs(
       jobs: await deleteExpiredJobs(tx, clock()),
     };
   });
+}
+
+/** Host-owned retention loop. The protected cleaners decide whether deletion
+ * is authorized. A maintenance failure leaves the rows for the next sweep. */
+export function startMlRetentionMaintenance(
+  prisma: PrismaClient,
+  clock: () => Date,
+  intervalMs = 60_000,
+) {
+  if (
+    !Number.isSafeInteger(intervalMs) ||
+    intervalMs < 1000 ||
+    intervalMs > 60_000
+  )
+    throw new RangeError(
+      "Expected a retention interval between 1 and 60 seconds",
+    );
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let active: Promise<void>;
+
+  async function sweep() {
+    await purgeExpiredMlJobs(prisma, clock).catch(() => undefined);
+    if (stopped) return;
+    await purgeExpiredPrivateHistory(prisma).catch(() => undefined);
+    if (!stopped) {
+      timer = setTimeout(() => {
+        active = sweep();
+      }, intervalMs);
+      timer.unref();
+    }
+  }
+
+  active = sweep();
+  return async function stop() {
+    stopped = true;
+    clearTimeout(timer);
+    await active;
+  };
 }
 
 async function authorizedScope(
