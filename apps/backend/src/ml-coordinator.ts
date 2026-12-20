@@ -656,12 +656,13 @@ export function createMlTextRuntime(input: {
       const status = await getMlJobStatus(prisma, accessToken, jobId, clock);
       const result = results.get(jobId);
       if (status.status !== "SUCCEEDED" || !result) return status;
-      return (await authorizeExecutionScope(
+      const authorized = await authorizeExecutionScope(
         prisma,
         accessToken,
         result.scope,
         clock,
-      ))
+      );
+      return authorized && results.get(jobId) === result
         ? { ...status, result: result.value }
         : { status: "not-found" };
     },

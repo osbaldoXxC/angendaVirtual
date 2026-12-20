@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { promisify } from "node:util";
 import { Prisma } from "@prisma/client";
 import { expect, it, vi } from "vitest";
-import express from "express";
+import { createApplicationHttpApp } from "../src/application-http.js";
 import {
   admitMlJob,
   cancelMlJob,
@@ -17,7 +17,6 @@ import { issueAuthenticatedSession } from "../src/session-tokens.js";
 import { generateOpaqueToken } from "../src/opaque-token.js";
 import { createNluAdmissionExperiment } from "../src/nlu-redis-coordinator.js";
 import { outsideAgenda } from "../src/nlu-text-turn.js";
-import { createMlCoordinatorRouter } from "../src/ml-coordinator-http.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 
 it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
@@ -238,16 +237,16 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
           ).resolves.toEqual({ status: "unauthorized" });
 
           const origin = "https://agenda.example.invalid";
-          const app = express();
-          app.use(
-            "/api/v1/ml",
-            createMlCoordinatorRouter({
-              prisma: db,
-              clock,
-              channel: { kind: "web", origin },
-              textRuntime: runtime,
-            }),
-          );
+          type Identity = Parameters<
+            typeof createApplicationHttpApp
+          >[0]["identity"];
+          const identity = { channel: { kind: "web", origin } } as Identity;
+          const appointments = { prisma: db, clock };
+          const app = createApplicationHttpApp({
+            identity,
+            appointments,
+            mlTextRuntime: runtime,
+          });
           const server = app.listen(0, "127.0.0.1");
           try {
             await once(server, "listening");
