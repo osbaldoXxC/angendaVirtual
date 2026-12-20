@@ -86,7 +86,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** TODO · T-025, T-011 y T-012 integrados. El lease de Máquina A permanece activo para completar ML08.
+- **Estado:** IN_PROGRESS · T-025, T-011 y T-012 integrados. Máquina A prueba la integración del coordinador y conserva el lease de ML08.
 - **Programación independiente:** 01/03 · Simular política de equidad y cuotas, sin crear cola activa.
 - **Rutas del corte:** `apps/backend/src/nlu-queue-policy.ts` (ruta futura), `apps/backend/tests/nlu-queue-policy.test.ts` (ruta futura).
 - **Aceptación local:** Límite global 1, pendientes 20/5, tiempos independientes, ningún trabajo duplicado al vencer.
@@ -102,6 +102,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Ampliación local de B en las mismas rutas:** ML08.01/03 · AP798/AP801/AP802/AP804/AP807. Simular rotación entre tres o más cuentas, cancelación y vencimiento con reloj y trabajos ficticios. Pruebas Vitest sin cola real, Redis ni cambios del coordinador. ML08.03 · AP855–AP859. En las mismas rutas, simular un único reintento tras cese efectivo y autorización vigente dentro de los 60 s originales. Sin ejecutar trabajadores, Redis ni audio.
 - **Avance Máquina A:** 3b9abd2, 17 pruebas dirigidas. Redis 8.0.5 aislado concedió 1 de 12 reclamos concurrentes. La plaza permaneció asignada al vencer, el resultado vencido quedó bloqueado y un identificador anterior no pudo reclamar liberación. Tres cuentas recibieron los primeros tres turnos. Cese real del trabajador, historial de 30 días y transición de la autoridad de admisión pendientes de integración.
 - **Reintento y descarte:** ae02ad4 y aee7d97. Redis 8.0.5 concedió un solo reintento entre doce, conservó el plazo original y rechazó concesiones anteriores o expiradas. PostgreSQL 18.7 aislado con 78 migraciones verificó descarte al cambiar la revisión del vínculo y revalidación del trabajador al entregar. 22 pruebas dirigidas y 14 de integración pasaron, con dos omitidas por configuración. Falta conectar la admisión, ejecutar el cese real y persistir historial con retención de 30 días.
+- **Evidencia IA del coordinador:** `2315d77`, Redis 8.0.5 aislado, imagen `sha256:6c8e66693fa71bad36ae06c75c990446ad01dbd4b081dd847eb9869f20d7c6ee`, sin red ni disco persistente. Tres pendientes en el mismo milisegundo y UUID en orden adverso dieron `a1,b1,a2`; se conservó FIFO por cuenta y cada concesión fue liberada explícitamente. `459a0ae`, PostgreSQL 18.7 desechable, `nlu-coordinator-rpo.integration.test.ts` PASS con transacción preparada. Una concesión vigente se proyecta sobre la única plaza SQL, un segundo intento y una concesión obsoleta son rechazados, y la solicitud de cancelación conserva la plaza hasta confirmar el cese. Repetir el cierre reconocido no cambia el estado. Queda pendiente conectar la admisión y el despacho al anfitrión HTTP; la prueba de PostgreSQL inyecta la validez de la concesión y la prueba Redis ejecuta el Lua real por separado.
 
 ### T-028 — ML10 — Voz y TTS
 
