@@ -377,12 +377,39 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
               questions: [],
             }))
             .mockResolvedValueOnce(nluStoppedBeforeInference);
+          let lostClaim:
+            { id: string; jobId: string; deadlineMs: number } | undefined;
+          let recoveredClaims = 0;
           const runtime = createMlTextRuntime({
             prisma: db,
             redis: {
               ...queue,
               async claim(...args) {
                 const result = await queue.claim(...args);
+                if (!lostClaim && result.status === "claimed") {
+                  lostClaim = {
+                    id: args[0],
+                    jobId: result.jobId,
+                    deadlineMs: result.deadlineMs,
+                  };
+                  await expect(
+                    queue.claim(args[0], [randomUUID()]),
+                  ).resolves.toEqual({ status: "busy" });
+                  await expect(
+                    queue.claim(randomUUID(), [result.jobId]),
+                  ).resolves.toEqual({
+                    status: "busy",
+                  });
+                  throw new Error("Synthetic lost claim response");
+                }
+                if (lostClaim?.id === args[0]) {
+                  expect(result).toEqual({
+                    status: "claimed",
+                    jobId: lostClaim.jobId,
+                    deadlineMs: lostClaim.deadlineMs,
+                  });
+                  recoveredClaims++;
+                }
                 return result.status === "claimed"
                   ? { ...result, deadlineMs: result.deadlineMs + 2000 }
                   : result;
@@ -421,6 +448,7 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             { timeout: 8_000, interval: 200 },
           );
           expect(infer).toHaveBeenCalledTimes(2);
+          expect(recoveredClaims).toBe(1);
           const [
             [originalText, originalExecution],
             [retryText, retryExecution],

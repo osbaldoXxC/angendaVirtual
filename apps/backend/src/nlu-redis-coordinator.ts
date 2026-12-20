@@ -175,7 +175,22 @@ if ARGV[1] ~= 'claim' and ARGV[1] ~= 'claim-local' then
   redis.call('DEL', KEYS[3])
   return 'released'
 end
-if active[1] then return 'busy' end
+local function availableLocally(id)
+  for index = 3, #ARGV do
+    if ARGV[index] == id then return true end
+  end
+  return false
+end
+if active[1] then
+  -- A repeated local request may recover only its own concession. Return the
+  -- original deadline even after expiry so its holder can confirm no worker ran.
+  if ARGV[1] == 'claim-local' and active[2] == ARGV[2] and availableLocally(active[1]) then
+    local deadline = tonumber(active[3])
+    if not deadline then return 'invalid' end
+    return {active[1], deadline}
+  end
+  return 'busy'
+end
 
 local expired = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', now - 60000)
 for _, id in ipairs(expired) do
@@ -196,12 +211,8 @@ for _, candidate in ipairs(pending) do
   end
 end
 if not id then return 'empty' end
-if ARGV[1] == 'claim-local' then
-  local available = false
-  for index = 3, #ARGV do
-    if ARGV[index] == id then available = true; break end
-  end
-  if not available then return 'deferred' end
+if ARGV[1] == 'claim-local' and not availableLocally(id) then
+  return 'deferred'
 end
 local latest = redis.call('ZREVRANGE', KEYS[4], 0, 0, 'WITHSCORES')
 local sequence = (tonumber(latest[2]) or 0) + 1

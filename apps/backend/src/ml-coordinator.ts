@@ -791,8 +791,14 @@ export function createMlTextRuntime(input: {
       // Bound the local execution window from before the Redis round trip.
       // Redis enforces its independent deadline on its own clock.
       const executionDeadline = clock().getTime() + 60_000;
-      const grant = await redis.claim(grantId, [...pending.keys()]);
-      if (grant.status !== "claimed") return;
+      const localJobIds = [...pending.keys()];
+      let grant: Awaited<ReturnType<typeof redis.claim>> | undefined;
+      for (const delay of coordinatorRetryDelaysMs) {
+        if (delay) await pause(delay);
+        grant = await redis.claim(grantId, localJobIds).catch(() => undefined);
+        if (grant) break;
+      }
+      if (grant?.status !== "claimed") return;
       const job = pending.get(grant.jobId);
       if (!job) {
         // Cancellation or expiry can remove the payload while Redis replies.
