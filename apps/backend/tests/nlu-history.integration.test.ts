@@ -8,6 +8,7 @@ import {
   renamePrivateHistory,
   purgeExpiredPrivateHistory,
   readPrivateHistory,
+  recordPrivateHistoryTurn,
 } from "../src/nlu-history.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 import { issueAuthenticatedSession } from "../src/session-tokens.js";
@@ -416,6 +417,92 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
       } finally {
         await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.nlu_history_messages`;
         await db.$executeRaw`DROP TABLE IF EXISTS ${schema}.nlu_history_conversations`;
+      }
+    });
+  },
+);
+
+it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
+  "records authorized turns and never recreates an erased continuation",
+  async () => {
+    await withSyntheticCustody(async (db) => {
+      const actorId = randomUUID();
+      const clock = () => new Date();
+      const message = {
+        messages: [{ role: "user", content: "Consulta ficticia" }],
+      };
+      const session = await db.$transaction(async (tx) => {
+        await tx.user.create({ data: { id: actorId } });
+        return issueAuthenticatedSession(tx, actorId, null, clock());
+      });
+      try {
+        if (session.status !== "issued")
+          throw new Error("Synthetic session required");
+        const scope = {
+          actorId,
+          ownerId: actorId,
+          sessionId: session.sessionId,
+          linkRevision: null,
+        };
+        const record = (conversationId?: string) =>
+          recordPrivateHistoryTurn(
+            db,
+            session.accessToken,
+            scope,
+            conversationId,
+            message,
+            clock,
+          );
+        await expect(
+          recordPrivateHistoryTurn(
+            db,
+            session.accessToken,
+            { ...scope, sessionId: randomUUID() },
+            undefined,
+            message,
+            clock,
+          ),
+        ).resolves.toEqual({ status: "not-found" });
+        const created = await record();
+        expect(created.status).toBe("recorded");
+        if (created.status !== "recorded")
+          throw new Error("Synthetic history required");
+        const conversationId = created.conversationId;
+        const target = { ownerId: actorId, conversationId };
+        await expect(record(conversationId)).resolves.toEqual(created);
+        const history = await readPrivateHistory(
+          db,
+          session.accessToken,
+          target,
+          clock,
+        );
+        expect(history).toMatchObject({
+          status: "ok",
+          messages: [message.messages[0], message.messages[0]],
+        });
+        await expect(
+          erasePrivateHistory(
+            db,
+            session.accessToken,
+            { scope: "conversation", conversationId },
+            clock,
+          ),
+        ).resolves.toEqual({ status: "deleted" });
+        await expect(record(conversationId)).resolves.toEqual({
+          status: "not-found",
+        });
+        await expect(
+          readPrivateHistory(db, session.accessToken, target, clock),
+        ).resolves.toEqual({ status: "not-found" });
+      } finally {
+        await db.$transaction([
+          db.nluHistoryConversation.deleteMany({ where: { actorId } }),
+          db.refreshToken.deleteMany({
+            where: { session: { userId: actorId } },
+          }),
+          db.authSession.deleteMany({ where: { userId: actorId } }),
+          db.user.deleteMany({ where: { id: actorId } }),
+        ]);
       }
     });
   },

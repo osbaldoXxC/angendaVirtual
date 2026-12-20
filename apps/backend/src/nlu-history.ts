@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { runAgendaMutation } from "./calendar-repository.js";
@@ -58,7 +59,12 @@ type HistoryReadResult =
     };
 
 type AuthorizedHistoryScope =
-  | { status: "ok"; actorId: string; linkRevision: number | null }
+  | {
+      status: "ok";
+      actorId: string;
+      sessionId: string;
+      linkRevision: number | null;
+    }
   | { status: "unauthorized" | "not-found" };
 
 async function authorizeHistoryScope(
@@ -84,7 +90,12 @@ async function authorizeHistoryScope(
   const current = await authenticateAccessToken(tx, accessToken, clock);
   if (!current || current.sessionId !== actor.sessionId)
     return { status: "unauthorized" };
-  return { status: "ok", actorId: actor.userId, linkRevision };
+  return {
+    status: "ok",
+    actorId: actor.userId,
+    sessionId: actor.sessionId,
+    linkRevision,
+  };
 }
 
 /**
@@ -137,6 +148,92 @@ export async function readPrivateHistory(
   });
 }
 const historyId = z.uuid().transform((id) => id.toLowerCase());
+const historyTurn = z.strictObject({
+  messages: z
+    .array(
+      z.strictObject({
+        role: z.enum(["user", "assistant"]),
+        content: z.string().trim().min(1).max(4096),
+      }),
+    )
+    .min(1)
+    .max(2),
+});
+
+type HistoryTurnScope = HistoryScope & {
+  sessionId: string;
+  linkRevision: number | null;
+};
+
+/** Store a completed, authorized turn. A continuation can only append to a
+ * still-live conversation in the same captured scope. It cannot recreate one. */
+export async function recordPrivateHistoryTurn(
+  db: PrismaClient,
+  accessToken: string,
+  expected: HistoryTurnScope,
+  continuation: string | undefined,
+  payload: unknown,
+  clock: () => Date,
+) {
+  const parsed = historyTurn.safeParse(payload);
+  if (
+    !parsed.success ||
+    (continuation && !historyId.safeParse(continuation).success)
+  )
+    return { status: "invalid" as const };
+  return runAgendaMutation(db, async (tx, admit) => {
+    const scope = await authorizeHistoryScope(
+      tx,
+      accessToken,
+      expected.ownerId,
+      clock,
+    );
+    if (scope.status !== "ok") return scope;
+    if (
+      scope.actorId !== expected.actorId ||
+      scope.sessionId !== expected.sessionId ||
+      scope.linkRevision !== expected.linkRevision
+    )
+      return { status: "not-found" as const };
+    const id = continuation ?? randomUUID();
+    if (continuation) {
+      const [existing] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT conversation.id FROM nlu_history_conversations conversation
+        WHERE conversation.id = ${id}::uuid
+          AND conversation.actor_id = ${scope.actorId}::uuid
+          AND conversation.owner_id = ${expected.ownerId}::uuid
+          AND conversation.link_revision IS NOT DISTINCT FROM ${scope.linkRevision}::int
+          AND EXISTS (
+            SELECT 1 FROM nlu_history_messages message
+            WHERE message.conversation_id = conversation.id
+              AND message.expires_at > statement_timestamp()
+          )
+        FOR UPDATE OF conversation
+      `;
+      if (!existing) return { status: "not-found" as const };
+    }
+    await admit();
+    if (!continuation)
+      await tx.nluHistoryConversation.create({
+        data: {
+          id,
+          actorId: scope.actorId,
+          ownerId: expected.ownerId,
+          linkRevision: scope.linkRevision,
+          title: "Conversación de agenda",
+        },
+      });
+    await tx.nluHistoryMessage.createMany({
+      data: parsed.data.messages.map((message) => ({
+        ...message,
+        id: randomUUID(),
+        conversationId: id,
+      })),
+    });
+    return { status: "recorded" as const, conversationId: id };
+  });
+}
+
 const historyDeletion = z.discriminatedUnion("scope", [
   z.strictObject({ scope: z.literal("all") }),
   z.strictObject({

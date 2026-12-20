@@ -101,6 +101,7 @@ export type NluPrepared =
       status: "clarification_required";
       questions: readonly string[];
       steps?: readonly ClarificationStep[];
+      continuationId?: string;
     }
   | { status: "unavailable" }
   | { status: "unauthorized" };
@@ -141,7 +142,7 @@ export interface VoiceTransport {
 export interface NluTransport {
   voice?: VoiceTransport;
   prepare(
-    input: { text: string; controls: Controls },
+    input: { text: string; controls: Controls; continuationId?: string },
     signal: AbortSignal,
   ): Promise<NluPrepared>;
   click(event: NluClick, signal: AbortSignal): Promise<NluClickResult>;
@@ -234,7 +235,9 @@ export function createHttpNluTransport(): NluTransport {
 
         const submitted = await post(nluRoot, {
           ownerId: scope.ownerId,
-          ...input,
+          text: input.text,
+          controls: input.controls,
+          continuationId: input.continuationId ?? null,
         });
         if (submitted.status === 401 && live()) return nluUnauthorized;
         if (submitted.status !== 201) return nluUnavailable;
@@ -1004,6 +1007,7 @@ export function NluConversation({
   >();
   const stopCapture = useRef<(() => void) | undefined>(undefined);
   const proposalSource = useRef<"text" | "voice">("text");
+  const textContinuation = useRef<string | undefined>(undefined);
   const [privacy, setPrivacy] = useState<VoicePreferences>();
   const [privacyKey, setPrivacyKey] = useState(0);
   const [playback, setPlayback] = useState<Playback>("idle");
@@ -1013,7 +1017,8 @@ export function NluConversation({
       speaker.play(notice, privacy.rate);
   }
 
-  const reset = () => {
+  const reset = (preserveTextContinuation = false) => {
+    if (!preserveTextContinuation) textContinuation.current = undefined;
     generation.current++;
     speaker.stop();
     setPlayback("idle");
@@ -1122,7 +1127,9 @@ export function NluConversation({
     }
     const revision = transcriptRevision;
     const voice = transport.voice;
-    if (revision === undefined) reset();
+    const continuationId =
+      revision === undefined ? textContinuation.current : undefined;
+    if (revision === undefined) reset(true);
     else {
       if (!voice || !privacy) return;
       speaker.stop();
@@ -1151,8 +1158,19 @@ export function NluConversation({
               { revision, text: text.trim(), controls },
               abort.signal,
             )
-          : await transport.prepare({ text, controls }, abort.signal);
+          : await transport.prepare(
+              { text, controls, ...(continuationId ? { continuationId } : {}) },
+              abort.signal,
+            );
       if (token !== generation.current || abort.signal.aborted) return;
+      if (revision === undefined) {
+        textContinuation.current =
+          result.status === "clarification_required" &&
+          typeof result.continuationId === "string" &&
+          jobIdPattern.test(result.continuationId)
+            ? result.continuationId
+            : undefined;
+      }
       if (result.status === "unauthorized") {
         reset();
         setPrivacy(undefined);
@@ -1369,7 +1387,8 @@ export function NluConversation({
             maxLength={1024}
             disabled={!!voicePhase}
             onChange={(event) => {
-              if (transcriptRevision === undefined) reset();
+              if (transcriptRevision === undefined)
+                reset(!!event.target.value.trim());
               else {
                 speaker.stop();
                 setClarify(false);
@@ -1385,7 +1404,7 @@ export function NluConversation({
           <input
             value={zone}
             onChange={(event) => {
-              if (transcriptRevision === undefined && !voicePhase) reset();
+              if (transcriptRevision === undefined && !voicePhase) reset(true);
               else {
                 setStepClarification(undefined);
                 setClarify(false);
@@ -1401,7 +1420,7 @@ export function NluConversation({
           <select
             value={visibility}
             onChange={(event) => {
-              if (transcriptRevision === undefined && !voicePhase) reset();
+              if (transcriptRevision === undefined && !voicePhase) reset(true);
               else {
                 setStepClarification(undefined);
                 setClarify(false);
@@ -1432,7 +1451,7 @@ export function NluConversation({
           steps={stepClarification.steps}
           locale={locale}
           onApply={(command) => {
-            if (transcriptRevision === undefined) reset();
+            if (transcriptRevision === undefined) reset(true);
             else {
               speaker.stop();
               setQuestions([]);
@@ -1450,7 +1469,7 @@ export function NluConversation({
           locale={locale}
           questions={questions}
           onApply={(command) => {
-            if (transcriptRevision === undefined) reset();
+            if (transcriptRevision === undefined) reset(true);
             else {
               setQuestions([]);
               setClarify(false);

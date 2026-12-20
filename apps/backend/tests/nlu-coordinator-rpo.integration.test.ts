@@ -263,6 +263,7 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
               ownerId,
               text: "Otra instrucción ficticia",
               controls: [],
+              continuationId: null,
             });
             const denied = await fetch(endpoint, {
               method: "POST",
@@ -293,6 +294,40 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
               { timeout: 8000, interval: 200 },
             );
             expect(infer).toHaveBeenCalledTimes(2);
+            await vi.waitFor(
+              async () => {
+                const index = await fetch(endpoint + "history/" + ownerId, {
+                  headers,
+                });
+                expect(index.status).toBe(200);
+                const { conversations } = await index.json();
+                expect(conversations).toHaveLength(1);
+                const history = await fetch(
+                  endpoint + "history/" + ownerId + "/" + conversations[0].id,
+                  { headers },
+                );
+                expect(history.status).toBe(200);
+                expect(await history.json()).toMatchObject({
+                  title: "Conversación de agenda",
+                  messages: expect.arrayContaining([
+                    {
+                      id: expect.any(String),
+                      role: "user",
+                      content: "Otra instrucción ficticia",
+                      createdAt: expect.any(String),
+                    },
+                    {
+                      id: expect.any(String),
+                      role: "assistant",
+                      content:
+                        "La instrucción quedó fuera del alcance de agenda.",
+                      createdAt: expect.any(String),
+                    },
+                  ]),
+                });
+              },
+              { timeout: 4000, interval: 200 },
+            );
           } finally {
             server.closeAllConnections();
             await new Promise<void>((resolve, reject) =>
@@ -302,6 +337,7 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
         }
       } finally {
         await db.$transaction([
+          db.nluHistoryConversation.deleteMany({ where: { actorId: ownerId } }),
           db.refreshToken.deleteMany({
             where: { session: { userId: ownerId } },
           }),

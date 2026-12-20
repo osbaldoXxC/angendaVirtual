@@ -9,6 +9,7 @@ import type { TextInference } from "./nlu-python-worker.js";
 import { authorizedScope as authorizeExecutionScope } from "./nlu-text-turn.js";
 import type { createNluAdmissionExperiment } from "./nlu-redis-coordinator.js";
 import { NluReviewSession } from "./nlu-review-session.js";
+import { recordPrivateHistoryTurn } from "./nlu-history.js";
 
 const input = z.strictObject({
   kind: z.enum(["NLU", "STT"]),
@@ -507,6 +508,7 @@ export function createMlTextRuntime(input: {
       review: NluReviewSession;
     }
   >();
+  const historyContinuations = new Map<string, string>();
   let admitting = 0;
   let draining = false;
   let executing: { id: string; job: QueuedText } | undefined;
@@ -524,6 +526,61 @@ export function createMlTextRuntime(input: {
       void drain();
     }, delay);
     scheduled.unref();
+  }
+
+  async function storeHistory(
+    job: QueuedText,
+    value: Awaited<ReturnType<NluReviewSession["prepare"]>>,
+  ) {
+    if (job.continuationId === undefined || value.status === "unavailable")
+      return;
+    const previous = job.continuationId;
+    const conversationId = previous
+      ? historyContinuations.get(previous)
+      : undefined;
+    if (previous && !conversationId) return;
+    const continuation =
+      value.status === "clarification_required" &&
+      "continuationId" in value &&
+      typeof value.continuationId === "string"
+        ? value.continuationId
+        : undefined;
+    // The same clarification is returned for unchanged input. Do not store
+    // another message or renew the conversation reference for that response.
+    if (previous && previous === continuation) return;
+
+    const replies = {
+      review: "Instrucción revisada.",
+      clarification_required: "Se solicitó una aclaración.",
+      unsupported: "La instrucción quedó fuera del alcance de agenda.",
+      split_required: "Se solicitó dividir la instrucción.",
+    };
+    const result = await recordPrivateHistoryTurn(
+      prisma,
+      job.accessToken,
+      job.scope,
+      conversationId,
+      {
+        messages: [
+          { role: "user", content: job.text },
+          { role: "assistant", content: replies[value.status] },
+        ],
+      },
+      clock,
+    );
+    if (previous) historyContinuations.delete(previous);
+    if (
+      result.status === "recorded" &&
+      continuation &&
+      historyContinuations.size < 1000
+    ) {
+      historyContinuations.set(continuation, result.conversationId);
+      const expiry = setTimeout(
+        () => historyContinuations.delete(continuation),
+        30 * 60_000,
+      );
+      expiry.unref();
+    }
   }
 
   async function drain() {
@@ -596,6 +653,8 @@ export function createMlTextRuntime(input: {
         return;
       }
       await redis.confirmStopped(grant.jobId, grantId);
+      if (!job.abort.signal.aborted)
+        await storeHistory(job, value).catch(() => {});
     } catch {
       // An unverified stop or coordinator failure cannot release the slot.
     } finally {
