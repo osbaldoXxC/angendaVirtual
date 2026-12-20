@@ -5,7 +5,8 @@ import {
   type QueuedOwnedAction,
 } from "../src/offline/sync-coordinator";
 import { createOfflineGate } from "../src/offline/offline-gate";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createMobileSttSession } from "../src/stt/mobile-stt-session";
 import {
   confirmOnlineApproval,
   readApprovalPreview,
@@ -37,6 +38,132 @@ const request = {
   patch: { title: "Título ficticio nuevo", priority: "URGENT" },
   current: { title: "Título ficticio actual", priority: "NORMAL" },
 };
+
+describe("I02 mobile transcription session boundary", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const sessionId = draft.sessionId;
+  const otherSessionId = "00000000-0000-4000-8000-000000000008";
+  const transcript = {
+    status: "review_required",
+    text: "Recordatorio ficticio de laboratorio",
+    revision: 1,
+  } as const;
+  const unavailable = { status: "unavailable" };
+
+  async function mobileSttFixture() {
+    const apiOrigin = "https://agenda.example.invalid";
+    const accessToken = "A".repeat(43);
+    const refreshToken = "E".repeat(43);
+    const store = {
+      read: vi.fn(async () => refreshToken),
+      write: vi.fn(async (_token: string) => {}),
+      remove: vi.fn(async () => {}),
+    };
+    const server = { currentSessionId: sessionId };
+    const request = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(new URL(url).origin).toBe(apiOrigin);
+      const path = new URL(url).pathname;
+      if (
+        path === "/api/v1/auth/login/verify" ||
+        path === "/api/v1/auth/refresh"
+      )
+        return Response.json({ accessToken, refreshToken });
+      expect(path).toBe("/api/v1/auth/sessions");
+      expect(new Headers(init?.headers).get("Authorization")).toBe(
+        "Bearer " + accessToken,
+      );
+      return Response.json(server);
+    });
+    vi.stubGlobal("fetch", request);
+    const session = createMobileSttSession(apiOrigin, store);
+    expect(
+      (
+        await session.verify({
+          challengeId: draft.requestId,
+          attemptToken: "synthetic-attempt",
+          code: "123456",
+        })
+      ).status,
+    ).toBe(200);
+    expect(store.write.mock.calls).toEqual([[refreshToken]]);
+    return { request, server, session, store };
+  }
+
+  it("validates the current session on both sides of inference and replaces an older review", async () => {
+    const { request, session, store } = await mobileSttFixture();
+    const recognize = vi.fn(async (_signal: AbortSignal) => transcript);
+
+    await expect(session.transcribe("", recognize)).resolves.toEqual(
+      unavailable,
+    );
+    await expect(
+      session.transcribe(otherSessionId, recognize),
+    ).resolves.toEqual(unavailable);
+    expect(recognize).not.toHaveBeenCalled();
+
+    request.mockClear();
+    await expect(session.transcribe(sessionId, recognize)).resolves.toEqual(
+      transcript,
+    );
+    const [oldReview] = recognize.mock.calls[0];
+    expect(recognize.mock.calls).toEqual([[expect.any(AbortSignal)]]);
+    expect(oldReview.aborted).toBe(false);
+    expect(request.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+      "/api/v1/auth/sessions",
+      "/api/v1/auth/sessions",
+    ]);
+
+    await expect(session.transcribe(sessionId, recognize)).resolves.toEqual(
+      transcript,
+    );
+    expect(oldReview.aborted).toBe(true);
+    const [currentReview] = recognize.mock.calls[1];
+    expect(currentReview.aborted).toBe(false);
+    session.lock();
+    expect(currentReview.aborted).toBe(true);
+    expect(store.write).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects concurrent recordings and discards a late transcript after device lock", async () => {
+    const { session } = await mobileSttFixture();
+    const started = Promise.withResolvers<AbortSignal>();
+    const result = Promise.withResolvers<typeof transcript>();
+    const pending = session.transcribe(sessionId, (signal) => {
+      started.resolve(signal);
+      return result.promise;
+    });
+    const signal = await started.promise;
+    const overlapping = vi.fn(async () => transcript);
+    await expect(session.transcribe(sessionId, overlapping)).resolves.toEqual(
+      unavailable,
+    );
+    expect(overlapping).not.toHaveBeenCalled();
+    session.lock();
+    expect(signal.aborted).toBe(true);
+    result.resolve(transcript);
+    await expect(pending).resolves.toEqual(unavailable);
+    await expect(session.transcribe(sessionId, overlapping)).resolves.toEqual(
+      unavailable,
+    );
+    expect(overlapping).not.toHaveBeenCalled();
+  });
+
+  it("discards an otherwise valid transcript when post-inference validation sees another session", async () => {
+    const { server, session } = await mobileSttFixture();
+    const started = Promise.withResolvers<AbortSignal>();
+    const result = Promise.withResolvers<typeof transcript>();
+    const pending = session.transcribe(sessionId, (signal) => {
+      started.resolve(signal);
+      return result.promise;
+    });
+    const signal = await started.promise;
+    server.currentSessionId = otherSessionId;
+    result.resolve(transcript);
+    await expect(pending).resolves.toEqual(unavailable);
+    expect(signal.aborted).toBe(true);
+  });
+});
 
 async function reconnectFixture(actorId = owner, failRemoval = false) {
   type Dependencies = Parameters<typeof createOfflineSyncCoordinator>[0];
