@@ -6,6 +6,94 @@ import { issueAuthenticatedSession } from "../src/session-tokens.js";
 import { hashPasswordBytes } from "../src/password-hash.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 
+async function verifyCategoryHistory(
+  request: (path: string, input?: object) => Promise<Response>,
+  categories: string,
+  appointmentId: string,
+) {
+  const first = {
+    requestKey: randomUUID(),
+    name: "Categoría de archivo I02",
+    color: "#346EA8",
+  };
+  const created = await request(categories + "/", first);
+  expect(created.status).toBe(201);
+  const { id } = await created.json();
+  const editPath = categories + "/" + id + "/edit";
+  const edit = {
+    requestKey: randomUUID(),
+    baseVersion: 1,
+    confirmed: true,
+    name: "Categoría revisada I02",
+    color: "#145A32",
+  };
+  await expect(
+    request(categories + "/", { ...first, requestKey: randomUUID() }),
+  ).resolves.toMatchObject({ status: 409 });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const edited = await request(editPath, edit);
+    expect(edited.status).toBe(200);
+    expect(await edited.json()).toEqual({ version: 2 });
+  }
+  const alteredReplay = await request(editPath, {
+    ...edit,
+    color: first.color,
+  });
+  expect(alteredReplay.status).toBe(409);
+  expect(await alteredReplay.json()).toEqual({ code: "IDEMPOTENCY_CONFLICT" });
+  await expect(
+    request(editPath, { ...edit, requestKey: randomUUID() }),
+  ).resolves.toMatchObject({ status: 412 });
+
+  const path = categories + "/appointments/" + appointmentId;
+  const attach = {
+    requestKey: randomUUID(),
+    baseVersion: 1,
+    categoryIds: [id],
+  };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const attached = await request(path, attach);
+    expect(attached.status).toBe(200);
+    expect(await attached.json()).toEqual({ version: 2 });
+  }
+  const view = await request(path);
+  expect(view.status).toBe(200);
+  expect(await view.json()).toEqual({
+    version: 2,
+    items: [{ id, name: edit.name, color: edit.color, retired: false }],
+  });
+  const linked = {
+    ...edit,
+    requestKey: randomUUID(),
+    baseVersion: 2,
+    name: first.name,
+  };
+  await expect(request(editPath, linked)).resolves.toMatchObject({
+    status: 503,
+  });
+  const retire = { requestKey: randomUUID(), baseVersion: 2, confirmed: true };
+  const retirePath = categories + "/" + id + "/retire";
+  await expect(request(retirePath, retire)).resolves.toMatchObject({
+    status: 503,
+  });
+  const detach = await request(path, {
+    requestKey: randomUUID(),
+    baseVersion: 2,
+    categoryIds: [],
+  });
+  expect(detach.status).toBe(200);
+  expect(await detach.json()).toEqual({ version: 3 });
+  await expect(request(editPath, linked)).resolves.toMatchObject({
+    status: 503,
+  });
+  const retired = await request(retirePath, retire);
+  expect(retired.status).toBe(200);
+  expect(await retired.json()).toEqual({ version: 3 });
+  const empty = await request(path);
+  expect(empty.status).toBe(200);
+  expect(await empty.json()).toEqual({ version: 3, items: [] });
+}
+
 async function verifyCivilDraft(
   request: (path: string, input?: object) => Promise<Response>,
   foreignRead: (path: string) => Promise<Response>,
@@ -449,6 +537,27 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
             items: [],
             nextCursor: null,
           });
+          const categoryAppointment = await db.timedAppointment.create({
+            data: {
+              id: randomUUID(),
+              ownerId,
+              calendarId,
+              createdAt: clock(),
+              startsAt: new Date(clock().getTime() + 172_800_000),
+              timeZone: "UTC",
+              title: "Cita sintética de catálogo I02",
+              reason: "Ensayo",
+              place: "Local",
+              modality: "VIRTUAL",
+              priority: "NORMAL",
+              visibility: "PRIVATE",
+            },
+          });
+          await verifyCategoryHistory(
+            request,
+            categories,
+            categoryAppointment.id,
+          );
 
           const modalities = base + "/api/v1/custom-modalities/me";
           const modalityInput = {
@@ -723,6 +832,15 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
           db.customModality.deleteMany({ where: { ownerId: { in: owners } } }),
           db.categoryReceipt.deleteMany({ where: { ownerId: { in: owners } } }),
           db.categoryRevision.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.timedAppointmentCategory.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.timedAppointmentCategoryRevision.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.timedAppointmentCategorySet.deleteMany({
             where: { ownerId: { in: owners } },
           }),
           db.category.deleteMany({ where: { ownerId: { in: owners } } }),
