@@ -719,6 +719,29 @@ export function createMlTextRuntime(input: {
     }
   }
 
+  function watchExecution(id: string, job: QueuedText) {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const scheduleCheck = () => {
+      timer = setTimeout(() => void check(), 1000);
+      timer.unref();
+    };
+    async function check() {
+      if (stopped || job.abort.signal.aborted) return;
+      const current = await getMlJobStatus(prisma, job.accessToken, id, clock)
+        .then(({ status }) => status === "RUNNING")
+        .catch(() => false);
+      if (stopped || job.abort.signal.aborted) return;
+      if (current) scheduleCheck();
+      else job.abort.abort();
+    }
+    scheduleCheck();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }
+
   async function drain() {
     if (!pending.size) return;
     try {
@@ -816,18 +839,21 @@ export function createMlTextRuntime(input: {
         return second === nluStoppedBeforeInference ? null : second;
       };
       const review = new NluReviewSession();
-      const value = await review.prepare(
-        bindRunningText(
-          prisma,
-          promoted.dispatch,
-          job.accessToken,
-          job.text,
-          job.controls,
-          inferWithRetry,
-          clock,
-          job.continuationId,
-        ),
-      );
+      const stopWatching = watchExecution(grant.jobId, job);
+      const value = await review
+        .prepare(
+          bindRunningText(
+            prisma,
+            promoted.dispatch,
+            job.accessToken,
+            job.text,
+            job.controls,
+            inferWithRetry,
+            clock,
+            job.continuationId,
+          ),
+        )
+        .finally(stopWatching);
       if (
         value.status !== "unavailable" &&
         !job.abort.signal.aborted &&

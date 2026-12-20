@@ -794,6 +794,63 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             workerStopped.resolve();
             await stoppingHost.close();
           }
+
+          const remoteWorkerStarted = Promise.withResolvers<AbortSignal>();
+          const remoteWorkerStopped = Promise.withResolvers<void>();
+          const remoteHost = createMlTextRuntime({
+            prisma: db,
+            redis: queue,
+            opaqueAccount: (id) => id,
+            clock,
+            infer: async (_text, execution) => {
+              remoteWorkerStarted.resolve(execution.signal);
+              await remoteWorkerStopped.promise;
+              return { status: "unsupported", questions: [] };
+            },
+          });
+          try {
+            const submitted = await remoteHost.submit(session.accessToken, {
+              ownerId,
+              text: "Turno cancelado desde otra instancia",
+              controls: [],
+              continuationId: null,
+            });
+            if (submitted.status !== "admitted")
+              throw new Error("Expected a worker on another host");
+            const signal = await remoteWorkerStarted.promise;
+            await expect(
+              runtime.cancel(session.accessToken, submitted.jobId),
+            ).resolves.toEqual({ status: "cancellation-pending" });
+            await vi.waitFor(() => expect(signal.aborted).toBe(true), {
+              timeout: 5000,
+            });
+            await expect(
+              runtime.poll(session.accessToken, submitted.jobId),
+            ).resolves.toEqual({ status: "CANCEL_REQUESTED" });
+            await expect(queue.claim(randomUUID())).resolves.toEqual({
+              status: "busy",
+            });
+            remoteWorkerStopped.resolve();
+            await vi.waitFor(
+              async () => {
+                await expect(
+                  runtime.poll(session.accessToken, submitted.jobId),
+                ).resolves.toEqual({ status: "CANCELLED" });
+                await expect(queue.claim(randomUUID())).resolves.toEqual({
+                  status: "empty",
+                });
+              },
+              { timeout: 6000, interval: 200 },
+            );
+            await expect(
+              db.nluHistoryMessage.count({
+                where: { content: "Turno cancelado desde otra instancia" },
+              }),
+            ).resolves.toBe(0);
+          } finally {
+            remoteWorkerStopped.resolve();
+            await remoteHost.close();
+          }
         }
       } finally {
         await db.$transaction([
