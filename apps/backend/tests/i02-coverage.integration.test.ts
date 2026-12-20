@@ -3,9 +3,181 @@ import { once } from "node:events";
 import type { PrismaClient } from "@prisma/client";
 import { expect, it } from "vitest";
 import { createApplicationHttpApp } from "../src/application-http.js";
+import { operateCivilSeries } from "../src/civil-series-operations.js";
 import { issueAuthenticatedSession } from "../src/session-tokens.js";
 import { hashPasswordBytes } from "../src/password-hash.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
+
+it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
+  "I02 confirms civil series activation, extension and a single-occurrence edit",
+  async () => {
+    await withSyntheticCustody(async (db) => {
+      const ownerId = randomUUID();
+      const calendarId = randomUUID();
+      const id = randomUUID();
+      const clock = () => new Date("2027-12-01T12:00:00.000Z");
+      const title = "Serie civil ficticia";
+      try {
+        const session = await db.$transaction(async (tx) => {
+          await tx.calendar.create({
+            data: { id: calendarId, owner: { create: { id: ownerId } } },
+          });
+          return issueAuthenticatedSession(tx, ownerId, null, clock());
+        });
+        if (session.status !== "issued")
+          throw new Error("Synthetic session required");
+        await db.civilSeriesDraft.create({
+          data: {
+            id,
+            ownerId,
+            calendarId,
+            createdAt: clock(),
+            requestKey: randomUUID(),
+            payloadDigest: "0".repeat(64),
+            template: {
+              calendarId,
+              requestKey: randomUUID(),
+              type: "ALL_DAY",
+              startDate: "2028-01-31",
+              endDate: "2028-02-02",
+              title,
+              reason: "Ensayo",
+              place: "Local",
+              modality: "VIRTUAL",
+              visibility: "PRIVATE",
+              busy: true,
+            },
+            rule: {
+              startDate: "2028-01-31",
+              timeZone: "UTC",
+              frequency: "MONTHLY",
+              interval: 1,
+              end: { type: "COUNT", count: 3 },
+            },
+          },
+        });
+        const run = (payload: object) =>
+          operateCivilSeries(db, session.accessToken, id, payload, clock);
+        const confirm = async (
+          payload: object,
+          affected: number,
+          revision: number,
+        ) => {
+          const preview = await run(payload);
+          expect(preview).toMatchObject({
+            status: "overlap",
+            affected,
+            collisions: 0,
+          });
+          if (preview.status !== "overlap")
+            throw new Error("Expected a fresh preview");
+          const confirmed = {
+            ...payload,
+            confirmationToken: preview.confirmationToken,
+          };
+          await expect(run(confirmed)).resolves.toEqual({
+            status: "applied",
+            revision,
+          });
+          await expect(run(confirmed)).resolves.toEqual({
+            status: "replayed",
+            revision,
+          });
+          return confirmed;
+        };
+        const activation = {
+          operation: "ACTIVATE",
+          requestKey: randomUUID(),
+          confirmed: true,
+          baseVersion: 1,
+          untilExclusive: "2028-02-15",
+          limit: 5,
+        };
+        await expect(run({ ...activation, confirmed: false })).resolves.toEqual(
+          { status: "invalid" },
+        );
+        const confirmed = await confirm(activation, 1, 1);
+        await expect(run({ ...confirmed, limit: 4 })).resolves.toEqual({
+          status: "idempotency-conflict",
+        });
+        const extend = {
+          operation: "EXTEND",
+          requestKey: randomUUID(),
+          confirmed: true,
+          baseVersion: 1,
+          untilExclusive: "2028-04-15",
+          limit: 5,
+        };
+        await confirm(extend, 2, 2);
+        const editedTitle = "Segunda ocurrencia editada";
+        const edit = {
+          operation: "EDIT",
+          requestKey: randomUUID(),
+          confirmed: true,
+          baseVersion: 2,
+          scope: { kind: "ONE", ordinal: 1 },
+          changes: { title: editedTitle },
+        };
+        await expect(run({ ...edit, baseVersion: 1 })).resolves.toEqual({
+          status: "version-conflict",
+        });
+        await confirm(edit, 1, 3);
+        const occurrences = await db.civilRecurrenceOccurrence.findMany({
+          where: { seriesId: id, ownerId },
+          orderBy: { ordinal: "asc" },
+          select: {
+            ordinal: true,
+            sourceRevision: true,
+            nominalDate: true,
+            appointment: { select: { title: true, version: true } },
+          },
+        });
+        expect(occurrences).toEqual([
+          {
+            ordinal: 0,
+            sourceRevision: 1,
+            nominalDate: new Date("2028-01-31"),
+            appointment: { title, version: 1 },
+          },
+          {
+            ordinal: 1,
+            sourceRevision: 3,
+            nominalDate: new Date("2028-02-29"),
+            appointment: { title: editedTitle, version: 2 },
+          },
+          {
+            ordinal: 2,
+            sourceRevision: 2,
+            nominalDate: new Date("2028-03-31"),
+            appointment: { title, version: 1 },
+          },
+        ]);
+        await expect(
+          db.civilAppointmentRevision.count({
+            where: { ownerId, operation: "EDIT" },
+          }),
+        ).resolves.toBe(1);
+      } finally {
+        await db.$transaction([
+          db.civilRecurrenceOccurrence.deleteMany({ where: { ownerId } }),
+          db.civilRecurrenceRevision.deleteMany({ where: { ownerId } }),
+          db.civilRecurrenceSeries.deleteMany({ where: { ownerId } }),
+          db.civilAppointmentMutationReceipt.deleteMany({ where: { ownerId } }),
+          db.civilAppointmentRevision.deleteMany({ where: { ownerId } }),
+          db.civilAppointmentCategorySet.deleteMany({ where: { ownerId } }),
+          db.civilAppointment.deleteMany({ where: { ownerId } }),
+          db.civilSeriesDraft.deleteMany({ where: { ownerId } }),
+          db.refreshToken.deleteMany({
+            where: { session: { userId: ownerId } },
+          }),
+          db.authSession.deleteMany({ where: { userId: ownerId } }),
+          db.calendar.deleteMany({ where: { ownerId } }),
+          db.user.deleteMany({ where: { id: ownerId } }),
+        ]);
+      }
+    });
+  },
+);
 
 async function verifyInitialReminders(
   db: PrismaClient,
