@@ -63,3 +63,15 @@ node experiments/coverage-edge-report.mjs $env:AGENDA_EDGE_COVERAGE_RAW <ruta-de
 ```
 
 SHA-256 del informe `d32baea8da6dbc088b8a868f295891bd19e49719e4d1480c05ffd869ad420bb6`. Las cuatro filas se conservan como evidencia E2E. Diez fuentes se repiten y dos presentan mapas de elementos distintos entre compilaciones (`NluClockClarification.tsx` y `NluWeekdayClarification.tsx`). Las cifras no se suman ni se trasladan al global de Vitest. G05 sigue parcial hasta medir y verificar la agregación del candidato completo con las cuatro métricas exigidas.
+
+### Inventario completo de Vitest verificado contra Git
+
+En `5057c56`, el colector comprobó las **327 fuentes** del mapa V8 frente al árbol Git limpio y verificó el SHA y los bytes del mismo árbol al terminar. Se reprodujo íntegro el mapa de la campaña anterior, SHA-256 `cc88284a9cb502fc50012cb27450dc4eba93a650dc5d5fd83e25a06f4cca0470`. Incluye `apps/mobile/.maestro/agenda/fixture.tsx`, que Vitest seleccionaba y el selector previo del inventario omitía por estar en un directorio oculto. Ambos selectores ahora usan la semántica de Vitest. Se conserva la prueba negativa que rechaza fuentes de aplicación inadvertidamente ignoradas.
+
+Pasaron 602 pruebas con custodia preparada y 34 omisiones por condiciones de entorno, PostgreSQL 18.7 desechable y 78 migraciones. Comando desde el worktree limpio, una vez asignadas las variables del clúster sintético:
+
+```powershell
+node experiments/coverage-collect.mjs v8 <ruta-nueva-del-reporte-json>
+```
+
+Las cifras globales son las de la campaña de custodia anterior. G05 sigue parcial. El informe de Edge permanece separado. El proveedor Istanbul es una dependencia opcional de Vitest y requiere la autorización del proyecto para instalarse. El colector rechaza la medición si falta ese proveedor, antes de lanzar la suite. [Documentación de cobertura de Vitest](https://vitest.dev/guide/coverage#coverage-providers).
