@@ -88,3 +88,14 @@ En `c0f974c`, V8 e Istanbul 5.1.1 ejecutaron por separado la misma configuració
 Comandos: `node experiments/coverage-collect.mjs v8 <v8.json>` y `node experiments/coverage-collect.mjs istanbul <istanbul.json>`, en clústeres independientes preparados en `127.0.0.1:55497`. SHA-256 de los mapas producidos: V8 `b68bc84ed34df5501db139bf8901395082349a07a1d612827be8b0194b362bee`; Istanbul `02b0ba8f09a5ba13c3e21eefe731b693cc198528f25c1a0670c57a7a446430c7`.
 
 El agregado estricto rechazó los mapas en `apps/backend/src/application-http.ts`. Al cotejar todas las fuentes por ruta canónica, 22 coincidieron exactamente y 305 presentaron diferencias de mapa. Entre ellas hay extremos de sentencias con columna final ausente e intervalos distintos para declaraciones. Se conservan las mediciones independientes. Unir contadores de esos mapas sin correspondencia demostrada duplicaría u ocultaría elementos. G05 sigue parcial y el 80 % global permanece pendiente.
+
+### Regresión de paginación y ampliación de escenarios
+
+En `8e42558`, las campañas V8 e Istanbul ejecutaron 612 pruebas verdes cada una con la misma configuración, 34 omisiones por entorno y 327 fuentes verificadas contra Git. El escenario backend recorre cancelación idempotente, eliminación y restauración, primera página de revisiones, cursor válido, rechazo de cursor fuera de rango y aislamiento por propietario. También comprueba las consultas de correcciones y revisiones civiles. Las suites cliente verifican los dos desplazamientos de la hora duplicada por cambio estacional, la vista previa obligatoria de eliminación y los recibos offline inciertos.
+
+| Proveedor | Líneas | Funciones | Ramas | Sentencias |
+| --- | ---: | ---: | ---: | ---: |
+| V8 | 6.265/24.361 (25,72 %) | 974/3.897 (24,99 %) | 5.262/28.647 (18,37 %) | 6.641/27.041 (24,56 %) |
+| Istanbul | 6.245/24.382 (25,61 %) | 968/3.891 (24,88 %) | 5.245/28.647 (18,31 %) | 6.621/27.062 (24,47 %) |
+
+SHA-256 del mapa V8 `e45779a72fab839d325e1b5a543fdc061cd8d95bf2642208b5a78df33630842c` y del mapa Istanbul `7b6f2240e724d553dddbecf8ca76c909f8b7ca1372e77fce64c00a2cfab1b630`. El router de citas temporizadas pasó de 66 a 167 de 644 ramas en V8. Persisten las diferencias de mapa en 305 fuentes. G05 sigue parcial.
