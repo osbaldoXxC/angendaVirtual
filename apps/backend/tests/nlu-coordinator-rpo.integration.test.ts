@@ -1,15 +1,20 @@
 import { randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { Prisma } from "@prisma/client";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   admitMlJob,
   cancelMlJob,
+  createMlTextRuntime,
   finishStoppedMlGrant,
   getMlJobStatus,
   promoteMlJob,
 } from "../src/ml-coordinator.js";
 import { issueAuthenticatedSession } from "../src/session-tokens.js";
 import { generateOpaqueToken } from "../src/opaque-token.js";
+import { createNluAdmissionExperiment } from "../src/nlu-redis-coordinator.js";
+import { outsideAgenda } from "../src/nlu-text-turn.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 
 it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
@@ -163,6 +168,72 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
         await expect(
           getMlJobStatus(db, session.accessToken, grant.jobId, clock),
         ).resolves.toEqual({ status: "CANCELLED" });
+
+        const container = process.env.AGENDA_SYNTHETIC_NLU_REDIS_CONTAINER;
+        if (container) {
+          if (!/^agenda-t026-runtime-[0-9a-f]{10}$/.test(container))
+            throw new Error("Expected an isolated runtime fixture container");
+          const queue = createNluAdmissionExperiment(
+            {
+              async eval(script, keys, args) {
+                const response = await promisify(execFile)(
+                  "docker",
+                  [
+                    "exec",
+                    container,
+                    "redis-cli",
+                    "--json",
+                    "EVAL",
+                    script,
+                    String(keys.length),
+                    ...keys,
+                    ...args,
+                  ],
+                  { timeout: 3000, maxBuffer: 2048 },
+                );
+                return JSON.parse(response.stdout);
+              },
+            },
+            randomUUID(),
+          );
+          const infer = vi.fn(async () => ({
+            status: "unsupported",
+            questions: [],
+          }));
+          const runtime = createMlTextRuntime({
+            prisma: db,
+            redis: queue,
+            opaqueAccount: (syntheticId) => syntheticId,
+            infer,
+            clock,
+          });
+          const submitted = await runtime.submit(session.accessToken, {
+            ownerId,
+            text: "Envía un correo ficticio",
+            controls: [],
+          });
+          expect(submitted.status).toBe("admitted");
+          if (submitted.status !== "admitted")
+            throw new Error("Expected Redis admission");
+          await vi.waitFor(() => expect(infer).toHaveBeenCalledTimes(1), {
+            timeout: 4000,
+          });
+          await vi.waitFor(
+            async () => {
+              await expect(
+                runtime.poll(session.accessToken, submitted.jobId),
+              ).resolves.toEqual({
+                status: "SUCCEEDED",
+                result: { status: "unsupported", questions: [outsideAgenda] },
+              });
+            },
+            { timeout: 8_000, interval: 200 },
+          );
+          expect(infer).toHaveBeenCalledTimes(1);
+          await expect(
+            runtime.poll(generateOpaqueToken(), submitted.jobId),
+          ).resolves.toEqual({ status: "unauthorized" });
+        }
       } finally {
         await db.$transaction([
           db.refreshToken.deleteMany({

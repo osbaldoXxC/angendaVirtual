@@ -19,7 +19,9 @@ function scenario() {
     linkRevision: 3,
   };
   const deadline = new Date("2026-12-18T21:16:00Z");
-  const query = vi.fn().mockResolvedValue([{ execution_until: deadline }]);
+  const query = vi
+    .fn()
+    .mockResolvedValue([{ execution_until_ms: BigInt(deadline.getTime()) }]);
   const db = { $queryRaw: query } as unknown as PrismaClient;
   return { abort, dispatch, deadline, query, db };
 }
@@ -46,7 +48,7 @@ it("checks the exact grant and link revision before accepting the worker output"
 it("drops output if an active grant disappears while the worker finishes", async () => {
   const { dispatch, deadline, query, db } = scenario();
   query
-    .mockResolvedValueOnce([{ execution_until: deadline }])
+    .mockResolvedValueOnce([{ execution_until_ms: BigInt(deadline.getTime()) }])
     .mockResolvedValueOnce([]);
   const run = vi.fn(async () => ({ status: "ready" }));
   const execute = bindRunningExecution(db, dispatch, "STT", run);
@@ -59,10 +61,10 @@ it("drops output if an active grant disappears while the worker finishes", async
 it("drops output when abort is observed during the final grant lookup", async () => {
   const { abort, dispatch, deadline, query, db } = scenario();
   query
-    .mockResolvedValueOnce([{ execution_until: deadline }])
+    .mockResolvedValueOnce([{ execution_until_ms: BigInt(deadline.getTime()) }])
     .mockImplementationOnce(async () => {
       abort.abort();
-      return [{ execution_until: deadline }];
+      return [{ execution_until_ms: BigInt(deadline.getTime()) }];
     });
   const execute = bindRunningExecution(db, dispatch, "NLU", async () => ({
     status: "ready",
@@ -74,7 +76,7 @@ it("drops output when abort is observed during the final grant lookup", async ()
 it("disposes the worker result if the final authorization query fails", async () => {
   const { dispatch, deadline, query, db } = scenario();
   query
-    .mockResolvedValueOnce([{ execution_until: deadline }])
+    .mockResolvedValueOnce([{ execution_until_ms: BigInt(deadline.getTime()) }])
     .mockRejectedValueOnce(new Error("Database unavailable"));
   const result = { status: "review", turn: { close: vi.fn() } };
   const discard = vi.fn((value: typeof result) => value.turn.close());

@@ -9,7 +9,12 @@ import {
   sendAuthJson,
   type AuthHttpChannel,
 } from "./auth-http-boundary.js";
-import { admitMlJob, cancelMlJob, getMlJobStatus } from "./ml-coordinator.js";
+import {
+  admitMlJob,
+  cancelMlJob,
+  getMlJobStatus,
+  type createMlTextRuntime,
+} from "./ml-coordinator.js";
 import {
   erasePrivateHistory,
   listPrivateHistory,
@@ -47,10 +52,12 @@ export function createMlCoordinatorRouter({
   prisma,
   clock,
   channel,
+  textRuntime,
 }: {
   prisma: PrismaClient;
   clock: () => Date;
   channel: AuthHttpChannel;
+  textRuntime?: ReturnType<typeof createMlTextRuntime>;
 }) {
   const router = Router({ caseSensitive: true, strict: true });
   const origin = getAuthWebOrigin(channel);
@@ -66,18 +73,15 @@ export function createMlCoordinatorRouter({
         response.status(401).end();
         return;
       }
-      const parsed = admission.safeParse(request.body);
-      if (!parsed.success) {
-        response.status(400).end();
-        return;
-      }
       try {
-        const result = await admitMlJob(
-          prisma,
-          token,
-          { kind: parsed.data.kind, ownerId: parsed.data.ownerId },
-          clock,
-        );
+        const result = textRuntime
+          ? await textRuntime.submit(token, request.body)
+          : await admitMlJob(
+              prisma,
+              token,
+              admission.safeParse(request.body).data,
+              clock,
+            );
         switch (result.status) {
           case "admitted":
             sendAuthJson(response, 201, { id: result.jobId });
@@ -223,12 +227,10 @@ export function createMlCoordinatorRouter({
         return;
       }
       try {
-        const result = await getMlJobStatus(
-          prisma,
-          token,
-          request.params.id,
-          clock,
-        );
+        const id = request.params.id.toLowerCase();
+        const result = textRuntime
+          ? await textRuntime.poll(token, id)
+          : await getMlJobStatus(prisma, token, id, clock);
         if (result.status === "invalid") {
           response.status(400).end();
           return;
@@ -245,7 +247,7 @@ export function createMlCoordinatorRouter({
           response.status(503).end();
           return;
         }
-        sendAuthJson(response, 200, { status: result.status });
+        sendAuthJson(response, 200, result);
       } catch {
         response.status(503).end();
       }
@@ -265,12 +267,10 @@ export function createMlCoordinatorRouter({
         return;
       }
       try {
-        const result = await cancelMlJob(
-          prisma,
-          token,
-          request.params.id,
-          clock,
-        );
+        const id = request.params.id.toLowerCase();
+        const result = textRuntime
+          ? await textRuntime.cancel(token, id)
+          : await cancelMlJob(prisma, token, id, clock);
         switch (result.status) {
           case "cancelled":
             sendAuthJson(response, 200, { status: "cancelled" });
@@ -295,5 +295,27 @@ export function createMlCoordinatorRouter({
         response.status(503).end();
       }
     });
+  if (textRuntime) {
+    router
+      .route("/:id/click")
+      .options(handleAuthPreflight(origin, "POST"))
+      .post(post, readAuthJson, async (request, response) => {
+        const token = readAppointmentAccessToken(request, channel);
+        if (!token) {
+          response.status(401).end();
+          return;
+        }
+        try {
+          const result = await textRuntime.click(
+            token,
+            request.params.id.toLowerCase(),
+            request.body,
+          );
+          sendAuthJson(response, 200, result);
+        } catch {
+          response.status(503).end();
+        }
+      });
+  }
   return router;
 }

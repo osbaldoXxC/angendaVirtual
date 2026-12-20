@@ -158,7 +158,8 @@ export function createNluAdmissionExperiment(
         "claim",
         grantId,
       ]);
-      if (reply === "busy" || reply === "empty") return { status: reply };
+      if (reply === "busy" || reply === "empty")
+        return { status: reply } as const;
       if (
         !Array.isArray(reply) ||
         reply.length !== 2 ||

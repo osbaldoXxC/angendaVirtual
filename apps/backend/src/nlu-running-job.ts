@@ -51,8 +51,9 @@ export function bindRunningExecution<T>(
       async function readDeadline() {
         if (isCoordinatorCurrent && !(await isCoordinatorCurrent()))
           return undefined;
-        const rows = await db.$queryRaw<Array<{ execution_until: Date }>>`
-          SELECT j.execution_until FROM ml_coordinator c
+        const rows = await db.$queryRaw<Array<{ execution_until_ms: bigint }>>`
+          SELECT (extract(epoch FROM j.execution_until) * 1000)::bigint AS execution_until_ms
+          FROM ml_coordinator c
           JOIN ml_jobs j ON j.id=c.active_job_id AND j.generation=c.generation
           JOIN auth_sessions s ON s.id=j.session_id AND s.user_id=j.user_id
           WHERE c.singleton=TRUE AND j.id=${jobId}::uuid AND j.generation=${generation}
@@ -71,7 +72,7 @@ export function bindRunningExecution<T>(
             )
         `;
         return rows.length === 1
-          ? rows[0].execution_until.getTime()
+          ? Number(rows[0].execution_until_ms)
           : undefined;
       }
       const deadline = await readDeadline();

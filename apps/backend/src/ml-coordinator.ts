@@ -3,8 +3,12 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { runAgendaMutation } from "./calendar-repository.js";
-import type { Dispatch } from "./nlu-running-job.js";
+import { bindRunningText, type Dispatch } from "./nlu-running-job.js";
 import { digestOpaqueToken, generateOpaqueToken } from "./opaque-token.js";
+import type { TextInference } from "./nlu-python-worker.js";
+import { authorizedScope as authorizeExecutionScope } from "./nlu-text-turn.js";
+import type { createNluAdmissionExperiment } from "./nlu-redis-coordinator.js";
+import { NluReviewSession } from "./nlu-review-session.js";
 
 const input = z.strictObject({
   kind: z.enum(["NLU", "STT"]),
@@ -12,7 +16,7 @@ const input = z.strictObject({
 });
 const identifier = z.uuid().transform((v) => v.toLowerCase());
 type Result =
-  | { status: "admitted"; jobId: string }
+  | { status: "admitted"; jobId: string; scope?: MlAdmissionScope }
   | {
       status:
         | "saturated"
@@ -23,6 +27,20 @@ type Result =
         | "cancelled"
         | "cancellation-pending";
     };
+
+type MlAdmissionScope = {
+  actorId: string;
+  sessionId: string;
+  ownerId: string;
+  linkRevision: number | null;
+};
+
+type MlAdmissionQueue = {
+  admit(
+    jobId: string,
+    actorId: string,
+  ): Promise<"admitted" | "saturated" | "unavailable">;
+};
 
 async function lockCoordinator(tx: Prisma.TransactionClient): Promise<boolean> {
   const rows = await tx.$queryRaw<
@@ -37,12 +55,12 @@ async function expireWaiting(
 ): Promise<void> {
   await tx.$executeRaw`
     UPDATE ml_jobs SET status = 'EXPIRED', terminal_at = wait_until
-    WHERE status = 'WAITING' AND wait_until <= ${now}
+    WHERE status = 'WAITING' AND wait_until <= ${now.toISOString()}::timestamptz
   `;
   // Once processing times out the slot is retained until actual stop is proven.
   await tx.$executeRaw`
     UPDATE ml_jobs SET status = 'STOP_REQUIRED'
-    WHERE status = 'RUNNING' AND execution_until <= ${now}
+    WHERE status = 'RUNNING' AND execution_until <= ${now.toISOString()}::timestamptz
   `;
 }
 
@@ -69,6 +87,7 @@ export async function admitMlJob(
   accessToken: unknown,
   body: unknown,
   clock: () => Date,
+  queue?: MlAdmissionQueue,
 ): Promise<Result> {
   const parsed = input.safeParse(body);
   if (!parsed.success) return { status: "invalid" };
@@ -84,25 +103,52 @@ export async function admitMlJob(
       if (!current || current.sessionId !== actor.sessionId)
         return { status: "unauthorized" };
       const now = clock();
-      const [counts] = await tx.$queryRaw<
-        Array<{ global_count: number; user_count: number }>
-      >`
-      SELECT COUNT(*)::int AS global_count,
-        COUNT(*) FILTER (WHERE user_id = ${actor.userId}::uuid)::int AS user_count
-      FROM ml_jobs WHERE status = 'WAITING' AND wait_until > ${now}
-    `;
-      if (!counts || counts.global_count >= 20 || counts.user_count >= 5)
-        return { status: "state-conflict" };
+      let linkRevision: number | null = null;
+      if (queue && actor.userId !== parsed.data.ownerId) {
+        const [link] = await tx.$queryRaw<Array<{ revision: number }>>`
+          SELECT revision FROM owner_assistant_links
+          WHERE owner_id = ${parsed.data.ownerId}::uuid AND assistant_id = ${actor.userId}::uuid
+        `;
+        if (!link) return { status: "not-found" };
+        linkRevision = link.revision;
+      }
+      if (!queue) {
+        const [counts] = await tx.$queryRaw<
+          Array<{ global_count: number; user_count: number }>
+        >`
+          SELECT COUNT(*)::int AS global_count,
+            COUNT(*) FILTER (WHERE user_id = ${actor.userId}::uuid)::int AS user_count
+          FROM ml_jobs WHERE status = 'WAITING' AND wait_until > ${now.toISOString()}::timestamptz
+        `;
+        if (!counts || counts.global_count >= 20 || counts.user_count >= 5)
+          return { status: "state-conflict" };
+      }
       await admit();
-      await expireWaiting(tx, now);
       const jobId = randomUUID(),
         waitUntil = new Date(now.getTime() + 60_000);
+      if (queue) {
+        const decision = await queue.admit(jobId, actor.userId);
+        if (decision === "saturated") return { status: "state-conflict" };
+        if (decision !== "admitted") return { status: "unavailable" };
+      }
+      await expireWaiting(tx, now);
       await tx.$executeRaw`
       INSERT INTO ml_jobs (id, user_id, session_id, owner_id, kind, status, admitted_at, wait_until)
       VALUES (${jobId}::uuid, ${actor.userId}::uuid, ${actor.sessionId}::uuid, ${parsed.data.ownerId}::uuid,
-        ${parsed.data.kind}, 'WAITING', ${now}, ${waitUntil})
+        ${parsed.data.kind}, 'WAITING', ${now.toISOString()}::timestamptz, ${waitUntil.toISOString()}::timestamptz)
     `;
-      return { status: "admitted", jobId };
+      return queue
+        ? {
+            status: "admitted",
+            jobId,
+            scope: {
+              actorId: actor.userId,
+              sessionId: actor.sessionId,
+              ownerId: parsed.data.ownerId,
+              linkRevision,
+            },
+          }
+        : { status: "admitted", jobId };
     },
   );
   return result.status === "state-conflict" ? { status: "saturated" } : result;
@@ -140,12 +186,12 @@ export async function cancelMlJob(
     const [job] = await tx.$queryRaw<
       Array<{
         status: string;
-        owner_id: string;
-        wait_until: Date;
-        terminal_at: Date | null;
+        wait_until_ms: bigint;
+        terminal_at_ms: bigint | null;
       }>
     >`
-      SELECT status, owner_id, wait_until, terminal_at FROM ml_jobs
+      SELECT status, (extract(epoch FROM wait_until) * 1000)::bigint AS wait_until_ms,
+        (extract(epoch FROM terminal_at) * 1000)::bigint AS terminal_at_ms FROM ml_jobs
       WHERE id = ${parsed.data}::uuid AND user_id = ${actor.userId}::uuid AND session_id = ${actor.sessionId}::uuid
         AND owner_id = ${scope.owner_id}::uuid FOR UPDATE
     `;
@@ -153,16 +199,18 @@ export async function cancelMlJob(
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId)
       return { status: "unauthorized" };
-    const now = clock();
-    if (job.terminal_at && now.getTime() - job.terminal_at.getTime() >= 900_000)
+    const now = clock().getTime();
+    if (
+      job.terminal_at_ms !== null &&
+      now - Number(job.terminal_at_ms) >= 900_000
+    )
       return { status: "not-found" };
     if (job.status === "WAITING") {
-      const status = job.wait_until <= now ? "EXPIRED" : "CANCELLED";
-      const terminalAt = status === "EXPIRED" ? job.wait_until : now;
-      if (now.getTime() - terminalAt.getTime() >= 900_000)
-        return { status: "not-found" };
+      const status = Number(job.wait_until_ms) <= now ? "EXPIRED" : "CANCELLED";
+      const terminalAt = status === "EXPIRED" ? Number(job.wait_until_ms) : now;
+      if (now - terminalAt >= 900_000) return { status: "not-found" };
       await admit();
-      await tx.$executeRaw`UPDATE ml_jobs SET status = ${status}, terminal_at = ${terminalAt} WHERE id = ${parsed.data}::uuid`;
+      await tx.$executeRaw`UPDATE ml_jobs SET status = ${status}, terminal_at = ${new Date(terminalAt).toISOString()}::timestamptz WHERE id = ${parsed.data}::uuid`;
       return { status: "cancelled" };
     }
     if (job.status === "RUNNING") {
@@ -201,28 +249,32 @@ export async function getMlJobStatus(
     const [job] = await tx.$queryRaw<
       Array<{
         status: string;
-        wait_until: Date;
-        execution_until: Date | null;
-        terminal_at: Date | null;
+        wait_until_ms: bigint;
+        execution_until_ms: bigint | null;
+        terminal_at_ms: bigint | null;
       }>
     >`
-      SELECT status, wait_until, execution_until, terminal_at FROM ml_jobs WHERE id = ${parsed.data}::uuid
+      SELECT status, (extract(epoch FROM wait_until) * 1000)::bigint AS wait_until_ms,
+        (extract(epoch FROM execution_until) * 1000)::bigint AS execution_until_ms,
+        (extract(epoch FROM terminal_at) * 1000)::bigint AS terminal_at_ms
+      FROM ml_jobs WHERE id = ${parsed.data}::uuid
         AND user_id = ${actor.userId}::uuid AND session_id = ${actor.sessionId}::uuid AND owner_id = ${scope.owner_id}::uuid FOR UPDATE
     `;
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId)
       return { status: "unauthorized" };
     if (!job) return { status: "not-found" };
-    const now = clock();
-    const expiredWaiting = job.status === "WAITING" && job.wait_until <= now;
-    const terminalAt = expiredWaiting ? job.wait_until : job.terminal_at;
-    if (terminalAt && now.getTime() - terminalAt.getTime() >= 900_000)
+    const now = clock().getTime();
+    const expiredWaiting =
+      job.status === "WAITING" && Number(job.wait_until_ms) <= now;
+    const terminalAt = expiredWaiting ? job.wait_until_ms : job.terminal_at_ms;
+    if (terminalAt !== null && now - Number(terminalAt) >= 900_000)
       return { status: "not-found" };
     if (expiredWaiting) return { status: "EXPIRED" };
     if (
       job.status === "RUNNING" &&
-      job.execution_until &&
-      job.execution_until <= now
+      job.execution_until_ms !== null &&
+      Number(job.execution_until_ms) <= now
     )
       return { status: "STOP_REQUIRED" };
     return { status: job.status };
@@ -297,8 +349,8 @@ export async function promoteMlJob(
       const [job] = await tx.$queryRaw<Array<{ kind: "NLU" | "STT" }>>`
       SELECT kind FROM ml_jobs WHERE id = ${jobId.data}::uuid AND status = 'WAITING'
         AND user_id = ${actor.userId}::uuid AND session_id = ${actor.sessionId}::uuid
-        AND owner_id = ${scope.owner_id}::uuid AND admitted_at <= ${startedAt}
-        AND wait_until > ${startedAt} FOR UPDATE
+        AND owner_id = ${scope.owner_id}::uuid AND admitted_at <= ${startedAt.toISOString()}::timestamptz
+        AND wait_until > ${startedAt.toISOString()}::timestamptz FOR UPDATE
     `;
       const now = clock();
       const current = await authenticateAccessToken(
@@ -318,8 +370,8 @@ export async function promoteMlJob(
       const executionToken = generateOpaqueToken();
       const digest = digestOpaqueToken(executionToken);
       await tx.$executeRaw`
-      UPDATE ml_jobs SET status = 'RUNNING', started_at = ${startedAt},
-        execution_until = ${executionUntil}, generation = ${generation}, execution_digest = ${digest}
+      UPDATE ml_jobs SET status = 'RUNNING', started_at = ${startedAt.toISOString()}::timestamptz,
+        execution_until = ${executionUntil.toISOString()}::timestamptz, generation = ${generation}, execution_digest = ${digest}
       WHERE id = ${jobId.data}::uuid
     `;
       await tx.$executeRaw`
@@ -367,9 +419,10 @@ export async function finishStoppedMlGrant(
     if (coordinator?.generation !== grant.generation)
       return { status: "state-conflict", outcome: "stale" };
     const [job] = await tx.$queryRaw<
-      Array<{ status: string; execution_until: Date }>
+      Array<{ status: string; execution_until_ms: bigint }>
     >`
-        SELECT status, execution_until FROM ml_jobs WHERE id = ${grant.jobId}::uuid
+        SELECT status, (extract(epoch FROM execution_until) * 1000)::bigint AS execution_until_ms
+        FROM ml_jobs WHERE id = ${grant.jobId}::uuid
           AND generation = ${grant.generation} AND execution_digest = ${digest} FOR UPDATE
       `;
     if (!job) return { status: "state-conflict", outcome: "stale" };
@@ -387,7 +440,8 @@ export async function finishStoppedMlGrant(
     await admit();
     const now = clock();
     const expired =
-      job.status === "STOP_REQUIRED" || job.execution_until <= now;
+      job.status === "STOP_REQUIRED" ||
+      Number(job.execution_until_ms) <= now.getTime();
     const status =
       job.status === "CANCEL_REQUESTED"
         ? "CANCELLED"
@@ -397,7 +451,7 @@ export async function finishStoppedMlGrant(
             ? "SUCCEEDED"
             : "FAILED";
     await tx.$executeRaw`
-        UPDATE ml_jobs SET status = ${status}, terminal_at = ${now} WHERE id = ${grant.jobId}::uuid
+        UPDATE ml_jobs SET status = ${status}, terminal_at = ${now.toISOString()}::timestamptz WHERE id = ${grant.jobId}::uuid
       `;
     await tx.$executeRaw`UPDATE ml_coordinator SET active_job_id = NULL WHERE singleton = TRUE`;
     return { status: "finished" };
@@ -405,4 +459,244 @@ export async function finishStoppedMlGrant(
   return result.status === "state-conflict"
     ? { status: result.outcome }
     : result;
+}
+
+const textSubmission = z.strictObject({
+  ownerId: identifier,
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .max(1024)
+    .refine(
+      (value) => !/[\r\n]/.test(value) && Array.from(value).length <= 512,
+    ),
+  controls: z
+    .array(
+      z.strictObject({
+        timeZone: z.string().max(128).optional(),
+        visibility: z.enum(["PRIVATE", "SHARED"]).optional(),
+      }),
+    )
+    .max(5),
+  continuationId: identifier.nullish(),
+});
+type QueuedText = z.output<typeof textSubmission> & {
+  accessToken: string;
+  scope: MlAdmissionScope;
+  account: string;
+  abort: AbortController;
+};
+
+/** Hosts one volatile turn pool next to the shared Redis scheduler. The supplied
+ * account mapping must remain identical across sessions using this scheduler. */
+export function createMlTextRuntime(input: {
+  prisma: PrismaClient;
+  redis: ReturnType<typeof createNluAdmissionExperiment>;
+  opaqueAccount: (actorId: string) => string;
+  infer: TextInference;
+  clock: () => Date;
+}) {
+  const { prisma, redis, opaqueAccount, infer, clock } = input;
+  const pending = new Map<string, QueuedText>();
+  const results = new Map<
+    string,
+    {
+      scope: MlAdmissionScope;
+      value: Awaited<ReturnType<NluReviewSession["prepare"]>>;
+      review: NluReviewSession;
+    }
+  >();
+  let admitting = 0;
+  let draining = false;
+  let executing: { id: string; job: QueuedText } | undefined;
+  let scheduled: ReturnType<typeof setTimeout> | undefined;
+
+  function discardResult(id: string) {
+    results.get(id)?.review.close();
+    results.delete(id);
+  }
+
+  function schedule(delay = 0) {
+    if (scheduled || draining || admitting || !pending.size) return;
+    scheduled = setTimeout(() => {
+      scheduled = undefined;
+      void drain();
+    }, delay);
+    scheduled.unref();
+  }
+
+  async function drain() {
+    if (draining || admitting || !pending.size) return;
+    draining = true;
+    try {
+      const grantId = randomUUID();
+      const grant = await redis.claim(grantId);
+      if (grant.status !== "claimed") return;
+      const job = pending.get(grant.jobId);
+      if (!job) {
+        // A volatile payload can disappear on restart. This holder did not
+        // start any worker for this new grant, so there is no input to replay.
+        await redis.confirmStopped(grant.jobId, grantId);
+        return;
+      }
+      if (job.abort.signal.aborted) {
+        pending.delete(grant.jobId);
+        await redis.confirmStopped(grant.jobId, grantId);
+        return;
+      }
+      executing = { id: grant.jobId, job };
+      pending.delete(grant.jobId);
+      const promoted = await promoteMlJob(
+        prisma,
+        {
+          ...grant,
+          grantId,
+          accessToken: job.accessToken,
+          linkRevision: job.scope.linkRevision,
+          signal: job.abort.signal,
+          isCoordinatorCurrent: async (id, lease) =>
+            (await redis.canPublish(id, lease)) === "current",
+        },
+        clock,
+      );
+      if (promoted.status !== "running") return;
+
+      const review = new NluReviewSession();
+      const value = await review.prepare(
+        bindRunningText(
+          prisma,
+          promoted.dispatch,
+          job.accessToken,
+          job.text,
+          job.controls,
+          infer,
+          clock,
+          job.continuationId,
+        ),
+      );
+      if (
+        value.status !== "unavailable" &&
+        !job.abort.signal.aborted &&
+        results.size < 1000
+      ) {
+        results.set(grant.jobId, { scope: job.scope, value, review });
+        const expires = setTimeout(() => discardResult(grant.jobId), 900_000);
+        expires.unref();
+      } else review.close();
+      // The worker promise settles only after the child has stopped.
+      const done = await finishStoppedMlGrant(
+        prisma,
+        promoted.dispatch,
+        value.status === "unavailable" ? "failed" : "succeeded",
+        clock,
+      );
+      if (done.status !== "finished") {
+        discardResult(grant.jobId);
+        return;
+      }
+      await redis.confirmStopped(grant.jobId, grantId);
+    } catch {
+      // An unverified stop or coordinator failure cannot release the slot.
+    } finally {
+      executing = undefined;
+      draining = false;
+      schedule(1000);
+    }
+  }
+
+  return {
+    async submit(accessToken: string, body: unknown) {
+      const parsed = textSubmission.safeParse(body);
+      if (!parsed.success) return { status: "invalid" as const };
+      admitting++;
+      let queuedAt = 0;
+      try {
+        const admitted = await admitMlJob(
+          prisma,
+          accessToken,
+          {
+            ownerId: parsed.data.ownerId,
+            kind: "NLU",
+          },
+          clock,
+          {
+            async admit(jobId, actorId) {
+              queuedAt = clock().getTime();
+              const decision = await redis.admit(jobId, opaqueAccount(actorId));
+              if (decision === "global-limit" || decision === "account-limit")
+                return "saturated";
+              return decision === "admitted" ? "admitted" : "unavailable";
+            },
+          },
+        );
+        if (admitted.status !== "admitted" || !admitted.scope) return admitted;
+        const job: QueuedText = {
+          ...parsed.data,
+          accessToken,
+          scope: admitted.scope,
+          account: opaqueAccount(admitted.scope.actorId),
+          abort: new AbortController(),
+        };
+        pending.set(admitted.jobId, job);
+        const expire = setTimeout(
+          () => pending.delete(admitted.jobId),
+          Math.max(0, queuedAt + 60_000 - clock().getTime()),
+        );
+        expire.unref();
+        return { status: "admitted" as const, jobId: admitted.jobId };
+      } catch {
+        return { status: "unavailable" as const };
+      } finally {
+        admitting--;
+        schedule();
+      }
+    },
+    async poll(accessToken: string, jobId: string) {
+      const status = await getMlJobStatus(prisma, accessToken, jobId, clock);
+      const result = results.get(jobId);
+      if (status.status !== "SUCCEEDED" || !result) return status;
+      return (await authorizeExecutionScope(
+        prisma,
+        accessToken,
+        result.scope,
+        clock,
+      ))
+        ? { ...status, result: result.value }
+        : { status: "not-found" };
+    },
+    async click(accessToken: string, jobId: string, event: unknown) {
+      const status = await getMlJobStatus(prisma, accessToken, jobId, clock);
+      const result = results.get(jobId);
+      if (
+        status.status !== "SUCCEEDED" ||
+        !result ||
+        !(await authorizeExecutionScope(
+          prisma,
+          accessToken,
+          result.scope,
+          clock,
+        )) ||
+        results.get(jobId) !== result
+      )
+        return { status: "unavailable" as const };
+      return result.review.click(accessToken, event);
+    },
+    async cancel(accessToken: string, jobId: string) {
+      const status = await cancelMlJob(prisma, accessToken, jobId, clock);
+      if (
+        status.status !== "cancelled" &&
+        status.status !== "cancellation-pending"
+      )
+        return status;
+      const job = executing?.id === jobId ? executing.job : pending.get(jobId);
+      if (job) {
+        job.abort.abort();
+        if (status.status === "cancelled") pending.delete(jobId);
+        await redis.cancel(jobId, job.account).catch(() => {});
+      }
+      discardResult(jobId);
+      return status;
+    },
+  };
 }
