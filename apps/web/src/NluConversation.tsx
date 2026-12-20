@@ -196,6 +196,7 @@ function publicNluResult(value: unknown): NluPrepared {
 export function createHttpNluTransport(): NluTransport {
   let generation = 0;
   let jobId: string | undefined;
+  let interruptPolling: (() => void) | undefined;
 
   function cancel(id: string) {
     void post(`${nluRoot}${id}/cancel`, {}).catch(() => {});
@@ -203,6 +204,8 @@ export function createHttpNluTransport(): NluTransport {
 
   function close() {
     generation++;
+    interruptPolling?.();
+    interruptPolling = undefined;
     const current = jobId;
     jobId = undefined;
     if (current) cancel(current);
@@ -251,36 +254,50 @@ export function createHttpNluTransport(): NluTransport {
         }
         jobId = id;
 
-        const deadline = performance.now() + 120_000;
+        const polling = new AbortController();
+        const interrupt = () => polling.abort();
+        interruptPolling = interrupt;
+        const timeout = setTimeout(interrupt, 120_000);
+        const interrupted = new Promise<null>((resolve) => {
+          polling.signal.addEventListener("abort", () => resolve(null), {
+            once: true,
+          });
+        });
         let interval = 1000;
-        while (
-          live() &&
-          performance.now() < deadline &&
-          (await waitForNluPoll(signal, interval))
-        ) {
-          if (!live()) break;
-          try {
-            const response = await getWithSession(`${nluRoot}${id}`);
-            if (!live()) break;
-            if (response.status === 401) {
-              close();
-              return nluUnauthorized;
-            }
-            if (response.status >= 500) {
+        try {
+          while (live() && (await waitForNluPoll(polling.signal, interval))) {
+            if (!live() || polling.signal.aborted) break;
+            try {
+              const snapshot = await Promise.race([
+                getWithSession(`${nluRoot}${id}`).then(async (response) => ({
+                  status: response.status,
+                  state: response.ok ? await response.json() : null,
+                })),
+                interrupted,
+              ]);
+              if (!live() || polling.signal.aborted || !snapshot) break;
+              const { status, state } = snapshot;
+              if (status === 401) {
+                close();
+                return nluUnauthorized;
+              }
+              if (status >= 500) {
+                interval = Math.min(5000, interval * 2);
+                continue;
+              }
+              if (state?.status === "SUCCEEDED")
+                return publicNluResult(state.result);
+              if (state?.status !== "WAITING" && state?.status !== "RUNNING")
+                break;
+              interval = state.status === "WAITING" ? 2000 : 1000;
+            } catch {
               interval = Math.min(5000, interval * 2);
-              continue;
             }
-            if (!response.ok) break;
-            const state = await response.json();
-            if (!live()) break;
-            if (state?.status === "SUCCEEDED")
-              return publicNluResult(state.result);
-            if (state?.status !== "WAITING" && state?.status !== "RUNNING")
-              break;
-            interval = state.status === "WAITING" ? 2000 : 1000;
-          } catch {
-            interval = Math.min(5000, interval * 2);
           }
+        } finally {
+          clearTimeout(timeout);
+          if (interruptPolling === interrupt) interruptPolling = undefined;
+          interrupt();
         }
         if (live()) close();
         return nluUnavailable;
