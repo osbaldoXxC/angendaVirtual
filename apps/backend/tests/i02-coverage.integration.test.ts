@@ -5,6 +5,141 @@ import { createApplicationHttpApp } from "../src/application-http.js";
 import { issueAuthenticatedSession } from "../src/session-tokens.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 
+async function verifyCivilDraft(
+  request: (path: string, input?: object) => Promise<Response>,
+  foreignRead: (path: string) => Promise<Response>,
+  drafts: string,
+  calendarId: string,
+  foreignCalendarId: string,
+) {
+  const template = {
+    calendarId,
+    requestKey: randomUUID(),
+    type: "ALL_DAY",
+    startDate: "2028-01-31",
+    endDate: "2028-02-02",
+    title: "Serie mensual sintética",
+    reason: "Ensayo",
+    place: "Local",
+    modality: "VIRTUAL",
+    visibility: "PRIVATE",
+    busy: true,
+  };
+  const rule = {
+    startDate: template.startDate,
+    frequency: "MONTHLY",
+    interval: 1,
+    end: { type: "COUNT", count: 3 },
+  };
+  const input = { template, rule };
+  await expect(
+    request(drafts + "/", {
+      ...input,
+      template: { ...template, calendarId: foreignCalendarId },
+    }),
+  ).resolves.toMatchObject({ status: 404 });
+  await expect(
+    request(drafts + "/", {
+      ...input,
+      rule: { ...rule, startDate: "2028-02-01" },
+    }),
+  ).resolves.toMatchObject({ status: 400 });
+  const created = await request(drafts + "/", input);
+  expect(created.status).toBe(201);
+  const receipt = await created.json();
+  expect(receipt).toEqual({ id: expect.any(String), state: "DRAFT" });
+  const replay = await request(drafts + "/", input);
+  expect(replay.status).toBe(200);
+  expect(await replay.json()).toEqual(receipt);
+  const path = drafts + "/" + receipt.id;
+  await expect(foreignRead(path)).resolves.toMatchObject({ status: 404 });
+  const listing = await request(drafts + "/list");
+  expect(listing.status).toBe(200);
+  expect(await listing.json()).toMatchObject({
+    items: [{ ...receipt, version: 1, template, rule }],
+    nextCursor: null,
+  });
+  await expect(
+    request(drafts + "/list/" + randomUUID()),
+  ).resolves.toMatchObject({ status: 400 });
+
+  const window = {
+    start: "2028-02-01",
+    end: "2028-03-01",
+    nextOrdinal: 0,
+    maxOccurrences: 1,
+    maxScanned: 10,
+  };
+  const first = await request(path + "/window", window);
+  expect(first.status).toBe(200);
+  expect(await first.json()).toEqual({
+    occurrences: [
+      {
+        ordinal: 0,
+        type: "ALL_DAY",
+        startDate: "2028-01-31",
+        endDate: "2028-02-02",
+        busy: true,
+      },
+    ],
+    nextOrdinal: 1,
+    version: 1,
+    state: "DRAFT",
+  });
+  const second = await request(path + "/window", {
+    ...window,
+    nextOrdinal: 1,
+    maxOccurrences: 2,
+  });
+  expect(second.status).toBe(200);
+  expect(await second.json()).toEqual({
+    occurrences: [
+      {
+        ordinal: 1,
+        type: "ALL_DAY",
+        startDate: "2028-02-29",
+        endDate: "2028-03-02",
+        busy: true,
+      },
+    ],
+    nextOrdinal: null,
+    version: 1,
+    state: "DRAFT",
+  });
+
+  const edit = {
+    requestKey: randomUUID(),
+    baseVersion: 1,
+    rule,
+    template: { ...template, title: "Serie editada" },
+  };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const edited = await request(path + "/edit", edit);
+    expect(edited.status).toBe(200);
+    expect(await edited.json()).toEqual({ version: 2, state: "DRAFT" });
+  }
+  const stale = await request(path + "/edit", {
+    ...edit,
+    requestKey: randomUUID(),
+  });
+  expect(stale.status).toBe(409);
+  expect(await stale.json()).toEqual({ code: "VERSION_CONFLICT" });
+  const discard = { requestKey: randomUUID(), baseVersion: 2, confirmed: true };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await expect(request(path + "/discard", discard)).resolves.toMatchObject({
+      status: 204,
+    });
+  }
+  await expect(request(path)).resolves.toMatchObject({ status: 404 });
+  await expect(request(path + "/window", window)).resolves.toMatchObject({
+    status: 404,
+  });
+  await expect(request(drafts + "/", input)).resolves.toMatchObject({
+    status: 409,
+  });
+  return String(receipt.id);
+}
+
 it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
   "I02 isolates reads, timed lifecycle writes and revision pages by owner and session",
   async () => {
@@ -61,6 +196,7 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
           return created;
         });
 
+        const verifyRevocation: Array<() => Promise<void>> = [];
         for (const { calendarId, appointmentId, session } of records) {
           const auth = {
             Origin: origin,
@@ -374,21 +510,57 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
             nextCursor: null,
           });
 
-          await db.authSession.update({
-            where: { id: session.sessionId },
-            data: { revokedAt: clock() },
+          const draftId = await verifyCivilDraft(
+            request,
+            (path) =>
+              fetch(path, {
+                headers: {
+                  Origin: origin,
+                  Cookie: "__Host-agenda_access=" + foreign.session.accessToken,
+                },
+              }),
+            base + "/api/v1/civil-series-drafts",
+            calendarId,
+            foreign.calendarId,
+          );
+          expect(
+            await db.civilSeriesDraft.findUnique({ where: { id: draftId } }),
+          ).toMatchObject({
+            template: {},
+            rule: {},
+            discardedAt: expect.any(Date),
           });
-          await expect(
-            fetch(mine, { headers: conditional }),
-          ).resolves.toMatchObject({ status: 401 });
-          await expect(
-            search("", { type: "TIMED", text: "I02" }),
-          ).resolves.toMatchObject({ status: 401 });
+          expect(
+            await db.civilRecurrenceSeries.count({ where: { id: draftId } }),
+          ).toBe(0);
+          expect(
+            await db.civilAppointment.count({ where: { calendarId } }),
+          ).toBe(1);
+
+          verifyRevocation.push(async () => {
+            await db.authSession.update({
+              where: { id: session.sessionId },
+              data: { revokedAt: clock() },
+            });
+            await expect(
+              fetch(mine, { headers: conditional }),
+            ).resolves.toMatchObject({ status: 401 });
+            await expect(
+              search("", { type: "TIMED", text: "I02" }),
+            ).resolves.toMatchObject({ status: 401 });
+          });
         }
+        for (const verify of verifyRevocation) await verify();
       } finally {
         listener.closeAllConnections();
         await new Promise<void>((resolve) => listener.close(() => resolve()));
         await db.$transaction([
+          db.civilSeriesDraftEditReceipt.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
+          db.civilSeriesDraft.deleteMany({
+            where: { ownerId: { in: owners } },
+          }),
           db.customModalityReceipt.deleteMany({
             where: { ownerId: { in: owners } },
           }),
