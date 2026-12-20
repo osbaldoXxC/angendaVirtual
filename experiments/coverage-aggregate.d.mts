@@ -22,6 +22,21 @@ export function aggregateCoverageReports(
   expectedSourceDigests: Record<string, string>,
 ): Record<"statements" | "branches" | "functions" | "lines", CoverageMetric>;
 
+export function overlayEdgeCoverage(
+  base: CoverageReport,
+  edge: {
+    provider: "v8" | "istanbul";
+    revision: string;
+    sourceDigests: Record<string, string>;
+    bundles: { digest: string; files: Record<string, IstanbulFileCoverage> }[];
+  },
+): {
+  revision: string;
+  edgeSources: number;
+  baseline: ReturnType<typeof aggregateCoverageReports>;
+  supplemented: ReturnType<typeof aggregateCoverageReports>;
+};
+
 export function aggregateWithCriticalScenarios(
   reports: CoverageReport[],
   expectedSourceDigests: Record<string, string>,

@@ -145,10 +145,14 @@ export function aggregateCoverageReports(reports, expectedSourceDigests) {
   )
     throw new Error("Coverage reports omit expected sources");
 
+  return summarizeCoverage(sources.values());
+}
+
+function summarizeCoverage(sources) {
   const totals = Object.fromEntries(
     METRICS.map((name) => [name, { covered: 0, total: 0 }]),
   );
-  for (const { file, s, f, b } of sources.values()) {
+  for (const { file, s, f, b } of sources) {
     const add = (metricName, counts) => {
       totals[metricName].covered += counts.filter((count) => count > 0).length;
       totals[metricName].total += counts.length;
@@ -170,6 +174,159 @@ export function aggregateCoverageReports(reports, expectedSourceDigests) {
       metric(totals[name].covered, totals[name].total),
     ]),
   );
+}
+
+function completeRange(range) {
+  const { start, end } = range ?? {};
+  return (
+    [start, end].every(
+      (point) =>
+        Number.isSafeInteger(point?.line) &&
+        point.line > 0 &&
+        Number.isSafeInteger(point.column) &&
+        point.column >= 0,
+    ) &&
+    (end.line > start.line ||
+      (end.line === start.line && end.column > start.column))
+  );
+}
+
+function uniqueElements(elements, complete) {
+  const signatures = new Map();
+  for (const [id, element] of Object.entries(elements)) {
+    if (!complete(element)) continue;
+    const key = JSON.stringify(element, (_property, value) =>
+      value && typeof value === "object" && !Array.isArray(value)
+        ? Object.fromEntries(
+            Object.keys(value)
+              .sort()
+              .map((key) => [key, value[key]]),
+          )
+        : value,
+    );
+    signatures.set(key, signatures.has(key) ? null : id);
+  }
+  return signatures;
+}
+
+const matchableMaps = [
+  ["statementMap", "s", completeRange],
+  [
+    "fnMap",
+    "f",
+    (fn) =>
+      typeof fn?.name === "string" &&
+      completeRange(fn.decl) &&
+      completeRange(fn.loc),
+  ],
+  [
+    "branchMap",
+    "b",
+    (branch) =>
+      typeof branch?.type === "string" &&
+      (!Object.hasOwn(branch, "loc") || completeRange(branch.loc)) &&
+      branch.locations.length > 0 &&
+      branch.locations.every(completeRange) &&
+      new Set(
+        branch.locations.map(
+          ({ start, end }) =>
+            `${start.line}:${start.column}-${end.line}:${end.column}`,
+        ),
+      ).size === branch.locations.length,
+  ],
+];
+
+/** Supplement the Vitest V8 denominator with unambiguous Edge V8 hits.
+ * This diagnostic is independent of the strict V8/Istanbul gate. */
+export function overlayEdgeCoverage(base, edge) {
+  if (
+    base.provider !== "v8" ||
+    edge.provider !== "v8" ||
+    !base.revision ||
+    edge.revision !== base.revision ||
+    !isDeepStrictEqual(base.sourceDigests, edge.sourceDigests)
+  )
+    throw new Error("Edge and Vitest require the same V8 source snapshot");
+  if (
+    !base.sourceDigests ||
+    !base.files ||
+    !Array.isArray(edge.bundles) ||
+    !edge.bundles.length
+  )
+    throw new Error("Incomplete Edge or Vitest coverage report");
+
+  const sources = new Map();
+  for (const file of Object.values(base.files)) {
+    validateFile(file);
+    const source = canonicalPath(base.root, file.path);
+    if (
+      !Object.hasOwn(base.sourceDigests, source) ||
+      !/^[a-f0-9]{64}$/.test(base.sourceDigests[source]) ||
+      sources.has(source)
+    )
+      throw new Error("Invalid or repeated Vitest coverage source: " + source);
+    sources.set(source, {
+      file,
+      s: { ...file.s },
+      f: { ...file.f },
+      b: structuredClone(file.b),
+    });
+  }
+  if (sources.size !== Object.keys(base.sourceDigests).length)
+    throw new Error("Vitest coverage omits expected sources");
+
+  const baseline = summarizeCoverage(sources.values());
+  const seenBundles = new Set();
+  const seenSources = new Set();
+  for (const { digest, files } of edge.bundles) {
+    if (!/^[a-f0-9]{64}$/.test(digest) || seenBundles.has(digest) || !files)
+      throw new Error("Invalid or repeated Edge bundle");
+    seenBundles.add(digest);
+    for (const [source, file] of Object.entries(files)) {
+      validateFile(file);
+      const target = sources.get(source);
+      if (!target || canonicalPath(base.root, file.path) !== source)
+        throw new Error(
+          "Unexpected or mismatched Edge coverage source: " + source,
+        );
+      seenSources.add(source);
+      const original = target.file;
+      if (
+        !isDeepStrictEqual(
+          original.inputSourceMap ?? null,
+          file.inputSourceMap ?? null,
+        )
+      )
+        continue;
+      for (const [map, counts, complete] of matchableMaps) {
+        const available = uniqueElements(file[map], complete);
+        for (const [signature, id] of uniqueElements(original[map], complete)) {
+          const match = available.get(signature);
+          if (
+            id == null ||
+            match == null ||
+            !isDeepStrictEqual(original[map][id], file[map][match])
+          )
+            continue;
+          if (counts === "b") {
+            target.b[id] = target.b[id].map((count, index) =>
+              Number(count > 0 || file.b[match][index] > 0),
+            );
+          } else {
+            target[counts][id] = Number(
+              target[counts][id] > 0 || file[counts][match] > 0,
+            );
+          }
+        }
+      }
+    }
+  }
+  return {
+    revision: base.revision,
+    edgeSources: seenSources.size,
+    baseline,
+    supplemented: summarizeCoverage(sources.values()),
+  };
 }
 
 /** AP763 fixture check only. A complete matrix does not certify a release. */

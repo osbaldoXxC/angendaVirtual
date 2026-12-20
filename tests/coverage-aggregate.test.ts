@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   aggregateCoverageReports,
   aggregateWithCriticalScenarios,
+  overlayEdgeCoverage,
 } from "../experiments/coverage-aggregate.mjs";
 import { createCoverageSnapshot } from "../experiments/coverage-source-snapshot.mjs";
 
@@ -66,6 +67,75 @@ const report = (
   root,
   sourceDigests: digests,
   files: Object.fromEntries(files.map((entry) => [entry.path, entry])),
+});
+
+describe("supplementing Vitest V8 with matching Edge elements", () => {
+  const source = "apps/web/src/web.ts";
+  const baseline = () =>
+    report("v8", [
+      file(source, [0, 0], [0], [[0, 0]]),
+      file("apps/shared/src/shared.ts", [1], [], []),
+      file("apps/mobile/src/mobile.ts", [0], [], []),
+    ]);
+  const bundle = (digest: string, entry: ReturnType<typeof file>) => ({
+    digest: digest.repeat(64),
+    files: { [source]: entry },
+  });
+
+  it("credits exact elements once across bundles and retains the entire Vitest denominator", () => {
+    const base = baseline();
+    const partial = file(source, [8, 8, 8], [8], [[0, 8]]);
+    partial.statementMap["1"] = location(21);
+    const duplicate = bundle("e", partial);
+    const result = overlayEdgeCoverage(base, {
+      ...base,
+      bundles: [bundle("d", partial), duplicate],
+    });
+    expect(result.edgeSources).toBe(1);
+    expect(result.supplemented).toEqual({
+      statements: { covered: 2, total: 4, pct: 50 },
+      lines: { covered: 2, total: 4, pct: 50 },
+      functions: { covered: 1, total: 1, pct: 100 },
+      branches: { covered: 1, total: 2, pct: 50 },
+    });
+    expect(base.files[source].s).toEqual({ "0": 0, "1": 0 });
+  });
+
+  it("leaves ambiguous, incomplete and reordered elements uncredited", () => {
+    const base = baseline();
+    const partial = file(source, [8, 8], [8], [[8, 8]]);
+    partial.statementMap["1"] = partial.statementMap["0"];
+    const fn = partial.fnMap["0"];
+    partial.fnMap["0"] = { ...fn, decl: { start: { line: 1 } } } as typeof fn;
+    partial.branchMap["0"].locations.reverse();
+    const result = overlayEdgeCoverage(base, {
+      ...base,
+      bundles: [bundle("d", partial)],
+    });
+    expect(result.supplemented).toEqual(result.baseline);
+  });
+
+  it("rejects different snapshots, invalid paths and repeated bundle identities", () => {
+    const base = baseline();
+    const entry = file(source, [8], [8], [[8]]);
+    const first = bundle("d", entry);
+    expect(() =>
+      overlayEdgeCoverage(base, {
+        ...base,
+        revision: "other",
+        bundles: [first],
+      }),
+    ).toThrow("same V8 source snapshot");
+    expect(() =>
+      overlayEdgeCoverage(base, {
+        ...base,
+        bundles: [bundle("d", { ...entry, path: "unknown.ts" })],
+      }),
+    ).toThrow("mismatched Edge coverage source");
+    expect(() =>
+      overlayEdgeCoverage(base, { ...base, bundles: [first, first] }),
+    ).toThrow("repeated Edge bundle");
+  });
 });
 
 describe("strict V8 and Istanbul coverage aggregation", () => {
