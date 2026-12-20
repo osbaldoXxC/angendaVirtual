@@ -29,3 +29,17 @@ Faltan las fuentes de cobertura web y móvil, la agregación V8/Istanbul sobre e
 SHA-256 del resumen `f2be9acbdb2039f455d62898fff032720b28e2720f731f065bcbf5e3de05d0fb` y del mapa V8 `dba900ff3a1874c95f7b24acac2bbd6edd73e8e7aa841dfee50aac122dcad70e`.
 
 En el mismo árbol, `W01_COVERAGE=1 node --test apps/web/tests/calendar-navigation.test.cjs` registró 15 pruebas verdes en Microsoft Edge 158.0.4370.45. El alcance W01 de siete fuentes obtuvo 712/785 líneas (90,70 %), 147/162 funciones (90,74 %), 900/1.061 ramas (84,82 %) y 740/849 sentencias (87,16 %). Es una medición acotada a W01, con su propio mapa de contadores. Falta la agregación V8/Istanbul con mapa compatible y la cobertura de los recorridos web y móvil restantes. El 80 % global de cada métrica sigue pendiente.
+
+### Custodia preparada y brecha por superficie
+
+En `e3ae94b`, la campaña sintética con custodia PostgreSQL registró 601 pruebas verdes y 34 omitidas. El clúster temporal ejecutó 78 migraciones y admitió transacciones preparadas. Se usó `127.0.0.1:55497/agenda_test` sin parámetros de URL para respetar los validadores de aislamiento de las fixtures. Comando `pnpm test:coverage:all --test-timeout 15000 --coverage.reportsDirectory=coverage/prepared-v8`. El primer ensayo en el puerto correcto excedió los 5 s de Vitest en el caso HTTP de recordatorios civiles. Se repitió con 15 s para la campaña instrumentada, conservando todas las aserciones y sin cambiar el límite de los tests normales.
+
+| Ámbito V8 | Líneas | Funciones | Ramas | Sentencias |
+| --- | ---: | ---: | ---: | ---: |
+| Backend | 4.805/9.720 | 680/1.125 | 3.780/8.417 | 5.097/10.635 |
+| Móvil | 1.108/8.045 | 236/1.538 | 1.103/11.294 | 1.175/9.046 |
+| Web | 0/6.523 | 0/1.223 | 0/8.888 | 0/7.280 |
+| Paquetes | 21/73 | 1/11 | 13/48 | 22/80 |
+| Global | 5.934/24.361 (24,35 %) | 917/3.897 (23,53 %) | 4.896/28.647 (17,09 %) | 6.294/27.041 (23,27 %) |
+
+SHA-256 del resumen `fc77b34dd9305b6bccc351f681d8b80bf86c519aaf6efc6f3f38f1ce6a0e4e2f` y mapa `cc88284a9cb502fc50012cb27450dc4eba93a650dc5d5fd83e25a06f4cca0470`. Los ensayos web que lanzan Edge no vuelcan contadores al proceso V8 de Vitest. La medición separada W01 anterior acredita ejecución web y permite identificar la brecha de instrumentación. G05 sigue PARTIAL.
