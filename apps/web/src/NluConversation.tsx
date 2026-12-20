@@ -196,7 +196,7 @@ function publicNluResult(value: unknown): NluPrepared {
 export function createHttpNluTransport(): NluTransport {
   let generation = 0;
   let jobId: string | undefined;
-  let interruptPolling: (() => void) | undefined;
+  let interruptPreparation: (() => void) | undefined;
 
   function cancel(id: string) {
     void post(`${nluRoot}${id}/cancel`, {}).catch(() => {});
@@ -204,8 +204,8 @@ export function createHttpNluTransport(): NluTransport {
 
   function close() {
     generation++;
-    interruptPolling?.();
-    interruptPolling = undefined;
+    interruptPreparation?.();
+    interruptPreparation = undefined;
     const current = jobId;
     jobId = undefined;
     if (current) cancel(current);
@@ -219,16 +219,31 @@ export function createHttpNluTransport(): NluTransport {
       let id: string | undefined;
       const live = () => expected === generation && !signal.aborted;
       if (!live()) return nluUnavailable;
+      const preparation = new AbortController();
+      const interrupt = () => preparation.abort();
+      interruptPreparation = interrupt;
+      const interrupted = new Promise<null>((resolve) => {
+        preparation.signal.addEventListener("abort", () => resolve(null), {
+          once: true,
+        });
+      });
       const onAbort = () => {
         if (expected === generation) close();
       };
       signal.addEventListener("abort", onAbort, { once: true });
       try {
-        const agenda = await getWithSession("/api/v1/appointments/mine");
-        if (!live()) return nluUnavailable;
+        const agenda = await Promise.race([
+          getWithSession("/api/v1/appointments/mine").then(
+            async (response) => ({
+              status: response.status,
+              scope: response.ok && live() ? await response.json() : null,
+            }),
+          ),
+          interrupted,
+        ]);
+        if (!agenda || !live()) return nluUnavailable;
         if (agenda.status === 401) return nluUnauthorized;
-        if (!agenda.ok) return nluUnavailable;
-        const scope = await agenda.json();
+        const { scope } = agenda;
         if (
           !live() ||
           typeof scope?.ownerId !== "string" ||
@@ -236,37 +251,49 @@ export function createHttpNluTransport(): NluTransport {
         )
           return nluUnavailable;
 
-        const submitted = await post(nluRoot, {
-          ownerId: scope.ownerId,
-          text: input.text,
-          controls: input.controls,
-          continuationId: input.continuationId ?? null,
-        });
+        const submitted = await Promise.race([
+          post(nluRoot, {
+            ownerId: scope.ownerId,
+            text: input.text,
+            controls: input.controls,
+            continuationId: input.continuationId ?? null,
+          }).then(async (response) => {
+            if (response.status !== 201) return { status: response.status };
+            // The mutation may have committed even after the caller stops
+            // waiting. Read its receipt to cancel only that admitted job.
+            const receipt = await response.json();
+            const admittedId: unknown = receipt?.id;
+            if (
+              typeof admittedId !== "string" ||
+              !jobIdPattern.test(admittedId)
+            )
+              return null;
+            if (!live()) {
+              cancel(admittedId);
+              return null;
+            }
+            return { status: 201, id: admittedId };
+          }),
+          interrupted,
+        ]);
+        if (!submitted) return nluUnavailable;
         if (submitted.status === 401 && live()) return nluUnauthorized;
-        if (submitted.status !== 201) return nluUnavailable;
-        const receipt = await submitted.json();
-        if (typeof receipt?.id !== "string" || !jobIdPattern.test(receipt.id))
-          return nluUnavailable;
-        id = receipt.id;
+        id = submitted.id;
+        if (!id) return nluUnavailable;
         if (!live()) {
           cancel(id);
           return nluUnavailable;
         }
         jobId = id;
 
-        const polling = new AbortController();
-        const interrupt = () => polling.abort();
-        interruptPolling = interrupt;
         const timeout = setTimeout(interrupt, 120_000);
-        const interrupted = new Promise<null>((resolve) => {
-          polling.signal.addEventListener("abort", () => resolve(null), {
-            once: true,
-          });
-        });
         let interval = 1000;
         try {
-          while (live() && (await waitForNluPoll(polling.signal, interval))) {
-            if (!live() || polling.signal.aborted) break;
+          while (
+            live() &&
+            (await waitForNluPoll(preparation.signal, interval))
+          ) {
+            if (!live() || preparation.signal.aborted) break;
             try {
               const snapshot = await Promise.race([
                 getWithSession(`${nluRoot}${id}`).then(async (response) => ({
@@ -275,7 +302,7 @@ export function createHttpNluTransport(): NluTransport {
                 })),
                 interrupted,
               ]);
-              if (!live() || polling.signal.aborted || !snapshot) break;
+              if (!live() || preparation.signal.aborted || !snapshot) break;
               const { status, state } = snapshot;
               if (status === 401) {
                 close();
@@ -296,8 +323,6 @@ export function createHttpNluTransport(): NluTransport {
           }
         } finally {
           clearTimeout(timeout);
-          if (interruptPolling === interrupt) interruptPolling = undefined;
-          interrupt();
         }
         if (live()) close();
         return nluUnavailable;
@@ -305,6 +330,9 @@ export function createHttpNluTransport(): NluTransport {
         if (live() && id) close();
         return nluUnavailable;
       } finally {
+        if (interruptPreparation === interrupt)
+          interruptPreparation = undefined;
+        interrupt();
         signal.removeEventListener("abort", onAbort);
       }
     },
