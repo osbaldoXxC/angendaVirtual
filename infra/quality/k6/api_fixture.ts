@@ -5,6 +5,8 @@ import express from "express";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { createOwnedAgendaRouter } from "../../../apps/backend/src/owned-agenda-http.js";
+import { createOwnedAppointmentSearchRouter } from "../../../apps/backend/src/owned-appointment-search-http.js";
+import { createTolerantSearchRouter } from "../../../apps/backend/src/tolerant-search-http.js";
 import { issueAuthenticatedSession } from "../../../apps/backend/src/session-tokens.js";
 
 const dsn = process.env.DATABASE_URL;
@@ -112,13 +114,19 @@ try {
     owners.push({ userId, calendarId, appointmentId, token });
   }
   const app = express();
+  const dependencies = {
+    prisma: db,
+    clock: () => now,
+    channel: { kind: "web", origin } as const,
+  };
+  app.use("/api/v1/appointments", createOwnedAgendaRouter(dependencies));
   app.use(
-    "/api/v1/appointments",
-    createOwnedAgendaRouter({
-      prisma: db,
-      clock: () => now,
-      channel: { kind: "web", origin },
-    }),
+    "/api/v1/appointment-search/tolerant",
+    createTolerantSearchRouter(dependencies),
+  );
+  app.use(
+    "/api/v1/appointment-search",
+    createOwnedAppointmentSearchRouter(dependencies),
   );
   api = app.listen(0, "127.0.0.1");
   await once(api, "listening");
@@ -128,39 +136,48 @@ try {
   const apiBase = `http://127.0.0.1:${address.port}`;
   const fixture = express();
   fixture.get("/__i02_api__/identity", (_req, res) =>
-    res.type("text/plain").send("agenda-i02-api-synthetic-v1"),
+    res.type("text/plain").send("agenda-i02-api-synthetic-v2"),
   );
   fixture.get("/__i02_api__/:vu/:operation", async (req, res) => {
     const vu = req.params.vu;
     const operation = req.params.operation;
     if (
       !/^(?:[1-9]|10)$/.test(vu) ||
-      !["list", "mine"].includes(operation) ||
+      !["list", "mine", "search", "tolerant"].includes(operation) ||
       Object.keys(req.query).length !== 0
     ) {
       res.sendStatus(404);
       return;
     }
     const owner = owners[Number(vu) - 1];
+    const paths = {
+      list: "/api/v1/appointments/list",
+      mine: "/api/v1/appointments/mine",
+      search: "/api/v1/appointment-search/",
+      tolerant: "/api/v1/appointment-search/tolerant/",
+    };
+    const parameters = {
+      list: { limit: 10 },
+      mine: undefined,
+      search: { type: "TIMED", text: "Fixture" },
+      tolerant: { type: "TIMED", text: "Fixtuer", maxEdits: 2 },
+    };
+    const path = paths[operation as keyof typeof paths];
+    const request = parameters[operation as keyof typeof parameters];
     try {
-      const response = await fetch(
-        `${apiBase}/api/v1/appointments/${operation}`,
-        {
-          method: operation === "list" ? "POST" : "GET",
-          headers: {
-            Origin: origin,
-            Cookie: `__Host-agenda_access=${owner.token}`,
-            ...(operation === "list"
-              ? { "Content-Type": "application/json", "X-Agenda-CSRF": "1" }
-              : {}),
-          },
-          ...(operation === "list"
-            ? { body: JSON.stringify({ limit: 10 }) }
+      const response = await fetch(apiBase + path, {
+        method: request ? "POST" : "GET",
+        headers: {
+          Origin: origin,
+          Cookie: `__Host-agenda_access=${owner.token}`,
+          ...(request
+            ? { "Content-Type": "application/json", "X-Agenda-CSRF": "1" }
             : {}),
-          redirect: "error",
-          signal: AbortSignal.timeout(5000),
         },
-      );
+        ...(request ? { body: JSON.stringify(request) } : {}),
+        redirect: "error",
+        signal: AbortSignal.timeout(5000),
+      });
       if (response.status !== 200) {
         console.error(`I02_FIXTURE_API_STATUS ${operation} ${response.status}`);
         throw new Error("API read failed");
@@ -170,8 +187,9 @@ try {
         items?: Array<{ id: string }>;
       };
       if (
-        body.calendarId !== owner.calendarId ||
-        (operation === "list" &&
+        ((operation === "mine" || operation === "list") &&
+          body.calendarId !== owner.calendarId) ||
+        (operation !== "mine" &&
           (body.items?.length !== 1 ||
             body.items[0].id !== owner.appointmentId))
       )

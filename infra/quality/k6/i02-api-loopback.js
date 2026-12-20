@@ -19,6 +19,7 @@ export const options = {
   },
   summaryTrendStats: ["count", "avg", "med", "p(50)", "p(95)", "p(99)", "max"],
   maxRedirects: 0,
+  thresholds: { checks: ["rate==1"] },
 };
 const latency = new Trend("i02_api_operation_duration_ms", true);
 const failures = new Counter("i02_api_operation_errors");
@@ -29,12 +30,12 @@ export function setup() {
   });
   if (
     response.status !== 200 ||
-    response.body !== "agenda-i02-api-synthetic-v1"
+    response.body !== "agenda-i02-api-synthetic-v2"
   )
     throw new Error("Missing API laboratory identity");
 }
 export default function () {
-  for (const operation of ["list", "mine"]) {
+  for (const operation of ["list", "mine", "search", "tolerant"]) {
     const result = http.get(`${base}/__i02_api__/${__VU}/${operation}`, {
       redirects: 0,
       timeout: "8s",
