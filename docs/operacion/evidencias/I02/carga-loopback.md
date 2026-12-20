@@ -172,3 +172,16 @@ Resumen SHA-256 `0e716fe2c8dada13aeb860c074bd6933f2de91362fc6c469ffaeb5e130c6f03
 Muestras SHA-256 `996d8ce518c88122dcce77919788dd001b72414de358df219844fa0a2dea8e0a`.
 Se detuvieron ambos procesos del ensayo. Faltan búsqueda, carga mixta,
 medición de recursos, ARM64 y la campaña completa G10.
+
+## Campaña combinada de lecturas y búsquedas
+
+En el árbol de db145b2, k6 2.4.0 ejecutó 50 iteraciones desde Windows AMD64 (10 VU × 5) con PostgreSQL 18.7 temporal y 78 migraciones. Cada iteración pasó por la API real en loopback y comprobó calendario y cita por actor en el adaptador. La búsqueda exacta usó una palabra compartida entre los diez calendarios de la fixture. La tolerante usó un error ortográfico de dos ediciones. El arnés devolvió solo un recibo sintético por operación y no entregó tokens a k6. Pasaron 200/200 comprobaciones y las 201 solicitudes HTTP, incluida la comprobación inicial de identidad.
+
+| Operación | Lecturas | Errores | p50 (ms) | p95 (ms) | p99 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `POST /api/v1/appointments/list` | 50 | 0 | 59,592 | 216,667 | 223,120 |
+| `GET /api/v1/appointments/mine` | 50 | 0 | 46,713 | 76,573 | 78,594 |
+| `POST /api/v1/appointment-search/` | 50 | 0 | 48,159 | 82,414 | 88,570 |
+| `POST /api/v1/appointment-search/tolerant/` | 50 | 0 | 49,325 | 58,563 | 62,502 |
+
+Comando `k6 run --no-usage-report --summary-export <resumen> --out json=<muestras> infra/quality/k6/i02-api-loopback.js`. Resumen SHA-256 `dceabc53b40ca998c96057fea9911dce270dbe7127644bd4a51413a573a6bb7d`; muestras SHA-256 `b72f1c54b7321791d6aee4c9ba2ef5af04d8cd743baa6f2de83efba357c3114a`. La latencia incluye el adaptador y dos saltos HTTP locales. Se detuvieron la aplicación de laboratorio y su clúster temporal. G10 sigue parcial. Faltan mutaciones, carga simultánea de inferencia, métricas de recursos y el candidato ARM64.
