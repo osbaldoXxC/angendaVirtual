@@ -421,7 +421,10 @@ export function readSyncReceipt(
   if (!result || typeof result !== "object") return uncertain;
   const receipt = result as Record<string, unknown>;
   if (receipt.opId !== row.requestKey.toLowerCase()) return uncertain;
-  if (receipt.status === "conflict") return { state: "conflict" };
+  if (receipt.status === "conflict")
+    return {
+      state: receipt.code === "IDEMPOTENCY_CONFLICT" ? "rejected" : "conflict",
+    };
   if (receipt.status === "rejected") return { state: "rejected" };
   if (receipt.status !== "applied" && receipt.status !== "replayed")
     return uncertain;
@@ -865,6 +868,14 @@ export function createOfflineSyncCoordinator(input: {
     return true;
   }
 
+  async function discardRejected(id: string): Promise<"rejected" | "blocked"> {
+    if (await gate.write(() => store.remove("queue", id))) return "rejected";
+    // If the deletion cannot be made durable, seal the vault so the rejected
+    // operation cannot become eligible for another send after reconnect.
+    await gate.purgeScope();
+    return "blocked";
+  }
+
   async function transmit(
     id: string,
     row: QueuedOwnedAction,
@@ -895,6 +906,7 @@ export function createOfflineSyncCoordinator(input: {
                 : ("uncertain" as const),
             resultId: undefined,
           };
+    if (state === "rejected") return discardRejected(id);
     const updated: QueuedOwnedAction =
       (row.action === "create" || row.action === "createComment") &&
       state === "applied" &&
@@ -1028,9 +1040,7 @@ export function createOfflineSyncCoordinator(input: {
           return "blocked";
         }
         if (detailResponse.status === 403 || detailResponse.status === 404) {
-          return (await write(id, { ...row, state: "rejected" }))
-            ? "rejected"
-            : "blocked";
+          return await discardRejected(id);
         }
         if (!detailResponse.ok) return "blocked";
         const detail = await detailResponse.json();
@@ -1077,9 +1087,7 @@ export function createOfflineSyncCoordinator(input: {
               return "blocked";
             }
             if (response.status === 403 || response.status === 404)
-              return (await write(id, { ...row, state: "rejected" }))
-                ? "rejected"
-                : "blocked";
+              return await discardRejected(id);
             if (!response.ok) return "blocked";
             const data = await response.json();
             if (
@@ -1134,9 +1142,7 @@ export function createOfflineSyncCoordinator(input: {
               return "blocked";
             }
             if (response.status === 403 || response.status === 404)
-              return (await write(id, { ...row, state: "rejected" }))
-                ? "rejected"
-                : "blocked";
+              return await discardRejected(id);
             if (!response.ok) return "blocked";
             const data = await response.json();
             if (

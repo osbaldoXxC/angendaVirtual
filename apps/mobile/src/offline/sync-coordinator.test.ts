@@ -205,3 +205,24 @@ it.each(["sending", "uncertain"] as const)(
     });
   },
 );
+
+it("removes a definitively rejected draft instead of sending it again", async () => {
+  const { codec, coordinator, records, openSession, send } = await openQueue();
+  const id = "1".repeat(32);
+  records.set(id, codec.encode(JSON.stringify({ ...row, state: "uncertain" })));
+  openSession.mockResolvedValueOnce(
+    Response.json({ currentSessionId: row.sessionId }),
+  );
+  send.mockResolvedValueOnce(
+    Response.json({
+      results: [{ opId, status: "conflict", code: "IDEMPOTENCY_CONFLICT" }],
+    }),
+  );
+
+  await expect(coordinator.syncPending()).resolves.toEqual([
+    { id, state: "rejected" },
+  ]);
+  expect(records.has(id)).toBe(false);
+  await expect(coordinator.syncPending()).resolves.toEqual([]);
+  expect(send).toHaveBeenCalledTimes(1);
+});
