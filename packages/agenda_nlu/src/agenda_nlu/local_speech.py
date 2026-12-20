@@ -56,11 +56,21 @@ class LocalSpeechController:
             return False
 
     def _stop(self):
+        self._scope, self._state = None, 'stopping'
         try:
             self._engine.stop()
         except Exception:
             pass
-        self._scope, self._state = None, 'idle'
+        finally:
+            self._state = 'idle'
+
+    def _still_allowed(self, scope):
+        if self._scope != scope:
+            return False
+        if self._allowed(scope):
+            return True
+        self._stop()
+        return False
 
     def start(self, scope: TemporalScope, parts: tuple[SpeechPart, ...], preferences: Mapping[str, bool], *,
               source: str, rate: float = 1.0) -> SpeechOutcome:
@@ -69,7 +79,7 @@ class LocalSpeechController:
                 if self._scope == scope:
                     self._stop()
                 return SpeechOutcome('denied')
-            if self._scope is not None:
+            if self._scope is not None or self._state != 'idle':
                 return SpeechOutcome('busy')
             if (source not in ('voice', 'text') or not isinstance(parts, tuple) or not parts
                     or not isinstance(preferences, Mapping) or set(preferences) != PRIVATE_TYPES
@@ -84,19 +94,22 @@ class LocalSpeechController:
                 return SpeechOutcome('text_only')
             if source != 'voice':
                 return SpeechOutcome('text_only', text)
+            self._scope, self._state = scope, 'starting'
             try:
-                if self._engine.set_rate(rate) is not True:
-                    self._stop()
-                    return SpeechOutcome('text_only', text)
-                # Recheck immediately before starting after any engine interaction.
-                if not self._allowed(scope):
-                    self._stop()
+                ready = self._engine.set_rate(rate) is True
+                if not self._still_allowed(scope):
                     return SpeechOutcome('denied')
-                self._engine.play(text)
+                if ready:
+                    self._engine.play(text)
             except Exception:
+                ready = False
+            if not self._still_allowed(scope):
+                return SpeechOutcome('denied')
+            if not ready:
                 self._stop()
-                return SpeechOutcome('text_only', text)
-            self._scope, self._state = scope, 'playing'
+                return (SpeechOutcome('text_only', text) if self._allowed(scope)
+                        else SpeechOutcome('denied'))
+            self._state = 'playing'
             return SpeechOutcome('playing')
 
     def control(self, scope: TemporalScope, action: str, *, rate: float | None = None) -> SpeechOutcome:
@@ -117,15 +130,19 @@ class LocalSpeechController:
                 return SpeechOutcome('invalid')
             try:
                 if action == 'rate':
-                    if self._engine.set_rate(rate) is not True:
-                        self._stop()
-                        return SpeechOutcome('text_only')
+                    ready = self._engine.set_rate(rate) is True
                 else:
                     getattr(self._engine, action)()
-                    self._state = 'paused' if action == 'pause' else 'playing'
+                    ready = True
             except Exception:
+                ready = False
+            if not self._still_allowed(scope):
+                return SpeechOutcome('denied')
+            if not ready:
                 self._stop()
                 return SpeechOutcome('text_only')
+            if action != 'rate':
+                self._state = 'paused' if action == 'pause' else 'playing'
             return SpeechOutcome(self._state)
 
     def revoke(self, scope: TemporalScope) -> None:

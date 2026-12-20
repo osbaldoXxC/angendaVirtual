@@ -46,5 +46,57 @@ class LocalSpeechTest(unittest.TestCase):
         controller.revoke(A)
         self.assertEqual(controller.start(B,parts,PREF,source='voice').status,'playing')
 
+    def test_revocation_during_failed_rate_change_hides_the_fallback(self):
+        engine = Engine()
+        allowed = {A}
+        controller = LocalSpeechController(engine, lambda scope: scope in allowed)
+
+        def reject_and_revoke(rate):
+            allowed.remove(A)
+            engine.calls.append(('rate', rate))
+            raise RuntimeError('Synthetic rate failure')
+
+        engine.set_rate = reject_and_revoke
+        result = controller.start(
+            A, (SpeechPart('Nombre ficticio', 'name'),),
+            dict(PREF, name=True), source='voice',
+        )
+        self.assertEqual((result.status, result.text), ('denied', ''))
+        self.assertEqual(engine.calls, [('rate', 1.0), ('stop',)])
+
+    def test_revocation_during_start_releases_the_owned_playback(self):
+        engine = Engine()
+        controller = LocalSpeechController(engine, lambda _: True)
+        original_play = engine.play
+
+        def play_and_revoke(text):
+            original_play(text)
+            controller.revoke(A)
+
+        engine.play = play_and_revoke
+        parts = (SpeechPart('Aviso ficticio', 'public'),)
+        result = controller.start(A, parts, PREF, source='voice')
+        self.assertEqual((result.status, result.text), ('denied', ''))
+        self.assertEqual(engine.calls, [('rate', 1.0), ('play', 'Aviso ficticio'), ('stop',)])
+        self.assertEqual(controller.control(A, 'resume').status, 'denied')
+        self.assertEqual(controller.start(B, parts, PREF, source='voice').status, 'playing')
+
+    def test_revocation_during_resume_stops_the_engine(self):
+        engine = Engine()
+        allowed = {A}
+        controller = LocalSpeechController(engine, lambda scope: scope in allowed)
+        parts = (SpeechPart('Aviso ficticio', 'public'),)
+        self.assertEqual(controller.start(A, parts, PREF, source='voice').status, 'playing')
+        self.assertEqual(controller.control(A, 'pause').status, 'paused')
+        original_resume = engine.resume
+
+        def resume_and_revoke():
+            original_resume()
+            allowed.remove(A)
+
+        engine.resume = resume_and_revoke
+        self.assertEqual(controller.control(A, 'resume').status, 'denied')
+        self.assertEqual(engine.calls[-2:], [('resume',), ('stop',)])
+
 
 if __name__ == '__main__': unittest.main()
