@@ -635,6 +635,69 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             "Primer turno en otro proceso",
             "Segundo turno desde esta instancia",
           ]);
+
+          const shutdownStarted = Promise.withResolvers<AbortSignal>();
+          const workerStopped = Promise.withResolvers<void>();
+          const shutdownInfer = vi.fn<TextInference>(async (_text, control) => {
+            shutdownStarted.resolve(control.signal);
+            await workerStopped.promise;
+            return { status: "unsupported", questions: [] };
+          });
+          const stoppingHost = createMlTextRuntime({
+            prisma: db,
+            redis: queue,
+            opaqueAccount: (id) => id,
+            infer: shutdownInfer,
+            clock,
+          });
+          const submitForShutdown = (text: string) =>
+            stoppingHost.submit(session.accessToken, {
+              ownerId,
+              text,
+              controls: [],
+              continuationId: null,
+            });
+          const active = await submitForShutdown("Turno de apagado activo");
+          if (active.status !== "admitted")
+            throw new Error("Expected a synthetic active turn");
+          try {
+            const signal = await shutdownStarted.promise;
+            const waiting = await submitForShutdown("Turno de apagado en cola");
+            if (waiting.status !== "admitted")
+              throw new Error("Expected a synthetic waiting turn");
+            const shutdown = stoppingHost.close();
+            expect(stoppingHost.close()).toBe(shutdown);
+            expect(signal.aborted).toBe(true);
+            await expect(
+              submitForShutdown("Turno posterior al cierre"),
+            ).resolves.toEqual({ status: "unavailable" });
+            await vi.waitFor(async () => {
+              await expect(
+                stoppingHost.poll(session.accessToken, waiting.jobId),
+              ).resolves.toEqual({ status: "CANCELLED" });
+            });
+            await expect(queue.claim(randomUUID())).resolves.toEqual({
+              status: "busy",
+            });
+            await expect(
+              stoppingHost.poll(session.accessToken, active.jobId),
+            ).resolves.toEqual({ status: "RUNNING" });
+            workerStopped.resolve();
+            await shutdown;
+            await expect(queue.claim(randomUUID())).resolves.toEqual({
+              status: "empty",
+            });
+            await expect(
+              stoppingHost.poll(session.accessToken, active.jobId),
+            ).resolves.toEqual({ status: "FAILED" });
+            expect(shutdownInfer).toHaveBeenCalledExactlyOnceWith(
+              "Turno de apagado activo",
+              expect.anything(),
+            );
+          } finally {
+            workerStopped.resolve();
+            await stoppingHost.close();
+          }
         }
       } finally {
         await db.$transaction([

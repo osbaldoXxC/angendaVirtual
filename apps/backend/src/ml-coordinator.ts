@@ -596,10 +596,12 @@ export function createMlTextRuntime(input: {
     }
   >();
   const historyContinuations = new Map<string, string>();
-  let admitting = 0;
-  let draining = false;
+  const admissions = new Set<Promise<unknown>>();
+  let running: Promise<void> | undefined;
   let executing: { id: string; job: QueuedText } | undefined;
   let scheduled: ReturnType<typeof setTimeout> | undefined;
+  let closed = false;
+  let closing: Promise<void> | undefined;
 
   function discardResult(id: string) {
     results.get(id)?.review.close();
@@ -607,10 +609,15 @@ export function createMlTextRuntime(input: {
   }
 
   function schedule(delay = 0) {
-    if (scheduled || draining || admitting || !pending.size) return;
+    if (closed || scheduled || running || admissions.size || !pending.size)
+      return;
     scheduled = setTimeout(() => {
       scheduled = undefined;
-      void drain();
+      if (closed || admissions.size) return;
+      running = drain().finally(() => {
+        running = undefined;
+        schedule(1000);
+      });
     }, delay);
     scheduled.unref();
   }
@@ -657,6 +664,7 @@ export function createMlTextRuntime(input: {
     );
     if (previous) historyContinuations.delete(previous);
     if (
+      !closed &&
       result.status === "recorded" &&
       continuation &&
       historyContinuations.size < 1000
@@ -671,8 +679,7 @@ export function createMlTextRuntime(input: {
   }
 
   async function drain() {
-    if (draining || admitting || !pending.size) return;
-    draining = true;
+    if (!pending.size) return;
     try {
       let grantId = randomUUID();
       const grant = await redis.claim(grantId, [...pending.keys()]);
@@ -796,7 +803,9 @@ export function createMlTextRuntime(input: {
       const done = await finishStoppedMlGrant(
         prisma,
         promoted.dispatch,
-        value.status === "unavailable" ? "failed" : "succeeded",
+        job.abort.signal.aborted || value.status === "unavailable"
+          ? "failed"
+          : "succeeded",
         clock,
       );
       if (done.status !== "finished") {
@@ -810,57 +819,91 @@ export function createMlTextRuntime(input: {
       // An unverified stop or coordinator failure cannot release the slot.
     } finally {
       executing = undefined;
-      draining = false;
-      schedule(1000);
+    }
+  }
+
+  async function discardWaiting(id: string, job: QueuedText) {
+    await cancelMlJob(prisma, job.accessToken, id, clock).catch(() => {});
+    await redis.cancel(id, job.account).catch(() => {});
+  }
+
+  async function admitText(accessToken: string, body: unknown) {
+    const parsed = textSubmission.safeParse(body);
+    if (!parsed.success) return { status: "invalid" as const };
+    let queuedAt = 0;
+    try {
+      const admitted = await admitMlJob(
+        prisma,
+        accessToken,
+        {
+          ownerId: parsed.data.ownerId,
+          kind: "NLU",
+        },
+        clock,
+        {
+          async admit(jobId, actorId) {
+            if (closed) return "unavailable";
+            queuedAt = clock().getTime();
+            const decision = await redis.admit(jobId, opaqueAccount(actorId));
+            if (decision === "global-limit" || decision === "account-limit")
+              return "saturated";
+            return decision === "admitted" ? "admitted" : "unavailable";
+          },
+        },
+      );
+      if (admitted.status !== "admitted" || !admitted.scope) return admitted;
+      const job: QueuedText = {
+        ...parsed.data,
+        accessToken,
+        scope: admitted.scope,
+        account: opaqueAccount(admitted.scope.actorId),
+        abort: new AbortController(),
+      };
+      if (closed) {
+        await discardWaiting(admitted.jobId, job);
+        return { status: "unavailable" as const };
+      }
+      pending.set(admitted.jobId, job);
+      const expire = setTimeout(
+        () => pending.delete(admitted.jobId),
+        Math.max(0, queuedAt + 60_000 - clock().getTime()),
+      );
+      expire.unref();
+      return { status: "admitted" as const, jobId: admitted.jobId };
+    } catch {
+      return { status: "unavailable" as const };
     }
   }
 
   return {
     async submit(accessToken: string, body: unknown) {
-      const parsed = textSubmission.safeParse(body);
-      if (!parsed.success) return { status: "invalid" as const };
-      admitting++;
-      let queuedAt = 0;
+      if (closed) return { status: "unavailable" as const };
+      const admission = admitText(accessToken, body);
+      admissions.add(admission);
       try {
-        const admitted = await admitMlJob(
-          prisma,
-          accessToken,
-          {
-            ownerId: parsed.data.ownerId,
-            kind: "NLU",
-          },
-          clock,
-          {
-            async admit(jobId, actorId) {
-              queuedAt = clock().getTime();
-              const decision = await redis.admit(jobId, opaqueAccount(actorId));
-              if (decision === "global-limit" || decision === "account-limit")
-                return "saturated";
-              return decision === "admitted" ? "admitted" : "unavailable";
-            },
-          },
-        );
-        if (admitted.status !== "admitted" || !admitted.scope) return admitted;
-        const job: QueuedText = {
-          ...parsed.data,
-          accessToken,
-          scope: admitted.scope,
-          account: opaqueAccount(admitted.scope.actorId),
-          abort: new AbortController(),
-        };
-        pending.set(admitted.jobId, job);
-        const expire = setTimeout(
-          () => pending.delete(admitted.jobId),
-          Math.max(0, queuedAt + 60_000 - clock().getTime()),
-        );
-        expire.unref();
-        return { status: "admitted" as const, jobId: admitted.jobId };
-      } catch {
-        return { status: "unavailable" as const };
+        return await admission;
       } finally {
-        admitting--;
+        admissions.delete(admission);
         schedule();
       }
+    },
+    /** Discard volatile turns without freeing a worker that has not stopped. */
+    close() {
+      if (closing) return closing;
+      closed = true;
+      clearTimeout(scheduled);
+      scheduled = undefined;
+      executing?.job.abort.abort();
+      for (const id of results.keys()) discardResult(id);
+      historyContinuations.clear();
+      const waiting = [...pending];
+      pending.clear();
+      closing = Promise.allSettled([
+        ...admissions,
+        ...waiting.map(([id, job]) => discardWaiting(id, job)),
+        running,
+      ]).then(() => {});
+      return closing;
     },
     async poll(accessToken: string, jobId: string) {
       const status = await getMlJobStatus(prisma, accessToken, jobId, clock);
