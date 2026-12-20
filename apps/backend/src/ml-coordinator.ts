@@ -248,14 +248,38 @@ export async function cancelMlJob(
   accessToken: unknown,
   jobId: string,
   clock: () => Date,
-): Promise<Result> {
+) {
+  const { status } = await cancelMlJobForActor(
+    prisma,
+    accessToken,
+    jobId,
+    clock,
+  );
+  return { status };
+}
+
+type AcceptedCancellation = {
+  status: "cancelled" | "cancellation-pending";
+  actorId: string;
+};
+
+async function cancelMlJobForActor(
+  prisma: PrismaClient,
+  accessToken: unknown,
+  jobId: string,
+  clock: () => Date,
+): Promise<
+  | AcceptedCancellation
+  | { status: "unauthorized" | "not-found" | "unavailable" | "invalid" }
+> {
   const parsed = identifier.safeParse(jobId);
   if (!parsed.success) return { status: "invalid" };
   const result = await runAgendaMutation<
-    | Result
+    | AcceptedCancellation
+    | { status: "unauthorized" | "not-found" | "unavailable" }
     | {
         status: "state-conflict";
-        cancellation: "cancelled" | "cancellation-pending";
+        cancellation: AcceptedCancellation;
       }
   >(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, accessToken, clock);
@@ -299,20 +323,25 @@ export async function cancelMlJob(
         return { status: "not-found" };
       await admit();
       await tx.$executeRaw`UPDATE ml_jobs SET status = ${status}, terminal_at = ${new Date(terminalAt).toISOString()}::timestamptz WHERE id = ${parsed.data}::uuid`;
-      return { status: "cancelled" };
+      return { status: "cancelled", actorId: actor.userId };
     }
     if (job.status === "RUNNING") {
       await admit();
       await tx.$executeRaw`UPDATE ml_jobs SET status = 'CANCEL_REQUESTED' WHERE id = ${parsed.data}::uuid`;
-      return { status: "cancellation-pending" };
+      return { status: "cancellation-pending", actorId: actor.userId };
     }
-    if (job.status === "CANCEL_REQUESTED" || job.status === "STOP_REQUIRED")
-      return { status: "state-conflict", cancellation: "cancellation-pending" };
-    return { status: "state-conflict", cancellation: "cancelled" };
+    return {
+      status: "state-conflict",
+      cancellation: {
+        status:
+          job.status === "CANCEL_REQUESTED" || job.status === "STOP_REQUIRED"
+            ? "cancellation-pending"
+            : "cancelled",
+        actorId: actor.userId,
+      },
+    };
   });
-  return result.status === "state-conflict"
-    ? { status: result.cancellation }
-    : result;
+  return result.status === "state-conflict" ? result.cancellation : result;
 }
 
 /** Polling does not renew either deadline or terminal retention. */
@@ -1002,6 +1031,10 @@ export function createMlTextRuntime(input: {
     account: string,
   ) {
     await cancelMlJob(prisma, accessToken, id, clock).catch(() => {});
+    await cancelRedisJob(id, account);
+  }
+
+  async function cancelRedisJob(id: string, account: string) {
     // Redis cancellation is scoped to the same job and account. A retry
     // after a lost reply either removes the reservation or finds it gone.
     for (const delay of coordinatorRetryDelaysMs) {
@@ -1140,20 +1173,24 @@ export function createMlTextRuntime(input: {
       return result.review.click(accessToken, event);
     },
     async cancel(accessToken: string, jobId: string) {
-      const status = await cancelMlJob(prisma, accessToken, jobId, clock);
-      if (
-        status.status !== "cancelled" &&
-        status.status !== "cancellation-pending"
-      )
-        return status;
-      const job = executing?.id === jobId ? executing.job : pending.get(jobId);
+      const result = await cancelMlJobForActor(
+        prisma,
+        accessToken,
+        jobId,
+        clock,
+      );
+      const { status } = result;
+      if (!("actorId" in result)) return { status };
+
+      const id = jobId.toLowerCase();
+      const job = executing?.id === id ? executing.job : pending.get(id);
       if (job) {
         job.abort.abort();
-        if (status.status === "cancelled") pending.delete(jobId);
-        await redis.cancel(jobId, job.account).catch(() => {});
+        if (status === "cancelled") pending.delete(id);
       }
-      discardResult(jobId);
-      return status;
+      discardResult(id);
+      await cancelRedisJob(id, opaqueAccount(result.actorId));
+      return { status };
     },
   };
 }

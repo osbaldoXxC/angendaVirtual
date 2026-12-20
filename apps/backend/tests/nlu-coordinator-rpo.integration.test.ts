@@ -1175,6 +1175,98 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             await unconfirmedHost.close();
           }
 
+          const originReachedClaim = Promise.withResolvers<void>();
+          const resumeOrigin = Promise.withResolvers<void>();
+          const originInfer = vi.fn<TextInference>();
+          const cancellationOrigin = createMlTextRuntime({
+            prisma: db,
+            redis: {
+              ...queue,
+              async claim(...args) {
+                originReachedClaim.resolve();
+                await resumeOrigin.promise;
+                return queue.claim(...args);
+              },
+            },
+            opaqueAccount: (id) => id,
+            infer: originInfer,
+            clock,
+          });
+          const nextInference = vi.fn<TextInference>(async () => ({
+            status: "unsupported",
+            questions: [],
+          }));
+          const peerRedisCancel = vi.fn(queue.cancel);
+          const cancellationPeer = createMlTextRuntime({
+            prisma: db,
+            redis: { ...queue, cancel: peerRedisCancel },
+            opaqueAccount: (id) => id,
+            infer: nextInference,
+            clock,
+          });
+          try {
+            const otherSession = await db.$transaction((tx) =>
+              issueAuthenticatedSession(tx, ownerId, null, clock()),
+            );
+            if (otherSession.status !== "issued")
+              throw new Error("Expected a second synthetic session");
+            const queued = await cancellationOrigin.submit(
+              session.accessToken,
+              {
+                ownerId,
+                text: "Turno en espera en otra instancia",
+                controls: [],
+              },
+            );
+            if (queued.status !== "admitted")
+              throw new Error("Expected a waiting turn on the original host");
+            await originReachedClaim.promise;
+            await expect(
+              cancellationPeer.cancel(otherSession.accessToken, queued.jobId),
+            ).resolves.toEqual({ status: "not-found" });
+            expect(peerRedisCancel).not.toHaveBeenCalled();
+            await expect(
+              cancellationPeer.poll(session.accessToken, queued.jobId),
+            ).resolves.toEqual({ status: "WAITING" });
+            await expect(
+              cancellationPeer.cancel(session.accessToken, queued.jobId),
+            ).resolves.toEqual({ status: "cancelled" });
+            expect(peerRedisCancel).toHaveBeenCalledExactlyOnceWith(
+              queued.jobId,
+              ownerId,
+            );
+            await expect(
+              cancellationPeer.poll(session.accessToken, queued.jobId),
+            ).resolves.toEqual({ status: "CANCELLED" });
+            const nextText = "Turno posterior a la cancelación remota";
+            const next = await cancellationPeer.submit(session.accessToken, {
+              ownerId,
+              text: nextText,
+              controls: [],
+            });
+            if (next.status !== "admitted")
+              throw new Error("Expected admission on the responding host");
+            await vi.waitFor(
+              async () => {
+                await expect(
+                  cancellationPeer.poll(session.accessToken, next.jobId),
+                ).resolves.toMatchObject({ status: "SUCCEEDED" });
+              },
+              { timeout: 5000, interval: 100 },
+            );
+            expect(nextInference).toHaveBeenCalledExactlyOnceWith(
+              nextText,
+              expect.anything(),
+            );
+            expect(originInfer).not.toHaveBeenCalled();
+          } finally {
+            resumeOrigin.resolve();
+            await Promise.all([
+              cancellationOrigin.close(),
+              cancellationPeer.close(),
+            ]);
+          }
+
           const remoteWorkerStarted = Promise.withResolvers<AbortSignal>();
           const remoteWorkerStopped = Promise.withResolvers<void>();
           const remoteHost = createMlTextRuntime({
