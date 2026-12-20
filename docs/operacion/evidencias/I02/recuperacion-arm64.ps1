@@ -50,16 +50,37 @@ try {
   $sourceId=Invoke-LabDocker run --detach --pull never --platform linux/arm64 --network none --name $source --label $label --user postgres --cap-drop ALL --security-opt no-new-privileges --mount "type=volume,source=$data,target=/var/lib/postgresql" --mount "type=volume,source=$custody,target=/custody" --mount "type=bind,source=$qemu,target=/qemu-arm64,readonly" --entrypoint /qemu-arm64 $image "$pg/postgres" -D /var/lib/postgresql/18/docker -c listen_addresses= -c archive_mode=on -c archive_library=basic_archive -c basic_archive.archive_directory=/custody/wal -c track_commit_timestamp=on
   Wait-Postgres $source $true
   "SOURCE_VERSION=$(Query-Arm $source 'SELECT version();')"
-  Query-Arm $source 'CREATE TABLE i02_arm_fixture (id integer PRIMARY KEY); INSERT INTO i02_arm_fixture VALUES (1);'
+  Query-Arm $source @'
+CREATE TABLE i02_arm_fixture (id integer PRIMARY KEY);
+INSERT INTO i02_arm_fixture VALUES (1);
+CREATE TABLE i02_recovery_scope (id integer PRIMARY KEY, revoked boolean NOT NULL);
+INSERT INTO i02_recovery_scope VALUES (1, false), (2, false), (3, false);
+CREATE TABLE i02_recovery_private (
+  id integer PRIMARY KEY,
+  scope_id integer NOT NULL REFERENCES i02_recovery_scope(id)
+);
+INSERT INTO i02_recovery_private VALUES (1, 1), (2, 2), (3, 3);
+'@
   Invoke-LabDocker exec --user postgres $source /qemu-arm64 "$pg/pg_basebackup" -D /custody/base --checkpoint=fast -X stream -U agenda_test
   Invoke-LabDocker exec --user postgres $source /qemu-arm64 "$pg/pg_verifybackup" --no-parse-wal /custody/base
-  Query-Arm $source 'INSERT INTO i02_arm_fixture VALUES (2);'
+  Query-Arm $source @'
+INSERT INTO i02_arm_fixture VALUES (2);
+UPDATE i02_recovery_scope SET revoked = true WHERE id = 2;
+DELETE FROM i02_recovery_private WHERE id = 3;
+'@
   $lsn=(Query-Arm $source "SELECT pg_create_restore_point('agenda_i02_arm_marker');").Trim()
   if ($lsn -notmatch '^[0-9A-F]+/[0-9A-F]+$') { throw 'Unexpected restore LSN' }
   $segment=(Query-Arm $source "SELECT pg_walfile_name('$lsn'::pg_lsn);").Trim()
   if ($segment -notmatch '^[0-9A-F]{24}$') { throw 'Unexpected WAL segment' }
-  Query-Arm $source 'INSERT INTO i02_arm_fixture VALUES (3);'
+  Query-Arm $source 'INSERT INTO i02_arm_fixture VALUES (3); UPDATE i02_recovery_scope SET revoked = true WHERE id = 1;'
   Query-Arm $source 'SELECT array_agg(id ORDER BY id) FROM i02_arm_fixture;'
+  $visibleQuery = @'
+SELECT COALESCE(array_agg(p.id ORDER BY p.id), '{}'::integer[])
+FROM i02_recovery_private p
+JOIN i02_recovery_scope s ON s.id = p.scope_id
+WHERE NOT s.revoked;
+'@
+  if ((Query-Arm $source $visibleQuery).Trim() -ne '{}') { throw 'Incorrect fixture after the marker' }
   $gap=(Query-Arm $source "SELECT floor(extract(epoch FROM ((SELECT pg_xact_commit_timestamp(xmin) FROM i02_arm_fixture WHERE id=3)-(SELECT pg_xact_commit_timestamp(xmin) FROM i02_arm_fixture WHERE id=2)))*1000);").Trim()
   if ($gap -notmatch '^\d+$') { throw 'Unexpected synthetic commit interval' }
   Query-Arm $source 'SELECT pg_switch_wal();'
@@ -90,14 +111,21 @@ try {
     if ($read -match '3' -or $read.StartsWith('f|')) { throw "Incorrect target rows: $read" }
     Start-Sleep -Milliseconds 400
   }
-  $watch.Stop()
   if ($read -ne 'f|{1,2}') { throw "Incorrect target rows: $read" }
+  $visibility = (Query-Arm $restore $visibleQuery).Trim()
+  $storedScope = (Query-Arm $restore 'SELECT array_agg(id ORDER BY id) FROM i02_recovery_scope WHERE revoked;').Trim()
+  $storedRows = (Query-Arm $restore 'SELECT array_agg(id ORDER BY id) FROM i02_recovery_private;').Trim()
+  if ($visibility -ne '{1}' -or $storedScope -ne '{2}' -or $storedRows -ne '{1,2}') {
+    throw 'The target did not preserve pre-marker revocation and deletion'
+  }
+  $watch.Stop()
   $log=docker logs $restore 2>&1
   if (!($log -match 'recovery stopping at restore point "agenda_i02_arm_marker"')) { throw 'Replay marker not observed' }
   if ($recoveryAgeBound -gt 3600000 -or $watch.ElapsedMilliseconds -gt 28800000) {
     throw 'Synthetic recovery exceeded its RPO or RTO bound'
   }
   "ARM_PITR_PASS confirmed=3 recovered=2 excluded=1 recovery_point_bound_ms=$recoveryAgeBound to_verified_read_ms=$($watch.ElapsedMilliseconds)"
+  "ARM_PITR_SCOPE_PASS visible=$visibility revoked=$storedScope stored=$storedRows post_marker_revocation=excluded"
 } finally {
   foreach ($container in $restore,$source,$bootstrap) {
     $owned=docker inspect --format '{{index .Config.Labels "agenda.i02.recovery"}}' $container 2>$null

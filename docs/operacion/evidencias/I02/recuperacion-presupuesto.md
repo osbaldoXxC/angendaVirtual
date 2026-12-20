@@ -40,3 +40,11 @@ Repetición local con el binario QEMU auditado y las variantes AMD64 y ARM64 de 
 ```
 
 SHA-256 del ejecutor en el ensayo `c552d6a4798832f217c2beae83d54c6e42adf8a49f0a15afca60c9789926f08c`. El resultado acredita el ensayo sintético de G11 en ARM64 para AP539, AP543, AP1178, AP1185 y AP1188. La pérdida real de host o zona, custodia externa, restitución de permisos y reconciliación productiva siguen en I02/I03.
+
+### Revocación y borrado antes del marcador
+
+En la rama de T-030, sobre `b9208e5` con el ejecutor ampliado, PostgreSQL 18.7 ARM64 emulado restauró una copia base y WAL desde el mismo tipo de clúster aislado. El origen confirmó la revocación del ámbito 2 y el borrado de la fila privada 3 antes del marcador `0/3008560`. La revocación del ámbito 1 se confirmó después. En el destino solo quedaron las filas 1 y 2, el ámbito 2 siguió revocado y la consulta sintética mostró únicamente la fila 1. La revocación posterior quedó fuera del replay.
+
+El comando anterior devolvió `ARM_PITR_PASS` y `ARM_PITR_SCOPE_PASS`. El intervalo de commits fue 790 ms, la cota de antigüedad del punto recuperable 2.922 ms y el tiempo hasta verificar filas y ámbitos 3.338 ms. Huella SHA-256 del ejecutor `90db0e55874ab80a0d83ba00d49fa14f8457ea433ad49457b85cefade70504f2`.
+
+Las tablas del control son sintéticas. El resultado comprueba el límite del replay y deja pendiente reconciliar los cambios posteriores desde una fuente independiente antes de habilitar la API. El ensayo no usó credenciales, registros ni infraestructura de producción.
