@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rmdir } from "node:fs/promises";
+import { mkdtemp, realpath, rm, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { Prisma } from "@prisma/client";
 import { expect, it, vi } from "vitest";
@@ -32,6 +32,34 @@ import {
 } from "../src/nlu-python-worker.js";
 import { nluStoppedBeforeInference } from "../src/nlu-queue-policy.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
+
+const writeQueryFixture = `
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+import torch
+from agenda_nlu.fit_policy import recurrent_name
+from agenda_nlu.tokenizers import FrozenTokenizer, VocabularyConfig
+from agenda_nlu.weak_training import WeakModel, write_artifact
+
+root = Path(sys.argv[1]) / "AgendaVirtual" / "ML" / "weak"
+name = recurrent_name(hashlib.sha256(b"synthetic coordinator read fixture").hexdigest())
+model = WeakModel(2, 0, 2, 1, "bigru")
+with torch.no_grad():
+    for parameter in model.parameters():
+        parameter.zero_()
+    model.intent.bias[0] = 1.0
+tokenizer = FrozenTokenizer(VocabularyConfig("word", "<pad>", "<unk>", (), 1, 12000), ("<pad>", "<unk>"))
+output = root / name
+write_artifact(output, model, tokenizer, (), ("QUERY_EVENTS", "OUT_OF_SCOPE"), {"O": 0}, "bigru", 1.0)
+(output / "artifacts.json").write_text(json.dumps({
+    filename: hashlib.sha256((output / filename).read_bytes()).hexdigest()
+    for filename in ("metadata.json", "tensors.npz")
+}), encoding="utf-8")
+(root / "cycle.json").write_text(json.dumps({"model": name}), encoding="utf-8")
+`;
 
 const fault = vi.hoisted(() => ({
   afterPromotion: undefined as (() => void) | undefined,
@@ -1611,8 +1639,9 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
 
           const python = process.env.AGENDA_SYNTHETIC_COORDINATOR_PYTHON;
           if (python) {
+            const temporaryRoot = await realpath(tmpdir());
             const modelRoot = await mkdtemp(
-              join(tmpdir(), "agenda-nlu-empty-"),
+              join(temporaryRoot, "agenda-nlu-fixture-"),
             );
             const inferPython = vi.fn(
               pythonTextInference(
@@ -1634,6 +1663,7 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
               mlTextRuntime: pythonHost,
             });
             const listener = app.listen(0, "127.0.0.1");
+            let appointmentId: string | undefined;
             try {
               await once(listener, "listening");
               const address = listener.address();
@@ -1659,7 +1689,13 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
                   },
                 ],
               ] as const;
-              for (const [text, expected] of scenarios) {
+              const runTurn = async (
+                text: string,
+                expected: object,
+                controls: { timeZone: string }[] = [],
+                workerResult?: object,
+              ) => {
+                const callIndex = inferPython.mock.calls.length;
                 const submitted = await fetch(endpoint, {
                   method: "POST",
                   headers: {
@@ -1667,10 +1703,18 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
                     "Content-Type": "application/json",
                     "X-Agenda-CSRF": "1",
                   },
-                  body: JSON.stringify({ ownerId, text, controls: [] }),
+                  body: JSON.stringify({ ownerId, text, controls }),
                 });
                 expect(submitted.status).toBe(201);
                 const { id } = await submitted.json();
+                if (workerResult) {
+                  await vi.waitFor(() =>
+                    expect(inferPython.mock.results[callIndex]).toBeDefined(),
+                  );
+                  await expect(
+                    inferPython.mock.results[callIndex].value,
+                  ).resolves.toMatchObject(workerResult);
+                }
                 await vi.waitFor(
                   async () => {
                     const response = await fetch(endpoint + id, { headers });
@@ -1682,7 +1726,9 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
                   },
                   { timeout: 8000, interval: 100 },
                 );
-              }
+              };
+              for (const [text, expected] of scenarios)
+                await runTurn(text, expected);
               expect(inferPython.mock.calls.map(([text]) => text)).toEqual([
                 missingModelText,
                 refusedText,
@@ -1697,11 +1743,100 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
               ).resolves.toMatchObject({
                 status: "unsupported",
               });
+
+              if (process.env.AGENDA_SYNTHETIC_COORDINATOR_WEIGHTS === "1") {
+                await promisify(execFile)(
+                  python,
+                  ["-P", "-s", "-B", "-c", writeQueryFixture, modelRoot],
+                  {
+                    env: {
+                      SYSTEMROOT: process.env.SYSTEMROOT,
+                      TEMP: process.env.TEMP,
+                      TMP: process.env.TMP,
+                      PYTHONPATH: resolve("packages/agenda_nlu/src"),
+                    },
+                    timeout: 15_000,
+                  },
+                );
+                appointmentId = randomUUID();
+                const title = "Cita ficticia del ensayo del coordinador";
+                const startsAt = new Date("2028-04-01T16:00:00Z");
+                await db.timedAppointment.create({
+                  data: {
+                    id: appointmentId,
+                    ownerId,
+                    calendarId,
+                    title,
+                    startsAt,
+                    createdAt: clock(),
+                    timeZone: "UTC",
+                    reason: "Ensayo sintético",
+                    place: "Local",
+                    modality: "VIRTUAL",
+                    priority: "NORMAL",
+                    visibility: "PRIVATE",
+                  },
+                });
+                const query = "Consulta mis citas del 2028-04-01";
+                await runTurn(
+                  query,
+                  {
+                    status: "SUCCEEDED",
+                    result: {
+                      status: "review",
+                      views: [],
+                      answers: [
+                        {
+                          step: 0,
+                          date: "2028-04-01",
+                          timeZone: "UTC",
+                          partial: true,
+                          items: [
+                            {
+                              kind: "TIMED",
+                              title,
+                              startsAt: startsAt.toISOString(),
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                  [{ timeZone: "UTC" }],
+                  {
+                    status: "candidate",
+                    candidate: {
+                      intent: "QUERY_EVENTS",
+                      dateText: "2028-04-01",
+                    },
+                  },
+                );
+                expect(inferPython.mock.calls.map(([text]) => text)).toEqual([
+                  missingModelText,
+                  refusedText,
+                  query,
+                ]);
+                await expect(
+                  db.timedAppointment.findUnique({
+                    where: { id: appointmentId },
+                  }),
+                ).resolves.toMatchObject({ title, version: 1 });
+              }
             } finally {
               listener.closeAllConnections();
               await new Promise<void>((done) => listener.close(() => done()));
               await pythonHost.close();
-              await rmdir(modelRoot);
+              if (appointmentId)
+                await db.timedAppointment.deleteMany({
+                  where: { id: appointmentId },
+                });
+              if (process.env.AGENDA_SYNTHETIC_COORDINATOR_WEIGHTS === "1") {
+                if (dirname(await realpath(modelRoot)) !== temporaryRoot)
+                  throw new Error(
+                    "Synthetic model directory escaped its temporary root",
+                  );
+                await rm(modelRoot, { recursive: true, force: true });
+              } else await rmdir(modelRoot);
             }
           }
         }
