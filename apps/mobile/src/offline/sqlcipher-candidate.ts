@@ -16,6 +16,8 @@ import {
 import { createAndroidPersistentClockCandidate } from "./android-persistent-clock-candidate";
 import { createOfflineGate } from "./offline-gate";
 import type { OfflineSnapshotItem } from "./policy";
+import { createOfflineSyncCoordinator } from "./sync-coordinator";
+import type { createMobileSession } from "../session/mobile-session";
 
 const handlePattern = /^[a-f0-9]{32}$/;
 const keyPattern = /^[a-f0-9]{64}$/;
@@ -295,8 +297,10 @@ export function createAndroidOfflineSnapshot(
   }
 
   function createContext(enrollment: AndroidOfflineEnrollment) {
-    const { handle, actorId, ownerId } = enrollment;
+    const { handle, actorId, ownerId, sessionId } = enrollment;
     let database: SnapshotStore | null = null;
+    let coordinator: ReturnType<typeof createOfflineSyncCoordinator> | null =
+      null;
     const clock = createAndroidPersistentClockCandidate({
       handle,
       scope: {
@@ -332,7 +336,24 @@ export function createAndroidOfflineSnapshot(
     return {
       clock,
       gate,
+      queue(session: ReturnType<typeof createMobileSession>) {
+        if (!database || gate.getState() !== "open") return null;
+        coordinator ??= createOfflineSyncCoordinator({
+          gate,
+          store: database,
+          session,
+          actorId,
+          ownerId,
+          sessionId,
+          codec: {
+            encode: (value) => new TextEncoder().encode(value),
+            decode: (value) => new TextDecoder().decode(value),
+          },
+        });
+        return { coordinator, scope: { origin, actorId, ownerId, sessionId } };
+      },
       lock() {
+        coordinator?.stop();
         gate.lock();
         clock.invalidate();
       },
@@ -348,6 +369,18 @@ export function createAndroidOfflineSnapshot(
           initialize,
         });
         return database;
+      },
+      async replaceSnapshot(items: readonly OfflineSnapshotItem[]) {
+        if (!database) return false;
+        const store = database;
+        const payload = new TextEncoder().encode(JSON.stringify(items));
+        try {
+          return await gate.write(() =>
+            store.write("snapshot", snapshotKey, payload),
+          );
+        } finally {
+          payload.fill(0);
+        }
       },
     };
   }
@@ -487,7 +520,10 @@ export function createAndroidOfflineSnapshot(
         }
       });
     },
-    open() {
+    open(online?: {
+      sessionId: string;
+      verifyScope: (scope: OfflineScope) => Promise<boolean>;
+    }) {
       const expected = version;
       return run(async (): Promise<OfflineSnapshotItem[] | null> => {
         if (!active(expected)) return null;
@@ -496,6 +532,15 @@ export function createAndroidOfflineSnapshot(
           await clearCurrent();
           const enrollment = await enrollmentStore.read();
           if (!enrollment || enrollment.origin !== origin) return null;
+          if (online && enrollment.sessionId !== online.sessionId) {
+            await purgeEnrollment(enrollment);
+            return null;
+          }
+          if (
+            online &&
+            (!(await online.verifyScope(enrollment)) || !active(expected))
+          )
+            return null;
           if (
             enrollment.state !== "ready" ||
             (await ledger.isMarked(enrollment.handle))
@@ -535,6 +580,20 @@ export function createAndroidOfflineSnapshot(
     },
     checkLease() {
       return run(async () => current?.gate.checkLease());
+    },
+    queue(session: ReturnType<typeof createMobileSession>) {
+      const expected = version;
+      return run(async () =>
+        active(expected) ? (current?.queue(session) ?? null) : null,
+      );
+    },
+    replaceSnapshot(items: readonly OfflineSnapshotItem[]) {
+      const expected = version;
+      return run(async () =>
+        active(expected)
+          ? ((await current?.replaceSnapshot(items)) ?? false)
+          : false,
+      );
     },
   };
 }

@@ -27,6 +27,7 @@ import {
   View,
 } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
+import { randomUUID } from "expo-crypto";
 import { createMobileSession } from "./session/mobile-session";
 import { secureRefreshStore } from "./session/secure-refresh-store";
 import { strings, type Locale } from "./strings";
@@ -46,6 +47,7 @@ import { SharedAgenda } from "./SharedAgenda";
 import { Comments } from "./Comments";
 import { createAndroidOfflineSnapshot } from "./offline/sqlcipher-candidate";
 import { createOwnAgendaScopeRevalidator } from "./offline/android-persistent-clock-candidate";
+import type { QueuedOwnedAction } from "./offline/sync-coordinator";
 import {
   OFFLINE_LEASE_MS,
   loadOwnAgendaSnapshot,
@@ -64,6 +66,25 @@ type Stage =
 type Challenge = { challengeId: string; attemptToken: string };
 type Session = { id: string; deviceLabel: string | null };
 type Appointment = EditableAppointment;
+type OfflineQueue = NonNullable<
+  Awaited<ReturnType<ReturnType<typeof createAndroidOfflineSnapshot>["queue"]>>
+>;
+type QueueEntry = { id: string; action: QueuedOwnedAction };
+type ConflictReview = {
+  entry: QueueEntry;
+  server: NonNullable<
+    Awaited<ReturnType<OfflineQueue["coordinator"]["inspectConflict"]>>
+  >;
+};
+
+function todayInDeviceZone() {
+  const now = new Date();
+  return [
+    now.getFullYear().toString().padStart(4, "0"),
+    (now.getMonth() + 1).toString().padStart(2, "0"),
+    now.getDate().toString().padStart(2, "0"),
+  ].join("-");
+}
 
 /** API origin is explicitly configured by the host; no production default. */
 export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
@@ -126,12 +147,32 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
   const [offlineRemainingMs, setOfflineRemainingMs] = useState<number | null>(
     null,
   );
+  const [offlineQueue, setOfflineQueue] = useState<OfflineQueue | null>(null);
+  const [queueEntries, setQueueEntries] = useState<QueueEntry[]>([]);
+  const [queuedSelection, setQueuedSelection] = useState<{
+    item: OfflineSnapshotItem;
+    action: "cancel" | "createComment";
+  } | null>(null);
+  const [offlineComment, setOfflineComment] = useState("");
+  const [queueMessage, setQueueMessage] = useState<
+    "saved" | "unavailable" | null
+  >(null);
+  const [conflictReview, setConflictReview] = useState<ConflictReview | null>(
+    null,
+  );
   function clearPrivate() {
     detailRequest.current++;
     setOfferOffline(false);
     setOfflineItems([]);
     setOfflineStatus(null);
     setOfflineRemainingMs(null);
+    offlineQueue?.coordinator.stop();
+    setOfflineQueue(null);
+    setQueueEntries([]);
+    setQueuedSelection(null);
+    setOfflineComment("");
+    setQueueMessage(null);
+    setConflictReview(null);
     setEmail("");
     setPassword("");
     setCode("");
@@ -183,6 +224,32 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
       }
       return;
     }
+    if (offline) {
+      try {
+        const opened = await offline.open({
+          sessionId: result.id,
+          verifyScope: async (scope) =>
+            Boolean(
+              await createOwnAgendaScopeRevalidator(
+                scope,
+                apiOrigin,
+                transport,
+              )(),
+            ),
+        });
+        if (turn !== generation.current) return;
+        if (opened) {
+          const queue = await offline.queue(transport);
+          if (turn !== generation.current) return;
+          if (queue && !(await synchronizeQueue(queue, turn))) return;
+          if (turn !== generation.current) return;
+          setOfflineQueue(queue);
+        }
+      } catch {
+        if (turn === generation.current) setQueueMessage("unavailable");
+      }
+    }
+    if (turn !== generation.current) return;
     setCurrentSession(result.id);
     setStage("agenda");
   }
@@ -460,12 +527,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
         apiOrigin,
         transport,
       );
-      const now = new Date();
-      const today = [
-        now.getFullYear().toString().padStart(4, "0"),
-        (now.getMonth() + 1).toString().padStart(2, "0"),
-        now.getDate().toString().padStart(2, "0"),
-      ].join("-");
+      const today = todayInDeviceZone();
       const result = await offline.capture(scope, async () => {
         const verified = await revalidate();
         if (!verified || turn !== generation.current) return null;
@@ -487,20 +549,279 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     }
   }
   async function openOfflineAgenda() {
-    if (!offline || !offerOffline || busy || cleanupRequired.current) return;
+    if (
+      !offline ||
+      !transport ||
+      !offerOffline ||
+      busy ||
+      cleanupRequired.current
+    )
+      return;
     const turn = generation.current;
     setBusy(true);
     setNotice(null);
     const items = await offline.open();
     if (turn !== generation.current) return;
-    setBusy(false);
     if (!items) {
+      setBusy(false);
       setOfflineStatus("unavailable");
       return;
     }
     setOfflineStatus(null);
+    const queue = await offline.queue(transport);
+    if (turn !== generation.current) return;
+    setBusy(false);
     setOfflineItems(items);
+    setOfflineQueue(queue);
     setStage("offline-agenda");
+    if (queue) void readQueue(queue, turn);
+  }
+
+  async function readQueue(queue: OfflineQueue, turn: number) {
+    const entries: QueueEntry[] = [];
+    for (const id of await queue.coordinator.list()) {
+      if (turn !== generation.current) return;
+      const action = await queue.coordinator.get(id);
+      if (action) entries.push({ id, action });
+    }
+    if (turn === generation.current) {
+      setQueueEntries(entries);
+      if (!entries.some(({ action }) => action.state === "queued"))
+        setQueueMessage((message) => (message === "saved" ? null : message));
+    }
+  }
+
+  async function synchronizeQueue(queue: OfflineQueue, turn: number) {
+    if (!offline || !transport || turn !== generation.current) return false;
+    const results = await queue.coordinator.syncPending();
+    if (turn !== generation.current) return false;
+    if ((await offline.checkLease())?.state !== "valid") {
+      await discardRevokedOffline();
+      return false;
+    }
+    if (turn !== generation.current) return false;
+    if (results.some(({ state }) => state === "applied")) {
+      const revalidate = createOwnAgendaScopeRevalidator(
+        queue.scope,
+        apiOrigin,
+        transport,
+      );
+      try {
+        if (!(await revalidate()) || turn !== generation.current) return false;
+        const items = await loadOwnAgendaSnapshot(
+          (query) => transport.read("/api/v1/appointment-search/", query),
+          todayInDeviceZone(),
+        );
+        if (turn !== generation.current) return false;
+        if (
+          !items ||
+          !(await revalidate()) ||
+          !(await offline.replaceSnapshot(items))
+        ) {
+          if (turn === generation.current) setQueueMessage("unavailable");
+        }
+      } catch {
+        if (turn === generation.current) setQueueMessage("unavailable");
+      }
+    }
+    await readQueue(queue, turn);
+    return turn === generation.current;
+  }
+
+  async function saveOfflineAction() {
+    if (!offlineQueue || !queuedSelection || busy) return;
+    const { item, action } = queuedSelection;
+    const text = offlineComment.trim();
+    if (action === "createComment" && !text) return;
+    const turn = generation.current;
+    const requestKey = randomUUID();
+    const intent = {
+      format: 1 as const,
+      actorId: offlineQueue.scope.actorId,
+      ownerId: offlineQueue.scope.ownerId,
+      sessionId: offlineQueue.scope.sessionId,
+      requestKey,
+      state: "queued" as const,
+      appointmentId: item.id,
+      baseVersion: item.version,
+    };
+    setBusy(true);
+    try {
+      const saved = await offlineQueue.coordinator.put(
+        requestKey.replaceAll("-", ""),
+        action === "cancel"
+          ? { ...intent, action }
+          : { ...intent, action, text },
+      );
+      if (turn !== generation.current) return;
+      setQueueMessage(saved ? "saved" : "unavailable");
+      if (saved) {
+        setQueuedSelection(null);
+        setOfflineComment("");
+        await readQueue(offlineQueue, turn);
+      }
+    } catch {
+      if (turn === generation.current) setQueueMessage("unavailable");
+    } finally {
+      if (turn === generation.current) setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (
+      stage !== "offline-agenda" ||
+      !offlineQueue ||
+      !transport ||
+      queuedSelection
+    )
+      return;
+    const queue = offlineQueue;
+    const session = transport;
+    const turn = generation.current;
+    let live = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let probe: AbortController | undefined;
+    const current = () => live && turn === generation.current;
+
+    async function reconnect() {
+      probe = new AbortController();
+      const timeout = setTimeout(() => probe?.abort(), 5000);
+      try {
+        // An unauthenticated probe avoids reading the biometric refresh store
+        // until the configured API is reachable. It authorizes no operation.
+        const reachable = await fetch(`${apiOrigin}/api/v1/auth/sessions`, {
+          method: "HEAD",
+          credentials: "omit",
+          cache: "no-store",
+          redirect: "error",
+          signal: probe.signal,
+        });
+        if (!current() || reachable.status >= 500) return;
+        if (!(await session.resumeAfterDeviceAuthentication())) {
+          if (current()) await discardRevokedOffline("login");
+          return;
+        }
+        if (!current()) return;
+        const verified = await session.loadCurrentSession();
+        if (!current()) return;
+        if (
+          verified.status === "login" ||
+          (verified.status === "active" &&
+            verified.id !== queue.scope.sessionId)
+        ) {
+          await discardRevokedOffline("login");
+          return;
+        }
+        if (verified.status !== "active") return;
+        const revalidate = createOwnAgendaScopeRevalidator(
+          queue.scope,
+          apiOrigin,
+          session,
+        );
+        if (!(await revalidate()) || !current()) return;
+        if (!(await synchronizeQueue(queue, turn)) || !current()) return;
+        setOfflineItems([]);
+        setQueuedSelection(null);
+        setOfflineComment("");
+        setCurrentSession(verified.id);
+        setStage("agenda");
+        live = false;
+      } catch {
+        // The queue stays encrypted and pending during a transient outage.
+      } finally {
+        clearTimeout(timeout);
+        if (current()) retry = setTimeout(() => void reconnect(), 10_000);
+      }
+    }
+    retry = setTimeout(() => void reconnect(), 3000);
+    return () => {
+      live = false;
+      probe?.abort();
+      clearTimeout(retry);
+    };
+  }, [stage, offlineQueue, transport, apiOrigin, offline, queuedSelection]);
+
+  async function inspectQueueConflict(entry: QueueEntry) {
+    if (!offlineQueue || busy) return;
+    const turn = generation.current;
+    setConflictReview(null);
+    setBusy(true);
+    try {
+      const server = await offlineQueue.coordinator.inspectConflict(entry.id);
+      if (turn !== generation.current) return;
+      if (server) setConflictReview({ entry, server });
+      else setQueueMessage("unavailable");
+    } finally {
+      if (turn === generation.current) setBusy(false);
+    }
+  }
+
+  async function retryQueue() {
+    if (!offlineQueue || !transport || busy) return;
+    const turn = generation.current;
+    setBusy(true);
+    try {
+      const revalidate = createOwnAgendaScopeRevalidator(
+        offlineQueue.scope,
+        apiOrigin,
+        transport,
+      );
+      if (!(await revalidate()) || turn !== generation.current) {
+        if (turn === generation.current) setQueueMessage("unavailable");
+        return;
+      }
+      setQueueMessage(null);
+      if (await synchronizeQueue(offlineQueue, turn)) await loadAppointments();
+    } catch {
+      if (turn === generation.current) setQueueMessage("unavailable");
+    } finally {
+      if (turn === generation.current) setBusy(false);
+    }
+  }
+
+  async function resolveQueueConflict(keepServer: boolean) {
+    if (!offlineQueue || !conflictReview || busy) return;
+    const { entry, server } = conflictReview;
+    const action = entry.action;
+    const turn = generation.current;
+    const requestKey = randomUUID();
+    if (
+      !keepServer &&
+      ((action.action !== "cancel" && action.action !== "createComment") ||
+        !server.version)
+    )
+      return;
+    setBusy(true);
+    try {
+      const state = await offlineQueue.coordinator.resolveConflict(
+        entry.id,
+        keepServer
+          ? { kind: "keepServer", confirmed: true }
+          : {
+              kind: "reprepare",
+              confirmed: true,
+              successorId: requestKey.replaceAll("-", ""),
+              successor: {
+                ...action,
+                requestKey,
+                state: "queued",
+                baseVersion: server.version!,
+              } as QueuedOwnedAction,
+            },
+      );
+      if (turn !== generation.current) return;
+      if (state !== "resolved") {
+        setQueueMessage("unavailable");
+        setConflictReview(null);
+        return;
+      }
+      setConflictReview(null);
+      if (keepServer) await readQueue(offlineQueue, turn);
+      else if (!(await synchronizeQueue(offlineQueue, turn))) return;
+      if (turn === generation.current) await loadAppointments();
+    } finally {
+      if (turn === generation.current) setBusy(false);
+    }
   }
   useEffect(() => {
     if (stage !== "offline-agenda" || !offline) return;
@@ -642,6 +963,111 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     if (minutes < 60) return `${minutes} min`;
     return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
   };
+  const queueState = {
+    queued: es ? "Pendiente de sincronizar" : "Waiting to sync",
+    sending: es ? "Enviando" : "Sending",
+    uncertain: es ? "Confirmación pendiente" : "Waiting for confirmation",
+    conflict: es ? "Conflicto por revisar" : "Conflict to review",
+    rejected: es ? "Rechazado por el servidor" : "Rejected by the server",
+    applied: es ? "Confirmado por el servidor" : "Confirmed by the server",
+    submitted: es ? "Solicitud enviada" : "Request submitted",
+    resolved: es ? "Conflicto resuelto" : "Conflict resolved",
+  };
+  const queueAction = {
+    cancel: es ? "Cancelación" : "Cancellation",
+    delete: es ? "Eliminación" : "Deletion",
+    edit: es ? "Edición" : "Edit",
+    create: es ? "Cita nueva" : "New appointment",
+    acknowledge: es ? "Acuse" : "Acknowledgment",
+    completeAssignment: es ? "Encargo realizado" : "Assignment completion",
+    createComment: es ? "Comentario nuevo" : "New comment",
+    editComment: es ? "Edición de comentario" : "Comment edit",
+    delegatedChange: es ? "Solicitud de cambio" : "Change request",
+  };
+  const queuePanel = (online: boolean) =>
+    (queueEntries.length > 0 || queueMessage) && (
+      <View style={styles.panel}>
+        <Text accessibilityRole="header">
+          {es ? "Cambios sin conexión" : "Offline changes"}
+        </Text>
+        {queueMessage && (
+          <Text accessibilityLiveRegion="polite">
+            {queueMessage === "saved"
+              ? es
+                ? "Borrador cifrado pendiente de envío."
+                : "Encrypted draft waiting to sync."
+              : es
+                ? "No se pudo comprobar o guardar el cambio."
+                : "Could not verify or save the change."}
+          </Text>
+        )}
+        {queueEntries.map((entry) => (
+          <View key={entry.id}>
+            <Text>
+              {queueAction[entry.action.action]} ·{" "}
+              {queueState[entry.action.state]}
+            </Text>
+            {online &&
+              entry.action.state === "conflict" &&
+              button(
+                es ? "Revisar conflicto" : "Review conflict",
+                () => void inspectQueueConflict(entry),
+                true,
+                false,
+                `${es ? "Revisar conflicto" : "Review conflict"} · ${queueAction[entry.action.action]}`,
+              )}
+          </View>
+        ))}
+        {online &&
+          queueEntries.some(({ action }) =>
+            ["queued", "sending", "uncertain"].includes(action.state),
+          ) &&
+          button(
+            es ? "Reintentar sincronización" : "Retry sync",
+            () => void retryQueue(),
+            true,
+          )}
+        {online && conflictReview && (
+          <View style={styles.panel}>
+            <Text accessibilityRole="header">
+              {es
+                ? "Comparar con la versión actual"
+                : "Compare with the current version"}
+            </Text>
+            <Text>{queueAction[conflictReview.entry.action.action]}</Text>
+            {typeof conflictReview.server.appointment?.title === "string" && (
+              <Text>{conflictReview.server.appointment.title}</Text>
+            )}
+            {"baseVersion" in conflictReview.entry.action && (
+              <Text>
+                {es ? "Versión base" : "Base version"}{" "}
+                {conflictReview.entry.action.baseVersion} ·{" "}
+                {es ? "Versión actual" : "Current version"}{" "}
+                {conflictReview.server.version ?? "—"}
+              </Text>
+            )}
+            {conflictReview.entry.action.action === "createComment" && (
+              <Text>{conflictReview.entry.action.text}</Text>
+            )}
+            {button(
+              es ? "Conservar versión del servidor" : "Keep server version",
+              () => void resolveQueueConflict(true),
+              true,
+            )}
+            {(conflictReview.entry.action.action === "cancel" ||
+              conflictReview.entry.action.action === "createComment") &&
+              button(
+                es
+                  ? "Proponer mi cambio en la versión actual"
+                  : "Propose my change on the current version",
+                () => void resolveQueueConflict(false),
+                true,
+              )}
+            {button(t.back, () => setConflictReview(null), true)}
+          </View>
+        )}
+      </View>
+    );
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView
@@ -818,14 +1244,82 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
             {localCopyVisible &&
               (offlineItems.length ? (
                 offlineItems.map((item) => (
-                  <Text key={item.type + item.id}>
-                    {item.title} ·{" "}
-                    {item.type === "TIMED" ? fmt(item.starts) : item.starts}
-                  </Text>
+                  <View key={item.type + item.id}>
+                    <Text>
+                      {item.title} ·{" "}
+                      {item.type === "TIMED" ? fmt(item.starts) : item.starts}
+                    </Text>
+                    {offlineQueue && item.type === "TIMED" && (
+                      <View style={styles.row}>
+                        {button(
+                          es ? "Preparar cancelación" : "Prepare cancellation",
+                          () => {
+                            setOfflineComment("");
+                            setQueuedSelection({ item, action: "cancel" });
+                          },
+                          true,
+                          false,
+                          `${es ? "Preparar cancelación" : "Prepare cancellation"} · ${item.title}`,
+                        )}
+                        {button(
+                          es ? "Preparar comentario" : "Prepare comment",
+                          () => {
+                            setOfflineComment("");
+                            setQueuedSelection({
+                              item,
+                              action: "createComment",
+                            });
+                          },
+                          true,
+                          false,
+                          `${es ? "Preparar comentario" : "Prepare comment"} · ${item.title}`,
+                        )}
+                      </View>
+                    )}
+                  </View>
                 ))
               ) : (
                 <Text>{t.noAppointments}</Text>
               ))}
+            {localCopyVisible && queuedSelection && (
+              <View style={styles.panel}>
+                <Text>{queuedSelection.item.title}</Text>
+                {queuedSelection.action === "createComment" && (
+                  <TextInput
+                    accessibilityLabel={
+                      es ? "Comentario local" : "Local comment"
+                    }
+                    style={styles.input}
+                    value={offlineComment}
+                    onChangeText={setOfflineComment}
+                    multiline
+                    maxLength={4096}
+                  />
+                )}
+                {button(
+                  queuedSelection.action === "cancel"
+                    ? es
+                      ? "Guardar cancelación pendiente"
+                      : "Save pending cancellation"
+                    : es
+                      ? "Guardar comentario pendiente"
+                      : "Save pending comment",
+                  () => void saveOfflineAction(),
+                  false,
+                  queuedSelection.action === "createComment" &&
+                    !offlineComment.trim(),
+                )}
+                {button(
+                  t.back,
+                  () => {
+                    setQueuedSelection(null);
+                    setOfflineComment("");
+                  },
+                  true,
+                )}
+              </View>
+            )}
+            {localCopyVisible && queuePanel(false)}
             {button(
               t.unlock,
               () => {
@@ -846,6 +1340,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
               </Text>
               {button(t.signOut, signOut, true)}
             </View>
+            {queuePanel(true)}
             {offline &&
               button(
                 es
