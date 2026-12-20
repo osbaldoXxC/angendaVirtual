@@ -11,6 +11,7 @@ import {
   NluWeekdayClarification,
 } from "./NluWeekdayClarification";
 import type { Locale } from "./messages";
+import { getWithSession, post } from "./http";
 import { startWavCapture } from "./wavMicrophone";
 import { VoicePrivacyPanel, type VoicePreferences } from "./VoicePrivacyPanel";
 import {
@@ -101,7 +102,8 @@ export type NluPrepared =
       questions: readonly string[];
       steps?: readonly ClarificationStep[];
     }
-  | { status: "unavailable" };
+  | { status: "unavailable" }
+  | { status: "unauthorized" };
 export type NluClick =
   | { action: "confirm" | "discard"; proposalId: string }
   | {
@@ -145,6 +147,173 @@ export interface NluTransport {
   click(event: NluClick, signal: AbortSignal): Promise<NluClickResult>;
   /** Discard the server-owned turn and its pending proposals. */
   close(): void;
+}
+
+const jobIdPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const nluRoot = "/api/v1/ml/";
+const nluUnavailable = { status: "unavailable" } as const;
+const nluUnauthorized = { status: "unauthorized" } as const;
+
+function waitForNluPoll(signal: AbortSignal, milliseconds: number) {
+  if (signal.aborted) return Promise.resolve(false);
+  return new Promise<boolean>((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve(true);
+    }, milliseconds);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function publicNluResult(value: unknown): NluPrepared {
+  if (!value || typeof value !== "object" || !("status" in value))
+    return nluUnavailable;
+  const result = value as Record<string, unknown>;
+  if (
+    result.status === "review" &&
+    Array.isArray(result.views) &&
+    (result.answers === undefined || Array.isArray(result.answers))
+  )
+    return value as NluPrepared;
+  if (
+    (result.status === "unsupported" ||
+      result.status === "split_required" ||
+      result.status === "clarification_required") &&
+    Array.isArray(result.questions) &&
+    result.questions.every((item) => typeof item === "string")
+  )
+    return value as NluPrepared;
+  return nluUnavailable;
+}
+
+/** Submit once, observe the same authenticated job, and keep only its ID in RAM. */
+export function createHttpNluTransport(): NluTransport {
+  let generation = 0;
+  let jobId: string | undefined;
+
+  function cancel(id: string) {
+    void post(`${nluRoot}${id}/cancel`, {}).catch(() => {});
+  }
+
+  function close() {
+    generation++;
+    const current = jobId;
+    jobId = undefined;
+    if (current) cancel(current);
+  }
+
+  return {
+    close,
+    async prepare(input, signal) {
+      close();
+      const expected = generation;
+      let id: string | undefined;
+      const live = () => expected === generation && !signal.aborted;
+      if (!live()) return nluUnavailable;
+      const onAbort = () => {
+        if (expected === generation) close();
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      try {
+        const agenda = await getWithSession("/api/v1/appointments/mine");
+        if (!live()) return nluUnavailable;
+        if (agenda.status === 401) return nluUnauthorized;
+        if (!agenda.ok) return nluUnavailable;
+        const scope = await agenda.json();
+        if (
+          !live() ||
+          typeof scope?.ownerId !== "string" ||
+          !jobIdPattern.test(scope.ownerId)
+        )
+          return nluUnavailable;
+
+        const submitted = await post(nluRoot, {
+          ownerId: scope.ownerId,
+          ...input,
+        });
+        if (submitted.status === 401 && live()) return nluUnauthorized;
+        if (submitted.status !== 201) return nluUnavailable;
+        const receipt = await submitted.json();
+        if (typeof receipt?.id !== "string" || !jobIdPattern.test(receipt.id))
+          return nluUnavailable;
+        id = receipt.id;
+        if (!live()) {
+          cancel(id);
+          return nluUnavailable;
+        }
+        jobId = id;
+
+        const deadline = performance.now() + 120_000;
+        let interval = 1000;
+        while (
+          live() &&
+          performance.now() < deadline &&
+          (await waitForNluPoll(signal, interval))
+        ) {
+          if (!live()) break;
+          try {
+            const response = await getWithSession(`${nluRoot}${id}`);
+            if (!live()) break;
+            if (response.status === 401) {
+              close();
+              return nluUnauthorized;
+            }
+            if (response.status >= 500) {
+              interval = Math.min(5000, interval * 2);
+              continue;
+            }
+            if (!response.ok) break;
+            const state = await response.json();
+            if (!live()) break;
+            if (state?.status === "SUCCEEDED")
+              return publicNluResult(state.result);
+            if (state?.status !== "WAITING" && state?.status !== "RUNNING")
+              break;
+            interval = state.status === "WAITING" ? 2000 : 1000;
+          } catch {
+            interval = Math.min(5000, interval * 2);
+          }
+        }
+        if (live()) close();
+        return nluUnavailable;
+      } catch {
+        if (live() && id) close();
+        return nluUnavailable;
+      } finally {
+        signal.removeEventListener("abort", onAbort);
+      }
+    },
+    async click(event, signal) {
+      const current = jobId;
+      if (!current || signal.aborted) return nluUnavailable;
+      try {
+        const response = await post(`${nluRoot}${current}/click`, event);
+        if (signal.aborted || current !== jobId) return nluUnavailable;
+        if (response.status === 401) return nluUnauthorized;
+        if (!response.ok) return nluUnavailable;
+        const result = await response.json();
+        if (
+          signal.aborted ||
+          current !== jobId ||
+          typeof result?.status !== "string"
+        )
+          return nluUnavailable;
+        return {
+          status: result.status,
+          ...(typeof result.confirmationToken === "string"
+            ? { confirmationToken: result.confirmationToken }
+            : {}),
+        };
+      } catch {
+        return nluUnavailable;
+      }
+    },
+  };
 }
 
 const copy = {
@@ -984,6 +1153,13 @@ export function NluConversation({
             )
           : await transport.prepare({ text, controls }, abort.signal);
       if (token !== generation.current || abort.signal.aborted) return;
+      if (result.status === "unauthorized") {
+        reset();
+        setPrivacy(undefined);
+        setPrivacyKey((value) => value + 1);
+        onUnauthorized();
+        return;
+      }
       if (revision !== undefined) {
         announce(
           result.status === "review"
