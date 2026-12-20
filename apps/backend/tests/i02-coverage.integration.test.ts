@@ -1,10 +1,139 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
+import type { PrismaClient } from "@prisma/client";
 import { expect, it } from "vitest";
 import { createApplicationHttpApp } from "../src/application-http.js";
 import { issueAuthenticatedSession } from "../src/session-tokens.js";
 import { hashPasswordBytes } from "../src/password-hash.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
+
+async function verifySharedCivilAgenda({
+  db,
+  base,
+  ownerId,
+  calendarId,
+  linkId,
+  createdAt,
+  ownerHeaders,
+  assistantHeaders,
+}: {
+  db: PrismaClient;
+  base: string;
+  ownerId: string;
+  calendarId: string;
+  linkId: string;
+  createdAt: Date;
+  ownerHeaders: Record<string, string>;
+  assistantHeaders: Record<string, string>;
+}) {
+  const shared = base + `/api/v1/shared-agendas/${ownerId}/civil`;
+  const firstDate = "2040-06-10";
+  const exclusiveEnd = "2040-06-13";
+  const listPath = `${shared}/${firstDate}/${exclusiveEnd}`;
+  const itemPath = (id: string) => `${shared}/item/${id}`;
+  const date = (value: string) => new Date(value + "T00:00:00Z");
+  const defaults = {
+    ownerId,
+    calendarId,
+    createdAt,
+    temporalType: "DATE_ONLY",
+    title: "Cita civil compartida I02",
+    reason: "Ensayo sintético",
+    place: "Local",
+    address: "Dirección ficticia I02",
+    modality: "IN_PERSON",
+    priority: "NORMAL",
+    visibility: "SHARED",
+    startDate: date(firstDate),
+  };
+  const ids = Array.from({ length: 51 }, () => randomUUID()).sort();
+  const allDay = {
+    ...defaults,
+    id: ids[0],
+    temporalType: "ALL_DAY",
+    startDate: date("2040-06-09"),
+    endDate: date("2040-06-11"),
+    busy: true,
+  };
+  const hidden = [
+    { ...defaults, id: randomUUID(), visibility: "PRIVATE" },
+    { ...defaults, id: randomUUID(), deletedAt: createdAt },
+    { ...defaults, id: randomUUID(), startDate: date(exclusiveEnd) },
+    { ...allDay, id: randomUUID(), endDate: date(firstDate) },
+  ];
+  await db.civilAppointment.createMany({
+    data: [
+      allDay,
+      ...ids.slice(1).map((id) => ({ ...defaults, id })),
+      ...hidden,
+    ],
+  });
+
+  const getShared = (path: string, headers = assistantHeaders) =>
+    fetch(path, { headers });
+  const first = await getShared(listPath);
+  expect(first.status).toBe(200);
+  expect(await first.json()).toMatchObject({
+    items: ids.slice(0, 50).map((id) => ({ id })),
+    nextCursor: ids[49],
+  });
+  const second = await getShared(`${listPath}/${ids[49]}`);
+  expect(second.status).toBe(200);
+  expect(await second.json()).toMatchObject({
+    items: [{ id: ids[50], type: "DATE_ONLY", startDate: firstDate }],
+    nextCursor: null,
+  });
+  const detail = await getShared(itemPath(allDay.id));
+  expect(detail.status).toBe(200);
+  expect(await detail.json()).toMatchObject({
+    id: allDay.id,
+    type: "ALL_DAY",
+    startDate: "2040-06-09",
+    endDate: "2040-06-11",
+    busy: true,
+  });
+  const dateOnly = await getShared(itemPath(ids[50]));
+  expect(dateOnly.status).toBe(200);
+  const dateOnlyBody = await dateOnly.json();
+  expect(dateOnlyBody).toMatchObject({
+    type: "DATE_ONLY",
+    startDate: firstDate,
+  });
+  expect(dateOnlyBody).not.toHaveProperty("endDate");
+  expect(dateOnlyBody).not.toHaveProperty("busy");
+  for (const excluded of hidden) {
+    await expect(
+      getShared(`${listPath}/${excluded.id}`),
+    ).resolves.toMatchObject({
+      status: 400,
+    });
+  }
+  for (const excluded of hidden.slice(0, 2)) {
+    await expect(getShared(itemPath(excluded.id))).resolves.toMatchObject({
+      status: 404,
+    });
+  }
+  await expect(
+    getShared(`${shared}/${exclusiveEnd}/${firstDate}`),
+  ).resolves.toMatchObject({ status: 400 });
+  await expect(getShared(itemPath("invalid"))).resolves.toMatchObject({
+    status: 400,
+  });
+  for (const path of [listPath, itemPath(allDay.id)]) {
+    await expect(
+      getShared(path, { Origin: assistantHeaders.Origin }),
+    ).resolves.toMatchObject({ status: 401 });
+    await expect(getShared(path, ownerHeaders)).resolves.toMatchObject({
+      status: 404,
+    });
+  }
+  await db.ownerAssistantLink.update({
+    where: { id: linkId },
+    data: { status: "REVOKED", revision: { increment: 1 } },
+  });
+  for (const path of [listPath, itemPath(allDay.id)])
+    await expect(getShared(path)).resolves.toMatchObject({ status: 404 });
+}
 
 async function verifyCategoryHistory(
   request: (path: string, input?: object) => Promise<Response>,
@@ -836,6 +965,16 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
                 where: { appointmentId: fixture.id, operation: "PRIVATIZE" },
               }),
             ).toBe(1);
+            await verifySharedCivilAgenda({
+              db,
+              base,
+              ownerId,
+              calendarId,
+              linkId: link.id,
+              createdAt: clock(),
+              ownerHeaders: auth,
+              assistantHeaders: otherAuth,
+            });
           }
 
           verifyRevocation.push(async () => {
