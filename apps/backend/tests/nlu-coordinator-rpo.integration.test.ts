@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { promisify } from "node:util";
 import { Prisma } from "@prisma/client";
 import { expect, it, vi } from "vitest";
+import { createHttpNluTransport } from "../../web/src/NluConversation.js";
 import { createApplicationHttpApp } from "../src/application-http.js";
 import {
   admitMlJob,
@@ -437,6 +438,88 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
               },
               { timeout: 4000, interval: 200 },
             );
+
+            // The browser transport resolves its own authorized agenda scope
+            // and forwards the cookie and CSRF request to the real app.
+            const agendaPath = "/api/v1/appointments/mine";
+            const nluPath = "/api/v1/ml/";
+            const base = new URL(endpoint).origin;
+            const requests: Array<{ path: string; method: string }> = [];
+            const nativeFetch = globalThis.fetch;
+            let interrupted = false;
+            vi.stubGlobal(
+              "fetch",
+              async (path: string, options: RequestInit) => {
+                const method = options.method ?? "GET";
+                requests.push({ path, method });
+                if (path !== agendaPath && !path.startsWith(nluPath))
+                  throw new Error("Unexpected NLU browser fixture request");
+                if (
+                  path.startsWith(nluPath) &&
+                  method === "GET" &&
+                  !interrupted
+                ) {
+                  interrupted = true;
+                  return new Response(null, { status: 503 });
+                }
+                if (method === "POST" && path === nluPath)
+                  expect(JSON.parse(String(options.body))).toEqual({
+                    ownerId,
+                    text: "Consulta sintética desde el transporte web",
+                    controls: [],
+                    continuationId: null,
+                  });
+                const browserHeaders = new Headers(options.headers);
+                browserHeaders.set("Origin", origin);
+                browserHeaders.set("Cookie", headers.Cookie);
+                return nativeFetch(base + path, {
+                  ...options,
+                  headers: browserHeaders,
+                });
+              },
+            );
+            try {
+              const transport = createHttpNluTransport();
+              await expect(
+                transport.prepare(
+                  {
+                    text: "Consulta sintética desde el transporte web",
+                    controls: [],
+                  },
+                  AbortSignal.timeout(10000),
+                ),
+              ).resolves.toEqual({
+                status: "unsupported",
+                questions: [outsideAgenda],
+              });
+              expect(requests.slice(0, 2)).toEqual([
+                { path: agendaPath, method: "GET" },
+                { path: nluPath, method: "POST" },
+              ]);
+              const reads = requests.slice(2);
+              expect(reads.length).toBeGreaterThanOrEqual(2);
+              expect(reads[0].path).toMatch(/^\/api\/v1\/ml\/[\da-f-]{36}$/);
+              expect(reads).toEqual(
+                reads.map(() => ({ path: reads[0].path, method: "GET" })),
+              );
+              expect(infer.mock.calls.at(-1)?.[0]).toBe(
+                "Consulta sintética desde el transporte web",
+              );
+              await vi.waitFor(
+                async () => {
+                  await expect(
+                    db.nluHistoryMessage.count({
+                      where: {
+                        content: "Consulta sintética desde el transporte web",
+                      },
+                    }),
+                  ).resolves.toBe(1);
+                },
+                { timeout: 4000, interval: 100 },
+              );
+            } finally {
+              vi.unstubAllGlobals();
+            }
           } finally {
             server.closeAllConnections();
             await new Promise<void>((resolve, reject) =>
