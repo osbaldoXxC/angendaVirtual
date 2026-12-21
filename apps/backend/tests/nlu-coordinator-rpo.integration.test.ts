@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, realpath, rm, rmdir } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -32,6 +32,146 @@ import {
 } from "../src/nlu-python-worker.js";
 import { nluStoppedBeforeInference } from "../src/nlu-queue-policy.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
+import { startAgendaServer } from "../src/server.js";
+
+const tlsCertificate = process.env.AGENDA_SYNTHETIC_NLU_TLS_CERT;
+const tlsKey = process.env.AGENDA_SYNTHETIC_NLU_TLS_KEY;
+const redisPort = process.env.AGENDA_SYNTHETIC_NLU_REDIS_PORT;
+
+it.runIf(
+  process.env.AGENDA_TEST_PREPARED === "1" &&
+    !!tlsCertificate &&
+    !!tlsKey &&
+    redisPort === "55187",
+)(
+  "runs the web NLU transport through the ordinary HTTPS listener",
+  async () => {
+    const tls = {
+      cert: await readFile(tlsCertificate!),
+      key: await readFile(tlsKey!),
+    };
+    await withSyntheticCustody(async (db) => {
+      const ownerId = randomUUID();
+      const clock = () => new Date();
+      const origin = "https://agenda.example.invalid";
+      const interval = [{ limit: 5, windowMs: 60_000 }];
+      const policy = { identity: interval, ip: interval, global: interval };
+      try {
+        const session = await db.$transaction(async (tx) => {
+          await tx.user.create({ data: { id: ownerId } });
+          await tx.calendar.create({ data: { id: randomUUID(), ownerId } });
+          return issueAuthenticatedSession(tx, ownerId, null, clock());
+        });
+        if (session.status !== "issued")
+          throw new Error("Synthetic session required");
+        const infer = vi.fn<TextInference>(async () => ({
+          status: "unsupported",
+          questions: [],
+        }));
+        const host = await startAgendaServer({
+          application: {
+            prisma: db,
+            clock,
+            channel: { kind: "web", origin },
+            login: { hmacKey: randomBytes(32), issuanceIpKey: randomBytes(32) },
+            registration: {
+              hmacKey: randomBytes(32),
+              readVerifiedRange: async () => {
+                throw new Error("No password range expected");
+              },
+            },
+            recovery: { hmacKey: randomBytes(32) },
+            admission: {
+              hmacKey: randomBytes(32),
+              policies: {
+                "login-start": policy,
+                "login-resend": policy,
+                "recovery-start": policy,
+                "recovery-resend": policy,
+                "registration-start": policy,
+                "registration-resend": policy,
+                "registration-verify": policy,
+                "invitation-issue": {
+                  owner: interval,
+                  recipient: interval,
+                  global: interval,
+                },
+              },
+            },
+            resend: { apiKey: "re_synthetic", from: "agenda@example.invalid" },
+          },
+          tls,
+          host: "127.0.0.1",
+          port: 0,
+          nlu: {
+            redis: createNluAdmissionExperiment(
+              createLoopbackNluRedisEvaluator(Number(redisPort)),
+              randomUUID(),
+            ),
+            opaqueAccount: () => ownerId,
+            infer,
+          },
+        });
+        try {
+          const address = host.server.address();
+          if (!address || typeof address === "string")
+            throw new Error("Synthetic HTTPS listener required");
+          const fetchHttps = globalThis.fetch;
+          const requests: Array<{ path: string; status: number }> = [];
+          vi.stubGlobal("fetch", async (path: string, options: RequestInit) => {
+            const headers = new Headers(options.headers);
+            headers.set("Origin", origin);
+            headers.set(
+              "Cookie",
+              `__Host-agenda_access=${session.accessToken}`,
+            );
+            const response = await fetchHttps(
+              `https://127.0.0.1:${address.port}${path}`,
+              {
+                ...options,
+                headers,
+              },
+            );
+            requests.push({ path, status: response.status });
+            return response;
+          });
+          const transport = createHttpNluTransport();
+          const result = await transport.prepare(
+            { text: "Consulta ficticia en el arranque HTTPS", controls: [] },
+            new AbortController().signal,
+          );
+          expect(requests.slice(0, 2)).toEqual([
+            { path: "/api/v1/appointments/mine", status: 200 },
+            { path: "/api/v1/ml/", status: 201 },
+          ]);
+          expect(result).toEqual({
+            status: "unsupported",
+            questions: [outsideAgenda],
+          });
+          expect(infer).toHaveBeenCalledTimes(1);
+          expect(host.close()).toBe(host.close());
+          await host.close();
+          expect(host.server.listening).toBe(false);
+        } finally {
+          vi.unstubAllGlobals();
+          await host.close();
+        }
+      } finally {
+        await db.$transaction([
+          db.nluHistoryConversation.deleteMany({ where: { actorId: ownerId } }),
+          db.mlJob.deleteMany({ where: { ownerId } }),
+          db.refreshToken.deleteMany({
+            where: { session: { userId: ownerId } },
+          }),
+          db.authSession.deleteMany({ where: { userId: ownerId } }),
+          db.calendar.deleteMany({ where: { ownerId } }),
+          db.user.deleteMany({ where: { id: ownerId } }),
+        ]);
+      }
+    });
+  },
+  20000,
+);
 
 const writeQueryFixture = `
 import hashlib

@@ -133,7 +133,14 @@ export function startMlRetentionMaintenance(
     );
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let active: Promise<void>;
+  let active: Promise<void> | undefined;
+
+  function scheduleSweep() {
+    timer = setTimeout(() => {
+      active = sweep();
+    }, intervalMs);
+    timer.unref();
+  }
 
   async function sweep() {
     await purgeExpiredMlJobs(prisma, clock).catch(() => undefined);
@@ -141,15 +148,10 @@ export function startMlRetentionMaintenance(
     await purgeExpiredPrivateHistory(prisma).catch(() => undefined);
     if (stopped) return;
     await purgeExpiredNluFeedback(prisma).catch(() => undefined);
-    if (!stopped) {
-      timer = setTimeout(() => {
-        active = sweep();
-      }, intervalMs);
-      timer.unref();
-    }
+    if (!stopped) scheduleSweep();
   }
 
-  active = sweep();
+  scheduleSweep();
   return async function stop() {
     stopped = true;
     clearTimeout(timer);
