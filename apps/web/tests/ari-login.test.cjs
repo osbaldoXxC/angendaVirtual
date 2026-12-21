@@ -20,7 +20,7 @@ test("Ari reacts to the pointer and password without changing sign-in", async ()
     const page = await browser.newPage({
       viewport: { width: 1280, height: 800 },
       hasTouch: true,
-      reducedMotion: "no-preference",
+      reducedMotion: "reduce",
     });
     page.setDefaultTimeout(6000);
     const origin = "https://agenda-fixture.test";
@@ -72,34 +72,6 @@ test("Ari reacts to the pointer and password without changing sign-in", async ()
     });
     assert.equal(alpha[0], 0);
     assert.ok(alpha[1] > 240);
-    const eyes = page.locator(".ari-open > g");
-    const pupil = eyes.locator("ellipse").first();
-    await page.mouse.move(20, 370);
-    const settle = () =>
-      eyes.evaluate((el) =>
-        Promise.all(
-          el
-            .getAnimations()
-            .filter((a) => a instanceof CSSTransition)
-            .map((a) => a.finished),
-        ),
-      );
-    await settle();
-    const left = await pupil.boundingBox();
-    await page.mouse.move(1000, 370);
-    await settle();
-    const right = await pupil.boundingBox();
-    assert.ok(right.x - left.x > 15);
-    assert.match(await eyes.getAttribute("transform"), /translate/);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.waitForFunction(
-      () => !document.querySelector(".ari-open > g").hasAttribute("transform"),
-    );
-    await page.mouse.move(100, 350);
-    assert.equal(await eyes.getAttribute("transform"), null);
-    // A reduced-motion browser must still offer an explicit way to play.
-    const play = page.getByRole("button", { name: "Animar a Ari" });
-    await play.waitFor();
     const assertMoving = async () => {
       await page.locator(".ari-arm").waitFor();
       const parts = [".ari-arm", ".ari-tail"];
@@ -121,19 +93,27 @@ test("Ari reacts to the pointer and password without changing sign-in", async ()
         { parts, initial },
       );
     };
-    await play.click();
+    assert.equal(await page.locator(".ari-scene button").count(), 0);
     await assertMoving();
-    await page.mouse.move(600, 300);
+    const eyes = page.locator(".ari-open > g");
+    const pupil = eyes.locator("ellipse").first();
+    await page.mouse.move(20, 370);
+    const settle = () =>
+      eyes.evaluate((el) =>
+        Promise.all(
+          el
+            .getAnimations()
+            .filter((a) => a instanceof CSSTransition)
+            .map((a) => a.finished),
+        ),
+      );
+    await settle();
+    const left = await pupil.boundingBox();
+    await page.mouse.move(1000, 370);
+    await settle();
+    const right = await pupil.boundingBox();
+    assert.ok(right.x - left.x > 15);
     assert.match(await eyes.getAttribute("transform"), /translate/);
-    await page
-      .getByRole("button", { name: "Pausar animaciones de Ari" })
-      .click();
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page
-      .getByRole("button", { name: "Pausar animaciones de Ari" })
-      .waitFor();
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await play.waitFor();
     const password = page.locator('input[autocomplete="current-password"]');
     await password.focus();
     const closed = page.locator(".ari-closed");
@@ -162,10 +142,14 @@ test("Ari reacts to the pointer and password without changing sign-in", async ()
       portrait.evaluate((el) =>
         el.getAnimations({ subtree: true }).map((a) => a.animationName),
       );
-    assert.deepEqual(await animations(), []);
-    await page.setViewportSize({ width: 390, height: 820 });
-    await page.getByRole("button", { name: "Animate Ari" }).tap();
     await assertMoving();
+    await page.setViewportSize({ width: 390, height: 820 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await assertMoving();
+    // Idle gaze resumes when the pointer stops driving the pupils.
+    await page.waitForFunction(
+      () => !document.querySelector(".ari-open > g").hasAttribute("transform"),
+    );
     const names = await animations();
     for (const name of [
       "ari-look",
@@ -200,19 +184,12 @@ test("Ari reacts to the pointer and password without changing sign-in", async ()
     const lick = await pose(6000);
     assert.notEqual(wave.head, lick.head);
     assert.ok(lick.tongue > 15 && wave.tongue < 1);
-    await page.getByRole("button", { name: "Pause Ari animations" }).click();
-    assert.ok(
-      await portrait.evaluate((el) =>
-        el
-          .getAnimations({ subtree: true })
-          .every((a) => a.playState === "paused"),
-      ),
-    );
-    await page.getByRole("button", { name: "Resume Ari animations" }).click();
     await password.focus();
     await closed.waitFor();
     assert.deepEqual(await animations(), []);
     assert.ok(await page.locator(".ari-tongue").isHidden());
+    await page.locator("input[type=email]").focus();
+    await assertMoving();
     await page.getByRole("button", { name: "Create account" }).click();
     await image.waitFor({ state: "detached" });
   } finally {

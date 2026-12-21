@@ -616,7 +616,7 @@ export function AgendaApp({
         tabIndex={-1}
         className={stage === "ready" ? "workspace" : "auth-layout"}
       >
-        {stage === "login" && <AriLogin locale={locale} />}
+        {stage === "login" && <AriLogin />}
         {stage === "checking" && <p role="status">{t.checking}</p>}
         {stage === "offline" && (
           <section className="auth-panel">

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { Locale } from "./messages";
 
 // All joints use the coordinates of the approved 1254 x 1254 portrait.
@@ -121,35 +121,11 @@ function MobileFace() {
     </g>
   );
 }
-export function AriLogin({ locale }: { locale: Locale }) {
-  const [playback, setPlayback] = useState<"off" | "playing" | "paused">(() =>
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? "off"
-      : "playing",
-  );
-  useEffect(() => {
-    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setPlayback(preference.matches ? "off" : "playing");
-    preference.addEventListener("change", update);
-    return () => preference.removeEventListener("change", update);
-  }, []);
-  const paused = playback !== "playing";
-  const action =
-    locale === "es-MX"
-      ? {
-          off: "Animar a Ari",
-          playing: "Pausar animaciones de Ari",
-          paused: "Reanudar animaciones de Ari",
-        }[playback]
-      : {
-          off: "Animate Ari",
-          playing: "Pause Ari animations",
-          paused: "Resume Ari animations",
-        }[playback];
+export function AriLogin() {
   const gaze = useRef<SVGGElement>(null);
   useEffect(() => {
     const eyes = gaze.current;
-    if (paused || !eyes) return;
+    if (!eyes) return;
 
     let idle: number | undefined;
     function reset() {
@@ -177,29 +153,9 @@ export function AriLogin({ locale }: { locale: Locale }) {
       window.removeEventListener("pointerdown", follow);
       reset();
     };
-  }, [paused]);
+  }, []);
   return (
-    <div className="ari-scene" data-motion={playback}>
-      <button
-        className="ari-motion"
-        type="button"
-        onClick={() => setPlayback(paused ? "playing" : "paused")}
-        aria-label={action}
-        title={action}
-      >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 20 20"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <path
-            d={paused ? "M5 2L18 10L5 18Z" : "M4 3H8V17H4Z M12 3H16V17H12Z"}
-          />
-        </svg>
-        {playback === "off" && <span>{action}</span>}
-      </button>
+    <div className="ari-scene">
       <div className="ari-portrait" aria-hidden="true">
         <img src="/ari.png" alt="" width="1254" height="1254" />
         {/* Eye contours in the coordinate system of Ari's original illustration. */}
