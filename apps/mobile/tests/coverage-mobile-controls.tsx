@@ -22,6 +22,7 @@ vi.mock("react-native", () => ({
   Pressable: "Pressable",
   TextInput: "TextInput",
   ScrollView: "ScrollView",
+  SafeAreaView: "SafeAreaView",
   Switch: "Switch",
   ActivityIndicator: "ActivityIndicator",
   StyleSheet: { create: (style: unknown) => style },
