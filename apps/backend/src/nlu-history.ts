@@ -130,7 +130,7 @@ export async function readPrivateHistory(
         AND conversation.link_revision IS NOT DISTINCT FROM ${linkRevision}::int
         AND message.created_at <= statement_timestamp()
         AND message.expires_at > statement_timestamp()
-      ORDER BY message.created_at, message.id
+      ORDER BY message.created_at, CASE WHEN message.role = 'user' THEN 0 ELSE 1 END, message.id
     `;
     const first = rows[0];
     if (!first) return { status: "not-found" };
@@ -189,6 +189,7 @@ export async function recordPrivateHistoryTurn(
   continuation: string | undefined,
   payload: unknown,
   clock: () => Date,
+  limitChats = false,
 ) {
   const parsed = historyTurn.safeParse(payload);
   if (
@@ -210,6 +211,9 @@ export async function recordPrivateHistoryTurn(
       scope.linkRevision !== expected.linkRevision
     )
       return { status: "not-found" as const };
+    // Serialize the quota check and insertion even across application instances.
+    if (limitChats)
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${scope.actorId + ":" + expected.ownerId}::text,0))::text`;
     const id = continuation ?? randomUUID();
     if (continuation) {
       const [existing] = await tx.$queryRaw<Array<{ id: string }>>`
@@ -247,6 +251,20 @@ export async function recordPrivateHistoryTurn(
         conversationId: id,
       })),
     });
+    if (limitChats && !continuation) {
+      await tx.$executeRaw`
+        DELETE FROM nlu_history_conversations
+        WHERE id IN (
+          SELECT c.id FROM nlu_history_conversations c
+          JOIN nlu_history_messages m ON m.conversation_id=c.id
+          WHERE c.actor_id=${scope.actorId}::uuid AND c.owner_id=${expected.ownerId}::uuid
+            AND c.link_revision IS NOT DISTINCT FROM ${scope.linkRevision}::int
+            AND m.expires_at>statement_timestamp() AND m.created_at<=statement_timestamp()
+          GROUP BY c.id ORDER BY (c.id=${id}::uuid) DESC, max(m.created_at) DESC,c.id DESC
+          OFFSET 10
+        )
+      `;
+    }
     return { status: "recorded" as const, conversationId: id };
   });
 }
@@ -371,6 +389,7 @@ export async function purgeExpiredPrivateHistory(db: PrismaClient) {
 const historyIndex = z.strictObject({
   ownerId: historyId,
   after: historyId.optional(),
+  recent: z.literal("1").optional(),
 });
 const historyRename = z.strictObject({
   ownerId: historyId,
@@ -403,6 +422,25 @@ export async function listPrivateHistory(
   return db.$transaction(async (tx): Promise<HistoryIndexResult> => {
     const scope = await authorizeHistoryScope(tx, accessToken, ownerId, clock);
     if (scope.status !== "ok") return scope;
+    if (parsed.data.recent) {
+      if (after) return { status: "invalid" };
+      const conversations = await tx.$queryRaw<
+        Array<{
+          id: string;
+          title: string | null;
+          revision: number;
+          lastUsed: Date;
+        }>
+      >`
+        SELECT c.id,c.title,c.revision,max(m.created_at) AS "lastUsed"
+        FROM nlu_history_conversations c JOIN nlu_history_messages m ON m.conversation_id=c.id
+        WHERE c.actor_id=${scope.actorId}::uuid AND c.owner_id=${ownerId}::uuid
+          AND c.link_revision IS NOT DISTINCT FROM ${scope.linkRevision}::int
+          AND m.created_at<=statement_timestamp() AND m.expires_at>statement_timestamp()
+        GROUP BY c.id ORDER BY max(m.created_at) DESC,c.id DESC LIMIT 10
+      `;
+      return { status: "ok", conversations, nextCursor: null };
+    }
     const rows = await tx.$queryRaw<
       Array<{ id: string; title: string | null; revision: number }>
     >`

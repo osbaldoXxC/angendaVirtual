@@ -1,3 +1,4 @@
+import { ChatHistory, useChatHistory } from "./ChatHistory";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { NluCreationDraft } from "./NluCreationDraft";
 import {
@@ -145,7 +146,12 @@ type FeedbackReason = "accuracy" | "completeness" | "clarity";
 export interface NluTransport {
   voice?: VoiceTransport;
   prepare(
-    input: { text: string; controls: Controls; continuationId?: string },
+    input: {
+      text: string;
+      controls: Controls;
+      conversationId?: string | null;
+      continuationId?: string;
+    },
     signal: AbortSignal,
   ): Promise<NluPrepared>;
   click(event: NluClick, signal: AbortSignal): Promise<NluClickResult>;
@@ -413,6 +419,7 @@ export function createHttpNluTransport({
             text: input.text,
             controls: input.controls,
             continuationId: input.continuationId ?? null,
+            conversationId: input.conversationId,
           }).then(async (response) => {
             if (response.status !== 201) return { status: response.status };
             // The mutation may have committed even after the caller stops
@@ -1291,6 +1298,7 @@ export function NluConversation({
   const [text, setText] = useState("");
   const es = locale === "es-MX";
   const chat = interaction === "chat";
+  const history = useChatHistory(chat, sessionKey, onUnauthorized);
   const [turns, setTurns] = useState<
     { message: string; reply: string; clarification?: boolean }[]
   >([]);
@@ -1305,8 +1313,9 @@ export function NluConversation({
     );
   const chatEnd = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (turns.length) chatEnd.current?.scrollIntoView({ block: "nearest" });
-  }, [turns]);
+    if (turns.length || history.messages.length)
+      chatEnd.current?.scrollIntoView({ block: "nearest" });
+  }, [turns, history.messages]);
   const [zone, setZone] = useState(defaultZone);
   const [visibility, setVisibility] = useState<"" | "PRIVATE" | "SHARED">("");
   const [clarify, setClarify] = useState(false);
@@ -1452,7 +1461,7 @@ export function NluConversation({
 
   async function prepare(event: FormEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || history.loading) return;
     if (!text.trim()) {
       if (chat) return;
       setNotice(t.unavailable);
@@ -1501,11 +1510,24 @@ export function NluConversation({
               abort.signal,
             )
           : await transport.prepare(
-              { text, controls, ...(continuationId ? { continuationId } : {}) },
+              {
+                text,
+                controls,
+                ...(chat ? { conversationId: history.active } : {}),
+                ...(continuationId ? { continuationId } : {}),
+              },
               abort.signal,
             );
       if (token !== generation.current || abort.signal.aborted) return;
       if (revision === undefined) {
+        if (
+          chat &&
+          result.status !== "unauthorized" &&
+          result.status !== "unavailable"
+        )
+          history.recorded(
+            "conversationId" in result ? result.conversationId : null,
+          );
         textContinuation.current =
           result.status === "clarification_required" &&
           typeof result.continuationId === "string" &&
@@ -1722,6 +1744,20 @@ export function NluConversation({
         </button>
       </div>
 
+      {chat && (
+        <ChatHistory
+          locale={locale}
+          history={history}
+          busy={busy}
+          clear={() => {
+            reset();
+            setTurns([]);
+            setText("");
+            setOptions(false);
+            window.requestAnimationFrame(() => instruction.current?.focus());
+          }}
+        />
+      )}
       {transport.voice && (
         <VoicePrivacyPanel
           key={privacyKey}
@@ -1772,7 +1808,9 @@ export function NluConversation({
       {transcriptRevision !== undefined && (
         <p role="status">{voiceText.review}</p>
       )}
-      {!turns.length &&
+      {!history.loading &&
+        !history.messages.length &&
+        !turns.length &&
         !views.length &&
         !busy &&
         transcriptRevision === undefined &&
@@ -2061,7 +2099,7 @@ export function NluConversation({
             value={text}
             maxLength={1024}
             readOnly={busy && views.length > 0}
-            disabled={!!voicePhase}
+            disabled={!!voicePhase || history.loading}
             onChange={(event) => {
               if (transcriptRevision === undefined) {
                 if (!chat) reset(!!event.target.value.trim());
@@ -2141,7 +2179,7 @@ export function NluConversation({
               ? (es ? "Enviar mensaje · " : "Send message · ") + t.prepare
               : undefined
           }
-          disabled={busy || (chat && !text.trim())}
+          disabled={busy || history.loading || (chat && !text.trim())}
         >
           {busy
             ? t.loading

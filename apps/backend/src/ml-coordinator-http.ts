@@ -102,7 +102,7 @@ export function createMlCoordinatorRouter({
     });
 
   router
-    .route("/history/:ownerId")
+    .route(["/history/:ownerId", "/history/recent/:ownerId"])
     .options(handleAuthPreflight(origin, "GET"))
     .get(get, async (request, response) => {
       const token = readAppointmentAccessToken(request, channel);
@@ -114,7 +114,13 @@ export function createMlCoordinatorRouter({
         const result = await listPrivateHistory(
           prisma,
           token,
-          { ownerId: request.params.ownerId, after: request.query.after },
+          {
+            ownerId: request.params.ownerId,
+            after: request.query.after,
+            recent: request.path.startsWith("/history/recent/")
+              ? "1"
+              : undefined,
+          },
           clock,
         );
         if (result.status === "ok") {

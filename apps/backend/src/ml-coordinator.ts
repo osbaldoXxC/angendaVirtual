@@ -697,6 +697,7 @@ const textSubmission = z.strictObject({
     )
     .max(5),
   continuationId: identifier.nullish(),
+  conversationId: identifier.nullish(),
 });
 type QueuedScope = {
   accessToken: string;
@@ -724,7 +725,7 @@ type VoiceConversation = {
   running: boolean;
 };
 const voicePreparation = textSubmission
-  .omit({ ownerId: true, continuationId: true })
+  .omit({ ownerId: true, continuationId: true, conversationId: true })
   .extend({
     revision: z.number().int().positive(),
   });
@@ -751,6 +752,7 @@ export function createMlTextRuntime(input: {
       value: Awaited<ReturnType<NluReviewSession["prepare"]>>;
       review: NluReviewSession;
       published: boolean;
+      conversationId?: string | null;
     }
   >();
   const historyContinuations = new Map<
@@ -799,15 +801,77 @@ export function createMlTextRuntime(input: {
     scheduled.unref();
   }
 
+  // A transcript is text only. Never persist click tokens, object IDs or permissions.
+  function privateReply(
+    value: Awaited<ReturnType<NluReviewSession["prepare"]>>,
+  ) {
+    if (value.status === "unavailable") return "";
+    if (value.status !== "review")
+      return value.questions.join("\n").slice(0, 4096);
+    const lines: string[] = [];
+    for (const view of value.views) {
+      if (view.action === "CREATE_EVENT") {
+        const f = view.fields;
+        lines.push(
+          [
+            "Propuesta de creación",
+            f.title,
+            "startsAt" in f ? f.startsAt : f.startDate,
+            f.place,
+          ].join(" · "),
+        );
+      } else
+        lines.push(
+          [
+            view.action === "COMPLETE_EVENT"
+              ? "Propuesta de realización"
+              : "Propuesta de cancelación",
+            view.title,
+            view.startsAt,
+          ].join(" · "),
+        );
+    }
+    if ("answers" in value)
+      for (const a of value.answers) {
+        lines.push([a.date, a.timeZone].join(" · "));
+        if ("intervals" in a) {
+          if (a.allDayBusy) lines.push("Ocupada todo el día");
+          else if (!a.intervals?.length) lines.push("Sin intervalos ocupados.");
+          for (const interval of a.intervals ?? [])
+            lines.push(interval.startsAt + " – " + interval.endsAt);
+        } else {
+          if (!a.items.length) lines.push("La consulta no devolvió citas.");
+          for (const item of a.items)
+            lines.push(
+              [
+                item.title,
+                "startsAt" in item ? item.startsAt : item.startDate,
+              ].join(" · "),
+            );
+        }
+        if (a.partial) lines.push("Vista parcial.");
+      }
+    return lines.join("\n").slice(0, 4096);
+  }
+
   async function storeHistory(
     job: QueuedText,
     value: Awaited<ReturnType<NluReviewSession["prepare"]>>,
   ) {
-    if (job.continuationId === undefined || value.status === "unavailable")
+    if (
+      (job.continuationId === undefined && job.conversationId === undefined) ||
+      value.status === "unavailable"
+    )
       return;
     const previous = job.continuationId;
     const history = previous ? historyContinuations.get(previous) : undefined;
-    if (previous && history?.sessionId !== job.scope.sessionId) return;
+    if (
+      previous &&
+      history?.sessionId !== job.scope.sessionId &&
+      !job.conversationId
+    )
+      return;
+    if (history && history.sessionId !== job.scope.sessionId) return;
     const continuation =
       value.status === "clarification_required" &&
       "continuationId" in value &&
@@ -816,9 +880,20 @@ export function createMlTextRuntime(input: {
         : undefined;
     // The same clarification is returned for unchanged input. Do not store
     // another message or renew the conversation reference for that response.
-    if (previous && previous === continuation) return;
+    if (
+      history &&
+      job.conversationId != null &&
+      history.conversationId !== job.conversationId
+    )
+      return;
+    if (previous && previous === continuation) return history?.conversationId;
     // A restart prompt did not resume the original context.
-    if (previous && value.status === "clarification_required" && !continuation)
+    if (
+      previous &&
+      !job.conversationId &&
+      value.status === "clarification_required" &&
+      !continuation
+    )
       return;
 
     const replies = {
@@ -840,17 +915,30 @@ export function createMlTextRuntime(input: {
       prisma,
       job.accessToken,
       job.scope,
-      history?.conversationId,
+      history?.conversationId ?? job.conversationId ?? undefined,
       {
         intent: intents.length === 1 ? intents[0] : undefined,
         messages: [
           { role: "user", content: job.text },
-          { role: "assistant", content: replies[value.status] },
+          {
+            role: "assistant",
+            content:
+              job.conversationId === undefined
+                ? replies[value.status]
+                : privateReply(value) || replies[value.status],
+          },
         ],
       },
       clock,
+      job.conversationId !== undefined,
     );
-    if (previous) historyContinuations.delete(previous);
+    if (previous && history) historyContinuations.delete(previous);
+    if (job.conversationId !== undefined) {
+      for (const [id, entry] of historyContinuations) {
+        if (entry.sessionId === job.scope.sessionId)
+          historyContinuations.delete(id);
+      }
+    }
     if (
       !closed &&
       result.status === "recorded" &&
@@ -867,6 +955,7 @@ export function createMlTextRuntime(input: {
       );
       expiry.unref();
     }
+    if (result.status === "recorded") return result.conversationId;
   }
 
   function watchExecution(id: string, job: QueuedScope) {
@@ -1081,6 +1170,19 @@ export function createMlTextRuntime(input: {
         Awaited<ReturnType<NluReviewSession["prepare"]>> | undefined;
       try {
         if (job.kind === "text" && promoted.kind === "NLU") {
+          // A reload may lose the browser's continuation, but never restore one
+          // across sessions or from persisted transcript content.
+          if (job.conversationId && job.continuationId === null) {
+            for (const [id, entry] of historyContinuations) {
+              if (
+                entry.sessionId === job.scope.sessionId &&
+                entry.conversationId === job.conversationId
+              ) {
+                job.continuationId = id;
+                break;
+              }
+            }
+          }
           const review = new NluReviewSession();
           textResult = await review.prepare(
             bindRunningText(
@@ -1155,8 +1257,14 @@ export function createMlTextRuntime(input: {
         !job.abort.signal.aborted &&
         job.kind === "text" &&
         textResult
-      )
-        await storeHistory(job, textResult).catch(() => {});
+      ) {
+        const saved = await storeHistory(job, textResult).catch(
+          () => undefined,
+        );
+        const result = results.get(grant.jobId);
+        if (result && job.conversationId !== undefined)
+          result.conversationId = saved ?? null;
+      }
       const originalReleased = await confirmRedisStop(grant.jobId, grantId);
       const replacementReleased =
         !unconfirmedRetryGrant ||
@@ -1528,7 +1636,13 @@ export function createMlTextRuntime(input: {
       if (!authorized || results.get(jobId) !== result)
         return { status: "not-found" };
       return result.published
-        ? { ...status, result: result.value }
+        ? {
+            ...status,
+            result:
+              result.conversationId === undefined
+                ? result.value
+                : { ...result.value, conversationId: result.conversationId },
+          }
         : { status: "RUNNING" };
     },
     async click(accessToken: string, jobId: string, event: unknown) {
