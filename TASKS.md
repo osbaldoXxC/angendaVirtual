@@ -150,8 +150,6 @@ T-030b · [PR #126](https://github.com/osbaldoXxC/angendaVirtual/pull/126) integ
 
 Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
 
-## BLOCKED
-
 ### T-031 — I03 — Entrega manual autorizada
 
 - **ID:** T-031
@@ -159,15 +157,15 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Ficha de origen:** [I03](docs/gobierno/tareas/I03.md) · F07 · P0
 - **Objetivo:** Preparar y verificar por IA el ensayo local de entrega, con comprobaciones de versión, respaldo, rollback y operación simulada.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `docs/operacion/ENTREGA-I03.md` exclusivamente para el informe del ensayo local tras T-030.
+- **Archivos permitidos:** `docs/operacion/ENTREGA-I03.md` para el informe tras T-030. El propietario autorizó también `infra/terraform/agenda/runtime/build.ps1` y `infra/terraform/agenda/runtime/Dockerfile.backend` solo para empaquetar relative-day.ts y spanish-duration.ts.
 - **Dependencias:** T-030 (I02)
 - **Condiciones de la ficha:** Usar entorno local aislado, datos ficticios y roles de ensayo. La designación operativa del suplente queda como deuda I03.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13) Evidencia I02 integrada, SHA/digest y respaldo verificados, ensayo local de entrega y rollback comprobado por IA, sin publicación ni promoción real. Registrar deuda operativa de I03 y sus límites.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** Codex (Máquina A)
-- **Estado:** BLOCKED · La imagen de ef61630 omite dos fuentes compartidas y falla al iniciar el backend. A conserva lease/T-031 en [PR #130](https://github.com/osbaldoXxC/angendaVirtual/pull/130).
-- **Validación IA:** T-030 integrado. [Ensayo G13](docs/operacion/ENTREGA-I03.md) con capa temporal verificado. Falta incluir relative-day.ts y spanish-duration.ts en el contexto y la imagen, y repetir desde Git. La operación real permanece como deuda I03.
+- **Estado:** IN_PROGRESS · Ensayo local superado. A conserva lease/T-031 en [PR #130](https://github.com/osbaldoXxC/angendaVirtual/pull/130).
+- **Validación IA:** T-030 integrado. [Ensayo G13](docs/operacion/ENTREGA-I03.md) desde 97b7a9c con Docker Linux AMD64, HTTPS, migración PostgreSQL de 78 a 80, respaldo SHA-256 y recuperación a 78 con propietario y calendario intactos. La operación real permanece como deuda I03.
 - **Subtareas de la ficha**
   - I03.01. Verificar SHA/digest del entregable sin promover a main
   - I03.02. verificar backup y rollback
@@ -175,6 +173,8 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
   - I03.04. simular ventana y aviso
   - I03.05. ensayar publicación y despliegue en local
   - I03.06. verificación y reporte
+
+## BLOCKED
 
 ## DONE
 
