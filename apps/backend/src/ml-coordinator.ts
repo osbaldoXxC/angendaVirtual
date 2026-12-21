@@ -718,6 +718,7 @@ export function createMlTextRuntime(input: {
       scope: MlAdmissionScope;
       value: Awaited<ReturnType<NluReviewSession["prepare"]>>;
       review: NluReviewSession;
+      published: boolean;
     }
   >();
   const historyContinuations = new Map<
@@ -1063,7 +1064,12 @@ export function createMlTextRuntime(input: {
         !job.abort.signal.aborted &&
         results.size < 1000
       ) {
-        results.set(grant.jobId, { scope: job.scope, value, review });
+        results.set(grant.jobId, {
+          scope: job.scope,
+          value,
+          review,
+          published: false,
+        });
         const expires = setTimeout(
           () => discardResult(grant.jobId),
           terminalRetentionMs,
@@ -1094,6 +1100,10 @@ export function createMlTextRuntime(input: {
         return;
       }
       if (done.terminal !== "SUCCEEDED") discardResult(grant.jobId);
+      // Feedback and proposal actions become available after the history write.
+      // Keep the Redis grant during this write so another host cannot claim it.
+      if (done.terminal === "SUCCEEDED" && !closed && !job.abort.signal.aborted)
+        await storeHistory(job, value).catch(() => {});
       const originalReleased = await confirmRedisStop(grant.jobId, grantId);
       const replacementReleased =
         !unconfirmedRetryGrant ||
@@ -1111,8 +1121,8 @@ export function createMlTextRuntime(input: {
         };
         return;
       }
-      if (done.terminal === "SUCCEEDED" && !job.abort.signal.aborted)
-        await storeHistory(job, value).catch(() => {});
+      const result = results.get(grant.jobId);
+      if (result) result.published = true;
     } catch {
       if (executing) discardResult(executing.id);
       // An unverified stop or coordinator failure cannot release the slot.
@@ -1248,16 +1258,18 @@ export function createMlTextRuntime(input: {
         result.scope,
         clock,
       );
-      return authorized && results.get(jobId) === result
+      if (!authorized || results.get(jobId) !== result)
+        return { status: "not-found" };
+      return result.published
         ? { ...status, result: result.value }
-        : { status: "not-found" };
+        : { status: "RUNNING" };
     },
     async click(accessToken: string, jobId: string, event: unknown) {
       const status = await getMlJobStatus(prisma, accessToken, jobId, clock);
       const result = results.get(jobId);
       if (
         status.status !== "SUCCEEDED" ||
-        !result ||
+        !result?.published ||
         !(await authorizeExecutionScope(
           prisma,
           accessToken,
@@ -1277,6 +1289,17 @@ export function createMlTextRuntime(input: {
             return { status: "invalid" as const };
           const id = jobId.data;
           const result = results.get(id);
+          if (!result?.published) {
+            const { status } = await getMlJobStatus(
+              prisma,
+              accessToken,
+              id,
+              clock,
+            );
+            if (status === "unauthorized" || status === "unavailable")
+              return { status } as const;
+            return { status: "not-found" as const };
+          }
           return recordNluFeedback(
             prisma,
             accessToken,

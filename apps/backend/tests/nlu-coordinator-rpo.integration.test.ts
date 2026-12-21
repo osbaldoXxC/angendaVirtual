@@ -63,7 +63,21 @@ write_artifact(output, model, tokenizer, (), ("QUERY_EVENTS", "OUT_OF_SCOPE"), {
 
 const fault = vi.hoisted(() => ({
   afterPromotion: undefined as (() => void | Promise<void>) | undefined,
+  beforeHistory: undefined as (() => Promise<void>) | undefined,
 }));
+
+vi.mock(import("../src/nlu-history.js"), async (loadOriginal) => {
+  const original = await loadOriginal();
+  return {
+    ...original,
+    async recordPrivateHistoryTurn(
+      ...args: Parameters<typeof original.recordPrivateHistoryTurn>
+    ) {
+      await fault.beforeHistory?.();
+      return original.recordPrivateHistoryTurn(...args);
+    },
+  };
+});
 
 vi.mock(import("../src/calendar-repository.js"), async (loadOriginal) => {
   const original = await loadOriginal();
@@ -741,6 +755,8 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             mlTextRuntime: runtime,
           });
           const server = app.listen(0, "127.0.0.1");
+          const writingHistory = Promise.withResolvers<void>();
+          const releaseHistory = Promise.withResolvers<void>();
           try {
             await once(server, "listening");
             const address = server.address();
@@ -764,6 +780,11 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
               body,
             });
             expect(denied.status).toBe(403);
+            fault.beforeHistory = () => {
+              fault.beforeHistory = undefined;
+              writingHistory.resolve();
+              return releaseHistory.promise;
+            };
             const accepted = await fetch(endpoint, {
               method: "POST",
               headers: { ...headers, "X-Agenda-CSRF": "1" },
@@ -772,6 +793,22 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             expect(accepted.status).toBe(201);
             const receipt = await accepted.json();
             expect(receipt).toEqual({ id: expect.any(String) });
+            await writingHistory.promise;
+            const pendingResult = await fetch(endpoint + receipt.id, {
+              headers,
+            });
+            expect(pendingResult.status).toBe(200);
+            expect(await pendingResult.json()).toEqual({ status: "RUNNING" });
+            const earlyRating = await fetch(
+              endpoint + receipt.id + "/feedback",
+              {
+                method: "POST",
+                headers: { ...headers, "X-Agenda-CSRF": "1" },
+                body: JSON.stringify({ rating: "positive" }),
+              },
+            );
+            expect(earlyRating.status).toBe(404);
+            releaseHistory.resolve();
             await vi.waitFor(
               async () => {
                 const result = await fetch(endpoint + receipt.id, { headers });
@@ -1002,6 +1039,8 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
               vi.unstubAllGlobals();
             }
           } finally {
+            fault.beforeHistory = undefined;
+            releaseHistory.resolve();
             server.closeAllConnections();
             await new Promise<void>((resolve, reject) =>
               server.close((error) => (error ? reject(error) : resolve())),
