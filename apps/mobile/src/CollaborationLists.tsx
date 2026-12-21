@@ -61,13 +61,12 @@ function canApprove(change: Change): boolean {
     ) > 0;
   return (
     keys.length > 0 &&
-    keys.every((key) =>
-      key === "reassignment"
-        ? validReassignment
-        : ["title", "reason", "place"].includes(key) &&
-          typeof change.patch?.[key as "title" | "reason" | "place"] ===
-            "string",
-    ) &&
+    keys.every((key) => {
+      if (key === "reassignment") return validReassignment;
+      if (key !== "title" && key !== "reason" && key !== "place") return false;
+      const value = change.patch?.[key];
+      return typeof value === "string" && value.trim().length > 0;
+    }) &&
     (validReassignment ||
       keys.some(
         (key) =>
