@@ -205,6 +205,7 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
         // Age a synthetic terminal row without expiring the real fixture
         // session. The boundary is inclusive, while the live grant is retained.
         const cutoffClock = clock();
+        const justBeforeCutoff = () => new Date(cutoffClock.getTime() - 1);
         await db.$executeRaw`
           UPDATE ${schema}.ml_jobs SET
             admitted_at = ${new Date(cutoffClock.getTime() - 960_000).toISOString()}::timestamptz,
@@ -212,6 +213,20 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             terminal_at = ${new Date(cutoffClock.getTime() - 900_000).toISOString()}::timestamptz
           WHERE id = ${result.jobId}::uuid
         `;
+        await expect(
+          getMlJobStatus(
+            db,
+            session.accessToken,
+            result.jobId,
+            justBeforeCutoff,
+          ),
+        ).resolves.toEqual({ status: "CANCELLED" });
+        await expect(purgeExpiredMlJobs(db, justBeforeCutoff)).resolves.toEqual(
+          {
+            status: "purged",
+            jobs: 0,
+          },
+        );
         await expect(
           getMlJobStatus(
             db,
@@ -237,6 +252,22 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             wait_until = ${new Date(cutoffClock.getTime() - 900_000).toISOString()}::timestamptz
           WHERE id = ${pending[4].id}::uuid AND status = 'WAITING'
         `;
+        await expect(
+          getMlJobStatus(
+            db,
+            session.accessToken,
+            pending[4].id,
+            justBeforeCutoff,
+          ),
+        ).resolves.toEqual({ status: "EXPIRED" });
+        await expect(
+          getMlJobStatus(
+            db,
+            session.accessToken,
+            pending[4].id,
+            () => cutoffClock,
+          ),
+        ).resolves.toEqual({ status: "not-found" });
         await expect(
           purgeExpiredMlJobs(db, () => cutoffClock),
         ).resolves.toEqual({ status: "purged", jobs: 1 });
