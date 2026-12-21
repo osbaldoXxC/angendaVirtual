@@ -9,6 +9,7 @@ import {
   AppointmentEditor,
   type EditableAppointment,
 } from "../src/AppointmentEditor";
+import { ReminderPanel } from "../src/ReminderPanel";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getConditionalAppointment,
@@ -19,6 +20,144 @@ import {
 } from "../src/http";
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("I02 web appointment reminders", () => {
+  const appointmentId = "00000000-0000-4000-8000-000000000020";
+  const recipientId = "00000000-0000-4000-8000-000000000021";
+
+  it("renders the initial states and explicit recipient controls in both locales", () => {
+    for (const [locale, title, recipient] of [
+      ["es-MX", "Recordatorios", "Destinatario (identificador)"],
+      ["en-US", "Reminders", "Recipient identifier"],
+    ] as const) {
+      const markup = renderToStaticMarkup(
+        createElement(ReminderPanel, {
+          locale,
+          appointmentId,
+          revision: 3,
+          onUnauthorized: vi.fn(),
+          onClose: vi.fn(),
+        }),
+      );
+      expect(markup).toContain(`<h3>${title}</h3>`);
+      expect(markup).toContain(recipient);
+      expect(markup).not.toContain(recipientId);
+    }
+  });
+
+  it.runIf(process.env.AGENDA_I02_EDGE === "1")(
+    "requires explicit review, rejects equivalent offsets and retries an unchanged reminder in Edge",
+    async () => {
+      const bundle = await build({
+        stdin: {
+          contents: `
+            import { createElement } from "react";
+            import { createRoot } from "react-dom/client";
+            import { ReminderPanel } from "./ReminderPanel";
+            createRoot(document.getElementById("root")).render(
+              createElement(ReminderPanel, {
+                locale: "en-US", appointmentId: "${appointmentId}", revision: 3,
+                onUnauthorized: () => { throw new Error("Unexpected sign-out"); },
+                onClose: () => {},
+              }),
+            );
+          `,
+          resolveDir: fileURLToPath(new URL("../src", import.meta.url)),
+        },
+        bundle: true,
+        write: false,
+        jsx: "automatic",
+        platform: "browser",
+        format: "iife",
+      });
+      const browser = await chromium.launch({ channel: "msedge" });
+      try {
+        const page = await browser.newPage();
+        page.setDefaultTimeout(5000);
+        const origin = "https://reminders-fixture.test";
+        const detail = `/api/v1/reminders/appointment/${appointmentId}`;
+        const writes: unknown[] = [];
+        await page.route("**/*", (route) => {
+          const url = new URL(route.request().url());
+          if (url.origin !== origin) return route.abort();
+          if (url.pathname === "/")
+            return route.fulfill({
+              contentType: "text/html",
+              body: '<html lang="en"><div id="root"></div></html>',
+            });
+          if (url.pathname === detail)
+            return route.fulfill({ json: { items: [], nextCursor: null } });
+          if (url.pathname === detail + "/recipients")
+            return route.fulfill({
+              json: {
+                items: [],
+                nextCursor: null,
+                ownerId: recipientId,
+                revision: 3,
+              },
+            });
+          if (url.pathname === "/api/v1/reminders/create") {
+            expect(route.request().method()).toBe("POST");
+            writes.push(route.request().postDataJSON());
+            return writes.length === 1
+              ? route.fulfill({ json: { status: "unknown" } })
+              : route.fulfill({ json: { status: "scheduled" } });
+          }
+          return route.fulfill({ status: 404 });
+        });
+        await page.goto(origin);
+        await page.addScriptTag({ content: bundle.outputFiles[0].text });
+        const button = (name: string) =>
+          page.getByRole("button", { name, exact: true });
+        await button("Load reminders and recipients").click();
+        await vi.waitFor(async () =>
+          expect(
+            await page.getByLabel("Recipient identifier").inputValue(),
+          ).toBe(recipientId),
+        );
+        await button("Add interval").click();
+        await page.getByLabel("Amount 1").fill("60");
+        await button("Add interval").click();
+        await page.getByLabel("Amount 2").fill("1");
+        await page.getByLabel("Unit 2").selectOption("hours");
+        await button("Review creation").click();
+        await page
+          .getByRole("alert")
+          .getByText(/distinct whole numbers/)
+          .waitFor();
+        expect(await button("Confirm creation").count()).toBe(0);
+        expect(writes).toEqual([]);
+
+        await button("Remove interval 2").click();
+        await button("Review creation").click();
+        const confirmation = button("Confirm creation");
+        await confirmation.waitFor();
+        expect(writes).toEqual([]);
+        await confirmation.click();
+        await page
+          .getByRole("alert")
+          .getByText(/could not be confirmed/)
+          .waitFor();
+        await button("Retry the same request").click();
+        await page
+          .getByRole("status")
+          .getByText("Operation confirmed.")
+          .waitFor();
+        const expected = {
+          appointmentId,
+          recipientId,
+          revision: 3,
+          customOffsetMs: [3_600_000],
+          confirmed: true,
+        };
+        expect(writes).toEqual([expected, expected]);
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000,
+  );
+});
 
 describe("I02 private web transport", () => {
   it("coalesces unauthorized safe reads into one refresh and retries the same requests", async () => {
