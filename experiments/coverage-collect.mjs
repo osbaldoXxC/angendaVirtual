@@ -98,14 +98,15 @@ if (
           "run",
           "--config",
           "vitest.full-coverage.config.mjs",
+          // Prepared recovery tests exercise multiple turns and worker shutdowns.
           "--test-timeout",
-          "15000",
+          "180000",
           "--coverage",
           "--coverage.provider=" + provider,
           "--coverage.reporter=json",
           "--coverage.reportsDirectory=" + directory,
         ],
-        { stdio: ["ignore", "inherit", "inherit"], timeout: 300_000 },
+        { stdio: ["ignore", "inherit", "inherit"], timeout: 600_000 },
       );
       if (result.error || result.status !== 0)
         throw result.error ?? new Error("Prepared coverage command failed");
