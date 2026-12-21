@@ -109,6 +109,9 @@ describe("PostgreSQL persistence constraints", () => {
         INSERT INTO calendars (id, owner_id)
         SELECT gen_random_uuid(), id FROM sample
       `;
+      // The planner may still have statistics from earlier fixtures. Measure
+      // this sample before inspecting the plan.
+      await tx.$executeRaw`ANALYZE calendars`;
       await tx.$executeRaw`SET LOCAL enable_seqscan = off`;
       const plan = await tx.$queryRaw`
         EXPLAIN (FORMAT JSON)
@@ -116,6 +119,8 @@ describe("PostgreSQL persistence constraints", () => {
       `;
       expect(JSON.stringify(plan)).toContain("calendars_owner_id_key");
       await tx.$executeRaw`ROLLBACK TO SAVEPOINT lookup_sample`;
+      // The row estimate in pg_class survives rollback to the savepoint.
+      await tx.$executeRaw`ANALYZE calendars`;
     });
   });
 
