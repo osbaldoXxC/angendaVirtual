@@ -46,6 +46,12 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 
 ## IN_PROGRESS
 
+Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
+
+## BLOCKED
+
+## DONE
+
 ### T-030 — I02 — Integración y gates
 
 - **ID:** T-030
@@ -148,8 +154,6 @@ T-030b · [PR #126](https://github.com/osbaldoXxC/angendaVirtual/pull/126) integ
 
 - **Ensayo API 34 en Máquina A.** Android 14 x86_64 sin red, APK de laboratorio v3 en `2eb04d6…` con bundle previo a Expo Crypto. LOGIN ficticio y huella virtual, detalle de asignación visible, revocación 403 elimina detalle y muestra acceso perdido, y retorno desde segundo plano exige desbloqueo. El intento de consentimiento detectó la ausencia de `globalThis.crypto.randomUUID` en Hermes; sustituido en `9a7af4d` con autorización. Falta compilar y repetir con la nueva dependencia nativa antes de declarar permisos y edición aprobados. Despliegue, tokens de push reales y lectores de pantalla físicos quedan en I02.
 
-Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TASKS en commit separado. Publicar solo bajo G3 vigente.
-
 ### T-031 — I03 — Entrega manual autorizada
 
 - **ID:** T-031
@@ -164,8 +168,8 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** Codex (Máquina A)
-- **Estado:** IN_PROGRESS · Ensayo local superado. A conserva lease/T-031 en [PR #130](https://github.com/osbaldoXxC/angendaVirtual/pull/130).
-- **Validación IA:** T-030 integrado. [Ensayo G13](docs/operacion/ENTREGA-I03.md) desde 97b7a9c con Docker Linux AMD64, HTTPS, migración PostgreSQL de 78 a 80, respaldo SHA-256 y recuperación a 78 con propietario y calendario intactos. La operación real permanece como deuda I03.
+- **Estado:** DONE · Máquina A · [PR #130](https://github.com/osbaldoXxC/angendaVirtual/pull/130), squash `a88520b`. Sin dependientes pendientes.
+- **Validación IA:** T-030 integrado. [Ensayo G13](docs/operacion/ENTREGA-I03.md) desde 97b7a9c con Docker Linux AMD64, HTTPS, migración PostgreSQL de 78 a 80, respaldo SHA-256 y recuperación a 78 con propietario y calendario intactos. Repetición y revisión independiente sobre `c238a03` en el PR, imagen `sha256:e70e554a72d2a27ba0462a17e72fedb3411be1209c46ac91f97b779951096c03`. pnpm verify y los cuatro controles de CI pasaron. La operación real permanece como deuda I03.
 - **Subtareas de la ficha**
   - I03.01. Verificar SHA/digest del entregable sin promover a main
   - I03.02. verificar backup y rollback
@@ -173,10 +177,6 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
   - I03.04. simular ventana y aviso
   - I03.05. ensayar publicación y despliegue en local
   - I03.06. verificación y reporte
-
-## BLOCKED
-
-## DONE
 
 ### T-028 — ML10 — Voz y TTS
 
