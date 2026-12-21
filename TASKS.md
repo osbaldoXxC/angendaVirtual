@@ -35,6 +35,7 @@ Serializar A05 antes de A07 en `owned-agenda-http.ts` y `timed-appointment-http.
 | `apps/backend/prisma/migrations/**` | — | Sin ticket activo. Comprueba el lease remoto antes de adquirir el contrato. |
 | Tipos exportados en `packages/**` | — | Libre. Validar las rutas al delimitar los contratos de cada ticket. |
 | `apps/backend/src/application-http.ts` | — | T-026 integrado. Comprobar el lease remoto antes de reclamar el contrato. |
+| `apps/web/src/NluConversation.tsx` | T-028 · A | Reserva atómica `lease/contract-nlu-conversation` sobre `16afa1c` tras integrar T-026. |
 | `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/offline/sqlcipher-candidate.ts` | — | Cierre T-018 integrado. Comprobar el lease remoto antes del siguiente escritor. |
 
 Al adquirir el lease de un contrato compartido, registra el ID responsable para auditoría. Actualiza el registro al cerrar o devolver el ticket.
