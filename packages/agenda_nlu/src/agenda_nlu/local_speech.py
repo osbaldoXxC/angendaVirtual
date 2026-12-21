@@ -55,17 +55,21 @@ class LocalSpeechController:
         except Exception:
             return False
 
-    def _stop(self):
-        self._scope, self._state = None, 'stopping'
+    def _stop(self) -> bool:
+        if self._state == 'stopping':
+            return False
+        self._state = 'stopping'
         try:
             self._engine.stop()
         except Exception:
-            pass
-        finally:
-            self._state = 'idle'
+            # Keep ownership until the engine acknowledges stop.
+            self._state = 'stop_failed'
+            return False
+        self._scope, self._state = None, 'idle'
+        return True
 
     def _still_allowed(self, scope):
-        if self._scope != scope:
+        if self._scope != scope or self._state in ('stopping', 'stop_failed'):
             return False
         if self._allowed(scope):
             return True
@@ -120,8 +124,9 @@ class LocalSpeechController:
                 self._stop()
                 return SpeechOutcome('denied')
             if action == 'stop':
-                self._stop()
-                return SpeechOutcome('stopped')
+                return SpeechOutcome('stopped' if self._stop() else 'unavailable')
+            if self._state in ('stopping', 'stop_failed'):
+                return SpeechOutcome('unavailable')
             if action == 'rate' and (type(rate) not in (int, float) or rate not in RATES):
                 return SpeechOutcome('invalid')
             if (action == 'pause' and self._state != 'playing') or (action == 'resume' and self._state != 'paused'):
