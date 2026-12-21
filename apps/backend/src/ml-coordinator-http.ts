@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
+import { Readable } from "node:stream";
 import { z } from "zod";
 import {
   getAuthWebOrigin,
@@ -23,6 +24,7 @@ import {
 import { readAppointmentAccessToken } from "./timed-appointment-http.js";
 
 const empty = z.strictObject({});
+const maxWavBytes = 44 + 60 * 16_000 * 2;
 const historyStatus = {
   deleted: 204,
   invalid: 400,
@@ -333,6 +335,136 @@ export function createMlCoordinatorRouter({
           response.status(503).end();
         }
       });
+  }
+  const voice = textRuntime?.voice;
+  if (voice && channel.kind === "web") {
+    type Operation = (
+      token: string,
+      request: Request,
+      signal: AbortSignal,
+    ) => Promise<{ status: string }>;
+    const handle =
+      (operation: Operation) =>
+      async (request: Request, response: Response) => {
+        const token = readAppointmentAccessToken(request, channel);
+        if (!token) {
+          response.status(401).end();
+          return;
+        }
+        const controller = new AbortController();
+        const stop = () => controller.abort();
+        response.once("close", stop);
+        try {
+          const value = await operation(token, request, controller.signal);
+          if (controller.signal.aborted) return;
+          if (value.status === "unavailable") {
+            response.status(503).end();
+            return;
+          }
+          if (value.status === "revoked") {
+            response.status(204).end();
+            return;
+          }
+          if (value.status === "media") {
+            response.status(415).end();
+            return;
+          }
+          if (value.status === "length") {
+            response.status(413).end();
+            return;
+          }
+          sendAuthJson(response, value.status === "invalid" ? 400 : 200, value);
+        } catch {
+          if (!controller.signal.aborted) response.status(503).end();
+        } finally {
+          response.removeListener("close", stop);
+        }
+      };
+
+    router
+      .route("/voice/configure")
+      .options(handleAuthPreflight(origin, "POST"))
+      .post(
+        post,
+        readAuthJson,
+        handle((token, request, signal) =>
+          voice.configure(token, request.body, signal),
+        ),
+      );
+    router
+      .route("/voice/:id/transcribe/:revision")
+      .options(handleAuthPreflight(origin, "POST"))
+      .post(
+        post,
+        handle(async (token, request, signal) => {
+          if (
+            request.get("Content-Type") !== "audio/wav" ||
+            (request.get("Content-Encoding") ?? "identity") !== "identity"
+          )
+            return { status: "media" };
+          const length = request.get("Content-Length") ?? "";
+          if (
+            !/^[1-9]\d{0,6}$/.test(length) ||
+            Number(length) < 44 ||
+            Number(length) > maxWavBytes
+          )
+            return { status: "length" };
+          const revision = Number(request.params.revision);
+          if (!Number.isSafeInteger(revision) || revision < 1)
+            return { status: "invalid" };
+          return voice.transcribe(
+            token,
+            request.params.id,
+            revision,
+            () =>
+              Readable.from(
+                (async function* () {
+                  for await (const chunk of request.iterator({
+                    destroyOnReturn: false,
+                  })) {
+                    for (let offset = 0; offset < chunk.length; offset += 65536)
+                      yield chunk.subarray(offset, offset + 65536);
+                  }
+                })(),
+                { objectMode: false },
+              ),
+            signal,
+          );
+        }),
+      );
+    router
+      .route("/voice/:id/prepare")
+      .options(handleAuthPreflight(origin, "POST"))
+      .post(
+        post,
+        readAuthJson,
+        handle((token, request, signal) =>
+          voice.prepare(token, request.params.id, request.body, signal),
+        ),
+      );
+    router
+      .route("/voice/:id/click")
+      .options(handleAuthPreflight(origin, "POST"))
+      .post(
+        post,
+        readAuthJson,
+        handle((token, request) =>
+          voice.click(token, request.params.id, request.body),
+        ),
+      );
+    router
+      .route("/voice/:id/revoke")
+      .options(handleAuthPreflight(origin, "POST"))
+      .post(
+        post,
+        readAuthJson,
+        handle(async (token, request) => {
+          if (!empty.safeParse(request.body).success)
+            return { status: "invalid" };
+          await voice.revoke(token, request.params.id);
+          return { status: "revoked" };
+        }),
+      );
   }
   return router;
 }

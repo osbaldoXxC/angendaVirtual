@@ -19,6 +19,7 @@ import {
   createNluAdmissionExperiment,
 } from "./nlu-redis-coordinator.js";
 import { pythonTextInference } from "./nlu-python-worker.js";
+import { pythonWavTranscription } from "./stt-python-worker.js";
 
 type ApplicationInput = Omit<
   Parameters<typeof createResendPostgresAdmissionApplication>[0],
@@ -259,6 +260,13 @@ async function main(): Promise<void> {
             path("AGENDA_NLU_SOURCE_PATH"),
             path("AGENDA_NLU_MODEL_ROOT"),
           ),
+          transcribe: process.env.AGENDA_STT_MODEL_PATH
+            ? pythonWavTranscription(
+                path("AGENDA_NLU_PYTHON_PATH"),
+                path("AGENDA_NLU_SOURCE_PATH"),
+                path("AGENDA_STT_MODEL_PATH"),
+              )
+            : undefined,
           opaqueAccount: (actorId: string) => opaqueNluAccount(nluKey, actorId),
         }
       : undefined;

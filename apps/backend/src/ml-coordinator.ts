@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
+import type { Readable } from "node:stream";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
@@ -11,6 +12,8 @@ import { nluStoppedBeforeInference } from "./nlu-queue-policy.js";
 import { authorizedScope as authorizeExecutionScope } from "./nlu-text-turn.js";
 import type { createNluAdmissionExperiment } from "./nlu-redis-coordinator.js";
 import { NluReviewSession } from "./nlu-review-session.js";
+import { VoiceReviewSession } from "./voice-review-session.js";
+import type { WavTranscription } from "./stt-python-worker.js";
 import {
   purgeExpiredPrivateHistory,
   recordPrivateHistoryTurn,
@@ -695,12 +698,36 @@ const textSubmission = z.strictObject({
     .max(5),
   continuationId: identifier.nullish(),
 });
-type QueuedText = z.output<typeof textSubmission> & {
+type QueuedScope = {
   accessToken: string;
   scope: MlAdmissionScope;
   account: string;
   abort: AbortController;
 };
+type QueuedText = QueuedScope &
+  z.output<typeof textSubmission> & { kind: "text" };
+const voiceUnavailable = { status: "unavailable" } as const;
+type VoiceOutcome =
+  | Awaited<ReturnType<VoiceReviewSession["transcribe"]>>
+  | Awaited<ReturnType<VoiceReviewSession["prepareReviewed"]>>;
+type QueuedVoice = QueuedScope & {
+  kind: "STT" | "NLU";
+  run: (dispatch: Dispatch, infer: TextInference) => Promise<VoiceOutcome>;
+  complete: (value: VoiceOutcome) => void;
+};
+type QueuedJob = QueuedText | QueuedVoice;
+type VoiceConversation = {
+  scope: MlAdmissionScope;
+  review: VoiceReviewSession;
+  cancel: AbortController;
+  expires: ReturnType<typeof setTimeout>;
+  running: boolean;
+};
+const voicePreparation = textSubmission
+  .omit({ ownerId: true, continuationId: true })
+  .extend({
+    revision: z.number().int().positive(),
+  });
 
 /** Hosts one volatile turn pool next to the shared Redis scheduler. The supplied
  * account mapping must remain identical across sessions using this scheduler. */
@@ -711,9 +738,12 @@ export function createMlTextRuntime(input: {
   infer: TextInference;
   clock: () => Date;
   feedbackEnabled?: boolean;
+  transcribe?: WavTranscription;
 }) {
   const { prisma, redis, opaqueAccount, infer, clock } = input;
-  const pending = new Map<string, QueuedText>();
+  const transcribe = input.transcribe;
+  const pending = new Map<string, QueuedJob>();
+  const voices = new Map<string, VoiceConversation>();
   const results = new Map<
     string,
     {
@@ -739,7 +769,7 @@ export function createMlTextRuntime(input: {
       }
     | undefined;
   let running: Promise<void> | undefined;
-  let executing: { id: string; job: QueuedText } | undefined;
+  let executing: { id: string; job: QueuedJob } | undefined;
   let scheduled: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   let closing: Promise<void> | undefined;
@@ -839,7 +869,7 @@ export function createMlTextRuntime(input: {
     }
   }
 
-  function watchExecution(id: string, job: QueuedText) {
+  function watchExecution(id: string, job: QueuedScope) {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     const scheduleCheck = () => {
@@ -1045,44 +1075,59 @@ export function createMlTextRuntime(input: {
         const second = await infer(text, execution);
         return second === nluStoppedBeforeInference ? null : second;
       };
-      const review = new NluReviewSession();
       const stopWatching = watchExecution(grant.jobId, job);
-      const value = await review
-        .prepare(
-          bindRunningText(
-            prisma,
-            promoted.dispatch,
-            job.accessToken,
-            job.text,
-            job.controls,
-            inferWithRetry,
-            clock,
-            job.continuationId,
-          ),
-        )
-        .finally(stopWatching);
-      if (
-        value.status !== "unavailable" &&
-        !job.abort.signal.aborted &&
-        results.size < 1000
-      ) {
-        results.set(grant.jobId, {
-          scope: job.scope,
-          value,
-          review,
-          published: false,
-        });
-        const expires = setTimeout(
-          () => discardResult(grant.jobId),
-          terminalRetentionMs,
-        );
-        expires.unref();
-      } else review.close();
+      let voiceResult: VoiceOutcome = voiceUnavailable;
+      let textResult:
+        Awaited<ReturnType<NluReviewSession["prepare"]>> | undefined;
+      try {
+        if (job.kind === "text" && promoted.kind === "NLU") {
+          const review = new NluReviewSession();
+          textResult = await review.prepare(
+            bindRunningText(
+              prisma,
+              promoted.dispatch,
+              job.accessToken,
+              job.text,
+              job.controls,
+              inferWithRetry,
+              clock,
+              job.continuationId,
+            ),
+          );
+          if (
+            textResult.status !== "unavailable" &&
+            !job.abort.signal.aborted &&
+            results.size < 1000
+          ) {
+            results.set(grant.jobId, {
+              scope: job.scope,
+              value: textResult,
+              review,
+              published: false,
+            });
+            const expires = setTimeout(
+              () => discardResult(grant.jobId),
+              terminalRetentionMs,
+            );
+            expires.unref();
+          } else review.close();
+        } else if (job.kind === promoted.kind) {
+          voiceResult = await job
+            .run(promoted.dispatch, inferWithRetry)
+            .catch(() => voiceUnavailable);
+        }
+      } finally {
+        stopWatching();
+      }
+      const outcome = (textResult ?? voiceResult).status;
       // The worker promise settles only after the child has stopped.
       const done = await settleStoppedMlGrantWithRetry(
         prisma,
         promoted.dispatch,
-        job.abort.signal.aborted || value.status === "unavailable"
+        job.abort.signal.aborted ||
+          outcome === "unavailable" ||
+          outcome === "stale" ||
+          outcome === "invalid"
           ? "failed"
           : "succeeded",
         clock,
@@ -1104,8 +1149,14 @@ export function createMlTextRuntime(input: {
       if (done.terminal !== "SUCCEEDED") discardResult(grant.jobId);
       // Feedback and proposal actions become available after the history write.
       // Keep the Redis grant during this write so another host cannot claim it.
-      if (done.terminal === "SUCCEEDED" && !closed && !job.abort.signal.aborted)
-        await storeHistory(job, value).catch(() => {});
+      if (
+        done.terminal === "SUCCEEDED" &&
+        !closed &&
+        !job.abort.signal.aborted &&
+        job.kind === "text" &&
+        textResult
+      )
+        await storeHistory(job, textResult).catch(() => {});
       const originalReleased = await confirmRedisStop(grant.jobId, grantId);
       const replacementReleased =
         !unconfirmedRetryGrant ||
@@ -1125,10 +1176,20 @@ export function createMlTextRuntime(input: {
       }
       const result = results.get(grant.jobId);
       if (result) result.published = true;
+      if (job.kind !== "text" && !closed && !job.abort.signal.aborted) {
+        if (
+          done.terminal === "SUCCEEDED" ||
+          outcome === "stale" ||
+          outcome === "invalid"
+        )
+          job.complete(voiceResult);
+      }
     } catch {
       if (executing) discardResult(executing.id);
       // An unverified stop or coordinator failure cannot release the slot.
     } finally {
+      const job = executing?.job;
+      if (job && job.kind !== "text") job.complete(voiceUnavailable);
       executing = undefined;
     }
   }
@@ -1152,19 +1213,19 @@ export function createMlTextRuntime(input: {
     }
   }
 
-  async function admitText(accessToken: string, body: unknown) {
-    const parsed = textSubmission.safeParse(body);
-    if (!parsed.success) return { status: "invalid" as const };
+  async function admitJob(
+    accessToken: string,
+    ownerId: string,
+    kind: "NLU" | "STT",
+    makeJob: (base: QueuedScope) => QueuedJob | undefined,
+  ) {
     let queuedAt = 0;
     let reservation: { id: string; account: string } | undefined;
     try {
       const admitted = await admitMlJob(
         prisma,
         accessToken,
-        {
-          ownerId: parsed.data.ownerId,
-          kind: "NLU",
-        },
+        { ownerId, kind },
         clock,
         {
           async admit(jobId, actorId) {
@@ -1184,18 +1245,20 @@ export function createMlTextRuntime(input: {
       );
       if (admitted.status !== "admitted" || !admitted.scope) return admitted;
       if (!reservation) return { status: "unavailable" as const };
-      const job: QueuedText = {
-        ...parsed.data,
+      const job = makeJob({
         accessToken,
         scope: admitted.scope,
         account: reservation.account,
         abort: new AbortController(),
-      };
-      if (closed) return { status: "unavailable" as const };
+      });
+      if (closed || !job || job.abort.signal.aborted) return voiceUnavailable;
       pending.set(admitted.jobId, job);
       reservation = undefined;
       const expire = setTimeout(
-        () => pending.delete(admitted.jobId),
+        () => {
+          pending.get(admitted.jobId)?.abort.abort();
+          pending.delete(admitted.jobId);
+        },
         Math.max(0, queuedAt + 60_000 - clock().getTime()),
       );
       expire.unref();
@@ -1208,17 +1271,217 @@ export function createMlTextRuntime(input: {
     }
   }
 
-  return {
-    async submit(accessToken: string, body: unknown) {
-      if (closed) return { status: "unavailable" as const };
-      const admission = admitText(accessToken, body);
-      admissions.add(admission);
+  async function submitJob(...args: Parameters<typeof admitJob>) {
+    if (closed) return voiceUnavailable;
+    const admission = admitJob(...args);
+    admissions.add(admission);
+    try {
+      return await admission;
+    } finally {
+      admissions.delete(admission);
+      schedule();
+    }
+  }
+
+  function revokeVoice(id: string) {
+    const voice = voices.get(id);
+    if (!voice) return;
+    voices.delete(id);
+    clearTimeout(voice.expires);
+    voice.cancel.abort();
+    voice.review.close();
+  }
+
+  async function voiceFor(accessToken: string, rawId: unknown) {
+    const parsed = identifier.safeParse(rawId);
+    if (!parsed.success || closed) return;
+    const id = parsed.data;
+    const voice = voices.get(id);
+    if (
+      !voice ||
+      !(await authorizeExecutionScope(prisma, accessToken, voice.scope, clock))
+    )
+      return;
+    return voices.get(id) === voice ? { id, voice } : undefined;
+  }
+
+  async function runVoice(
+    accessToken: string,
+    rawId: unknown,
+    kind: QueuedVoice["kind"],
+    requestSignal: AbortSignal,
+    run: (
+      review: VoiceReviewSession,
+      dispatch: Dispatch,
+      infer: TextInference,
+    ) => Promise<VoiceOutcome>,
+  ): Promise<VoiceOutcome> {
+    const current = await voiceFor(accessToken, rawId);
+    if (!current || current.voice.running || requestSignal.aborted)
+      return voiceUnavailable;
+    const { voice } = current;
+    voice.running = true;
+    try {
+      const signal = AbortSignal.any([requestSignal, voice.cancel.signal]);
+      let complete!: (value: VoiceOutcome) => void;
+      const done = new Promise<VoiceOutcome>((resolve) => {
+        complete = resolve;
+      });
+      let jobAbort: AbortController | undefined;
+      const admitted = await submitJob(
+        accessToken,
+        voice.scope.ownerId,
+        kind,
+        (base) => {
+          if (
+            signal.aborted ||
+            base.scope.actorId !== voice.scope.actorId ||
+            base.scope.sessionId !== voice.scope.sessionId ||
+            base.scope.linkRevision !== voice.scope.linkRevision
+          )
+            return;
+          jobAbort = base.abort;
+          return {
+            ...base,
+            kind,
+            run: (dispatch, retry) => run(voice.review, dispatch, retry),
+            complete,
+          };
+        },
+      );
+      if (admitted.status !== "admitted" || !jobAbort) return voiceUnavailable;
+      const abort = jobAbort;
+      const { jobId } = admitted;
+      const stop = () => {
+        abort.abort();
+        pending.delete(jobId);
+        void discardWaiting(
+          jobId,
+          accessToken,
+          opaqueAccount(voice.scope.actorId),
+        );
+      };
+      const abortJob = () => complete(voiceUnavailable);
+      abort.signal.addEventListener("abort", abortJob, { once: true });
+      signal.addEventListener("abort", stop, { once: true });
       try {
-        return await admission;
+        if (signal.aborted) stop();
+        if (abort.signal.aborted) abortJob();
+        return await done;
       } finally {
-        admissions.delete(admission);
-        schedule();
+        signal.removeEventListener("abort", stop);
+        abort.signal.removeEventListener("abort", abortJob);
       }
+    } finally {
+      voice.running = false;
+    }
+  }
+
+  const voice = transcribe
+    ? {
+        async configure(
+          accessToken: string,
+          settings: unknown,
+          signal: AbortSignal,
+        ) {
+          if (closed || voices.size >= 1000 || signal.aborted)
+            return voiceUnavailable;
+          const scope = await prisma.$transaction(async (tx) => {
+            const actor = await authenticateAccessToken(tx, accessToken, clock);
+            if (
+              !actor ||
+              !(await authorizedScope(tx, actor.userId, actor.userId))
+            )
+              return;
+            return {
+              actorId: actor.userId,
+              ownerId: actor.userId,
+              sessionId: actor.sessionId,
+              linkRevision: null,
+            };
+          });
+          if (!scope) return voiceUnavailable;
+          const review = new VoiceReviewSession(prisma, scope, clock);
+          const configured = await review.configure(accessToken, settings);
+          if (
+            configured.status !== "configured" ||
+            closed ||
+            signal.aborted ||
+            voices.size >= 1000
+          ) {
+            review.close();
+            return voiceUnavailable;
+          }
+          const id = randomUUID();
+          const expires = setTimeout(() => revokeVoice(id), 30 * 60_000);
+          expires.unref();
+          voices.set(id, {
+            review,
+            scope,
+            expires,
+            cancel: new AbortController(),
+            running: false,
+          });
+          return { ...configured, id };
+        },
+        transcribe(
+          accessToken: string,
+          id: unknown,
+          revision: number,
+          open: () => Readable,
+          signal: AbortSignal,
+        ) {
+          return runVoice(accessToken, id, "STT", signal, (review, dispatch) =>
+            review.transcribe(
+              dispatch,
+              accessToken,
+              revision,
+              open,
+              transcribe,
+            ),
+          );
+        },
+        async prepare(
+          accessToken: string,
+          id: unknown,
+          body: unknown,
+          signal: AbortSignal,
+        ) {
+          const parsed = voicePreparation.safeParse(body);
+          if (!parsed.success) return { status: "invalid" } as const;
+          return runVoice(
+            accessToken,
+            id,
+            "NLU",
+            signal,
+            (review, dispatch, retry) =>
+              review.prepareReviewed(dispatch, accessToken, parsed.data, retry),
+          );
+        },
+        async click(accessToken: string, id: unknown, body: unknown) {
+          const current = await voiceFor(accessToken, id);
+          return current && !current.voice.running
+            ? current.voice.review.click(accessToken, body)
+            : voiceUnavailable;
+        },
+        async revoke(accessToken: string, id: unknown) {
+          const current = await voiceFor(accessToken, id);
+          if (current) revokeVoice(current.id);
+        },
+      }
+    : undefined;
+
+  return {
+    voice,
+    async submit(accessToken: string, body: unknown) {
+      if (closed) return voiceUnavailable;
+      const parsed = textSubmission.safeParse(body);
+      if (!parsed.success) return { status: "invalid" as const };
+      return submitJob(accessToken, parsed.data.ownerId, "NLU", (base) => ({
+        ...base,
+        ...parsed.data,
+        kind: "text",
+      }));
     },
     /** Discard volatile turns without freeing a worker that has not stopped. */
     close() {
@@ -1227,10 +1490,12 @@ export function createMlTextRuntime(input: {
       clearTimeout(scheduled);
       scheduled = undefined;
       executing?.job.abort.abort();
+      for (const id of voices.keys()) revokeVoice(id);
       for (const id of results.keys()) discardResult(id);
       historyContinuations.clear();
       const waiting = [...pending];
       pending.clear();
+      for (const [, job] of waiting) job.abort.abort();
       closing = Promise.allSettled([
         ...admissions,
         ...waiting.map(([id, job]) =>

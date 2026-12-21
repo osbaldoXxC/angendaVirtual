@@ -35,6 +35,7 @@ Serializar A05 antes de A07 en `owned-agenda-http.ts` y `timed-appointment-http.
 | `apps/backend/prisma/migrations/**` | — | Sin ticket activo. Comprueba el lease remoto antes de adquirir el contrato. |
 | Tipos exportados en `packages/**` | — | Libre. Validar las rutas al delimitar los contratos de cada ticket. |
 | `apps/backend/src/application-http.ts` | — | T-026 integrado. Comprobar el lease remoto antes de reclamar el contrato. |
+| `apps/web/src/NluConversation.tsx` | T-028 · A | Reserva atómica `lease/contract-nlu-conversation` sobre `16afa1c` tras integrar T-026. |
 | `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/offline/sqlcipher-candidate.ts` | — | Cierre T-018 integrado. Comprobar el lease remoto antes del siguiente escritor. |
 
 Al adquirir el lease de un contrato compartido, registra el ID responsable para auditoría. Actualiza el registro al cerrar o devolver el ticket.
@@ -46,7 +47,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 ### T-028 — ML10 — Voz y TTS
 
 - **ID:** T-028
-- **Assignee/Machine:** —
+- **Assignee/Machine:** A
 - **Ficha de origen:** [ML10](docs/gobierno/tareas/ML10.md) · F05 · P1
 - **Objetivo:** Completar la interacción de texto y voz, con TTS local candidato, controles de reproducción y alternativa textual.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
@@ -57,8 +58,11 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10) Flujo E2E sin acceso indebido, voz automática solo entrada voz, permisos por tipo, alternativa textual.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · T-026 y T-027 integrados. Continúa la integración de ML10.
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** IN_PROGRESS · T-026 y T-027 integrados. Continúa la integración de ML10.
+- **Montaje STT autorizado por el propietario** en `apps/backend/src/ml-coordinator.ts`, `apps/backend/src/ml-coordinator-http.ts`, `apps/backend/src/server.ts` y pruebas de integración de T-028. Mantener la sesión de revisión vigente, la plaza global compartida y los datos sintéticos en RAM.
+- **Evidencia previa:** Filtro de datos por tipo y revocación de ámbito sobre `9e55220` y `5f7eb69`. Cinco pruebas Node PASS, incluida la matriz de 32 combinaciones de permisos; la rama conserva el ensayo web sintético `eebd087`.
+- **Evaluación local ML10.02:** Windows AMD64, Python 3.12.4 y Piper 1.9.2, wheel oficial GPL-3.0-or-later verificado (`0c89e953a9a8dd43fbac1137774607a6d8dc41364575c8ac743e17f5b1ff526c`). Voz candidata `es_MX-ald-medium`, ref `4a409e3`. La ficha de la voz declara Unlicense para su conjunto de datos y CC0 para el modelo base. SHA-256 ONNX `6ca4b9bc22b3fa19792c212822186fa0f34cb73c1bdced6be83e4038aa946e10`, configuración `f0c958eed7d2de607746a9b3b140f0eafa9c58ab08eef472d0105f852ed5d3c4`. 42 síntesis en RAM con tres frases ficticias. PCM válido mono/22.050 Hz, carga local 717,35 ms y mediana 129,00 ms a 1×. Velocidades 0,5×/1×/2× con medianas de duración 5,735/3,088/1,741 s. Se midió en un equipo con otras validaciones activas. Quedan por evaluar reproducción, inteligibilidad, batería y empaquetado por plataforma en I02. [Piper en PyPI](https://pypi.org/project/piper-tts/1.9.2/), [ficha de ald](https://huggingface.co/rhasspy/piper-voices/blob/4a409e3/es/es_MX/ald/medium/MODEL_CARD).
 - **Programación independiente:** 03/06 · Filtro de voz y retorno a texto sin sintetizador.
 - **Rutas del corte:** `apps/web/src/localVoiceFeedback.ts`, `apps/web/tests/local-voice-feedback.test.cjs`.
 - **Aceptación local:** Todos los tipos sensibles apagados inicialmente y silencio si no se verifica el permiso.

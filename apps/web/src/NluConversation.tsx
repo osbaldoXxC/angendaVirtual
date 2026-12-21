@@ -202,14 +202,20 @@ function publicNluResult(value: unknown): NluPrepared {
 /** Submit once, observe the same authenticated job, and keep only its ID in RAM. */
 export function createHttpNluTransport({
   feedbackEnabled = false,
-}: { feedbackEnabled?: boolean } = {}): NluTransport {
+  voiceEnabled = import.meta.env?.VITE_AGENDA_NLU_VOICE === "1",
+}: { feedbackEnabled?: boolean; voiceEnabled?: boolean } = {}): NluTransport {
   let generation = 0;
   let jobId: string | undefined;
+  let voiceId: string | undefined;
   let interruptPreparation: (() => void) | undefined;
 
   function cancel(id: string) {
     void post(`${nluRoot}${id}/cancel`, {}).catch(() => {});
   }
+
+  const revokeVoice = (id: string) => {
+    void post(`${nluRoot}voice/${id}/revoke`, {}).catch(() => {});
+  };
 
   function close() {
     generation++;
@@ -218,9 +224,136 @@ export function createHttpNluTransport({
     const current = jobId;
     jobId = undefined;
     if (current) cancel(current);
+    const currentVoice = voiceId;
+    voiceId = undefined;
+    if (currentVoice) revokeVoice(currentVoice);
   }
 
+  async function voiceRequest(
+    operation: string,
+    body: Blob | object,
+    signal: AbortSignal,
+  ) {
+    const id = voiceId;
+    if (!id || signal.aborted) return;
+    const audio = body instanceof Blob;
+    try {
+      const response = await fetch(`${nluRoot}voice/${id}/${operation}`, {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        headers: {
+          Accept: "application/json",
+          "X-Agenda-CSRF": "1",
+          "Content-Type": audio ? "audio/wav" : "application/json",
+        },
+        body: audio ? body : JSON.stringify(body),
+        signal,
+      });
+      if (signal.aborted || voiceId !== id) return;
+      if (response.status === 401) return nluUnauthorized;
+      if (
+        response.status === 400 ||
+        response.status === 413 ||
+        response.status === 415
+      )
+        return { status: "invalid" } as const;
+      if (!response.ok) return;
+      const result = await response.json();
+      if (
+        !signal.aborted &&
+        voiceId === id &&
+        typeof result?.status === "string"
+      )
+        return result;
+    } catch {
+      return;
+    }
+  }
+
+  const voice: VoiceTransport | undefined = voiceEnabled
+    ? {
+        async configure(settings, signal) {
+          const expected = generation;
+          if (signal.aborted) return nluUnavailable;
+          try {
+            const response = await post(`${nluRoot}voice/configure`, settings);
+            if (!response.ok) return nluUnavailable;
+            const value = await response.json();
+            if (
+              value?.status !== "configured" ||
+              !jobIdPattern.test(value.id) ||
+              !Number.isSafeInteger(value.revision) ||
+              value.revision < 1
+            )
+              return nluUnavailable;
+            if (expected !== generation || signal.aborted) {
+              revokeVoice(value.id);
+              return nluUnavailable;
+            }
+            if (voiceId) revokeVoice(voiceId);
+            voiceId = value.id;
+            return { status: "configured", revision: value.revision };
+          } catch {
+            return nluUnavailable;
+          }
+        },
+        async transcribe(audio, signal, privacyRevision) {
+          if (
+            audio.type !== "audio/wav" ||
+            audio.size < 44 ||
+            audio.size > 1_920_044 ||
+            !Number.isSafeInteger(privacyRevision) ||
+            privacyRevision < 1
+          )
+            return { status: "invalid" };
+          const result = await voiceRequest(
+            `transcribe/${privacyRevision}`,
+            audio,
+            signal,
+          );
+          if (
+            result?.status === "review_required" &&
+            typeof result.text === "string" &&
+            result.text.length <= 1024 &&
+            Number.isSafeInteger(result.revision) &&
+            result.revision > 0
+          )
+            return {
+              status: "review_required",
+              text: result.text,
+              revision: result.revision,
+            };
+          if (result?.status === "invalid" || result?.status === "stale")
+            return { status: result.status };
+          return nluUnavailable;
+        },
+        async prepare(input, signal) {
+          const result = await voiceRequest("prepare", input, signal);
+          if (result?.status === "unauthorized") return nluUnauthorized;
+          const value = publicNluResult(result);
+          return Number.isSafeInteger(result?.transcriptRevision) &&
+            result.transcriptRevision > 0
+            ? { ...value, transcriptRevision: result.transcriptRevision }
+            : value;
+        },
+        async click(event, signal) {
+          const result = await voiceRequest("click", event, signal);
+          return result
+            ? {
+                status: result.status,
+                ...(typeof result.confirmationToken === "string"
+                  ? { confirmationToken: result.confirmationToken }
+                  : {}),
+              }
+            : nluUnavailable;
+        },
+      }
+    : undefined;
+
   return {
+    voice,
     close,
     feedback: feedbackEnabled
       ? async (value) => {
