@@ -14,6 +14,7 @@ $paths = @(
     'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml',
     'apps/backend/package.json', 'apps/backend/prisma.config.ts', 'apps/backend/prisma', 'apps/backend/src',
     'apps/mobile/package.json', 'apps/mobile/modules/offline-monotonic/package.json', 'apps/web/package.json',
+    'packages/shared/src/relative-day.ts', 'packages/shared/src/spanish-duration.ts',
     'packages/shared/package.json', 'infra/terraform/agenda/runtime/Dockerfile.backend'
 )
 try {
