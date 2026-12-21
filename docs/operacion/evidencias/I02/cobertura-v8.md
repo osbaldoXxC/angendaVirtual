@@ -160,3 +160,48 @@ Huellas SHA-256 de los mapas originales de Vitest y del informe de Edge.
 - V8 `bd92d25646647d561202aed253560c7d20a8862409cc4480afe9d6de0580a6b7`
 - Istanbul `0c261c7cb8ee0ca7482909d10d5770c770bbdcce5eff5972e53d945197cc5b00`
 - Edge `c43f4fb0989e770fac83eb6599cdc341daa89a9f1b15266531ea5a06093e3249`
+
+
+### T-030 · AP763 y G05 · Campaña de cobertura de Máquina A
+
+Medición del 21 de diciembre de 2026 sobre `8389bd9d637b9b563ab2fe925956abc8e792e152` en Windows, Node 24.22.3, pnpm 11.25.0 y Vitest 5.1.1. [Informe por área y huellas SHA-256](cobertura-t030.json). El perfil combinado usa Istanbul para Móvil y V8 para las demás rutas. Ambos informes validaron las mismas 331 fuentes contra Git. Cada fuente aporta un solo mapa y los porcentajes se calculan sobre la suma de contadores, sin promediar porcentajes.
+
+| Área o perfil | Líneas | Funciones | Ramas | Sentencias |
+| --- | ---: | ---: | ---: | ---: |
+| Web (86) | 6603/6748 (97,85 %) | 1230/1258 (97,77 %) | 8396/9181 (91,44 %) | 7069/7555 (93,56 %) |
+| Móvil (94) | 7835/8063 (97,17 %) | 1480/1538 (96,22 %) | 10373/11305 (91,75 %) | 8428/9067 (92,95 %) |
+| Backend (148) | 8487/10681 (79,45 %) | 1095/1296 (84,49 %) | 6706/9290 (72,18 %) | 9057/11727 (77,23 %) |
+| Paquetes compartidos (3) | 73/73 (100,00 %) | 11/11 (100,00 %) | 47/48 (97,91 %) | 79/80 (98,75 %) |
+| **Global por ruta** | 22998/25565 (89,95 %) | 3816/4103 (93,00 %) | 25522/29824 (85,57 %) | 24633/28429 (86,64 %) |
+| Global con Edge | 22998/25565 (89,95 %) | 3816/4103 (93,00 %) | 25526/29824 (85,58 %) | 24633/28429 (86,64 %) |
+
+El perfil por ruta ya supera el 80 % en las cuatro métricas. Cada archivo Web y Móvil alcanza el 80 % en cada métrica con denominador positivo, incluidas las entradas Expo y Maestro. Edge solo aporta coincidencias únicas. El histórico de `3cd048b` con Edge registró 33,91 / 31,48 / 25,44 / 32,29 % con servicios auxiliares distintos. En la base `3b6e2fa`, el perfil ordinario de `pnpm test:coverage` dio 14,54 / 14,13 / 10,19 / 13,85 %. Había 81 candidatos Web y 83 de Móvil con menos del 20 % de líneas en el [inventario inicial](candidatos-t030.csv).
+
+#### Recorridos reproducibles
+
+| Alcance | Modelos | Trazas | Casos Vitest añadidos |
+| --- | ---: | ---: | ---: |
+| [Calendarios](T-030a/) · #125 | 1 | 4 | 42 |
+| [Web](T-030b/) · #126 | 54 | 442 | 2795 |
+| [Móvil](T-030c/) · #127 | 61 | 482 | 3904 |
+| [Backend](T-030d/) · #128 | 23 | 458 | 1470 |
+| [Caché](T-030e/) · #129 | 1 | 20 | 28 |
+| [Entradas de Móvil](entradas/) · #93 | 1 | 15 | 15 |
+| Total | 141 | 1421 | 8254 |
+
+Los modelos finitos usan la API global de tla-ts 0.0.24 para compilar y comprobar invariantes y obtener testigos de alcanzabilidad. Por ejemplo, `node docs/operacion/evidencias/I02/entradas/generate.mjs entry <directorio-existente>` regenera el JSON y exporta los archivos TLA+ y CFG. Los tests parametrizan los recorridos con datos ficticios y verifican resultados de la implementación. Los controles nativos se simulan con Vitest, el runner del repositorio. Esta evidencia no acredita una prueba formal del producto ni una ejecución en dispositivos físicos.
+
+#### Verificación de la integración
+
+Usar una base temporal PostgreSQL 18.7 en 127.0.0.1, puerto 55497 con las migraciones del proyecto, transacciones preparadas, agenda_test sin parámetros de URL, AGENDA_ALLOW_SYNTHETIC_DB=1, AGENDA_TEST_PREPARED=1 y VITEST_MAX_WORKERS=1. Para la captura de proveedores activar también AGENDA_I02_EDGE=1. En árboles limpios de la misma revisión ejecutar los proveedores en serie, cada uno con su propia base. Una ejecución paralela de Istanbul en el puerto 55498 fue rechazada por la prueba de autorización de notificaciones. Se descartó ese intento. Para Edge seguir la captura del apartado anterior.
+
+```powershell
+pnpm test:integration --test-timeout 180000
+node experiments/coverage-collect.mjs v8 ../v8.json
+node experiments/coverage-collect.mjs istanbul ../istanbul.json
+node experiments/coverage-edge-overlay.mjs ../v8.json ../edge.json ../istanbul.json
+```
+
+La primera ejecución concurrente de integración compitió por el bloqueo de custodia. Con un único trabajador se preserva la concurrencia interna de cada prueba. En la primera medición V8 el plan de consulta eligió el índice compuesto. La preparación de la muestra actualiza las estadísticas antes del plan y tras revertir las filas. Se conservan la consulta, la aserción y los índices. El aviso del empaquetador sobre import.meta en IIFE sigue presente. La agregación por ruta evita mezclar mapas incompatibles. Los demás gates, la deuda operativa y la autorización de uso real se evalúan por separado.
+
+En esta revisión pasaron `pnpm verify` (8652 pruebas Vitest, 37 omitidas, 27 Node/Edge), `pnpm format:check` y `pnpm test:coverage` con V8 ordinario (84,04 / 89,00 / 80,69 / 80,96 %). La integración de PostgreSQL pasó 282 pruebas y omitió 6. Cada proveedor preparado pasó 8940 pruebas y omitió 38. La captura separada con Edge 158.0.4370.45 pasó 27 pruebas y registró 21 páginas, cuatro compilaciones y 85 fuentes. Las ejecuciones se solapan y sus pruebas no se suman. Backend conserva 69 archivos con alguna métrica por debajo del 80 %. El objetivo global se cumplió sin excluirlos.
