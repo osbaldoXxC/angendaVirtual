@@ -1,0 +1,152 @@
+{
+  "Disabled": [
+    [
+      "missing",
+      "disabled"
+    ]
+  ],
+  "Denied": [
+    [
+      "enable",
+      "preparing"
+    ],
+    [
+      "reject",
+      "denied"
+    ]
+  ],
+  "Failed": [
+    [
+      "enable",
+      "preparing"
+    ],
+    [
+      "error",
+      "failed"
+    ]
+  ],
+  "Lost": [
+    [
+      "enable",
+      "preparing"
+    ],
+    [
+      "recheck",
+      "lost"
+    ]
+  ],
+  "Background": [
+    [
+      "enable",
+      "preparing"
+    ],
+    [
+      "register",
+      "sending"
+    ],
+    [
+      "away",
+      "background"
+    ]
+  ],
+  "Done": [
+    [
+      "enable",
+      "preparing"
+    ],
+    [
+      "register",
+      "sending"
+    ],
+    [
+      "registered",
+      "done"
+    ]
+  ],
+  "Expired": [
+    [
+      "enable",
+      "preparing"
+    ],
+    [
+      "register",
+      "sending"
+    ],
+    [
+      "unauthorized",
+      "expired"
+    ]
+  ],
+  "Rejected": [
+    [
+      "enable",
+      "preparing"
+    ],
+    [
+      "register",
+      "sending"
+    ],
+    [
+      "refused",
+      "rejected"
+    ]
+  ],
+  "Confirmed": [
+    [
+      "enable",
+      "preparing"
+    ],
+    [
+      "register",
+      "sending"
+    ],
+    [
+      "uncertain",
+      "retrying"
+    ],
+    [
+      "retry",
+      "confirmed"
+    ]
+  ],
+  "Absent": [
+    [
+      "revoke",
+      "revoking"
+    ],
+    [
+      "absent",
+      "absent"
+    ]
+  ],
+  "Removed": [
+    [
+      "revoke",
+      "revoking"
+    ],
+    [
+      "removed",
+      "removed"
+    ]
+  ],
+  "Closed": [
+    [
+      "revoke",
+      "revoking"
+    ],
+    [
+      "denied",
+      "closed"
+    ]
+  ],
+  "Unconfirmed": [
+    [
+      "revoke",
+      "revoking"
+    ],
+    [
+      "unknown",
+      "unconfirmed"
+    ]
+  ]
+}

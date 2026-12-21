@@ -1,0 +1,22 @@
+{
+  "Shown": [
+    [
+      "receivePair",
+      "received"
+    ],
+    [
+      "show",
+      "shown"
+    ]
+  ],
+  "Hidden": [
+    [
+      "receiveMalformed",
+      "invalid"
+    ],
+    [
+      "omit",
+      "hidden"
+    ]
+  ]
+}

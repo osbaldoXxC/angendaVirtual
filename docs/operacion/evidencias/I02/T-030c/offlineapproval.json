@@ -1,0 +1,98 @@
+{
+  "Denied": [
+    [
+      "deny",
+      "denied"
+    ]
+  ],
+  "Pending": [
+    [
+      "prepare",
+      "pending"
+    ]
+  ],
+  "Delegated": [
+    [
+      "request",
+      "delegated"
+    ]
+  ],
+  "Stale": [
+    [
+      "approve",
+      "online"
+    ],
+    [
+      "stale",
+      "stale"
+    ]
+  ],
+  "Blocked": [
+    [
+      "approve",
+      "online"
+    ],
+    [
+      "preview",
+      "current"
+    ],
+    [
+      "failed",
+      "blocked"
+    ]
+  ],
+  "Applied": [
+    [
+      "approve",
+      "online"
+    ],
+    [
+      "preview",
+      "current"
+    ],
+    [
+      "start",
+      "started"
+    ],
+    [
+      "confirm",
+      "applied"
+    ]
+  ],
+  "Invalid": [
+    [
+      "approve",
+      "online"
+    ],
+    [
+      "preview",
+      "current"
+    ],
+    [
+      "start",
+      "started"
+    ],
+    [
+      "reject",
+      "invalid"
+    ]
+  ],
+  "Uncertain": [
+    [
+      "approve",
+      "online"
+    ],
+    [
+      "preview",
+      "current"
+    ],
+    [
+      "start",
+      "started"
+    ],
+    [
+      "unknown",
+      "uncertain"
+    ]
+  ]
+}

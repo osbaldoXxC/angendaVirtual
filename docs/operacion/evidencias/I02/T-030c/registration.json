@@ -1,0 +1,60 @@
+{
+  "Back": [
+    [
+      "cancel",
+      "back"
+    ]
+  ],
+  "InvalidEmail": [
+    [
+      "blank",
+      "invalidEmail"
+    ]
+  ],
+  "Error": [
+    [
+      "fail",
+      "error"
+    ]
+  ],
+  "Resent": [
+    [
+      "request",
+      "challenge"
+    ],
+    [
+      "resend",
+      "resent"
+    ]
+  ],
+  "InvalidInput": [
+    [
+      "request",
+      "challenge"
+    ],
+    [
+      "invalid",
+      "invalidInput"
+    ]
+  ],
+  "Denied": [
+    [
+      "request",
+      "challenge"
+    ],
+    [
+      "refuse",
+      "denied"
+    ]
+  ],
+  "Created": [
+    [
+      "request",
+      "challenge"
+    ],
+    [
+      "verifyCode",
+      "created"
+    ]
+  ]
+}

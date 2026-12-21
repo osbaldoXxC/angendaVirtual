@@ -1,0 +1,54 @@
+{
+  "Error": [
+    [
+      "load",
+      "waiting"
+    ],
+    [
+      "bad",
+      "error"
+    ]
+  ],
+  "Expired": [
+    [
+      "load",
+      "waiting"
+    ],
+    [
+      "expired",
+      "expired"
+    ]
+  ],
+  "Empty": [
+    [
+      "load",
+      "waiting"
+    ],
+    [
+      "none",
+      "empty"
+    ]
+  ],
+  "Cleared": [
+    [
+      "load",
+      "waiting"
+    ],
+    [
+      "first",
+      "ready"
+    ],
+    [
+      "nextPage",
+      "paged"
+    ],
+    [
+      "choose",
+      "selected"
+    ],
+    [
+      "clear",
+      "cleared"
+    ]
+  ]
+}

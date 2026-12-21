@@ -1,0 +1,70 @@
+{
+  "Unverified": [
+    [
+      "lookup",
+      "absent"
+    ],
+    [
+      "create",
+      "writing"
+    ],
+    [
+      "mismatch",
+      "unverified"
+    ]
+  ],
+  "BadKey": [
+    [
+      "lookup",
+      "absent"
+    ],
+    [
+      "invalid",
+      "badKey"
+    ]
+  ],
+  "Known": [
+    [
+      "existing",
+      "known"
+    ]
+  ],
+  "Corrupt": [
+    [
+      "invalidStored",
+      "corrupt"
+    ]
+  ],
+  "Reused": [
+    [
+      "lookup",
+      "absent"
+    ],
+    [
+      "create",
+      "writing"
+    ],
+    [
+      "readback",
+      "saved"
+    ],
+    [
+      "reuse",
+      "reused"
+    ]
+  ],
+  "Cleared": [
+    [
+      "writeRefresh",
+      "refresh"
+    ],
+    [
+      "readRefresh",
+      "retrieved"
+    ],
+    [
+      "remove",
+      "cleared"
+    ]
+  ]
+}
