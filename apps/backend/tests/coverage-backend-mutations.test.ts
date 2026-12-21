@@ -251,7 +251,7 @@ for (const { path, spy, ok, reason, operation } of commands) {
   for (const [name, trace] of Object.entries(traces)) {
     if (!results[trace.at(-1)![1]]) continue;
     it(name + " POST appointments/" + path, async () => {
-      const service = spy();
+      const service: import("vitest").MockInstance = spy();
       try {
         for (const [, state] of trace) {
           const [status, code, publicBody] = results[state];

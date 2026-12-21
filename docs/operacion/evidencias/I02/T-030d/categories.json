@@ -1,0 +1,266 @@
+{
+  "Invalid": [
+    [
+      "toInvalid",
+      "invalid"
+    ]
+  ],
+  "Expired": [
+    [
+      "toExpired",
+      "expired"
+    ]
+  ],
+  "NoCalendar": [
+    [
+      "toNoCalendar",
+      "noCalendar"
+    ]
+  ],
+  "Denied": [
+    [
+      "toDenied",
+      "denied"
+    ]
+  ],
+  "Revoked": [
+    [
+      "toRevoked",
+      "revoked"
+    ]
+  ],
+  "Duplicate": [
+    [
+      "toDuplicate",
+      "duplicate"
+    ]
+  ],
+  "Created": [
+    [
+      "toCreated",
+      "created"
+    ]
+  ],
+  "Repeat": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toRepeat",
+      "repeat"
+    ]
+  ],
+  "Mismatch": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toMismatch",
+      "mismatch"
+    ]
+  ],
+  "Missing": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toMissing",
+      "missing"
+    ]
+  ],
+  "Stale": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toStale",
+      "stale"
+    ]
+  ],
+  "Linked": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toLinked",
+      "linked"
+    ]
+  ],
+  "Retired": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toRetired",
+      "retired"
+    ]
+  ],
+  "Same": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toSame",
+      "same"
+    ]
+  ],
+  "DuplicateEdit": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toDuplicateEdit",
+      "duplicateEdit"
+    ]
+  ],
+  "BusySeries": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toBusySeries",
+      "busySeries"
+    ]
+  ],
+  "AbsentCategory": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toAbsentCategory",
+      "absentCategory"
+    ]
+  ],
+  "Assigned": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toAssigned",
+      "assigned"
+    ]
+  ],
+  "Reminder": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toReminder",
+      "reminder"
+    ]
+  ],
+  "Pending": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toPending",
+      "pending"
+    ]
+  ],
+  "Past": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toPast",
+      "past"
+    ]
+  ],
+  "Unchanged": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toUnchanged",
+      "unchanged"
+    ]
+  ],
+  "Edited": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toEdited",
+      "edited"
+    ]
+  ],
+  "Removed": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toRemoved",
+      "removed"
+    ]
+  ],
+  "Tagged": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toTagged",
+      "tagged"
+    ]
+  ],
+  "RetryEdit": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toEdited",
+      "edited"
+    ],
+    [
+      "toRetryEdit",
+      "retryEdit"
+    ]
+  ],
+  "RetryRemoval": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toRemoved",
+      "removed"
+    ],
+    [
+      "toRetryRemoval",
+      "retryRemoval"
+    ]
+  ],
+  "RetryTag": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toTagged",
+      "tagged"
+    ],
+    [
+      "toRetryTag",
+      "retryTag"
+    ]
+  ]
+}

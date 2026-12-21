@@ -62,7 +62,7 @@ for (const path of [
           if (state !== "removed") sets.push(rows);
         }
         const done = session(state, ...sets);
-        const res = await fetch(
+        const res: Response = await fetch(
           base +
             "appointments/" +
             path +
