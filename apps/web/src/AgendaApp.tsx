@@ -102,6 +102,7 @@ export function AgendaApp({
   }, [stage]);
   const [page, setPage] = useState<WorkspacePage>("agenda");
   const content = useRef<HTMLElement>(null);
+  const [civilRevision, refreshCivil] = useState(0);
   const [civilDraft, setCivilDraft] = useState<CivilPreset | null>(null);
   const civilArea = useRef<HTMLDivElement>(null);
   const sharedArea = useRef<HTMLDivElement>(null);
@@ -779,6 +780,19 @@ export function AgendaApp({
                     transport={nluTransport}
                     sessionKey={currentSession}
                     locale={locale}
+                    onApplied={forActiveSession(() => {
+                      refreshCivil((revision) => revision + 1);
+                      detailCache.current.clear();
+                      if (
+                        !editor &&
+                        !assignOpen &&
+                        !privacyOpen &&
+                        !shareOpen &&
+                        !remindersOpen
+                      )
+                        setAppointment(null);
+                      void loadAppointments();
+                    })}
                     onClose={forActiveSession(() => go("agenda"))}
                     onUnauthorized={expireSession}
                   />
@@ -824,6 +838,7 @@ export function AgendaApp({
             )}
             <div hidden={page !== "agenda"} className="av-agenda">
               <CalendarViews
+                civilRevision={civilRevision}
                 onCreate={() => {
                   if (document.activeElement instanceof HTMLButtonElement)
                     openEditor("create", document.activeElement);
@@ -1349,6 +1364,7 @@ export function AgendaApp({
                             if (group) group.open = false;
                             setCivilDraft(null);
                             if (created) {
+                              refreshCivil((revision) => revision + 1);
                               setEditor(null);
                               void loadAppointments();
                             } else

@@ -1271,12 +1271,14 @@ export function NluConversation({
   sessionKey,
   locale,
   onClose,
+  onApplied,
   onUnauthorized,
 }: {
   transport: NluTransport;
   sessionKey: string;
   locale: Locale;
   onClose: () => void;
+  onApplied?: () => void;
   onUnauthorized: () => void;
 }) {
   const t = copy[locale];
@@ -1643,7 +1645,10 @@ export function NluConversation({
         result.status === "completed" ||
         result.status === "replayed"
       ) {
-        if (result.status !== "discarded") setAnswers([]);
+        if (result.status !== "discarded") {
+          setAnswers([]);
+          onApplied?.();
+        }
         setViews((previous) =>
           previous.filter((item) => item.proposalId !== view.proposalId),
         );
@@ -2032,6 +2037,7 @@ export function NluConversation({
             }}
             value={text}
             maxLength={1024}
+            readOnly={busy && views.length > 0}
             disabled={!!voicePhase}
             onChange={(event) => {
               if (transcriptRevision === undefined)

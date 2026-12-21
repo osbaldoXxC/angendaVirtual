@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useCivilCalendar } from "./useCivilCalendar";
 import { useTimedCalendar } from "./useTimedCalendar";
@@ -27,6 +27,7 @@ export function CalendarViews({
   disabled,
   onCreate,
   onSearch,
+  civilRevision,
 }: {
   locale: Locale;
   appointments: Appointment[];
@@ -36,6 +37,7 @@ export function CalendarViews({
   disabled: boolean;
   onCreate?: () => void;
   onSearch?: () => void;
+  civilRevision?: number;
 }) {
   const [civilId, setCivilId] = useState<string | null>(null);
   const [civilPending, setCivilPending] = useState(false);
@@ -59,6 +61,13 @@ export function CalendarViews({
   const fullDateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "full" });
   const firstMonday = addDays(start, -mondayIndex(start));
   const civil = useCivilCalendar(dateKey(start), dateKey(end), onUnauthorized);
+  const previousRevision = useRef(civilRevision);
+  useEffect(() => {
+    if (previousRevision.current !== civilRevision) {
+      previousRevision.current = civilRevision;
+      civil.refresh();
+    }
+  }, [civilRevision, civil]);
   const timed = useTimedCalendar(
     start.toISOString(),
     end.toISOString(),
