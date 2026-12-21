@@ -877,3 +877,197 @@ describe("I02 mobile synchronization boundaries", () => {
     ).toEqual({ state: "applied" });
   });
 });
+
+// The emulator has a dedicated entry point that installs its own fetch handler.
+import { mount } from "./coverage-mobile-controls";
+import entryTraces from "../../../docs/operacion/evidencias/I02/entradas/entry.json";
+const lab = vi.hoisted(() => ({ register: vi.fn() }));
+vi.mock("expo", () => ({ registerRootComponent: lab.register }));
+vi.mock("../src/MobileApp", () => ({ MobileApp: () => null }));
+describe("I02 mobile entry points", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  for (const [name, steps] of Object.entries(entryTraces))
+    it("entry " + name, async () => {
+      vi.resetModules();
+      const origin = "https://agenda.example.invalid";
+      const first = steps[0][1];
+      if (first === "configured" || first === "unset") {
+        vi.stubEnv(
+          "EXPO_PUBLIC_API_ORIGIN",
+          first === "unset" ? undefined : origin,
+        );
+        const { default: App } = await import("../App");
+        const { MobileApp } = await import("../src/MobileApp");
+        const view = await mount(App);
+        expect(view.child(MobileApp)?.apiOrigin).toBe(
+          first === "unset" ? "" : origin,
+        );
+        return;
+      }
+      vi.stubGlobal("fetch", vi.fn());
+      await import("../.maestro/agenda/fixture");
+      expect(lab.register).toHaveBeenCalledTimes(1);
+      const view = await mount(lab.register.mock.calls[0][0]);
+      expect(view.contents()).toContain("Laboratorio M02");
+      let bearer = "",
+        refresh = "",
+        id = "",
+        notice = "";
+      let change: Record<string, unknown> = {};
+      const api = async (
+        path: string,
+        status: number,
+        body?: object,
+        token = bearer,
+      ) => {
+        const res = await fetch(origin + "/api/v1/" + path, {
+          headers: { Authorization: "Bearer " + token },
+          body: JSON.stringify(body),
+        });
+        expect(res.status, path).toBe(status);
+        return res;
+      };
+      const login = { email: "demo@example.invalid", password: "demo" };
+      const detail = () => "appointments/" + id;
+      const read = async () => (await api(detail(), 200)).json();
+      for (const [, step] of steps) {
+        switch (step) {
+          case "denied":
+            expect((await fetch("https://other.invalid/")).status).toBe(403);
+            await api("appointments/list", 401);
+            await api("auth/refresh", 401, { refreshToken: "unknown" });
+            break;
+          case "invalid":
+            await api("auth/login", 401, { ...login, password: "no" });
+            await api("auth/login", 401, {});
+            await api("auth/login/verify", 401, {
+              code: "ABCDEFGH",
+              challengeId: "no",
+            });
+            break;
+          case "challenge":
+            expect(await (await api("auth/login", 202, login)).json()).toEqual({
+              challengeId: "lab",
+              attemptToken: "synthetic",
+            });
+            break;
+          case "signed": {
+            const tokens = await (
+              await api("auth/login/verify", 200, {
+                code: "ABCDEFGH",
+                challengeId: "lab",
+              })
+            ).json();
+            bearer = tokens.accessToken;
+            refresh = tokens.refreshToken;
+            expect(bearer).toHaveLength(43);
+            await api("auth/sessions", 401, undefined, "bad");
+            expect(
+              await (await api("auth/sessions", 200)).json(),
+            ).toMatchObject({ sessions: [] });
+            break;
+          }
+          case "rotated": {
+            const next = await (
+              await api("auth/refresh", 200, { refreshToken: refresh })
+            ).json();
+            expect(next.refreshToken).not.toBe(refresh);
+            await api("auth/refresh", 401, { refreshToken: refresh });
+            refresh = next.refreshToken;
+            bearer = next.accessToken;
+            break;
+          }
+          case "logout":
+            await api("auth/logout", 204, { refreshToken: refresh });
+            await api("auth/sessions", 401);
+            break;
+          case "notices": {
+            const items = (await (await api("notifications/", 200)).json())
+              .items;
+            expect(items[0].kind).toBe("ASSIGNMENT_CREATED");
+            notice = "notifications/" + items[0].id + "/assigned-appointment";
+            expect(await (await api(notice, 200)).json()).toMatchObject({
+              title: "Detalle ficticio M02",
+            });
+            await api("push-devices/test", 403);
+            await api("unknown", 404);
+            break;
+          }
+          case "revoked":
+            await view.press("Revocar acceso ficticio");
+            expect(view.contents()).toContain("Acceso ficticio revocado");
+            await api("notifications/", 403);
+            await api(notice, 403);
+            break;
+          case "agenda": {
+            const list = await (await api("appointments/list", 200)).json();
+            const item = list.items[0];
+            id = item.id;
+            expect(await read()).toEqual(item);
+            expect(item.version).toBe(1);
+            const end = new Date(
+              Date.parse(item.startsAt) + 1000,
+            ).toISOString();
+            const search = async (rangeStart: string, rangeEnd: string) =>
+              (
+                await (
+                  await api("appointment-search/", 200, {
+                    type: "TIMED",
+                    rangeStart,
+                    rangeEnd,
+                  })
+                ).json()
+              ).items;
+            expect(await search(item.startsAt, end)).toEqual([item]);
+            expect(await search(end, end)).toEqual([]);
+            expect(await search(item.startsAt, item.startsAt)).toEqual([]);
+            expect(
+              await (await api("appointments/civil/range/week", 200)).json(),
+            ).toEqual({ items: [], nextCursor: null });
+            change = {
+              title: "Cambio",
+              requestKey: "00000000-0000-4000-8000-000000000099",
+              baseVersion: 1,
+              discardReminders: true,
+              reason: item.reason,
+              place: item.place,
+              modality: item.modality,
+              meetingLink: null,
+              phoneNumber: null,
+              priority: item.priority,
+              visibility: item.visibility,
+              timeZone: item.timeZone,
+              startsAt: item.startsAt,
+            };
+            break;
+          }
+          case "rejected":
+            for (const patch of [
+              { requestKey: null },
+              { requestKey: "bad" },
+              { title: 1 },
+              { title: " " },
+              { place: "otra" },
+            ])
+              await api(detail() + "/edit", 400, { ...change, ...patch });
+            await api(detail() + "/edit", 412, { ...change, baseVersion: 0 });
+            expect((await read()).version).toBe(1);
+            break;
+          case "edited":
+            await api(detail() + "/edit", 200, change);
+            expect(await read()).toMatchObject({ title: "Cambio", version: 2 });
+            break;
+          case "replayed":
+            await api(detail() + "/edit", 200, change);
+            expect((await read()).version).toBe(2);
+            break;
+          case "conflict":
+            await api(detail() + "/edit", 409, { ...change, title: "Otro" });
+            expect(await read()).toMatchObject({ title: "Cambio", version: 2 });
+            break;
+          default:
+            throw Error(step);
+        }
+      }
+    });
+});
