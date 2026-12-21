@@ -89,13 +89,15 @@ Máquina A ejecuta cada módulo con reserva atómica propia, rama desde `origin/
 
 | ID | Estado | Rama | Alcance y archivos de prueba permitidos |
 | --- | --- | --- | --- |
-| T-030a | IN_PROGRESS · A (GPT-6.3 Astra), lease/T-030a creado por osbaldoXxC con * [new branch] sobre 3b6e2fa el 2026-12-21T05:08:34Z | `feat/coverage-calendarios` | Calendarios civil y temporizado de ambos clientes. Paginación, validación, reintentos y respuestas obsoletas. `apps/web/tests/coverage-calendars.test.ts`, `apps/mobile/tests/coverage-calendars.test.ts` y `tests/fixtures/calendar-hooks.ts`. |
+| T-030a | DONE · A (GPT-6.3 Astra), lease/T-030a creado por osbaldoXxC con * [new branch] sobre 3b6e2fa el 2026-12-21T05:08:34Z | `feat/coverage-calendarios` | Calendarios civil y temporizado de ambos clientes. Paginación, validación, reintentos y respuestas obsoletas. `apps/web/tests/coverage-calendars.test.ts`, `apps/mobile/tests/coverage-calendars.test.ts` y `tests/fixtures/calendar-hooks.ts`. |
 | T-030b | TODO | `feat/coverage-web` | Resto de Web, incluidos edición, sesión, colaboración y voz. `apps/web/tests/coverage-web-*.test.tsx`. |
 | T-030c | TODO | `feat/coverage-movil` | Resto de Móvil, incluidos agenda, colaboración, permisos y estados sin conexión. `apps/mobile/tests/coverage-mobile-*.test.tsx`. |
 | T-030d | TODO | `feat/coverage-backend` | Backend si queda por debajo del 80 %. Verificar operaciones con datos ficticios y documentar si ya alcanza el umbral. `apps/backend/tests/coverage-backend-*.test.ts`. |
 | T-030e | TODO | `feat/coverage-integracion` | Fuentes compartidas y brechas restantes. `tests/coverage-shared-*.test.ts` y `apps/{web,mobile,backend}/tests/coverage-residual-*.test.ts`. Consolidar V8/Istanbul sobre la misma revisión tras integrar a–d. |
 
 Cerrar el padre tras integrar los cinco hijos y verificar las cuatro métricas globales por encima del 80 %. En ese cierre mover T-031 a TODO y liberar la reserva del padre al confirmar el cierre integrado. Conservar la evidencia de los demás gates por separado.
+
+T-030a · [PR #125](https://github.com/osbaldoXxC/angendaVirtual/pull/125) integrado en 77012d0. Revisión independiente de 9349066 y CI quality y windows-security PASS. Con cuatro trazas de TLA-ts, las 42 pruebas verifican paginación, sesión y recuperación en ambos clientes. Los cuatro hooks pasaron de cero a 96,59 % de líneas, 90 % de funciones, 87,04 % de ramas y 93,30 % de sentencias. pnpm verify y pnpm test:coverage PASS. Global V8 15,20 / 15,01 / 10,76 / 14,54 % respectivamente. G05 parcial.
 
 ### T-016 — M02 — Móvil agenda
 
