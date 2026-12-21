@@ -1,0 +1,82 @@
+{
+  "Failed": [
+    [
+      "load",
+      "loading"
+    ],
+    [
+      "failed",
+      "failed"
+    ]
+  ],
+  "Expired": [
+    [
+      "load",
+      "loading"
+    ],
+    [
+      "expired",
+      "expired"
+    ]
+  ],
+  "Empty": [
+    [
+      "load",
+      "loading"
+    ],
+    [
+      "none",
+      "empty"
+    ]
+  ],
+  "Restored": [
+    [
+      "load",
+      "loading"
+    ],
+    [
+      "firstPage",
+      "ready"
+    ],
+    [
+      "nextPage",
+      "paged"
+    ],
+    [
+      "restore",
+      "restored"
+    ]
+  ],
+  "Closed": [
+    [
+      "load",
+      "loading"
+    ],
+    [
+      "show",
+      "visible"
+    ],
+    [
+      "close",
+      "closed"
+    ]
+  ],
+  "Lost": [
+    [
+      "load",
+      "loading"
+    ],
+    [
+      "show",
+      "visible"
+    ],
+    [
+      "reload",
+      "checking"
+    ],
+    [
+      "gone",
+      "lost"
+    ]
+  ]
+}
