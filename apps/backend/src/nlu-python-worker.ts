@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { isAbsolute } from "node:path";
 import type { Writable } from "node:stream";
+import { nluStoppedBeforeInference } from "./nlu-queue-policy.js";
 
 /** Private server-side inference only. The coordinator owns admission, the
  * original deadline and the slot. Cancellation is complete only after close. */
@@ -76,6 +77,7 @@ export function pythonJsonWorker(
         },
       );
       let failed = false,
+        retryableStartFailure = false,
         size = 0;
       const chunks: Buffer[] = [];
       const stop = () => {
@@ -88,8 +90,12 @@ export function pythonJsonWorker(
         Math.max(0, execution.deadline - Date.now()),
       );
       execution.signal.addEventListener("abort", stop, { once: true });
-      child.on("error", () => {
+      child.on("error", (error: NodeJS.ErrnoException) => {
         failed = true;
+        retryableStartFailure =
+          module !== "stt_turn" &&
+          child.pid === undefined &&
+          error.code === "EAGAIN";
       });
       child.stdin.on("error", stop);
       child.stdout.on("error", stop);
@@ -102,13 +108,10 @@ export function pythonJsonWorker(
       child.once("close", (code) => {
         clearTimeout(timeout);
         execution.signal.removeEventListener("abort", stop);
-        if (
-          failed ||
-          code !== 0 ||
-          execution.signal.aborted ||
-          Date.now() >= execution.deadline
-        )
+        if (execution.signal.aborted || Date.now() >= execution.deadline)
           return resolve(null);
+        if (retryableStartFailure) return resolve(nluStoppedBeforeInference);
+        if (failed || code !== 0) return resolve(null);
         try {
           resolve(
             JSON.parse(

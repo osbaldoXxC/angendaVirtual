@@ -1,6 +1,10 @@
 import type { PrismaClient } from "@prisma/client";
 import { digestOpaqueToken } from "./opaque-token.js";
-import { prepareAdmittedText, type AdmittedTextJob } from "./nlu-text-turn.js";
+import {
+  discardAdmittedText,
+  prepareAdmittedText,
+  type AdmittedTextJob,
+} from "./nlu-text-turn.js";
 import type { TextInference } from "./nlu-python-worker.js";
 
 export interface Dispatch {
@@ -12,6 +16,7 @@ export interface Dispatch {
   sessionId: string;
   ownerId: string;
   linkRevision: number | null;
+  isCoordinatorCurrent?: () => Promise<boolean>;
 }
 
 const unavailable = { status: "unavailable" } as const;
@@ -24,6 +29,7 @@ export function bindRunningExecution<T>(
   dispatch: Dispatch,
   kind: "NLU" | "STT",
   run: (job: AdmittedTextJob) => Promise<T>,
+  discard?: (result: T) => void,
 ) {
   const {
     jobId,
@@ -34,6 +40,7 @@ export function bindRunningExecution<T>(
     sessionId,
     ownerId,
     linkRevision,
+    isCoordinatorCurrent,
   } = dispatch;
   let consumed = false;
   return async () => {
@@ -42,8 +49,11 @@ export function bindRunningExecution<T>(
     try {
       const digest = digestOpaqueToken(executionToken);
       async function readDeadline() {
-        const rows = await db.$queryRaw<Array<{ execution_until: Date }>>`
-          SELECT j.execution_until FROM ml_coordinator c
+        if (isCoordinatorCurrent && !(await isCoordinatorCurrent()))
+          return undefined;
+        const rows = await db.$queryRaw<Array<{ execution_until_ms: bigint }>>`
+          SELECT (extract(epoch FROM j.execution_until) * 1000)::bigint AS execution_until_ms
+          FROM ml_coordinator c
           JOIN ml_jobs j ON j.id=c.active_job_id AND j.generation=c.generation
           JOIN auth_sessions s ON s.id=j.session_id AND s.user_id=j.user_id
           WHERE c.singleton=TRUE AND j.id=${jobId}::uuid AND j.generation=${generation}
@@ -52,22 +62,49 @@ export function bindRunningExecution<T>(
             AND j.started_at>=j.admitted_at AND j.started_at<j.wait_until
             AND j.started_at<=clock_timestamp() AND j.execution_until>clock_timestamp()
             AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND s.access_expires_at>clock_timestamp()
+            AND (
+              (j.user_id=j.owner_id AND ${linkRevision}::int IS NULL)
+              OR (j.user_id<>j.owner_id AND EXISTS (
+                SELECT 1 FROM owner_assistant_links link
+                WHERE link.owner_id=j.owner_id AND link.assistant_id=j.user_id
+                  AND link.status='ACTIVE' AND link.revision=${linkRevision}::int
+              ))
+            )
         `;
         return rows.length === 1
-          ? rows[0].execution_until.getTime()
+          ? Number(rows[0].execution_until_ms)
           : undefined;
       }
       const deadline = await readDeadline();
       if (deadline === undefined || signal.aborted) return unavailable;
-      return await run({
+      const result = await run({
         actorId,
         sessionId,
         ownerId,
         linkRevision,
         signal,
         deadline,
-        isCurrent: async () => (await readDeadline()) === deadline,
+        isCurrent: async () =>
+          !signal.aborted &&
+          (await readDeadline()) === deadline &&
+          !signal.aborted,
       });
+      // A worker can return after the coordinator revoked its grant. Keep the
+      // final delivery bound to the same execution, even if a worker stopped
+      // checking isCurrent as it finished.
+      let delivered = false;
+      try {
+        if (
+          signal.aborted ||
+          (await readDeadline()) !== deadline ||
+          signal.aborted
+        )
+          return unavailable;
+        delivered = true;
+        return result;
+      } finally {
+        if (!delivered) discard?.(result);
+      }
     } catch {
       return unavailable;
     }
@@ -85,16 +122,21 @@ export function bindRunningText(
   continuationId?: string | null,
 ) {
   const options = structuredClone(controls);
-  return bindRunningExecution(db, dispatch, "NLU", (job) =>
-    prepareAdmittedText(
-      db,
-      accessToken,
-      job,
-      text,
-      options,
-      infer,
-      clock,
-      continuationId,
-    ),
+  return bindRunningExecution(
+    db,
+    dispatch,
+    "NLU",
+    (job) =>
+      prepareAdmittedText(
+        db,
+        accessToken,
+        job,
+        text,
+        options,
+        infer,
+        clock,
+        continuationId,
+      ),
+    (result) => discardAdmittedText(db, dispatch.sessionId, result),
   );
 }

@@ -226,7 +226,7 @@ function fixture(now = "2028-01-01T00:00:00Z") {
         actorId,
       ];
       return active.running && expected.every((v, i) => values[i] === v)
-        ? [{ execution_until: new Date(active.deadline) }]
+        ? [{ execution_until_ms: BigInt(active.deadline) }]
         : [];
     },
   ) as unknown as PrismaClient["$queryRaw"];
