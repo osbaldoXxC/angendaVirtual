@@ -1,0 +1,182 @@
+{
+  "Invalid": [
+    [
+      "toInvalid",
+      "invalid"
+    ]
+  ],
+  "Expired": [
+    [
+      "toExpired",
+      "expired"
+    ]
+  ],
+  "Missing": [
+    [
+      "toMissing",
+      "missing"
+    ]
+  ],
+  "Inactive": [
+    [
+      "toInactive",
+      "inactive"
+    ]
+  ],
+  "Private": [
+    [
+      "toPrivate",
+      "private"
+    ]
+  ],
+  "NoAssignment": [
+    [
+      "toNoAssignment",
+      "noAssignment"
+    ]
+  ],
+  "DifferentRevision": [
+    [
+      "toDifferentRevision",
+      "differentRevision"
+    ]
+  ],
+  "Pending": [
+    [
+      "toPending",
+      "pending"
+    ]
+  ],
+  "Denied": [
+    [
+      "toDenied",
+      "denied"
+    ]
+  ],
+  "Batch": [
+    [
+      "toBatch",
+      "batch"
+    ]
+  ],
+  "Revoked": [
+    [
+      "toRevoked",
+      "revoked"
+    ]
+  ],
+  "Stale": [
+    [
+      "toStale",
+      "stale"
+    ]
+  ],
+  "Past": [
+    [
+      "toPast",
+      "past"
+    ]
+  ],
+  "Cancelled": [
+    [
+      "toCancelled",
+      "cancelled"
+    ]
+  ],
+  "Completed": [
+    [
+      "toCompleted",
+      "completed"
+    ]
+  ],
+  "Deleted": [
+    [
+      "toDeleted",
+      "deleted"
+    ]
+  ],
+  "Limit": [
+    [
+      "toLimit",
+      "limit"
+    ]
+  ],
+  "Late": [
+    [
+      "toLate",
+      "late"
+    ]
+  ],
+  "Incompatible": [
+    [
+      "toIncompatible",
+      "incompatible"
+    ]
+  ],
+  "Scheduled": [
+    [
+      "toScheduled",
+      "scheduled"
+    ]
+  ],
+  "Repeat": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toRepeat",
+      "repeat"
+    ]
+  ],
+  "Processing": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toProcessing",
+      "processing"
+    ]
+  ],
+  "Attempted": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toAttempted",
+      "attempted"
+    ]
+  ],
+  "Dispatched": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toDispatched",
+      "dispatched"
+    ]
+  ],
+  "MissingReminder": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toMissingReminder",
+      "missingReminder"
+    ]
+  ],
+  "Removed": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toRemoved",
+      "removed"
+    ]
+  ]
+}
