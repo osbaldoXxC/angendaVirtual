@@ -610,3 +610,210 @@
 .calendar-toolbar button {
   scroll-margin-block: 16px 80px;
 }
+
+/* Sign-in only. The later verification steps keep their own layout. */
+
+.agenda-app[data-login] {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  background: var(--surface);
+  --ari-purple: light-dark(#6841bf, #d3bcff);
+}
+[data-login] .topbar {
+  border: 0;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+[data-login] .settings select {
+  border-color: var(--border);
+  border-radius: 10px;
+}
+.agenda-app[data-login] .auth-layout {
+  margin: auto;
+  width: min(1152px, 94%);
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(390px, 29rem);
+  padding: 8px;
+  gap: 12px;
+  border-radius: 26px;
+  background: light-dark(#f1edff, #31274b);
+}
+[data-login] .auth-panel {
+  width: 100%;
+  padding: clamp(2rem, 4.6vw, 4rem) clamp(1.5rem, 3.6vw, 3rem);
+  border: none;
+  border-radius: 20px;
+  text-align: center;
+}
+[data-login] h1 {
+  font-size: clamp(1.65rem, 2.4vw, 2rem);
+}
+[data-login] .auth-panel .muted {
+  font-size: 0.95rem;
+}
+[data-login] form {
+  text-align: left;
+  gap: 1.25rem;
+  margin-top: 2rem;
+  font-size: 0.94rem;
+}
+[data-login] form input {
+  border-radius: 10px;
+  border-color: light-dark(#90899e, #9389ae);
+  min-height: 48px;
+}
+[data-login] form input:focus-visible {
+  outline: 3px solid var(--ari-purple);
+}
+[data-login] .primary {
+  background: #6740bf;
+  border: none;
+  border-radius: 10px;
+  min-height: 48px;
+  margin-top: 0.35rem;
+}
+[data-login] .primary:hover {
+  background: #5732ac;
+}
+.ari-password {
+  position: relative;
+}
+.ari-password input {
+  padding-right: 3rem;
+}
+.ari-password input::-ms-reveal {
+  display: none;
+}
+.ari-password button {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 44px;
+  display: grid;
+  place-items: center;
+}
+.ari-register {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+}
+.ari-register button,
+.ari-password button {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--ari-purple);
+  font-weight: 650;
+}
+.ari-register button:hover {
+  text-decoration: underline;
+}
+.ari-scene {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  isolation: isolate;
+  position: relative;
+}
+.ari-scene::before {
+  content: "";
+  position: absolute;
+  width: 71%;
+  aspect-ratio: 1;
+  z-index: -1;
+  border-radius: 50%;
+  background: linear-gradient(150deg, #b197f64a, #cfb9ff12);
+  border: 1px solid #b99ee645;
+}
+.ari-scene::after {
+  content: "";
+  position: absolute;
+  bottom: -1%;
+  width: 50%;
+  height: 5%;
+  border-radius: 50%;
+  background: #53348724;
+  filter: blur(5px);
+  z-index: -1;
+}
+.ari-portrait {
+  width: min(69%, 410px);
+  position: relative;
+}
+.ari-portrait img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.ari-portrait svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ari-closed {
+  display: none;
+}
+.auth-layout:has(.ari-password:focus-within, .ari-password input[type="text"])
+  .ari-open {
+  display: none;
+}
+.auth-layout:has(.ari-password:focus-within, .ari-password input[type="text"])
+  .ari-closed {
+  display: inline;
+}
+@media (max-width: 850px) {
+  .agenda-app[data-login] .auth-layout {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(96%, 480px);
+    gap: 0;
+  }
+  .ari-scene {
+    overflow: hidden;
+    padding: 12px 0;
+  }
+  .ari-portrait {
+    width: clamp(96px, 20svh, 160px);
+  }
+  .ari-scene::before {
+    width: clamp(100px, 21svh, 170px);
+  }
+  .ari-scene::after {
+    bottom: 5%;
+    width: 100px;
+  }
+  [data-login] .auth-panel {
+    padding: 1.5rem clamp(1rem, 5vw, 2rem);
+  }
+  [data-login] form {
+    gap: 0.8rem;
+    margin-top: 1rem;
+  }
+  [data-login] .topbar {
+    gap: 0.4rem;
+    padding: 0.6rem 3%;
+    justify-content: space-between;
+  }
+  [data-login] .settings {
+    gap: 0.4rem;
+    font-size: 0.9rem;
+  }
+  [data-login] .settings select {
+    padding: 0.3rem;
+  }
+  [data-login] .brand {
+    gap: 0.35rem;
+    font-size: 1rem;
+  }
+}
+.ari-toggle-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -1,3 +1,4 @@
+import { AriLogin, PasswordToggle } from "./AriLogin";
 import { NluConversation, type NluTransport } from "./NluConversation";
 import { Availability } from "./Availability";
 import { CalendarViews } from "./CalendarViews";
@@ -44,6 +45,7 @@ import { Comments } from "./Comments";
 import { Registration } from "./Registration";
 import {
   Glyph,
+  AgendaLogo,
   WorkspaceNavigation,
   LocationLabel,
   PageHeading,
@@ -86,6 +88,7 @@ export function AgendaApp({
   const t: Messages = messages[locale];
   const [stage, setStage] = useState<Stage>("checking");
   const [email, setEmail] = useState("");
+  const [visiblePassword, setVisiblePassword] = useState(false);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [challenge, setChallenge] = useState<Challenge | null>(null);
@@ -204,6 +207,7 @@ export function AgendaApp({
     setIdentifier("");
     setCurrentSession("");
     setEmail("");
+    setVisiblePassword(false);
     setPassword("");
     setCode("");
     setChallenge(null);
@@ -346,6 +350,7 @@ export function AgendaApp({
     try {
       const response = await post("/api/v1/auth/login", { email, password });
       if (turn !== generation.current) return;
+      setVisiblePassword(false);
       setPassword("");
       if (response.status !== 202) {
         setNotice("invalid");
@@ -572,6 +577,7 @@ export function AgendaApp({
     <div
       className="agenda-app"
       data-theme={theme}
+      data-login={stage === "login" || undefined}
       data-ready={stage === "ready"}
       data-page={page}
       data-editing={editor !== null}
@@ -593,13 +599,7 @@ export function AgendaApp({
       )}
       <header className="topbar">
         <div className="brand">
-          <span aria-hidden="true" className="brand-mark">
-            A
-          </span>
-          <span>
-            Agenda <strong>Virtual</strong>
-            <small>{es ? "Tu tiempo, en orden" : "Your time, organized"}</small>
-          </span>
+          <AgendaLogo />
         </div>
         {stage === "ready" && (
           <LocationLabel
@@ -616,6 +616,7 @@ export function AgendaApp({
         tabIndex={-1}
         className={stage === "ready" ? "workspace" : "auth-layout"}
       >
+        {stage === "login" && <AriLogin />}
         {stage === "checking" && <p role="status">{t.checking}</p>}
         {stage === "offline" && (
           <section className="auth-panel">
@@ -639,7 +640,7 @@ export function AgendaApp({
         )}
         {(stage === "login" || stage === "code" || stage === "selection") && (
           <section className="auth-panel" aria-labelledby="auth-title">
-            <p className="eyebrow">{t.app}</p>
+            {stage !== "login" && <p className="eyebrow">{t.app}</p>}
             <h1 id="auth-title" ref={authTitle} tabIndex={-1}>
               {stage === "login"
                 ? t.welcome
@@ -671,30 +672,40 @@ export function AgendaApp({
                     onChange={(e) => setEmail(e.target.value)}
                   />
                 </label>
-                <label>
-                  {t.password}
-                  <input
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                <div className="ari-password">
+                  <label>
+                    {t.password}
+                    <input
+                      type={visiblePassword ? "text" : "password"}
+                      autoComplete="current-password"
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                  </label>
+                  <PasswordToggle
+                    locale={locale}
+                    visible={visiblePassword}
+                    onToggle={() => setVisiblePassword(!visiblePassword)}
                   />
-                </label>
+                </div>
                 <button className="primary" disabled={busy}>
                   {busy ? t.signingIn : t.signIn}
                 </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    clearPrivate();
-                    setNotice(null);
-                    setStage("register");
-                  }}
-                >
-                  {locale === "es-MX" ? "Crear cuenta" : "Create account"}
-                </button>
+                <p className="ari-register">
+                  {locale === "es-MX" ? "¿No tienes cuenta?" : "New here?"}{" "}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      clearPrivate();
+                      setNotice(null);
+                      setStage("register");
+                    }}
+                  >
+                    {locale === "es-MX" ? "Crear cuenta" : "Create account"}
+                  </button>
+                </p>
               </form>
             ) : (
               <form onSubmit={verify}>

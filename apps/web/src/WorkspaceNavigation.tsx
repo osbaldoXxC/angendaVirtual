@@ -110,11 +110,7 @@ export function WorkspaceNavigation({ locale, page, go, shared }: NavProps) {
   return (
     <aside className="av-rail">
       <div className="av-identity">
-        <span className="av-symbol">A</span>
-        <div>
-          Agenda <strong>Virtual</strong>
-          <small>{es ? "Tu tiempo, en orden" : "Your time, organized"}</small>
-        </div>
+        <AgendaLogo />
       </div>
       <div
         className="av-switch"
@@ -202,7 +198,7 @@ export function LocationLabel({
       </div>
       <div className="av-mobile-brand">
         <span className="av-symbol" aria-hidden="true">
-          ✦
+          <img src="/agenda-virtual.webp" alt="" />
         </span>
         <div>
           <strong>{es ? "Asistente de agenda" : "Agenda assistant"}</strong>
@@ -251,5 +247,15 @@ export function PageHeading({
       <h1>{names[locale][page]}</h1>
       <p>{captions[page]}</p>
     </div>
+  );
+}
+
+export function AgendaLogo() {
+  const src = "/agenda-virtual.webp";
+  return (
+    <span className="av-logo">
+      <img src={src} alt="Agenda Virtual" width="240" height="80" />
+      <span aria-hidden="true" style={{ maskImage: "url(" + src + ")" }} />
+    </span>
   );
 }

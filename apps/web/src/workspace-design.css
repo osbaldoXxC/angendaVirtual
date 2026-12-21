@@ -94,17 +94,42 @@ body {
   font-size: 15px;
   padding: 0 4px 32px;
 }
-.av-symbol,
-.brand .brand-mark {
-  background: var(--primary-bg);
-  color: white;
+.av-logo {
+  position: relative;
+  width: 100%;
+}
+.av-logo img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* Lighten only the wordmark, keeping Ari and the moon in their original colors. */
+.av-logo > span {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to right,
+    transparent 30%,
+    light-dark(transparent, #faf5ff) 30% 65%,
+    light-dark(transparent, #c4afff) 65%
+  );
+  mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
+}
+.brand {
+  width: min(240px, 61vw);
+}
+.av-symbol {
+  overflow: hidden;
   flex: none;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  font-weight: 700;
+}
+.av-symbol img {
+  display: block;
+  width: 380%;
+  max-width: none;
+  transform: translate(-5%, -10%);
 }
 .av-rail small,
 .brand small,
@@ -461,7 +486,7 @@ body {
   border: 0;
   padding: 0;
 }
-.agenda-app[data-ready="false"] .auth-layout {
+.agenda-app[data-ready="false"]:not([data-login]) .auth-layout {
   background: var(--canvas);
   min-height: calc(100dvh - 72px);
 }
