@@ -1,4 +1,4 @@
-import { ChatHistory, useChatHistory } from "./ChatHistory";
+import { ChatHistory, ChatTranscript, useChatHistory } from "./ChatHistory";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { NluCreationDraft } from "./NluCreationDraft";
 import {
@@ -1713,7 +1713,7 @@ export function NluConversation({
       if (token === generation.current) setBusy(false);
     }
   }
-  return (
+  const conversation = (
     <section
       className="auth-panel assistant-conversation"
       aria-labelledby="nlu-title"
@@ -1744,20 +1744,7 @@ export function NluConversation({
         </button>
       </div>
 
-      {chat && (
-        <ChatHistory
-          locale={locale}
-          history={history}
-          busy={busy}
-          clear={() => {
-            reset();
-            setTurns([]);
-            setText("");
-            setOptions(false);
-            window.requestAnimationFrame(() => instruction.current?.focus());
-          }}
-        />
-      )}
+      {chat && <ChatTranscript history={history} locale={locale} />}
       {transport.voice && (
         <VoicePrivacyPanel
           key={privacyKey}
@@ -2189,5 +2176,24 @@ export function NluConversation({
         </button>
       </form>
     </section>
+  );
+  return (
+    <>
+      {chat && (
+        <ChatHistory
+          locale={locale}
+          history={history}
+          busy={busy}
+          clear={() => {
+            reset();
+            setTurns([]);
+            setText("");
+            setOptions(false);
+            window.requestAnimationFrame(() => instruction.current?.focus());
+          }}
+        />
+      )}
+      {conversation}
+    </>
   );
 }

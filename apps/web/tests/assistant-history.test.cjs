@@ -26,9 +26,11 @@ test("a selected private conversation survives reload and a fresh chat starts wi
     const chats = Array.from({ length: 10 }, (_, index) => ({
       id: id(index),
       title: "Chat " + index,
+      revision: 1,
       lastUsed: new Date(2026, 11, 21, 12, index).toISOString(),
     }));
     const submitted = [];
+    const changes = [];
     await page.route("**/*", (route) => {
       const path = new URL(route.request().url()).pathname;
       if (path === "/")
@@ -43,6 +45,25 @@ test("a selected private conversation survives reload and a fresh chat starts wi
             f.path.endsWith(path.endsWith(".js") ? ".js" : ".css"),
           ).text,
         });
+      if (
+        path === "/api/v1/ml/history/rename" ||
+        path === "/api/v1/ml/history/delete"
+      ) {
+        const body = route.request().postDataJSON();
+        changes.push(body);
+        const index = chats.findIndex((c) => c.id === body.conversationId);
+        if (index < 0) return route.fulfill({ status: 404 });
+        if (path.endsWith("/delete")) {
+          chats.splice(index, 1);
+          return route.fulfill({ status: 204 });
+        }
+        const item = chats[index];
+        if (item.revision !== body.revision)
+          return route.fulfill({ status: 409 });
+        item.title = body.title;
+        item.revision++;
+        return route.fulfill({ json: { revision: item.revision } });
+      }
       if (path === "/api/v1/ml/history/recent/" + ownerId)
         return route.fulfill({ json: { conversations: chats } });
       if (path.startsWith("/api/v1/ml/history/" + ownerId + "/")) {
@@ -113,6 +134,70 @@ test("a selected private conversation survives reload and a fresh chat starts wi
       await page.evaluate(() => document.documentElement.scrollWidth),
       360,
     );
+    const click = async (name) =>
+      page.getByRole("button", { name, exact: true }).click();
+    await click("Historial de chats");
+    await click("Opciones de Chat 1");
+    await click("Renombrar");
+    const name = page.getByLabel("Nombre del chat");
+    await name.fill("  ");
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Guardar", exact: true })
+        .isDisabled(),
+      true,
+    );
+    await name.fill("Plan de la semana");
+    await name.press("Enter");
+    await page
+      .getByRole("button", { name: "Opciones de Plan de la semana" })
+      .waitFor();
+    assert.deepEqual(changes, [
+      {
+        ownerId,
+        conversationId: id(1),
+        revision: 1,
+        title: "Plan de la semana",
+      },
+    ]);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.reload();
+    const row = page
+      .locator(".chat-item")
+      .filter({ hasText: "Plan de la semana" });
+    await row.click();
+    await page.getByText("hola Plan de la semana", { exact: true }).waitFor();
+    const side = await page.locator(".chat-history").boundingBox();
+    const chat = await page.locator(".assistant-conversation").boundingBox();
+    assert.ok(side.x + side.width <= chat.x);
+    await input.fill("Borrador");
+    await click("Opciones de Chat 2");
+    await click("Eliminar");
+    await page.keyboard.press("Escape");
+    assert.equal(changes.length, 1);
+    await click("Opciones de Chat 2");
+    await click("Eliminar");
+    await click("Eliminar chat");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    assert.equal(await input.inputValue(), "Borrador");
+    assert.deepEqual(changes[1], {
+      scope: "conversation",
+      conversationId: id(2),
+    });
+    await click("Opciones de Plan de la semana");
+    await click("Eliminar");
+    await click("Eliminar chat");
+    await page.locator(".chat-archive").waitFor({ state: "detached" });
+    assert.deepEqual(changes[2], {
+      scope: "conversation",
+      conversationId: id(1),
+    });
+    assert.equal(await input.inputValue(), "");
+    assert.equal(await row.count(), 0);
+    await page.reload();
+    await page.locator(".chat-item").first().waitFor();
+    assert.equal(await page.locator(".chat-item").count(), 8);
+    assert.equal(await page.locator(".chat-archive").count(), 0);
   } finally {
     await browser.close();
   }

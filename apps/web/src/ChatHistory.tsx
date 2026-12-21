@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { getWithSession } from "./http";
+import { getWithSession, post } from "./http";
 import type { Locale } from "./messages";
 
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-type Summary = { id: string; title: string | null; lastUsed: string };
+type Summary = {
+  id: string;
+  revision: number;
+  title: string | null;
+  lastUsed: string;
+};
 type Message = { id: string; role: "user" | "assistant"; content: string };
 const root = "/api/v1/ml/history/";
 function selected() {
@@ -38,8 +43,7 @@ export function useChatHistory(
   const owner = useRef("");
   const expired = useRef(expire);
   expired.current = expire;
-  async function read(path: string, turn: number) {
-    const response = await getWithSession(path);
+  function validate(response: Response, turn: number) {
     if (turn !== generation.current) throw Error();
     if (response.status === 401) {
       generation.current++;
@@ -50,6 +54,10 @@ export function useChatHistory(
       expired.current();
       throw Error();
     }
+  }
+  async function read(path: string, turn: number) {
+    const response = await getWithSession(path);
+    validate(response, turn);
     if (!response.ok) throw Error();
     return response.json();
   }
@@ -154,8 +162,73 @@ export function useChatHistory(
       if (turn === generation.current) setError("load");
     });
   }
-  return { list, messages, active, loading, error, open, recorded };
+  const writing = useRef(false);
+  async function change(
+    item: Summary,
+    title: string | null,
+    clear: () => void,
+  ) {
+    if (writing.current || loading || !list.some((c) => c.id === item.id))
+      return "failed";
+    writing.current = true;
+    const turn = ++generation.current;
+    try {
+      const conversationId = item.id;
+      const response =
+        title === null
+          ? await post(root + "delete", {
+              scope: "conversation",
+              conversationId,
+            })
+          : await post(root + "rename", {
+              ownerId: owner.current,
+              conversationId,
+              revision: item.revision,
+              title,
+            });
+      validate(response, turn);
+      if (response.status === 409 || response.status === 404) {
+        if (response.status === 404 && active === item.id) {
+          setMessages([]);
+          setActive(null);
+          remember(null);
+          clear();
+        }
+        await index(turn);
+        return "conflict";
+      }
+      if (title === null) {
+        if (response.status !== 204) throw Error();
+        setList((rows) => rows.filter((c) => c.id !== conversationId));
+        if (active === conversationId) {
+          setMessages([]);
+          setActive(null);
+          remember(null);
+          clear();
+        }
+      } else {
+        if (response.status !== 200) throw Error();
+        const { revision } = await response.json();
+        if (turn !== generation.current || !Number.isSafeInteger(revision))
+          throw Error();
+        setList((rows) =>
+          rows.map((c) =>
+            c.id === conversationId ? { ...c, title, revision } : c,
+          ),
+        );
+      }
+      setError(null);
+      return "ok";
+    } catch {
+      return "failed";
+    } finally {
+      writing.current = false;
+    }
+  }
+  return { list, messages, active, loading, error, open, recorded, change };
 }
+
+type History = ReturnType<typeof useChatHistory>;
 
 export function ChatHistory({
   history,
@@ -163,45 +236,280 @@ export function ChatHistory({
   busy,
   clear,
 }: {
-  history: ReturnType<typeof useChatHistory>;
+  history: History;
   locale: Locale;
   busy: boolean;
   clear: () => void;
 }) {
   const es = locale === "es-MX";
-  const disabled = busy || history.loading;
+  const [expanded, expand] = useState(false);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [edit, setEdit] = useState<{ item: Summary; remove: boolean } | null>(
+    null,
+  );
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [issue, setIssue] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const newChat = useRef<HTMLButtonElement>(null);
+  const disabled = busy || history.loading || saving;
+  const label = (item: Summary) =>
+    item.title ?? (es ? "Conversación" : "Conversation");
+  function choose(id: string | null) {
+    setMenu(null);
+    expand(false);
+    if (!id || id !== history.active) void history.open(id, clear);
+  }
+  function start(item: Summary, remove: boolean) {
+    setMenu(null);
+    setIssue("");
+    setEdit({ item, remove });
+    setName(label(item));
+  }
+  useEffect(() => {
+    if (!edit) return;
+    dialog.current?.showModal();
+    if (!edit.remove) {
+      input.current?.focus();
+      input.current?.select();
+    }
+  }, [edit]);
+  function close() {
+    dialog.current?.close();
+    setEdit(null);
+    window.requestAnimationFrame(() => {
+      const previous = trigger.current;
+      if (previous?.isConnected) previous.focus();
+      else newChat.current?.focus();
+    });
+  }
+  async function save() {
+    if (!edit || disabled || (!edit.remove && !name.trim())) return;
+    setSaving(true);
+    const result = await history.change(
+      edit.item,
+      edit.remove ? null : name.trim(),
+      clear,
+    );
+    setSaving(false);
+    if (result === "ok") close();
+    else
+      setIssue(
+        result === "conflict"
+          ? es
+            ? "El chat cambió. Cierra y vuelve a abrir sus opciones."
+            : "The chat changed. Close and reopen its options."
+          : es
+            ? "No se pudo confirmar el cambio. Vuelve a intentarlo."
+            : "Could not confirm the change. Try again.",
+      );
+  }
   return (
-    <>
-      <div className="chat-history">
-        <label>
-          {es ? "Historial" : "History"}
-          <select
-            disabled={disabled}
-            value={history.active ?? ""}
-            onChange={(event) =>
-              void history.open(event.target.value || null, clear)
-            }
-          >
-            <option value="">{es ? "Nuevo chat" : "New chat"}</option>
-            {history.list.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title ?? (es ? "Conversación" : "Conversation")} ·{" "}
-                {new Date(c.lastUsed).toLocaleString(locale, {
-                  dateStyle: "short",
-                  timeStyle: "short",
-                })}
-              </option>
-            ))}
-          </select>
-        </label>
+    <aside
+      className="chat-history"
+      aria-label={es ? "Historial de chats" : "Chat history"}
+      data-expanded={expanded}
+    >
+      <div className="chat-tools">
         <button
+          className="chat-toggle"
           type="button"
+          aria-expanded={expanded}
+          aria-controls="chat-recents"
+          aria-label={es ? "Historial de chats" : "Chat history"}
+          onClick={() => {
+            expand(!expanded);
+            setMenu(null);
+          }}
+        >
+          ☰
+        </button>
+        <select
+          aria-label={es ? "Cambiar de chat" : "Switch chat"}
           disabled={disabled}
-          onClick={() => void history.open(null, clear)}
+          value={history.active ?? ""}
+          onChange={(event) => choose(event.target.value || null)}
+        >
+          <option value="">{es ? "Nuevo chat" : "New chat"}</option>
+          {history.list.map((c) => (
+            <option key={c.id} value={c.id}>
+              {label(c)} ·{" "}
+              {new Date(c.lastUsed).toLocaleString(locale, {
+                dateStyle: "short",
+                timeStyle: "short",
+              })}
+            </option>
+          ))}
+        </select>
+        <button
+          ref={newChat}
+          type="button"
+          className="chat-new"
+          disabled={disabled}
+          onClick={() => choose(null)}
         >
           {es ? "+ Nuevo chat" : "+ New chat"}
         </button>
       </div>
+      <div id="chat-recents" className="chat-recents">
+        <h2>{es ? "Tus chats" : "Your chats"}</h2>
+        {!history.loading && !history.list.length && (
+          <p>
+            {es
+              ? "Tus conversaciones aparecerán aquí."
+              : "Your conversations will appear here."}
+          </p>
+        )}
+        <ul>
+          {history.list.map((item) => (
+            <li
+              key={item.id}
+              data-selected={item.id === history.active}
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget))
+                  setMenu((current) => (current === item.id ? null : current));
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && menu === item.id) {
+                  setMenu(null);
+                  trigger.current?.focus();
+                }
+              }}
+            >
+              <button
+                type="button"
+                className="chat-item"
+                disabled={disabled}
+                aria-current={item.id === history.active ? "true" : undefined}
+                title={label(item)}
+                onClick={() => choose(item.id)}
+              >
+                <span>{label(item)}</span>
+                <time dateTime={item.lastUsed}>
+                  {new Date(item.lastUsed).toLocaleString(locale, {
+                    dateStyle: "short",
+                    timeStyle: "short",
+                  })}
+                </time>
+              </button>
+              <button
+                type="button"
+                className="chat-more"
+                disabled={disabled}
+                aria-label={
+                  (es ? "Opciones de " : "Options for ") + label(item)
+                }
+                aria-expanded={menu === item.id}
+                onClick={(e) => {
+                  trigger.current = e.currentTarget;
+                  setMenu(menu === item.id ? null : item.id);
+                }}
+              >
+                •••
+              </button>
+              {menu === item.id && (
+                <div className="chat-item-actions">
+                  <button type="button" onClick={() => start(item, false)}>
+                    {es ? "Renombrar" : "Rename"}
+                  </button>
+                  <button
+                    type="button"
+                    className="chat-danger"
+                    onClick={() => start(item, true)}
+                  >
+                    {es ? "Eliminar" : "Delete"}
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <dialog
+        ref={dialog}
+        aria-labelledby="chat-dialog-title"
+        className="chat-dialog"
+        onCancel={(e) => {
+          e.preventDefault();
+          if (!saving) close();
+        }}
+      >
+        {edit && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save();
+            }}
+          >
+            <h2 id="chat-dialog-title">
+              {edit.remove
+                ? es
+                  ? "¿Eliminar chat?"
+                  : "Delete chat?"
+                : es
+                  ? "Renombrar chat"
+                  : "Rename chat"}
+            </h2>
+            {edit.remove ? (
+              <p>
+                {es
+                  ? "Se eliminarán todos los mensajes de "
+                  : "All messages will be deleted from "}
+                <strong>«{label(edit.item)}»</strong>
+                {es
+                  ? ". Esta acción no se puede deshacer. Las citas no cambiarán."
+                  : ". This cannot be undone. Appointments will not change."}
+              </p>
+            ) : (
+              <label>
+                {es ? "Nombre del chat" : "Chat name"}
+                <input
+                  required
+                  ref={input}
+                  disabled={saving}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+            )}
+            {issue && <p role="alert">{issue}</p>}
+            <div>
+              <button type="button" disabled={saving} onClick={close}>
+                {es ? "Cancelar" : "Cancel"}
+              </button>
+              <button
+                type="submit"
+                className={edit.remove ? "chat-delete" : "primary"}
+                disabled={disabled || (!edit.remove && !name.trim())}
+              >
+                {edit.remove
+                  ? es
+                    ? "Eliminar chat"
+                    : "Delete chat"
+                  : es
+                    ? "Guardar"
+                    : "Save"}
+              </button>
+            </div>
+          </form>
+        )}
+      </dialog>
+    </aside>
+  );
+}
+
+export function ChatTranscript({
+  history,
+  locale,
+}: {
+  history: History;
+  locale: Locale;
+}) {
+  const es = locale === "es-MX";
+  return (
+    <>
       {history.loading && (
         <p role="status">
           {es ? "Cargando conversación…" : "Loading conversation…"}

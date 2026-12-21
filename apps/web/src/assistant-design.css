@@ -253,31 +253,214 @@
   }
 }
 
-.chat-history {
-  display: flex;
-  gap: 0.75rem;
-  align-items: end;
-  flex-wrap: wrap;
-}
-.chat-history label {
+.av-assistant:has(> .chat-history) {
   display: grid;
-  flex: 1 1 14rem;
-  gap: 0.3rem;
-  font-size: 0.875rem;
-  color: var(--muted);
-  min-width: 0;
+  grid-template-columns: clamp(210px, 19vw, 270px) minmax(0, 1fr);
+  gap: clamp(20px, 3vw, 52px);
+  align-items: start;
 }
-.chat-history select {
+.av-assistant:has(> .chat-history) .assistant-conversation {
   min-width: 0;
+  margin: 0 auto;
+}
+.chat-history {
+  position: sticky;
+  top: 16px;
+  min-width: 0;
+  max-height: calc(100dvh - 44px);
+  overflow: auto;
+  padding: 14px;
+  background: var(--canvas);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.chat-tools {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.chat-tools select,
+.agenda-app .chat-toggle {
+  display: none;
+}
+.agenda-app .chat-new {
   width: 100%;
-  border: 1px solid var(--edge);
-  background: var(--surface);
-  color: var(--ink);
-  padding: 0.55rem;
+  min-height: 44px;
+  background: var(--primary-bg);
+  color: white;
+  border: 0;
+  font-weight: 600;
   border-radius: 10px;
 }
-.chat-history :is(select, button) {
-  min-height: 44px;
+.chat-recents h2 {
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  margin: 22px 10px 10px;
+  color: var(--muted);
+}
+.chat-recents p {
+  color: var(--muted);
+  font-size: 0.9rem;
+  padding-inline: 10px;
+}
+.chat-recents ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+.chat-recents li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  align-items: center;
+  border-radius: 10px;
+}
+.chat-recents li:hover,
+.chat-recents li:focus-within {
+  background: var(--surface);
+}
+.chat-recents li[data-selected="true"] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.agenda-app .chat-recents button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.agenda-app .chat-item {
+  min-width: 0;
+  padding: 10px 4px 10px 10px;
+  display: grid;
+  gap: 3px;
+  font-size: 14px;
+}
+.chat-item span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 550;
+}
+.chat-item time {
+  font-size: 12px;
+  color: var(--muted);
+}
+.agenda-app .chat-more {
+  padding: 0;
+  justify-self: center;
+  width: 32px;
+  min-height: 36px;
+  text-align: center;
+  font-size: 12px;
+}
+.agenda-app .chat-more:hover,
+.agenda-app .chat-more[aria-expanded="true"],
+.agenda-app .chat-item-actions button:hover {
+  background: var(--tint);
+}
+.chat-item-actions {
+  grid-column: 1/-1;
+  margin: 0 4px 6px;
+  display: grid;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 4px;
+  border-radius: 10px;
+  box-shadow: 0 3px 10px #1717340d;
+}
+.agenda-app .chat-recents .chat-danger {
+  color: light-dark(#b42338, #ffadb8);
+}
+.chat-dialog {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 24px;
+  width: min(410px, calc(100vw - 32px));
+  box-shadow: 0 16px 60px #15152b33;
+}
+.chat-dialog::backdrop {
+  background: #14142d66;
+}
+.chat-dialog h2,
+.chat-dialog p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.chat-dialog h2 {
+  font-size: 20px;
+}
+.agenda-app .chat-dialog form {
+  margin: 0;
+  display: grid;
+  gap: 18px;
+}
+.chat-dialog form > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.agenda-app .chat-dialog input {
+  width: 100%;
+  margin-top: 6px;
+}
+.agenda-app .chat-dialog .chat-delete {
+  background: #b42338;
+  color: white;
+  border-color: transparent;
+}
+@media (max-width: 1040px) {
+  .av-assistant:has(> .chat-history) {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .chat-history {
+    position: static;
+    max-height: none;
+    width: 100%;
+    padding: 8px;
+    border-radius: 12px;
+  }
+  .agenda-app .chat-toggle,
+  .chat-tools select {
+    display: block;
+    min-height: 40px;
+  }
+  .chat-tools select {
+    flex: 1;
+    min-width: 0;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    padding: 6px;
+  }
+  .agenda-app .chat-toggle {
+    width: 40px;
+    padding: 0;
+  }
+  .agenda-app .chat-new {
+    width: auto;
+    min-height: 40px;
+    font-size: 13px;
+    padding: 6px 10px;
+  }
+  .chat-history[data-expanded="false"] .chat-recents {
+    display: none;
+  }
+  .chat-recents {
+    max-height: 50dvh;
+    overflow-y: auto;
+    padding: 4px;
+  }
+  .av-assistant:has(> .chat-history) .assistant-conversation {
+    min-height: calc(100dvh - 258px);
+  }
 }
 .chat-archive {
   display: flex;
@@ -290,4 +473,21 @@
 .assistant-reply {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.assistant-heading > button {
+  flex: none;
+  white-space: nowrap;
+}
+.chat-history .chat-recents li {
+  min-width: 0;
+}
+.chat-history .chat-recents ul {
+  grid-template-columns: minmax(0, 1fr);
+}
+.chat-dialog label {
+  min-width: 0;
+}
+.chat-dialog input {
+  min-width: 0;
 }
