@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { posix, win32 } from "node:path";
 
@@ -239,6 +240,28 @@ function completeRange(range) {
   );
 }
 
+// ast-v8-to-istanbul serializes an end-of-line Infinity as JSON null.
+// Resolve only that sentinel, using the exact source bytes that were measured.
+function resolveLineEnds(file, lines) {
+  const copy = structuredClone(file);
+  function resolve(range) {
+    const end = range?.end;
+    if (end?.column !== null || !Number.isSafeInteger(end.line)) return;
+    const line = lines[end.line - 1];
+    if (line !== undefined) end.column = line.length;
+  }
+  for (const range of Object.values(copy.statementMap)) resolve(range);
+  for (const fn of Object.values(copy.fnMap)) {
+    resolve(fn.decl);
+    resolve(fn.loc);
+  }
+  for (const branch of Object.values(copy.branchMap)) {
+    resolve(branch.loc);
+    branch.locations.forEach(resolve);
+  }
+  return copy;
+}
+
 function uniqueElements(elements, complete) {
   const signatures = new Map();
   for (const [id, element] of Object.entries(elements)) {
@@ -286,7 +309,7 @@ const matchableMaps = [
 
 /** Supplement the Vitest V8 denominator with unambiguous Edge V8 hits.
  * This diagnostic is independent of the strict V8/Istanbul gate. */
-export function overlayEdgeCoverage(base, edge, istanbul) {
+export function overlayEdgeCoverage(base, edge, istanbul, readSource) {
   if (
     base.provider !== "v8" ||
     edge.provider !== "v8" ||
@@ -353,7 +376,23 @@ export function overlayEdgeCoverage(base, edge, istanbul) {
           "Unexpected or mismatched Edge coverage source: " + source,
         );
       seenSources.add(source);
-      const original = target.file;
+      let original = target.file;
+      let browser = file;
+      if (readSource) {
+        const bytes = readSource(source);
+        if (
+          createHash("sha256").update(bytes).digest("hex") !==
+          base.sourceDigests[source]
+        )
+          throw new Error(
+            "Source bytes differ from the measured revision: " + source,
+          );
+        const lines = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
+          .decode(bytes)
+          .split(/\r\n|\r|\n/);
+        original = resolveLineEnds(original, lines);
+        browser = resolveLineEnds(file, lines);
+      }
       if (
         !isDeepStrictEqual(
           original.inputSourceMap ?? null,
@@ -362,13 +401,13 @@ export function overlayEdgeCoverage(base, edge, istanbul) {
       )
         continue;
       for (const [map, counts, complete] of matchableMaps) {
-        const available = uniqueElements(file[map], complete);
+        const available = uniqueElements(browser[map], complete);
         for (const [signature, id] of uniqueElements(original[map], complete)) {
           const match = available.get(signature);
           if (
             id == null ||
             match == null ||
-            !isDeepStrictEqual(original[map][id], file[map][match])
+            !isDeepStrictEqual(original[map][id], browser[map][match])
           )
             continue;
           if (counts === "b") {

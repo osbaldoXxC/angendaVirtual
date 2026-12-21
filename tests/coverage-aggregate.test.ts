@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -179,6 +180,38 @@ describe("supplementing Vitest V8 with matching Edge elements", () => {
       branches: { covered: 1, total: 2, pct: 50 },
     });
     expect(base.files[source].s).toEqual({ "0": 0, "1": 0 });
+  });
+
+  it("resolves V8 line ends only with matching source bytes and a unique range", () => {
+    const base = baseline();
+    const bytes = Buffer.from("abcdefghij\r\nabcde📅hij\r\n");
+    base.sourceDigests = {
+      ...digests,
+      [source]: createHash("sha256").update(bytes).digest("hex"),
+    };
+    const partial = file(source, [1, 1], [], []);
+    for (const range of Object.values(partial.statementMap))
+      Object.assign(range.end, { column: null });
+    const edge = { ...base, bundles: [bundle("e", partial)] };
+    expect(
+      overlayEdgeCoverage(base, edge).supplemented.statements.covered,
+    ).toBe(1);
+    const measure = () =>
+      overlayEdgeCoverage(base, edge, undefined, () => bytes);
+    expect(measure().supplemented.statements).toEqual({
+      covered: 3,
+      total: 4,
+      pct: 75,
+    });
+    expect(partial.statementMap["0"].end.column).toBeNull();
+    expect(() =>
+      overlayEdgeCoverage(base, edge, undefined, () => Buffer.from("changed")),
+    ).toThrow("Source bytes differ");
+    partial.statementMap["2"] = location(1);
+    partial.s["2"] = 1;
+    expect(measure().supplemented.statements.covered).toBe(2);
+    Object.assign(partial.statementMap["1"].start, { column: null });
+    expect(measure().supplemented.statements.covered).toBe(1);
   });
 
   it("leaves ambiguous, incomplete and reordered elements uncredited", () => {

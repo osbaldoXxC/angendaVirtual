@@ -37,6 +37,7 @@ export function overlayEdgeCoverage(
     bundles: { digest: string; files: Record<string, IstanbulFileCoverage> }[];
   },
   istanbul?: CoverageReport,
+  readSource?: (source: string) => Uint8Array,
 ): {
   revision: string;
   edgeSources: number;
