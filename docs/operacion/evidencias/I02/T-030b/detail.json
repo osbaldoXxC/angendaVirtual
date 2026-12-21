@@ -1,0 +1,84 @@
+{
+  "Error": [
+    [
+      "mountDetail",
+      "waiting"
+    ],
+    [
+      "bad",
+      "error"
+    ]
+  ],
+  "Expired": [
+    [
+      "mountDetail",
+      "waiting"
+    ],
+    [
+      "expired",
+      "expired"
+    ]
+  ],
+  "Readonly": [
+    [
+      "mountDetail",
+      "waiting"
+    ],
+    [
+      "closedRecord",
+      "readonly"
+    ]
+  ],
+  "Fresh": [
+    [
+      "mountDetail",
+      "waiting"
+    ],
+    [
+      "current",
+      "ready"
+    ],
+    [
+      "begin",
+      "locked"
+    ],
+    [
+      "release",
+      "released"
+    ],
+    [
+      "reload",
+      "refreshing"
+    ],
+    [
+      "updated",
+      "fresh"
+    ]
+  ],
+  "Lost": [
+    [
+      "mountDetail",
+      "waiting"
+    ],
+    [
+      "current",
+      "ready"
+    ],
+    [
+      "begin",
+      "locked"
+    ],
+    [
+      "release",
+      "released"
+    ],
+    [
+      "reload",
+      "refreshing"
+    ],
+    [
+      "unavailable",
+      "lost"
+    ]
+  ]
+}
