@@ -34,7 +34,7 @@ Serializar A05 antes de A07 en `owned-agenda-http.ts` y `timed-appointment-http.
 | `apps/backend/prisma/schema.prisma` | — | Sin ticket activo. Comprueba el lease remoto antes de adquirir el contrato. |
 | `apps/backend/prisma/migrations/**` | — | Sin ticket activo. Comprueba el lease remoto antes de adquirir el contrato. |
 | Tipos exportados en `packages/**` | — | Libre. Validar las rutas al delimitar los contratos de cada ticket. |
-| `apps/backend/src/application-http.ts` | T-026 · A | Reserva atómica `lease/contract-application-http` sobre `8bd47cb` tras el cierre de T-018. |
+| `apps/backend/src/application-http.ts` | — | T-026 integrado. Comprobar el lease remoto antes de reclamar el contrato. |
 | `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/offline/sqlcipher-candidate.ts` | — | Cierre T-018 integrado. Comprobar el lease remoto antes del siguiente escritor. |
 
 Al adquirir el lease de un contrato compartido, registra el ID responsable para auditoría. Actualiza el registro al cerrar o devolver el ticket.
@@ -42,45 +42,6 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 ## TODO
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
-
-### T-026 — ML08 — NLU textual
-
-- **ID:** T-026
-- **Assignee/Machine:** A
-- **Ficha de origen:** [ML08](docs/gobierno/tareas/ML08.md) · F05 · P1
-- **Objetivo:** Completar la integración del NLU textual, con coordinador global, cuotas, reintentos, confirmaciones e historial privado.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `apps/backend/src/nlu-running-job.ts`, `apps/backend/src/nlu-text-turn.ts`, `apps/backend/src/nlu-proposal-confirmation.ts`, `apps/backend/tests/nlu-text-turn.test.ts`, `apps/backend/tests/nlu-proposal-confirmation.test.ts`, `apps/web/src/NluConversation.tsx` (derivado de ficha ML08).
-- **Rutas ratificadas del módulo:** `apps/backend/src/nlu-queue-policy.ts`, `apps/backend/src/nlu-redis-coordinator.ts`, `apps/backend/src/ml-coordinator.ts`, `apps/backend/src/nlu-history.ts`, `apps/backend/src/nlu-feedback.ts` y `apps/backend/tests/nlu-*.test.ts` del alcance. El coordinador mantiene una sola autoridad de admisión.
-- **Ampliación autorizada por el propietario:** `apps/backend/src/ml-coordinator-http.ts` y `apps/backend/src/application-http.ts` para montar el coordinador, solo en serie con T-018. `apps/backend/prisma/schema.prisma` y `apps/backend/prisma/migrations/20261218000200_nlu_private_history/migration.sql` para historial privado con caducidad de 30 días por mensaje. Escritor único T-026 en `lease/contract-schema-prisma` y `lease/contract-migrations` sobre `d42f195`. El montaje compartido está reservado a T-026 mediante `lease/contract-application-http` sobre `8bd47cb`; Git confirmó `[new branch]` tras la liberación de T-018. AP419, AP420, AP436, AP481, AP482 y AP1021–AP1024. Migración aditiva y pruebas sintéticas de ámbito y caducidad, sin datos reales.
-- **Reserva de conversación web:** `lease/contract-nlu-conversation` de Máquina A sobre `18d6c72`. Git confirmó `[new branch]`. T-026 enlaza el transporte textual en `NluConversation.tsx` antes de que T-028 lo edite.
-- **Ampliación de feedback autorizada por el propietario:** ampliación aditiva de `apps/backend/prisma/schema.prisma` y `apps/backend/prisma/migrations/20261218000300_nlu_feedback_retention/migration.sql`, bajo los leases de esquema y migraciones ya reservados a T-026. AP1026–AP1030 y AP1051–AP1055. Valoración voluntaria local con motivo categórico opcional, separada del historial y caducidad de 30 días. No habilita acceso técnico individual ni vincula los datos a entrenamiento.
-- **Arranque local autorizado por el propietario** en `apps/backend/src/connected-application.ts`, `apps/backend/src/server.ts` y `apps/web/src/main.tsx`, con escritor único T-026. El ensayo HTTPS usa un cliente con custodia sintética. La activación local no concede autoridad de escritura. La validación con recuperación operativa se conserva como deuda I02/I03.
-- **Reintento del trabajador autorizado por el propietario** en `apps/backend/src/nlu-python-worker.ts`. T-026 es el escritor único para la señal de fallo de inicio `EAGAIN` en NLU textual tras confirmar el cierre. STT conserva su comportamiento.
-- **Dependencias:** T-025 (ML07), T-011 (A06), T-012 (A07)
-- **Condiciones de la ficha:** Lua y equidad por evaluar, acceso feedback pendiente, límites de texto y contexto.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10) Espera y ejecución 60 s independientes, reintento dentro plazo, estados 15 min, historial privado 30 días por mensaje, no bypass.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** IN_PROGRESS · T-025, T-011 y T-012 integrados. Máquina A prueba la integración del coordinador y conserva el lease de ML08.
-- **Programación independiente:** 01/03 · Simular política de equidad y cuotas, sin crear cola activa.
-- **Rutas del corte:** `apps/backend/src/nlu-queue-policy.ts` (ruta futura), `apps/backend/tests/nlu-queue-policy.test.ts` (ruta futura).
-- **Aceptación local:** Límite global 1, pendientes 20/5, tiempos independientes, ningún trabajo duplicado al vencer.
-- **Integración y validación:** H6. Con T-025/A06/A07 probar Lua y fencing. Resolver transición desde ml-coordinator.ts sin dos autoridades de admisión y reservar integración HTTP.
-- **Subtareas de la ficha**
-  - ML08.01. Coordinador Redis
-  - ML08.02. cuotas 20/5 y una activa
-  - ML08.03. equidad/atomicidad/reintento
-  - ML08.04. polling 1–5 s
-  - ML08.05. confirmaciones
-  - ML08.06. historial/feedback/títulos
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
-- **Ampliación local de B en las mismas rutas:** ML08.01/03 · AP798/AP801/AP802/AP804/AP807. Simular rotación entre tres o más cuentas, cancelación y vencimiento con reloj y trabajos ficticios. Pruebas Vitest sin cola real, Redis ni cambios del coordinador. ML08.03 · AP855–AP859. En las mismas rutas, simular un único reintento tras cese efectivo y autorización vigente dentro de los 60 s originales. Sin ejecutar trabajadores, Redis ni audio.
-- **Avance Máquina A:** 3b9abd2, 17 pruebas dirigidas. Redis 8.0.5 aislado concedió 1 de 12 reclamos concurrentes. La plaza permaneció asignada al vencer, el resultado vencido quedó bloqueado y un identificador anterior no pudo reclamar liberación. Tres cuentas recibieron los primeros tres turnos. Cese real del trabajador, historial de 30 días y transición de la autoridad de admisión pendientes de integración.
-- **Reintento y descarte:** ae02ad4 y aee7d97. Redis 8.0.5 concedió un solo reintento entre doce, conservó el plazo original y rechazó concesiones anteriores o expiradas. PostgreSQL 18.7 aislado con 78 migraciones verificó descarte al cambiar la revisión del vínculo y revalidación del trabajador al entregar. 22 pruebas dirigidas y 14 de integración pasaron, con dos omitidas por configuración. Falta conectar la admisión, ejecutar el cese real y persistir historial con retención de 30 días.
-- **Evidencia IA del coordinador:** `2315d77`, Redis 8.0.5 aislado, imagen `sha256:6c8e66693fa71bad36ae06c75c990446ad01dbd4b081dd847eb9869f20d7c6ee`, sin red ni disco persistente. Tres pendientes en el mismo milisegundo y UUID en orden adverso dieron `a1,b1,a2`; se conservó FIFO por cuenta y cada concesión fue liberada explícitamente. `459a0ae`, PostgreSQL 18.7 desechable, `nlu-coordinator-rpo.integration.test.ts` PASS con transacción preparada. Una concesión vigente se proyecta sobre la única plaza SQL, un segundo intento y una concesión obsoleta son rechazados, y la solicitud de cancelación conserva la plaza hasta confirmar el cese. Repetir el cierre reconocido no cambia el estado. Queda pendiente conectar la admisión y el despacho al anfitrión HTTP; la prueba de PostgreSQL inyecta la validez de la concesión y la prueba Redis ejecuta el Lua real por separado.
-- **Integración local del runtime:** `6c3c2c6`, Redis 8.0.5 y PostgreSQL 18.7 desechables en un mismo ensayo de `nlu-coordinator-rpo.integration.test.ts` con custodia preparada. El primer ensayo reprodujo una diferencia de seis horas en la conversión de fechas PostgreSQL. Se usan instantes UTC explícitos al escribir y milisegundos Unix al leer; volvió a pasar el ensayo. Una instrucción ficticia fue admitida por Redis, ejecutada una vez con inferencia sintética y devuelta como un resultado público filtrado; otra credencial recibió `unauthorized`. `pnpm verify` PASS con 322 Vitest y 20 Node/Edge. En `6299a82`, la aplicación HTTP monta el router solo si recibe el runtime configurado. El mismo ensayo con Redis y PostgreSQL preparados pasó a través de `createApplicationHttpApp`: rechazo 403 sin CSRF, recibo 201 y polling 200 con `no-store`, una sola inferencia por trabajo. Falta componer Redis y el modelo en el arranque normal y conectar el punto de entrada web.
 
 ### T-028 — ML10 — Voz y TTS
 
@@ -97,11 +58,11 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. T-027 integrado. Falta T-026 para completar ML10.
+- **Estado:** TODO · T-026 y T-027 integrados. Continúa la integración de ML10.
 - **Programación independiente:** 03/06 · Filtro de voz y retorno a texto sin sintetizador.
 - **Rutas del corte:** `apps/web/src/localVoiceFeedback.ts`, `apps/web/tests/local-voice-feedback.test.cjs`.
 - **Aceptación local:** Todos los tipos sensibles apagados inicialmente y silencio si no se verifica el permiso.
-- **Integración y validación:** H6. Esperar T-026/027, licencia y evaluación de Piper por plataforma. Serializar NluConversation.tsx con T-026.
+- **Integración y validación:** H6. T-026 y T-027 integrados. Conservar evaluación local de Piper y deuda de validación por plataforma. Reclamar el contrato de conversación antes de editar NluConversation.tsx.
 - **Subtareas de la ficha**
   - ML10.01. Integrar texto/voz
   - ML10.02. Piper local candidato
@@ -214,6 +175,45 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
   - I03.06. verificación y reporte
 
 ## DONE
+
+### T-026 — ML08 — NLU textual
+
+- **ID:** T-026
+- **Assignee/Machine:** A
+- **Ficha de origen:** [ML08](docs/gobierno/tareas/ML08.md) · F05 · P1
+- **Objetivo:** Completar la integración del NLU textual, con coordinador global, cuotas, reintentos, confirmaciones e historial privado.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `apps/backend/src/nlu-running-job.ts`, `apps/backend/src/nlu-text-turn.ts`, `apps/backend/src/nlu-proposal-confirmation.ts`, `apps/backend/tests/nlu-text-turn.test.ts`, `apps/backend/tests/nlu-proposal-confirmation.test.ts`, `apps/web/src/NluConversation.tsx` (derivado de ficha ML08).
+- **Rutas ratificadas del módulo:** `apps/backend/src/nlu-queue-policy.ts`, `apps/backend/src/nlu-redis-coordinator.ts`, `apps/backend/src/ml-coordinator.ts`, `apps/backend/src/nlu-history.ts`, `apps/backend/src/nlu-feedback.ts` y `apps/backend/tests/nlu-*.test.ts` del alcance. El coordinador mantiene una sola autoridad de admisión.
+- **Ampliación autorizada por el propietario:** `apps/backend/src/ml-coordinator-http.ts` y `apps/backend/src/application-http.ts` para montar el coordinador, solo en serie con T-018. `apps/backend/prisma/schema.prisma` y `apps/backend/prisma/migrations/20261218000200_nlu_private_history/migration.sql` para historial privado con caducidad de 30 días por mensaje. Escritor único T-026 en `lease/contract-schema-prisma` y `lease/contract-migrations` sobre `d42f195`. El montaje compartido está reservado a T-026 mediante `lease/contract-application-http` sobre `8bd47cb`; Git confirmó `[new branch]` tras la liberación de T-018. AP419, AP420, AP436, AP481, AP482 y AP1021–AP1024. Migración aditiva y pruebas sintéticas de ámbito y caducidad, sin datos reales.
+- **Reserva de conversación web:** `lease/contract-nlu-conversation` de Máquina A sobre `18d6c72`. Git confirmó `[new branch]`. T-026 enlaza el transporte textual en `NluConversation.tsx` antes de que T-028 lo edite.
+- **Ampliación de feedback autorizada por el propietario:** ampliación aditiva de `apps/backend/prisma/schema.prisma` y `apps/backend/prisma/migrations/20261218000300_nlu_feedback_retention/migration.sql`, bajo los leases de esquema y migraciones ya reservados a T-026. AP1026–AP1030 y AP1051–AP1055. Valoración voluntaria local con motivo categórico opcional, separada del historial y caducidad de 30 días. No habilita acceso técnico individual ni vincula los datos a entrenamiento.
+- **Arranque local autorizado por el propietario** en `apps/backend/src/connected-application.ts`, `apps/backend/src/server.ts` y `apps/web/src/main.tsx`, con escritor único T-026. El ensayo HTTPS usa un cliente con custodia sintética. La activación local no concede autoridad de escritura. La validación con recuperación operativa se conserva como deuda I02/I03.
+- **Reintento del trabajador autorizado por el propietario** en `apps/backend/src/nlu-python-worker.ts`. T-026 es el escritor único para la señal de fallo de inicio `EAGAIN` en NLU textual tras confirmar el cierre. STT conserva su comportamiento.
+- **Dependencias:** T-025 (ML07), T-011 (A06), T-012 (A07)
+- **Condiciones de la ficha:** Lua y equidad por evaluar, acceso feedback pendiente, límites de texto y contexto.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10) Espera y ejecución 60 s independientes, reintento dentro plazo, estados 15 min, historial privado 30 días por mensaje, no bypass.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** DONE · Máquina A · [PR #89](https://github.com/osbaldoXxC/angendaVirtual/pull/89), squash `a00c36b`. Arranque HTTPS y transporte web con Redis, PostgreSQL de custodia y peso sintético de Python. Reinicio transitorio del trabajador confirmado sin vencer ni ampliar los 60 s originales. `pnpm verify` PASS, 358 Vitest y 20 Node/Edge. CI verde en `e85b3de`. Operación y recuperación reales como deuda I02/I03.
+- **Programación independiente:** 01/03 · Simular política de equidad y cuotas, sin crear cola activa.
+- **Rutas del corte:** `apps/backend/src/nlu-queue-policy.ts` (ruta futura), `apps/backend/tests/nlu-queue-policy.test.ts` (ruta futura).
+- **Aceptación local:** Límite global 1, pendientes 20/5, tiempos independientes, ningún trabajo duplicado al vencer.
+- **Integración y validación:** H6. Con T-025/A06/A07 probar Lua y fencing. Resolver transición desde ml-coordinator.ts sin dos autoridades de admisión y reservar integración HTTP.
+- **Subtareas de la ficha**
+  - ML08.01. Coordinador Redis
+  - ML08.02. cuotas 20/5 y una activa
+  - ML08.03. equidad/atomicidad/reintento
+  - ML08.04. polling 1–5 s
+  - ML08.05. confirmaciones
+  - ML08.06. historial/feedback/títulos
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
+- **Ampliación local de B en las mismas rutas:** ML08.01/03 · AP798/AP801/AP802/AP804/AP807. Simular rotación entre tres o más cuentas, cancelación y vencimiento con reloj y trabajos ficticios. Pruebas Vitest sin cola real, Redis ni cambios del coordinador. ML08.03 · AP855–AP859. En las mismas rutas, simular un único reintento tras cese efectivo y autorización vigente dentro de los 60 s originales. Sin ejecutar trabajadores, Redis ni audio.
+- **Avance Máquina A:** 3b9abd2, 17 pruebas dirigidas. Redis 8.0.5 aislado concedió 1 de 12 reclamos concurrentes. La plaza permaneció asignada al vencer, el resultado vencido quedó bloqueado y un identificador anterior no pudo reclamar liberación. Tres cuentas recibieron los primeros tres turnos. Cese real del trabajador, historial de 30 días y transición de la autoridad de admisión pendientes de integración.
+- **Reintento y descarte:** ae02ad4 y aee7d97. Redis 8.0.5 concedió un solo reintento entre doce, conservó el plazo original y rechazó concesiones anteriores o expiradas. PostgreSQL 18.7 aislado con 78 migraciones verificó descarte al cambiar la revisión del vínculo y revalidación del trabajador al entregar. 22 pruebas dirigidas y 14 de integración pasaron, con dos omitidas por configuración. Falta conectar la admisión, ejecutar el cese real y persistir historial con retención de 30 días.
+- **Evidencia IA del coordinador:** `2315d77`, Redis 8.0.5 aislado, imagen `sha256:6c8e66693fa71bad36ae06c75c990446ad01dbd4b081dd847eb9869f20d7c6ee`, sin red ni disco persistente. Tres pendientes en el mismo milisegundo y UUID en orden adverso dieron `a1,b1,a2`; se conservó FIFO por cuenta y cada concesión fue liberada explícitamente. `459a0ae`, PostgreSQL 18.7 desechable, `nlu-coordinator-rpo.integration.test.ts` PASS con transacción preparada. Una concesión vigente se proyecta sobre la única plaza SQL, un segundo intento y una concesión obsoleta son rechazados, y la solicitud de cancelación conserva la plaza hasta confirmar el cese. Repetir el cierre reconocido no cambia el estado. Queda pendiente conectar la admisión y el despacho al anfitrión HTTP; la prueba de PostgreSQL inyecta la validez de la concesión y la prueba Redis ejecuta el Lua real por separado.
+- **Integración local del runtime:** `6c3c2c6`, Redis 8.0.5 y PostgreSQL 18.7 desechables en un mismo ensayo de `nlu-coordinator-rpo.integration.test.ts` con custodia preparada. El primer ensayo reprodujo una diferencia de seis horas en la conversión de fechas PostgreSQL. Se usan instantes UTC explícitos al escribir y milisegundos Unix al leer; volvió a pasar el ensayo. Una instrucción ficticia fue admitida por Redis, ejecutada una vez con inferencia sintética y devuelta como un resultado público filtrado; otra credencial recibió `unauthorized`. `pnpm verify` PASS con 322 Vitest y 20 Node/Edge. En `6299a82`, la aplicación HTTP monta el router solo si recibe el runtime configurado. El mismo ensayo con Redis y PostgreSQL preparados pasó a través de `createApplicationHttpApp`: rechazo 403 sin CSRF, recibo 201 y polling 200 con `no-store`, una sola inferencia por trabajo. Falta componer Redis y el modelo en el arranque normal y conectar el punto de entrada web.
 
 ### T-018 — S02 — Sincronización offline
 
