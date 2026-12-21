@@ -63,7 +63,7 @@ describe("I02 web appointment reminders", () => {
   });
 
   it.runIf(process.env.AGENDA_I02_EDGE === "1")(
-    "requires explicit review, rejects equivalent offsets and retries an unchanged reminder in Edge",
+    "reviews and retries creation and cancellation of a reminder in Edge",
     async () => {
       const bundle = await buildBrowserBundle({
         stdin: {
@@ -94,6 +94,23 @@ describe("I02 web appointment reminders", () => {
         const origin = "https://reminders-fixture.test";
         const detail = `/api/v1/reminders/appointment/${appointmentId}`;
         const writes: unknown[] = [];
+        const cancellations: unknown[] = [];
+        const pending = {
+          id: "00000000-0000-4000-8000-000000000022",
+          recipientId,
+          dueAt: "2027-01-11T08:00:00Z",
+          revision: 3,
+          processedAt: null,
+        };
+        const processed = {
+          ...pending,
+          id: "00000000-0000-4000-8000-000000000023",
+          dueAt: "2027-01-10T08:00:00Z",
+          processedAt: "2027-01-10T08:01:00Z",
+        };
+        const resultCursor = "00000000-0000-4000-8000-000000000024";
+        let scheduled = false;
+        let cancelled = false;
         await page.route("**/*", (route) => {
           const url = new URL(route.request().url());
           if (url.origin !== origin) return route.abort();
@@ -103,7 +120,16 @@ describe("I02 web appointment reminders", () => {
               body: '<html lang="en"><div id="root"></div></html>',
             });
           if (url.pathname === detail)
-            return route.fulfill({ json: { items: [], nextCursor: null } });
+            return route.fulfill({
+              json: {
+                items: !scheduled ? [] : cancelled ? [processed] : [pending],
+                nextCursor: scheduled && !cancelled ? resultCursor : null,
+              },
+            });
+          if (url.pathname === detail + "/page/" + resultCursor)
+            return route.fulfill({
+              json: { items: [processed], nextCursor: null },
+            });
           if (url.pathname === detail + "/recipients")
             return route.fulfill({
               json: {
@@ -116,9 +142,18 @@ describe("I02 web appointment reminders", () => {
           if (url.pathname === "/api/v1/reminders/create") {
             expect(route.request().method()).toBe("POST");
             writes.push(route.request().postDataJSON());
-            return writes.length === 1
-              ? route.fulfill({ json: { status: "unknown" } })
-              : route.fulfill({ json: { status: "scheduled" } });
+            if (writes.length === 1)
+              return route.fulfill({ json: { status: "unknown" } });
+            scheduled = true;
+            return route.fulfill({ json: { status: "scheduled" } });
+          }
+          if (url.pathname === "/api/v1/reminders/cancel") {
+            expect(route.request().method()).toBe("POST");
+            cancellations.push(route.request().postDataJSON());
+            if (cancellations.length === 1)
+              return route.fulfill({ status: 503 });
+            cancelled = true;
+            return route.fulfill({ status: 204 });
           }
           return route.fulfill({ status: 404 });
         });
@@ -168,6 +203,47 @@ describe("I02 web appointment reminders", () => {
           confirmed: true,
         };
         expect(writes).toEqual([expected, expected]);
+
+        const loadReminders = button("Load reminders and recipients");
+        await loadReminders.click();
+        const more = button("More reminders");
+        await more.click();
+        const pendingRow = page
+          .getByRole("listitem")
+          .filter({ hasText: pending.dueAt });
+        const processedRow = page
+          .getByRole("listitem")
+          .filter({ hasText: processed.dueAt });
+        await processedRow.getByText(/Processed/).waitFor();
+        expect(await processedRow.getByRole("button").count()).toBe(0);
+        const cancel = pendingRow.getByRole("button", {
+          name: "Cancel reminder",
+        });
+        const confirmCancel = button("Confirm cancellation");
+        await cancel.press("Enter");
+        await confirmCancel.waitFor();
+        expect(cancellations).toEqual([]);
+        await button("Back").press("Enter");
+        expect(await confirmCancel.count()).toBe(0);
+        expect(cancellations).toEqual([]);
+        await cancel.press("Enter");
+        await confirmCancel.press("Enter");
+        await page
+          .getByRole("alert")
+          .getByText(/Could not complete/)
+          .waitFor();
+        await button("Retry the same request").press("Enter");
+        await page
+          .getByRole("status")
+          .getByText("Operation confirmed.")
+          .waitFor();
+        expect(cancellations).toEqual([
+          { reminderId: pending.id },
+          { reminderId: pending.id },
+        ]);
+        await loadReminders.click();
+        await processedRow.waitFor();
+        expect(await pendingRow.count()).toBe(0);
       } finally {
         await browser.close();
       }
