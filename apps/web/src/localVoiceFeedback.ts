@@ -1,3 +1,5 @@
+import type { VoicePreferences } from "./VoicePrivacyPanel";
+
 /** Fixed public Spanish notices played only by an on-device browser voice. */
 export type VoiceNotice =
   | "review"
@@ -24,10 +26,52 @@ const notices: Record<VoiceNotice, string> = {
   overlap: "Hay un cruce de horario para revisar.",
 };
 
+const sensitiveFields = ["name", "case", "address", "time", "reason"] as const;
+type SensitiveField = (typeof sensitiveFields)[number];
+
+// Only explicit data properties of this snapshot count as consent.
+function ownValue(value: unknown, key: string): unknown {
+  if (typeof value !== "object" || value === null) return undefined;
+  return Object.getOwnPropertyDescriptor(value, key)?.value;
+}
+
+export function selectLocalSpeech(
+  fragments: readonly { field: string; text: string }[],
+  context: {
+    source: "voice" | "text";
+    authorizationVerified: boolean;
+    visible: boolean;
+    preferences?: Pick<VoicePreferences, SensitiveField | "notices">;
+  },
+): string | null {
+  const preferences = ownValue(context, "preferences");
+  if (
+    ownValue(context, "source") !== "voice" ||
+    ownValue(context, "authorizationVerified") !== true ||
+    ownValue(context, "visible") !== true ||
+    ownValue(preferences, "notices") !== true
+  )
+    return null;
+
+  const parts: string[] = [];
+  for (const fragment of fragments) {
+    const field = ownValue(fragment, "field");
+    const knownField = sensitiveFields.find((allowed) => allowed === field);
+    if (!knownField || ownValue(preferences, knownField) !== true) continue;
+    const text = ownValue(fragment, "text");
+    if (typeof text === "string" && text.trim()) parts.push(text.trim());
+  }
+  return parts.length ? parts.join(" ") : null;
+}
+
 export function createLocalVoiceFeedback(onState: (state: Playback) => void) {
-  let current: SpeechSynthesisUtterance | undefined;
+  type NoticePlayback = {
+    utterance: SpeechSynthesisUtterance;
+    submitted: boolean;
+    started: boolean;
+  };
+  let current: NoticePlayback | undefined;
   let state: Playback = "idle";
-  let started = false;
   const emit = (next: Playback) => {
     state = next;
     onState(next);
@@ -61,6 +105,7 @@ export function createLocalVoiceFeedback(onState: (state: Playback) => void) {
       return;
     }
     if (current || synth.speaking || synth.pending || synth.paused) return;
+    let playback: NoticePlayback | undefined;
     try {
       const voices = synth
         .getVoices()
@@ -78,90 +123,101 @@ export function createLocalVoiceFeedback(onState: (state: Playback) => void) {
       utterance.lang = voice.lang;
       utterance.voice = voice;
       utterance.rate = rate;
-      current = utterance;
-      started = false;
+      const noticePlayback = { utterance, submitted: false, started: false };
+      current = playback = noticePlayback;
       utterance.onstart = () => {
-        if (current === utterance) {
-          started = true;
+        if (current === noticePlayback) {
+          noticePlayback.started = true;
           emit("playing");
         }
       };
       utterance.onend = () => {
-        if (current === utterance) {
+        if (current === noticePlayback) {
           detach(utterance);
           current = undefined;
-          started = false;
           emit("idle");
         }
       };
       utterance.onerror = () => {
-        if (current === utterance) {
+        if (current === noticePlayback) {
           detach(utterance);
           current = undefined;
-          started = false;
           emit("unavailable");
         }
       };
       utterance.onpause = () => {
-        if (current === utterance) emit("paused");
+        if (current === noticePlayback) emit("paused");
       };
       utterance.onresume = () => {
-        if (current === utterance) emit("playing");
+        if (current === noticePlayback) emit("playing");
       };
       emit("playing");
+      // The state callback can revoke the notice before the browser sees it.
+      if (current !== noticePlayback) return;
+      noticePlayback.submitted = true;
       synth.speak(utterance);
     } catch {
-      if (current) detach(current);
+      if (current !== playback) return;
+      if (
+        playback?.submitted &&
+        (playback.started || synth.pending || synth.speaking)
+      ) {
+        finish("unavailable");
+        return;
+      }
+      if (playback) detach(playback.utterance);
       current = undefined;
-      started = false;
       emit("unavailable");
     }
   }
   function pause() {
     const synth = engine();
-    if (!current || !started || state !== "playing" || !synth || synth.pending)
+    const playback = current;
+    if (!playback?.started || state !== "playing" || !synth || synth.pending)
       return;
     try {
       synth.pause();
-      emit("paused");
+      if (current === playback) emit("paused");
     } catch {
-      emit("unavailable");
+      if (current === playback) finish("unavailable");
     }
   }
   function resume() {
     const synth = engine();
-    if (!current || !started || state !== "paused" || !synth || synth.pending)
+    const playback = current;
+    if (!playback?.started || state !== "paused" || !synth || synth.pending)
       return;
     try {
       synth.resume();
-      emit("playing");
+      if (current === playback) emit("playing");
     } catch {
-      emit("unavailable");
+      if (current === playback) finish("unavailable");
     }
   }
-  function stop() {
+  function finish(next: "idle" | "unavailable") {
     if (!current) return;
-    const utterance = current;
-    const synth = engine();
+    const { utterance, submitted, started } = current;
     detach(utterance);
     current = undefined;
+    if (!submitted) {
+      emit(next);
+      return;
+    }
+    const synth = engine();
     // Browser cancellation is global: never cancel a queue containing other speech.
     if (synth && (!synth.pending || (!started && !synth.speaking))) {
       try {
         synth.cancel();
         if (synth.paused && !synth.pending && !synth.speaking) synth.resume();
       } catch {
-        started = false;
-        emit("unavailable");
+        if (!current) emit("unavailable");
         return;
       }
     } else {
-      started = false;
       emit("unavailable");
       return;
     }
-    started = false;
-    emit("idle");
+    if (!current) emit(next);
   }
-  return { play, pause, resume, stop };
+  return { play, pause, resume, stop: () => finish("idle") };
 }

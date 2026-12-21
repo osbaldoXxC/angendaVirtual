@@ -1,6 +1,6 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { createServer } from "node:https";
+import { createServer, type ServerOptions } from "node:https";
 import { isIP } from "node:net";
 import { isAbsolute } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -10,6 +10,91 @@ import type { AuthHttpChannel } from "./auth-http-boundary.js";
 import type { IdentityAdmissionPolicies } from "./identity-admission.js";
 import type { ApprovalAdmissionPolicies } from "./approval-admission.js";
 import { createVerifiedPasswordRangeReader } from "./verified-password-ranges.js";
+import {
+  createMlTextRuntime,
+  startMlRetentionMaintenance,
+} from "./ml-coordinator.js";
+import {
+  createLoopbackNluRedisEvaluator,
+  createNluAdmissionExperiment,
+} from "./nlu-redis-coordinator.js";
+import { pythonTextInference } from "./nlu-python-worker.js";
+import { pythonWavTranscription } from "./stt-python-worker.js";
+
+type ApplicationInput = Omit<
+  Parameters<typeof createResendPostgresAdmissionApplication>[0],
+  "mlTextRuntime"
+>;
+type LocalNluInput = Omit<
+  Parameters<typeof createMlTextRuntime>[0],
+  "prisma" | "clock"
+>;
+
+/** The local listener owns the lifetime of HTTP, NLU and its database client.
+ * Fixtures can supply an already guarded Prisma client through the same entry. */
+export async function startAgendaServer({
+  application,
+  tls,
+  host,
+  port,
+  nlu,
+}: {
+  application: ApplicationInput;
+  tls: ServerOptions;
+  host: string;
+  port: number;
+  nlu?: LocalNluInput;
+}) {
+  if (host !== "127.0.0.1" && host !== "::1")
+    throw new Error("Bind configuration unavailable");
+  if (nlu && application.channel.kind !== "web")
+    throw new Error("Local text NLU requires the web channel");
+  const { prisma, clock } = application;
+  const runtime = nlu && createMlTextRuntime({ ...nlu, prisma, clock });
+  try {
+    const app = createResendPostgresAdmissionApplication({
+      ...application,
+      mlTextRuntime: runtime,
+    });
+    const server = createServer({ ...tls, minVersion: "TLSv1.2" }, app);
+    await prisma.$connect();
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(port, host, () => {
+        server.removeListener("error", reject);
+        resolve();
+      });
+    });
+    const stopMaintenance =
+      runtime && startMlRetentionMaintenance(prisma, clock);
+    let closing: Promise<void> | undefined;
+    return {
+      server,
+      close() {
+        return (closing ??= (async () => {
+          const stopHttp = new Promise<void>((resolve, reject) => {
+            server.close((error) => (error ? reject(error) : resolve()));
+          });
+          const stopped = await Promise.allSettled([
+            stopHttp,
+            stopMaintenance && stopMaintenance(),
+          ]);
+          try {
+            await runtime?.close();
+          } finally {
+            await prisma.$disconnect();
+          }
+          for (const result of stopped)
+            if (result.status === "rejected") throw result.reason;
+        })());
+      },
+    };
+  } catch (error) {
+    await runtime?.close().catch(() => {});
+    await prisma.$disconnect().catch(() => {});
+    throw error;
+  }
+}
 
 function required(name: string): string {
   const value = process.env[name];
@@ -36,6 +121,20 @@ function positive(name: string, maximum: number): number {
   if (!Number.isSafeInteger(number) || number > maximum)
     throw new Error("Required configuration unavailable");
   return number;
+}
+
+function opaqueNluAccount(key: Uint8Array, actorId: string): string {
+  const token = createHmac("sha256", key).update(actorId).digest();
+  token[6] = (token[6] & 0x0f) | 0x40;
+  token[8] = (token[8] & 0x3f) | 0x80;
+  const hex = token.toString("hex", 0, 16);
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20),
+  ].join("-");
 }
 
 async function main(): Promise<void> {
@@ -124,6 +223,11 @@ async function main(): Promise<void> {
       throw new Error("Push encryption key unavailable");
     keys.push(pushDevices.encryptionKey, pushDevices.digestKey);
   }
+  const nluKey =
+    process.env.AGENDA_NLU_TEXT_LOCAL === "1"
+      ? key("AGENDA_NLU_ACCOUNT_HMAC_HEX")
+      : undefined;
+  if (nluKey) keys.push(nluKey);
   if (new Set(keys.map((value) => value.toString("hex"))).size !== keys.length)
     throw new Error("Independent keys required");
   const tlsKey = await readFile(path("AGENDA_TLS_KEY_PATH"));
@@ -136,43 +240,69 @@ async function main(): Promise<void> {
     adapter: new PrismaPg({ connectionString: databaseUrl }),
   });
   try {
-    const app = createResendPostgresAdmissionApplication({
-      prisma,
-      clock: () => new Date(),
-      channel,
-      login: { hmacKey: keys[0], issuanceIpKey: keys[1] },
-      registration: { hmacKey: keys[2], readVerifiedRange },
-      recovery: { hmacKey: keys[3] },
-      admission: { hmacKey: keys[4], policies },
-      invitation: { hmacKey: keys[5] },
-      approval:
-        approvalKey && policies.approval
-          ? { hmacKey: approvalKey, policies: policies.approval }
-          : undefined,
-      pushDevices,
-      resend,
-    });
-    const server = createServer(
-      { key: tlsKey, cert: tlsCert, minVersion: "TLSv1.2" },
-      app,
-    );
-    await prisma.$connect();
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(port, host, () => {
-        server.removeListener("error", reject);
-        resolve();
-      });
+    if (
+      nluKey &&
+      (channel.kind !== "web" ||
+        parsedDatabase.hostname !== "127.0.0.1" ||
+        parsedDatabase.pathname !== "/agenda_test")
+    )
+      throw new Error("Local NLU requires a synthetic loopback database");
+    const nlu = nluKey
+      ? {
+          redis: createNluAdmissionExperiment(
+            createLoopbackNluRedisEvaluator(
+              positive("AGENDA_NLU_REDIS_PORT", 65535),
+            ),
+            required("AGENDA_NLU_REDIS_NAMESPACE"),
+          ),
+          infer: pythonTextInference(
+            path("AGENDA_NLU_PYTHON_PATH"),
+            path("AGENDA_NLU_SOURCE_PATH"),
+            path("AGENDA_NLU_MODEL_ROOT"),
+          ),
+          transcribe: process.env.AGENDA_STT_MODEL_PATH
+            ? pythonWavTranscription(
+                path("AGENDA_NLU_PYTHON_PATH"),
+                path("AGENDA_NLU_SOURCE_PATH"),
+                path("AGENDA_STT_MODEL_PATH"),
+              )
+            : undefined,
+          opaqueAccount: (actorId: string) => opaqueNluAccount(nluKey, actorId),
+        }
+      : undefined;
+    const running = await startAgendaServer({
+      application: {
+        prisma,
+        clock: () => new Date(),
+        channel,
+        login: { hmacKey: keys[0], issuanceIpKey: keys[1] },
+        registration: { hmacKey: keys[2], readVerifiedRange },
+        recovery: { hmacKey: keys[3] },
+        admission: { hmacKey: keys[4], policies },
+        invitation: { hmacKey: keys[5] },
+        approval:
+          approvalKey && policies.approval
+            ? { hmacKey: approvalKey, policies: policies.approval }
+            : undefined,
+        pushDevices,
+        resend,
+      },
+      tls: { key: tlsKey, cert: tlsCert },
+      host,
+      port,
+      nlu,
     });
     let stopping = false;
     const stop = () => {
       if (stopping) return;
       stopping = true;
-      server.close(() => {
-        void prisma.$disconnect().finally(() => {
-          keys.forEach((value) => value.fill(0));
-        });
-      });
+      void running
+        .close()
+        .catch(() => {
+          process.stderr.write("Backend shutdown failed.\n");
+          process.exitCode = 1;
+        })
+        .finally(() => keys.forEach((value) => value.fill(0)));
     };
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
@@ -185,8 +315,9 @@ async function main(): Promise<void> {
   }
 }
 
-void main().catch(() => {
-  // Never include configuration, connection strings, keys, or provider errors.
-  process.stderr.write("Backend startup failed.\n");
-  process.exitCode = 1;
-});
+if (typeof require !== "undefined" && require.main === module)
+  void main().catch(() => {
+    // Never include configuration, connection strings, keys, or provider errors.
+    process.stderr.write("Backend startup failed.\n");
+    process.exitCode = 1;
+  });
