@@ -53,6 +53,9 @@ export type ConnectedApplicationDependencies = {
   invitationDelivery?: InvitationHttpDependencies["delivery"];
   pushDevices?: { encryptionKey: Uint8Array; digestKey: Uint8Array };
   approval?: Omit<ApprovalChallengeDependencies, "prisma" | "clock" | "apply">;
+  mlTextRuntime?: Parameters<
+    typeof createApplicationHttpApp
+  >[0]["mlTextRuntime"];
 };
 
 /** Creates the connected HTTP application only; it does not open a port,
@@ -69,6 +72,7 @@ export function createConnectedApplication(
     invitationDelivery,
     pushDevices,
     approval,
+    mlTextRuntime,
   } = deps;
   if (
     approval &&
@@ -126,6 +130,7 @@ export function createConnectedApplication(
     appointments: { prisma, clock },
     invitationDelivery,
     pushDevices,
+    mlTextRuntime,
     approval: approval
       ? createApprovalChallengeService({
           ...approval,

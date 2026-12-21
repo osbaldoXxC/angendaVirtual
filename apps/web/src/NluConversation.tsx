@@ -11,6 +11,7 @@ import {
   NluWeekdayClarification,
 } from "./NluWeekdayClarification";
 import type { Locale } from "./messages";
+import { getWithSession, post } from "./http";
 import { startWavCapture } from "./wavMicrophone";
 import { VoicePrivacyPanel, type VoicePreferences } from "./VoicePrivacyPanel";
 import {
@@ -100,8 +101,10 @@ export type NluPrepared =
       status: "clarification_required";
       questions: readonly string[];
       steps?: readonly ClarificationStep[];
+      continuationId?: string;
     }
-  | { status: "unavailable" };
+  | { status: "unavailable" }
+  | { status: "unauthorized" };
 export type NluClick =
   | { action: "confirm" | "discard"; proposalId: string }
   | {
@@ -136,16 +139,286 @@ export interface VoiceTransport {
   click(event: NluClick, signal: AbortSignal): Promise<NluClickResult>;
 }
 
+type FeedbackRating = "positive" | "negative";
+type FeedbackReason = "accuracy" | "completeness" | "clarity";
+
 export interface NluTransport {
   voice?: VoiceTransport;
   prepare(
-    input: { text: string; controls: Controls },
+    input: { text: string; controls: Controls; continuationId?: string },
     signal: AbortSignal,
   ): Promise<NluPrepared>;
   click(event: NluClick, signal: AbortSignal): Promise<NluClickResult>;
+  feedback?(value: {
+    rating: FeedbackRating;
+    reason?: FeedbackReason;
+  }): Promise<"recorded" | "unauthorized" | "unavailable">;
   /** Discard the server-owned turn and its pending proposals. */
   close(): void;
 }
+
+const jobIdPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const nluRoot = "/api/v1/ml/";
+const nluUnavailable = { status: "unavailable" } as const;
+const nluUnauthorized = { status: "unauthorized" } as const;
+
+function waitForNluPoll(signal: AbortSignal, milliseconds: number) {
+  if (signal.aborted) return Promise.resolve(false);
+  return new Promise<boolean>((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve(true);
+    }, milliseconds);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function publicNluResult(value: unknown): NluPrepared {
+  if (!value || typeof value !== "object" || !("status" in value))
+    return nluUnavailable;
+  const result = value as Record<string, unknown>;
+  if (
+    result.status === "review" &&
+    Array.isArray(result.views) &&
+    (result.answers === undefined || Array.isArray(result.answers))
+  )
+    return value as NluPrepared;
+  if (
+    (result.status === "unsupported" ||
+      result.status === "split_required" ||
+      result.status === "clarification_required") &&
+    Array.isArray(result.questions) &&
+    result.questions.every((item) => typeof item === "string")
+  )
+    return value as NluPrepared;
+  return nluUnavailable;
+}
+
+/** Submit once, observe the same authenticated job, and keep only its ID in RAM. */
+export function createHttpNluTransport({
+  feedbackEnabled = false,
+}: { feedbackEnabled?: boolean } = {}): NluTransport {
+  let generation = 0;
+  let jobId: string | undefined;
+  let interruptPreparation: (() => void) | undefined;
+
+  function cancel(id: string) {
+    void post(`${nluRoot}${id}/cancel`, {}).catch(() => {});
+  }
+
+  function close() {
+    generation++;
+    interruptPreparation?.();
+    interruptPreparation = undefined;
+    const current = jobId;
+    jobId = undefined;
+    if (current) cancel(current);
+  }
+
+  return {
+    close,
+    feedback: feedbackEnabled
+      ? async (value) => {
+          const current = jobId;
+          if (!current) return "unavailable";
+          try {
+            const response = await post(`${nluRoot}${current}/feedback`, value);
+            if (current !== jobId) return "unavailable";
+            if (response.status === 401) return "unauthorized";
+            return response.status === 204 ? "recorded" : "unavailable";
+          } catch {
+            return "unavailable";
+          }
+        }
+      : undefined,
+    async prepare(input, signal) {
+      close();
+      const expected = generation;
+      let id: string | undefined;
+      const live = () => expected === generation && !signal.aborted;
+      if (!live()) return nluUnavailable;
+      const preparation = new AbortController();
+      const interrupt = () => preparation.abort();
+      interruptPreparation = interrupt;
+      const interrupted = new Promise<null>((resolve) => {
+        preparation.signal.addEventListener("abort", () => resolve(null), {
+          once: true,
+        });
+      });
+      const onAbort = () => {
+        if (expected === generation) close();
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      try {
+        const agenda = await Promise.race([
+          getWithSession("/api/v1/appointments/mine").then(
+            async (response) => ({
+              status: response.status,
+              scope: response.ok && live() ? await response.json() : null,
+            }),
+          ),
+          interrupted,
+        ]);
+        if (!agenda || !live()) return nluUnavailable;
+        if (agenda.status === 401) return nluUnauthorized;
+        const { scope } = agenda;
+        if (
+          !live() ||
+          typeof scope?.ownerId !== "string" ||
+          !jobIdPattern.test(scope.ownerId)
+        )
+          return nluUnavailable;
+
+        const submitted = await Promise.race([
+          post(nluRoot, {
+            ownerId: scope.ownerId,
+            text: input.text,
+            controls: input.controls,
+            continuationId: input.continuationId ?? null,
+          }).then(async (response) => {
+            if (response.status !== 201) return { status: response.status };
+            // The mutation may have committed even after the caller stops
+            // waiting. Read its receipt to cancel only that admitted job.
+            const receipt = await response.json();
+            const admittedId: unknown = receipt?.id;
+            if (
+              typeof admittedId !== "string" ||
+              !jobIdPattern.test(admittedId)
+            )
+              return null;
+            if (!live()) {
+              cancel(admittedId);
+              return null;
+            }
+            return { status: 201, id: admittedId };
+          }),
+          interrupted,
+        ]);
+        if (!submitted) return nluUnavailable;
+        if (submitted.status === 401 && live()) return nluUnauthorized;
+        id = submitted.id;
+        if (!id) return nluUnavailable;
+        if (!live()) {
+          cancel(id);
+          return nluUnavailable;
+        }
+        jobId = id;
+
+        const timeout = setTimeout(interrupt, 120_000);
+        let interval = 1000;
+        try {
+          while (
+            live() &&
+            (await waitForNluPoll(preparation.signal, interval))
+          ) {
+            if (!live() || preparation.signal.aborted) break;
+            try {
+              const snapshot = await Promise.race([
+                getWithSession(`${nluRoot}${id}`).then(async (response) => ({
+                  status: response.status,
+                  state: response.ok ? await response.json() : null,
+                })),
+                interrupted,
+              ]);
+              if (!live() || preparation.signal.aborted || !snapshot) break;
+              const { status, state } = snapshot;
+              if (status === 401) {
+                close();
+                return nluUnauthorized;
+              }
+              if (status >= 500) {
+                interval = Math.min(5000, interval * 2);
+                continue;
+              }
+              if (state?.status === "SUCCEEDED")
+                return publicNluResult(state.result);
+              if (state?.status !== "WAITING" && state?.status !== "RUNNING")
+                break;
+              interval = state.status === "WAITING" ? 2000 : 1000;
+            } catch {
+              interval = Math.min(5000, interval * 2);
+            }
+          }
+        } finally {
+          clearTimeout(timeout);
+        }
+        if (live()) close();
+        return nluUnavailable;
+      } catch {
+        if (live() && id) close();
+        return nluUnavailable;
+      } finally {
+        if (interruptPreparation === interrupt)
+          interruptPreparation = undefined;
+        interrupt();
+        signal.removeEventListener("abort", onAbort);
+      }
+    },
+    async click(event, signal) {
+      const current = jobId;
+      if (!current || signal.aborted) return nluUnavailable;
+      try {
+        const response = await post(`${nluRoot}${current}/click`, event);
+        if (signal.aborted || current !== jobId) return nluUnavailable;
+        if (response.status === 401) return nluUnauthorized;
+        if (!response.ok) return nluUnavailable;
+        const result = await response.json();
+        if (
+          signal.aborted ||
+          current !== jobId ||
+          typeof result?.status !== "string"
+        )
+          return nluUnavailable;
+        return {
+          status: result.status,
+          ...(typeof result.confirmationToken === "string"
+            ? { confirmationToken: result.confirmationToken }
+            : {}),
+        };
+      } catch {
+        return nluUnavailable;
+      }
+    },
+  };
+}
+
+const feedbackCopy = {
+  "es-MX": {
+    heading: "Valorar esta respuesta",
+    rating: "Valoración",
+    positive: "Útil",
+    negative: "Poco útil",
+    reason: "Motivo opcional",
+    none: "Sin motivo",
+    accuracy: "Exactitud",
+    completeness: "Información completa",
+    clarity: "Claridad",
+    send: "Enviar valoración",
+    sent: "Valoración guardada.",
+    unavailable: "No se pudo guardar la valoración.",
+    help: "Se envían tu valoración, el motivo si lo eliges y una referencia a la respuesta. Se conservan durante 30 días.",
+  },
+  "en-US": {
+    heading: "Rate this response",
+    rating: "Rating",
+    positive: "Helpful",
+    negative: "Not helpful",
+    reason: "Optional reason",
+    none: "No reason",
+    accuracy: "Accuracy",
+    completeness: "Completeness",
+    clarity: "Clarity",
+    send: "Send feedback",
+    sent: "Feedback saved.",
+    unavailable: "Could not save feedback.",
+    help: "Your rating, any selected reason, and a reference to the response are sent and kept for 30 days.",
+  },
+} as const;
 
 const copy = {
   "es-MX": {
@@ -811,6 +1084,7 @@ export function NluConversation({
 }) {
   const t = copy[locale];
   const voiceText = voiceCopy[locale];
+  const feedbackText = feedbackCopy[locale];
   const [text, setText] = useState("");
   const [zone, setZone] = useState("");
   const [visibility, setVisibility] = useState<"" | "PRIVATE" | "SHARED">("");
@@ -826,6 +1100,10 @@ export function NluConversation({
   const [overlap, setOverlap] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [feedback, setFeedback] = useState<
+    "ready" | "sending" | "recorded" | "unavailable"
+  >();
+  const feedbackScope = useRef(0);
   const [now, setNow] = useState(Date.now());
   const controller = useRef<AbortController | null>(null);
   const generation = useRef(0);
@@ -835,6 +1113,7 @@ export function NluConversation({
   >();
   const stopCapture = useRef<(() => void) | undefined>(undefined);
   const proposalSource = useRef<"text" | "voice">("text");
+  const textContinuation = useRef<string | undefined>(undefined);
   const [privacy, setPrivacy] = useState<VoicePreferences>();
   const [privacyKey, setPrivacyKey] = useState(0);
   const [playback, setPlayback] = useState<Playback>("idle");
@@ -844,7 +1123,9 @@ export function NluConversation({
       speaker.play(notice, privacy.rate);
   }
 
-  const reset = () => {
+  const reset = (preserveTextContinuation = false) => {
+    if (!preserveTextContinuation) textContinuation.current = undefined;
+    feedbackScope.current++;
     generation.current++;
     speaker.stop();
     setPlayback("idle");
@@ -862,6 +1143,7 @@ export function NluConversation({
     setOverlap({});
     setBusy(false);
     setNotice("");
+    setFeedback(undefined);
   };
   useEffect(() => {
     const clearScope = () => {
@@ -879,6 +1161,7 @@ export function NluConversation({
     document.addEventListener("visibilitychange", hidden);
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => {
+      feedbackScope.current++;
       generation.current++;
       speaker.stop();
       controller.current?.abort();
@@ -953,7 +1236,9 @@ export function NluConversation({
     }
     const revision = transcriptRevision;
     const voice = transport.voice;
-    if (revision === undefined) reset();
+    const continuationId =
+      revision === undefined ? textContinuation.current : undefined;
+    if (revision === undefined) reset(true);
     else {
       if (!voice || !privacy) return;
       speaker.stop();
@@ -982,8 +1267,32 @@ export function NluConversation({
               { revision, text: text.trim(), controls },
               abort.signal,
             )
-          : await transport.prepare({ text, controls }, abort.signal);
+          : await transport.prepare(
+              { text, controls, ...(continuationId ? { continuationId } : {}) },
+              abort.signal,
+            );
       if (token !== generation.current || abort.signal.aborted) return;
+      if (revision === undefined) {
+        textContinuation.current =
+          result.status === "clarification_required" &&
+          typeof result.continuationId === "string" &&
+          jobIdPattern.test(result.continuationId)
+            ? result.continuationId
+            : undefined;
+      }
+      if (result.status === "unauthorized") {
+        reset();
+        setPrivacy(undefined);
+        setPrivacyKey((value) => value + 1);
+        onUnauthorized();
+        return;
+      }
+      if (
+        revision === undefined &&
+        transport.feedback &&
+        result.status !== "unavailable"
+      )
+        setFeedback("ready");
       if (revision !== undefined) {
         announce(
           result.status === "review"
@@ -1193,7 +1502,8 @@ export function NluConversation({
             maxLength={1024}
             disabled={!!voicePhase}
             onChange={(event) => {
-              if (transcriptRevision === undefined) reset();
+              if (transcriptRevision === undefined)
+                reset(!!event.target.value.trim());
               else {
                 speaker.stop();
                 setClarify(false);
@@ -1209,7 +1519,7 @@ export function NluConversation({
           <input
             value={zone}
             onChange={(event) => {
-              if (transcriptRevision === undefined && !voicePhase) reset();
+              if (transcriptRevision === undefined && !voicePhase) reset(true);
               else {
                 setStepClarification(undefined);
                 setClarify(false);
@@ -1225,7 +1535,7 @@ export function NluConversation({
           <select
             value={visibility}
             onChange={(event) => {
-              if (transcriptRevision === undefined && !voicePhase) reset();
+              if (transcriptRevision === undefined && !voicePhase) reset(true);
               else {
                 setStepClarification(undefined);
                 setClarify(false);
@@ -1248,6 +1558,72 @@ export function NluConversation({
         </button>
       </form>
       {notice && <p role="status">{notice}</p>}
+      {feedback === "recorded" ? (
+        <p role="status">{feedbackText.sent}</p>
+      ) : (
+        feedback && (
+          <form
+            aria-label={feedbackText.heading}
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (!transport.feedback || busy || feedback === "sending") return;
+              const choices = new FormData(event.currentTarget);
+              const rating = choices.get("rating");
+              if (rating !== "positive" && rating !== "negative") return;
+              const reason = choices.get("reason");
+              const token = feedbackScope.current;
+              setFeedback("sending");
+              const status = await transport
+                .feedback({
+                  rating,
+                  ...(reason === "accuracy" ||
+                  reason === "completeness" ||
+                  reason === "clarity"
+                    ? { reason }
+                    : {}),
+                })
+                .catch(() => "unavailable" as const);
+              if (feedbackScope.current !== token) return;
+              if (status === "unauthorized") {
+                reset();
+                onUnauthorized();
+                return;
+              }
+              setFeedback(status);
+            }}
+          >
+            <fieldset disabled={busy || feedback === "sending"}>
+              <legend>{feedbackText.heading}</legend>
+              <p>{feedbackText.help}</p>
+              <label>
+                {feedbackText.rating}
+                <select name="rating" defaultValue="" required>
+                  <option value="" disabled>
+                    {t.select}
+                  </option>
+                  <option value="positive">{feedbackText.positive}</option>
+                  <option value="negative">{feedbackText.negative}</option>
+                </select>
+              </label>
+              <label>
+                {feedbackText.reason}
+                <select name="reason" defaultValue="">
+                  <option value="">{feedbackText.none}</option>
+                  <option value="accuracy">{feedbackText.accuracy}</option>
+                  <option value="completeness">
+                    {feedbackText.completeness}
+                  </option>
+                  <option value="clarity">{feedbackText.clarity}</option>
+                </select>
+              </label>
+              <button type="submit">{feedbackText.send}</button>
+            </fieldset>
+            {feedback === "unavailable" && (
+              <p role="status">{feedbackText.unavailable}</p>
+            )}
+          </form>
+        )
+      )}
       {!stepClarification &&
         questions.map((question, index) => <p key={index}>{question}</p>)}
       {stepClarification && !busy && (
@@ -1256,7 +1632,7 @@ export function NluConversation({
           steps={stepClarification.steps}
           locale={locale}
           onApply={(command) => {
-            if (transcriptRevision === undefined) reset();
+            if (transcriptRevision === undefined) reset(true);
             else {
               speaker.stop();
               setQuestions([]);
@@ -1274,7 +1650,7 @@ export function NluConversation({
           locale={locale}
           questions={questions}
           onApply={(command) => {
-            if (transcriptRevision === undefined) reset();
+            if (transcriptRevision === undefined) reset(true);
             else {
               setQuestions([]);
               setClarify(false);
