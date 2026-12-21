@@ -1,0 +1,210 @@
+{
+  "InvalidLimit": [
+    [
+      "toInvalidLimit",
+      "invalidLimit"
+    ]
+  ],
+  "InvalidScope": [
+    [
+      "toInvalidScope",
+      "invalidScope"
+    ]
+  ],
+  "Repeated304": [
+    [
+      "toRepeated304",
+      "repeated304"
+    ]
+  ],
+  "ColdRetry": [
+    [
+      "toColdRetry",
+      "coldRetry"
+    ]
+  ],
+  "Cached": [
+    [
+      "toCached",
+      "cached"
+    ]
+  ],
+  "Matching": [
+    [
+      "toCached",
+      "cached"
+    ],
+    [
+      "toMatching",
+      "matching"
+    ]
+  ],
+  "Changed": [
+    [
+      "toCached",
+      "cached"
+    ],
+    [
+      "toChanged",
+      "changed"
+    ]
+  ],
+  "Revoked": [
+    [
+      "toCached",
+      "cached"
+    ],
+    [
+      "toRevoked",
+      "revoked"
+    ]
+  ],
+  "MissingTag": [
+    [
+      "toCached",
+      "cached"
+    ],
+    [
+      "toMissingTag",
+      "missingTag"
+    ]
+  ],
+  "NoBody": [
+    [
+      "toCached",
+      "cached"
+    ],
+    [
+      "toNoBody",
+      "noBody"
+    ]
+  ],
+  "WrongTag": [
+    [
+      "toCached",
+      "cached"
+    ],
+    [
+      "toWrongTag",
+      "wrongTag"
+    ]
+  ],
+  "Dirty304": [
+    [
+      "toCached",
+      "cached"
+    ],
+    [
+      "toDirty304",
+      "dirty304"
+    ]
+  ],
+  "Evicted": [
+    [
+      "toCached",
+      "cached"
+    ],
+    [
+      "toEvicted",
+      "evicted"
+    ]
+  ],
+  "Isolated": [
+    [
+      "toCached",
+      "cached"
+    ],
+    [
+      "toIsolated",
+      "isolated"
+    ]
+  ],
+  "Reading": [
+    [
+      "toCached",
+      "cached"
+    ],
+    [
+      "toReading",
+      "reading"
+    ]
+  ],
+  "Cleared": [
+    [
+      "toCached",
+      "cached"
+    ],
+    [
+      "toReading",
+      "reading"
+    ],
+    [
+      "toCleared",
+      "cleared"
+    ]
+  ],
+  "Invalidated": [
+    [
+      "toCached",
+      "cached"
+    ],
+    [
+      "toReading",
+      "reading"
+    ],
+    [
+      "toInvalidated",
+      "invalidated"
+    ]
+  ],
+  "Replaced": [
+    [
+      "toCached",
+      "cached"
+    ],
+    [
+      "toReading",
+      "reading"
+    ],
+    [
+      "toReplaced",
+      "replaced"
+    ]
+  ],
+  "Refetched": [
+    [
+      "toCached",
+      "cached"
+    ],
+    [
+      "toReading",
+      "reading"
+    ],
+    [
+      "toInvalidated",
+      "invalidated"
+    ],
+    [
+      "toRefetched",
+      "refetched"
+    ]
+  ],
+  "Preserved": [
+    [
+      "toCached",
+      "cached"
+    ],
+    [
+      "toReading",
+      "reading"
+    ],
+    [
+      "toReplaced",
+      "replaced"
+    ],
+    [
+      "toPreserved",
+      "preserved"
+    ]
+  ]
+}

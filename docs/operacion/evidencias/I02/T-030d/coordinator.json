@@ -1,0 +1,294 @@
+{
+  "Invalid": [
+    [
+      "toInvalid",
+      "invalid"
+    ]
+  ],
+  "Expired": [
+    [
+      "toExpired",
+      "expired"
+    ]
+  ],
+  "Hidden": [
+    [
+      "toHidden",
+      "hidden"
+    ]
+  ],
+  "Inactive": [
+    [
+      "toInactive",
+      "inactive"
+    ]
+  ],
+  "Unlocked": [
+    [
+      "toUnlocked",
+      "unlocked"
+    ]
+  ],
+  "Revoked": [
+    [
+      "toRevoked",
+      "revoked"
+    ]
+  ],
+  "NoLink": [
+    [
+      "toNoLink",
+      "noLink"
+    ]
+  ],
+  "Denied": [
+    [
+      "toDenied",
+      "denied"
+    ]
+  ],
+  "Saturated": [
+    [
+      "toSaturated",
+      "saturated"
+    ]
+  ],
+  "Unavailable": [
+    [
+      "toUnavailable",
+      "unavailable"
+    ]
+  ],
+  "UserLimit": [
+    [
+      "toUserLimit",
+      "userLimit"
+    ]
+  ],
+  "GlobalLimit": [
+    [
+      "toGlobalLimit",
+      "globalLimit"
+    ]
+  ],
+  "Waiting": [
+    [
+      "toWaiting",
+      "waiting"
+    ]
+  ],
+  "ExpiredWait": [
+    [
+      "toWaiting",
+      "waiting"
+    ],
+    [
+      "toExpiredWait",
+      "expiredWait"
+    ]
+  ],
+  "Forgotten": [
+    [
+      "toWaiting",
+      "waiting"
+    ],
+    [
+      "toForgotten",
+      "forgotten"
+    ]
+  ],
+  "Cancelled": [
+    [
+      "toWaiting",
+      "waiting"
+    ],
+    [
+      "toCancelled",
+      "cancelled"
+    ]
+  ],
+  "LostLock": [
+    [
+      "toWaiting",
+      "waiting"
+    ],
+    [
+      "toLostLock",
+      "lostLock"
+    ]
+  ],
+  "Busy": [
+    [
+      "toWaiting",
+      "waiting"
+    ],
+    [
+      "toBusy",
+      "busy"
+    ]
+  ],
+  "Stopped": [
+    [
+      "toWaiting",
+      "waiting"
+    ],
+    [
+      "toStopped",
+      "stopped"
+    ]
+  ],
+  "Outdated": [
+    [
+      "toWaiting",
+      "waiting"
+    ],
+    [
+      "toOutdated",
+      "outdated"
+    ]
+  ],
+  "Aborted": [
+    [
+      "toWaiting",
+      "waiting"
+    ],
+    [
+      "toAborted",
+      "aborted"
+    ]
+  ],
+  "Running": [
+    [
+      "toWaiting",
+      "waiting"
+    ],
+    [
+      "toRunning",
+      "running"
+    ]
+  ],
+  "Pending": [
+    [
+      "toWaiting",
+      "waiting"
+    ],
+    [
+      "toRunning",
+      "running"
+    ],
+    [
+      "toPending",
+      "pending"
+    ]
+  ],
+  "Timeout": [
+    [
+      "toWaiting",
+      "waiting"
+    ],
+    [
+      "toRunning",
+      "running"
+    ],
+    [
+      "toTimeout",
+      "timeout"
+    ]
+  ],
+  "Stale": [
+    [
+      "toWaiting",
+      "waiting"
+    ],
+    [
+      "toRunning",
+      "running"
+    ],
+    [
+      "toStale",
+      "stale"
+    ]
+  ],
+  "Success": [
+    [
+      "toWaiting",
+      "waiting"
+    ],
+    [
+      "toRunning",
+      "running"
+    ],
+    [
+      "toSuccess",
+      "success"
+    ]
+  ],
+  "Failure": [
+    [
+      "toWaiting",
+      "waiting"
+    ],
+    [
+      "toRunning",
+      "running"
+    ],
+    [
+      "toFailure",
+      "failure"
+    ]
+  ],
+  "Confirmed": [
+    [
+      "toWaiting",
+      "waiting"
+    ],
+    [
+      "toRunning",
+      "running"
+    ],
+    [
+      "toPending",
+      "pending"
+    ],
+    [
+      "toConfirmed",
+      "confirmed"
+    ]
+  ],
+  "Released": [
+    [
+      "toWaiting",
+      "waiting"
+    ],
+    [
+      "toRunning",
+      "running"
+    ],
+    [
+      "toTimeout",
+      "timeout"
+    ],
+    [
+      "toReleased",
+      "released"
+    ]
+  ],
+  "Reconciled": [
+    [
+      "toWaiting",
+      "waiting"
+    ],
+    [
+      "toRunning",
+      "running"
+    ],
+    [
+      "toSuccess",
+      "success"
+    ],
+    [
+      "toReconciled",
+      "reconciled"
+    ]
+  ]
+}

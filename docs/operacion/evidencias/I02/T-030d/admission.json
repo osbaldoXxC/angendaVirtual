@@ -1,0 +1,58 @@
+{
+  "BadPolicy": [
+    [
+      "toBadPolicy",
+      "badPolicy"
+    ]
+  ],
+  "Malformed": [
+    [
+      "toMalformed",
+      "malformed"
+    ]
+  ],
+  "Offline": [
+    [
+      "toOffline",
+      "offline"
+    ]
+  ],
+  "Unavailable": [
+    [
+      "toUnavailable",
+      "unavailable"
+    ]
+  ],
+  "Saturated": [
+    [
+      "toSaturated",
+      "saturated"
+    ]
+  ],
+  "Admitted": [
+    [
+      "toAdmitted",
+      "admitted"
+    ]
+  ],
+  "Duplicate": [
+    [
+      "toAdmitted",
+      "admitted"
+    ],
+    [
+      "toDuplicate",
+      "duplicate"
+    ]
+  ],
+  "Changed": [
+    [
+      "toAdmitted",
+      "admitted"
+    ],
+    [
+      "toChanged",
+      "changed"
+    ]
+  ]
+}

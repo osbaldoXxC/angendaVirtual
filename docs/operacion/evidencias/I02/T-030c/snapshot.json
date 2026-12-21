@@ -1,0 +1,70 @@
+{
+  "Failed": [
+    [
+      "empty",
+      "empty"
+    ],
+    [
+      "fail",
+      "failed"
+    ]
+  ],
+  "Existing": [
+    [
+      "empty",
+      "empty"
+    ],
+    [
+      "capture",
+      "saved"
+    ],
+    [
+      "existing",
+      "existing"
+    ]
+  ],
+  "Denied": [
+    [
+      "empty",
+      "empty"
+    ],
+    [
+      "capture",
+      "saved"
+    ],
+    [
+      "deny",
+      "denied"
+    ]
+  ],
+  "Removed": [
+    [
+      "empty",
+      "empty"
+    ],
+    [
+      "capture",
+      "saved"
+    ],
+    [
+      "open",
+      "open"
+    ],
+    [
+      "queue",
+      "queue"
+    ],
+    [
+      "replace",
+      "updated"
+    ],
+    [
+      "lock",
+      "locked"
+    ],
+    [
+      "remove",
+      "removed"
+    ]
+  ]
+}
