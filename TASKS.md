@@ -44,10 +44,12 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
 
+## IN_PROGRESS
+
 ### T-030 — I02 — Integración y gates
 
 - **ID:** T-030
-- **Assignee/Machine:** —
+- **Assignee/Machine:** A
 - **Ficha de origen:** [I02](docs/gobierno/tareas/I02.md) · F06 · P0
 - **Objetivo:** Consolidar la regresión integral, la cobertura, la accesibilidad, la seguridad y la evidencia operativa de los gates.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
@@ -58,8 +60,9 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12) Pruebas críticas locales PASS, las cuatro métricas agregadas >=80%, sin altos/críticos, accesibilidad reproducible, validación IA de ML06.04, carga sintética ARM64 y restauración aislada frente a RPO ≤ 1 h y RTO ≤ 8 h. Terraform local y modelo trazable frente a 18 USD/mes con impuestos y pruebas. Separar los resultados de laboratorio y registrar la deuda del entorno real.
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · T-029, T-014, T-016, T-018 y T-028 integrados. Ejecutar y consolidar la campaña I02. Se conserva la deuda operativa aceptada.
+- **Modelo asignado por el orquestador:** GPT-6.3 Astra (sesión activa).
+- **Estado:** IN_PROGRESS · T-029, T-014, T-016, T-018 y T-028 integrados. Ejecutar y consolidar la campaña I02. Se conserva la deuda operativa aceptada.
+- **Reserva:** Por instrucción del propietario, B queda fuera de T-030. A (osbaldoXxC) retiró la reserva anterior comprobando el SHA 296c621a2c342dbe5028dc674e4575b6f2c7ba4c y reclamó refs/heads/lease/T-030 sobre 3b6e2fa6e9b84bfea55f0bc3c150957c6c03f8d1. Git confirmó * [new branch] el 2026-12-21T05:07:06Z. Se conserva el PR #93.
 - **Programación independiente:** 02 · Fixtures para agregación y trazabilidad AP763 sin certificar cobertura.
 - **Rutas del corte:** `tests/coverage-aggregate.test.ts`, `experiments/coverage-*.mjs`.
 - **Aceptación local:** Detectar archivos omitidos, doble conteo y métricas incompatibles con datos sintéticos.
@@ -80,7 +83,19 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - La IA valida métricas y umbrales técnicos en el protocolo reproducible versionado, con evidencia y revisión independiente. Cualquier criterio sin insumos queda pendiente técnicamente. Revisar por separado los riesgos legales y operativos al solicitar un uso real.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
-## IN_PROGRESS
+#### Hijos de T-030 · AP763 y G05
+
+Máquina A ejecuta cada módulo con reserva atómica propia, rama desde `origin/develop` y PR a `develop`. Registrar el reclamo en esta ficha antes de editar. El padre serializa `TASKS.md`. Cada hijo puede escribir sus modelos, trazas y evidencia en `docs/operacion/evidencias/I02/<ID>/` y los archivos indicados abajo. Usar TLA-ts global con dominios finitos y datos ficticios. Cada prueba debe reproducir una traza sobre el módulo real, comprobar estados observables y aumentar cobertura. Ejecutar `pnpm verify` y `pnpm test:coverage` por módulo y documentar los bloqueos tras tres intentos. Conservar todas las fuentes en el denominador.
+
+| ID | Estado | Rama | Alcance y archivos de prueba permitidos |
+| --- | --- | --- | --- |
+| T-030a | TODO | `feat/coverage-calendarios` | Calendarios civil y temporizado de ambos clientes. Paginación, validación, reintentos y respuestas obsoletas. `apps/web/tests/coverage-calendars.test.ts`, `apps/mobile/tests/coverage-calendars.test.ts` y `tests/fixtures/calendar-hooks.ts`. |
+| T-030b | TODO | `feat/coverage-web` | Resto de Web, incluidos edición, sesión, colaboración y voz. `apps/web/tests/coverage-web-*.test.tsx`. |
+| T-030c | TODO | `feat/coverage-movil` | Resto de Móvil, incluidos agenda, colaboración, permisos y estados sin conexión. `apps/mobile/tests/coverage-mobile-*.test.tsx`. |
+| T-030d | TODO | `feat/coverage-backend` | Backend si queda por debajo del 80 %. Verificar operaciones con datos ficticios y documentar si ya alcanza el umbral. `apps/backend/tests/coverage-backend-*.test.ts`. |
+| T-030e | TODO | `feat/coverage-integracion` | Fuentes compartidas y brechas restantes. `tests/coverage-shared-*.test.ts` y `apps/{web,mobile,backend}/tests/coverage-residual-*.test.ts`. Consolidar V8/Istanbul sobre la misma revisión tras integrar a–d. |
+
+Cerrar el padre tras integrar los cinco hijos y verificar las cuatro métricas globales por encima del 80 %. En ese cierre mover T-031 a TODO y liberar la reserva del padre al confirmar el cierre integrado. Conservar la evidencia de los demás gates por separado.
 
 ### T-016 — M02 — Móvil agenda
 
