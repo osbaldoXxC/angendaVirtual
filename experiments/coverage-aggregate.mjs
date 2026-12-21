@@ -176,6 +176,54 @@ function summarizeCoverage(sources) {
   );
 }
 
+/** Use the native client's Istanbul-compatible map and V8 for all other
+ * sources. Each input must independently cover the entire expected inventory. */
+export function aggregateApplicationCoverage(
+  v8,
+  istanbul,
+  expectedSourceDigests,
+) {
+  if (
+    v8.provider !== "v8" ||
+    istanbul.provider !== "istanbul" ||
+    !v8.revision ||
+    v8.revision !== istanbul.revision
+  )
+    throw new Error(
+      "Application coverage requires V8 and Istanbul at the same revision",
+    );
+
+  const expected = Object.keys(expectedSourceDigests);
+  const native = (source) => source.startsWith("apps/mobile/");
+  if (!expected.some(native) || expected.every(native))
+    throw new Error("Application coverage needs native and non-native sources");
+
+  function project(report, useSource) {
+    if (!isDeepStrictEqual(report.sourceDigests, expectedSourceDigests))
+      throw new Error(
+        "Coverage source manifest does not match expected sources",
+      );
+    const files = {};
+    const observed = new Set();
+    for (const file of Object.values(report.files)) {
+      validateFile(file);
+      const source = canonicalPath(report.root, file.path);
+      if (!Object.hasOwn(expectedSourceDigests, source) || observed.has(source))
+        throw new Error("Unexpected or repeated application source: " + source);
+      observed.add(source);
+      if (useSource(source)) files[source] = file;
+    }
+    if (observed.size !== expected.length)
+      throw new Error("Application coverage input omits expected sources");
+    return { ...report, files };
+  }
+
+  return aggregateCoverageReports(
+    [project(v8, (source) => !native(source)), project(istanbul, native)],
+    expectedSourceDigests,
+  );
+}
+
 function completeRange(range) {
   const { start, end } = range ?? {};
   return (

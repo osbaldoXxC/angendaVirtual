@@ -127,3 +127,13 @@ Los primeros intentos del perfil completo detectaron problemas en los lanzadores
 | Vitest preparado más coincidencias de Edge | 7.327/24.361 (30,07 %) | 1.079/3.897 (27,68 %) | 6.437/28.647 (22,47 %) | 7.744/27.041 (28,63 %) |
 
 La validación del perfil ampliado se hizo en Windows AMD64. G05 conserva la exigencia del 80 % en cada métrica y el cruce estricto entre proveedores. Las validaciones de hardware y operación real siguen en I02/I03.
+
+### Medición por origen de cada fuente en el árbol combinado
+
+Se volvieron a verificar contra Git las 330 fuentes del árbol de laboratorio `acab93cc99641e4f074244221a8f05537e835d7e`. Con los informes preparados de ese mismo SHA, `aggregateApplicationCoverage` tomó las 94 fuentes bajo `apps/mobile/` de Istanbul y las 236 restantes de V8. Cada informe debe cubrir el inventario completo antes de elegir el mapa por ruta. El cálculo suma elementos cubiertos y totales, con un solo mapa por fuente.
+
+| Líneas | Funciones | Ramas | Sentencias |
+| ---: | ---: | ---: | ---: |
+| 8.148/25.210 (32,32 %) | 1.220/4.044 (30,16 %) | 6.835/29.441 (23,21 %) | 8.626/28.026 (30,77 %) |
+
+Huellas de los informes originales: V8 `d8d4b26e5259acc662294c63d54fd273239c2864e9598d861a842e6c3ae1fba6` e Istanbul `c19664504f9acc68831dce935b248ffd7e8b502a4d80defe76bf5eb4ceb505bf`. La medición usa Vitest para ambos proveedores. Al volver a ejecutar la unión estricta sobre estos mismos informes, se rechazó el mapa de `apps/backend/src/application-http.ts`. G05 sigue parcial por el 80 % global y la compatibilidad de los mapas compartidos.

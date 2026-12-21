@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
+  aggregateApplicationCoverage,
   aggregateCoverageReports,
   aggregateWithCriticalScenarios,
   overlayEdgeCoverage,
@@ -67,6 +68,51 @@ const report = (
   root,
   sourceDigests: digests,
   files: Object.fromEntries(files.map((entry) => [entry.path, entry])),
+});
+
+describe("application coverage partitioned by source", () => {
+  const shared = "apps/shared/src/shared.ts";
+  const web = "apps/web/src/web.ts";
+  const mobile = "apps/mobile/src/mobile.ts";
+  const inputs = () =>
+    [
+      report("v8", [
+        file(shared, [1], [1], [[1, 0]]),
+        file(web, [0], [], []),
+        file(mobile, [1, 1, 1], [1], [[1, 1]]),
+      ]),
+      report("istanbul", [
+        file(shared, [1, 1], [1], [[1, 1]]),
+        file(web, [1, 1], [], []),
+        file(mobile, [1, 0], [0], [[0, 1]]),
+      ]),
+    ] as const;
+
+  it("counts each source once with its assigned provider even when the two maps differ", () => {
+    const [v8, istanbul] = inputs();
+    expect(() => aggregateCoverageReports([v8, istanbul], digests)).toThrow(
+      "Shared source maps are incompatible",
+    );
+    expect(aggregateApplicationCoverage(v8, istanbul, digests)).toEqual({
+      statements: { covered: 2, total: 4, pct: 50 },
+      lines: { covered: 2, total: 4, pct: 50 },
+      functions: { covered: 1, total: 2, pct: 50 },
+      branches: { covered: 2, total: 4, pct: 50 },
+    });
+  });
+
+  it("rejects omitted sources on either input even when the other provider supplies them", () => {
+    const [v8, istanbul] = inputs();
+    delete v8.files[mobile];
+    expect(() => aggregateApplicationCoverage(v8, istanbul, digests)).toThrow(
+      "omits expected sources",
+    );
+    const [fullV8] = inputs();
+    delete istanbul.files[shared];
+    expect(() =>
+      aggregateApplicationCoverage(fullV8, istanbul, digests),
+    ).toThrow("omits expected sources");
+  });
 });
 
 describe("supplementing Vitest V8 with matching Edge elements", () => {

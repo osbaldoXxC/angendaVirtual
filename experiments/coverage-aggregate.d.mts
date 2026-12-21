@@ -22,6 +22,12 @@ export function aggregateCoverageReports(
   expectedSourceDigests: Record<string, string>,
 ): Record<"statements" | "branches" | "functions" | "lines", CoverageMetric>;
 
+export function aggregateApplicationCoverage(
+  v8: CoverageReport,
+  istanbul: CoverageReport,
+  expectedSourceDigests: Record<string, string>,
+): ReturnType<typeof aggregateCoverageReports>;
+
 export function overlayEdgeCoverage(
   base: CoverageReport,
   edge: {
