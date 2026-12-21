@@ -83,6 +83,8 @@ export async function mount(render: () => ReactNode) {
     return control.props;
   };
   return {
+    child: <P>(type: (props: P) => ReactNode) =>
+      nodes(tree).find((node) => node.type === type)?.props as P | undefined,
     field,
     button,
     tags,
