@@ -286,7 +286,7 @@ const matchableMaps = [
 
 /** Supplement the Vitest V8 denominator with unambiguous Edge V8 hits.
  * This diagnostic is independent of the strict V8/Istanbul gate. */
-export function overlayEdgeCoverage(base, edge) {
+export function overlayEdgeCoverage(base, edge, istanbul) {
   if (
     base.provider !== "v8" ||
     edge.provider !== "v8" ||
@@ -323,7 +323,22 @@ export function overlayEdgeCoverage(base, edge) {
   if (sources.size !== Object.keys(base.sourceDigests).length)
     throw new Error("Vitest coverage omits expected sources");
 
-  const baseline = summarizeCoverage(sources.values());
+  function summarize() {
+    if (istanbul === undefined) return summarizeCoverage(sources.values());
+    // Keep the original V8 maps and replace only the counters. The application
+    // aggregate validates both inventories and uses Istanbul for native files.
+    const files = {};
+    for (const [source, { file, s, f, b }] of sources) {
+      files[source] = { ...file, s, f, b };
+    }
+    return aggregateApplicationCoverage(
+      { ...base, files },
+      istanbul,
+      base.sourceDigests,
+    );
+  }
+
+  const baseline = summarize();
   const seenBundles = new Set();
   const seenSources = new Set();
   for (const { digest, files } of edge.bundles) {
@@ -373,7 +388,7 @@ export function overlayEdgeCoverage(base, edge) {
     revision: base.revision,
     edgeSources: seenSources.size,
     baseline,
-    supplemented: summarizeCoverage(sources.values()),
+    supplemented: summarize(),
   };
 }
 

@@ -139,3 +139,24 @@ Se volvieron a verificar contra Git las 330 fuentes del árbol de laboratorio `a
 | 8.148/25.210 (32,32 %) | 1.220/4.044 (30,16 %) | 6.835/29.441 (23,21 %) | 8.626/28.026 (30,77 %) |
 
 Huellas de los informes originales: V8 `d8d4b26e5259acc662294c63d54fd273239c2864e9598d861a842e6c3ae1fba6` e Istanbul `c19664504f9acc68831dce935b248ffd7e8b502a4d80defe76bf5eb4ceb505bf`. La medición usa Vitest para ambos proveedores. Al volver a ejecutar la unión estricta sobre estos mismos informes, se rechazó el mapa de `apps/backend/src/application-http.ts`. G05 sigue parcial por el 80 % global y la compatibilidad de los mapas compartidos.
+
+### Agregado por ruta con recorridos de Edge tras ML10
+
+En `3cd048b93ddf9f0feaf2437cd7727c7b7bf7fe0c`, V8 e Istanbul cotejaron 331 fuentes y ejecutaron cada uno 690 pruebas con 32 omisiones. Se usaron PostgreSQL 18.7 preparado, Redis 8.0.5, HTTPS local, pesos sintéticos, Vosk y Edge. La captura de Edge del mismo árbol contiene 24 páginas, seis compilaciones y 85 fuentes. Para repetir, ejecutar las dos campañas de `coverage-collect.mjs` y la captura de Edge descritas arriba. Usar los tres informes del mismo SHA.
+
+```powershell
+node experiments/coverage-edge-overlay.mjs <v8.json> <edge.json> <istanbul.json>
+```
+
+| Perfil | Líneas | Funciones | Ramas | Sentencias |
+| --- | ---: | ---: | ---: | ---: |
+| Vitest por ruta | 8626/25558 | 1291/4103 | 7323/29813 | 9135/28419 |
+| Con coincidencias únicas de Edge | 8667/25558 (33,91 %) | 1292/4103 (31,48 %) | 7586/29813 (25,44 %) | 9178/28419 (32,29 %) |
+
+El tercer argumento conserva el mapa Istanbul para móvil y los mapas V8 para las otras fuentes. Cada elemento de Edge exige rangos completos y una coincidencia única. G05 sigue parcial. La unión estricta de los mapas de ambos proveedores sigue rechazando `apps/backend/src/application-http.ts`.
+
+Huellas SHA-256 de los mapas originales de Vitest y del informe de Edge.
+
+- V8 `bd92d25646647d561202aed253560c7d20a8862409cc4480afe9d6de0580a6b7`
+- Istanbul `0c261c7cb8ee0ca7482909d10d5770c770bbdcce5eff5972e53d945197cc5b00`
+- Edge `c43f4fb0989e770fac83eb6599cdc341daa89a9f1b15266531ea5a06093e3249`

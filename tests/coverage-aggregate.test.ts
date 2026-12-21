@@ -101,6 +101,40 @@ describe("application coverage partitioned by source", () => {
     });
   });
 
+  it("supplements web hits while preserving the native Istanbul map and counters", () => {
+    const [v8, istanbul] = inputs();
+    const edge = {
+      ...v8,
+      bundles: [
+        {
+          digest: "d".repeat(64),
+          files: {
+            [web]: file(web, [1], [], []),
+            [mobile]: file(mobile, [1, 1, 1], [1], [[1, 1]]),
+          },
+        },
+      ],
+    };
+    const result = overlayEdgeCoverage(v8, edge, istanbul);
+    expect(result.baseline).toEqual(
+      aggregateApplicationCoverage(v8, istanbul, digests),
+    );
+    expect(result.supplemented).toEqual({
+      statements: { covered: 3, total: 4, pct: 75 },
+      lines: { covered: 3, total: 4, pct: 75 },
+      functions: { covered: 1, total: 2, pct: 50 },
+      branches: { covered: 2, total: 4, pct: 50 },
+    });
+    expect(v8.files[web].s).toEqual({ "0": 0 });
+    expect(() =>
+      overlayEdgeCoverage(v8, edge, { ...istanbul, revision: "other" }),
+    ).toThrow("same revision");
+    delete istanbul.files[web];
+    expect(() => overlayEdgeCoverage(v8, edge, istanbul)).toThrow(
+      "omits expected sources",
+    );
+  });
+
   it("rejects omitted sources on either input even when the other provider supplies them", () => {
     const [v8, istanbul] = inputs();
     delete v8.files[mobile];
