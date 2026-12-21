@@ -740,14 +740,14 @@ export function AppointmentEditor({
   );
 }
 const styles = StyleSheet.create({
-  panel: { borderTopWidth: 1, borderColor: "#c7cad8", paddingTop: 16, gap: 12 },
+  panel: { borderTopWidth: 1, borderColor: "#eeeef4", paddingTop: 18, gap: 16 },
   heading: { fontSize: 20, fontWeight: "700", color: "#1e1b4b" },
   field: { gap: 5 },
   label: { color: "#1e1b4b", fontWeight: "600" },
   input: {
     borderWidth: 1,
-    borderColor: "#9ca3b5",
-    borderRadius: 6,
+    borderColor: "#dddde8",
+    borderRadius: 9,
     minHeight: 48,
     paddingHorizontal: 12,
     color: "#1e1b4b",
@@ -757,12 +757,12 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 6,
+    borderRadius: 9,
     borderColor: "#4338ca",
     borderWidth: 1,
     justifyContent: "center",
   },
-  selected: { backgroundColor: "#e0e7ff" },
+  selected: { backgroundColor: "#efeeff" },
   disabled: { opacity: 0.6 },
   buttonText: { color: "#312e81", fontWeight: "600" },
   notice: { padding: 10, backgroundColor: "#edeefe", color: "#1e1b4b" },

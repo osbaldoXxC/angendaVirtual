@@ -39,6 +39,7 @@ export function CalendarViews({
   const es = locale === "es-MX";
   const [anchor, setAnchor] = useState(() => dayStart(new Date()));
   const [mode, setMode] = useState<ViewMode>("month");
+  const [selectedDay, setSelectedDay] = useState<Date | null>(null);
   const start =
     mode === "month"
       ? new Date(anchor.getFullYear(), anchor.getMonth(), 1)
@@ -66,6 +67,7 @@ export function CalendarViews({
     onUnauthorized,
   );
   function move(n: number) {
+    if (mode === "month") setSelectedDay(null);
     setAnchor(
       mode === "month"
         ? new Date(anchor.getFullYear(), anchor.getMonth() + n, 1)
@@ -83,15 +85,22 @@ export function CalendarViews({
       accessibilityState={{ disabled, selected }}
       disabled={disabled}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1, opacity: disabled ? 0.6 : 1 }}
+      style={{
+        minHeight: 44,
+        justifyContent: "center",
+        paddingHorizontal: 12,
+        borderRadius: 10,
+        backgroundColor: selected ? "#eeedff" : "#f7f7fa",
+        opacity: disabled ? 0.6 : 1,
+      }}
     >
-      <Text>{label}</Text>
+      <Text style={{ color: "#4338ca", fontWeight: "600" }}>{label}</Text>
     </Pressable>
   );
   return (
-    <View style={{ padding: 12, gap: 8 }}>
+    <View style={{ gap: 12 }}>
       <Text accessibilityRole="header">{es ? "Calendario" : "Calendar"}</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
         {(
           [
             ["day", es ? "Día" : "Day"],
@@ -104,7 +113,10 @@ export function CalendarViews({
           </View>
         ))}
         {button(es ? "Anterior" : "Previous", () => move(-1))}
-        {button(es ? "Hoy" : "Today", () => setAnchor(dayStart(new Date())))}
+        {button(es ? "Hoy" : "Today", () => {
+          setAnchor(dayStart(new Date()));
+          setSelectedDay(null);
+        })}
         {button(es ? "Siguiente" : "Next", () => move(1))}
       </View>
       <Text>
@@ -124,7 +136,86 @@ export function CalendarViews({
             : "Partial view: pages remain or some data could not be loaded."}
         </Text>
       )}
-      {dates.map((day) => {
+      {mode === "month" && (
+        <>
+          <View style={{ flexDirection: "row" }}>
+            {Array.from({ length: 7 }, (_, index) => {
+              const date = new Date(2024, 0, 1 + index);
+              return (
+                <Text
+                  key={index}
+                  style={{
+                    width: "14.2857%",
+                    textAlign: "center",
+                    color: "#858598",
+                  }}
+                >
+                  {new Intl.DateTimeFormat(locale, {
+                    weekday: "narrow",
+                  }).format(date)}
+                </Text>
+              );
+            })}
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+            {Array.from({ length: (start.getDay() + 6) % 7 }, (_, index) => (
+              <View
+                key={`blank-${index}`}
+                style={{ width: "14.2857%", height: 44 }}
+              />
+            ))}
+            {dates.map((day) => (
+              <Pressable
+                key={dateKey(day)}
+                accessibilityRole="button"
+                accessibilityLabel={new Intl.DateTimeFormat(locale, {
+                  dateStyle: "full",
+                }).format(day)}
+                accessibilityState={{
+                  selected:
+                    selectedDay !== null &&
+                    dateKey(day) === dateKey(selectedDay),
+                }}
+                onPress={() => setSelectedDay(day)}
+                style={{
+                  width: "14.2857%",
+                  height: 44,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Text
+                  style={{
+                    overflow: "hidden",
+                    textAlign: "center",
+                    textAlignVertical: "center",
+                    width: 36,
+                    height: 36,
+                    lineHeight: 36,
+                    borderRadius: 18,
+                    backgroundColor:
+                      selectedDay !== null &&
+                      dateKey(day) === dateKey(selectedDay)
+                        ? "#4338ca"
+                        : "transparent",
+                    color:
+                      selectedDay !== null &&
+                      dateKey(day) === dateKey(selectedDay)
+                        ? "white"
+                        : "#333348",
+                  }}
+                >
+                  {day.getDate()}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      )}
+      {(mode === "month" && selectedDay
+        ? dates.filter((day) => dateKey(day) === dateKey(selectedDay))
+        : dates
+      ).map((day) => {
         const key = dateKey(day);
         const next = addDays(day, 1);
         return (

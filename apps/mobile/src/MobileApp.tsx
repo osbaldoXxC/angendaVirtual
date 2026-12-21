@@ -344,6 +344,9 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     }
   }, [apiOrigin, transport]);
   const [locale, setLocale] = useState<Locale>("es-MX");
+  const [page, setPage] = useState<
+    "agenda" | "requests" | "notifications" | "assistant" | "settings"
+  >("agenda");
   const t = strings[locale];
   const [stage, setStage] = useState<Stage>("locked");
   const [busy, setBusy] = useState(false);
@@ -439,6 +442,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     setShareOpen(false);
     setRemindersOpen(false);
     setAppointments([]);
+    setPage("agenda");
     setCalendarId("");
     setCursor(null);
     setListStatus("loading");
@@ -1814,14 +1818,32 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
         contentContainerStyle={styles.content}
       >
         <View style={styles.header}>
-          <Text accessibilityRole="header" style={styles.brand}>
-            {t.app}
-          </Text>
-          <View style={styles.row}>
-            <Text>{t.language}</Text>
-            {button("ES", () => setLocale("es-MX"), true)}
-            {button("EN", () => setLocale("en-US"), true)}
+          <View style={styles.mark}>
+            <Text style={styles.markText}>▦</Text>
           </View>
+          <View style={styles.brandBlock}>
+            <Text accessibilityRole="header" style={styles.brand}>
+              {t.app}
+            </Text>
+            <Text style={styles.caption}>
+              {es ? "Tu agenda personal" : "Your personal agenda"}
+            </Text>
+          </View>
+          {stage === "agenda" ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={es ? "Configuración" : "Settings"}
+              onPress={() => setPage("settings")}
+              style={styles.settingsButton}
+            >
+              <Text style={styles.settingsIcon}>⚙</Text>
+            </Pressable>
+          ) : (
+            <View style={styles.row}>
+              {button("ES", () => setLocale("es-MX"), true)}
+              {button("EN", () => setLocale("en-US"), true)}
+            </View>
+          )}
         </View>
         {notice && (
           <Text accessibilityRole="alert" style={styles.notice}>
@@ -2252,66 +2274,95 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
         )}
         {stage === "agenda" && (
           <>
-            <View style={styles.heading}>
-              <Text accessibilityRole="header" style={styles.title}>
-                {t.agenda}
-              </Text>
-              {button(t.signOut, signOut, true)}
-            </View>
-            {queuePanel(true)}
-            {offline &&
-              button(
-                es
-                  ? "Guardar copia para usar sin conexión"
-                  : "Save a copy for offline use",
-                saveOfflineAgenda,
-                true,
-              )}
-            {transport && (
-              <CalendarViews
-                locale={locale}
-                session={transport}
-                appointments={appointments}
-                partial={listStatus !== "ready" || !!cursor}
-                disabled={
-                  busy ||
+            <View style={page === "agenda" ? styles.page : styles.hidden}>
+              <View style={styles.heading}>
+                <View>
+                  <Text accessibilityRole="header" style={styles.title}>
+                    {es ? "Tu agenda" : "Your agenda"}
+                  </Text>
+                  <Text style={styles.caption}>
+                    {es ? "Agenda personal" : "Personal agenda"}
+                  </Text>
+                </View>
+                {button(
+                  `＋ ${es ? "Cita" : "Appointment"}`,
+                  () => setEditor("create"),
+                  false,
                   editor !== null ||
-                  assignOpen ||
-                  privacyOpen ||
-                  shareOpen ||
-                  remindersOpen
-                }
-                onOpen={(id) => {
-                  setIdentifier(id);
-                  void find(id);
-                }}
-                onUnauthorized={() => void discardRevokedOffline()}
-              />
-            )}
-            <View style={styles.panel}>
-              <Text accessibilityRole="header" style={styles.subtitle}>
-                {t.listTitle}
-              </Text>
-              {listStatus === "loading" && (
-                <Text accessibilityLiveRegion="polite">{t.loadingList}</Text>
+                    assignOpen ||
+                    privacyOpen ||
+                    shareOpen ||
+                    remindersOpen,
+                )}
+              </View>
+              {queuePanel(true)}
+              {offline &&
+                button(
+                  es
+                    ? "Guardar copia para usar sin conexión"
+                    : "Save a copy for offline use",
+                  saveOfflineAgenda,
+                  true,
+                )}
+              {transport && (
+                <CalendarViews
+                  locale={locale}
+                  session={transport}
+                  appointments={appointments}
+                  partial={listStatus !== "ready" || !!cursor}
+                  disabled={
+                    busy ||
+                    editor !== null ||
+                    assignOpen ||
+                    privacyOpen ||
+                    shareOpen ||
+                    remindersOpen
+                  }
+                  onOpen={(id) => {
+                    setIdentifier(id);
+                    void find(id);
+                  }}
+                  onUnauthorized={() => void discardRevokedOffline()}
+                />
               )}
-              {listStatus === "error" && (
-                <>
-                  <Text accessibilityRole="alert">{t.listError}</Text>
-                  {button(t.continue, () => void loadAppointments(), true)}
-                </>
-              )}
-              {listStatus === "ready" && appointments.length === 0 && (
-                <Text>{t.noAppointments}</Text>
-              )}
-              {appointments.map((item) => (
-                <View key={item.id}>
-                  {button(
-                    `${item.title} · ${fmt(item.startsAt)}${item.cancelledAt ? ` · ${t.cancelled}` : ""}${item.completedAt ? ` · ${t.completed}` : ""}`,
-                    () => {
-                      setIdentifier(item.id);
-                      void find(item.id);
-                    },
+              <View style={styles.panel}>
+                <Text accessibilityRole="header" style={styles.subtitle}>
+                  {t.listTitle}
+                </Text>
+                {listStatus === "loading" && (
+                  <Text accessibilityLiveRegion="polite">{t.loadingList}</Text>
+                )}
+                {listStatus === "error" && (
+                  <>
+                    <Text accessibilityRole="alert">{t.listError}</Text>
+                    {button(t.continue, () => void loadAppointments(), true)}
+                  </>
+                )}
+                {listStatus === "ready" && appointments.length === 0 && (
+                  <Text>{t.noAppointments}</Text>
+                )}
+                {appointments.map((item) => (
+                  <View key={item.id}>
+                    {button(
+                      `${item.title} · ${fmt(item.startsAt)}${item.cancelledAt ? ` · ${t.cancelled}` : ""}${item.completedAt ? ` · ${t.completed}` : ""}`,
+                      () => {
+                        setIdentifier(item.id);
+                        void find(item.id);
+                      },
+                      true,
+                      editor !== null ||
+                        assignOpen ||
+                        privacyOpen ||
+                        shareOpen ||
+                        remindersOpen,
+                    )}
+                  </View>
+                ))}
+                {cursor &&
+                  listStatus === "ready" &&
+                  button(
+                    t.loadMore,
+                    () => void loadAppointments(cursor),
                     true,
                     editor !== null ||
                       assignOpen ||
@@ -2319,98 +2370,73 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                       shareOpen ||
                       remindersOpen,
                   )}
-                </View>
-              ))}
-              {cursor &&
-                listStatus === "ready" &&
-                button(
-                  t.loadMore,
-                  () => void loadAppointments(cursor),
-                  true,
+              </View>
+              <View style={styles.panel}>
+                <Text accessibilityRole="header" style={styles.subtitle}>
+                  {t.detail}
+                </Text>
+                {button(
+                  editorStrings[locale].create,
+                  () => setEditor("create"),
+                  false,
                   editor !== null ||
                     assignOpen ||
                     privacyOpen ||
                     shareOpen ||
                     remindersOpen,
                 )}
-            </View>
-            <View style={styles.panel}>
-              <Text accessibilityRole="header" style={styles.subtitle}>
-                {t.detail}
-              </Text>
-              {button(
-                editorStrings[locale].create,
-                () => setEditor("create"),
-                false,
-                editor !== null ||
-                  assignOpen ||
-                  privacyOpen ||
-                  shareOpen ||
-                  remindersOpen,
-              )}
-              <Text>{t.id}</Text>
-              <TextInput
-                accessibilityLabel={t.id}
-                autoCapitalize="none"
-                value={identifier}
-                onChangeText={setIdentifier}
-                style={styles.input}
-              />
-              {button(
-                t.search,
-                () => void find(),
-                false,
-                editor !== null ||
-                  assignOpen ||
-                  privacyOpen ||
-                  shareOpen ||
-                  remindersOpen,
-              )}
-              {appointment && (
-                <View>
-                  <Text style={styles.subtitle}>{appointment.title}</Text>
-                  {appointment.cancelledAt && <Text>{t.cancelled}</Text>}
-                  {appointment.completedAt && <Text>{t.completed}</Text>}
-                  {label(t.start, fmt(appointment.startsAt))}
-                  {label(
-                    t.end,
-                    appointment.endsAt ? fmt(appointment.endsAt) : t.noEnd,
-                  )}
-                  {label(t.reason, appointment.reason)}
-                  {label(t.place, appointment.place)}
-                  {appointment.meetingLink &&
-                    label(
-                      locale === "es-MX" ? "Enlace de reunión" : "Meeting link",
-                      appointment.meetingLink,
+                <Text>{t.id}</Text>
+                <TextInput
+                  accessibilityLabel={t.id}
+                  autoCapitalize="none"
+                  value={identifier}
+                  onChangeText={setIdentifier}
+                  style={styles.input}
+                />
+                {button(
+                  t.search,
+                  () => void find(),
+                  false,
+                  editor !== null ||
+                    assignOpen ||
+                    privacyOpen ||
+                    shareOpen ||
+                    remindersOpen,
+                )}
+                {appointment && (
+                  <View>
+                    <Text style={styles.subtitle}>{appointment.title}</Text>
+                    {appointment.cancelledAt && <Text>{t.cancelled}</Text>}
+                    {appointment.completedAt && <Text>{t.completed}</Text>}
+                    {label(t.start, fmt(appointment.startsAt))}
+                    {label(
+                      t.end,
+                      appointment.endsAt ? fmt(appointment.endsAt) : t.noEnd,
                     )}
-                  {appointment.phoneNumber &&
-                    label(
-                      locale === "es-MX" ? "Teléfono" : "Phone number",
-                      appointment.phoneNumber,
-                    )}
-                  {appointment.customModalityName &&
-                    label(
-                      locale === "es-MX" ? "Modalidad" : "Modality",
-                      appointment.customModalityName,
-                    )}
-                  {!appointment.cancelledAt && !appointment.completedAt && (
-                    <View style={[styles.row, styles.appointmentActions]}>
-                      {button(
-                        locale === "es-MX" ? "Recordatorios" : "Reminders",
-                        () => setRemindersOpen(true),
-                        true,
-                        editor !== null ||
-                          assignOpen ||
-                          privacyOpen ||
-                          shareOpen ||
-                          remindersOpen,
+                    {label(t.reason, appointment.reason)}
+                    {label(t.place, appointment.place)}
+                    {appointment.meetingLink &&
+                      label(
+                        locale === "es-MX"
+                          ? "Enlace de reunión"
+                          : "Meeting link",
+                        appointment.meetingLink,
                       )}
-                      {appointment.visibility === "PRIVATE" &&
-                        button(
-                          locale === "es-MX"
-                            ? "Compartir cita"
-                            : "Share appointment",
-                          () => setShareOpen(true),
+                    {appointment.phoneNumber &&
+                      label(
+                        locale === "es-MX" ? "Teléfono" : "Phone number",
+                        appointment.phoneNumber,
+                      )}
+                    {appointment.customModalityName &&
+                      label(
+                        locale === "es-MX" ? "Modalidad" : "Modality",
+                        appointment.customModalityName,
+                      )}
+                    {!appointment.cancelledAt && !appointment.completedAt && (
+                      <View style={[styles.row, styles.appointmentActions]}>
+                        {button(
+                          locale === "es-MX" ? "Recordatorios" : "Reminders",
+                          () => setRemindersOpen(true),
                           true,
                           editor !== null ||
                             assignOpen ||
@@ -2418,10 +2444,35 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                             shareOpen ||
                             remindersOpen,
                         )}
-                      {appointment.visibility === "SHARED" &&
-                        button(
-                          locale === "es-MX" ? "Hacer privada" : "Make private",
-                          () => setPrivacyOpen(true),
+                        {appointment.visibility === "PRIVATE" &&
+                          button(
+                            locale === "es-MX"
+                              ? "Compartir cita"
+                              : "Share appointment",
+                            () => setShareOpen(true),
+                            true,
+                            editor !== null ||
+                              assignOpen ||
+                              privacyOpen ||
+                              shareOpen ||
+                              remindersOpen,
+                          )}
+                        {appointment.visibility === "SHARED" &&
+                          button(
+                            locale === "es-MX"
+                              ? "Hacer privada"
+                              : "Make private",
+                            () => setPrivacyOpen(true),
+                            true,
+                            editor !== null ||
+                              assignOpen ||
+                              privacyOpen ||
+                              shareOpen ||
+                              remindersOpen,
+                          )}
+                        {button(
+                          assignmentMessages[locale].assign,
+                          () => setAssignOpen(true),
                           true,
                           editor !== null ||
                             assignOpen ||
@@ -2429,327 +2480,439 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
                             shareOpen ||
                             remindersOpen,
                         )}
-                      {button(
-                        assignmentMessages[locale].assign,
-                        () => setAssignOpen(true),
-                        true,
-                        editor !== null ||
-                          assignOpen ||
-                          privacyOpen ||
-                          shareOpen ||
-                          remindersOpen,
-                      )}
-                      {button(
-                        editorStrings[locale].complete,
-                        () => setEditor("complete"),
-                        true,
-                        editor !== null ||
-                          assignOpen ||
-                          privacyOpen ||
-                          shareOpen ||
-                          remindersOpen,
-                      )}
-                      {button(
-                        editorStrings[locale].edit,
-                        () => setEditor("edit"),
-                        true,
-                        editor !== null ||
-                          assignOpen ||
-                          privacyOpen ||
-                          shareOpen ||
-                          remindersOpen,
-                      )}
-                      {button(
-                        editorStrings[locale].cancel,
-                        () => setEditor("cancel"),
-                        true,
-                        editor !== null ||
-                          assignOpen ||
-                          privacyOpen ||
-                          shareOpen ||
-                          remindersOpen,
-                      )}
-                      {button(
-                        editorStrings[locale].delete,
-                        () => setEditor("delete"),
-                        true,
-                        editor !== null ||
-                          assignOpen ||
-                          privacyOpen ||
-                          shareOpen ||
-                          remindersOpen,
-                      )}
-                    </View>
-                  )}
-                  {transport && (
-                    <Comments
-                      key={`${appointment.id}-${appointment.version}`}
+                        {button(
+                          editorStrings[locale].complete,
+                          () => setEditor("complete"),
+                          true,
+                          editor !== null ||
+                            assignOpen ||
+                            privacyOpen ||
+                            shareOpen ||
+                            remindersOpen,
+                        )}
+                        {button(
+                          editorStrings[locale].edit,
+                          () => setEditor("edit"),
+                          true,
+                          editor !== null ||
+                            assignOpen ||
+                            privacyOpen ||
+                            shareOpen ||
+                            remindersOpen,
+                        )}
+                        {button(
+                          editorStrings[locale].cancel,
+                          () => setEditor("cancel"),
+                          true,
+                          editor !== null ||
+                            assignOpen ||
+                            privacyOpen ||
+                            shareOpen ||
+                            remindersOpen,
+                        )}
+                        {button(
+                          editorStrings[locale].delete,
+                          () => setEditor("delete"),
+                          true,
+                          editor !== null ||
+                            assignOpen ||
+                            privacyOpen ||
+                            shareOpen ||
+                            remindersOpen,
+                        )}
+                      </View>
+                    )}
+                    {transport && (
+                      <Comments
+                        key={`${appointment.id}-${appointment.version}`}
+                        locale={locale}
+                        session={transport}
+                        appointmentId={appointment.id}
+                        appointmentVersion={appointment.version}
+                        onUnauthorized={() => void discardRevokedOffline()}
+                        onScopeLost={() => {
+                          setAppointment(null);
+                          setNotice("notFound");
+                        }}
+                      />
+                    )}
+                  </View>
+                )}
+                {appointment &&
+                  !appointment.cancelledAt &&
+                  (appointment.completedAt ||
+                    (appointment.endsAt &&
+                      Date.parse(appointment.endsAt) < Date.now())) &&
+                  transport && (
+                    <HistoricalCorrection
+                      key={appointment.id}
                       locale={locale}
                       session={transport}
-                      appointmentId={appointment.id}
-                      appointmentVersion={appointment.version}
-                      onUnauthorized={() => void discardRevokedOffline()}
-                      onScopeLost={() => {
+                      appointment={appointment}
+                      onChanged={() => {
                         setAppointment(null);
-                        setNotice("notFound");
+                        void loadAppointments();
                       }}
+                      onUnauthorized={() => void discardRevokedOffline()}
                     />
                   )}
-                </View>
-              )}
-              {appointment &&
-                !appointment.cancelledAt &&
-                (appointment.completedAt ||
-                  (appointment.endsAt &&
-                    Date.parse(appointment.endsAt) < Date.now())) &&
-                transport && (
-                  <HistoricalCorrection
+                {appointment && transport && (
+                  <AppointmentRevisions
                     key={appointment.id}
                     locale={locale}
                     session={transport}
-                    appointment={appointment}
+                    appointmentId={appointment.id}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                  />
+                )}
+                {remindersOpen && appointment && transport && (
+                  <ReminderPanel
+                    key={appointment.id}
+                    locale={locale}
+                    session={transport}
+                    appointmentId={appointment.id}
+                    revision={appointment.version}
+                    onClose={() => setRemindersOpen(false)}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                  />
+                )}
+                {shareOpen && appointment && transport && (
+                  <ShareAppointment
+                    key={appointment.id}
+                    locale={locale}
+                    session={transport}
+                    appointmentId={appointment.id}
+                    version={appointment.version}
+                    onClose={() => setShareOpen(false)}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                    onChanged={() => {
+                      setShareOpen(false);
+                      setAppointment(null);
+                      void loadAppointments();
+                    }}
+                  />
+                )}
+                {privacyOpen && appointment && transport && (
+                  <PrivatizeAppointment
+                    key={appointment.id}
+                    locale={locale}
+                    session={transport}
+                    appointmentId={appointment.id}
+                    onClose={() => setPrivacyOpen(false)}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                    onChanged={() => {
+                      setPrivacyOpen(false);
+                      setAppointment(null);
+                      void loadAppointments();
+                    }}
+                  />
+                )}
+                {assignOpen && appointment && transport && (
+                  <AssignResponsible
+                    locale={locale}
+                    session={transport}
+                    appointmentId={appointment.id}
+                    baseVersion={appointment.version}
+                    onClose={() => setAssignOpen(false)}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                    onChanged={() => {
+                      setAssignOpen(false);
+                      setAppointment(null);
+                      setNotice("assignmentComplete");
+                      void loadAppointments();
+                    }}
+                  />
+                )}
+                {editor && transport && (
+                  <AppointmentEditor
+                    key={editor}
+                    locale={locale}
+                    mode={editor}
+                    calendarId={calendarId}
+                    appointment={editor === "create" ? null : appointment}
+                    session={transport}
+                    onClose={() => setEditor(null)}
+                    onUnauthorized={() => void discardRevokedOffline()}
                     onChanged={() => {
                       setAppointment(null);
                       void loadAppointments();
                     }}
-                    onUnauthorized={() => void discardRevokedOffline()}
                   />
                 )}
-              {appointment && transport && (
-                <AppointmentRevisions
-                  key={appointment.id}
-                  locale={locale}
-                  session={transport}
-                  appointmentId={appointment.id}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                />
-              )}
-              {remindersOpen && appointment && transport && (
-                <ReminderPanel
-                  key={appointment.id}
-                  locale={locale}
-                  session={transport}
-                  appointmentId={appointment.id}
-                  revision={appointment.version}
-                  onClose={() => setRemindersOpen(false)}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                />
-              )}
-              {shareOpen && appointment && transport && (
-                <ShareAppointment
-                  key={appointment.id}
-                  locale={locale}
-                  session={transport}
-                  appointmentId={appointment.id}
-                  version={appointment.version}
-                  onClose={() => setShareOpen(false)}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                  onChanged={() => {
-                    setShareOpen(false);
-                    setAppointment(null);
-                    void loadAppointments();
-                  }}
-                />
-              )}
-              {privacyOpen && appointment && transport && (
-                <PrivatizeAppointment
-                  key={appointment.id}
-                  locale={locale}
-                  session={transport}
-                  appointmentId={appointment.id}
-                  onClose={() => setPrivacyOpen(false)}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                  onChanged={() => {
-                    setPrivacyOpen(false);
-                    setAppointment(null);
-                    void loadAppointments();
-                  }}
-                />
-              )}
-              {assignOpen && appointment && transport && (
-                <AssignResponsible
-                  locale={locale}
-                  session={transport}
-                  appointmentId={appointment.id}
-                  baseVersion={appointment.version}
-                  onClose={() => setAssignOpen(false)}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                  onChanged={() => {
-                    setAssignOpen(false);
-                    setAppointment(null);
-                    setNotice("assignmentComplete");
-                    void loadAppointments();
-                  }}
-                />
-              )}
-              {editor && transport && (
-                <AppointmentEditor
-                  key={editor}
-                  locale={locale}
-                  mode={editor}
-                  calendarId={calendarId}
-                  appointment={editor === "create" ? null : appointment}
-                  session={transport}
-                  onClose={() => setEditor(null)}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                  onChanged={() => {
-                    setAppointment(null);
-                    void loadAppointments();
-                  }}
-                />
-              )}
+              </View>
             </View>
             {transport && (
               <>
-                <AppointmentSearch
-                  locale={locale}
-                  session={transport}
-                  openDisabled={
-                    busy ||
-                    editor !== null ||
-                    assignOpen ||
-                    privacyOpen ||
-                    shareOpen ||
-                    remindersOpen
-                  }
-                  onOpenTimed={(id) => {
-                    setIdentifier(id);
-                    void find(id);
-                  }}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                />
-                <DateRangeSearch
-                  locale={locale}
-                  session={transport}
-                  openDisabled={
-                    busy ||
-                    editor !== null ||
-                    assignOpen ||
-                    privacyOpen ||
-                    shareOpen ||
-                    remindersOpen
-                  }
-                  onOpenTimed={(id) => {
-                    setIdentifier(id);
-                    void find(id);
-                  }}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                />
-                <CustomModalities
-                  locale={locale}
-                  session={transport}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                />
-                <Categories
-                  locale={locale}
-                  session={transport}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                  onChanged={() => {
-                    if (
-                      !editor &&
-                      !assignOpen &&
-                      !privacyOpen &&
-                      !shareOpen &&
-                      !remindersOpen
-                    )
+                <View style={page === "agenda" ? styles.page : styles.hidden}>
+                  <AppointmentSearch
+                    locale={locale}
+                    session={transport}
+                    openDisabled={
+                      busy ||
+                      editor !== null ||
+                      assignOpen ||
+                      privacyOpen ||
+                      shareOpen ||
+                      remindersOpen
+                    }
+                    onOpenTimed={(id) => {
+                      setIdentifier(id);
+                      void find(id);
+                    }}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                  />
+                  <DateRangeSearch
+                    locale={locale}
+                    session={transport}
+                    openDisabled={
+                      busy ||
+                      editor !== null ||
+                      assignOpen ||
+                      privacyOpen ||
+                      shareOpen ||
+                      remindersOpen
+                    }
+                    onOpenTimed={(id) => {
+                      setIdentifier(id);
+                      void find(id);
+                    }}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                  />
+                  <CivilAppointments
+                    locale={locale}
+                    calendarId={calendarId}
+                    session={transport}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                  />
+                  <DeletedAppointments
+                    locale={locale}
+                    session={transport}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                    onChanged={() => void loadAppointments()}
+                  />
+                </View>
+                <View style={page === "requests" ? styles.page : styles.hidden}>
+                  <Text accessibilityRole="header" style={styles.title}>
+                    {es ? "Solicitudes" : "Requests"}
+                  </Text>
+                  <Text style={styles.caption}>
+                    {es
+                      ? "Revisa las propuestas de cambio."
+                      : "Review change proposals."}
+                  </Text>
+                  <Collaboration
+                    locale={locale}
+                    session={transport}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                  />
+                  <SharedAgenda
+                    locale={locale}
+                    session={transport}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                  />
+                  <AssignmentPanel
+                    locale={locale}
+                    session={transport}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                    onChanged={() => {
                       setAppointment(null);
-                    void loadAppointments();
-                  }}
-                />
-                <CivilAppointments
-                  locale={locale}
-                  calendarId={calendarId}
-                  session={transport}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                />
-                <NotificationInbox
-                  locale={locale}
-                  session={transport}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                />
-                <PushConsent
-                  locale={locale}
-                  session={transport}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                />
-                <ReminderPreferences
-                  locale={locale}
-                  session={transport}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                />
-                <Collaboration
-                  locale={locale}
-                  session={transport}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                />
-                <RecoveryCodes
-                  locale={locale}
-                  session={transport}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                />
-                <SessionManager
-                  locale={locale}
-                  session={transport}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                />
-                <Availability
-                  locale={locale}
-                  session={transport}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                />
-                <SharedAgenda
-                  locale={locale}
-                  session={transport}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                />
-                <AssignmentPanel
-                  locale={locale}
-                  session={transport}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                  onChanged={() => {
-                    if (
-                      !editor &&
-                      !assignOpen &&
-                      !privacyOpen &&
-                      !shareOpen &&
-                      !remindersOpen
-                    )
-                      setAppointment(null);
-                    void loadAppointments();
-                  }}
-                />
-                <DeletedAppointments
-                  locale={locale}
-                  session={transport}
-                  onUnauthorized={() => void discardRevokedOffline()}
-                  onChanged={() => void loadAppointments()}
-                />
+                      void loadAppointments();
+                    }}
+                  />
+                </View>
+                <View
+                  style={page === "notifications" ? styles.page : styles.hidden}
+                >
+                  <Text accessibilityRole="header" style={styles.title}>
+                    {es ? "Avisos" : "Notifications"}
+                  </Text>
+                  <Text style={styles.caption}>
+                    {es
+                      ? "Recordatorios y novedades de tu agenda."
+                      : "Reminders and updates from your agenda."}
+                  </Text>
+                  <NotificationInbox
+                    locale={locale}
+                    session={transport}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                  />
+                </View>
+                <View style={page === "settings" ? styles.page : styles.hidden}>
+                  <Text accessibilityRole="header" style={styles.title}>
+                    {es ? "Configuración" : "Settings"}
+                  </Text>
+                  <Text style={styles.caption}>
+                    {es
+                      ? "Ajusta tu experiencia en este dispositivo."
+                      : "Adjust your experience on this device."}
+                  </Text>
+                  <View style={styles.panel}>
+                    <Text style={styles.subtitle}>{t.language}</Text>
+                    <View style={styles.row}>
+                      {button("Español", () => setLocale("es-MX"), true)}
+                      {button("English", () => setLocale("en-US"), true)}
+                    </View>
+                  </View>
+                  <CustomModalities
+                    locale={locale}
+                    session={transport}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                  />
+                  <Categories
+                    locale={locale}
+                    session={transport}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                    onChanged={() => {
+                      if (
+                        !editor &&
+                        !assignOpen &&
+                        !privacyOpen &&
+                        !shareOpen &&
+                        !remindersOpen
+                      )
+                        setAppointment(null);
+                      void loadAppointments();
+                    }}
+                  />
+                  <PushConsent
+                    locale={locale}
+                    session={transport}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                  />
+                  <ReminderPreferences
+                    locale={locale}
+                    session={transport}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                  />
+                  <RecoveryCodes
+                    locale={locale}
+                    session={transport}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                  />
+                  <SessionManager
+                    locale={locale}
+                    session={transport}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                  />
+                  <Availability
+                    locale={locale}
+                    session={transport}
+                    onUnauthorized={() => void discardRevokedOffline()}
+                  />
+                  {button(t.signOut, signOut, true)}
+                </View>
               </>
             )}
+            <View style={page === "assistant" ? styles.page : styles.hidden}>
+              <Text accessibilityRole="header" style={styles.title}>
+                {es ? "Asistente" : "Assistant"}
+              </Text>
+              <View style={styles.panel}>
+                <Text style={styles.subtitle}>
+                  {es ? "Asistente de agenda" : "Agenda assistant"}
+                </Text>
+                <Text style={styles.caption}>
+                  {es
+                    ? "El asistente aún no está disponible en esta aplicación. Puedes crear una cita desde tu agenda."
+                    : "The assistant is not yet available in this app. You can create an appointment from your agenda."}
+                </Text>
+                {button(
+                  es ? "Ir a la agenda" : "Go to agenda",
+                  () => setPage("agenda"),
+                  true,
+                )}
+              </View>
+            </View>
           </>
         )}
       </ScrollView>
+      {stage === "agenda" && (
+        <View style={styles.navigation} accessibilityRole="tablist">
+          {(
+            [
+              ["agenda", "▦", es ? "Agenda" : "Agenda"],
+              ["requests", "▤", es ? "Solicitudes" : "Requests"],
+              ["notifications", "♧", es ? "Avisos" : "Alerts"],
+              ["assistant", "✧", es ? "Asistente" : "Assistant"],
+            ] as const
+          ).map(([id, icon, text]) => (
+            <Pressable
+              key={id}
+              accessibilityRole="tab"
+              accessibilityLabel={text}
+              accessibilityState={{ selected: page === id }}
+              onPress={() => setPage(id)}
+              style={styles.navItem}
+            >
+              <Text style={[styles.navIcon, page === id && styles.navActive]}>
+                {icon}
+              </Text>
+              <Text style={[styles.navText, page === id && styles.navActive]}>
+                {text}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#f8fafc" },
+  screen: { flex: 1, backgroundColor: "#fff" },
+  page: { gap: 16 },
+  hidden: { display: "none" },
+  mark: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: "#4338ca",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  markText: { color: "#fff", fontSize: 21 },
+  brandBlock: { flex: 1 },
+  caption: { color: "#737384", fontSize: 13, lineHeight: 19 },
+  settingsButton: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  settingsIcon: { fontSize: 23, color: "#666679" },
+  navigation: {
+    flexDirection: "row",
+    borderTopWidth: 1,
+    borderColor: "#eeeef2",
+    paddingHorizontal: 4,
+    paddingVertical: 8,
+    backgroundColor: "#fff",
+  },
+  navItem: {
+    flex: 1,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  navIcon: { fontSize: 20, color: "#747488" },
+  navText: { fontSize: 11, color: "#747488" },
+  navActive: { color: "#4338ca", fontWeight: "700" },
   content: { padding: 20, gap: 16 },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 11,
   },
-  brand: { fontSize: 22, fontWeight: "700", color: "#312e81" },
+  brand: { fontSize: 15, fontWeight: "700", color: "#312e81" },
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
   appointmentActions: { flexWrap: "wrap" },
   panel: {
     backgroundColor: "#fff",
     borderColor: "#d9dce8",
     borderWidth: 1,
-    borderRadius: 8,
-    padding: 18,
+    borderRadius: 14,
+    padding: 16,
     gap: 12,
   },
   title: { fontSize: 24, fontWeight: "700", color: "#1e1b4b" },
@@ -2765,10 +2928,10 @@ const styles = StyleSheet.create({
   button: {
     minHeight: 44,
     minWidth: 44,
-    backgroundColor: "#3730a3",
+    backgroundColor: "#4338ca",
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 6,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
   },
