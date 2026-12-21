@@ -3,14 +3,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
+import { build, type BuildOptions } from "esbuild";
 import { chromium } from "playwright-core";
 import {
   AppointmentEditor,
   type EditableAppointment,
 } from "../src/AppointmentEditor";
 import { ReminderPanel } from "../src/ReminderPanel";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { createEdgeCoverageCapture } from "../../../experiments/coverage-edge-capture.mjs";
 import {
   getConditionalAppointment,
   getWithSession,
@@ -20,6 +21,22 @@ import {
 } from "../src/http";
 
 afterEach(() => vi.unstubAllGlobals());
+
+const capture =
+  process.env.AGENDA_I02_EDGE === "1" && process.env.AGENDA_EDGE_COVERAGE_RAW
+    ? createEdgeCoverageCapture(process.env.AGENDA_EDGE_COVERAGE_RAW)
+    : undefined;
+afterAll(() => capture?.write());
+
+async function buildBrowserBundle(options: BuildOptions & { write: false }) {
+  const result = await build(capture?.instrument(options) ?? options);
+  return capture?.register(result, options) ?? result;
+}
+
+async function launchEdge() {
+  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  return capture?.wrapBrowser(browser) ?? browser;
+}
 
 describe("I02 web appointment reminders", () => {
   const appointmentId = "00000000-0000-4000-8000-000000000020";
@@ -48,7 +65,7 @@ describe("I02 web appointment reminders", () => {
   it.runIf(process.env.AGENDA_I02_EDGE === "1")(
     "requires explicit review, rejects equivalent offsets and retries an unchanged reminder in Edge",
     async () => {
-      const bundle = await build({
+      const bundle = await buildBrowserBundle({
         stdin: {
           contents: `
             import { createElement } from "react";
@@ -70,7 +87,7 @@ describe("I02 web appointment reminders", () => {
         platform: "browser",
         format: "iife",
       });
-      const browser = await chromium.launch({ channel: "msedge" });
+      const browser = await launchEdge();
       try {
         const page = await browser.newPage();
         page.setDefaultTimeout(5000);
@@ -333,7 +350,7 @@ describe("I02 web appointment editor", () => {
     "exposes deletion readiness and recovery in Edge ($locale)",
     async ({ locale, deletion, reviewLabel, confirmation, backLabel }) => {
       const [bundle, css, html] = await Promise.all([
-        build({
+        buildBrowserBundle({
           entryPoints: [
             fileURLToPath(new URL("../src/main.tsx", import.meta.url)),
           ],
@@ -347,10 +364,7 @@ describe("I02 web appointment editor", () => {
         readFile(new URL("../src/agenda.css", import.meta.url), "utf8"),
         readFile(new URL("../index.html", import.meta.url), "utf8"),
       ]);
-      const browser = await chromium.launch({
-        channel: "msedge",
-        headless: true,
-      });
+      const browser = await launchEdge();
       try {
         const page = await browser.newPage({
           viewport: { width: 320, height: 680 },

@@ -62,6 +62,8 @@ node --import ./experiments/coverage-edge-preload.mjs --test apps/web/tests/cale
 node experiments/coverage-edge-report.mjs $env:AGENDA_EDGE_COVERAGE_RAW <ruta-de-salida-json>
 ```
 
+Para incluir los recorridos I02 de edición y recordatorios, usa el mismo directorio temporal. Antes de ejecutar el convertidor, configura `AGENDA_I02_EDGE=1` y ejecuta `pnpm exec vitest run apps/web/tests/i02-coverage.test.tsx`. El colector también aplica a estas páginas el cotejo de las fuentes con Git. La campaña puede incluir axe si se configura `AGENDA_W02_AXE_SCRIPT`.
+
 SHA-256 del informe `d32baea8da6dbc088b8a868f295891bd19e49719e4d1480c05ffd869ad420bb6`. Las cuatro filas se conservan como evidencia E2E. Diez fuentes se repiten y dos presentan mapas de elementos distintos entre compilaciones (`NluClockClarification.tsx` y `NluWeekdayClarification.tsx`). Las cifras no se suman ni se trasladan al global de Vitest. G05 sigue parcial hasta medir y verificar la agregación del candidato completo con las cuatro métricas exigidas.
 
 ### Inventario completo de Vitest verificado contra Git
