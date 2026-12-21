@@ -1,0 +1,86 @@
+{
+  "Invalid": [
+    [
+      "setBounds",
+      "range"
+    ],
+    [
+      "reject",
+      "invalid"
+    ]
+  ],
+  "Error": [
+    [
+      "setBounds",
+      "range"
+    ],
+    [
+      "submit",
+      "loading"
+    ],
+    [
+      "failed",
+      "error"
+    ]
+  ],
+  "Denied": [
+    [
+      "setBounds",
+      "range"
+    ],
+    [
+      "submit",
+      "loading"
+    ],
+    [
+      "denied",
+      "denied"
+    ]
+  ],
+  "Cleared": [
+    [
+      "setBounds",
+      "range"
+    ],
+    [
+      "submit",
+      "loading"
+    ],
+    [
+      "partial",
+      "partial"
+    ],
+    [
+      "clear",
+      "cleared"
+    ]
+  ],
+  "Busy": [
+    [
+      "setBounds",
+      "range"
+    ],
+    [
+      "submit",
+      "loading"
+    ],
+    [
+      "busy",
+      "busy"
+    ]
+  ],
+  "Empty": [
+    [
+      "setBounds",
+      "range"
+    ],
+    [
+      "submit",
+      "loading"
+    ],
+    [
+      "empty",
+      "empty"
+    ]
+  ]
+}

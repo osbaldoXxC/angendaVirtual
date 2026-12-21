@@ -1,0 +1,134 @@
+{
+  "Sanitized": [
+    [
+      "filter",
+      "sanitized"
+    ]
+  ],
+  "Silent": [
+    [
+      "withhold",
+      "silent"
+    ]
+  ],
+  "Ignored": [
+    [
+      "reject",
+      "ignored"
+    ]
+  ],
+  "Missing": [
+    [
+      "disabled",
+      "missing"
+    ]
+  ],
+  "Failed": [
+    [
+      "failSubmit",
+      "failed"
+    ]
+  ],
+  "Revoked": [
+    [
+      "revoke",
+      "revoked"
+    ]
+  ],
+  "Finished": [
+    [
+      "play",
+      "submitted"
+    ],
+    [
+      "start",
+      "playing"
+    ],
+    [
+      "pause",
+      "paused"
+    ],
+    [
+      "resume",
+      "resumed"
+    ],
+    [
+      "end",
+      "finished"
+    ]
+  ],
+  "Broken": [
+    [
+      "play",
+      "submitted"
+    ],
+    [
+      "start",
+      "playing"
+    ],
+    [
+      "error",
+      "broken"
+    ]
+  ],
+  "Stopped": [
+    [
+      "play",
+      "submitted"
+    ],
+    [
+      "start",
+      "playing"
+    ],
+    [
+      "stop",
+      "stopped"
+    ]
+  ],
+  "PauseError": [
+    [
+      "play",
+      "submitted"
+    ],
+    [
+      "start",
+      "playing"
+    ],
+    [
+      "pauseFail",
+      "pauseError"
+    ]
+  ],
+  "ResumeError": [
+    [
+      "play",
+      "submitted"
+    ],
+    [
+      "start",
+      "playing"
+    ],
+    [
+      "pause",
+      "paused"
+    ],
+    [
+      "resumeFail",
+      "resumeError"
+    ]
+  ],
+  "Foreign": [
+    [
+      "play",
+      "submitted"
+    ],
+    [
+      "start",
+      "playing"
+    ],
+    [
+      "busy",
+      "foreign"
+    ]
+  ]
+}
