@@ -150,13 +150,11 @@ async function replay(
         await start(more, "page/" + cursor);
         break;
       case "appendPage": {
-        const rest = kinds
-          .slice(1)
-          .map(([kind], i) => ({
-            kind,
-            createdAt,
-            id: cursor.slice(0, -1) + i,
-          }));
+        const rest = kinds.slice(1).map(([kind], i) => ({
+          kind,
+          createdAt,
+          id: cursor.slice(0, -1) + i,
+        }));
         await finish(Response.json({ items: rest, nextCursor: null }));
         expect(ui.tags("li")).toHaveLength(kinds.length);
         for (const labels of kinds)
