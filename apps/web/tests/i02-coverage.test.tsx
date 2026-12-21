@@ -1,3 +1,4 @@
+import { createHttpNluTransport } from "../src/NluConversation";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createHash } from "node:crypto";
@@ -637,4 +638,219 @@ describe("I02 web appointment editor", () => {
     },
     45_000,
   );
+});
+
+describe("I02 protected conversation transport", () => {
+  const root = "/api/v1/ml/";
+  const ownerId = "00000000-0000-4000-8000-000000000001";
+  const id = "00000000-0000-4000-8000-000000000002";
+  const settings = {
+    microphone: true,
+    notices: false,
+    name: false,
+    case: false,
+    address: false,
+    time: false,
+    reason: false,
+    rate: 1,
+  } as const;
+  const configured = { status: "configured", id, revision: 3 };
+  const signal = new AbortController().signal;
+  const unavailable = { status: "unavailable" };
+  const audio = new Blob([new Uint8Array(48)], { type: "audio/wav" });
+
+  it("revokes a late configuration and never uploads audio after close", async () => {
+    const pending = Promise.withResolvers<Response>();
+    const send = vi
+      .fn<typeof fetch>()
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", send);
+    const transport = createHttpNluTransport({ voiceEnabled: true });
+    const voice = transport.voice!;
+    const configuring = voice.configure(settings, signal);
+    transport.close();
+    pending.resolve(Response.json(configured));
+    await expect(configuring).resolves.toEqual(unavailable);
+    await expect(voice.transcribe(audio, signal, 3)).resolves.toEqual(
+      unavailable,
+    );
+    expect(send.mock.calls.map(([url]) => url)).toEqual([
+      root + "voice/configure",
+      root + "voice/" + id + "/revoke",
+    ]);
+  });
+
+  it("drops an old transcript after replacing consent and keeps the new review scoped", async () => {
+    const next = "00000000-0000-4000-8000-000000000003";
+    const pending = Promise.withResolvers<Response>();
+    const answer = {
+      status: "clarification_required",
+      questions: ["�Qu� fecha?"],
+      transcriptRevision: 8,
+    };
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(configured))
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(
+        Response.json({ ...configured, id: next, revision: 4 }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        Response.json({
+          status: "review_required",
+          text: "Consulta ficticia",
+          revision: 7,
+        }),
+      )
+      .mockResolvedValueOnce(Response.json(answer))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", send);
+    const transport = createHttpNluTransport({ voiceEnabled: true });
+    const voice = transport.voice!;
+    await expect(voice.configure(settings, signal)).resolves.toEqual({
+      status: "configured",
+      revision: 3,
+    });
+    const prior = voice.transcribe(audio, signal, 3);
+    await expect(
+      voice.configure({ ...settings, notices: true }, signal),
+    ).resolves.toEqual({ status: "configured", revision: 4 });
+    pending.resolve(
+      Response.json({
+        status: "review_required",
+        text: "Texto revocado",
+        revision: 6,
+      }),
+    );
+    await expect(prior).resolves.toEqual(unavailable);
+    await expect(voice.transcribe(audio, signal, 4)).resolves.toEqual({
+      status: "review_required",
+      text: "Consulta ficticia",
+      revision: 7,
+    });
+    const edited = { revision: 7, text: "Consulta corregida", controls: [] };
+    await expect(voice.prepare(edited, signal)).resolves.toEqual(answer);
+    await expect(
+      voice.prepare({ ...edited, revision: 8 }, signal),
+    ).resolves.toEqual({ status: "unauthorized" });
+    transport.close();
+    const path = root + "voice/" + next + "/";
+    expect(send.mock.calls.map(([url]) => url)).toEqual([
+      root + "voice/configure",
+      root + "voice/" + id + "/transcribe/3",
+      root + "voice/configure",
+      root + "voice/" + id + "/revoke",
+      path + "transcribe/4",
+      path + "prepare",
+      path + "prepare",
+      path + "revoke",
+    ]);
+    expect(send.mock.calls[4][1]).toMatchObject({
+      method: "POST",
+      body: audio,
+      cache: "no-store",
+      credentials: "same-origin",
+      redirect: "error",
+      headers: { "Content-Type": "audio/wav", "X-Agenda-CSRF": "1" },
+    });
+    expect(send.mock.calls[5][1]?.body).toBe(JSON.stringify(edited));
+  });
+
+  it("rejects invalid media before upload and discards malformed or failed speech", async () => {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(configured))
+      .mockResolvedValueOnce(new Response(null, { status: 413 }))
+      .mockResolvedValueOnce(
+        Response.json({
+          status: "review_required",
+          revision: 1,
+          text: "a".repeat(1025),
+        }),
+      )
+      .mockRejectedValueOnce(new Error("synthetic disconnect"))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", send);
+    const transport = createHttpNluTransport({ voiceEnabled: true });
+    const voice = transport.voice!;
+    await voice.configure(settings, signal);
+    for (const body of [
+      new Blob(["invalid"]),
+      new Blob(["short"], { type: "audio/wav" }),
+      new Blob([new Uint8Array(1920045)], { type: "audio/wav" }),
+    ]) {
+      await expect(voice.transcribe(body, signal, 3)).resolves.toEqual({
+        status: "invalid",
+      });
+    }
+    await expect(voice.transcribe(audio, signal, 0)).resolves.toEqual({
+      status: "invalid",
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    await expect(voice.transcribe(audio, signal, 3)).resolves.toEqual({
+      status: "invalid",
+    });
+    await expect(voice.transcribe(audio, signal, 3)).resolves.toEqual(
+      unavailable,
+    );
+    await expect(voice.transcribe(audio, signal, 3)).resolves.toEqual(
+      unavailable,
+    );
+    transport.close();
+    expect(send).toHaveBeenCalledTimes(5);
+  });
+
+  it("polls the same job after a transient failure and retires feedback on close", async () => {
+    vi.useFakeTimers();
+    const answer = { status: "review", views: [] };
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ownerId }))
+      .mockResolvedValueOnce(Response.json({ id }, { status: 201 }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ status: "WAITING" }))
+      .mockResolvedValueOnce(Response.json({ status: "RUNNING" }))
+      .mockResolvedValueOnce(
+        Response.json({ status: "SUCCEEDED", result: answer }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", send);
+    const transport = createHttpNluTransport({ feedbackEnabled: true });
+    try {
+      const pending = transport.prepare(
+        { text: "Consulta sint�tica", controls: [] },
+        signal,
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      for (const delay of [1000, 2000, 2000, 1000]) {
+        const before = send.mock.calls.length;
+        await vi.advanceTimersByTimeAsync(delay - 1);
+        expect(send).toHaveBeenCalledTimes(before);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(send).toHaveBeenCalledTimes(before + 1);
+      }
+      await expect(pending).resolves.toEqual(answer);
+      await expect(transport.feedback!({ rating: "positive" })).resolves.toBe(
+        "recorded",
+      );
+      transport.close();
+      await expect(transport.feedback!({ rating: "negative" })).resolves.toBe(
+        "unavailable",
+      );
+      expect(send.mock.calls.map(([url]) => url)).toEqual([
+        "/api/v1/appointments/mine",
+        root,
+        ...Array(4).fill(root + id),
+        root + id + "/feedback",
+        root + id + "/cancel",
+      ]);
+    } finally {
+      transport.close();
+      vi.useRealTimers();
+    }
+  });
 });
