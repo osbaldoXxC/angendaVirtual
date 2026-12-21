@@ -1,4 +1,3 @@
-import "./assistant-design.css";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { NluCreationDraft } from "./NluCreationDraft";
 import {
@@ -693,6 +692,40 @@ function supportedView(view: NluView) {
   );
 }
 
+function ProposalTime({
+  value,
+  zone,
+  locale,
+}: {
+  value: string;
+  zone: string;
+  locale: Locale;
+}) {
+  try {
+    const date = new Date(value);
+    const day = new Intl.DateTimeFormat(locale, {
+      timeZone: zone,
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }).format(date);
+    const clock = new Intl.DateTimeFormat(locale, {
+      timeZone: zone,
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    }).format(date);
+    return (
+      <time dateTime={value} title={value}>
+        {day} · {clock}
+      </time>
+    );
+  } catch {
+    return <>{value}</>;
+  }
+}
+
 function CreationDetails({
   detail,
   locale,
@@ -741,21 +774,51 @@ function CreationDetails({
           <dt>{t.zone}</dt>
           <dd>{detail.timeZone}</dd>
           <dt>{t.date}</dt>
-          <dd>{detail.startsAt}</dd>
+          <dd>
+            <ProposalTime
+              value={detail.startsAt}
+              zone={detail.timeZone}
+              locale={locale}
+            />
+          </dd>
           {detail.endsAt && (
             <>
               <dt>{t.end}</dt>
-              <dd>{detail.endsAt}</dd>
+              <dd>
+                <ProposalTime
+                  value={detail.endsAt}
+                  zone={detail.timeZone}
+                  locale={locale}
+                />
+              </dd>
             </>
           )}
         </>
       )}
       <dt>{t.visibility}</dt>
-      <dd>{detail.visibility}</dd>
+      <dd>
+        {detail.visibility === "PRIVATE"
+          ? t.private
+          : detail.visibility === "SHARED"
+            ? t.shared
+            : detail.visibility}
+      </dd>
       <dt>{t.priority}</dt>
-      <dd>{detail.priority}</dd>
+      <dd>{detail.priority === "NORMAL" ? "Normal" : detail.priority}</dd>
       <dt>{t.mode}</dt>
-      <dd>{detail.modality}</dd>
+      <dd>
+        {detail.modality === "VIRTUAL"
+          ? "Virtual"
+          : detail.modality === "IN_PERSON"
+            ? spanish
+              ? "Presencial"
+              : "In person"
+            : detail.modality === "PHONE"
+              ? spanish
+                ? "Teléfono"
+                : "Phone"
+              : detail.modality}
+      </dd>
       <dt>{t.place}</dt>
       <dd>{detail.place}</dd>
       <dt>{t.reason}</dt>
@@ -1220,6 +1283,19 @@ export function NluConversation({
   const voiceText = voiceCopy[locale];
   const feedbackText = feedbackCopy[locale];
   const [text, setText] = useState("");
+  const es = locale === "es-MX";
+  const [turns, setTurns] = useState<{ message: string; reply: string }[]>([]);
+  const [options, setOptions] = useState(false);
+  const reply = (value: string) =>
+    setTurns((previous) =>
+      previous.map((turn, index) =>
+        index === previous.length - 1 ? { ...turn, reply: value } : turn,
+      ),
+    );
+  const chatEnd = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (turns.length) chatEnd.current?.scrollIntoView({ block: "nearest" });
+  }, [turns]);
   const [zone, setZone] = useState("");
   const [visibility, setVisibility] = useState<"" | "PRIVATE" | "SHARED">("");
   const [clarify, setClarify] = useState(false);
@@ -1281,6 +1357,8 @@ export function NluConversation({
   };
   useEffect(() => {
     const clearScope = () => {
+      setTurns([]);
+      setOptions(false);
       reset();
       setText("");
       setZone("");
@@ -1369,6 +1447,14 @@ export function NluConversation({
       return;
     }
     const revision = transcriptRevision;
+    setOptions(false);
+    if (revision === undefined) {
+      setTurns((previous) => [
+        ...previous.slice(-9),
+        { message: text.trim(), reply: "" },
+      ]);
+      setText("");
+    } else setTurns([]);
     const voice = transport.voice;
     const continuationId =
       revision === undefined ? textContinuation.current : undefined;
@@ -1440,11 +1526,31 @@ export function NluConversation({
       }
       if (result.status === "review") {
         proposalSource.current = revision === undefined ? "text" : "voice";
+        if (revision === undefined)
+          reply(
+            result.views.length
+              ? es
+                ? "Preparé una propuesta. Revisa los datos antes de confirmarla."
+                : "Review the proposal before confirming."
+              : es
+                ? "Consulté tu agenda."
+                : "I checked your calendar.",
+          );
         setAnswers(result.answers ?? []);
         setViews(result.views);
         setNow(Date.now());
-      } else if (result.status === "unavailable") setNotice(t.unavailable);
-      else {
+      } else if (result.status === "unavailable") {
+        setNotice(t.unavailable);
+        if (revision === undefined) setText(text);
+      } else {
+        if (revision === undefined) {
+          reply(
+            es
+              ? "Pedí más información para entender el mensaje."
+              : "I asked for more information about the message.",
+          );
+          setText(text);
+        }
         setQuestions(result.questions);
         const next =
           "transcriptRevision" in result
@@ -1481,8 +1587,10 @@ export function NluConversation({
         }
       }
     } catch {
-      if (token === generation.current && !abort.signal.aborted)
+      if (token === generation.current && !abort.signal.aborted) {
         setNotice(t.unavailable);
+        if (revision === undefined) setText(text);
+      }
     } finally {
       if (token === generation.current) setBusy(false);
     }
@@ -1544,6 +1652,16 @@ export function NluConversation({
           delete next[view.proposalId];
           return next;
         });
+        if (proposalSource.current === "text" && views.length === 1)
+          reply(
+            result.status === "discarded"
+              ? es
+                ? "Descartaste la propuesta."
+                : "You discarded the proposal."
+              : es
+                ? "Confirmaste el cambio."
+                : "You confirmed the change.",
+          );
         setNotice(result.status === "discarded" ? t.discarded : t.applied);
         if (proposalSource.current === "voice")
           announce(result.status === "discarded" ? "discarded" : "applied");
@@ -1575,6 +1693,7 @@ export function NluConversation({
             reset();
             setPrivacy(undefined);
             setPrivacyKey((v) => v + 1);
+            setTurns([]);
             setText("");
             setZone("");
             setVisibility("");
@@ -1584,9 +1703,7 @@ export function NluConversation({
           {t.close}
         </button>
       </div>
-      <p className="muted">
-        {t.localized} {t.clear}
-      </p>
+
       {transport.voice && (
         <VoicePrivacyPanel
           key={privacyKey}
@@ -1637,74 +1754,102 @@ export function NluConversation({
       {transcriptRevision !== undefined && (
         <p role="status">{voiceText.review}</p>
       )}
-      {(views.length > 0 || answers.length > 0 || questions.length > 0) &&
-        text && <p className="assistant-user-message">{text}</p>}
-      {notice && <p role="status">{notice}</p>}
-      {feedback === "recorded" ? (
-        <p role="status">{feedbackText.sent}</p>
-      ) : (
-        feedback && (
-          <form
-            aria-label={feedbackText.heading}
-            onSubmit={async (event) => {
-              event.preventDefault();
-              if (!transport.feedback || busy || feedback === "sending") return;
-              const choices = new FormData(event.currentTarget);
-              const rating = choices.get("rating");
-              if (rating !== "positive" && rating !== "negative") return;
-              const reason = choices.get("reason");
-              const token = feedbackScope.current;
-              setFeedback("sending");
-              const status = await transport
-                .feedback({
-                  rating,
-                  ...(reason === "accuracy" ||
-                  reason === "completeness" ||
-                  reason === "clarity"
-                    ? { reason }
-                    : {}),
-                })
-                .catch(() => "unavailable" as const);
-              if (feedbackScope.current !== token) return;
-              if (status === "unauthorized") {
-                reset();
-                onUnauthorized();
-                return;
-              }
-              setFeedback(status);
-            }}
-          >
-            <fieldset disabled={busy || feedback === "sending"}>
-              <legend>{feedbackText.heading}</legend>
-              <p>{feedbackText.help}</p>
-              <label>
-                {feedbackText.rating}
-                <select name="rating" defaultValue="" required>
-                  <option value="" disabled>
-                    {t.select}
-                  </option>
-                  <option value="positive">{feedbackText.positive}</option>
-                  <option value="negative">{feedbackText.negative}</option>
-                </select>
-              </label>
-              <label>
-                {feedbackText.reason}
-                <select name="reason" defaultValue="">
-                  <option value="">{feedbackText.none}</option>
-                  <option value="accuracy">{feedbackText.accuracy}</option>
-                  <option value="completeness">
-                    {feedbackText.completeness}
-                  </option>
-                  <option value="clarity">{feedbackText.clarity}</option>
-                </select>
-              </label>
-              <button type="submit">{feedbackText.send}</button>
-            </fieldset>
-            {feedback === "unavailable" && (
-              <p role="status">{feedbackText.unavailable}</p>
+      {!turns.length &&
+        !views.length &&
+        !busy &&
+        transcriptRevision === undefined &&
+        !voicePhase && (
+          <p className="assistant-welcome">
+            {es
+              ? "¿Qué quieres organizar hoy? Puedes consultar tu agenda o pedirme una cita. Revisarás cada cambio antes de confirmarlo."
+              : "What would you like to organize today? Ask in Spanish about your calendar or request an appointment. You review each change before confirming."}
+          </p>
+        )}
+      {turns.map((turn, index) => (
+        <div className="assistant-turn" key={index}>
+          <p className="assistant-user-message">{turn.message}</p>
+          {turn.reply &&
+            (index < turns.length - 1 ||
+              (views.length > 0 && !questions.length)) && (
+              <p className="assistant-reply" role="status">
+                {turn.reply}
+              </p>
             )}
-          </form>
-        )
+        </div>
+      ))}
+      {busy && !voicePhase && <p role="status">{t.loading}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {feedback && (
+        <details className="assistant-feedback">
+          <summary>{feedbackText.heading}</summary>
+          {feedback === "recorded" ? (
+            <p role="status">{feedbackText.sent}</p>
+          ) : (
+            feedback && (
+              <form
+                aria-label={feedbackText.heading}
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  if (!transport.feedback || busy || feedback === "sending")
+                    return;
+                  const choices = new FormData(event.currentTarget);
+                  const rating = choices.get("rating");
+                  if (rating !== "positive" && rating !== "negative") return;
+                  const reason = choices.get("reason");
+                  const token = feedbackScope.current;
+                  setFeedback("sending");
+                  const status = await transport
+                    .feedback({
+                      rating,
+                      ...(reason === "accuracy" ||
+                      reason === "completeness" ||
+                      reason === "clarity"
+                        ? { reason }
+                        : {}),
+                    })
+                    .catch(() => "unavailable" as const);
+                  if (feedbackScope.current !== token) return;
+                  if (status === "unauthorized") {
+                    reset();
+                    onUnauthorized();
+                    return;
+                  }
+                  setFeedback(status);
+                }}
+              >
+                <fieldset disabled={busy || feedback === "sending"}>
+                  <legend>{feedbackText.heading}</legend>
+                  <p>{feedbackText.help}</p>
+                  <label>
+                    {feedbackText.rating}
+                    <select name="rating" defaultValue="" required>
+                      <option value="" disabled>
+                        {t.select}
+                      </option>
+                      <option value="positive">{feedbackText.positive}</option>
+                      <option value="negative">{feedbackText.negative}</option>
+                    </select>
+                  </label>
+                  <label>
+                    {feedbackText.reason}
+                    <select name="reason" defaultValue="">
+                      <option value="">{feedbackText.none}</option>
+                      <option value="accuracy">{feedbackText.accuracy}</option>
+                      <option value="completeness">
+                        {feedbackText.completeness}
+                      </option>
+                      <option value="clarity">{feedbackText.clarity}</option>
+                    </select>
+                  </label>
+                  <button type="submit">{feedbackText.send}</button>
+                </fieldset>
+                {feedback === "unavailable" && (
+                  <p role="status">{feedbackText.unavailable}</p>
+                )}
+              </form>
+            )
+          )}
+        </details>
       )}
       {!stepClarification &&
         questions.map((question, index) => <p key={index}>{question}</p>)}
@@ -1773,12 +1918,15 @@ export function NluConversation({
           return (
             <article className="assistant-proposal" key={view.proposalId}>
               <h3>
-                {view.action === "CREATE_EVENT"
-                  ? t.create
-                  : view.action === "COMPLETE_EVENT"
-                    ? t.complete
-                    : t.cancel}
-                : {view.action === "CREATE_EVENT" ? detail?.title : view.title}
+                <span className={detail ? "assistant-sr" : undefined}>
+                  {view.action === "CREATE_EVENT"
+                    ? t.create
+                    : view.action === "COMPLETE_EVENT"
+                      ? t.complete
+                      : t.cancel}
+                  :{" "}
+                </span>
+                {view.action === "CREATE_EVENT" ? detail?.title : view.title}
               </h3>
               <p>{t.scope[view.scope]}</p>
               {detail ? (
@@ -1801,11 +1949,28 @@ export function NluConversation({
                 <>
                   <button
                     type="button"
+                    className="assistant-confirm"
+                    aria-label={
+                      detail && es ? "Confirmar cita · " + t.confirm : t.confirm
+                    }
                     disabled={busy || !!overlap[view.proposalId]}
                     onClick={() => void click(view, "confirm")}
                   >
-                    {t.confirm}
+                    {detail && es ? "Confirmar cita" : t.confirm}
                   </button>
+                  {proposalSource.current === "text" && turns.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        reset();
+                        setText(turns[turns.length - 1].message);
+                        instruction.current?.focus();
+                      }}
+                    >
+                      {es ? "Editar" : "Edit"}
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={busy}
@@ -1830,12 +1995,21 @@ export function NluConversation({
             </article>
           );
         })}
+      <div ref={chatEnd} className="assistant-end" />
       <form
         className="assistant-composer"
         onSubmit={(event) => void prepare(event)}
       >
-        <label>
-          {transcriptRevision === undefined ? t.command : voiceText.transcript}
+        <label className="assistant-entry">
+          <span
+            className={
+              transcriptRevision === undefined ? "assistant-sr" : undefined
+            }
+          >
+            {transcriptRevision === undefined
+              ? t.command
+              : voiceText.transcript}
+          </span>
           <textarea
             placeholder={
               locale === "es-MX"
@@ -1843,6 +2017,19 @@ export function NluConversation({
                 : "Write something for your calendar..."
             }
             ref={instruction}
+            rows={1}
+            onKeyDown={(event) => {
+              if (
+                event.key === "Enter" &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing &&
+                transcriptRevision === undefined
+              ) {
+                event.preventDefault();
+                if (text.trim() && !busy)
+                  event.currentTarget.form?.requestSubmit();
+              }
+            }}
             value={text}
             maxLength={1024}
             disabled={!!voicePhase}
@@ -1859,42 +2046,69 @@ export function NluConversation({
             }}
           />
         </label>
-        <label>
-          {t.zone}
-          <input
-            value={zone}
-            onChange={(event) => {
-              if (transcriptRevision === undefined && !voicePhase) reset(true);
-              else {
-                setStepClarification(undefined);
-                setClarify(false);
-                setQuestions([]);
-              }
-              setZone(event.target.value);
-            }}
-            placeholder="America/Guatemala"
-          />
-        </label>
-        <label>
-          {t.visibility}
-          <select
-            value={visibility}
-            onChange={(event) => {
-              if (transcriptRevision === undefined && !voicePhase) reset(true);
-              else {
-                setStepClarification(undefined);
-                setClarify(false);
-                setQuestions([]);
-              }
-              setVisibility(event.target.value as typeof visibility);
-            }}
-          >
-            <option value="">{t.select}</option>
-            <option value="PRIVATE">{t.private}</option>
-            <option value="SHARED">{t.shared}</option>
-          </select>
-        </label>
-        <button type="submit" disabled={busy}>
+        <button
+          type="button"
+          className="assistant-options"
+          aria-expanded={options}
+          aria-label={es ? "Opciones del mensaje" : "Message options"}
+          onClick={() => setOptions(!options)}
+        >
+          ⚙
+        </button>
+        <div className="assistant-preferences" data-expanded={options}>
+          <p>
+            {t.localized} {t.clear}
+          </p>
+          <label>
+            {t.zone}
+            <input
+              value={zone}
+              onChange={(event) => {
+                if (transcriptRevision === undefined && !voicePhase)
+                  reset(true);
+                else {
+                  setStepClarification(undefined);
+                  setClarify(false);
+                  setQuestions([]);
+                }
+                setZone(event.target.value);
+              }}
+              placeholder="America/Guatemala"
+            />
+          </label>
+          <label>
+            {t.visibility}
+            <select
+              value={visibility}
+              onChange={(event) => {
+                if (transcriptRevision === undefined && !voicePhase)
+                  reset(true);
+                else {
+                  setStepClarification(undefined);
+                  setClarify(false);
+                  setQuestions([]);
+                }
+                setVisibility(event.target.value as typeof visibility);
+              }}
+            >
+              <option value="">{t.select}</option>
+              <option value="PRIVATE">{t.private}</option>
+              <option value="SHARED">{t.shared}</option>
+            </select>
+          </label>
+        </div>
+        <button
+          type="submit"
+          className={
+            transcriptRevision === undefined ? "assistant-send" : undefined
+          }
+          aria-label={
+            transcriptRevision === undefined && !busy
+              ? (es ? "Enviar mensaje · " : "Send message · ") + t.prepare
+              : undefined
+          }
+          disabled={busy}
+        >
           {busy
             ? t.loading
             : transcriptRevision === undefined

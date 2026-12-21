@@ -597,3 +597,16 @@
     border: 1px solid ButtonText;
   }
 }
+
+.calendar-toolbar,
+.calendar-period,
+.calendar-heading-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.calendar-toolbar button {
+  scroll-margin-block: 16px 80px;
+}

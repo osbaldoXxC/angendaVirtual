@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import "./calendar-design.css";
+
 import { useCivilCalendar } from "./useCivilCalendar";
 import { useTimedCalendar } from "./useTimedCalendar";
 import { CivilCalendarDetail } from "./CivilCalendarDetail";
@@ -89,16 +89,6 @@ export function CalendarViews({
       aria-labelledby="calendar-title"
     >
       <div className="calendar-heading">
-        <div>
-          <h2 id="calendar-title" tabIndex={-1}>
-            {es ? "Tu agenda" : "Your agenda"}
-          </h2>
-          <p>
-            {es
-              ? "Organiza tus citas y mantén todo a la vista."
-              : "Organize your appointments and keep everything in view."}
-          </p>
-        </div>
         <div className="calendar-heading-actions">
           {onSearch && (
             <button
@@ -120,16 +110,31 @@ export function CalendarViews({
             </button>
           )}
         </div>
+        <div>
+          <h2 id="calendar-title" tabIndex={-1}>
+            {es ? "Tu agenda" : "Your agenda"}
+          </h2>
+          <p>
+            {es
+              ? "Organiza tus citas y mantén todo a la vista."
+              : "Organize your appointments and keep everything in view."}
+          </p>
+        </div>
       </div>
       <div className="calendar-surface">
-        <div className="calendar-toolbar">
+        <div
+          className="calendar-toolbar"
+          role="group"
+          aria-label={es ? "Navegación del calendario" : "Calendar navigation"}
+        >
           <div className="calendar-period">
             <button
               type="button"
               onClick={() => move(-1)}
+              className="calendar-previous"
               aria-label={es ? "Período anterior" : "Previous period"}
             >
-              ‹
+              {es ? "Período anterior" : "Previous period"}
             </button>
             <strong>
               {new Intl.DateTimeFormat(
@@ -142,9 +147,10 @@ export function CalendarViews({
             <button
               type="button"
               onClick={() => move(1)}
+              className="calendar-next"
               aria-label={es ? "Período siguiente" : "Next period"}
             >
-              ›
+              {es ? "Período siguiente" : "Next period"}
             </button>
             <button
               type="button"
@@ -154,13 +160,7 @@ export function CalendarViews({
               {es ? "Hoy" : "Today"}
             </button>
           </div>
-          <div
-            className="calendar-controls"
-            role="group"
-            aria-label={
-              es ? "Navegación del calendario" : "Calendar navigation"
-            }
-          >
+          <div className="calendar-controls">
             {(
               [
                 ["day", es ? "Día" : "Day"],

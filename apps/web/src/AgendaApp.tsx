@@ -9,7 +9,7 @@ import { RecoveryCodes } from "./RecoveryCodes";
 import { NotificationInbox } from "./NotificationInbox";
 import { ReminderPreferences } from "./ReminderPreferences";
 import { ShareAppointment } from "./ShareAppointment";
-import { CivilAppointments } from "./CivilAppointments";
+import { CivilAppointments, type CivilPreset } from "./CivilAppointments";
 import { ReminderPanel } from "./ReminderPanel";
 import { AppointmentRevisions } from "./AppointmentRevisions";
 import { HistoricalCorrection } from "./HistoricalCorrection";
@@ -42,7 +42,18 @@ import { AssignmentPanel } from "./AssignmentPanel";
 import { SharedAgenda } from "./SharedAgenda";
 import { Comments } from "./Comments";
 import { Registration } from "./Registration";
+import {
+  Glyph,
+  WorkspaceNavigation,
+  LocationLabel,
+  PageHeading,
+  type WorkspacePage,
+} from "./WorkspaceNavigation";
 import "./agenda.css";
+import "./calendar-design.css";
+import "./appointment-form.css";
+import "./assistant-design.css";
+import "./workspace-design.css";
 
 type Stage =
   | "checking"
@@ -89,6 +100,26 @@ export function AgendaApp({
     if (previous !== stage && previous !== "checking")
       authTitle.current?.focus();
   }, [stage]);
+  const [page, setPage] = useState<WorkspacePage>("agenda");
+  const content = useRef<HTMLElement>(null);
+  const [civilDraft, setCivilDraft] = useState<CivilPreset | null>(null);
+  const civilArea = useRef<HTMLDivElement>(null);
+  const sharedArea = useRef<HTMLDivElement>(null);
+  const searchArea = useRef<HTMLDivElement>(null);
+  function go(next: WorkspacePage, target?: HTMLElement | null) {
+    setPage(next);
+    setNluOpen(next === "assistant");
+    if (content.current)
+      window.requestAnimationFrame(() => {
+        const el = target ?? content.current;
+        const group = el?.closest("details");
+        if (group) group.open = true;
+        el?.focus({ preventScroll: true });
+        if (target) target.scrollIntoView({ block: "start" });
+        else window.scrollTo(0, 0);
+      });
+  }
+  const es = locale === "es-MX";
   const [assignOpen, setAssignOpen] = useState(false);
   const [nluOpen, setNluOpen] = useState(false);
   const [editor, setEditor] = useState<
@@ -139,6 +170,8 @@ export function AgendaApp({
 
   const clearPrivate = useCallback(() => {
     generation.current++;
+    setPage("agenda");
+    setCivilDraft(null);
     setBusy(false);
     setNluOpen(false);
     detailEpoch.current++;
@@ -484,45 +517,87 @@ export function AgendaApp({
       if (turn === generation.current) setNotice("signOutUnconfirmed");
     }
   }
+  const preferences = (
+    <div className="settings">
+      <label>
+        <Glyph name="language" />
+        <span>{t.language}</span>
+        <select
+          value={locale}
+          onChange={(e) => setLocale(e.target.value as Locale)}
+        >
+          <option value="es-MX">Español</option>
+          <option value="en-US">English</option>
+        </select>
+      </label>
+      <label>
+        <Glyph name="theme" />
+        <span>{t.theme}</span>
+        <select
+          value={theme}
+          onChange={(e) => setTheme(e.target.value as typeof theme)}
+        >
+          <option value="auto">{t.system}</option>
+          <option value="light">{t.light}</option>
+          <option value="dark">{t.dark}</option>
+        </select>
+      </label>
+      {stage === "ready" && (
+        <button type="button" title={t.signOut} onClick={signOut}>
+          <Glyph name="logout" />
+          <span>{t.signOut}</span>
+        </button>
+      )}
+    </div>
+  );
   return (
-    <div className="agenda-app" data-theme={theme} lang={locale}>
+    <div
+      className="agenda-app"
+      data-theme={theme}
+      data-ready={stage === "ready"}
+      data-page={page}
+      data-editing={editor !== null}
+      data-civil={!!civilDraft}
+      lang={locale}
+    >
+      {stage === "ready" && (
+        <>
+          <a className="av-skip" href="#av-main">
+            {es ? "Ir al contenido" : "Skip to content"}
+          </a>
+          <WorkspaceNavigation
+            page={page}
+            locale={locale}
+            go={go}
+            shared={() => go("agenda", sharedArea.current)}
+          />
+        </>
+      )}
       <header className="topbar">
         <div className="brand">
           <span aria-hidden="true" className="brand-mark">
             A
           </span>
-          <span>{t.app}</span>
+          <span>
+            Agenda <strong>Virtual</strong>
+            <small>{es ? "Tu tiempo, en orden" : "Your time, organized"}</small>
+          </span>
         </div>
-        <div className="settings">
-          <label>
-            {t.language}
-            <select
-              value={locale}
-              onChange={(e) => setLocale(e.target.value as Locale)}
-            >
-              <option value="es-MX">Español</option>
-              <option value="en-US">English</option>
-            </select>
-          </label>
-          <label>
-            {t.theme}
-            <select
-              value={theme}
-              onChange={(e) => setTheme(e.target.value as typeof theme)}
-            >
-              <option value="auto">{t.system}</option>
-              <option value="light">{t.light}</option>
-              <option value="dark">{t.dark}</option>
-            </select>
-          </label>
-          {stage === "ready" && (
-            <button type="button" onClick={signOut}>
-              {t.signOut}
-            </button>
-          )}
-        </div>
+        {stage === "ready" && (
+          <LocationLabel
+            page={page}
+            locale={locale}
+            configure={() => go("settings")}
+          />
+        )}
+        {(stage !== "ready" || page !== "settings") && preferences}
       </header>
-      <main className={stage === "ready" ? "workspace" : "auth-layout"}>
+      <main
+        ref={content}
+        id="av-main"
+        tabIndex={-1}
+        className={stage === "ready" ? "workspace" : "auth-layout"}
+      >
         {stage === "checking" && <p role="status">{t.checking}</p>}
         {stage === "offline" && (
           <section className="auth-panel">
@@ -671,7 +746,10 @@ export function AgendaApp({
         )}
         {stage === "ready" && (
           <>
-            <div className="workspace-heading">
+            {page !== "agenda" && page !== "assistant" && (
+              <PageHeading page={page} locale={locale} />
+            )}
+            <div hidden={page !== "agenda"} className="workspace-heading">
               <div>
                 <p className="eyebrow">{t.app}</p>
                 <h1>{t.agenda}</h1>
@@ -691,60 +769,136 @@ export function AgendaApp({
               <p className="muted">{t.sessionProtected}</p>
             </div>
             {nluTransport && currentSession && (
-              <div>
+              <div
+                className="av-assistant"
+                hidden={page !== "assistant" && page !== "agenda"}
+              >
                 {nluOpen ? (
                   <NluConversation
                     key={currentSession}
                     transport={nluTransport}
                     sessionKey={currentSession}
                     locale={locale}
-                    onClose={forActiveSession(() => setNluOpen(false))}
+                    onClose={forActiveSession(() => go("agenda"))}
                     onUnauthorized={expireSession}
                   />
                 ) : (
-                  <button type="button" onClick={() => setNluOpen(true)}>
+                  <button
+                    className="av-skip"
+                    type="button"
+                    onClick={() => go("assistant")}
+                  >
                     {locale === "es-MX" ? "Abrir asistente" : "Open assistant"}
                   </button>
                 )}
               </div>
             )}
-            <CalendarViews
-              locale={locale}
-              appointments={appointments}
-              partial={listStatus !== "ready" || !!cursor}
-              disabled={
-                busy ||
-                editor !== null ||
-                assignOpen ||
-                privacyOpen ||
-                shareOpen ||
-                remindersOpen
-              }
-              onOpen={forActiveSession((id) => {
-                setIdentifier(id);
-                void find(null, id);
-              })}
-              onUnauthorized={expireSession}
-            />
-            <section className="agenda-list" aria-labelledby="list-title">
-              <h2 id="list-title" tabIndex={-1}>
-                {t.listTitle}
-              </h2>
-              {listStatus === "loading" && <p role="status">{t.loadingList}</p>}
-              {listStatus === "error" && (
-                <>
-                  <p role="alert">{t.listError}</p>
-                  <button type="button" onClick={() => void loadAppointments()}>
-                    {t.continue}
-                  </button>
-                </>
-              )}
-              {listStatus === "ready" && appointments.length === 0 && (
-                <p>{t.noAppointments}</p>
-              )}
-              <ul>
-                {appointments.map((item) => (
-                  <li key={item.id}>
+            {page === "assistant" && (!nluTransport || !currentSession) && (
+              <section className="av-panel">
+                <PageHeading page={page} locale={locale} />
+                <p role="status">
+                  {es
+                    ? "El asistente no está disponible en esta sesión."
+                    : "The assistant is unavailable in this session."}
+                </p>
+                <button type="button" onClick={() => go("agenda")}>
+                  {t.agenda}
+                </button>
+              </section>
+            )}
+            {editor && page !== "agenda" && (
+              <button
+                type="button"
+                className="av-resume"
+                onClick={() =>
+                  go(
+                    "agenda",
+                    civilDraft
+                      ? civilArea.current
+                      : document.getElementById("editor-title"),
+                  )
+                }
+              >
+                {es ? "Volver al borrador" : "Return to draft"}
+              </button>
+            )}
+            <div hidden={page !== "agenda"} className="av-agenda">
+              <CalendarViews
+                onCreate={() => {
+                  if (document.activeElement instanceof HTMLButtonElement)
+                    openEditor("create", document.activeElement);
+                  else setEditor("create");
+                }}
+                onSearch={() => go("agenda", searchArea.current)}
+                locale={locale}
+                appointments={appointments}
+                partial={listStatus !== "ready" || !!cursor}
+                disabled={
+                  busy ||
+                  editor !== null ||
+                  assignOpen ||
+                  privacyOpen ||
+                  shareOpen ||
+                  remindersOpen
+                }
+                onOpen={forActiveSession((id) => {
+                  setIdentifier(id);
+                  void find(null, id);
+                })}
+                onUnauthorized={expireSession}
+              />
+              <div className="av-secondary">
+                <section className="agenda-list" aria-labelledby="list-title">
+                  <h2 id="list-title" tabIndex={-1}>
+                    {t.listTitle}
+                  </h2>
+                  {listStatus === "loading" && (
+                    <p role="status">{t.loadingList}</p>
+                  )}
+                  {listStatus === "error" && (
+                    <>
+                      <p role="alert">{t.listError}</p>
+                      <button
+                        type="button"
+                        onClick={() => void loadAppointments()}
+                      >
+                        {t.continue}
+                      </button>
+                    </>
+                  )}
+                  {listStatus === "ready" && appointments.length === 0 && (
+                    <p>{t.noAppointments}</p>
+                  )}
+                  <ul>
+                    {appointments.map((item) => (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          disabled={
+                            editor !== null ||
+                            assignOpen ||
+                            privacyOpen ||
+                            shareOpen ||
+                            remindersOpen
+                          }
+                          onClick={() => {
+                            setIdentifier(item.id);
+                            void find(null, item.id);
+                          }}
+                        >
+                          {item.title} ·{" "}
+                          {new Intl.DateTimeFormat(locale, {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                            hour12: true,
+                          }).format(new Date(item.startsAt))}
+                          {item.cancelledAt ? ` · ${t.cancelled}` : ""}
+                          {item.completedAt ? ` · ${t.completed}` : ""}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {cursor && listStatus === "ready" && (
                     <button
                       type="button"
                       disabled={
@@ -754,485 +908,571 @@ export function AgendaApp({
                         shareOpen ||
                         remindersOpen
                       }
-                      onClick={() => {
-                        setIdentifier(item.id);
-                        void find(null, item.id);
-                      }}
+                      onClick={() => void loadAppointments(cursor)}
                     >
-                      {item.title} ·{" "}
-                      {new Intl.DateTimeFormat(locale, {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                        hour12: true,
-                      }).format(new Date(item.startsAt))}
-                      {item.cancelledAt ? ` · ${t.cancelled}` : ""}
-                      {item.completedAt ? ` · ${t.completed}` : ""}
+                      {t.loadMore}
                     </button>
-                  </li>
-                ))}
-              </ul>
-              {cursor && listStatus === "ready" && (
-                <button
-                  type="button"
-                  disabled={
-                    editor !== null ||
-                    assignOpen ||
-                    privacyOpen ||
-                    shareOpen ||
-                    remindersOpen
-                  }
-                  onClick={() => void loadAppointments(cursor)}
-                >
-                  {t.loadMore}
-                </button>
-              )}
-            </section>
-            <aside className="detail" aria-labelledby="detail-title">
-              <h2 id="detail-title" ref={detailHeading} tabIndex={-1}>
-                {t.detail}
-              </h2>
-              <button
-                className="primary"
-                type="button"
-                disabled={
-                  editor !== null ||
-                  assignOpen ||
-                  privacyOpen ||
-                  shareOpen ||
-                  remindersOpen
-                }
-                onClick={(event) => openEditor("create", event.currentTarget)}
-              >
-                {editorMessages[locale].create}
-              </button>
-              <form onSubmit={(event) => void find(event)}>
-                <label>
-                  {t.identifier}
-                  <input
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    required
-                  />
-                </label>
-                <button
-                  className="primary"
-                  disabled={
-                    busy ||
-                    editor !== null ||
-                    assignOpen ||
-                    privacyOpen ||
-                    shareOpen ||
-                    remindersOpen
-                  }
-                >
-                  {busy ? t.searching : t.search}
-                </button>
-              </form>
-              {notice && (
-                <p role="alert" className="notice">
-                  {t[notice]}
-                </p>
-              )}
-              {appointment && (
-                <article className="appointment">
-                  <h3 ref={appointmentHeading} tabIndex={-1}>
-                    {appointment.title}
-                  </h3>
-                  {appointment.cancelledAt && <p>{t.cancelled}</p>}
-                  {appointment.completedAt && <p>{t.completed}</p>}
-                  <dl>
-                    <dt>{t.start}</dt>
-                    <dd>
-                      {new Intl.DateTimeFormat(locale, {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                        hour12: true,
-                      }).format(new Date(appointment.startsAt))}
-                    </dd>
-                    <dt>{t.end}</dt>
-                    <dd>
-                      {appointment.endsAt
-                        ? new Intl.DateTimeFormat(locale, {
+                  )}
+                </section>
+                <aside className="detail" aria-labelledby="detail-title">
+                  <h2 id="detail-title" ref={detailHeading} tabIndex={-1}>
+                    {t.detail}
+                  </h2>
+                  <button
+                    className="primary"
+                    type="button"
+                    disabled={
+                      editor !== null ||
+                      assignOpen ||
+                      privacyOpen ||
+                      shareOpen ||
+                      remindersOpen
+                    }
+                    onClick={(event) =>
+                      openEditor("create", event.currentTarget)
+                    }
+                  >
+                    {editorMessages[locale].create}
+                  </button>
+                  <form onSubmit={(event) => void find(event)}>
+                    <label>
+                      {t.identifier}
+                      <input
+                        value={identifier}
+                        onChange={(e) => setIdentifier(e.target.value)}
+                        required
+                      />
+                    </label>
+                    <button
+                      className="primary"
+                      disabled={
+                        busy ||
+                        editor !== null ||
+                        assignOpen ||
+                        privacyOpen ||
+                        shareOpen ||
+                        remindersOpen
+                      }
+                    >
+                      {busy ? t.searching : t.search}
+                    </button>
+                  </form>
+                  {notice && (
+                    <p role="alert" className="notice">
+                      {t[notice]}
+                    </p>
+                  )}
+                  {appointment && (
+                    <article className="appointment">
+                      <h3 ref={appointmentHeading} tabIndex={-1}>
+                        {appointment.title}
+                      </h3>
+                      {appointment.cancelledAt && <p>{t.cancelled}</p>}
+                      {appointment.completedAt && <p>{t.completed}</p>}
+                      <dl>
+                        <dt>{t.start}</dt>
+                        <dd>
+                          {new Intl.DateTimeFormat(locale, {
                             dateStyle: "medium",
                             timeStyle: "short",
                             hour12: true,
-                          }).format(new Date(appointment.endsAt))
-                        : t.noEnd}
-                    </dd>
-                    <dt>{t.reason}</dt>
-                    <dd>{appointment.reason}</dd>
-                    <dt>{t.place}</dt>
-                    <dd>{appointment.place}</dd>
-                    {appointment.customModalityName && (
-                      <>
-                        <dt>{locale === "es-MX" ? "Modalidad" : "Modality"}</dt>
-                        <dd>{appointment.customModalityName}</dd>
-                      </>
-                    )}
-                    {appointment.address && (
-                      <>
-                        <dt>{t.address}</dt>
-                        <dd>{appointment.address}</dd>
-                      </>
-                    )}
-                    {appointment.meetingLink && (
-                      <>
-                        <dt>
-                          {locale === "es-MX"
-                            ? "Enlace de reunión"
-                            : "Meeting link"}
-                        </dt>
-                        <dd>{appointment.meetingLink}</dd>
-                      </>
-                    )}
-                    {appointment.phoneNumber && (
-                      <>
-                        <dt>
-                          {locale === "es-MX" ? "Teléfono" : "Phone number"}
-                        </dt>
-                        <dd>{appointment.phoneNumber}</dd>
-                      </>
-                    )}
-                  </dl>
-                  {!appointment.cancelledAt && !appointment.completedAt && (
-                    <div className="appointment-actions">
-                      <button
-                        type="button"
-                        disabled={
-                          editor !== null ||
-                          assignOpen ||
-                          privacyOpen ||
-                          shareOpen ||
-                          remindersOpen
-                        }
-                        onClick={() => setRemindersOpen(true)}
-                      >
-                        {locale === "es-MX" ? "Recordatorios" : "Reminders"}
-                      </button>
-                      {appointment.visibility === "PRIVATE" && (
-                        <button
-                          type="button"
-                          disabled={
-                            editor !== null ||
-                            assignOpen ||
-                            privacyOpen ||
-                            shareOpen ||
-                            remindersOpen
-                          }
-                          onClick={() => setShareOpen(true)}
-                        >
-                          {locale === "es-MX"
-                            ? "Compartir cita"
-                            : "Share appointment"}
-                        </button>
+                          }).format(new Date(appointment.startsAt))}
+                        </dd>
+                        <dt>{t.end}</dt>
+                        <dd>
+                          {appointment.endsAt
+                            ? new Intl.DateTimeFormat(locale, {
+                                dateStyle: "medium",
+                                timeStyle: "short",
+                                hour12: true,
+                              }).format(new Date(appointment.endsAt))
+                            : t.noEnd}
+                        </dd>
+                        <dt>{t.reason}</dt>
+                        <dd>{appointment.reason}</dd>
+                        <dt>{t.place}</dt>
+                        <dd>{appointment.place}</dd>
+                        {appointment.customModalityName && (
+                          <>
+                            <dt>
+                              {locale === "es-MX" ? "Modalidad" : "Modality"}
+                            </dt>
+                            <dd>{appointment.customModalityName}</dd>
+                          </>
+                        )}
+                        {appointment.address && (
+                          <>
+                            <dt>{t.address}</dt>
+                            <dd>{appointment.address}</dd>
+                          </>
+                        )}
+                        {appointment.meetingLink && (
+                          <>
+                            <dt>
+                              {locale === "es-MX"
+                                ? "Enlace de reunión"
+                                : "Meeting link"}
+                            </dt>
+                            <dd>{appointment.meetingLink}</dd>
+                          </>
+                        )}
+                        {appointment.phoneNumber && (
+                          <>
+                            <dt>
+                              {locale === "es-MX" ? "Teléfono" : "Phone number"}
+                            </dt>
+                            <dd>{appointment.phoneNumber}</dd>
+                          </>
+                        )}
+                      </dl>
+                      {!appointment.cancelledAt && !appointment.completedAt && (
+                        <div className="appointment-actions">
+                          <button
+                            type="button"
+                            disabled={
+                              editor !== null ||
+                              assignOpen ||
+                              privacyOpen ||
+                              shareOpen ||
+                              remindersOpen
+                            }
+                            onClick={() => setRemindersOpen(true)}
+                          >
+                            {locale === "es-MX" ? "Recordatorios" : "Reminders"}
+                          </button>
+                          {appointment.visibility === "PRIVATE" && (
+                            <button
+                              type="button"
+                              disabled={
+                                editor !== null ||
+                                assignOpen ||
+                                privacyOpen ||
+                                shareOpen ||
+                                remindersOpen
+                              }
+                              onClick={() => setShareOpen(true)}
+                            >
+                              {locale === "es-MX"
+                                ? "Compartir cita"
+                                : "Share appointment"}
+                            </button>
+                          )}
+                          {appointment.visibility === "SHARED" && (
+                            <button
+                              type="button"
+                              disabled={
+                                editor !== null ||
+                                assignOpen ||
+                                privacyOpen ||
+                                shareOpen ||
+                                remindersOpen
+                              }
+                              onClick={() => setPrivacyOpen(true)}
+                            >
+                              {locale === "es-MX"
+                                ? "Hacer privada"
+                                : "Make private"}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={
+                              editor !== null ||
+                              assignOpen ||
+                              privacyOpen ||
+                              shareOpen ||
+                              remindersOpen
+                            }
+                            onClick={() => setAssignOpen(true)}
+                          >
+                            {assignmentMessages[locale].assign}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={
+                              editor !== null ||
+                              assignOpen ||
+                              privacyOpen ||
+                              shareOpen ||
+                              remindersOpen
+                            }
+                            onClick={(event) =>
+                              openEditor("complete", event.currentTarget)
+                            }
+                          >
+                            {editorMessages[locale].complete}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={
+                              editor !== null ||
+                              assignOpen ||
+                              privacyOpen ||
+                              shareOpen ||
+                              remindersOpen
+                            }
+                            onClick={(event) =>
+                              openEditor("edit", event.currentTarget)
+                            }
+                          >
+                            {editorMessages[locale].edit}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={
+                              editor !== null ||
+                              assignOpen ||
+                              privacyOpen ||
+                              shareOpen ||
+                              remindersOpen
+                            }
+                            onClick={(event) =>
+                              openEditor("cancel", event.currentTarget)
+                            }
+                          >
+                            {editorMessages[locale].cancel}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={
+                              editor !== null ||
+                              assignOpen ||
+                              privacyOpen ||
+                              shareOpen ||
+                              remindersOpen
+                            }
+                            onClick={(event) =>
+                              openEditor("delete", event.currentTarget)
+                            }
+                          >
+                            {editorMessages[locale].delete}
+                          </button>
+                        </div>
                       )}
-                      {appointment.visibility === "SHARED" && (
-                        <button
-                          type="button"
-                          disabled={
-                            editor !== null ||
-                            assignOpen ||
-                            privacyOpen ||
-                            shareOpen ||
-                            remindersOpen
-                          }
-                          onClick={() => setPrivacyOpen(true)}
-                        >
-                          {locale === "es-MX"
-                            ? "Hacer privada"
-                            : "Make private"}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={
-                          editor !== null ||
-                          assignOpen ||
-                          privacyOpen ||
-                          shareOpen ||
-                          remindersOpen
-                        }
-                        onClick={() => setAssignOpen(true)}
-                      >
-                        {assignmentMessages[locale].assign}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={
-                          editor !== null ||
-                          assignOpen ||
-                          privacyOpen ||
-                          shareOpen ||
-                          remindersOpen
-                        }
-                        onClick={(event) =>
-                          openEditor("complete", event.currentTarget)
-                        }
-                      >
-                        {editorMessages[locale].complete}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={
-                          editor !== null ||
-                          assignOpen ||
-                          privacyOpen ||
-                          shareOpen ||
-                          remindersOpen
-                        }
-                        onClick={(event) =>
-                          openEditor("edit", event.currentTarget)
-                        }
-                      >
-                        {editorMessages[locale].edit}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={
-                          editor !== null ||
-                          assignOpen ||
-                          privacyOpen ||
-                          shareOpen ||
-                          remindersOpen
-                        }
-                        onClick={(event) =>
-                          openEditor("cancel", event.currentTarget)
-                        }
-                      >
-                        {editorMessages[locale].cancel}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={
-                          editor !== null ||
-                          assignOpen ||
-                          privacyOpen ||
-                          shareOpen ||
-                          remindersOpen
-                        }
-                        onClick={(event) =>
-                          openEditor("delete", event.currentTarget)
-                        }
-                      >
-                        {editorMessages[locale].delete}
-                      </button>
-                    </div>
+                      <Comments
+                        key={`${appointment.id}-${appointment.version}`}
+                        locale={locale}
+                        appointmentId={appointment.id}
+                        appointmentVersion={appointment.version}
+                        onUnauthorized={expireSession}
+                        onScopeLost={forActiveSession(() => {
+                          detailEpoch.current++;
+                          detailCache.current.clear();
+                          setBusy(false);
+                          setAppointment(null);
+                          setIdentifier("");
+                          setSearchEpoch((current) => current + 1);
+                          setEditor((action) =>
+                            action === "create" ? action : null,
+                          );
+                          setRemindersOpen(false);
+                          setShareOpen(false);
+                          setAssignOpen(false);
+                          setPrivacyOpen(false);
+                          setNotice("noAccess");
+                          detailHeading.current?.focus();
+                          void loadAppointments();
+                        })}
+                      />
+                    </article>
                   )}
-                  <Comments
-                    key={`${appointment.id}-${appointment.version}`}
+                  {appointment &&
+                    !appointment.cancelledAt &&
+                    (appointment.completedAt ||
+                      (appointment.endsAt &&
+                        Date.parse(appointment.endsAt) < Date.now())) && (
+                      <HistoricalCorrection
+                        key={appointment.id}
+                        locale={locale}
+                        appointment={appointment}
+                        onChanged={forActiveSession(() => {
+                          setAppointment(null);
+                          void loadAppointments();
+                        })}
+                        onUnauthorized={expireSession}
+                      />
+                    )}
+                  {appointment && (
+                    <AppointmentRevisions
+                      key={appointment.id}
+                      locale={locale}
+                      appointmentId={appointment.id}
+                      onUnauthorized={expireSession}
+                    />
+                  )}
+                  {remindersOpen && appointment && (
+                    <ReminderPanel
+                      key={appointment.id}
+                      locale={locale}
+                      appointmentId={appointment.id}
+                      revision={appointment.version}
+                      onClose={forActiveSession(() => setRemindersOpen(false))}
+                      onUnauthorized={expireSession}
+                    />
+                  )}
+                  {shareOpen && appointment && (
+                    <ShareAppointment
+                      key={appointment.id}
+                      locale={locale}
+                      appointmentId={appointment.id}
+                      version={appointment.version}
+                      onClose={forActiveSession(() => setShareOpen(false))}
+                      onUnauthorized={expireSession}
+                      onChanged={forActiveSession(() => {
+                        setShareOpen(false);
+                        setAppointment(null);
+                        void loadAppointments();
+                      })}
+                    />
+                  )}
+                  {privacyOpen && appointment && (
+                    <PrivatizeAppointment
+                      key={appointment.id}
+                      locale={locale}
+                      appointmentId={appointment.id}
+                      onClose={forActiveSession(() => setPrivacyOpen(false))}
+                      onUnauthorized={expireSession}
+                      onChanged={forActiveSession(() => {
+                        setPrivacyOpen(false);
+                        setAppointment(null);
+                        void loadAppointments();
+                      })}
+                    />
+                  )}
+                  {assignOpen && appointment && (
+                    <AssignResponsible
+                      locale={locale}
+                      appointmentId={appointment.id}
+                      baseVersion={appointment.version}
+                      onClose={forActiveSession(() => setAssignOpen(false))}
+                      onUnauthorized={expireSession}
+                      onChanged={forActiveSession(() => {
+                        setAssignOpen(false);
+                        setAppointment(null);
+                        setNotice("assignmentComplete");
+                        void loadAppointments();
+                      })}
+                    />
+                  )}
+                  {editor && (
+                    <AppointmentEditor
+                      key={editor}
+                      locale={locale}
+                      mode={editor}
+                      onBack={forActiveSession(() => setEditor(null))}
+                      onCivil={(seed) => {
+                        setCivilDraft(seed);
+                        go("agenda", civilArea.current);
+                      }}
+                      onPeople={() => go("requests")}
+                      calendarId={calendarId}
+                      appointment={editor === "create" ? null : appointment}
+                      onClose={forActiveSession(() => setEditor(null))}
+                      onUnauthorized={expireSession}
+                      onChanged={forActiveSession(() => {
+                        setAppointment(null);
+                        void loadAppointments();
+                      })}
+                    />
+                  )}
+                </aside>
+              </div>
+              <details className="av-disclosure">
+                <summary>
+                  {es
+                    ? "Buscar, consultar disponibilidad y recuperar citas"
+                    : "Search, check availability and restore appointments"}
+                </summary>
+                <div className="av-tools" ref={searchArea} tabIndex={-1}>
+                  <AppointmentSearch
+                    key={`text-${searchEpoch}`}
                     locale={locale}
-                    appointmentId={appointment.id}
-                    appointmentVersion={appointment.version}
-                    onUnauthorized={expireSession}
-                    onScopeLost={forActiveSession(() => {
-                      detailEpoch.current++;
-                      detailCache.current.clear();
-                      setBusy(false);
-                      setAppointment(null);
-                      setIdentifier("");
-                      setSearchEpoch((current) => current + 1);
-                      setEditor((action) =>
-                        action === "create" ? action : null,
-                      );
-                      setRemindersOpen(false);
-                      setShareOpen(false);
-                      setAssignOpen(false);
-                      setPrivacyOpen(false);
-                      setNotice("noAccess");
-                      detailHeading.current?.focus();
-                      void loadAppointments();
+                    openDisabled={
+                      busy ||
+                      editor !== null ||
+                      assignOpen ||
+                      privacyOpen ||
+                      shareOpen ||
+                      remindersOpen
+                    }
+                    onOpenTimed={forActiveSession((id) => {
+                      setIdentifier(id);
+                      void find(null, id);
                     })}
+                    onUnauthorized={expireSession}
                   />
-                </article>
-              )}
-              {appointment &&
-                !appointment.cancelledAt &&
-                (appointment.completedAt ||
-                  (appointment.endsAt &&
-                    Date.parse(appointment.endsAt) < Date.now())) && (
-                  <HistoricalCorrection
-                    key={appointment.id}
+                  <DateRangeSearch
+                    key={`range-${searchEpoch}`}
                     locale={locale}
-                    appointment={appointment}
-                    onChanged={forActiveSession(() => {
-                      setAppointment(null);
-                      void loadAppointments();
+                    openDisabled={
+                      busy ||
+                      editor !== null ||
+                      assignOpen ||
+                      privacyOpen ||
+                      shareOpen ||
+                      remindersOpen
+                    }
+                    onOpenTimed={forActiveSession((id) => {
+                      setIdentifier(id);
+                      void find(null, id);
                     })}
                     onUnauthorized={expireSession}
                   />
-                )}
-              {appointment && (
-                <AppointmentRevisions
-                  key={appointment.id}
+                  <Availability
+                    locale={locale}
+                    onUnauthorized={expireSession}
+                  />
+                  <DeletedAppointments
+                    locale={locale}
+                    onUnauthorized={expireSession}
+                    onChanged={() => void loadAppointments()}
+                  />
+                </div>
+              </details>
+              <details className="av-disclosure av-civil">
+                <summary>
+                  {es
+                    ? "Citas sin hora, de día completo y series"
+                    : "Date-only, all-day and recurring appointments"}
+                </summary>
+                <div
+                  tabIndex={-1}
+                  className="av-tools av-civil"
+                  ref={civilArea}
+                >
+                  <CivilAppointments
+                    key={civilDraft ? "new" : "normal"}
+                    onReturn={
+                      civilDraft
+                        ? forActiveSession((created: boolean) => {
+                            const group = civilArea.current?.closest("details");
+                            if (group) group.open = false;
+                            setCivilDraft(null);
+                            if (created) {
+                              setEditor(null);
+                              void loadAppointments();
+                            } else
+                              go(
+                                "agenda",
+                                document.getElementById("editor-title"),
+                              );
+                          })
+                        : undefined
+                    }
+                    preset={civilDraft ?? undefined}
+                    locale={locale}
+                    calendarId={calendarId}
+                    onUnauthorized={expireSession}
+                  />
+                </div>
+              </details>
+              <details className="av-disclosure">
+                <summary>
+                  {es ? "Agenda compartida" : "Shared calendar"}
+                </summary>
+                <div tabIndex={-1} className="av-tools" ref={sharedArea}>
+                  <SharedAgenda
+                    locale={locale}
+                    onUnauthorized={expireSession}
+                  />
+                </div>
+              </details>
+            </div>
+            {page === "alerts" && (
+              <div className="av-tools av-alerts">
+                <NotificationInbox
+                  active
                   locale={locale}
-                  appointmentId={appointment.id}
+                  onUnauthorized={expireSession}
+                />
+              </div>
+            )}
+            <div
+              hidden={page !== "settings"}
+              className="av-tools av-configuration"
+            >
+              {page === "settings" && (
+                <ReminderPreferences
+                  active
+                  locale={locale}
                   onUnauthorized={expireSession}
                 />
               )}
-              {remindersOpen && appointment && (
-                <ReminderPanel
-                  key={appointment.id}
-                  locale={locale}
-                  appointmentId={appointment.id}
-                  revision={appointment.version}
-                  onClose={forActiveSession(() => setRemindersOpen(false))}
-                  onUnauthorized={expireSession}
-                />
-              )}
-              {shareOpen && appointment && (
-                <ShareAppointment
-                  key={appointment.id}
-                  locale={locale}
-                  appointmentId={appointment.id}
-                  version={appointment.version}
-                  onClose={forActiveSession(() => setShareOpen(false))}
-                  onUnauthorized={expireSession}
-                  onChanged={forActiveSession(() => {
-                    setShareOpen(false);
+              <section>
+                <h2>
+                  {es ? "Apariencia e idioma" : "Appearance and language"}
+                </h2>
+                {page === "settings" && preferences}
+              </section>
+              <section>
+                <h2>{es ? "Zona horaria" : "Time zone"}</h2>
+                <p>
+                  {Intl.DateTimeFormat()
+                    .resolvedOptions()
+                    .timeZone.replaceAll("_", " ")}
+                </p>
+              </section>
+              <CustomModalities
+                locale={locale}
+                onUnauthorized={expireSession}
+              />
+              <Categories
+                locale={locale}
+                onUnauthorized={expireSession}
+                onChanged={forActiveSession(() => {
+                  if (
+                    !editor &&
+                    !assignOpen &&
+                    !privacyOpen &&
+                    !shareOpen &&
+                    !remindersOpen
+                  )
                     setAppointment(null);
-                    void loadAppointments();
-                  })}
-                />
-              )}
-              {privacyOpen && appointment && (
-                <PrivatizeAppointment
-                  key={appointment.id}
+                  void loadAppointments();
+                })}
+              />
+              <RecoveryCodes locale={locale} onUnauthorized={expireSession} />
+            </div>
+            <div
+              className="av-tools av-profile"
+              hidden={page !== "settings" && page !== "agenda"}
+            >
+              <SessionManager
+                locale={locale}
+                onRevocation={forActiveSession(() => {
+                  setNluOpen(false);
+                  setPage("agenda");
+                  detailEpoch.current++;
+                  detailCache.current.clear();
+                  setBusy(false);
+                })}
+                onUnauthorized={expireSession}
+              />
+            </div>
+            <div className="av-tools av-requests" hidden={page !== "requests"}>
+              {page === "requests" && (
+                <Collaboration
+                  active
                   locale={locale}
-                  appointmentId={appointment.id}
-                  onClose={forActiveSession(() => setPrivacyOpen(false))}
                   onUnauthorized={expireSession}
-                  onChanged={forActiveSession(() => {
-                    setPrivacyOpen(false);
-                    setAppointment(null);
-                    void loadAppointments();
-                  })}
                 />
               )}
-              {assignOpen && appointment && (
-                <AssignResponsible
-                  locale={locale}
-                  appointmentId={appointment.id}
-                  baseVersion={appointment.version}
-                  onClose={forActiveSession(() => setAssignOpen(false))}
-                  onUnauthorized={expireSession}
-                  onChanged={forActiveSession(() => {
-                    setAssignOpen(false);
+              <AssignmentPanel
+                locale={locale}
+                onUnauthorized={expireSession}
+                onChanged={forActiveSession(() => {
+                  if (
+                    !editor &&
+                    !assignOpen &&
+                    !privacyOpen &&
+                    !shareOpen &&
+                    !remindersOpen
+                  )
                     setAppointment(null);
-                    setNotice("assignmentComplete");
-                    void loadAppointments();
-                  })}
-                />
-              )}
-              {editor && (
-                <AppointmentEditor
-                  key={editor}
-                  locale={locale}
-                  mode={editor}
-                  calendarId={calendarId}
-                  appointment={editor === "create" ? null : appointment}
-                  onClose={forActiveSession(() => setEditor(null))}
-                  onUnauthorized={expireSession}
-                  onChanged={forActiveSession(() => {
-                    setAppointment(null);
-                    void loadAppointments();
-                  })}
-                />
-              )}
-            </aside>
-            <AppointmentSearch
-              key={`text-${searchEpoch}`}
-              locale={locale}
-              openDisabled={
-                busy ||
-                editor !== null ||
-                assignOpen ||
-                privacyOpen ||
-                shareOpen ||
-                remindersOpen
-              }
-              onOpenTimed={forActiveSession((id) => {
-                setIdentifier(id);
-                void find(null, id);
-              })}
-              onUnauthorized={expireSession}
-            />
-            <DateRangeSearch
-              key={`range-${searchEpoch}`}
-              locale={locale}
-              openDisabled={
-                busy ||
-                editor !== null ||
-                assignOpen ||
-                privacyOpen ||
-                shareOpen ||
-                remindersOpen
-              }
-              onOpenTimed={forActiveSession((id) => {
-                setIdentifier(id);
-                void find(null, id);
-              })}
-              onUnauthorized={expireSession}
-            />
-            <CustomModalities locale={locale} onUnauthorized={expireSession} />
-            <Categories
-              locale={locale}
-              onUnauthorized={expireSession}
-              onChanged={forActiveSession(() => {
-                if (
-                  !editor &&
-                  !assignOpen &&
-                  !privacyOpen &&
-                  !shareOpen &&
-                  !remindersOpen
-                )
-                  setAppointment(null);
-                void loadAppointments();
-              })}
-            />
-            <CivilAppointments
-              locale={locale}
-              calendarId={calendarId}
-              onUnauthorized={expireSession}
-            />
-            <NotificationInbox locale={locale} onUnauthorized={expireSession} />
-            <ReminderPreferences
-              locale={locale}
-              onUnauthorized={expireSession}
-            />
-            <Collaboration locale={locale} onUnauthorized={expireSession} />
-            <RecoveryCodes locale={locale} onUnauthorized={expireSession} />
-            <SessionManager
-              locale={locale}
-              onRevocation={forActiveSession(() => {
-                setNluOpen(false);
-                detailEpoch.current++;
-                detailCache.current.clear();
-                setBusy(false);
-              })}
-              onUnauthorized={expireSession}
-            />
-            <Availability locale={locale} onUnauthorized={expireSession} />
-            <SharedAgenda locale={locale} onUnauthorized={expireSession} />
-            <AssignmentPanel
-              locale={locale}
-              onUnauthorized={expireSession}
-              onChanged={forActiveSession(() => {
-                if (
-                  !editor &&
-                  !assignOpen &&
-                  !privacyOpen &&
-                  !shareOpen &&
-                  !remindersOpen
-                )
-                  setAppointment(null);
-                void loadAppointments();
-              })}
-            />
-            <DeletedAppointments
-              locale={locale}
-              onUnauthorized={expireSession}
-              onChanged={() => void loadAppointments()}
-            />
+                  void loadAppointments();
+                })}
+              />
+            </div>
           </>
         )}
       </main>

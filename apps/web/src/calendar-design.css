@@ -1,6 +1,6 @@
 .calendar-views {
   container: calendar-views / inline-size;
-  color: #242440;
+  color: var(--ink);
 }
 .calendar-views .calendar-heading {
   display: flex;
@@ -11,13 +11,13 @@
 }
 .calendar-views .calendar-heading h2 {
   margin: 0;
-  color: #242440;
+  color: var(--ink);
   font-size: 1.55rem;
   letter-spacing: -0.03em;
 }
 .calendar-views .calendar-heading p {
   margin: 0.4rem 0 0;
-  color: #626378;
+  color: var(--muted);
   font-size: 0.875rem;
 }
 .calendar-heading-actions {
@@ -37,12 +37,12 @@
   color: white;
 }
 .calendar-views .calendar-search {
-  background: white;
-  color: #3730a3;
+  background: var(--surface);
+  color: var(--accent);
 }
 .calendar-surface {
-  background: #fff;
-  border: 1px solid #e1e2ed;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -67,12 +67,12 @@
   background: transparent;
   border: 0;
   border-radius: 6px;
-  color: #50516a;
+  color: var(--ink);
   font-size: 1.2rem;
   padding: 0.2rem 0.45rem;
 }
 .calendar-views .calendar-period .calendar-today {
-  border: 1px solid #d8d9e4;
+  border: 1px solid var(--border);
   font-size: 0.8rem;
   padding: 0.4rem 0.65rem;
 }
@@ -80,32 +80,32 @@
   display: flex;
   gap: 2px;
   padding: 3px;
-  background: #f0f0f6;
+  background: var(--tint);
   border-radius: 8px;
 }
 .calendar-views .calendar-controls button {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #56576d;
+  color: var(--muted);
   padding: 0.45rem 0.65rem;
   font-size: 0.8rem;
 }
 .calendar-views .calendar-controls [aria-pressed="true"] {
-  background: white;
-  color: #292744;
+  background: var(--surface);
+  color: var(--ink);
   box-shadow: 0 1px 3px #0002;
 }
 .calendar-views .calendar-range {
   margin: 0;
   padding: 0 1rem 0.65rem;
-  color: #626378;
+  color: var(--muted);
   font-size: 0.75rem;
 }
 .calendar-surface > [role="status"] p {
   margin: 0;
   padding: 0.5rem 1rem;
-  color: #56576d;
+  color: var(--muted);
   font-size: 0.85rem;
 }
 .calendar-views .calendar-days {
@@ -120,9 +120,9 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 .calendar-views .calendar-weekdays {
-  background: #fafafe;
-  border-top: 1px solid #e8e8f0;
-  color: #626378;
+  background: var(--canvas);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
   font-size: 0.75rem;
   text-align: center;
 }
@@ -135,10 +135,10 @@
   min-height: 6rem;
   padding: 0.5rem;
   border: 0;
-  border-top: 1px solid #e8e8f0;
-  border-right: 1px solid #e8e8f0;
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
   border-radius: 0;
-  background: #fff;
+  background: var(--surface);
   font-size: 0.8rem;
 }
 .calendar-views .calendar-month .calendar-date-number {
@@ -161,7 +161,7 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: #3d3e55;
+  color: var(--ink);
 }
 .calendar-views .calendar-open-day[aria-current="date"] {
   background: #4338ca;
@@ -171,8 +171,8 @@
   margin-top: 0.3rem;
   padding: 0.3rem 0.4rem;
   border-radius: 4px;
-  background: #eeedff;
-  color: #3730a3;
+  background: var(--tint);
+  color: var(--accent);
   overflow-wrap: anywhere;
 }
 .calendar-views .calendar-event > div button {
@@ -181,7 +181,7 @@
   border: 0;
   padding: 0;
   background: transparent;
-  color: #3730a3;
+  color: var(--accent);
   font-weight: 600;
   text-align: left;
   overflow-wrap: anywhere;
@@ -194,10 +194,10 @@
   margin-top: 1rem;
 }
 .calendar-data-controls button {
-  border: 1px solid #d8d9e4;
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: #fff;
-  color: #42435b;
+  background: var(--surface);
+  color: var(--ink);
   padding: 0.5rem 0.7rem;
 }
 .calendar-data-controls p {
@@ -234,4 +234,31 @@
   .calendar-toolbar {
     padding: 0.75rem;
   }
+}
+
+.calendar-views .calendar-period .calendar-previous,
+.calendar-views .calendar-period .calendar-next {
+  font-size: 0;
+}
+.calendar-previous::before {
+  content: "‹";
+  font-size: 1.2rem;
+}
+.calendar-next::before {
+  content: "›";
+  font-size: 1.2rem;
+}
+
+.calendar-heading-actions {
+  order: 1;
+}
+.calendar-views .calendar-heading-actions .calendar-create {
+  color: white;
+  background: #4338ca;
+}
+.calendar-views .calendar-period strong {
+  text-transform: none;
+}
+.calendar-views .calendar-period strong::first-letter {
+  text-transform: uppercase;
 }

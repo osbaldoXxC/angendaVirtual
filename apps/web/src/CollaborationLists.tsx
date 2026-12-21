@@ -57,17 +57,22 @@ function approvable(patch: unknown): boolean {
 }
 
 export function CollaborationLists({
+  active = false,
   locale,
   onUnauthorized,
   onUseLink,
   onUseRequest,
 }: {
+  active?: boolean;
   locale: Locale;
   onUnauthorized(): void;
   onUseLink(id: string): void;
   onUseRequest(id: string, action: "reject" | "withdraw"): void;
 }) {
   const t = collaborationListMessages[locale];
+  const [bucket, setBucket] = useState<"pending" | "history" | "all">(
+    active ? "pending" : "all",
+  );
   const [kind, setKind] = useState<"links" | "requests" | null>(null);
   const [items, setItems] = useState<Array<Link | Change>>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -83,6 +88,9 @@ export function CollaborationLists({
     },
     [],
   );
+  useEffect(() => {
+    if (active) void load("requests");
+  }, [active]);
   async function load(target: "links" | "requests", next?: string) {
     if (approvalLocked) return;
     const turn = ++generation.current;
@@ -220,8 +228,41 @@ export function CollaborationLists({
         APPLIED: t.applied,
       }) as Record<string, string>
     )[value] ?? value;
+  const visible = items.filter(
+    (item) =>
+      kind !== "requests" ||
+      bucket === "all" ||
+      ("status" in item &&
+        (item.status === "PENDING") === (bucket === "pending")),
+  );
+  const es = locale === "es-MX";
   return (
     <div className="collaboration-list">
+      {active && (
+        <div className="av-filters">
+          {(["pending", "history"] as const).map((key) => (
+            <button
+              type="button"
+              key={key}
+              disabled={approvalLocked}
+              aria-pressed={kind === "requests" && bucket === key}
+              onClick={() => {
+                setBucket(key);
+                setDetail(null);
+                void load("requests");
+              }}
+            >
+              {key === "pending"
+                ? es
+                  ? "Pendientes"
+                  : "Pending"
+                : es
+                  ? "Historial"
+                  : "History"}
+            </button>
+          ))}
+        </div>
+      )}
       <h3>{t.title}</h3>
       <button
         type="button"
@@ -233,17 +274,23 @@ export function CollaborationLists({
       <button
         type="button"
         disabled={approvalLocked}
-        onClick={() => void load("requests")}
+        onClick={() => {
+          setBucket("all");
+          void load("requests");
+        }}
       >
         {t.requests}
       </button>
       {state === "loading" && <p role="status">{t.loading}</p>}
       {state === "error" && <p role="alert">{t.error}</p>}
-      {state === "ready" && items.length === 0 && !detail && <p>{t.empty}</p>}
+      {state === "ready" && visible.length === 0 && !detail && <p>{t.empty}</p>}
       <ul>
         {state === "ready" &&
-          items.map((item) => (
+          visible.map((item) => (
             <li key={item.id}>
+              {active && "status" in item && (
+                <strong className="av-status">{stateLabel(item.status)}</strong>
+              )}
               {kind === "links" ? (
                 <>
                   <p>

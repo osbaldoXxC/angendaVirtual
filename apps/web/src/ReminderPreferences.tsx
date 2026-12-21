@@ -3,9 +3,11 @@ import { getWithSession, post } from "./http";
 import type { Locale } from "./messages";
 
 export function ReminderPreferences({
+  active = false,
   locale,
   onUnauthorized,
 }: {
+  active?: boolean;
   locale: Locale;
   onUnauthorized(): void;
 }) {
@@ -37,6 +39,9 @@ export function ReminderPreferences({
     setLoaded(true);
     return true;
   }
+  useEffect(() => {
+    if (active) void load();
+  }, [active]);
   async function load() {
     if (flight.current) return;
     flight.current = true;
@@ -148,7 +153,7 @@ export function ReminderPreferences({
     }
   }
   return (
-    <section>
+    <section className="av-reminders">
       <h2>
         {es
           ? "Preferencias generales de recordatorios"
@@ -159,7 +164,7 @@ export function ReminderPreferences({
           ? "Se usan al crear recordatorios nuevos; no activan envíos ni modifican avisos existentes."
           : "Used when creating new reminders; they do not enable delivery or change existing reminders."}
       </p>
-      <p>
+      <p hidden={active}>
         {es
           ? "Introduce hasta 20 intervalos únicos en milisegundos, separados por comas: de 60000 (1 minuto) a 31536000000 (365 días). Deja vacío para ninguno."
           : "Enter up to 20 unique offsets in milliseconds, separated by commas: from 60000 (1 minute) to 31536000000 (365 days). Leave empty for none."}
@@ -170,15 +175,64 @@ export function ReminderPreferences({
       </button>
       {loaded && (
         <>
-          <label>
-            {es ? "Intervalos en milisegundos" : "Offsets in milliseconds"}
-            <input
-              disabled={busy}
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-            />
-          </label>
-          <button type="button" disabled={busy} onClick={() => void save()}>
+          {active && (
+            <label>
+              {es ? "Anticipación" : "Advance notice"}
+              <select
+                value={
+                  ["", "900000", "3600000", "86400000"].includes(value)
+                    ? value
+                    : "custom"
+                }
+                disabled={busy}
+                onChange={(e) => {
+                  if (e.target.value !== "custom") setValue(e.target.value);
+                }}
+              >
+                <option value="">
+                  {es ? "Sin recordatorio" : "No reminder"}
+                </option>
+                <option value="900000">
+                  {es ? "15 minutos antes" : "15 minutes before"}
+                </option>
+                <option value="3600000">
+                  {es ? "1 hora antes" : "1 hour before"}
+                </option>
+                <option value="86400000">
+                  {es ? "1 día antes" : "1 day before"}
+                </option>
+                {!["", "900000", "3600000", "86400000"].includes(value) && (
+                  <option value="custom">
+                    {es ? "Personalizado" : "Custom"}
+                  </option>
+                )}
+              </select>
+            </label>
+          )}
+          <details open={!active}>
+            <summary>
+              {es ? "Intervalos personalizados" : "Custom offsets"}
+            </summary>
+            <label>
+              {es ? "Intervalos en milisegundos" : "Offsets in milliseconds"}
+              <input
+                disabled={busy}
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+              />
+            </label>
+            <small>
+              {es
+                ? "Hasta 20 intervalos separados por comas, de 60 000 a 31 536 000 000 ms."
+                : "Up to 20 comma-separated offsets from 60,000 to 31,536,000,000 ms."}
+            </small>
+          </details>
+          <button
+            className="primary"
+            type="button"
+            disabled={busy}
+            onClick={() => void save()}
+          >
             {es ? "Guardar preferencias" : "Save preferences"}
           </button>
         </>

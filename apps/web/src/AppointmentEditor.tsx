@@ -1,4 +1,5 @@
-import "./appointment-form.css";
+import type { CivilPreset } from "./CivilAppointments";
+import { AppointmentSchedule } from "./AppointmentSchedule";
 import { CreateCategorySelector } from "./CreateCategorySelector";
 import { CustomModalitySelector } from "./CustomModalitySelector";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -42,6 +43,24 @@ function editorInstant(value: string | null | undefined, timeZone: string) {
   } catch {
     return "";
   }
+}
+
+// Match both offsets on a daylight-saving transition. Never choose silently between two instants.
+function resolveTime(wall: string, zone: string) {
+  const time = Date.parse(wall + "Z");
+  if (!Number.isFinite(time)) return "";
+  const offsets = new Set<string>();
+  for (const hours of [-24, 0, 24]) {
+    const value = editorInstant(
+      new Date(time + hours * 3600000).toISOString(),
+      zone,
+    );
+    if (value) offsets.add(value.slice(19));
+  }
+  const matches = [...offsets]
+    .map((offset) => wall + offset)
+    .filter((value) => matchesZone(value, zone));
+  return matches.length === 1 ? matches[0] : "";
 }
 
 function matchesZone(value: string, timeZone: string) {
@@ -128,7 +147,7 @@ export function AppointmentEditor({
   onUnauthorized(): void;
   onChanged(): void;
   onBack?(): void;
-  onCivil?(): void;
+  onCivil?(data: CivilPreset): void;
   onPeople?(): void;
 }) {
   const t = editorMessages[locale];
@@ -679,6 +698,46 @@ export function AppointmentEditor({
                         </p>
                       </div>
                     </div>
+                    {mode === "create" && (
+                      <AppointmentSchedule
+                        key={
+                          draft.timeZone ||
+                          Intl.DateTimeFormat().resolvedOptions().timeZone
+                        }
+                        locale={locale}
+                        zone={draft.timeZone}
+                        resolve={resolveTime}
+                        change={(startsAt, endsAt, timeZone) =>
+                          setDraft((old) => ({
+                            ...old,
+                            startsAt,
+                            endsAt,
+                            timeZone,
+                          }))
+                        }
+                        chooseCivil={
+                          onCivil
+                            ? (type, startDate) =>
+                                onCivil({
+                                  type,
+                                  startDate:
+                                    startDate || draft.startsAt.slice(0, 10),
+                                  categoryIds,
+                                  customModalityId,
+                                  modality: draft.modality,
+                                  meetingLink: draft.meetingLink,
+                                  phoneNumber: draft.phoneNumber,
+                                  title: draft.title,
+                                  reason: draft.reason,
+                                  place: draft.place,
+                                  address: draft.address,
+                                  priority: draft.priority,
+                                  visibility: draft.visibility,
+                                })
+                            : undefined
+                        }
+                      />
+                    )}
                     <label>
                       {t.zone}
                       <input
@@ -865,11 +924,25 @@ export function AppointmentEditor({
                           : "Manage collaboration"}
                       </button>
                     )}
-                    {onCivil && (
-                      <button type="button" onClick={onCivil}>
+                    {mode === "create" && onCivil && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onCivil({
+                            type: "DATE_ONLY",
+                            startDate: draft.startsAt.slice(0, 10),
+                            title: draft.title,
+                            reason: draft.reason,
+                            place: draft.place,
+                            address: draft.address,
+                            priority: draft.priority,
+                            visibility: draft.visibility,
+                          })
+                        }
+                      >
                         {locale === "es-MX"
-                          ? "Citas civiles"
-                          : "Civil appointments"}
+                          ? "Repetir cita sin hora"
+                          : "Repeat an untimed appointment"}
                       </button>
                     )}
                   </div>

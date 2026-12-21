@@ -32,7 +32,24 @@ type Civil = {
   cancelledAt?: string | null;
   completedAt?: string | null;
 };
+export type CivilPreset = {
+  categoryIds: string[];
+  modality: string;
+  meetingLink: string;
+  phoneNumber: string;
+  customModalityId: string;
+  type: "ALL_DAY" | "DATE_ONLY";
+  startDate: string;
+  title: string;
+  reason: string;
+  place: string;
+  address: string;
+  priority: string;
+  visibility: string;
+};
 export function CivilAppointments({
+  preset,
+  onReturn,
   locale,
   calendarId,
   ownerId,
@@ -40,10 +57,13 @@ export function CivilAppointments({
 }: {
   locale: Locale;
   calendarId: string;
+  preset?: CivilPreset;
+  onReturn?: (saved: boolean) => void;
   ownerId?: string;
   onUnauthorized(): void;
 }) {
   const es = locale === "es-MX";
+  const [created, setCreated] = useState(false);
   const [draft, setDraft] = useState({
     calendarId,
     title: "",
@@ -59,9 +79,14 @@ export function CivilAppointments({
     startDate: "",
     endDate: "",
     busy: true,
+    ...preset,
   });
-  const [categoryIds, setCategoryIds] = useState<string[]>([]);
-  const [customModalityId, setCustomModalityId] = useState("");
+  const [categoryIds, setCategoryIds] = useState<string[]>(
+    preset?.categoryIds ?? [],
+  );
+  const [customModalityId, setCustomModalityId] = useState(
+    preset?.customModalityId ?? "",
+  );
   const [range, setRange] = useState({ start: "", end: "" });
   const [active, setActive] = useState<typeof range | null>(null);
   const [items, setItems] = useState<Civil[]>([]);
@@ -142,6 +167,7 @@ export function CivilAppointments({
         if (turn !== generation.current) return;
         if (typeof data.id !== "string") throw Error();
         setPending(null);
+        if (preset) setCreated(true);
         setMessage((es ? "Cita creada: " : "Appointment created: ") + data.id);
         setLoaded(false);
         setItems([]);
@@ -222,7 +248,23 @@ export function CivilAppointments({
   }
   return (
     <section>
-      {!ownerId && (
+      {onReturn && (
+        <button
+          type="button"
+          className="av-civil-return"
+          disabled={busy || !!pending}
+          onClick={() => onReturn(created)}
+        >
+          {created
+            ? es
+              ? "Volver a la agenda"
+              : "Return to calendar"
+            : es
+              ? "Volver a la cita con horario"
+              : "Back to timed appointment"}
+        </button>
+      )}
+      {!ownerId && !preset && (
         <RecurrencePreview
           locale={locale}
           onUnauthorized={onUnauthorized}
@@ -253,7 +295,7 @@ export function CivilAppointments({
           }}
         />
       )}
-      {!ownerId && (
+      {!ownerId && !preset && (
         <SavedSeriesDrafts locale={locale} onUnauthorized={onUnauthorized} />
       )}
       <h2>
@@ -266,7 +308,7 @@ export function CivilAppointments({
             : "Appointments without a time"}
       </h2>
       {message && <p role="status">{message}</p>}
-      <fieldset disabled={busy || !!pending}>
+      <fieldset disabled={busy || !!pending || created}>
         {(
           [
             ["calendarId", es ? "Agenda" : "Calendar"],

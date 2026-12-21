@@ -5,7 +5,7 @@
   width: 100%;
   max-width: 760px;
   min-height: 430px;
-  color: #242438;
+  color: var(--ink);
 }
 .assistant-conversation .assistant-heading {
   display: flex;
@@ -19,12 +19,12 @@
   margin: 0;
 }
 .assistant-conversation .assistant-heading p {
-  color: #656578;
+  color: var(--muted);
   margin: 5px 0 0;
 }
 .assistant-conversation > .muted {
   margin: 0;
-  color: #626276;
+  color: var(--muted);
   font-size: 0.875rem;
 }
 .assistant-conversation .assistant-user-message {
@@ -43,7 +43,7 @@
   padding: 17px;
   border: 1px solid #e3e3e8;
   border-radius: 16px;
-  background: #fff;
+  background: var(--surface);
   overflow-wrap: anywhere;
 }
 .assistant-conversation article h3 {
@@ -58,42 +58,6 @@
   color: #87350e;
   font-size: 0.75rem;
   font-weight: 600;
-}
-.assistant-conversation .assistant-composer {
-  order: 10;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: auto;
-  padding: 12px;
-  border: 1px solid #e2e2e8;
-  border-radius: 17px;
-  background: #fff;
-}
-.assistant-conversation .assistant-composer label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  font-size: 0.875rem;
-}
-.assistant-conversation .assistant-composer label:first-child {
-  grid-column: 1 / -1;
-}
-.assistant-conversation .assistant-composer textarea {
-  min-height: 70px;
-  resize: vertical;
-}
-.assistant-conversation .assistant-composer textarea,
-.assistant-conversation .assistant-composer input,
-.assistant-conversation .assistant-composer select {
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-}
-.assistant-conversation .assistant-composer button {
-  grid-column: 1 / -1;
-  justify-self: end;
 }
 .assistant-conversation button {
   cursor: pointer;
@@ -123,17 +87,166 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-@media (max-width: 600px) {
-  .assistant-conversation {
-    min-height: 0;
-    gap: 14px;
+
+.av-assistant .auth-panel.assistant-conversation {
+  width: 100%;
+  max-width: 760px;
+  min-height: calc(100dvh - 130px);
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  gap: 20px;
+  font-size: 16px;
+}
+.assistant-conversation .assistant-heading h2 {
+  font-size: 1.6rem;
+  letter-spacing: -0.035em;
+}
+.assistant-conversation .assistant-heading p {
+  font-size: 0.92rem;
+}
+.assistant-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.assistant-turn .assistant-reply {
+  margin: 0;
+}
+.assistant-proposal dl {
+  display: grid;
+  grid-template-columns: minmax(6rem, auto) minmax(0, 1fr);
+  gap: 0.4rem 1rem;
+  font-size: 0.9rem;
+}
+.assistant-proposal dt {
+  color: var(--muted);
+}
+.assistant-proposal dd {
+  margin: 0;
+}
+.assistant-proposal h3::before {
+  content: "▦";
+  margin-right: 0.9rem;
+}
+.assistant-proposal > button {
+  margin: 4px 8px 4px 0;
+  min-height: 46px;
+}
+.agenda-app .assistant-confirm,
+.agenda-app .assistant-composer button[type="submit"] {
+  background: #4338ca;
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+}
+.assistant-feedback {
+  order: 2;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.assistant-feedback summary {
+  cursor: pointer;
+  padding-block: 0.35rem;
+}
+.assistant-end {
+  order: 3;
+  margin-top: auto;
+  scroll-margin-bottom: 180px;
+}
+.assistant-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.agenda-app .assistant-conversation .assistant-composer {
+  order: 4;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: none;
+  border: 1px solid var(--edge);
+  border-radius: 17px;
+  background: var(--surface);
+  padding: 10px;
+}
+.agenda-app .assistant-composer .assistant-entry {
+  display: block;
+  min-width: 0;
+  margin: 0;
+}
+.agenda-app .assistant-composer .assistant-entry textarea {
+  background: transparent;
+  display: block;
+  width: 100%;
+  max-width: none;
+  min-height: 44px;
+  max-height: 9rem;
+  field-sizing: content;
+  resize: vertical;
+  padding: 10px 6px;
+  border: none;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.5;
+}
+.assistant-entry textarea::placeholder {
+  color: var(--muted);
+}
+.agenda-app .assistant-composer .assistant-options {
+  border: none;
+  font-size: 1.15rem;
+  padding: 0;
+  width: 38px;
+  background: transparent;
+  color: var(--muted);
+}
+.agenda-app .assistant-composer .assistant-send {
+  font-size: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  padding: 0;
+}
+.assistant-send::before {
+  content: "↑";
+  font-size: 1.25rem;
+}
+.assistant-composer .assistant-preferences {
+  grid-area: 2/1/3/-1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+  font-size: 0.85rem;
+}
+.assistant-preferences p {
+  grid-column: 1/-1;
+  color: var(--muted);
+}
+.assistant-preferences :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+.assistant-preferences[data-expanded="false"] {
+  display: none;
+}
+@media (max-width: 760px) {
+  .av-assistant .auth-panel.assistant-conversation {
+    min-height: calc(100dvh - 190px);
+    font-size: 14px;
   }
-  .assistant-conversation .assistant-composer {
-    grid-template-columns: 1fr;
+  .assistant-conversation .assistant-heading h2 {
+    font-size: 1.25rem;
   }
-  .assistant-conversation .assistant-composer label:first-child,
-  .assistant-conversation .assistant-composer button {
-    grid-column: auto;
+  .assistant-proposal dl {
+    font-size: 0.82rem;
+    gap: 0.5rem;
   }
   .assistant-conversation .assistant-user-message {
     max-width: 90%;

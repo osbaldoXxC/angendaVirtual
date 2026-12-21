@@ -3,8 +3,8 @@
   overflow: hidden;
   border: 1px solid #e7e7ef;
   border-radius: 16px;
-  background: #fff;
-  color: #232338;
+  background: var(--surface);
+  color: var(--ink);
 }
 .appointment-form * {
   box-sizing: border-box;
@@ -18,7 +18,7 @@
   font-size: 25px;
 }
 .appointment-form p {
-  color: #626276;
+  color: var(--muted);
   line-height: 1.5;
 }
 .appointment-form__header p,
@@ -29,7 +29,7 @@
 .appointment-form__back {
   border: 0;
   background: transparent;
-  color: #4338ca;
+  color: var(--accent);
   padding: 4px 0;
   font-weight: 600;
   cursor: pointer;
@@ -68,8 +68,8 @@
   height: 34px;
   flex: none;
   border-radius: 9px;
-  background: #eeedff;
-  color: #4338ca;
+  background: var(--tint);
+  color: var(--accent);
   font-size: 11px;
   font-weight: 700;
 }
@@ -80,7 +80,7 @@
 .appointment-form__section > label {
   display: block;
   min-width: 0;
-  color: #34344c;
+  color: var(--ink);
   font-size: 12px;
   font-weight: 600;
 }
@@ -93,8 +93,8 @@
   padding: 10px;
   border: 1px solid #cccddb;
   border-radius: 9px;
-  background: white;
-  color: #34344c;
+  background: var(--surface);
+  color: var(--ink);
   font: inherit;
   font-weight: 400;
 }
@@ -118,7 +118,7 @@
 .appointment-form__aside {
   padding: 28px 20px;
   border-left: 1px solid #eeeef4;
-  background: #f9f9fd;
+  background: var(--canvas);
   overflow-wrap: anywhere;
 }
 .appointment-form__aside h3 {

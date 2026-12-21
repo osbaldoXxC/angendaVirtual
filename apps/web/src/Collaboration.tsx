@@ -27,9 +27,11 @@ const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function Collaboration({
+  active = false,
   locale,
   onUnauthorized,
 }: {
+  active?: boolean;
   locale: Locale;
   onUnauthorized(): void;
 }) {
@@ -229,6 +231,7 @@ export function Collaboration({
       )}
       {!prepared && (
         <CollaborationLists
+          active={active}
           locale={locale}
           onUnauthorized={onUnauthorized}
           onUseLink={(id) => {
