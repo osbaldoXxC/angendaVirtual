@@ -155,7 +155,7 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 ### T-031 — I03 — Entrega manual autorizada
 
 - **ID:** T-031
-- **Assignee/Machine:** —
+- **Assignee/Machine:** A
 - **Ficha de origen:** [I03](docs/gobierno/tareas/I03.md) · F07 · P0
 - **Objetivo:** Preparar y verificar por IA el ensayo local de entrega, con comprobaciones de versión, respaldo, rollback y operación simulada.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
@@ -165,9 +165,9 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13) Evidencia I02 integrada, SHA/digest y respaldo verificados, ensayo local de entrega y rollback comprobado por IA, sin publicación ni promoción real. Registrar deuda operativa de I03 y sus límites.
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · T-030 (I02) cerrado para la campaña autorizada. Ejecutar el ensayo local G13 y registrar el informe. Promoción, publicación, despliegue y restauración reales son deuda aceptada en I03 y quedan fuera de esta orden.
-- **Validación IA:** revisión del grafo confirma que T-030 sigue abierto. Ensayo de entrega y rollback local NO EJECUTADO. Deuda real de operación registrada en I03.
+- **Modelo asignado por el orquestador:** Codex (Máquina A)
+- **Estado:** BLOCKED · La imagen de ef61630 omite dos fuentes compartidas y falla al iniciar el backend. A conserva lease/T-031 en [PR #130](https://github.com/osbaldoXxC/angendaVirtual/pull/130).
+- **Validación IA:** T-030 integrado. [Ensayo G13](docs/operacion/ENTREGA-I03.md) con capa temporal verificado. Falta incluir relative-day.ts y spanish-duration.ts en el contexto y la imagen, y repetir desde Git. La operación real permanece como deuda I03.
 - **Subtareas de la ficha**
   - I03.01. Verificar SHA/digest del entregable sin promover a main
   - I03.02. verificar backup y rollback
