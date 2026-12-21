@@ -35,7 +35,7 @@ Serializar A05 antes de A07 en `owned-agenda-http.ts` y `timed-appointment-http.
 | `apps/backend/prisma/migrations/**` | — | Sin ticket activo. Comprueba el lease remoto antes de adquirir el contrato. |
 | Tipos exportados en `packages/**` | — | Libre. Validar las rutas al delimitar los contratos de cada ticket. |
 | `apps/backend/src/application-http.ts` | — | T-026 integrado. Comprobar el lease remoto antes de reclamar el contrato. |
-| `apps/web/src/NluConversation.tsx` | T-028 · A | Reserva atómica `lease/contract-nlu-conversation` sobre `16afa1c` tras integrar T-026. |
+| `apps/web/src/NluConversation.tsx` | — | T-028 integrado. Comprobar el lease remoto antes del siguiente escritor. |
 | `apps/mobile/src/MobileApp.tsx`, `apps/mobile/src/offline/sqlcipher-candidate.ts` | — | Cierre T-018 integrado. Comprobar el lease remoto antes del siguiente escritor. |
 
 Al adquirir el lease de un contrato compartido, registra el ID responsable para auditoría. Actualiza el registro al cerrar o devolver el ticket.
@@ -43,38 +43,6 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 ## TODO
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
-
-### T-028 — ML10 — Voz y TTS
-
-- **ID:** T-028
-- **Assignee/Machine:** A
-- **Ficha de origen:** [ML10](docs/gobierno/tareas/ML10.md) · F05 · P1
-- **Objetivo:** Completar la interacción de texto y voz, con TTS local candidato, controles de reproducción y alternativa textual.
-- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
-- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/local_speech.py`, `packages/agenda_nlu/src/agenda_nlu/voice_preview.py`, `apps/web/src/VoicePrivacyPanel.tsx`, `apps/web/src/localVoiceFeedback.ts`, `apps/web/src/NluConversation.tsx`, `apps/web/tests/local-voice-feedback.test.cjs`, `apps/web/tests/nlu-conversation.test.cjs`, `packages/agenda_nlu/tests/test_local_speech.py` (derivado de ficha ML10).
-- **Rutas ratificadas del módulo:** `packages/agenda_nlu/src/agenda_nlu/piper_adapter.py` y `packages/agenda_nlu/tests/test_piper_adapter.py`. Solo evaluación local tras auditoría. Integración nativa o web adicional requiere matriz compatible y rutas propias.
-- **Dependencias:** T-026 (ML08), T-027 (ML09)
-- **Condiciones de la ficha:** Piper licencias/compatibilidad y rendimiento por evaluar, configuración privacidad.
-- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10) Flujo E2E sin acceso indebido, voz automática solo entrada voz, permisos por tipo, alternativa textual.
-- **Comando de verificación:** `pnpm verify`.
-- **Modelo sugerido:** GPT-6.2 Sol (high).
-- **Modelo asignado por el orquestador:** GPT-6.2 Sol
-- **Estado:** IN_PROGRESS · T-026 y T-027 integrados. Continúa la integración de ML10.
-- **Montaje STT autorizado por el propietario** en `apps/backend/src/ml-coordinator.ts`, `apps/backend/src/ml-coordinator-http.ts`, `apps/backend/src/server.ts` y pruebas de integración de T-028. Mantener la sesión de revisión vigente, la plaza global compartida y los datos sintéticos en RAM.
-- **Evidencia previa:** Filtro de datos por tipo y revocación de ámbito sobre `9e55220` y `5f7eb69`. Cinco pruebas Node PASS, incluida la matriz de 32 combinaciones de permisos; la rama conserva el ensayo web sintético `eebd087`.
-- **Evaluación local ML10.02:** Windows AMD64, Python 3.12.4 y Piper 1.9.2, wheel oficial GPL-3.0-or-later verificado (`0c89e953a9a8dd43fbac1137774607a6d8dc41364575c8ac743e17f5b1ff526c`). Voz candidata `es_MX-ald-medium`, ref `4a409e3`. La ficha de la voz declara Unlicense para su conjunto de datos y CC0 para el modelo base. SHA-256 ONNX `6ca4b9bc22b3fa19792c212822186fa0f34cb73c1bdced6be83e4038aa946e10`, configuración `f0c958eed7d2de607746a9b3b140f0eafa9c58ab08eef472d0105f852ed5d3c4`. 42 síntesis en RAM con tres frases ficticias. PCM válido mono/22.050 Hz, carga local 717,35 ms y mediana 129,00 ms a 1×. Velocidades 0,5×/1×/2× con medianas de duración 5,735/3,088/1,741 s. Se midió en un equipo con otras validaciones activas. Quedan por evaluar reproducción, inteligibilidad, batería y empaquetado por plataforma en I02. [Piper en PyPI](https://pypi.org/project/piper-tts/1.9.2/), [ficha de ald](https://huggingface.co/rhasspy/piper-voices/blob/4a409e3/es/es_MX/ald/medium/MODEL_CARD).
-- **Programación independiente:** 03/06 · Filtro de voz y retorno a texto sin sintetizador.
-- **Rutas del corte:** `apps/web/src/localVoiceFeedback.ts`, `apps/web/tests/local-voice-feedback.test.cjs`.
-- **Aceptación local:** Todos los tipos sensibles apagados inicialmente y silencio si no se verifica el permiso.
-- **Integración y validación:** H6. T-026 y T-027 integrados. Conservar evaluación local de Piper y deuda de validación por plataforma. Reclamar el contrato de conversación antes de editar NluConversation.tsx.
-- **Subtareas de la ficha**
-  - ML10.01. Integrar texto/voz
-  - ML10.02. Piper local candidato
-  - ML10.03. privacidad vocal opt-in
-  - ML10.04. pausar/reanudar/detener
-  - ML10.05. velocidades 0.5–2 por 0.25
-  - ML10.06. fallback texto
-- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-030 — I02 — Integración y gates
 
@@ -91,7 +59,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · CORTE PARCIAL. T-029, T-014, T-016 y T-018 integrados. Falta T-028. I02 conserva las validaciones trasladadas como deuda operativa aceptada.
+- **Estado:** TODO · T-029, T-014, T-016, T-018 y T-028 integrados. Ejecutar y consolidar la campaña I02. Se conserva la deuda operativa aceptada.
 - **Programación independiente:** 02 · Fixtures para agregación y trazabilidad AP763 sin certificar cobertura.
 - **Rutas del corte:** `tests/coverage-aggregate.test.ts`, `experiments/coverage-*.mjs`.
 - **Aceptación local:** Detectar archivos omitidos, doble conteo y métricas incompatibles con datos sintéticos.
@@ -179,6 +147,38 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
   - I03.06. verificación y reporte
 
 ## DONE
+
+### T-028 — ML10 — Voz y TTS
+
+- **ID:** T-028
+- **Assignee/Machine:** A
+- **Ficha de origen:** [ML10](docs/gobierno/tareas/ML10.md) · F05 · P1
+- **Objetivo:** Completar la interacción de texto y voz, con TTS local candidato, controles de reproducción y alternativa textual.
+- **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
+- **Archivos permitidos:** `packages/agenda_nlu/src/agenda_nlu/local_speech.py`, `packages/agenda_nlu/src/agenda_nlu/voice_preview.py`, `apps/web/src/VoicePrivacyPanel.tsx`, `apps/web/src/localVoiceFeedback.ts`, `apps/web/src/NluConversation.tsx`, `apps/web/tests/local-voice-feedback.test.cjs`, `apps/web/tests/nlu-conversation.test.cjs`, `packages/agenda_nlu/tests/test_local_speech.py` (derivado de ficha ML10).
+- **Rutas ratificadas del módulo:** `packages/agenda_nlu/src/agenda_nlu/piper_adapter.py` y `packages/agenda_nlu/tests/test_piper_adapter.py`. Solo evaluación local tras auditoría. Integración nativa o web adicional requiere matriz compatible y rutas propias.
+- **Dependencias:** T-026 (ML08), T-027 (ML09)
+- **Condiciones de la ficha:** Piper licencias/compatibilidad y rendimiento por evaluar, configuración privacidad.
+- **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10) Flujo E2E sin acceso indebido, voz automática solo entrada voz, permisos por tipo, alternativa textual.
+- **Comando de verificación:** `pnpm verify`.
+- **Modelo sugerido:** GPT-6.2 Sol (high).
+- **Modelo asignado por el orquestador:** GPT-6.2 Sol
+- **Estado:** DONE · Máquina A · [PR #92](https://github.com/osbaldoXxC/angendaVirtual/pull/92), squash `289daea`. PostgreSQL/Redis desechables, voz española sintética con Vosk, revisión protegida y una sola plaza STT/NLU. `pnpm verify` PASS (358 Vitest, 27 Node/Edge), integración 18/18 y CI verde en `62d5ecf`. Captura y reproducción físicas, inteligibilidad, batería y empaquetado por plataforma como deuda I02.
+- **Montaje STT autorizado por el propietario** en `apps/backend/src/ml-coordinator.ts`, `apps/backend/src/ml-coordinator-http.ts`, `apps/backend/src/server.ts` y pruebas de integración de T-028. Mantener la sesión de revisión vigente, la plaza global compartida y los datos sintéticos en RAM.
+- **Evidencia previa:** Filtro de datos por tipo y revocación de ámbito sobre `9e55220` y `5f7eb69`. Cinco pruebas Node PASS, incluida la matriz de 32 combinaciones de permisos; la rama conserva el ensayo web sintético `eebd087`.
+- **Evaluación local ML10.02:** Windows AMD64, Python 3.12.4 y Piper 1.9.2, wheel oficial GPL-3.0-or-later verificado (`0c89e953a9a8dd43fbac1137774607a6d8dc41364575c8ac743e17f5b1ff526c`). Voz candidata `es_MX-ald-medium`, ref `4a409e3`. La ficha de la voz declara Unlicense para su conjunto de datos y CC0 para el modelo base. SHA-256 ONNX `6ca4b9bc22b3fa19792c212822186fa0f34cb73c1bdced6be83e4038aa946e10`, configuración `f0c958eed7d2de607746a9b3b140f0eafa9c58ab08eef472d0105f852ed5d3c4`. 42 síntesis en RAM con tres frases ficticias. PCM válido mono/22.050 Hz, carga local 717,35 ms y mediana 129,00 ms a 1×. Velocidades 0,5×/1×/2× con medianas de duración 5,735/3,088/1,741 s. Se midió en un equipo con otras validaciones activas. Quedan por evaluar reproducción, inteligibilidad, batería y empaquetado por plataforma en I02. [Piper en PyPI](https://pypi.org/project/piper-tts/1.9.2/), [ficha de ald](https://huggingface.co/rhasspy/piper-voices/blob/4a409e3/es/es_MX/ald/medium/MODEL_CARD).
+- **Programación independiente:** 03/06 · Filtro de voz y retorno a texto sin sintetizador.
+- **Rutas del corte:** `apps/web/src/localVoiceFeedback.ts`, `apps/web/tests/local-voice-feedback.test.cjs`.
+- **Aceptación local:** Todos los tipos sensibles apagados inicialmente y silencio si no se verifica el permiso.
+- **Integración y validación:** H6. T-026 y T-027 integrados. Conservar evaluación local de Piper y deuda de validación por plataforma. Reclamar el contrato de conversación antes de editar NluConversation.tsx.
+- **Subtareas de la ficha**
+  - ML10.01. Integrar texto/voz
+  - ML10.02. Piper local candidato
+  - ML10.03. privacidad vocal opt-in
+  - ML10.04. pausar/reanudar/detener
+  - ML10.05. velocidades 0.5–2 por 0.25
+  - ML10.06. fallback texto
+- Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
 ### T-026 — ML08 — NLU textual
 
