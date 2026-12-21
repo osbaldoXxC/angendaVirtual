@@ -1269,6 +1269,7 @@ function MultiFollowUp({
 export function NluConversation({
   transport,
   sessionKey,
+  defaultZone = "",
   locale,
   onClose,
   onApplied,
@@ -1276,6 +1277,7 @@ export function NluConversation({
 }: {
   transport: NluTransport;
   sessionKey: string;
+  defaultZone?: string;
   locale: Locale;
   onClose: () => void;
   onApplied?: () => void;
@@ -1298,7 +1300,7 @@ export function NluConversation({
   useEffect(() => {
     if (turns.length) chatEnd.current?.scrollIntoView({ block: "nearest" });
   }, [turns]);
-  const [zone, setZone] = useState("");
+  const [zone, setZone] = useState(defaultZone);
   const [visibility, setVisibility] = useState<"" | "PRIVATE" | "SHARED">("");
   const [clarify, setClarify] = useState(false);
   const [stepClarification, setStepClarification] = useState<{
@@ -1363,7 +1365,7 @@ export function NluConversation({
       setOptions(false);
       reset();
       setText("");
-      setZone("");
+      setZone(defaultZone);
       setVisibility("");
       setPrivacy(undefined);
       setPrivacyKey((value) => value + 1);
@@ -1383,7 +1385,7 @@ export function NluConversation({
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", hidden);
     };
-  }, [transport, sessionKey]);
+  }, [transport, sessionKey, defaultZone]);
   async function record() {
     const voice = transport.voice;
     if (!voice || busy || !privacy || document.visibilityState !== "visible")

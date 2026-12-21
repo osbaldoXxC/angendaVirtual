@@ -779,6 +779,9 @@ export function AgendaApp({
                     key={currentSession}
                     transport={nluTransport}
                     sessionKey={currentSession}
+                    defaultZone={
+                      Intl.DateTimeFormat().resolvedOptions().timeZone
+                    }
                     locale={locale}
                     onApplied={forActiveSession(() => {
                       refreshCivil((revision) => revision + 1);

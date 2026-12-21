@@ -22,6 +22,7 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
   try {
     const page = await browser.newPage({
       locale: "es-MX",
+      timezoneId: "America/Mexico_City",
       viewport: { width: 1220, height: 820 },
     });
     page.setDefaultTimeout(8000);
@@ -97,6 +98,12 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
       .locator(".av-rail nav")
       .getByRole("button", { name: "Asistente" })
       .click();
+    await button("Opciones del mensaje").click();
+    assert.equal(
+      await page.getByLabel("Zona horaria IANA").inputValue(),
+      "America/Mexico_City",
+    );
+    await button("Opciones del mensaje").click();
     const field = page.getByLabel("Instrucción en español");
     await field.fill("Agenda un taller");
     await field.press("Shift+Enter");
