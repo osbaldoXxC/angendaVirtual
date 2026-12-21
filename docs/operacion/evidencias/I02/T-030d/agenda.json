@@ -1,0 +1,106 @@
+{
+  "Expired": [
+    [
+      "tryexpired",
+      "expired"
+    ]
+  ],
+  "Outage": [
+    [
+      "tryoutage",
+      "outage"
+    ]
+  ],
+  "NoCalendar": [
+    [
+      "trynoCalendar",
+      "noCalendar"
+    ]
+  ],
+  "Loaded": [
+    [
+      "readOwn",
+      "loaded"
+    ]
+  ],
+  "Weak": [
+    [
+      "readOwn",
+      "loaded"
+    ],
+    [
+      "thenweak",
+      "weak"
+    ]
+  ],
+  "Strong": [
+    [
+      "readOwn",
+      "loaded"
+    ],
+    [
+      "thenstrong",
+      "strong"
+    ]
+  ],
+  "Revoked": [
+    [
+      "readOwn",
+      "loaded"
+    ],
+    [
+      "thenrevoked",
+      "revoked"
+    ]
+  ],
+  "Changed": [
+    [
+      "readOwn",
+      "loaded"
+    ],
+    [
+      "thenchanged",
+      "changed"
+    ]
+  ],
+  "List": [
+    [
+      "readOwn",
+      "loaded"
+    ],
+    [
+      "thenlist",
+      "list"
+    ]
+  ],
+  "Next": [
+    [
+      "readOwn",
+      "loaded"
+    ],
+    [
+      "thennext",
+      "next"
+    ]
+  ],
+  "InvalidCursor": [
+    [
+      "readOwn",
+      "loaded"
+    ],
+    [
+      "theninvalidCursor",
+      "invalidCursor"
+    ]
+  ],
+  "Lost": [
+    [
+      "readOwn",
+      "loaded"
+    ],
+    [
+      "thenlost",
+      "lost"
+    ]
+  ]
+}

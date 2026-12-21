@@ -1,0 +1,88 @@
+{
+  "Invalid": [
+    [
+      "tryinvalid",
+      "invalid"
+    ]
+  ],
+  "Unauthorized": [
+    [
+      "tryunauthorized",
+      "unauthorized"
+    ]
+  ],
+  "Missing": [
+    [
+      "trymissing",
+      "missing"
+    ]
+  ],
+  "NoCategory": [
+    [
+      "trynoCategory",
+      "noCategory"
+    ]
+  ],
+  "Stale": [
+    [
+      "trystale",
+      "stale"
+    ]
+  ],
+  "Conflict": [
+    [
+      "tryconflict",
+      "conflict"
+    ]
+  ],
+  "Unavailable": [
+    [
+      "tryunavailable",
+      "unavailable"
+    ]
+  ],
+  "Overlap": [
+    [
+      "tryoverlap",
+      "overlap"
+    ]
+  ],
+  "Impact": [
+    [
+      "tryimpact",
+      "impact"
+    ]
+  ],
+  "Failed": [
+    [
+      "tryfailed",
+      "failed"
+    ]
+  ],
+  "Saved": [
+    [
+      "submit",
+      "saved"
+    ]
+  ],
+  "Replay": [
+    [
+      "submit",
+      "saved"
+    ],
+    [
+      "thenreplay",
+      "replay"
+    ]
+  ],
+  "KeyConflict": [
+    [
+      "submit",
+      "saved"
+    ],
+    [
+      "thenkeyConflict",
+      "keyConflict"
+    ]
+  ]
+}
