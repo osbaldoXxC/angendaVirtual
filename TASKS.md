@@ -61,7 +61,7 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
 - **Modelo asignado por el orquestador:** GPT-6.3 Astra (sesión activa).
-- **Estado:** IN_PROGRESS · T-029, T-014, T-016, T-018 y T-028 integrados. Ejecutar y consolidar la campaña I02. Se conserva la deuda operativa aceptada.
+- **Estado:** DONE · Cierre de la campaña de cobertura por instrucción del propietario. T-029, T-014, T-016, T-018 y T-028 integrados. Se conservan los gates independientes pendientes y la deuda operativa aceptada.
 - **Reserva:** Por instrucción del propietario, B queda fuera de T-030. A (osbaldoXxC) retiró la reserva anterior comprobando el SHA 296c621a2c342dbe5028dc674e4575b6f2c7ba4c y reclamó refs/heads/lease/T-030 sobre 3b6e2fa6e9b84bfea55f0bc3c150957c6c03f8d1. Git confirmó * [new branch] el 2026-12-21T05:07:06Z. Se conserva el PR #93.
 - **Programación independiente:** 02 · Fixtures para agregación y trazabilidad AP763 sin certificar cobertura.
 - **Rutas del corte:** `tests/coverage-aggregate.test.ts`, `experiments/coverage-*.mjs`.
@@ -101,7 +101,7 @@ T-030d · [PR #128](https://github.com/osbaldoXxC/angendaVirtual/pull/128) integ
 
 T-030e · [PR #129](https://github.com/osbaldoXxC/angendaVirtual/pull/129) integrado en 87ef98a. GPT-6 Luna ejecutó la campaña y la revisión independiente de 3e168f0. CI quality y windows-security PASS. Un modelo de 21 estados, 20 trazas y 28 casos de caché compartida. Las cuatro métricas dirigidas alcanzaron el 100 %. En Windows pasaron pnpm verify (8.597 Vitest, 34 omitidas, 27 Node/Edge), pnpm test:coverage y pnpm format:check. V8 global 83,71 / 88,81 / 80,37 / 80,64 % en líneas, funciones, ramas y sentencias. La medición conjunta se registra en el padre.
 
-Cerrar el padre tras integrar los cinco hijos y verificar las cuatro métricas globales por encima del 80 %. En ese cierre mover T-031 a TODO y liberar la reserva del padre al confirmar el cierre integrado. Conservar la evidencia de los demás gates por separado.
+T-030 · [PR #93](https://github.com/osbaldoXxC/angendaVirtual/pull/93). Cinco hijos integrados y dos entradas adicionales de Móvil verificadas en el padre. En 8389bd9 se validaron 331 fuentes, 141 modelos, 1421 trazas y 8254 casos derivados. [Informe AP763 y G05](docs/operacion/evidencias/I02/cobertura-v8.md) y [contadores por área](docs/operacion/evidencias/I02/cobertura-t030.json). V8 ordinario de 14,54 / 14,13 / 10,19 / 13,85 % a 84,04 / 89,00 / 80,69 / 80,96 %. V8 e Istanbul por ruta 89,95 / 93,00 / 85,57 / 86,64 % en líneas, funciones, ramas y sentencias. Se verificaron también App.tsx y el laboratorio de Maestro fuera de las 92 fuentes de src de Móvil. Ningún hijo BLOCKED. GPT-6 Luna ejecutó la campaña consolidada. Liberación autorizada de las seis reservas de A tras comprobar DONE en origin/develop y las referencias exactas. El cierre de cobertura habilita T-031 y conserva separada la evidencia del resto de gates.
 
 T-030a · [PR #125](https://github.com/osbaldoXxC/angendaVirtual/pull/125) integrado en 77012d0. Revisión independiente de 9349066 y CI quality y windows-security PASS. Con cuatro trazas de TLA-ts, las 42 pruebas verifican paginación, sesión y recuperación en ambos clientes. Los cuatro hooks pasaron de cero a 96,59 % de líneas, 90 % de funciones, 87,04 % de ramas y 93,30 % de sentencias. pnpm verify y pnpm test:coverage PASS. Global V8 15,20 / 15,01 / 10,76 / 14,54 % respectivamente. G05 parcial.
 
@@ -166,7 +166,7 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-030 (I02). Tras integrar I02, ejecutar el ensayo local G13 y registrar el informe. Promoción, publicación, despliegue y restauración reales son deuda aceptada en I03 y quedan fuera de esta orden.
+- **Estado:** TODO · T-030 (I02) cerrado para la campaña autorizada. Ejecutar el ensayo local G13 y registrar el informe. Promoción, publicación, despliegue y restauración reales son deuda aceptada en I03 y quedan fuera de esta orden.
 - **Validación IA:** revisión del grafo confirma que T-030 sigue abierto. Ensayo de entrega y rollback local NO EJECUTADO. Deuda real de operación registrada en I03.
 - **Subtareas de la ficha**
   - I03.01. Verificar SHA/digest del entregable sin promover a main
