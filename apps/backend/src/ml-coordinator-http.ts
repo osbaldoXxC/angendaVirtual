@@ -10,7 +10,6 @@ import {
   type AuthHttpChannel,
 } from "./auth-http-boundary.js";
 import {
-  admitMlJob,
   cancelMlJob,
   getMlJobStatus,
   type createMlTextRuntime,
@@ -23,10 +22,6 @@ import {
 } from "./nlu-history.js";
 import { readAppointmentAccessToken } from "./timed-appointment-http.js";
 
-const admission = z.strictObject({
-  ownerId: z.uuid(),
-  kind: z.enum(["NLU", "STT"]).default("NLU"),
-});
 const empty = z.strictObject({});
 const historyStatus = {
   deleted: 204,
@@ -73,15 +68,12 @@ export function createMlCoordinatorRouter({
         response.status(401).end();
         return;
       }
+      if (!textRuntime) {
+        response.status(503).end();
+        return;
+      }
       try {
-        const result = textRuntime
-          ? await textRuntime.submit(token, request.body)
-          : await admitMlJob(
-              prisma,
-              token,
-              admission.safeParse(request.body).data,
-              clock,
-            );
+        const result = await textRuntime.submit(token, request.body);
         switch (result.status) {
           case "admitted":
             sendAuthJson(response, 201, { id: result.jobId });

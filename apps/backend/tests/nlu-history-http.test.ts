@@ -2,8 +2,14 @@ import type { PrismaClient } from "@prisma/client";
 import express from "express";
 import { once } from "node:events";
 import { expect, it, vi } from "vitest";
+import { admitMlJob } from "../src/ml-coordinator.js";
 import { createMlCoordinatorRouter } from "../src/ml-coordinator-http.js";
 import { erasePrivateHistory, readPrivateHistory } from "../src/nlu-history.js";
+
+vi.mock("../src/ml-coordinator.js", async (original) => ({
+  ...(await original<typeof import("../src/ml-coordinator.js")>()),
+  admitMlJob: vi.fn(),
+}));
 
 vi.mock("../src/nlu-history.js", async (original) => ({
   ...(await original<typeof import("../src/nlu-history.js")>()),
@@ -11,7 +17,7 @@ vi.mock("../src/nlu-history.js", async (original) => ({
   readPrivateHistory: vi.fn(),
 }));
 
-it("revalidates conditional reads and requires web CSRF for private history deletion", async () => {
+it("protects private history and requires a runtime for new work", async () => {
   const origin = "https://agenda.example.invalid";
   const ownerId = "00000000-0000-4000-8000-000000000011";
   const conversationId = "00000000-0000-4000-8000-000000000012";
@@ -25,6 +31,8 @@ it("revalidates conditional reads and requires web CSRF for private history dele
     messages: [],
   });
   erase.mockResolvedValueOnce({ status: "deleted" });
+  const admit = vi.mocked(admitMlJob);
+  admit.mockResolvedValueOnce({ status: "admitted", jobId: conversationId });
 
   const app = express();
   const prisma = {} as PrismaClient;
@@ -42,7 +50,8 @@ it("revalidates conditional reads and requires web CSRF for private history dele
     const address = server.address();
     if (!address || typeof address === "string")
       throw new Error("Synthetic listener unavailable");
-    const history = `http://127.0.0.1:${address.port}/api/v1/ml/history`;
+    const coordinator = `http://127.0.0.1:${address.port}/api/v1/ml`;
+    const history = coordinator + "/history";
     const url = `${history}/${ownerId}/${conversationId}`;
     const headers = { Origin: origin, Cookie: `__Host-agenda_access=${token}` };
     const missing = await fetch(url, { headers: { Origin: origin } });
@@ -89,6 +98,13 @@ it("revalidates conditional reads and requires web CSRF for private history dele
       deletion,
       expect.any(Function),
     );
+    const admission = await fetch(coordinator, {
+      method: "POST",
+      headers: { ...jsonHeaders, "X-Agenda-CSRF": "1" },
+      body: JSON.stringify({ ownerId, kind: "NLU" }),
+    });
+    expect(admission.status).toBe(503);
+    expect(admit).not.toHaveBeenCalled();
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) =>
