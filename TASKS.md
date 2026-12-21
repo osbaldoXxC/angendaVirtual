@@ -90,7 +90,7 @@ Máquina A ejecuta cada módulo con reserva atómica propia, rama desde `origin/
 | ID | Estado | Rama | Alcance y archivos de prueba permitidos |
 | --- | --- | --- | --- |
 | T-030a | DONE · A (GPT-6.3 Astra), lease/T-030a creado por osbaldoXxC con * [new branch] sobre 3b6e2fa el 2026-12-21T05:08:34Z | `feat/coverage-calendarios` | Calendarios civil y temporizado de ambos clientes. Paginación, validación, reintentos y respuestas obsoletas. `apps/web/tests/coverage-calendars.test.ts`, `apps/mobile/tests/coverage-calendars.test.ts` y `tests/fixtures/calendar-hooks.ts`. |
-| T-030b | TODO | `feat/coverage-web` | Resto de Web, incluidos edición, sesión, colaboración y voz. `apps/web/tests/coverage-web-*.test.tsx`. |
+| T-030b | IN_PROGRESS · A (GPT-6.3 Astra), lease/T-030b creado por osbaldoXxC con * [new branch] sobre 77012d0 el 2026-12-21T05:18:37Z | `feat/coverage-web` | Resto de Web, incluidos edición, sesión, colaboración y voz. `apps/web/tests/coverage-web-*.test.tsx`. |
 | T-030c | TODO | `feat/coverage-movil` | Resto de Móvil, incluidos agenda, colaboración, permisos y estados sin conexión. `apps/mobile/tests/coverage-mobile-*.test.tsx`. |
 | T-030d | TODO | `feat/coverage-backend` | Backend si queda por debajo del 80 %. Verificar operaciones con datos ficticios y documentar si ya alcanza el umbral. `apps/backend/tests/coverage-backend-*.test.ts`. |
 | T-030e | TODO | `feat/coverage-integracion` | Fuentes compartidas y brechas restantes. `tests/coverage-shared-*.test.ts` y `apps/{web,mobile,backend}/tests/coverage-residual-*.test.ts`. Consolidar V8/Istanbul sobre la misma revisión tras integrar a–d. |
