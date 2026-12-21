@@ -1,7 +1,16 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, lstatSync, rmSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  lstatSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve, relative, isAbsolute } from "node:path";
+import { join, resolve, relative, isAbsolute, dirname } from "node:path";
+import { pathToFileURL } from "node:url";
+import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
 import { validateFile } from "./coverage-aggregate.mjs";
 import {
@@ -60,4 +69,55 @@ export async function collectCoverageReport(root, provider, measure) {
     // directory is exclusively created above, never supplied by a caller.
     rmSync(directory, { recursive: true, force: true });
   }
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+) {
+  const [, , provider, output, ...extra] = process.argv;
+  if (!["v8", "istanbul"].includes(provider) || !output || extra.length)
+    throw new Error("Usage: coverage-collect.mjs <v8|istanbul> <report.json>");
+
+  const require = createRequire(import.meta.url);
+  const packagePath = require.resolve("vitest/package.json");
+  const vitest = JSON.parse(readFileSync(packagePath, "utf8"));
+  const binary = resolve(dirname(packagePath), vitest.bin.vitest);
+  // Resolve the configured provider up front. CI and lab runs must not install
+  // packages implicitly if the provider has not been authorized.
+  require.resolve(`@vitest/coverage-${provider}/package.json`);
+
+  const report = await collectCoverageReport(
+    process.cwd(),
+    provider,
+    (directory) => {
+      const result = spawnSync(
+        process.execPath,
+        [
+          binary,
+          "run",
+          "--config",
+          "vitest.full-coverage.config.mjs",
+          // Prepared recovery tests exercise multiple turns and worker shutdowns.
+          "--test-timeout",
+          "180000",
+          "--coverage",
+          "--coverage.provider=" + provider,
+          "--coverage.reporter=json",
+          "--coverage.reportsDirectory=" + directory,
+        ],
+        { stdio: ["ignore", "inherit", "inherit"], timeout: 600_000 },
+      );
+      if (result.error || result.status !== 0)
+        throw result.error ?? new Error("Prepared coverage command failed");
+    },
+  );
+
+  writeFileSync(output, JSON.stringify(report), { flag: "wx" });
+  console.log(
+    "Coverage source inventory verified:",
+    report.revision,
+    Object.keys(report.files).length,
+    report.reportDigest,
+  );
 }

@@ -1,0 +1,217 @@
+{
+  "revision": "8389bd9d637b9b563ab2fe925956abc8e792e152",
+  "inventory": 331,
+  "providers": {
+    "mobile": "istanbul",
+    "others": "v8"
+  },
+  "sha256": {
+    "v8": "9ec3262b6be295f77c2a048caf496dbe907ecd1c464cf9b06589fadac604a93e",
+    "istanbul": "032d52e50fd175142f0b81809da85dc3614b0913435fb0cf043098464d378c2c",
+    "edge": "aabd00c6da4a17588e37b52f27ab74271167c5eb9f689b2d02245c739839a7fa"
+  },
+  "areas": {
+    "web": {
+      "files": 86,
+      "metrics": {
+        "lines": {
+          "covered": 6603,
+          "total": 6748,
+          "pct": 97.85
+        },
+        "functions": {
+          "covered": 1230,
+          "total": 1258,
+          "pct": 97.77
+        },
+        "branches": {
+          "covered": 8396,
+          "total": 9181,
+          "pct": 91.44
+        },
+        "statements": {
+          "covered": 7069,
+          "total": 7555,
+          "pct": 93.56
+        }
+      },
+      "filesBelow80": 0
+    },
+    "mobile": {
+      "files": 94,
+      "metrics": {
+        "lines": {
+          "covered": 7835,
+          "total": 8063,
+          "pct": 97.17
+        },
+        "functions": {
+          "covered": 1480,
+          "total": 1538,
+          "pct": 96.22
+        },
+        "branches": {
+          "covered": 10373,
+          "total": 11305,
+          "pct": 91.75
+        },
+        "statements": {
+          "covered": 8428,
+          "total": 9067,
+          "pct": 92.95
+        }
+      },
+      "filesBelow80": 0
+    },
+    "backend": {
+      "files": 148,
+      "metrics": {
+        "lines": {
+          "covered": 8487,
+          "total": 10681,
+          "pct": 79.45
+        },
+        "functions": {
+          "covered": 1095,
+          "total": 1296,
+          "pct": 84.49
+        },
+        "branches": {
+          "covered": 6706,
+          "total": 9290,
+          "pct": 72.18
+        },
+        "statements": {
+          "covered": 9057,
+          "total": 11727,
+          "pct": 77.23
+        }
+      },
+      "filesBelow80": 69
+    },
+    "shared": {
+      "files": 3,
+      "metrics": {
+        "lines": {
+          "covered": 73,
+          "total": 73,
+          "pct": 100
+        },
+        "functions": {
+          "covered": 11,
+          "total": 11,
+          "pct": 100
+        },
+        "branches": {
+          "covered": 47,
+          "total": 48,
+          "pct": 97.91
+        },
+        "statements": {
+          "covered": 79,
+          "total": 80,
+          "pct": 98.75
+        }
+      },
+      "filesBelow80": 0
+    }
+  },
+  "global": {
+    "lines": {
+      "covered": 22998,
+      "total": 25565,
+      "pct": 89.95
+    },
+    "functions": {
+      "covered": 3816,
+      "total": 4103,
+      "pct": 93
+    },
+    "branches": {
+      "covered": 25522,
+      "total": 29824,
+      "pct": 85.57
+    },
+    "statements": {
+      "covered": 24633,
+      "total": 28429,
+      "pct": 86.64
+    }
+  },
+  "edgeSources": 85,
+  "withEdge": {
+    "lines": {
+      "covered": 22998,
+      "total": 25565,
+      "pct": 89.95
+    },
+    "functions": {
+      "covered": 3816,
+      "total": 4103,
+      "pct": 93
+    },
+    "branches": {
+      "covered": 25526,
+      "total": 29824,
+      "pct": 85.58
+    },
+    "statements": {
+      "covered": 24633,
+      "total": 28429,
+      "pct": 86.64
+    }
+  },
+  "ordinaryV8": {
+    "lines": {
+      "total": 25554,
+      "covered": 21476,
+      "skipped": 0,
+      "pct": 84.04
+    },
+    "statements": {
+      "total": 28418,
+      "covered": 23009,
+      "skipped": 0,
+      "pct": 80.96
+    },
+    "functions": {
+      "total": 4103,
+      "covered": 3652,
+      "skipped": 0,
+      "pct": 89
+    },
+    "branches": {
+      "total": 29824,
+      "covered": 24067,
+      "skipped": 0,
+      "pct": 80.69
+    }
+  },
+  "baselineV8": {
+    "revision": "3b6e2fa6e9b84bfea55f0bc3c150957c6c03f8d1",
+    "lines": {
+      "total": 25547,
+      "covered": 3715,
+      "skipped": 0,
+      "pct": 14.54
+    },
+    "statements": {
+      "total": 28408,
+      "covered": 3937,
+      "skipped": 0,
+      "pct": 13.85
+    },
+    "functions": {
+      "total": 4103,
+      "covered": 580,
+      "skipped": 0,
+      "pct": 14.13
+    },
+    "branches": {
+      "total": 29813,
+      "covered": 3040,
+      "skipped": 0,
+      "pct": 10.19
+    }
+  }
+}

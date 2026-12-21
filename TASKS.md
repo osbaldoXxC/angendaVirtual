@@ -44,10 +44,12 @@ Al adquirir el lease de un contrato compartido, registra el ID responsable para 
 
 Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.md). Antes de declarar la cola vacía, revisar los tickets reanudables en IN_PROGRESS y los hijos independientes. El responsable indicado para un hijo es su destino. El trabajo empieza al obtener su propio lease remoto.
 
+## IN_PROGRESS
+
 ### T-030 — I02 — Integración y gates
 
 - **ID:** T-030
-- **Assignee/Machine:** —
+- **Assignee/Machine:** A
 - **Ficha de origen:** [I02](docs/gobierno/tareas/I02.md) · F06 · P0
 - **Objetivo:** Consolidar la regresión integral, la cobertura, la accesibilidad, la seguridad y la evidencia operativa de los gates.
 - **No objetivos:** Otras tareas, refactors incidentales, datos reales, herramientas sin autorización, cambios globales, publicación e infraestructura facturable sin aprobación.
@@ -58,12 +60,18 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - **Criterios de aceptación:** (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12) Pruebas críticas locales PASS, las cuatro métricas agregadas >=80%, sin altos/críticos, accesibilidad reproducible, validación IA de ML06.04, carga sintética ARM64 y restauración aislada frente a RPO ≤ 1 h y RTO ≤ 8 h. Terraform local y modelo trazable frente a 18 USD/mes con impuestos y pruebas. Separar los resultados de laboratorio y registrar la deuda del entorno real.
 - **Comando de verificación:** `pnpm verify` y `pnpm test:integration` con PostgreSQL aislado y ficticio.
 - **Modelo sugerido:** GPT-6.2 Sol (high). GPT-6 Astra solo como apoyo de escalado para decisiones críticas.
-- **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** TODO · T-029, T-014, T-016, T-018 y T-028 integrados. Ejecutar y consolidar la campaña I02. Se conserva la deuda operativa aceptada.
+- **Modelo asignado por el orquestador:** GPT-6.3 Astra (sesión activa).
+- **Estado:** DONE · Cierre de la campaña de cobertura por instrucción del propietario. T-029, T-014, T-016, T-018 y T-028 integrados. Se conservan los gates independientes pendientes y la deuda operativa aceptada.
+- **Reserva:** Por instrucción del propietario, B queda fuera de T-030. A (osbaldoXxC) retiró la reserva anterior comprobando el SHA 296c621a2c342dbe5028dc674e4575b6f2c7ba4c y reclamó refs/heads/lease/T-030 sobre 3b6e2fa6e9b84bfea55f0bc3c150957c6c03f8d1. Git confirmó * [new branch] el 2026-12-21T05:07:06Z. Se conserva el PR #93.
 - **Programación independiente:** 02 · Fixtures para agregación y trazabilidad AP763 sin certificar cobertura.
 - **Rutas del corte:** `tests/coverage-aggregate.test.ts`, `experiments/coverage-*.mjs`.
 - **Aceptación local:** Detectar archivos omitidos, doble conteo y métricas incompatibles con datos sintéticos.
 - **Integración y validación:** T-029/014/016/018/028 antes de campaña integral. Para cierre local, E2E con emulador, cuatro métricas, seguridad, p95 de laboratorio, modelo de costo y ensayo aislado G11. Registrar pruebas físicas, cargos y recuperación operativa no verificados como deuda I02, con condiciones separadas para un uso real.
+- **Ampliación autorizada por el propietario:** `package.json` y `pnpm-lock.yaml`, solo para `@vitest/coverage-istanbul@5.1.1` de desarrollo. `apps/backend/tests/i02-coverage.integration.test.ts`, `apps/web/tests/i02-coverage.test.tsx` y `apps/mobile/tests/i02-coverage.test.tsx` para las suites sintéticas de I02. Conserva los criterios y el umbral global por métrica.
+- **Ampliación autorizada por el propietario:** `apps/backend/src/timed-appointment-http.ts` para tipar los cuatro límites de paginación de revisiones y correcciones de citas temporizadas y civiles. Pruebas sintéticas en la suite backend de I02. Los contratos HTTP, permisos y criterios se conservan.
+- **Ampliación autorizada por el propietario:** `apps/backend/src/custom-modalities-http.ts` solo para tipar el límite de la primera página del historial de modalidades personalizadas y verificar la regresión con PostgreSQL sintético en I02. T-030 es el único escritor de esa ruta durante la corrección.
+- **Ampliación autorizada por el propietario:** `apps/backend/vitest.integration.config.mjs` solo para ejecutar en serie los archivos de integración que comparten PostgreSQL sintético. Se conserva la concurrencia dentro de cada prueba.
+- **Ampliación autorizada por el propietario:** `apps/backend/tests/persistence.integration.test.ts` para preparar y revertir una muestra sintética dentro de la transacción del plan de consulta. Se conservan consulta, aserción e índices.
 - **Subtareas de la ficha**
   - I02.01. Regresión integral
   - I02.02. agregación V8/Istanbul
@@ -75,7 +83,29 @@ Consultar también [la cola y las reservas por máquina](docs/gobierno/ORQUESTA.
 - La IA valida métricas y umbrales técnicos en el protocolo reproducible versionado, con evidencia y revisión independiente. Cualquier criterio sin insumos queda pendiente técnicamente. Revisar por separado los riesgos legales y operativos al solicitar un uso real.
 - Autorizado por humano el 2026-12-15: rutas editables enumeradas y adicionales dentro del módulo. Ver autorizaciones específicas del paso 2.
 
-## IN_PROGRESS
+#### Hijos de T-030 · AP763 y G05
+
+Máquina A ejecuta cada módulo con reserva atómica propia, rama desde `origin/develop` y PR a `develop`. Registrar el reclamo en esta ficha antes de editar. El padre serializa `TASKS.md`. Cada hijo puede escribir sus modelos, trazas y evidencia en `docs/operacion/evidencias/I02/<ID>/` y los archivos indicados abajo. Usar TLA-ts global con dominios finitos y datos ficticios. Cada prueba debe reproducir una traza sobre el módulo real, comprobar estados observables y aumentar cobertura. Ejecutar `pnpm verify` y `pnpm test:coverage` por módulo y documentar los bloqueos tras tres intentos. Conservar todas las fuentes en el denominador.
+
+| ID | Estado | Rama | Alcance y archivos de prueba permitidos |
+| --- | --- | --- | --- |
+| T-030a | DONE · A (GPT-6.3 Astra), lease/T-030a creado por osbaldoXxC con * [new branch] sobre 3b6e2fa el 2026-12-21T05:08:34Z | `feat/coverage-calendarios` | Calendarios civil y temporizado de ambos clientes. Paginación, validación, reintentos y respuestas obsoletas. `apps/web/tests/coverage-calendars.test.ts`, `apps/mobile/tests/coverage-calendars.test.ts` y `tests/fixtures/calendar-hooks.ts`. |
+| T-030b | DONE · A (GPT-6.3 Astra), lease/T-030b creado por osbaldoXxC con * [new branch] sobre 77012d0 el 2026-12-21T05:18:37Z | `feat/coverage-web` | Resto de Web, incluidos edición, sesión, colaboración y voz. `apps/web/tests/coverage-web-*.test.tsx` y `apps/web/tests/coverage-web-controls.ts` para compartir el montaje de React entre editor, series y otras suites Vitest. T-030b es el único escritor. |
+| T-030c | DONE · A (GPT-6.3 Astra), lease/T-030c creado por osbaldoXxC con * [new branch] sobre 3d78247 el 2026-12-21T07:03:29Z | `feat/coverage-movil` | Resto de Móvil, incluidos agenda, colaboración, permisos y estados sin conexión. `apps/mobile/tests/coverage-mobile-*.test.tsx` y `apps/mobile/tests/coverage-mobile-controls.tsx` para montar React y simular controles nativos sin dependencias adicionales. Se autoriza corregir `apps/mobile/src/AppointmentSearch.tsx` para limpiar resultados tras perder acceso y `apps/mobile/src/CollaborationLists.tsx` para impedir la aprobación de campos en blanco. Se mantiene la configuración de seguridad. T-030c es el único escritor. |
+| T-030d | DONE · A (GPT-6.3 Astra), lease/T-030d creado por osbaldoXxC con * [new branch] sobre 44ed1a2 el 2026-12-21T18:30:51Z | `feat/coverage-backend` | Backend si queda por debajo del 80 %. Verificar operaciones con datos ficticios y documentar si ya alcanza el umbral. `apps/backend/tests/coverage-backend-*.test.ts` y `apps/backend/tests/coverage-backend-http.fixture.ts` para compartir servidor local y respuestas sintéticas de Prisma. |
+| T-030e | DONE · A (GPT-6.3 Astra), lease/T-030e creado por osbaldoXxC con * [new branch] sobre 9ed267f el 2026-12-21T19:11:21Z | `feat/coverage-integracion` | Fuentes compartidas y brechas restantes. `tests/coverage-shared-*.test.ts` y `apps/{web,mobile,backend}/tests/coverage-residual-*.test.ts`. Consolidar V8/Istanbul sobre la misma revisión tras integrar a–d. |
+
+T-030c · [PR #127](https://github.com/osbaldoXxC/angendaVirtual/pull/127) integrado en 44ed1a2 tras revisión de 9d07115 y CI quality y windows-security PASS. GPT-6 Luna realizó la campaña de pruebas y la revisión independiente. Se añadieron 3.904 casos Vitest con 482 trazas de 61 modelos TLA-ts. Las dos correcciones autorizadas cubren pérdida de acceso al paginar y rechazo de parches con texto vacío. Windows, pnpm verify PASS con 7.099 Vitest, 34 omitidas y 27 Node/Edge. pnpm test:coverage y pnpm format:check PASS. Los 92 archivos de Móvil alcanzan el umbral por métrica aplicable. V8 móvil 96,13 / 95,70 / 91,04 / 91,97 % en líneas, funciones, ramas y sentencias. Global V8 66,21 / 74,28 / 69,16 / 63,78 %. G05 parcial. Los controles simulados no certifican dispositivos físicos.
+
+T-030d · [PR #128](https://github.com/osbaldoXxC/angendaVirtual/pull/128) integrado en 9ed267f. Revisión independiente de 20519e0 y CI quality y windows-security PASS. GPT-6 Luna ejecutó la campaña y la revisión. Las 23 suites reproducen 458 trazas de 23 modelos con 1.470 casos nuevos de agenda, sesiones, identidad, recordatorios y trabajos de texto y voz. En Windows pasaron pnpm verify (8.569 Vitest, 34 omitidas, 27 Node/Edge), pnpm test:coverage, pnpm format:check y tsc estricto dirigido. Backend V8 65,31 / 71,83 / 56,43 / 63,47 % en líneas, funciones, ramas y sentencias. Global V8 83,66 / 88,78 / 80,34 / 80,58 %. Las pruebas de transporte con servicios simulados no demuestran formalmente autorización. Integración pendiente en T-030e e I02.
+
+T-030e · [PR #129](https://github.com/osbaldoXxC/angendaVirtual/pull/129) integrado en 87ef98a. GPT-6 Luna ejecutó la campaña y la revisión independiente de 3e168f0. CI quality y windows-security PASS. Un modelo de 21 estados, 20 trazas y 28 casos de caché compartida. Las cuatro métricas dirigidas alcanzaron el 100 %. En Windows pasaron pnpm verify (8.597 Vitest, 34 omitidas, 27 Node/Edge), pnpm test:coverage y pnpm format:check. V8 global 83,71 / 88,81 / 80,37 / 80,64 % en líneas, funciones, ramas y sentencias. La medición conjunta se registra en el padre.
+
+T-030 · [PR #93](https://github.com/osbaldoXxC/angendaVirtual/pull/93). Cinco hijos integrados y dos entradas adicionales de Móvil verificadas en el padre. En 8389bd9 se validaron 331 fuentes, 141 modelos, 1421 trazas y 8254 casos derivados. [Informe AP763 y G05](docs/operacion/evidencias/I02/cobertura-v8.md) y [contadores por área](docs/operacion/evidencias/I02/cobertura-t030.json). V8 ordinario de 14,54 / 14,13 / 10,19 / 13,85 % a 84,04 / 89,00 / 80,69 / 80,96 %. V8 e Istanbul por ruta 89,95 / 93,00 / 85,57 / 86,64 % en líneas, funciones, ramas y sentencias. Se verificaron también App.tsx y el laboratorio de Maestro fuera de las 92 fuentes de src de Móvil. Ningún hijo BLOCKED. GPT-6 Luna ejecutó la campaña consolidada. Liberación autorizada de las seis reservas de A tras comprobar DONE en origin/develop y las referencias exactas. El cierre de cobertura habilita T-031 y conserva separada la evidencia del resto de gates.
+
+T-030a · [PR #125](https://github.com/osbaldoXxC/angendaVirtual/pull/125) integrado en 77012d0. Revisión independiente de 9349066 y CI quality y windows-security PASS. Con cuatro trazas de TLA-ts, las 42 pruebas verifican paginación, sesión y recuperación en ambos clientes. Los cuatro hooks pasaron de cero a 96,59 % de líneas, 90 % de funciones, 87,04 % de ramas y 93,30 % de sentencias. pnpm verify y pnpm test:coverage PASS. Global V8 15,20 / 15,01 / 10,76 / 14,54 % respectivamente. G05 parcial.
+
+T-030b · [PR #126](https://github.com/osbaldoXxC/angendaVirtual/pull/126) integrado en 3d78247 tras revisión independiente de 1053ee2 y CI quality y windows-security PASS. Las 50 suites reproducen 442 trazas de 54 modelos TLA-ts con 2.795 casos nuevos. En Windows pasaron pnpm verify (3.195 Vitest, 34 omitidas, 27 Node/Edge), pnpm test:coverage y pnpm format:check. Los 86 archivos Web superan o igualan 80 % individual en cada métrica aplicable. Web V8 97,83 / 97,77 / 91,36 / 93,51 % en líneas, funciones, ramas y sentencias. Global V8 40,44 / 44,38 / 38,57 / 38,80 %. Los modelos generan recorridos y las pruebas React ejercitan manejadores con datos ficticios. G05 parcial, sin certificar dispositivos físicos ni integración.
 
 ### T-016 — M02 — Móvil agenda
 
@@ -136,7 +166,7 @@ Registrar aquí el reclamo tras verificar el lease. Conservar los cambios de TAS
 - **Comando de verificación:** `pnpm verify`.
 - **Modelo sugerido:** GPT-6.2 Sol (high).
 - **Modelo asignado por el orquestador:** (pendiente)
-- **Estado:** BLOCKED · T-030 (I02). Tras integrar I02, ejecutar el ensayo local G13 y registrar el informe. Promoción, publicación, despliegue y restauración reales son deuda aceptada en I03 y quedan fuera de esta orden.
+- **Estado:** TODO · T-030 (I02) cerrado para la campaña autorizada. Ejecutar el ensayo local G13 y registrar el informe. Promoción, publicación, despliegue y restauración reales son deuda aceptada en I03 y quedan fuera de esta orden.
 - **Validación IA:** revisión del grafo confirma que T-030 sigue abierto. Ensayo de entrega y rollback local NO EJECUTADO. Deuda real de operación registrada en I03.
 - **Subtareas de la ficha**
   - I03.01. Verificar SHA/digest del entregable sin promover a main

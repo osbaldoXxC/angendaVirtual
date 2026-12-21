@@ -131,7 +131,7 @@ export function createCustomModalitiesRouter({
             occurred_at: Date;
             name: string;
           }>
-        >`SELECT version, actor_id, operation, occurred_at, snapshot->>'name' AS name FROM custom_modality_revisions WHERE modality_id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND version < ${before} ORDER BY version DESC LIMIT 51`;
+        >`SELECT version, actor_id, operation, occurred_at, snapshot->>'name' AS name FROM custom_modality_revisions WHERE modality_id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND version < ${before}::bigint ORDER BY version DESC LIMIT 51`;
         const current = await authenticateAccessToken(tx, token, clock);
         if (!current || current.sessionId !== actor.sessionId)
           return { status: "unauthorized" as const };

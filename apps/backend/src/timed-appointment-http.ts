@@ -913,7 +913,7 @@ export function createTimedAppointmentRouter(
         >`
         SELECT revision, actor_id, occurred_at, previous_content, corrected_content, justification
         FROM civil_appointment_historical_corrections
-        WHERE appointment_id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND revision < ${before}
+        WHERE appointment_id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND revision < ${before}::bigint
         ORDER BY revision DESC LIMIT 51
       `;
         const current = await authenticateAccessToken(tx, token, clock);
@@ -1222,7 +1222,7 @@ export function createTimedAppointmentRouter(
         SELECT r.version, r.actor_id, r.operation, r.occurred_at, r.snapshot,
           ARRAY(SELECT c.name FROM civil_appointment_category_revisions h JOIN categories c ON c.id = h.category_id AND c.owner_id = h.owner_id
             WHERE h.appointment_id = r.appointment_id AND h.owner_id = r.owner_id AND h.revision = r.version ORDER BY c.name, c.id) AS category_names
-        FROM civil_appointment_revisions r WHERE r.appointment_id = ${id.data}::uuid AND r.owner_id = ${actor.userId}::uuid AND r.version < ${before}
+        FROM civil_appointment_revisions r WHERE r.appointment_id = ${id.data}::uuid AND r.owner_id = ${actor.userId}::uuid AND r.version < ${before}::bigint
         ORDER BY r.version DESC LIMIT 51
       `;
         const current = await authenticateAccessToken(tx, token, clock);
@@ -1646,7 +1646,7 @@ export function createTimedAppointmentRouter(
         >`
         SELECT revision, actor_id, occurred_at, previous_content, corrected_content, justification
         FROM timed_appointment_historical_corrections
-        WHERE appointment_id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND revision < ${before}
+        WHERE appointment_id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND revision < ${before}::bigint
         ORDER BY revision DESC LIMIT 51
       `;
         const current = await authenticateAccessToken(tx, token, clock);
@@ -1828,7 +1828,7 @@ export function createTimedAppointmentRouter(
         FROM timed_appointment_revisions r
         LEFT JOIN LATERAL (SELECT MAX(s.revision) AS revision FROM timed_appointment_category_sets s
           WHERE s.appointment_id = r.appointment_id AND s.owner_id = r.owner_id AND s.revision <= r.version) history ON TRUE
-        WHERE r.appointment_id = ${id.data}::uuid AND r.owner_id = ${actor.userId}::uuid AND r.version < ${before}
+        WHERE r.appointment_id = ${id.data}::uuid AND r.owner_id = ${actor.userId}::uuid AND r.version < ${before}::bigint
         ORDER BY r.version DESC LIMIT 51
       `;
       const current = await authenticateAccessToken(tx, token, clock);

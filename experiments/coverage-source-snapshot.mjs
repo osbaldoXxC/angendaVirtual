@@ -1,14 +1,39 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync } from "node:fs";
-import { matchesGlob, resolve } from "node:path";
+import { lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { relative, resolve } from "node:path";
+import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { applicationCoverage } from "../coverage.config.mjs";
 
+// Resolve the same locked matcher as Vitest, including its treatment of
+// hidden source directories. No separate glob implementation is needed.
+const require = createRequire(import.meta.url);
+const vitestRequire = createRequire(require.resolve("vitest/package.json"));
+const picomatch = vitestRequire("picomatch");
+const include = picomatch(applicationCoverage.include, { dot: true });
+const exclude = picomatch(applicationCoverage.exclude, { dot: true });
+
+function isApplicationSource(file) {
+  return include(file) && !exclude(file);
+}
+
+function hasIgnoredSource(root, relativePath) {
+  const path = relativePath.replace(/\/$/, "");
+  if (path.split("/").includes("node_modules")) return false;
+  const absolute = resolve(root, path);
+  const stat = lstatSync(absolute);
+  if (stat.isSymbolicLink()) return true;
+  if (!stat.isDirectory()) return isApplicationSource(path);
+  return readdirSync(absolute).some((entry) =>
+    hasIgnoredSource(root, path + "/" + entry),
+  );
+}
+
 /** Capture committed application sources, including files never hit by tests. */
 export function createCoverageSnapshot(root) {
-  root = resolve(root);
+  root = realpathSync.native(resolve(root));
   const git = (...args) => {
     const result = spawnSync("git", ["-C", root, ...args], {
       encoding: "utf8",
@@ -18,7 +43,10 @@ export function createCoverageSnapshot(root) {
       throw new Error("Cannot verify coverage source repository");
     return result.stdout;
   };
-  if (resolve(git("rev-parse", "--show-toplevel").trim()) !== root)
+  const gitRoot = realpathSync.native(
+    git("rev-parse", "--show-toplevel").trim(),
+  );
+  if (relative(root, gitRoot) !== "")
     throw new Error("Coverage root must be the repository root");
   const assertClean = () => {
     if (git("status", "--porcelain", "--untracked-files=all"))
@@ -37,8 +65,8 @@ export function createCoverageSnapshot(root) {
     )
       .split("\0")
       .filter(Boolean);
-    // Fail conservatively: ignored build output can still match coverage.include.
-    if (ignored.some((file) => !file.split("/").includes("node_modules")))
+    // Ignored build output still counts if it matches the source inventory.
+    if (ignored.some((file) => hasIgnoredSource(root, file)))
       throw new Error(
         "Ignored application paths prevent complete coverage inventory",
       );
@@ -48,15 +76,7 @@ export function createCoverageSnapshot(root) {
   const sources = git("ls-files", "-z", "--", "apps", "packages")
     .split("\0")
     .filter(Boolean)
-    .filter((file) =>
-      applicationCoverage.include.some((pattern) => matchesGlob(file, pattern)),
-    )
-    .filter(
-      (file) =>
-        !applicationCoverage.exclude.some((pattern) =>
-          matchesGlob(file, pattern),
-        ),
-    )
+    .filter(isApplicationSource)
     .sort();
   if (sources.length === 0)
     throw new Error("No application sources to measure");

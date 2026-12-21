@@ -1,0 +1,6 @@
+# I02 · Línea base de detección de secretos
+
+- **Alcance.** Árbol rastreado de develop en 155142b0c27f22c93ca6a55898582dae443ae911, exportado con git archive. Se examinaron 1.627 archivos en un directorio temporal local de Ubuntu WSL2.
+- **Herramienta.** Gitleaks del paquete Ubuntu 8.16.0-1build2, archivo SHA-256 69f0cda90c1ead788bcb64fd7c6f6bc316720ff30c3f8edcf64d41436a0669a0. Comando gitleaks detect --no-git --source <árbol-exportado> --redact --report-format json --report-path <reporte-temporal> --no-banner. Configuración predeterminada. Solo se registraron regla, ruta y línea.
+- **Resultado.** Una coincidencia de generic-api-key en packages/agenda_nlu/tests/test_family_review_rows.py:71. La revisión local del código confirma que la cadena literal identifica una fila ficticia de prueba. Se usa como clave de un diccionario y como ID de un candidato en memoria. La prueba no la lee del entorno ni la entrega a un cliente de red. El archivo pasó su suite dirigida. Cero credenciales confirmadas en este alcance.
+- **G06 parcial.** Falta repetir el escaneo sobre la revisión integrada de I02 y ejecutar los controles de dependencias, imágenes y código estático aplicables. El resultado corresponde al árbol de ese commit. El historial, los archivos ignorados y los artefactos fuera de Git quedaron fuera del alcance.
