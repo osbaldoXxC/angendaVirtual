@@ -1,0 +1,94 @@
+{
+  "Invalid": [
+    [
+      "open",
+      "open"
+    ],
+    [
+      "invalid",
+      "invalid"
+    ]
+  ],
+  "Refused": [
+    [
+      "open",
+      "open"
+    ],
+    [
+      "begin",
+      "validating"
+    ],
+    [
+      "refuse",
+      "refused"
+    ]
+  ],
+  "Interrupted": [
+    [
+      "open",
+      "open"
+    ],
+    [
+      "begin",
+      "validating"
+    ],
+    [
+      "interrupt",
+      "interrupted"
+    ]
+  ],
+  "Measured": [
+    [
+      "open",
+      "open"
+    ],
+    [
+      "begin",
+      "validating"
+    ],
+    [
+      "accept",
+      "anchored"
+    ],
+    [
+      "elapse",
+      "measured"
+    ]
+  ],
+  "Lost": [
+    [
+      "open",
+      "open"
+    ],
+    [
+      "begin",
+      "validating"
+    ],
+    [
+      "accept",
+      "anchored"
+    ],
+    [
+      "breakContinuity",
+      "lost"
+    ]
+  ],
+  "Cleared": [
+    [
+      "open",
+      "open"
+    ],
+    [
+      "begin",
+      "validating"
+    ],
+    [
+      "accept",
+      "anchored"
+    ],
+    [
+      "clear",
+      "cleared"
+    ]
+  ]
+}
