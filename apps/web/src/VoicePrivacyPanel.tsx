@@ -82,7 +82,7 @@ export function VoicePrivacyPanel({
   });
   if (!enabled)
     return (
-      <fieldset disabled={busy}>
+      <fieldset className="assistant-voice" disabled={busy}>
         <legend>{t.heading}</legend>
         <p>{t.help}</p>
         <label>
@@ -132,7 +132,7 @@ export function VoicePrivacyPanel({
       </fieldset>
     );
   return (
-    <div className="row">
+    <div className="row assistant-voice-active">
       <button type="button" onClick={() => onChange()}>
         {t.change}
       </button>

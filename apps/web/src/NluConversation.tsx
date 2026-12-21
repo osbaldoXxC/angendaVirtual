@@ -1,3 +1,4 @@
+import "./assistant-design.css";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { NluCreationDraft } from "./NluCreationDraft";
 import {
@@ -1555,9 +1556,19 @@ export function NluConversation({
     }
   }
   return (
-    <section className="auth-panel" aria-labelledby="nlu-title">
-      <div className="row">
-        <h2 id="nlu-title">{t.title}</h2>
+    <section
+      className="auth-panel assistant-conversation"
+      aria-labelledby="nlu-title"
+    >
+      <div className="row assistant-heading">
+        <div>
+          <h2 id="nlu-title">{t.title}</h2>
+          <p>
+            {locale === "es-MX"
+              ? "Organiza citas mediante lenguaje natural"
+              : "Organize appointments using natural language"}
+          </p>
+        </div>
         <button
           type="button"
           onClick={() => {
@@ -1626,70 +1637,8 @@ export function NluConversation({
       {transcriptRevision !== undefined && (
         <p role="status">{voiceText.review}</p>
       )}
-      <form onSubmit={(event) => void prepare(event)}>
-        <label>
-          {transcriptRevision === undefined ? t.command : voiceText.transcript}
-          <textarea
-            ref={instruction}
-            value={text}
-            maxLength={1024}
-            disabled={!!voicePhase}
-            onChange={(event) => {
-              if (transcriptRevision === undefined)
-                reset(!!event.target.value.trim());
-              else {
-                speaker.stop();
-                setClarify(false);
-                setQuestions([]);
-                setStepClarification(undefined);
-              }
-              setText(event.target.value);
-            }}
-          />
-        </label>
-        <label>
-          {t.zone}
-          <input
-            value={zone}
-            onChange={(event) => {
-              if (transcriptRevision === undefined && !voicePhase) reset(true);
-              else {
-                setStepClarification(undefined);
-                setClarify(false);
-                setQuestions([]);
-              }
-              setZone(event.target.value);
-            }}
-            placeholder="America/Guatemala"
-          />
-        </label>
-        <label>
-          {t.visibility}
-          <select
-            value={visibility}
-            onChange={(event) => {
-              if (transcriptRevision === undefined && !voicePhase) reset(true);
-              else {
-                setStepClarification(undefined);
-                setClarify(false);
-                setQuestions([]);
-              }
-              setVisibility(event.target.value as typeof visibility);
-            }}
-          >
-            <option value="">{t.select}</option>
-            <option value="PRIVATE">{t.private}</option>
-            <option value="SHARED">{t.shared}</option>
-          </select>
-        </label>
-        <button type="submit" disabled={busy}>
-          {busy
-            ? t.loading
-            : transcriptRevision === undefined
-              ? t.prepare
-              : voiceText.send}
-        </button>
-      </form>
+      {(views.length > 0 || answers.length > 0 || questions.length > 0) &&
+        text && <p className="assistant-user-message">{text}</p>}
       {notice && <p role="status">{notice}</p>}
       {feedback === "recorded" ? (
         <p role="status">{feedbackText.sent}</p>
@@ -1822,7 +1771,7 @@ export function NluConversation({
           const detail =
             view.action === "CREATE_EVENT" ? view.fields : undefined;
           return (
-            <article key={view.proposalId}>
+            <article className="assistant-proposal" key={view.proposalId}>
               <h3>
                 {view.action === "CREATE_EVENT"
                   ? t.create
@@ -1837,6 +1786,13 @@ export function NluConversation({
               ) : (
                 <p>
                   {view.startsAt} {view.timeZone}
+                </p>
+              )}
+              {!expired && (
+                <p className="assistant-pending">
+                  {locale === "es-MX"
+                    ? "Propuesta sin confirmar"
+                    : "Unconfirmed proposal"}
                 </p>
               )}
               {expired ? (
@@ -1874,6 +1830,78 @@ export function NluConversation({
             </article>
           );
         })}
+      <form
+        className="assistant-composer"
+        onSubmit={(event) => void prepare(event)}
+      >
+        <label>
+          {transcriptRevision === undefined ? t.command : voiceText.transcript}
+          <textarea
+            placeholder={
+              locale === "es-MX"
+                ? "Escribe algo para tu agenda..."
+                : "Write something for your calendar..."
+            }
+            ref={instruction}
+            value={text}
+            maxLength={1024}
+            disabled={!!voicePhase}
+            onChange={(event) => {
+              if (transcriptRevision === undefined)
+                reset(!!event.target.value.trim());
+              else {
+                speaker.stop();
+                setClarify(false);
+                setQuestions([]);
+                setStepClarification(undefined);
+              }
+              setText(event.target.value);
+            }}
+          />
+        </label>
+        <label>
+          {t.zone}
+          <input
+            value={zone}
+            onChange={(event) => {
+              if (transcriptRevision === undefined && !voicePhase) reset(true);
+              else {
+                setStepClarification(undefined);
+                setClarify(false);
+                setQuestions([]);
+              }
+              setZone(event.target.value);
+            }}
+            placeholder="America/Guatemala"
+          />
+        </label>
+        <label>
+          {t.visibility}
+          <select
+            value={visibility}
+            onChange={(event) => {
+              if (transcriptRevision === undefined && !voicePhase) reset(true);
+              else {
+                setStepClarification(undefined);
+                setClarify(false);
+                setQuestions([]);
+              }
+              setVisibility(event.target.value as typeof visibility);
+            }}
+          >
+            <option value="">{t.select}</option>
+            <option value="PRIVATE">{t.private}</option>
+            <option value="SHARED">{t.shared}</option>
+          </select>
+        </label>
+        <button type="submit" disabled={busy}>
+          {busy
+            ? t.loading
+            : transcriptRevision === undefined
+              ? t.prepare
+              : voiceText.send}
+        </button>
+      </form>
     </section>
   );
 }

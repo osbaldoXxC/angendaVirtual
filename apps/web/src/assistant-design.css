@@ -1,0 +1,141 @@
+.assistant-conversation {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 760px;
+  min-height: 430px;
+  color: #242438;
+}
+.assistant-conversation .assistant-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid #eeeef3;
+  padding-bottom: 17px;
+}
+.assistant-conversation .assistant-heading h2 {
+  margin: 0;
+}
+.assistant-conversation .assistant-heading p {
+  color: #656578;
+  margin: 5px 0 0;
+}
+.assistant-conversation > .muted {
+  margin: 0;
+  color: #626276;
+  font-size: 0.875rem;
+}
+.assistant-conversation .assistant-user-message {
+  align-self: flex-end;
+  max-width: 85%;
+  margin: 0;
+  padding: 15px 18px;
+  border-radius: 16px 16px 4px 16px;
+  background: #4338ca;
+  color: #fff;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.assistant-conversation > article,
+.assistant-conversation .assistant-proposal {
+  padding: 17px;
+  border: 1px solid #e3e3e8;
+  border-radius: 16px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+.assistant-conversation article h3 {
+  margin: 0 0 16px;
+  font-size: 1rem;
+}
+.assistant-conversation .assistant-pending {
+  display: table;
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: #fce5d9;
+  color: #87350e;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.assistant-conversation .assistant-composer {
+  order: 10;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: auto;
+  padding: 12px;
+  border: 1px solid #e2e2e8;
+  border-radius: 17px;
+  background: #fff;
+}
+.assistant-conversation .assistant-composer label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+.assistant-conversation .assistant-composer label:first-child {
+  grid-column: 1 / -1;
+}
+.assistant-conversation .assistant-composer textarea {
+  min-height: 70px;
+  resize: vertical;
+}
+.assistant-conversation .assistant-composer textarea,
+.assistant-conversation .assistant-composer input,
+.assistant-conversation .assistant-composer select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.assistant-conversation .assistant-composer button {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+.assistant-conversation button {
+  cursor: pointer;
+}
+.assistant-conversation button:disabled {
+  cursor: not-allowed;
+}
+.assistant-conversation :focus-visible {
+  outline: 3px solid #6255e8;
+  outline-offset: 2px;
+}
+.assistant-conversation .assistant-voice {
+  border: 1px solid #e3e3e8;
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+.assistant-conversation .assistant-voice label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+.assistant-conversation .assistant-voice details {
+  margin: 10px 0;
+}
+.assistant-conversation .assistant-voice-active {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 600px) {
+  .assistant-conversation {
+    min-height: 0;
+    gap: 14px;
+  }
+  .assistant-conversation .assistant-composer {
+    grid-template-columns: 1fr;
+  }
+  .assistant-conversation .assistant-composer label:first-child,
+  .assistant-conversation .assistant-composer button {
+    grid-column: auto;
+  }
+  .assistant-conversation .assistant-user-message {
+    max-width: 90%;
+  }
+}
