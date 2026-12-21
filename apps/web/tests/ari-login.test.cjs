@@ -97,6 +97,43 @@ test("Ari reacts to the pointer and password without changing sign-in", async ()
     );
     await page.mouse.move(100, 350);
     assert.equal(await eyes.getAttribute("transform"), null);
+    // A reduced-motion browser must still offer an explicit way to play.
+    const play = page.getByRole("button", { name: "Animar a Ari" });
+    await play.waitFor();
+    const assertMoving = async () => {
+      await page.locator(".ari-arm").waitFor();
+      const parts = [".ari-arm", ".ari-tail"];
+      const initial = await page.evaluate(
+        (selectors) =>
+          selectors.map(
+            (selector) =>
+              getComputedStyle(document.querySelector(selector)).transform,
+          ),
+        parts,
+      );
+      await page.waitForFunction(
+        ({ parts, initial }) =>
+          parts.every(
+            (selector, i) =>
+              getComputedStyle(document.querySelector(selector)).transform !==
+              initial[i],
+          ),
+        { parts, initial },
+      );
+    };
+    await play.click();
+    await assertMoving();
+    await page.mouse.move(600, 300);
+    assert.match(await eyes.getAttribute("transform"), /translate/);
+    await page
+      .getByRole("button", { name: "Pausar animaciones de Ari" })
+      .click();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page
+      .getByRole("button", { name: "Pausar animaciones de Ari" })
+      .waitFor();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await play.waitFor();
     const password = page.locator('input[autocomplete="current-password"]');
     await password.focus();
     const closed = page.locator(".ari-closed");
@@ -126,8 +163,9 @@ test("Ari reacts to the pointer and password without changing sign-in", async ()
         el.getAnimations({ subtree: true }).map((a) => a.animationName),
       );
     assert.deepEqual(await animations(), []);
-    await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.setViewportSize({ width: 390, height: 820 });
+    await page.getByRole("button", { name: "Animate Ari" }).tap();
+    await assertMoving();
     const names = await animations();
     for (const name of [
       "ari-look",

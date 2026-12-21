@@ -122,27 +122,41 @@ function MobileFace() {
   );
 }
 export function AriLogin({ locale }: { locale: Locale }) {
-  const [paused, setPaused] = useState(false);
+  const [playback, setPlayback] = useState<"off" | "playing" | "paused">(() =>
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "off"
+      : "playing",
+  );
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setPlayback(preference.matches ? "off" : "playing");
+    preference.addEventListener("change", update);
+    return () => preference.removeEventListener("change", update);
+  }, []);
+  const paused = playback !== "playing";
   const action =
     locale === "es-MX"
-      ? paused
-        ? "Reanudar animaciones de Ari"
-        : "Pausar animaciones de Ari"
-      : paused
-        ? "Resume Ari animations"
-        : "Pause Ari animations";
+      ? {
+          off: "Animar a Ari",
+          playing: "Pausar animaciones de Ari",
+          paused: "Reanudar animaciones de Ari",
+        }[playback]
+      : {
+          off: "Animate Ari",
+          playing: "Pause Ari animations",
+          paused: "Resume Ari animations",
+        }[playback];
   const gaze = useRef<SVGGElement>(null);
   useEffect(() => {
     const eyes = gaze.current;
     if (paused || !eyes) return;
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
     let idle: number | undefined;
     function reset() {
       window.clearTimeout(idle);
       eyes?.removeAttribute("transform");
     }
     function follow(event: PointerEvent) {
-      if (motion.matches) return;
       const rect = eyes?.ownerSVGElement?.getBoundingClientRect();
       if (!rect) return;
       const dx = event.clientX - rect.left - rect.width * 0.41;
@@ -155,22 +169,21 @@ export function AriLogin({ locale }: { locale: Locale }) {
       window.clearTimeout(idle);
       idle = window.setTimeout(reset, 2100);
     }
-    motion.addEventListener("change", reset);
+
     window.addEventListener("pointermove", follow);
     window.addEventListener("pointerdown", follow, { passive: true });
     return () => {
-      motion.removeEventListener("change", reset);
       window.removeEventListener("pointermove", follow);
       window.removeEventListener("pointerdown", follow);
       reset();
     };
   }, [paused]);
   return (
-    <div className="ari-scene" data-paused={paused}>
+    <div className="ari-scene" data-motion={playback}>
       <button
         className="ari-motion"
         type="button"
-        onClick={() => setPaused(!paused)}
+        onClick={() => setPlayback(paused ? "playing" : "paused")}
         aria-label={action}
         title={action}
       >
@@ -185,6 +198,7 @@ export function AriLogin({ locale }: { locale: Locale }) {
             d={paused ? "M5 2L18 10L5 18Z" : "M4 3H8V17H4Z M12 3H16V17H12Z"}
           />
         </svg>
+        {playback === "off" && <span>{action}</span>}
       </button>
       <div className="ari-portrait" aria-hidden="true">
         <img src="/ari.png" alt="" width="1254" height="1254" />

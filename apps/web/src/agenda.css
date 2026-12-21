@@ -826,7 +826,7 @@
 .ari-portrait svg {
   overflow: visible;
 }
-@media (prefers-reduced-motion: no-preference) {
+@media screen {
   .agenda-app .ari-motion {
     display: grid;
     place-items: center;
@@ -842,10 +842,10 @@
     background: transparent;
     border-radius: 50%;
   }
-  .ari-scene[data-paused="false"] .ari-open > g[transform] {
+  .ari-scene[data-motion="playing"] .ari-open > g[transform] {
     transition: transform 165ms cubic-bezier(0.16, 0.8, 0.28, 1);
   }
-  .ari-scene[data-paused="false"] .ari-blink {
+  .ari-scene[data-motion="playing"] .ari-blink {
     display: inline;
     animation: ari-blink 7.7s linear infinite;
     transform-box: fill-box;
@@ -866,7 +866,7 @@
       clip-path: inset(0);
     }
   }
-  .ari-scene[data-paused="false"] .ari-open > g:not([transform]) {
+  .ari-scene[data-motion="playing"] .ari-open > g:not([transform]) {
     animation: ari-look 6.8s cubic-bezier(0.22, 0.68, 0.32, 1) infinite;
   }
   @keyframes ari-look {
@@ -887,13 +887,23 @@
       transform: translate(14px, 18px);
     }
   }
-}
-@media (prefers-reduced-motion: no-preference) and (max-width: 850px),
-  (prefers-reduced-motion: no-preference) and (pointer: coarse) {
-  .ari-mobile {
+  .ari-scene[data-motion="off"] .ari-motion {
+    display: flex;
+    gap: 4px;
+    width: auto;
+    padding-inline: 10px;
+    font-size: 13px;
+    background: var(--surface);
+    border-radius: 22px;
+    box-shadow: 0 1px 6px #39235b20;
+  }
+  .ari-scene[data-motion="off"] .ari-portrait * {
+    animation: none;
+  }
+  .ari-scene:not([data-motion="off"]) .ari-mobile {
     display: inline;
   }
-  .ari-portrait img {
+  .ari-scene:not([data-motion="off"]) .ari-portrait img {
     opacity: 0;
   }
   .ari-scene {
@@ -915,7 +925,7 @@
     transform-origin: 577px 642px;
     animation: ari-lick var(--ari-cycle);
   }
-  .ari-closed {
+  .ari-scene:not([data-motion="off"]) .ari-closed {
     display: inline;
     animation: ari-rest 10s steps(1) infinite;
   }
@@ -1085,7 +1095,7 @@
       visibility: visible;
     }
   }
-  .ari-scene[data-paused="true"] .ari-portrait * {
+  .ari-scene[data-motion="paused"] .ari-portrait * {
     animation-play-state: paused;
   }
   .auth-layout:has(.ari-password:focus-within, .ari-password input[type="text"])
