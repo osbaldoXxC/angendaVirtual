@@ -1270,6 +1270,7 @@ export function NluConversation({
   transport,
   sessionKey,
   defaultZone = "",
+  interaction = "guided",
   locale,
   onClose,
   onApplied,
@@ -1278,6 +1279,7 @@ export function NluConversation({
   transport: NluTransport;
   sessionKey: string;
   defaultZone?: string;
+  interaction?: "chat" | "guided";
   locale: Locale;
   onClose: () => void;
   onApplied?: () => void;
@@ -1288,12 +1290,17 @@ export function NluConversation({
   const feedbackText = feedbackCopy[locale];
   const [text, setText] = useState("");
   const es = locale === "es-MX";
-  const [turns, setTurns] = useState<{ message: string; reply: string }[]>([]);
+  const chat = interaction === "chat";
+  const [turns, setTurns] = useState<
+    { message: string; reply: string; clarification?: boolean }[]
+  >([]);
   const [options, setOptions] = useState(false);
-  const reply = (value: string) =>
+  const reply = (value: string, clarification = false) =>
     setTurns((previous) =>
       previous.map((turn, index) =>
-        index === previous.length - 1 ? { ...turn, reply: value } : turn,
+        index === previous.length - 1
+          ? { ...turn, reply: value, clarification }
+          : turn,
       ),
     );
   const chatEnd = useRef<HTMLDivElement>(null);
@@ -1447,6 +1454,7 @@ export function NluConversation({
     event.preventDefault();
     if (busy) return;
     if (!text.trim()) {
+      if (chat) return;
       setNotice(t.unavailable);
       return;
     }
@@ -1454,11 +1462,12 @@ export function NluConversation({
     setOptions(false);
     if (revision === undefined) {
       setTurns((previous) => [
-        ...previous.slice(-9),
+        ...previous,
         { message: text.trim(), reply: "" },
       ]);
       setText("");
-    } else setTurns([]);
+      if (chat) instruction.current?.focus();
+    }
     const voice = transport.voice;
     const continuationId =
       revision === undefined ? textContinuation.current : undefined;
@@ -1545,15 +1554,14 @@ export function NluConversation({
         setNow(Date.now());
       } else if (result.status === "unavailable") {
         setNotice(t.unavailable);
-        if (revision === undefined) setText(text);
+        if (revision === undefined) {
+          if (chat) reply(t.unavailable);
+          else setText(text);
+        }
       } else {
         if (revision === undefined) {
-          reply(
-            es
-              ? "Pedí más información para entender el mensaje."
-              : "I asked for more information about the message.",
-          );
-          setText(text);
+          reply(result.questions.join("\n"), true);
+          if (!chat) setText(text);
         }
         setQuestions(result.questions);
         const next =
@@ -1593,7 +1601,10 @@ export function NluConversation({
     } catch {
       if (token === generation.current && !abort.signal.aborted) {
         setNotice(t.unavailable);
-        if (revision === undefined) setText(text);
+        if (revision === undefined) {
+          if (chat) reply(t.unavailable);
+          else setText(text);
+        }
       }
     } finally {
       if (token === generation.current) setBusy(false);
@@ -1776,7 +1787,9 @@ export function NluConversation({
         <div className="assistant-turn" key={index}>
           <p className="assistant-user-message">{turn.message}</p>
           {turn.reply &&
-            (index < turns.length - 1 ||
+            ((chat &&
+              (index < turns.length - 1 ||
+                (turn.clarification && !questions.length))) ||
               (views.length > 0 && !questions.length)) && (
               <p className="assistant-reply" role="status">
                 {turn.reply}
@@ -1859,7 +1872,11 @@ export function NluConversation({
         </details>
       )}
       {!stepClarification &&
-        questions.map((question, index) => <p key={index}>{question}</p>)}
+        questions.map((question, index) => (
+          <p role="status" key={index}>
+            {question}
+          </p>
+        ))}
       {stepClarification && !busy && (
         <MultiFollowUp
           text={stepClarification.text}
@@ -1878,9 +1895,13 @@ export function NluConversation({
           }}
         />
       )}
-      {clarify && !!text && !busy && (
+      {clarify && !busy && (text || turns.length > 0) && (
         <FollowUp
-          text={text}
+          text={
+            chat && transcriptRevision === undefined
+              ? (turns[turns.length - 1]?.message ?? text)
+              : text
+          }
           locale={locale}
           questions={questions}
           onApply={(command) => {
@@ -2042,9 +2063,9 @@ export function NluConversation({
             readOnly={busy && views.length > 0}
             disabled={!!voicePhase}
             onChange={(event) => {
-              if (transcriptRevision === undefined)
-                reset(!!event.target.value.trim());
-              else {
+              if (transcriptRevision === undefined) {
+                if (!chat) reset(!!event.target.value.trim());
+              } else {
                 speaker.stop();
                 setClarify(false);
                 setQuestions([]);
@@ -2065,7 +2086,12 @@ export function NluConversation({
         </button>
         <div className="assistant-preferences" data-expanded={options}>
           <p>
-            {t.localized} {t.clear}
+            {t.localized}{" "}
+            {chat
+              ? es
+                ? "Enviar otro mensaje sustituye las propuestas pendientes."
+                : "Sending another message replaces pending proposals."
+              : t.clear}
           </p>
           <label>
             {t.zone}
@@ -2115,7 +2141,7 @@ export function NluConversation({
               ? (es ? "Enviar mensaje · " : "Send message · ") + t.prepare
               : undefined
           }
-          disabled={busy}
+          disabled={busy || (chat && !text.trim())}
         >
           {busy
             ? t.loading

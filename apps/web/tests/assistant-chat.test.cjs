@@ -45,6 +45,16 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
         return route.fulfill({ status: 201, json: { id } });
       }
       if (endpoint === "/api/v1/ml/" + id) {
+        if (requests.at(-1) === "hola")
+          return route.fulfill({
+            json: {
+              status: "SUCCEEDED",
+              result: {
+                status: "clarification_required",
+                questions: ["¿Qué deseas hacer con tu agenda?"],
+              },
+            },
+          });
         return route.fulfill({
           json: {
             status: "SUCCEEDED",
@@ -87,12 +97,15 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
       });
     });
     await page.goto("https://agenda.invalid/");
-    await page.addStyleTag({
-      content: outputFiles.find((f) => f.path.endsWith(".css")).text,
-    });
-    await page.addScriptTag({
-      content: outputFiles.find((f) => f.path.endsWith(".js")).text,
-    });
+    const mount = async () => {
+      await page.addStyleTag({
+        content: outputFiles.find((f) => f.path.endsWith(".css")).text,
+      });
+      await page.addScriptTag({
+        content: outputFiles.find((f) => f.path.endsWith(".js")).text,
+      });
+    };
+    await mount();
     const button = (name) => page.getByRole("button", { name });
     await page
       .locator(".av-rail nav")
@@ -155,6 +168,58 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
     assert.ok(loads > before);
     await page.getByRole("button", { name: "Cerrar", exact: true }).click();
     assert.equal(await page.locator(".assistant-user-message").count(), 0);
+    const navigate = async (name) =>
+      page
+        .locator(".av-rail nav")
+        .getByRole("button", { name, exact: true })
+        .click();
+    await navigate("Asistente");
+    const question = page.getByText("¿Qué deseas hacer con tu agenda?", {
+      exact: true,
+    });
+    await field.fill("hola");
+    await field.press("Enter");
+    assert.equal(await field.inputValue(), "");
+    await field.fill("sig");
+    await question.waitFor();
+    assert.equal(await field.inputValue(), "sig");
+    await field.fill("");
+    assert.equal(await question.isVisible(), true);
+    assert.equal(
+      await page.locator(".assistant-user-message").innerText(),
+      "hola",
+    );
+    await field.fill("hola");
+    await button("Enviar mensaje").click();
+    await question.nth(1).waitFor();
+    assert.equal(await field.inputValue(), "");
+    assert.deepEqual(
+      await page.locator(".assistant-user-message").allTextContents(),
+      ["hola", "hola"],
+    );
+    assert.equal(
+      await page
+        .getByText("Pedí más información para entender el mensaje.")
+        .count(),
+      0,
+    );
+    assert.equal(new URL(page.url()).search, "?seccion=asistente");
+    await navigate("Avisos");
+    assert.equal(new URL(page.url()).search, "?seccion=avisos");
+    await page.goBack();
+    await field.waitFor();
+    assert.equal(await question.count(), 2);
+    await page.goForward();
+    await page.locator('[data-page="alerts"]').waitFor();
+    await page.reload();
+    await mount();
+    await page.locator('[data-ready="true"][data-page="alerts"]').waitFor();
+    await navigate("Asistente");
+    await page.reload();
+    await mount();
+    await field.waitFor();
+    assert.equal(await page.locator(".assistant-user-message").count(), 0);
+    assert.deepEqual(actions, [{ action: "confirm", proposalId: id }]);
   } finally {
     await browser.close();
   }

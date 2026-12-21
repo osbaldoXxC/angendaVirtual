@@ -9,6 +9,35 @@ export const routes = [
   "settings",
 ] as const;
 export type WorkspacePage = (typeof routes)[number];
+const sections: Record<WorkspacePage, string> = {
+  agenda: "agenda",
+  requests: "solicitudes",
+  alerts: "avisos",
+  assistant: "asistente",
+  settings: "configuracion",
+};
+
+export function currentSection(): WorkspacePage {
+  if (typeof window === "undefined" || !window.location) return "agenda";
+  const slug = new URLSearchParams(window.location.search).get("seccion");
+  return routes.find((page) => sections[page] === slug) ?? "agenda";
+}
+
+export function navigateSection(page: WorkspacePage, replace = false) {
+  if (
+    typeof window === "undefined" ||
+    !window.location ||
+    !/^https?:$/.test(window.location.protocol)
+  )
+    return;
+  const url = new URL(window.location.href);
+  if (currentSection() === page && !replace) return;
+  url.hash = "";
+  url.searchParams.set("seccion", sections[page]);
+  if (replace) window.history.replaceState(null, "", url);
+  else window.history.pushState(null, "", url);
+}
+
 const names = {
   "es-MX": {
     agenda: "Agenda",

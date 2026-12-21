@@ -48,6 +48,8 @@ import {
   LocationLabel,
   PageHeading,
   type WorkspacePage,
+  currentSection,
+  navigateSection,
 } from "./WorkspaceNavigation";
 import "./agenda.css";
 import "./calendar-design.css";
@@ -100,7 +102,7 @@ export function AgendaApp({
     if (previous !== stage && previous !== "checking")
       authTitle.current?.focus();
   }, [stage]);
-  const [page, setPage] = useState<WorkspacePage>("agenda");
+  const [page, setPage] = useState<WorkspacePage>(currentSection);
   const content = useRef<HTMLElement>(null);
   const [civilRevision, refreshCivil] = useState(0);
   const [civilDraft, setCivilDraft] = useState<CivilPreset | null>(null);
@@ -108,8 +110,9 @@ export function AgendaApp({
   const sharedArea = useRef<HTMLDivElement>(null);
   const searchArea = useRef<HTMLDivElement>(null);
   function go(next: WorkspacePage, target?: HTMLElement | null) {
+    navigateSection(next);
     setPage(next);
-    setNluOpen(next === "assistant");
+    if (next === "assistant") setNluOpen(true);
     if (content.current)
       window.requestAnimationFrame(() => {
         const el = target ?? content.current;
@@ -123,6 +126,17 @@ export function AgendaApp({
   const es = locale === "es-MX";
   const [assignOpen, setAssignOpen] = useState(false);
   const [nluOpen, setNluOpen] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.addEventListener) return;
+    const restore = () => {
+      const next = currentSection();
+      setPage(next);
+      if (next === "assistant") setNluOpen(true);
+      content.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
   const [editor, setEditor] = useState<
     "create" | "edit" | "cancel" | "complete" | "delete" | null
   >(null);
@@ -171,7 +185,7 @@ export function AgendaApp({
 
   const clearPrivate = useCallback(() => {
     generation.current++;
-    setPage("agenda");
+    setPage(currentSection());
     setCivilDraft(null);
     setBusy(false);
     setNluOpen(false);
@@ -224,6 +238,8 @@ export function AgendaApp({
         setStage("offline");
         return;
       }
+      setPage(currentSection());
+      setNluOpen(currentSection() === "assistant");
       setActiveTurn(turn);
       setCurrentSession(data.currentSessionId);
       setNotice(null);
@@ -506,6 +522,7 @@ export function AgendaApp({
     }
   }
   async function signOut() {
+    navigateSection("agenda", true);
     clearPrivate();
     const turn = generation.current;
     setStage("login");
@@ -772,11 +789,12 @@ export function AgendaApp({
             {nluTransport && currentSession && (
               <div
                 className="av-assistant"
-                hidden={page !== "assistant" && page !== "agenda"}
+                hidden={page !== "assistant" && (nluOpen || page !== "agenda")}
               >
                 {nluOpen ? (
                   <NluConversation
                     key={currentSession}
+                    interaction="chat"
                     transport={nluTransport}
                     sessionKey={currentSession}
                     defaultZone={
@@ -796,7 +814,10 @@ export function AgendaApp({
                         setAppointment(null);
                       void loadAppointments();
                     })}
-                    onClose={forActiveSession(() => go("agenda"))}
+                    onClose={forActiveSession(() => {
+                      setNluOpen(false);
+                      go("agenda");
+                    })}
                     onUnauthorized={expireSession}
                   />
                 ) : (
@@ -1460,6 +1481,7 @@ export function AgendaApp({
                 locale={locale}
                 onRevocation={forActiveSession(() => {
                   setNluOpen(false);
+                  navigateSection("agenda", true);
                   setPage("agenda");
                   detailEpoch.current++;
                   detailCache.current.clear();
