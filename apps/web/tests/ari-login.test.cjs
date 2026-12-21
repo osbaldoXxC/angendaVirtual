@@ -19,6 +19,8 @@ test("Ari reacts to the pointer and password without changing sign-in", async ()
   try {
     const page = await browser.newPage({
       viewport: { width: 1280, height: 800 },
+      hasTouch: true,
+      reducedMotion: "no-preference",
     });
     page.setDefaultTimeout(6000);
     const origin = "https://agenda-fixture.test";
@@ -71,7 +73,23 @@ test("Ari reacts to the pointer and password without changing sign-in", async ()
     assert.equal(alpha[0], 0);
     assert.ok(alpha[1] > 240);
     const eyes = page.locator(".ari-open > g");
+    const pupil = eyes.locator("ellipse").first();
+    await page.mouse.move(20, 370);
+    const settle = () =>
+      eyes.evaluate((el) =>
+        Promise.all(
+          el
+            .getAnimations()
+            .filter((a) => a instanceof CSSTransition)
+            .map((a) => a.finished),
+        ),
+      );
+    await settle();
+    const left = await pupil.boundingBox();
     await page.mouse.move(1000, 370);
+    await settle();
+    const right = await pupil.boundingBox();
+    assert.ok(right.x - left.x > 15);
     assert.match(await eyes.getAttribute("transform"), /translate/);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.waitForFunction(
@@ -102,6 +120,61 @@ test("Ari reacts to the pointer and password without changing sign-in", async ()
         ),
       );
     }
+    const portrait = page.locator(".ari-portrait");
+    const animations = () =>
+      portrait.evaluate((el) =>
+        el.getAnimations({ subtree: true }).map((a) => a.animationName),
+      );
+    assert.deepEqual(await animations(), []);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.setViewportSize({ width: 390, height: 820 });
+    const names = await animations();
+    for (const name of [
+      "ari-look",
+      "ari-wave",
+      "ari-wrist",
+      "ari-blink",
+      "ari-swish",
+      "ari-bow",
+      "ari-lick",
+    ])
+      assert.ok(names.includes(name), name);
+    await page.touchscreen.tap(350, 150);
+    assert.match(await eyes.getAttribute("transform"), /translate/);
+    const pose = async (time) =>
+      portrait.evaluate((el, time) => {
+        for (const animation of el.getAnimations({ subtree: true }))
+          animation.currentTime = time;
+        const matrix = (part) =>
+          getComputedStyle(el.querySelector(part)).transform;
+        return {
+          arm: matrix(".ari-arm"),
+          tail: matrix(".ari-tail"),
+          head: matrix(".ari-head"),
+          tongue: el.querySelector(".ari-tongue").getBoundingClientRect()
+            .height,
+        };
+      }, time);
+    const wave = await pose(900);
+    const swing = await pose(1900);
+    assert.notEqual(wave.arm, swing.arm);
+    assert.notEqual(wave.tail, swing.tail);
+    const lick = await pose(6000);
+    assert.notEqual(wave.head, lick.head);
+    assert.ok(lick.tongue > 15 && wave.tongue < 1);
+    await page.getByRole("button", { name: "Pause Ari animations" }).click();
+    assert.ok(
+      await portrait.evaluate((el) =>
+        el
+          .getAnimations({ subtree: true })
+          .every((a) => a.playState === "paused"),
+      ),
+    );
+    await page.getByRole("button", { name: "Resume Ari animations" }).click();
+    await password.focus();
+    await closed.waitFor();
+    assert.deepEqual(await animations(), []);
+    assert.ok(await page.locator(".ari-tongue").isHidden());
     await page.getByRole("button", { name: "Create account" }).click();
     await image.waitFor({ state: "detached" });
   } finally {
