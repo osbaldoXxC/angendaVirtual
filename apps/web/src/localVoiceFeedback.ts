@@ -158,6 +158,13 @@ export function createLocalVoiceFeedback(onState: (state: Playback) => void) {
       synth.speak(utterance);
     } catch {
       if (current !== playback) return;
+      if (
+        playback?.submitted &&
+        (playback.started || synth.pending || synth.speaking)
+      ) {
+        finish("unavailable");
+        return;
+      }
       if (playback) detach(playback.utterance);
       current = undefined;
       emit("unavailable");

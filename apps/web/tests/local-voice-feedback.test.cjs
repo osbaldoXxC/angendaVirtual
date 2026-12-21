@@ -195,6 +195,43 @@ test("a failed playback control retires the notice and preserves the text fallba
   assert.equal(states.at(-1), "playing");
 });
 
+test("an exception after submitting a notice stops the owned playback", async () => {
+  const { window, synth, calls } = fake([
+    { lang: "es-MX", localService: true },
+  ]);
+  const states = [];
+  const controller = (await load(window)).createLocalVoiceFeedback((state) =>
+    states.push(state),
+  );
+  const speak = synth.speak;
+  let lateEnd;
+  synth.speak = (utterance) => {
+    speak(utterance);
+    lateEnd = utterance.onend;
+    synth.speaking = true;
+    utterance.onstart();
+    throw new Error("Synthetic failure after the engine accepted the notice");
+  };
+  synth.cancel = () => {
+    calls.push(["cancel"]);
+    synth.speaking = false;
+  };
+  controller.play("answer", 1);
+  assert.deepEqual(
+    calls.map(([operation]) => operation),
+    ["speak", "cancel"],
+  );
+  assert.equal(states.at(-1), "unavailable");
+  assert.equal(calls[0][1].onend, null);
+  lateEnd();
+  assert.equal(states.at(-1), "unavailable");
+
+  synth.speak = speak;
+  controller.play("review", 1);
+  assert.equal(calls.at(-1)[0], "speak");
+  assert.equal(states.at(-1), "playing");
+});
+
 test("speech selection is silent without fresh verified permission or consent", async () => {
   const { selectLocalSpeech } = await load({});
   const parts = [
