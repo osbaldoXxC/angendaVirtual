@@ -97,13 +97,25 @@ describe("PostgreSQL persistence constraints", () => {
 
   it("uses the unique owner index for scoped calendar lookup", async () => {
     await prisma.$transaction(async (tx) => {
-      // Force index consideration in this tiny synthetic dataset; this is not a benchmark.
+      // A one-row table can favor scanning the covering (id, owner_id) index.
+      // Give the planner distinct owners across multiple pages for this lookup.
+      await tx.$executeRaw`SAVEPOINT lookup_sample`;
+      await tx.$executeRaw`
+        WITH sample AS (
+          INSERT INTO users (id)
+          SELECT gen_random_uuid() FROM generate_series(1, 2048)
+          RETURNING id
+        )
+        INSERT INTO calendars (id, owner_id)
+        SELECT gen_random_uuid(), id FROM sample
+      `;
       await tx.$executeRaw`SET LOCAL enable_seqscan = off`;
       const plan = await tx.$queryRaw`
         EXPLAIN (FORMAT JSON)
         SELECT id FROM calendars WHERE owner_id = ${owners[0]}::uuid
       `;
       expect(JSON.stringify(plan)).toContain("calendars_owner_id_key");
+      await tx.$executeRaw`ROLLBACK TO SAVEPOINT lookup_sample`;
     });
   });
 
