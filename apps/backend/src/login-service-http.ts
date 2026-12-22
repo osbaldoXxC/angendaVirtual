@@ -57,7 +57,13 @@ export function createConnectedLoginRouter(
     channel,
     start: start.start,
     resend: resend.resend,
-    complete: ({ challengeId, attemptToken, code, selectedSessionId }) =>
+    complete: ({
+      challengeId,
+      attemptToken,
+      code,
+      selectedSessionId,
+      device,
+    }) =>
       completeLoginAndIssueSession(
         prisma,
         challengeId,
@@ -66,6 +72,7 @@ export function createConnectedLoginRouter(
         key,
         selectedSessionId,
         clock,
+        device,
       ),
   });
 }

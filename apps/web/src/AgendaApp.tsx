@@ -348,10 +348,33 @@ export function AgendaApp({
     setNotice(null);
     const turn = generation.current;
     try {
-      const response = await post("/api/v1/auth/login", { email, password });
+      const response = await post("/api/v1/auth/login", {
+        email,
+        password,
+        ...(stage === "selection" && selected
+          ? { selectedSessionId: selected }
+          : {}),
+      });
       if (turn !== generation.current) return;
       setVisiblePassword(false);
+      if (response.status === 409) {
+        const data = await response.json().catch(() => null);
+        if (turn !== generation.current) return;
+        if (
+          data?.status === "selection-required" &&
+          Array.isArray(data.sessions)
+        ) {
+          setChallenge(null);
+          setSessions(data.sessions);
+          setStage("selection");
+          return;
+        }
+      }
       setPassword("");
+      if (response.status === 204) {
+        await checkSession();
+        return;
+      }
       if (response.status !== 202) {
         setNotice("invalid");
         return;
@@ -378,7 +401,10 @@ export function AgendaApp({
   }
   async function verify(event: FormEvent) {
     event.preventDefault();
-    if (!challenge) return;
+    if (!challenge) {
+      if (stage === "selection" && selected) await start(event);
+      return;
+    }
     setBusy(true);
     setNotice(null);
     const turn = generation.current;

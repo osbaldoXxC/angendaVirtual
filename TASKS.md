@@ -1197,3 +1197,12 @@ T-030b · [PR #126](https://github.com/osbaldoXxC/angendaVirtual/pull/126) integ
 - **Modelo sugerido:**
 - **Modelo asignado por el orquestador:**
 - **Estado:** TODO / IN_PROGRESS / BLOCKED / DONE
+
+### T-033 — Seguridad — Dispositivos verificados en LOGIN
+
+- Estado IN_PROGRESS · Máquina A. Solicitud directa del propietario para registro y acceso posterior en web y móvil.
+- Base local 2ae3b35. Reserva de seguridad, migraciones y esquema antes de implementar. Sin cambios de APPROVAL, recuperación, límites ni verificación de contraseña.
+- Rutas de backend en apps/backend/src: trusted-device.ts, login-http.ts, login-start.ts, login-service-http.ts, connected-application.ts, complete-login.ts, registration-router.ts, registration-service.ts. Prisma schema.prisma y migración 20261221000100_verified_devices. Pruebas apps/backend/tests/verified-device*.ts.
+- Rutas de cliente web en apps/web/src: AgendaApp.tsx, http.ts, Registration.tsx, mensajes de acceso. Cliente móvil en apps/mobile/src: MobileApp.tsx, session/mobile-session.ts, session/secure-refresh-store.ts y pruebas de sesión. Pruebas web apps/web/tests/verified-device*.cjs. Contrato docs/backend/CONTRATO-API.md.
+- Aceptación: registro válido reconoce la instalación, contraseña siempre obligatoria, dispositivo desconocido exige código correcto, cierre ordinario conserva reconocimiento, credencial cambiada lo invalida. Verificación con datos sintéticos y pnpm verify.
+- Evidencia local 2026-12-21 sobre base 2ae3b35, Windows y datos sintéticos. PASS en pnpm verify (8653 Vitest aprobadas, 37 omitidas, 30 Node aprobadas), 3 pruebas de verified-device.integration.test.ts con PostgreSQL y reingreso tras logout en Edge con API del mismo origen. QA dirigida de qa_visual, 51 pruebas aprobadas. Pendientes integración y prueba nativa de SecureStore en dispositivo. Sin publicación.

@@ -108,7 +108,19 @@ model AssistantInvitation {
   @@map("assistant_invitations")
 }
 
+model VerifiedDevice {
+  digest String @id @db.Char(64)
+  userId String @map("user_id") @db.Uuid
+  channel String @db.Text
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  credential UserCredential @relation(fields:[userId], references:[userId], onDelete:Cascade, onUpdate:Restrict)
+
+  @@index([userId, expiresAt])
+  @@map("verified_devices")
+}
+
 model UserCredential {
+  verifiedDevices VerifiedDevice[]
   userId       String   @id @map("user_id") @db.Uuid
   localPart    String   @map("local_part") @db.Text
   domainAscii  String   @map("domain_ascii") @db.Text

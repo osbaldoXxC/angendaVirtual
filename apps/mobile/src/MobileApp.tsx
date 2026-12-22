@@ -603,13 +603,34 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
       if (turn === generation.current) setBusy(false);
     }
   }
-  async function start() {
+  async function start(selectedSessionId?: string) {
     if (!transport || !email || !password) return;
     setBusy(true);
     setNotice(null);
     const turn = generation.current;
     try {
-      const response = await transport.start(email, password);
+      const response = selectedSessionId
+        ? await transport.start(email, password, selectedSessionId)
+        : await transport.start(email, password);
+      if (turn !== generation.current) return;
+      if (response.status === 409) {
+        const data = await response.json().catch(() => null);
+        if (turn !== generation.current) return;
+        if (
+          data?.status === "selection-required" &&
+          Array.isArray(data.sessions)
+        ) {
+          setChallenge(null);
+          setSessions(data.sessions);
+          setStage("selection");
+          return;
+        }
+      }
+      if (response.status === 200) {
+        setPassword("");
+        await loadSession(turn);
+        return;
+      }
       setPassword("");
       if (turn !== generation.current) return;
       if (response.status !== 202) {
@@ -1898,7 +1919,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
               onChangeText={setPassword}
               style={styles.input}
             />
-            {button(t.signIn, start)}
+            {button(t.signIn, () => start())}
             {button(
               t.registrationOpen,
               () => {
@@ -1963,7 +1984,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
               <View key={session.id}>
                 {button(
                   session.deviceLabel || t.unnamed,
-                  () => verify(session.id),
+                  () => (challenge ? verify(session.id) : start(session.id)),
                   true,
                 )}
               </View>

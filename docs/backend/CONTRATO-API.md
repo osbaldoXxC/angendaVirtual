@@ -41,7 +41,7 @@ Invitaciones por correo: consultar contrato específico. Revalidar acceso en tod
 Contratos candidatos v1.6: alta y desafío 2FA con sesión parcial restringida; rutas finales y parámetros del código por correo sujetos a A01. Aceptar invitación solo antes de 48 h y con correo verificado/2FA. Operación de revocar vínculo solo propietario, idempotente y transaccional con devolución de diligencias. /complete actualiza realización propia y devuelve estado agregado autorizado; no aceptar estado agregado arbitrario del cliente.
 
 ## Actualización v1.7
-v1.7: login devuelve desafío parcial, nunca sesión completa hasta código válido. Rutas candidatas de desafío/recuperación en CODIGO-CORREO-Y-RECUPERACION.md. Preferencias generales y por cita, registro/revocación de dispositivo, buzón y recordatorios requieren contratos A01; scope y campos derivados de sesión. Revocación cancela solicitudes pendientes atómicamente.
+T-033. LOGIN exige contraseña y devuelve desafío parcial hasta validar el código, salvo en una instalación ya verificada para esa cuenta y canal. Rutas candidatas de desafío/recuperación en CODIGO-CORREO-Y-RECUPERACION.md. Preferencias generales y por cita, registro/revocación de dispositivo, buzón y recordatorios requieren contratos A01; scope y campos derivados de sesión. Revocación cancela solicitudes pendientes atómicamente.
 
 ## Actualización v1.8
 LOGIN: 10 minutos y cinco fallos por desafío, 10 códigos de recuperación. Contratos candidatos de preferencias deberán permitir unión y selección de destinatarios por propietario, con revalidación y con propietario y responsables inicialmente seleccionados, sin intervalos predeterminados inventados.
@@ -313,3 +313,9 @@ La respuesta incluye hasta 50 citas propias vigentes y marca la cobertura parcia
 En `POST /api/v1/ml/`, el campo opcional `conversationId` identifica el historial. Un valor nulo inicia un chat y un UUID continúa uno vigente. Su ausencia conserva el contrato anterior. El servidor revalida actor, propietario, sesión y revisión del vínculo. El resultado publicado devuelve `conversationId` al guardar el turno o null si no se guardó. El identificador de historial no concede acceso ni sustituye a `continuationId`.
 
 `GET /api/v1/ml/history/recent/:ownerId` devuelve hasta diez conversaciones privadas por ámbito, ordenadas por último mensaje vigente, con `lastUsed` en ISO 8601. Al crear una conversación se conservan las diez más recientes de ese ámbito. La lectura de mensajes sigue en `GET /api/v1/ml/history/:ownerId/:conversationId`. Reabrir no renueva los 30 días de cada mensaje ni el contexto de 30 minutos. Las respuestas recuperadas son texto sin credenciales, tokens de confirmación ni acciones ejecutables.
+
+### T-033 · Reconocimiento de instalación
+
+Con `X-Agenda-Remember: 1`, verificar el correo en el registro o completar LOGIN con código emite una credencial aleatoria para la cuenta y canal. El registro por sí solo no abre sesión. Web usa la cookie `__Host-agenda_verified` (HttpOnly, Secure, SameSite=Strict, Path=/). Móvil usa `X-Agenda-Device` en respuesta y al iniciar sesión, con almacenamiento en SecureStore. La instalación conserva la última cuenta verificada. El servidor conserva solo la huella del secreto con su cuenta, canal y vencimiento.
+
+Tras validar la contraseña, POST /auth/login con credencial vigente abre sesión (204 web, 200 móvil) y rota la credencial por 365 días. Al alcanzar el límite de sesiones, 409 permite repetir con selectedSessionId propio. Sin reconocimiento se conserva el desafío 202. El cierre ordinario conserva el reconocimiento. Cambiar contraseña o correo lo invalida. No afecta a APPROVAL ni a recuperación. Evitar registrar cabeceras de credenciales y cookies.

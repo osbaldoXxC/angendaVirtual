@@ -1,4 +1,6 @@
 export type RefreshStore = {
+  readDevice?(): Promise<string | null>;
+  writeDevice?(token: string): Promise<void>;
   read(): Promise<string | null>;
   write(value: string): Promise<void>;
   remove(): Promise<void>;
@@ -52,6 +54,36 @@ export function createMobileSession(origin: string, store: RefreshStore) {
         ...options.headers,
       },
     });
+  }
+  async function deviceRequest(path: string, body: object, turn: number) {
+    const enabled = !!(store.readDevice && store.writeDevice);
+    const device =
+      enabled && path === "/api/v1/auth/login"
+        ? await store.readDevice?.().catch(() => null)
+        : null;
+    if (generation !== turn) throw Error("Session locked");
+    const response = await request(path, {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: {
+        ...(enabled ? { "X-Agenda-Remember": "1" } : {}),
+        ...(device && tokenPattern.test(device)
+          ? { "X-Agenda-Device": device }
+          : {}),
+      },
+    });
+    if (
+      enabled &&
+      generation === turn &&
+      (response.status === 204 || response.status === 200)
+    ) {
+      const token = response.headers?.get("X-Agenda-Device");
+      if (token && tokenPattern.test(token))
+        await serialize(async () => {
+          if (generation === turn) await store.writeDevice?.(token);
+        }).catch(() => undefined);
+    }
+    return response;
   }
   async function install(tokens: Tokens, turn: number) {
     if (
@@ -153,16 +185,29 @@ export function createMobileSession(origin: string, store: RefreshStore) {
       });
     },
     async verifyRegistration(email: string, code: string, password: string) {
-      return request("/api/v1/auth/email/verify", {
-        method: "POST",
-        body: JSON.stringify({ email, code, password }),
-      });
+      return deviceRequest(
+        "/api/v1/auth/email/verify",
+        { email, code, password },
+        generation,
+      );
     },
-    async start(email: string, password: string) {
-      return request("/api/v1/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-      });
+    async start(email: string, password: string, selectedSessionId?: string) {
+      const turn = generation;
+      const response = await deviceRequest(
+        "/api/v1/auth/login",
+        {
+          email,
+          password,
+          ...(selectedSessionId ? { selectedSessionId } : {}),
+        },
+        turn,
+      );
+      if (response.status === 200) {
+        await install(await response.json(), turn);
+        if (turn !== generation) throw Error("Session locked");
+        privateAccess = true;
+      }
+      return response;
     },
     async verify(input: {
       challengeId: string;
@@ -171,10 +216,11 @@ export function createMobileSession(origin: string, store: RefreshStore) {
       selectedSessionId?: string;
     }) {
       const turn = generation;
-      const response = await request("/api/v1/auth/login/verify", {
-        method: "POST",
-        body: JSON.stringify(input),
-      });
+      const response = await deviceRequest(
+        "/api/v1/auth/login/verify",
+        input,
+        turn,
+      );
       if (response.status !== 200) return response;
       await install(await response.json(), turn);
       if (generation !== turn) throw new Error("Session locked");

@@ -112,7 +112,13 @@ export function createConnectedApplication(
       login: {
         start: start.start,
         resend: resend.resend,
-        complete: ({ challengeId, attemptToken, code, selectedSessionId }) =>
+        complete: ({
+          challengeId,
+          attemptToken,
+          code,
+          selectedSessionId,
+          device,
+        }) =>
           completeLoginAndIssueSession(
             prisma,
             challengeId,
@@ -121,6 +127,7 @@ export function createConnectedApplication(
             loginKey,
             selectedSessionId,
             clock,
+            device,
           ),
       },
       recovery: { prisma, clock, reauth },

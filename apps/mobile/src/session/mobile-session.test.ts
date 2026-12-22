@@ -294,3 +294,44 @@ describe("T-015: current session validation after LOGIN", () => {
     await expect(session.read(privatePath)).resolves.toBeInstanceOf(Response);
   });
 });
+
+it("remembers registration separately and rotates the secure device proof on password login", async () => {
+  const { store, request } = fixture();
+  const proof = "D".repeat(42) + "A";
+  const replacement = "E".repeat(42) + "A";
+  const writeDevice = vi.fn(async (_value: string) => {});
+  const session = createMobileSession(origin, {
+    ...store,
+    readDevice: async () => proof,
+    writeDevice,
+  });
+  request
+    .mockResolvedValueOnce(
+      new Response(null, {
+        status: 204,
+        headers: { "X-Agenda-Device": proof },
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json(
+        { accessToken, refreshToken },
+        { headers: { "X-Agenda-Device": replacement } },
+      ),
+    );
+  await session.verifyRegistration(
+    "synthetic@example.invalid",
+    loginProof.code,
+    "synthetic",
+  );
+  expect(writeDevice).toHaveBeenCalledWith(proof);
+  expect(store.write).not.toHaveBeenCalled();
+  await session.start("synthetic@example.invalid", "synthetic");
+  const options = request.mock.calls[1]?.[1];
+  expect(options?.headers).toMatchObject({
+    "X-Agenda-Device": proof,
+    "X-Agenda-Remember": "1",
+  });
+  expect(options?.body).not.toContain(proof);
+  expect(writeDevice).toHaveBeenLastCalledWith(replacement);
+  expect(store.write).toHaveBeenCalledWith(refreshToken);
+});
