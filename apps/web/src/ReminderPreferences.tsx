@@ -170,7 +170,12 @@ export function ReminderPreferences({
           : "Enter up to 20 unique offsets in milliseconds, separated by commas: from 60000 (1 minute) to 31536000000 (365 days). Leave empty for none."}
       </p>
       {message && <p role="status">{message}</p>}
-      <button type="button" disabled={busy} onClick={() => void load()}>
+      <button
+        type="button"
+        style={{ minHeight: 44 }}
+        disabled={busy}
+        onClick={() => void load()}
+      >
         {es ? "Cargar preferencias" : "Load preferences"}
       </button>
       {loaded && (
@@ -210,7 +215,13 @@ export function ReminderPreferences({
             </label>
           )}
           <details open={!active}>
-            <summary>
+            <summary
+              style={{
+                minHeight: 44,
+                paddingBlock: 10,
+                boxSizing: "border-box",
+              }}
+            >
               {es ? "Intervalos personalizados" : "Custom offsets"}
             </summary>
             <label>

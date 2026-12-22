@@ -1037,7 +1037,12 @@ export function AppointmentEditor({
         </div>
         <aside className="appointment-form__aside">
           <div className="appointment-form__aside-icon" aria-hidden="true">
-            ✦
+            <svg width="16" height="16" viewBox="0 0 16 16" focusable="false">
+              <path
+                fill="currentColor"
+                d="M8 0Q9 7 16 8Q9 9 8 16Q7 9 0 8Q7 7 8 0Z"
+              />
+            </svg>
           </div>
           <h3>
             {locale === "es-MX"

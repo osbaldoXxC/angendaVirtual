@@ -2031,8 +2031,9 @@ it.skipIf(process.env.AGENDA_TEST_PREPARED !== "1")(
             const first = await submitRetryTurn(text);
             if (first.status !== "admitted")
               throw new Error("Expected a retryable synthetic turn");
-            await vi.waitFor(() => expect(loseRetryReply).toBe(false));
+            // Synchronize with Redis rotation before checking the lost reply.
             const pair = await rotated.promise;
+            await vi.waitFor(() => expect(loseRetryReply).toBe(false));
             expect(pair.jobId).toBe(first.jobId);
             expect(pair.original).not.toBe(pair.replacement);
             await vi.waitFor(

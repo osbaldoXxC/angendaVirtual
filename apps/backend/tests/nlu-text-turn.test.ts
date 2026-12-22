@@ -66,7 +66,11 @@ $pcm = [IO.MemoryStream]::new()
 $wav = [IO.MemoryStream]::new()
 $writer = [IO.BinaryWriter]::new($wav)
 try {
-  $s.SelectVoice('Microsoft Helena Desktop')
+  $voices = @($s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq 'es' })
+  if (!$voices.Count) { throw 'Spanish SAPI voice required for synthetic STT' }
+  $preferred = $voices | Where-Object { $_.VoiceInfo.Name -eq 'Microsoft Helena Desktop' } | Select-Object -First 1
+  if (!$preferred) { $preferred = $voices[0] }
+  $s.SelectVoice($preferred.VoiceInfo.Name)
   $format = [System.Speech.AudioFormat.SpeechAudioFormatInfo]::new(16000,[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,[System.Speech.AudioFormat.AudioChannel]::Mono)
   $s.SetOutputToAudioStream($pcm,$format)
   $s.Speak($env:AGENDA_SYNTHETIC_UTTERANCE)
@@ -2124,12 +2128,9 @@ describe("NLU text job to server turn", () => {
     "asks for a literal title after spoken completion and binds only its reviewed revision",
     async () => {
       const wav = await syntheticWav("completion");
-      const lab = join(
-        process.env.LOCALAPPDATA!,
-        "AgendaVirtual",
-        "ML",
-        "stt-lab",
-      );
+      const lab =
+        process.env.AGENDA_STT_SYNTHETIC_LAB ??
+        join(process.env.LOCALAPPDATA!, "AgendaVirtual", "ML", "stt-lab");
       const source = resolve("packages/agenda_nlu/src");
       const transcribe = pythonWavTranscription(
         join(lab, "venv", "Scripts", "python.exe"),
@@ -2137,14 +2138,15 @@ describe("NLU text job to server turn", () => {
         join(lab, "vosk-model-small-es-0.42"),
       );
       const infer = pythonTextInference(
-        join(
-          homedir(),
-          ".codex",
-          "venvs",
-          "agenda-torch",
-          "Scripts",
-          "python.exe",
-        ),
+        process.env.AGENDA_PYTHON ??
+          join(
+            homedir(),
+            ".codex",
+            "venvs",
+            "agenda-torch",
+            "Scripts",
+            "python.exe",
+          ),
         source,
         process.env.LOCALAPPDATA!,
         "experimental-titles-int8",
@@ -2231,12 +2233,9 @@ describe("NLU text job to server turn", () => {
     "prepares a %s creation from reviewed audio without writes",
     async (utterance) => {
       const wav = await syntheticWav(utterance);
-      const lab = join(
-        process.env.LOCALAPPDATA!,
-        "AgendaVirtual",
-        "ML",
-        "stt-lab",
-      );
+      const lab =
+        process.env.AGENDA_STT_SYNTHETIC_LAB ??
+        join(process.env.LOCALAPPDATA!, "AgendaVirtual", "ML", "stt-lab");
       const source = resolve("packages/agenda_nlu/src");
       const transcribe = pythonWavTranscription(
         join(lab, "venv", "Scripts", "python.exe"),
@@ -2244,14 +2243,15 @@ describe("NLU text job to server turn", () => {
         join(lab, "vosk-model-small-es-0.42"),
       );
       const infer = pythonTextInference(
-        join(
-          homedir(),
-          ".codex",
-          "venvs",
-          "agenda-torch",
-          "Scripts",
-          "python.exe",
-        ),
+        process.env.AGENDA_PYTHON ??
+          join(
+            homedir(),
+            ".codex",
+            "venvs",
+            "agenda-torch",
+            "Scripts",
+            "python.exe",
+          ),
         source,
         process.env.LOCALAPPDATA!,
         utterance === "civil"
@@ -2391,12 +2391,9 @@ describe("NLU text job to server turn", () => {
     "answers an unedited spoken query across local midnight",
     async () => {
       const wav = await syntheticWav("tomorrow");
-      const lab = join(
-        process.env.LOCALAPPDATA!,
-        "AgendaVirtual",
-        "ML",
-        "stt-lab",
-      );
+      const lab =
+        process.env.AGENDA_STT_SYNTHETIC_LAB ??
+        join(process.env.LOCALAPPDATA!, "AgendaVirtual", "ML", "stt-lab");
       const source = resolve("packages/agenda_nlu/src");
       const transcribe = pythonWavTranscription(
         join(lab, "venv", "Scripts", "python.exe"),
@@ -2404,14 +2401,15 @@ describe("NLU text job to server turn", () => {
         join(lab, "vosk-model-small-es-0.42"),
       );
       const infer = pythonTextInference(
-        join(
-          homedir(),
-          ".codex",
-          "venvs",
-          "agenda-torch",
-          "Scripts",
-          "python.exe",
-        ),
+        process.env.AGENDA_PYTHON ??
+          join(
+            homedir(),
+            ".codex",
+            "venvs",
+            "agenda-torch",
+            "Scripts",
+            "python.exe",
+          ),
         source,
         process.env.LOCALAPPDATA!,
         "experimental-int8",
@@ -2471,12 +2469,9 @@ describe("NLU text job to server turn", () => {
     "reviews synthetic speech through the local STT and NLU processes without writes",
     async () => {
       const wav = await syntheticWav();
-      const lab = join(
-        process.env.LOCALAPPDATA!,
-        "AgendaVirtual",
-        "ML",
-        "stt-lab",
-      );
+      const lab =
+        process.env.AGENDA_STT_SYNTHETIC_LAB ??
+        join(process.env.LOCALAPPDATA!, "AgendaVirtual", "ML", "stt-lab");
       const source = resolve("packages/agenda_nlu/src");
       const transcribe = pythonWavTranscription(
         join(lab, "venv", "Scripts", "python.exe"),
@@ -2484,14 +2479,15 @@ describe("NLU text job to server turn", () => {
         join(lab, "vosk-model-small-es-0.42"),
       );
       const infer = pythonTextInference(
-        join(
-          homedir(),
-          ".codex",
-          "venvs",
-          "agenda-torch",
-          "Scripts",
-          "python.exe",
-        ),
+        process.env.AGENDA_PYTHON ??
+          join(
+            homedir(),
+            ".codex",
+            "venvs",
+            "agenda-torch",
+            "Scripts",
+            "python.exe",
+          ),
         source,
         process.env.LOCALAPPDATA!,
         "experimental-subwords",
