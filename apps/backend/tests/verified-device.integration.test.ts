@@ -361,3 +361,51 @@ it("recognizes the registration browser on its very first password login", async
     await prisma.registrationReservation.deleteMany({ where: { localPart } });
   }
 }, 20000);
+
+it("keeps device recognition scoped to the verified account and channel", async () => {
+  const owner = await fixture();
+  const other = await fixture();
+  const mobile = await fixture("mobile");
+  await withServer(owner.app, async (base) => {
+    const login = { email: owner.email, password };
+    const first = await webPost(base, "login", login, opt);
+    expect(first.status).toBe(202);
+    const verified = await webPost(
+      base,
+      "login/verify",
+      { ...(await first.json()), code: owner.mails[0]!.code },
+      opt,
+    );
+    expect(verified.status).toBe(204);
+    const proof = cookie(verified);
+    await withServer(other.app, async (second) => {
+      const response = await webPost(
+        second,
+        "login",
+        { email: other.email, password },
+        { ...opt, Cookie: proof },
+      );
+      expect(response.status).toBe(202);
+      expect(response.headers.has("set-cookie")).toBe(false);
+      expect(other.mails).toHaveLength(1);
+      expect(
+        await prisma.authSession.count({ where: { userId: other.userId } }),
+      ).toBe(0);
+    });
+    await withServer(mobile.app, async (native) => {
+      const response = await mobilePost(native, "login", login, {
+        ...opt,
+        "X-Agenda-Device": proof.split("=")[1]!,
+      });
+      expect(response.status).toBe(202);
+      expect(response.headers.has("X-Agenda-Device")).toBe(false);
+      expect(mobile.mails).toHaveLength(1);
+    });
+    expect(
+      await prisma.authSession.count({ where: { userId: owner.userId } }),
+    ).toBe(1);
+    expect(
+      (await webPost(base, "login", login, { ...opt, Cookie: proof })).status,
+    ).toBe(204);
+  });
+}, 20000);

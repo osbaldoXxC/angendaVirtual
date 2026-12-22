@@ -1206,3 +1206,21 @@ T-030b · [PR #126](https://github.com/osbaldoXxC/angendaVirtual/pull/126) integ
 - Rutas de cliente web en apps/web/src: AgendaApp.tsx, http.ts, Registration.tsx, mensajes de acceso. Cliente móvil en apps/mobile/src: MobileApp.tsx, session/mobile-session.ts, session/secure-refresh-store.ts y pruebas de sesión. Pruebas web apps/web/tests/verified-device*.cjs. Contrato docs/backend/CONTRATO-API.md.
 - Aceptación: registro válido reconoce la instalación, contraseña siempre obligatoria, dispositivo desconocido exige código correcto, cierre ordinario conserva reconocimiento, credencial cambiada lo invalida. Verificación con datos sintéticos y pnpm verify.
 - Evidencia local 2026-12-21 sobre base 2ae3b35, Windows y datos sintéticos. PASS en pnpm verify (8653 Vitest aprobadas, 37 omitidas, 30 Node aprobadas), 3 pruebas de verified-device.integration.test.ts con PostgreSQL y reingreso tras logout en Edge con API del mismo origen. QA dirigida de qa_visual, 51 pruebas aprobadas. Pendientes integración y prueba nativa de SecureStore en dispositivo. Sin publicación.
+
+#### T-033 · Verificación de acceso y aislamiento · 2026-12-21
+
+Base de producto `c8b584b` en Windows. Cuentas, mensajes y audio sintéticos. Cambios locales de pruebas y evidencia. Sin despliegue, cambios de permisos ni modificaciones a los criterios existentes.
+
+| Control | Evidencia local | Resultado |
+| --- | --- | --- |
+| Navegación privada | Edge, acceso directo a Agenda, Solicitudes, Avisos, Asistente y Configuración con cookie de dispositivo y sin sesión. La prueba de interfaz simula el rechazo del servidor. | PASS |
+| API local | Con la demo sin sesión, 401 en sesiones, listado de citas, avisos propios, preferencias, vínculos, solicitudes e historial. Al retirar la cookie de acceso con refresh vigente se recuperó la sesión. Tras logout quedó solo el reconocimiento y se exigió inicio de sesión. | PASS |
+| Reconocimiento | verified-device.integration.test.ts comprueba registro, contraseña, rotación, caducidad, límite de sesiones y separación de cuenta y canal con PostgreSQL. | PASS |
+| Aislamiento | Pruebas de propietario de calendario y recordatorios, delegación vigente, historial privado por actor, caché antes de 304, revocación, aprobación, sincronización y restauración de feedback. | PASS |
+| Entradas | Contratos de LOGIN para cuerpos JSON inválidos, campos extra, tipo de contenido y origen. Validaciones de identificadores y ámbitos de citas. | PASS en los casos cubiertos |
+| Móvil y voz | Ciclo de sesión y bloqueo, revisión de WAV sintético y cierre del proceso de voz. Sin prueba física. | PASS local |
+
+- `pnpm verify` aprobó TypeScript, ESLint, 8653 pruebas Vitest con 37 omitidas y 31 pruebas Node, incluidas pruebas de Edge.
+- `pnpm test:integration --reporter=verbose --testTimeout=30000` aprobó 293 de 293 en 41 archivos. Se usaron PostgreSQL 18.7 desechable con transacciones preparadas, migraciones de Prisma, Redis 8.0.5 aislado, certificado local en el proceso Node, Vosk ES 0.42 y dos valoraciones sintéticas restauradas desde pg_dump. Se retiraron los contenedores de ensayo. Los intentos previos sin transacciones preparadas, sin confianza TLS local o con límite de cinco segundos no completaron esta campaña.
+- Desde packages/agenda_nlu/tests con PYTHONPATH en packages/agenda_nlu/src, `python -B -m unittest test_dialogue_owner_sync test_dialogue_corrections test_dialogue_turn test_owner_approval test_invalid_predictions test_artifact_manifest` pasó 27 casos con el entorno ML06. Python general y el entorno reducido de la demo no tenían pycrfsuite para esas pruebas.
+- Alcance parcial. No acredita cada combinación de ruta, campo y rol, dispositivos físicos, dependencias desplegadas, infraestructura ni producción. Sigue pendiente la revisión histórica del pin setuptools 78.1.0, conservado por indicación del propietario. Sin comprobación de CI remota.
