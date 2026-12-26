@@ -73,8 +73,38 @@ test("connection screen supports both themes, language, retry and manual sign-in
         ),
       );
     }
-    await page.getByLabel("Tema").selectOption("dark");
-    await page.getByLabel("Idioma").selectOption("en-US");
+    const theme = page.getByRole("combobox", { name: "Tema" });
+    const list = page.getByRole("listbox");
+    await theme.click();
+    await list.waitFor();
+    assert.equal(await list.getByRole("option").count(), 3);
+    await page.keyboard.press("End");
+    await page.keyboard.press("Escape");
+    assert.equal(await theme.inputValue(), "auto");
+    assert.equal(
+      await theme.evaluate((el) => el === document.activeElement),
+      true,
+    );
+    await theme.press("ArrowDown");
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    assert.equal(await theme.inputValue(), "dark");
+    const language = page.getByRole("combobox", { name: "Idioma" });
+    await language.click();
+    await list.waitFor();
+    const bounds = await list.boundingBox();
+    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320);
+    await page.keyboard.press("e");
+    await page.keyboard.press("n");
+    assert.equal(
+      await list.evaluate(
+        (el) =>
+          document.getElementById(el.getAttribute("aria-activedescendant"))
+            ?.textContent,
+      ),
+      "English",
+    );
+    await list.getByRole("option", { name: "English" }).click();
     await page.getByRole("heading", { name: "We couldn’t connect" }).waitFor();
     assert.equal(
       await page
@@ -82,6 +112,36 @@ test("connection screen supports both themes, language, retry and manual sign-in
         .evaluate((el) => getComputedStyle(el).colorScheme),
       "dark",
     );
+    // A late-mounted field must remain inside the modal focus boundary and submit normally.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.evaluate(() => {
+      const dialog = document.createElement("dialog");
+      dialog.innerHTML =
+        '<form><label>Format<select required name="format"><option value="">Choose</option><option disabled>Archived</option><option value="video">Video</option></select></label><button type="button">Next</button></form>';
+      document.querySelector(".agenda-app").append(dialog);
+      dialog.showModal();
+    });
+    const format = page.getByRole("combobox", { name: "Format" });
+    await format.press("Enter");
+    await list.waitFor();
+    await page.keyboard.press("Escape");
+    assert.ok(await page.getByRole("dialog").isVisible());
+    await format.click();
+    await list.waitFor();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    assert.equal(
+      await format.evaluate((el) => new FormData(el.form).get("format")),
+      "video",
+    );
+    await format.click();
+    await list.waitFor();
+    await page.keyboard.press("Tab");
+    assert.equal(
+      await page.evaluate(() => document.activeElement.textContent),
+      "Next",
+    );
+    await page.locator("dialog").evaluate((el) => el.remove());
     await page.getByRole("button", { name: "Try again" }).press("Enter");
     await page.getByRole("heading", { name: "We couldn’t connect" }).waitFor();
     assert.equal(checks, 2);

@@ -298,7 +298,12 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
       await zone.locator("option:checked").innerText(),
       /America\/Mexico City/,
     );
-    await zone.selectOption("America/Bogota");
+    await zone.click();
+    const zones = page.getByRole("listbox");
+    await zones
+      .getByRole("option", { name: "America/Bogota", exact: true })
+      .click();
+    assert.equal(await zone.inputValue(), "America/Bogota");
     await navigate("Ari");
     const composer = page.locator(".assistant-composer");
     const mic = composer.getByRole("button", { name: "Grabar instrucción" });

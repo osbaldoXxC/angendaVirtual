@@ -1,0 +1,151 @@
+.agenda-app select:enabled {
+  cursor: pointer;
+  transition:
+    border-color var(--ds-motion-fast),
+    box-shadow var(--ds-motion-fast);
+}
+.agenda-app select:enabled:is(:hover, [aria-expanded="true"]) {
+  border-color: var(--focus);
+  box-shadow: var(--ds-shadow-raised);
+}
+.agenda-app .av-dropdown {
+  position: fixed;
+  margin: 0;
+  padding: 0;
+  inset: auto;
+  border: none;
+  background: transparent;
+  overflow: visible;
+  color: var(--ink);
+  font: var(--ds-type-label)/var(--ds-type-line-label) var(--ds-type-family-web);
+  z-index: var(--ds-z-toast);
+}
+.agenda-app .av-dropdown[inert] {
+  pointer-events: none;
+}
+.agenda-app
+  :is(
+    .av-dropdown-panel,
+    .calendar-more-panel,
+    .av-detail-menu-panel,
+    .chat-item-actions
+  ) {
+  padding: 5px;
+  gap: 0;
+  background: var(--ds-color-elevated);
+  border: 1px solid var(--edge);
+  border-radius: var(--ds-radius-panel);
+  box-shadow: var(--ds-shadow-overlay);
+}
+.agenda-app .av-dropdown [role="listbox"] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  scrollbar-width: thin;
+}
+.agenda-app .av-dropdown [role="option"]:not([hidden]) {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  min-height: 32px;
+  padding: 5px 10px;
+  cursor: pointer;
+  user-select: none;
+  border-radius: var(--ds-radius-control);
+}
+.av-dropdown [role="option"] > span:not(.av-dropdown-highlight) {
+  flex: 1;
+  min-width: 0;
+}
+.av-dropdown [role="option"] > :is(svg, small) {
+  flex-shrink: 0;
+}
+.av-dropdown [role="option"] > svg {
+  color: var(--focus);
+}
+.av-dropdown [role="option"][aria-disabled] {
+  color: var(--ds-color-disabled);
+  cursor: not-allowed;
+}
+.av-dropdown [role="option"] > * {
+  position: relative;
+}
+.av-dropdown [role="option"] > .av-dropdown-highlight {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--tint);
+}
+.agenda-app
+  :is(.calendar-more-panel, .av-detail-menu-panel, .chat-item-actions)
+  button {
+  border: 0;
+  border-radius: var(--ds-radius-control);
+  background: transparent;
+  text-align: start;
+  transition: background var(--ds-motion-fast);
+}
+.agenda-app
+  :is(.calendar-more-panel, .av-detail-menu-panel, .chat-item-actions)
+  button:enabled:is(:hover, :focus-visible) {
+  background: var(--tint);
+}
+@media (pointer: coarse), (width < 768px) {
+  .agenda-app .av-dropdown [role="option"]:not([hidden]) {
+    min-height: var(--ds-layout-touch);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .agenda-app
+    :is(.calendar-more-panel, .av-detail-menu-panel, .chat-item-actions) {
+    animation: dropdown-open var(--ds-motion-standard)
+      cubic-bezier(0.23, 1, 0.32, 1);
+    transform-origin: top center;
+  }
+}
+@keyframes dropdown-open {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.94);
+  }
+}
+@media (forced-colors: active) {
+  .av-dropdown-highlight {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+@media (forced-colors: none) {
+  .agenda-app select:not(.topbar select, [multiple], [size]) {
+    appearance: none;
+    padding-inline-end: 30px;
+    --chevron-left: 45deg;
+    --chevron-right: -45deg;
+    background-image:
+      linear-gradient(
+        var(--chevron-left),
+        transparent 41%,
+        currentColor 42% 58%,
+        transparent 59%
+      ),
+      linear-gradient(
+        var(--chevron-right),
+        transparent 41%,
+        currentColor 42% 58%,
+        transparent 59%
+      );
+    background-position:
+      right 16px center,
+      right 11px center;
+    background-size: 6px 6px;
+    background-repeat: no-repeat;
+  }
+  .agenda-app
+    select[aria-expanded="true"]:not(.topbar select, [multiple], [size]) {
+    --chevron-left: -45deg;
+    --chevron-right: 45deg;
+  }
+}

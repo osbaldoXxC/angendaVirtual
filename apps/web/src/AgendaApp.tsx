@@ -74,6 +74,8 @@ import {
 } from "./Appearance";
 import "./appearance.css";
 import "./connection.css";
+import "./components/ui/dropdown.css";
+import { Dropdown } from "./components/ui/dropdown";
 
 type Stage =
   | "checking"
@@ -132,6 +134,7 @@ export function AgendaApp({
   const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [preferredZone, setPreferredZone] = useState("");
   const defaultZone = preferredZone || deviceZone;
+  const scope = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLElement>(null);
   const [civilRevision, refreshCivil] = useState(0);
   const [sharedView, setSharedView] = useState(false);
@@ -735,6 +738,7 @@ export function AgendaApp({
   const app = (
     <div
       className="agenda-app"
+      ref={scope}
       style={palette.style}
       data-theme={theme}
       data-night={stage === "ready" && night ? true : undefined}
@@ -1901,6 +1905,7 @@ export function AgendaApp({
           </>
         )}
       </main>
+      <Dropdown key={stage} scope={scope} />
     </div>
   );
   return (
