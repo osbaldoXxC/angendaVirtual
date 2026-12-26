@@ -1,3 +1,4 @@
+import { ConnectionPanel } from "./ConnectionPanel";
 import { AriLogin, LoginIcon, PasswordToggle } from "./AriLogin";
 import { NluConversation, type NluTransport } from "./NluConversation";
 import { Availability } from "./Availability";
@@ -72,6 +73,7 @@ import {
   useDarkTheme,
 } from "./Appearance";
 import "./appearance.css";
+import "./connection.css";
 
 type Stage =
   | "checking"
@@ -713,7 +715,11 @@ export function AgendaApp({
         </select>
       </label>
       <label>
-        {stage === "login" ? <LoginIcon name="sun" /> : <Glyph name="theme" />}
+        {stage === "login" || (stage === "offline" && night) ? (
+          <LoginIcon name="sun" />
+        ) : (
+          <Glyph name={stage === "offline" ? "moon" : "theme"} />
+        )}
         <span>{t.theme}</span>
         <select
           value={theme}
@@ -733,6 +739,7 @@ export function AgendaApp({
       data-theme={theme}
       data-night={stage === "ready" && night ? true : undefined}
       data-login={stage === "login" || undefined}
+      data-connection={stage === "offline" || undefined}
       data-ready={stage === "ready"}
       data-page={page}
       data-editing={editor !== null}
@@ -769,15 +776,12 @@ export function AgendaApp({
         {stage === "login" && <AriLogin />}
         {stage === "checking" && <p role="status">{t.checking}</p>}
         {stage === "offline" && (
-          <section className="auth-panel">
-            <p role="alert">{t.offline}</p>
-            <button type="button" onClick={() => void checkSession()}>
-              {t.continue}
-            </button>
-            <button type="button" onClick={() => setStage("login")}>
-              {locale === "es-MX" ? "Ver inicio de sesión" : "View sign-in"}
-            </button>
-          </section>
+          <ConnectionPanel
+            locale={locale}
+            titleRef={authTitle}
+            retry={() => void checkSession()}
+            signIn={() => setStage("login")}
+          />
         )}
         {stage === "register" && (
           <Registration

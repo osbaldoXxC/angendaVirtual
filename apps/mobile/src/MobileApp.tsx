@@ -1,3 +1,4 @@
+import { ConnectionScreen } from "./ConnectionScreen";
 import { images } from "./brand-assets";
 import { AgendaBanner } from "./AgendaBanner";
 import { useNativeTheme, makeNativeStyles } from "./native-theme";
@@ -1874,6 +1875,36 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
         )}
       </View>
     );
+  if (
+    stage === "locked" &&
+    notice === "offline" &&
+    offerOffline &&
+    !busy &&
+    !cleanupRequired.current
+  ) {
+    return (
+      <ConnectionScreen
+        locale={locale}
+        scheme={scheme}
+        changeLanguage={() => setLocale(es ? "en-US" : "es-MX")}
+        toggleTheme={
+          setPreference
+            ? () => setPreference(scheme === "dark" ? "light" : "dark")
+            : undefined
+        }
+        retry={unlock}
+        openLocal={offline ? openOfflineAgenda : undefined}
+        signIn={() => {
+          generation.current++;
+          transport?.lock();
+          offline?.lock();
+          clearPrivate();
+          setNotice(null);
+          setStage("login");
+        }}
+      />
+    );
+  }
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView

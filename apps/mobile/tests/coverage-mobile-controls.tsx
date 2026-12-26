@@ -1,3 +1,4 @@
+import { ConnectionScreen } from "../src/ConnectionScreen";
 import { createRequire } from "node:module";
 import type { ReactNode, ReactElement } from "react";
 import { afterEach, expect, vi } from "vitest";
@@ -65,6 +66,13 @@ type Control = {
 function nodes(tree: ReactNode): ReactElement<Control>[] {
   if (Array.isArray(tree)) return tree.flatMap(nodes);
   if (!React.isValidElement<Control>(tree)) return [];
+  if (tree.type === ConnectionScreen) {
+    return nodes(
+      ConnectionScreen(
+        tree.props as unknown as Parameters<typeof ConnectionScreen>[0],
+      ),
+    );
+  }
   if (tree.type === ActionButton) {
     return nodes(
       ActionButton(tree.props as Parameters<typeof ActionButton>[0]),

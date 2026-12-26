@@ -1503,8 +1503,11 @@ test("failed sign-in attempts and a pending session selection expose no agenda",
     },
     async (page) => {
       const panel = page.locator(".auth-panel");
-      await button(panel, "Continuar").click();
-      await button(panel, "Ver inicio de sesión").click();
+      await panel
+        .getByRole("heading", { name: "No pudimos conectar" })
+        .waitFor();
+      await button(panel, "Volver a intentar").click();
+      await button(panel, "Ir al inicio de sesión").click();
       await button(panel, "Crear cuenta").click();
       await button(page, "Volver a iniciar sesión").click();
       await panel

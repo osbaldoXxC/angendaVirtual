@@ -18,6 +18,7 @@ Reemplaza los originales WebP en `apps/web/public/` y ejecuta el mismo generador
 | `agenda-virtual.webp` | Máscara horizontal de proporción 3 a 1. La web toma el texto desde el 30 % del ancho y aplica el acento desde el 65 % |
 | `agenda-maskable.webp` | Variante de 512 × 512 con margen para recorte del sistema |
 | `ari.webp` | Retrato de Ari en agenda, chat y acceso. La animación del acceso usa coordenadas de 1254 × 1254 y requiere revisión si se cambia la silueta |
+| `ari-offline.webp` | Ilustración transparente de la pantalla sin conexión (3 a 2) |
 | `ari-landscapes/{dawn,morning,afternoon,night}.webp` | Fondos según la hora local |
 
 Los iconos de controles, los gestos animados y los paisajes que reaccionan al tema se dibujan en código. Para una nueva imagen estática, registra su WebP en el catálogo del generador.

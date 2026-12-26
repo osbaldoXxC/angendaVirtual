@@ -102,6 +102,7 @@ const images = {
   mark: "agenda-mark.webp",
   maskable: "agenda-maskable.webp",
   ari: "ari.webp",
+  offline: "ari-offline.webp",
   dawn: "ari-landscapes/dawn.webp",
   morning: "ari-landscapes/morning.webp",
   afternoon: "ari-landscapes/afternoon.webp",
@@ -109,6 +110,7 @@ const images = {
 };
 const urls = {};
 const imports = [];
+const nativeNames = [];
 for (const [name, filename] of Object.entries(images)) {
   const data = await readFile(resolve("apps/web/public/" + filename));
   if (
@@ -128,6 +130,7 @@ for (const [name, filename] of Object.entries(images)) {
     await mkdir(resolve("apps/mobile/assets"), { recursive: true });
     await writeFile(destination, data);
   }
+  nativeNames.push(name);
   imports.push("import " + name + ' from "../assets/' + name + '.webp";');
 }
 await emit(
@@ -144,7 +147,9 @@ await emit(
     generatedNotice +
     "\n" +
     imports.join("\n") +
-    "\nexport const images = {mark, ari, dawn, morning, afternoon, night};\n",
+    "\nexport const images = {" +
+    nativeNames.join(", ") +
+    "};\n",
 );
 const icon = (src, purpose) => ({
   src,

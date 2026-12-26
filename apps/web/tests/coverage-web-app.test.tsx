@@ -1,3 +1,4 @@
+import { ConnectionPanel } from "../src/ConnectionPanel";
 import { act } from "react";
 import { test, expect, vi } from "vitest";
 import { mount } from "./coverage-web-controls";
@@ -133,15 +134,15 @@ for (const [scenario, steps] of Object.entries(traces)) {
       for (const [action] of steps) {
         switch (action) {
           case "offline":
-            expect(ui.notice()).toContain(t.offline);
+            expect(ui.child(ConnectionPanel)?.locale).toBe("es-MX");
             noData();
             break;
           case "retry":
-            await ui.press(t.continue);
+            await act(async () => ui.child(ConnectionPanel)!.retry());
             expectReady();
             break;
           case "manual":
-            await ui.press("Ver inicio de sesión");
+            await act(async () => ui.child(ConnectionPanel)!.signIn());
             expect(ui.button(t.signIn)).toBeDefined();
             break;
           case "login":

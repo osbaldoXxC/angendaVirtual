@@ -4,6 +4,7 @@ export const images = {
   mark: "/agenda-mark.webp?v=d3df3eba16fc",
   maskable: "/agenda-maskable.webp?v=36e58c7ec1db",
   ari: "/ari.webp?v=af9c46d0a2f7",
+  offline: "/ari-offline.webp?v=955e98b08883",
   dawn: "/ari-landscapes/dawn.webp?v=c6ec9ddfd74a",
   morning: "/ari-landscapes/morning.webp?v=07c3fc7d863c",
   afternoon: "/ari-landscapes/afternoon.webp?v=8bc627789a7e",
