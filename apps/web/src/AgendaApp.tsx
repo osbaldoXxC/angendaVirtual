@@ -197,8 +197,10 @@ export function AgendaApp({
     if (!editor && editorTrigger.current) {
       const trigger = editorTrigger.current;
       editorTrigger.current = null;
-      if (trigger.isConnected && !trigger.disabled) trigger.focus();
-      else detailHeading.current?.focus();
+      if (trigger.isConnected && !trigger.disabled) {
+        const collapsed = trigger.closest("details:not([open])");
+        (collapsed?.querySelector("summary") ?? trigger).focus();
+      } else detailHeading.current?.focus();
     }
   }, [editor]);
   const [identifier, setIdentifier] = useState("");

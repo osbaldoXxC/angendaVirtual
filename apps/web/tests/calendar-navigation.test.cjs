@@ -1201,7 +1201,6 @@ test("detail panels respect access loss during keyboard edits without any write"
         await showList(page);
         await page.locator(".agenda-list li button").press("Enter");
         const detail = page.locator(".detail");
-        await moreActions(page);
         const actions = detail.locator(".appointment-actions");
         const edit = button(actions, "Editar cita");
         for (const name of [
@@ -1209,6 +1208,16 @@ test("detail panels respect access loss during keyboard edits without any write"
           "Asignar responsable",
           shared ? "Hacer privada" : "Compartir cita",
         ]) {
+          if (name === "Asignar responsable") {
+            const summary = actions.locator("summary");
+            await summary.press("ArrowDown");
+            await button(actions, name).and(page.locator(":focus")).waitFor();
+            await page.keyboard.press("Escape");
+            assert.ok(
+              await summary.evaluate((el) => el === document.activeElement),
+            );
+            await moreActions(page);
+          }
           await button(actions, name).press("Enter");
           assert.equal(await edit.isDisabled(), true);
           await button(detail, "Cerrar").press("Enter");
