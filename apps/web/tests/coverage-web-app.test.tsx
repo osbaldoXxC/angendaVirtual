@@ -421,6 +421,7 @@ for (const [scenario, steps] of Object.entries(traces)) {
             const trigger = {
               isConnected: true,
               disabled: false,
+              closest: () => null,
               focus: vi.fn(),
             };
             const button = ui.button(
