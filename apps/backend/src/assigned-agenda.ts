@@ -71,7 +71,7 @@ export async function queryAssignedAgenda(
       LEFT JOIN appointment_acknowledgments k ON k.assignment_id = x.id AND k.revision = a.version
       WHERE x.assignee_id = ${actor.userId}::uuid AND x.owner_id = ${owner.data}::uuid
         AND x.removed_at IS NULL AND l.status = 'ACTIVE' AND l.revision = x.link_revision
-        AND a.visibility = 'SHARED' AND a.deleted_at IS NULL
+        AND a.visibility = 'SHARED' AND agenda_viewer_allowed(a.viewer_links, a.owner_id, ${actor.userId}::uuid) AND a.deleted_at IS NULL
         AND (${target}::uuid IS NULL OR a.id = ${target}::uuid)
         AND (${target}::uuid IS NOT NULL OR x.id > ${cursor}::uuid)
       ORDER BY x.id LIMIT ${query.kind === "detail" ? 1 : pageSize + 1} FOR SHARE OF x, a, l

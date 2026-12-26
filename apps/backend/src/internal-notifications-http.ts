@@ -260,7 +260,7 @@ export function createInternalNotificationsRouter({
             WHERE n.id = ${id.data}::uuid AND n.kind = 'ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED'
               AND n.recipient_id = ${actor.userId}::uuid AND p.owner_id = ${actor.userId}::uuid AND p.confirmed_at IS NULL
               AND x.removed_at IS NULL AND x.completed_at IS NULL
-              AND (x.assignee_id = p.owner_id OR (a.visibility = 'SHARED' AND l.status = 'ACTIVE' AND l.revision = x.link_revision))
+              AND (x.assignee_id = p.owner_id OR (a.visibility = 'SHARED' AND agenda_viewer_allowed(a.viewer_links, a.owner_id, x.assignee_id) AND l.status = 'ACTIVE' AND l.revision = x.link_revision))
               AND a.deleted_at IS NULL AND a.cancelled_at IS NULL AND a.completed_at IS NULL
             FOR SHARE OF p, x, a
           `;

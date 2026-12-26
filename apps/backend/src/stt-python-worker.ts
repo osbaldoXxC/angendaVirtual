@@ -10,6 +10,7 @@ const result = z.union([
   z.strictObject({ status: z.enum(["invalid", "unavailable"]) }),
   z.strictObject({
     status: z.literal("review_required"),
+    confidence: z.number().min(0).max(1).optional(),
     text: z
       .string()
       .min(1)
@@ -29,6 +30,30 @@ export type WavTranscription = (
   audio: Readable,
   execution: NluExecution,
 ) => Promise<unknown>;
+
+export type LiveTranscription = (
+  audio: Readable,
+  execution: NluExecution,
+  partial: (text: string) => void,
+) => Promise<unknown>;
+
+export function pythonLiveTranscription(
+  executable: string,
+  source: string,
+  model: string,
+): LiveTranscription {
+  const run = pythonJsonWorker(executable, source, "stt_live_turn", {
+    AGENDA_STT_MODEL: model,
+  });
+  return async (audio, execution, partial) => {
+    const result = await run(
+      execution,
+      (stdin) => pipeline(audio, stdin, { signal: execution.signal }),
+      partial,
+    );
+    return parseSttOutput(result);
+  };
+}
 
 export function pythonWavTranscription(
   executable: string,

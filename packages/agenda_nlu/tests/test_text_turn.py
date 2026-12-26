@@ -15,6 +15,96 @@ MODEL=Path('fixture')
 
 
 class TextTurnTest(unittest.TestCase):
+    def test_a_person_in_a_visit_is_part_of_the_description(self):
+        def create(*_):
+            return {"status": "experimental_candidate", "intent": "CREATE_EVENT"}
+
+        base = "Hola, quiero una cita para mañana a las diez de la mañana en Los Amparos"
+        for suffix in (" con Luis Pérez.", " para este cliente."):
+            self.assertEqual(_interpret(base + suffix, MODEL, create), {
+                "status": "clarification_required",
+                "questions": ["¿Cuál es el motivo de la cita?"],
+            })
+        completed = (
+            "Crea una cita titulada «Visita» el 2026-06-13 a las 11:00 durante 30 minutos, "
+            "motivo: Revisar el contrato con Luis Pérez, lugar: Los Amparos, "
+            "modalidad: presencial, dirección: Calle Roble 24"
+        )
+        result = _interpret(completed, MODEL, create)
+        self.assertEqual(result["status"], "candidate")
+        fields = {entity["label"]: entity["value"]
+                  for entity in result["candidate"]["entities"]}
+        self.assertEqual(fields["REASON"], "Revisar el contrato con Luis Pérez")
+        self.assertEqual(fields["TIME"], "11:00")
+        self.assertEqual(fields["LOCATION"], "Los Amparos")
+        self.assertEqual(fields["ADDRESS"], "Calle Roble 24")
+
+    def test_restaurant_question_respects_ambiguous_period_and_intent(self):
+        def create(*_):
+            return {"status": "experimental_candidate", "intent": "CREATE_EVENT"}
+        sentence = "quiero una cita para mañana alas 10 en un restaurante"
+        for fragment in ("alas 10", "a las diez", ""):
+            self.assertEqual(_interpret(sentence.replace("alas 10", fragment), MODEL, create), {
+                "status": "clarification_required", "questions": ["¿A qué hora quieres ir?"]})
+        for fragment in ("a las diez de la mañana", "a las 22:00"):
+            self.assertEqual(_interpret(sentence.replace("alas 10", fragment), MODEL, create), {
+                "status": "clarification_required", "questions": ["¿Cuál es el motivo de la cita?"]})
+        self.assertEqual(_interpret("quiero una cita mañana a las diez de la mañana", MODEL, create),
+                         {"status": "clarification_required", "questions": ["¿Dónde será la cita?"]})
+        wrong = lambda *_: {"status": "experimental_candidate", "intent": "QUERY_EVENTS"}
+        self.assertNotEqual(_interpret(sentence, MODEL, wrong).get("questions"), ["¿A qué hora quieres ir?"])
+        for text in ("no " + sentence, sentence + " y cancela mi otra cita", "confirmo"):
+            self.assertNotEqual(_interpret(text, MODEL, create)["status"], "candidate")
+
+    def test_visit_asks_one_question_without_inferring_an_hour_or_visibility(self):
+        def create(*_):
+            return {"status":"experimental_candidate","intent":"CREATE_EVENT"}
+        visit = "puedes crear una cita para mañana a las diez once y engullir llega al registro público a por una acta de nacimiento"
+        for text in (visit, "Crea una cita mañana a las diez en la clínica para una revisión",
+                     "Quiero agendar una cita para mañana en la oficina para recoger documentos"):
+            self.assertEqual(_interpret(text, MODEL, create), {
+                "status":"clarification_required","questions":["¿A qué hora quieres ir?"]}, text)
+        complete_clock = "Crea una cita mañana a las diez de la mañana en la clínica para una revisión"
+        self.assertEqual(_interpret(complete_clock, MODEL, create), {
+            "status":"clarification_required","questions":["¿Cómo será la cita?"]})
+        wrong = lambda *_: {"status":"experimental_candidate","intent":"QUERY_EVENTS"}
+        self.assertNotEqual(_interpret(visit, MODEL, wrong)["questions"], ["¿A qué hora quieres ir?"])
+        for fragment in ("mañana a las diez", "hoy a las diez", "no a las diez", "cada semana"):
+            result = _interpret(visit.replace("a las diez once y engullir llega",fragment), MODEL, create)
+            self.assertEqual(result["status"],"clarification_required")
+            self.assertNotEqual(result["questions"],["¿A qué hora quieres ir?"])
+        self.assertEqual(_interpret(visit+" y compra un boleto",MODEL,create)["status"], "unsupported")
+
+    def test_spoken_date_first_recognizes_one_clock_and_asks_for_details(self):
+        def create(*_):
+            return {"status":"experimental_candidate","intent":"CREATE_EVENT"}
+        text = "hola crea una cita para mañana alas 10 de la mañana voy a ir a ver ami hermano alas 10 de la mañana"
+        for phrase in (text, text.replace("hola", "¡Hola, Ari!").replace("alas","a las"),
+                       "Agenda una cita para mañana a las diez de la mañana para visitar a mi familia",
+                       "Crea una cita mañana a las 10:00 para visitar a mi familia a las diez de la mañana"):
+            result = _interpret(phrase, MODEL, create)
+            self.assertEqual(result, {"status":"clarification_required","questions":[
+                "Entendí que la cita es mañana a las 10:00. ¿Dónde será?",
+                "¿La cita es presencial, virtual o telefónica?"]}, phrase)
+        conflict = text.rsplit("10",1)[0]+"11 de la mañana"
+        self.assertIn("dos horas", _interpret(conflict, MODEL, create)["questions"][0])
+        ambiguous = text.replace("10 de la mañana","10")
+        self.assertIn("22:00", _interpret(ambiguous, MODEL, create)["questions"][0])
+        self.assertEqual(_interpret(text+" y compra boletos", MODEL, create)["status"],"unsupported")
+        for unsafe in (text+" mañana",text+" no",text+" a las 11:00"):
+            result = _interpret(unsafe, MODEL, create)
+            self.assertEqual(result["status"],"clarification_required")
+            self.assertNotIn("Entendí", result["questions"][0])
+
+    def test_baseline_preview_reuses_selected_turn_predictor(self):
+        with patch("agenda_nlu.weak_training.turn_predictor") as factory:
+            factory.return_value.return_value = {"status":"experimental_candidate","intent":"CREATE_EVENT"}
+            phrase = "Necesito crear una cita mañana"
+            self.assertEqual(interpret(phrase, MODEL)["status"],"clarification_required")
+            factory.return_value.assert_called_once_with(MODEL,phrase)
+            factory.return_value.side_effect = OSError("model unavailable")
+            self.assertEqual(interpret(phrase, MODEL)["status"],"unavailable")
+
     def test_weekday_needs_an_exact_date(self):
         def unexpected(*_):
             self.fail("A weekday alone must not reach the model")

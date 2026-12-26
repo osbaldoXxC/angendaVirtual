@@ -2,10 +2,11 @@
 import json
 import re
 import sys
+from functools import partial
 from pathlib import Path
 
 from .creation_priority import prioritized_creation as creation_candidate
-from .dictated_creation import CREATE_VERB, dialogue_kind
+from .dictated_creation import SPOKEN_CREATE_VERB, dialogue_kind, simple_visit_question
 from .experimental_cli import _preview_rules, _segments, _REFERENCE, preview_text
 from .quoted_reference import CANCEL, COMPLETE, cancellation_candidate, completion_title, missing_title
 from .scope_policy import REFUSAL, rejects_request
@@ -15,7 +16,7 @@ from .query_patterns import (AVAILABILITY, DAY_QUERY, MISSING_DAY, RANGE_QUERY, 
 
 
 _QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»')
-_CREATE = re.compile(r'^\s*'+CREATE_VERB+r'\b', re.I)
+_CREATE = re.compile(r'^\s*'+SPOKEN_CREATE_VERB+r'\b', re.I)
 _CREATION_WEEKDAY = re.compile(
     r'\b(?:el\s+(?:pr[oó]ximo\s+)?|este\s+|pr[oó]ximo\s+)('+WEEKDAY_NAME+r')'
     r'(?=\s+(?:a\s+las?|de(?:\s+las?)?|sin\s+hora|todo\s+el\s+d[ií]a)\b|\s*[.!]?$)',re.I)
@@ -51,7 +52,9 @@ def interpret(text: str, model: Path) -> dict:
             predictor = turn_predictor(model)
         return predictor(directory, part)
 
-    return _interpret(text, model, infer)
+    # Keep previews on the same selected predictor as the rest of the turn.
+    # A baseline installation does not include the optional hybrid CRF.
+    return _interpret(text, model, infer, previewer=partial(preview_text, infer=infer))
 
 
 def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None, verify_dates=None):
@@ -146,6 +149,17 @@ def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None, ver
                     candidate['priorityText'] = filtered['priority']
             return {"status": "candidate", "candidate": candidate}
         if _CREATE.match(text):
+            # "Quiero una cita" need not contain the imperative recognized by
+            # preannotation. A matching intent may ask a question, never act.
+            prompt = simple_visit_question(text)
+            if prompt and rules.get("intents") in ([], ["CREATE_EVENT"]) and not (
+                    {"negative","multiple","out_of_scope"} & set(rules.get("flags", []))):
+                prediction = infer(model, text)
+                if not isinstance(prediction,dict) or prediction.get("status") != "experimental_candidate":
+                    return {"status":"unavailable","questions":[]}
+                if prediction.get("intent") != "CREATE_EVENT":
+                    return {"status":"clarification_required","questions":["¿Quieres crear una cita?"]}
+                return {"status":"clarification_required","questions":[prompt]}
             result = creation_candidate(text,model,infer=infer,dialogue=dialogue,verify_dates=verify_dates)
             if result.status == 'candidate':
                 return {'status':'candidate','candidate':result.candidate}

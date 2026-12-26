@@ -26,6 +26,10 @@ _WORD = (r'(?!(?:hoy|ayer|anteayer|pasado|ma[ñn]ana|dentro|hace|d[ií]as?|seman
          r'borra|reprograma|modifica|anula|luego|adem[aá]s|tal|vez|duda)(?!\w))[a-záéíóúñü0-9]+')
 _FIELD = '('+_WORD+r'(?:\s+'+_WORD+r'){0,11})'
 CREATE_VERB = r'(?:por\s+favor,?\s+)?(?:crea|agenda|ag[eé]ndame|programa|reserva)'
+SPOKEN_CREATE_VERB = (r'(?:¡?hola(?:,?\s+ari)?[!,.:]?\s+)?¿?(?:'+CREATE_VERB+
+                      r'|(?:quiero|necesito|quisiera|me\s+gustar[ií]a)(?=\s+una\s+cita\b)'
+                      r'|(?:puedes|podr[ií]as|quiero|necesito|quisiera|me\s+ayudas\s+a)\s+'
+                      r'(?:crear|agendar|programar|reservar)(?:me)?)')
 _RELATIVE = FUTURE_RELATIVE_PATTERN
 _HEADER = (CREATE_VERB+r'\s+(?:una\s+cita\s+titulada\s+)?'+_FIELD+
            r'\s+(?:para\s+)?(?:el\s+(?=[0-9])|(?='+_RELATIVE+r'))('+EXPLICIT_DATE_PATTERN+'|'+_RELATIVE+r')')
@@ -84,6 +88,66 @@ def reply_matches(match, prediction):
 _PARTIAL = re.compile(_HEADER+''.join('(?:'+part+')?' for part in
                                      (HOURS,_REASON,_PLACE,_MODE,_ADDRESS)),re.I)
 _PARTIAL_PLACE_FIRST = re.compile(_HEADER+HOURS+_PLACE+_REASON,re.I)
+# A date followed by a purpose is a clarification only. Keep both clock
+# mentions separate from the purpose, even when speech repeats the time.
+_SPOKEN_CLOCK = r'\s+a\s*las?\s+('+CLOCK+r')'
+_DATE_FIRST = re.compile(
+    SPOKEN_CREATE_VERB+r'\s+una\s+cita\s+(?:para\s+)?('+_RELATIVE+r')'+_SPOKEN_CLOCK+
+    r',?\s+(?:voy\s+a\s+(?:ir\s+a\s+)?|para\s+)(.+?)(?:'+_SPOKEN_CLOCK+r')?\.?',re.I)
+# The middle of a transcript can contain a misheard clock or stray words.
+# Never turn it into an event, a duration or visibility ("registro público").
+_VISIT = re.compile(
+    SPOKEN_CREATE_VERB+r'\s+una\s+cita\s+(?:para\s+)?(?:'+_RELATIVE+r')'
+    r'(?P<bridge>(?:\s+[\w:,]+){0,16}?)\s+(?:al|a\s+la|en(?:\s+(?:el|la))?)\s+'+
+    r'('+_WORD+r'(?:\s+'+_WORD+r'){0,11}?)\s+(?:a\s+por|para|por|a)\s+'+_FIELD+r'[.?!]?', re.I)
+_VISIT_CLOCK = re.compile(_SPOKEN_CLOCK+r',?(?:\s+(?:para\s+ir|voy\s+a(?:\s+ir)?|ir))?', re.I)
+_SIMPLE_VISIT = re.compile(
+    SPOKEN_CREATE_VERB+r'\s+una\s+cita\s+(?:para\s+)?(?:'+_RELATIVE+r')'
+    r'(?:'+_SPOKEN_CLOCK+r')?(?:\s+(?:al|a\s+la|en(?:\s+(?:el|la|un|una))?)\s+'+
+    _FIELD+r')?[.?!]?', re.I)
+_DESCRIPTION_REFERENCE = re.compile(
+    r"\s+(?:con\s+[a-záéíóúñü][a-záéíóúñü'’-]*(?:\s+[a-záéíóúñü][a-záéíóúñü'’-]*){0,4}"
+    r"|para\s+(?:este|esta)\s+cliente)[.?!]?$", re.I)
+
+
+def simple_visit_question(text):
+    """Partial requests without a purpose can only start a clarification."""
+    # A stated person belongs in the description. Ignoring this suffix here
+    # only selects a question; the original words still reach the interpreter.
+    partial = _DESCRIPTION_REFERENCE.sub("", text.strip())
+    match = _SIMPLE_VISIT.fullmatch(partial)
+    if not match:
+        return None
+    start, place = match.groups()
+    if not place:
+        return "¿Dónde será la cita?" if start and literal_clock(start) is not None else "¿A qué hora quieres ir?"
+    if (title_question(place) or re.search(r'\b(?:y|pero|al|por|a|las?|otra|una?|dos|tres|'
+                                            r'cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\b',place,re.I)):
+        return None
+    if not start or literal_clock(start) is None:
+        return "¿A qué hora quieres ir?"
+    return "¿Cuál es el motivo de la cita?"
+
+_EXTRA = re.compile(
+    r'\b(?:hoy|ayer|pasado|dentro|el\s+lunes|sin|hasta|desde|cada|durante|mejor|otra|'
+    r'corrige|privad[ao]|compartid[ao]|asistente|prioridad|repite|cancela|crea|mueve|'
+    r'agenda|programa|quita|borra|aprueba|confirma|cambia|consulta|env[ií]a)\b', re.I)
+
+
+def visit_question(text):
+    """One next question, only after creation intent agreement."""
+    match = _VISIT.fullmatch(text.strip())
+    if not match:
+        return None
+    bridge, place, purpose = match.groups()
+    if (_EXTRA.search(bridge) or title_question(place) or title_question(purpose)
+            or re.search(r'\b(?:y|pero|al|para)\b',place+' '+purpose,re.I)
+            or re.search(r'\bma[ñn]ana\b',re.sub(r'\bde\s+la\s+ma[ñn]ana\b','',bridge,flags=re.I),re.I)):
+        return "¿Puedes indicar una sola cita y cuándo será?"
+    timing = _VISIT_CLOCK.fullmatch(bridge)
+    if timing and literal_clock(timing[1]) is not None:
+        return "¿Cómo será la cita?"
+    return "¿A qué hora quieres ir?"
 
 
 def title_question(title):
@@ -118,6 +182,22 @@ def clock_question(value, *, final=False):
 
 def dictated_questions(text):
     """Partial matches can only produce questions. Keep the full grammar mandatory for a draft."""
+    visit = visit_question(text)
+    if visit:
+        return (visit,)
+    spoken = _DATE_FIRST.fullmatch(text.strip())
+    if spoken:
+        day, start, purpose, repeated = spoken.groups()
+        if (not re.fullmatch(_FIELD,purpose,re.I) or title_question(purpose) or
+                re.search(r'\d|\b(?:alas?|las|y|pero)\b',purpose,re.I)):
+            return ("¿Puedes indicar una sola actividad y su horario?",)
+        clock = literal_clock(start)
+        if clock is None:
+            return (clock_question(start),)
+        if repeated and literal_clock(repeated) != clock:
+            return ("Mencionaste dos horas. ¿A qué hora empieza la cita?",)
+        return (f"Entendí que la cita es {day} a las {clock:%H:%M}. ¿Dónde será?",
+                "¿La cita es presencial, virtual o telefónica?")
     match = _PARTIAL.fullmatch(text) or _PARTIAL_PLACE_FIRST.fullmatch(text)
     if not match:
         return ()

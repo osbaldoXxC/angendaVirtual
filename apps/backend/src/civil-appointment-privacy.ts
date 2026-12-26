@@ -3,9 +3,11 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { runAgendaMutation } from "./calendar-repository.js";
+import { lockViewers, viewerSelection } from "./appointment-viewers.js";
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 const schema = z.strictObject({
+  viewers: viewerSelection.optional(),
   requestKey: uuid,
   baseVersion: z.number().int().positive().max(2147483646),
   confirmed: z.literal(true),
@@ -46,6 +48,7 @@ export async function changeCivilVisibility(
         }),
       )
       .digest("hex");
+  if (visibility === "PRIVATE" && input.viewers) return { status: "invalid" };
   return runAgendaMutation<Result>(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor) return { status: "unauthorized" };
@@ -96,6 +99,8 @@ export async function changeCivilVisibility(
     if (row.deleted_at || row.cancelled_at || row.completed_at)
       return { status: "not-found" };
     if (row.visibility === visibility) return { status: "state-conflict" };
+    const viewers = await lockViewers(tx, actor.userId, input.viewers);
+    if (viewers === false) return { status: "state-conflict" };
     const finalActor = await authenticateAccessToken(tx, token, clock),
       now = clock();
     if (!finalActor || finalActor.sessionId !== actor.sessionId)
@@ -106,7 +111,7 @@ export async function changeCivilVisibility(
     )
       return { status: "unavailable" };
     const version = row.version + 1;
-    await tx.$executeRaw`UPDATE civil_appointments SET visibility = ${visibility}, version = ${version} WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid`;
+    await tx.$executeRaw`UPDATE civil_appointments SET visibility = ${visibility}, viewer_links = ${viewers}::jsonb, version = ${version} WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid`;
     await tx.$executeRaw`INSERT INTO civil_appointment_mutation_receipts (owner_id, request_key, appointment_id, payload_digest, result_version) VALUES (${actor.userId}::uuid, ${input.requestKey}::uuid, ${id.data}::uuid, ${digest}, ${version})`;
     await tx.$executeRaw`INSERT INTO civil_appointment_category_sets (appointment_id, owner_id, revision) VALUES (${id.data}::uuid, ${actor.userId}::uuid, ${version})`;
     await tx.$executeRaw`INSERT INTO civil_appointment_category_revisions (appointment_id, owner_id, revision, category_id) SELECT appointment_id, owner_id, ${version}, category_id FROM civil_appointment_categories WHERE appointment_id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid`;

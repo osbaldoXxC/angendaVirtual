@@ -86,6 +86,7 @@ model User {
   submittedMlJobs MlJob[] @relation("MlJobUser")
   nluHistoryConversations NluHistoryConversation[] @relation("NluHistoryActor")
   nluFeedback NluFeedback[]
+  ariLearningPreference AriLearningPreference?
   ownedNluHistoryScopes NluHistoryConversation[] @relation("NluHistoryOwner")
   timedHistoricalCorrections TimedAppointmentHistoricalCorrection[]
 
@@ -487,6 +488,7 @@ model CivilAppointment {
   phoneNumber String? @map("phone_number") @db.Text
   priority     String   @db.Text
   visibility   String   @db.Text
+  viewerLinks  Json?    @map("viewer_links") @db.JsonB
   startDate    DateTime @map("start_date") @db.Date
   endDate      DateTime? @map("end_date") @db.Date
   busy         Boolean?
@@ -663,6 +665,8 @@ model TimedAppointment {
   phoneNumber String? @map("phone_number") @db.Text
   priority     String    @db.Text
   visibility   String    @db.Text
+  viewerLinks  Json?     @map("viewer_links") @db.JsonB
+  ownerRemindersRevision Int? @map("owner_reminders_revision")
   timeZone     String    @map("time_zone") @db.Text
   startsAt     DateTime  @map("starts_at") @db.Timestamptz(3)
   endsAt       DateTime? @map("ends_at") @db.Timestamptz(3)
@@ -1416,4 +1420,30 @@ model InitialReminderBatch {
   @@id([ownerId, requestKey])
   @@unique([ownerId, appointmentId, revision])
   @@map("initial_reminder_batches")
+}
+
+model AriLearningPreference {
+  accountId String @id @map("account_id") @db.Uuid
+  enabled Boolean @default(false)
+  generation String @db.Uuid
+  rebuildRequired Boolean @default(false) @map("rebuild_required")
+  account User @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "ari_learning_preferences_account_fkey")
+  signals AriLearningSignal[]
+
+  @@map("ari_learning_preferences")
+}
+
+model AriLearningSignal {
+  id BigInt @id @default(autoincrement())
+  accountId String @map("account_id") @db.Uuid
+  deduplicationId String @map("deduplication_id") @db.Uuid
+  sessionId String @map("session_id") @db.Uuid
+  hour Int @db.SmallInt
+  period String @db.Text
+  preference AriLearningPreference @relation(fields: [accountId], references: [accountId], onDelete: Cascade, onUpdate: Restrict, map: "ari_learning_signals_account_fkey")
+
+  @@unique([accountId, deduplicationId], map: "ari_learning_signals_dedup_key")
+  @@unique([accountId, sessionId, hour], map: "ari_learning_signals_session_context_key")
+  @@index([accountId, hour, id], map: "ari_learning_signals_context_idx")
+  @@map("ari_learning_signals")
 }

@@ -61,6 +61,56 @@ export function createMlCoordinatorRouter({
   const post = protectAuthRequest(origin, "POST");
   const get = protectAuthRequest(origin, "GET");
 
+  if (channel.kind === "web") {
+    const learning = async (request: Request, response: Response) => {
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) {
+        response.status(401).end();
+        return;
+      }
+      if (!textRuntime?.learning) {
+        response.status(503).end();
+        return;
+      }
+      try {
+        const result = await textRuntime.learning.state(
+          token,
+          request.method === "POST" ? request.body : undefined,
+        );
+        if (result.status !== "ok") {
+          response
+            .status(
+              result.status === "unauthorized"
+                ? 401
+                : result.status === "invalid"
+                  ? 400
+                  : 503,
+            )
+            .end();
+          return;
+        }
+        sendAuthJson(response, 200, {
+          enabled: result.enabled,
+          available: result.available,
+        });
+      } catch {
+        response.status(503).end();
+      }
+    };
+    router
+      .route("/voice/learning")
+      .options((request, response, next) =>
+        handleAuthPreflight(
+          origin,
+          request.get("Access-Control-Request-Method") === "GET"
+            ? "GET"
+            : "POST",
+        )(request, response, next),
+      )
+      .get(get, learning)
+      .post(post, readAuthJson, learning);
+  }
+
   router
     .route("/")
     .options(handleAuthPreflight(origin, "POST"))
@@ -397,47 +447,85 @@ export function createMlCoordinatorRouter({
           voice.configure(token, request.body, signal),
         ),
       );
+    const wav = (confirmation: boolean) =>
+      handle(async (token, request, signal) => {
+        if (
+          request.get("Content-Type") !== "audio/wav" ||
+          (request.get("Content-Encoding") ?? "identity") !== "identity"
+        )
+          return { status: "media" };
+        const length = request.get("Content-Length") ?? "";
+        if (
+          !/^[1-9]\d{0,6}$/.test(length) ||
+          Number(length) < 44 ||
+          Number(length) > maxWavBytes
+        )
+          return { status: "length" };
+        const revision = Number(request.params.revision);
+        if (!Number.isSafeInteger(revision) || revision < 1)
+          return { status: "invalid" };
+        const open = () =>
+          Readable.from(
+            (async function* () {
+              for await (const chunk of request.iterator({
+                destroyOnReturn: false,
+              })) {
+                for (let offset = 0; offset < chunk.length; offset += 65536)
+                  yield chunk.subarray(offset, offset + 65536);
+              }
+            })(),
+            { objectMode: false },
+          );
+        return confirmation
+          ? voice.confirm(
+              token,
+              request.params.id,
+              revision,
+              request.params.proposalId,
+              open,
+              signal,
+            )
+          : voice.transcribe(token, request.params.id, revision, open, signal);
+      });
     router
       .route("/voice/:id/transcribe/:revision")
       .options(handleAuthPreflight(origin, "POST"))
+      .post(post, wav(false));
+    router
+      .route("/voice/:id/live/:turn")
+      .options(handleAuthPreflight(origin, "POST"))
       .post(
         post,
-        handle(async (token, request, signal) => {
-          if (
-            request.get("Content-Type") !== "audio/wav" ||
-            (request.get("Content-Encoding") ?? "identity") !== "identity"
-          )
-            return { status: "media" };
-          const length = request.get("Content-Length") ?? "";
-          if (
-            !/^[1-9]\d{0,6}$/.test(length) ||
-            Number(length) < 44 ||
-            Number(length) > maxWavBytes
-          )
-            return { status: "length" };
-          const revision = Number(request.params.revision);
-          if (!Number.isSafeInteger(revision) || revision < 1)
-            return { status: "invalid" };
-          return voice.transcribe(
+        readAuthJson,
+        handle((token, request, signal) =>
+          voice.stream(
             token,
             request.params.id,
-            revision,
-            () =>
-              Readable.from(
-                (async function* () {
-                  for await (const chunk of request.iterator({
-                    destroyOnReturn: false,
-                  })) {
-                    for (let offset = 0; offset < chunk.length; offset += 65536)
-                      yield chunk.subarray(offset, offset + 65536);
-                  }
-                })(),
-                { objectMode: false },
-              ),
+            request.params.turn,
+            request.body,
             signal,
-          );
-        }),
+          ),
+        ),
       );
+    router
+      .route("/voice/:id/live/:turn/frame")
+      .options(handleAuthPreflight(origin, "POST"))
+      .post(
+        post,
+        readAuthJson,
+        handle((token, request) =>
+          voice.streamControl(
+            token,
+            request.params.id,
+            request.params.turn,
+            request.body,
+          ),
+        ),
+      );
+    router
+      .route("/voice/:id/confirm/:revision/:proposalId")
+      .options(handleAuthPreflight(origin, "POST"))
+      .post(post, wav(true));
     router
       .route("/voice/:id/prepare")
       .options(handleAuthPreflight(origin, "POST"))
@@ -449,6 +537,16 @@ export function createMlCoordinatorRouter({
         ),
       );
     router
+      .route("/voice/:id/correction")
+      .options(handleAuthPreflight(origin, "POST"))
+      .post(
+        post,
+        readAuthJson,
+        handle((token, request, signal) =>
+          voice.contribute(token, request.params.id, request.body, signal),
+        ),
+      );
+    router
       .route("/voice/:id/click")
       .options(handleAuthPreflight(origin, "POST"))
       .post(
@@ -456,6 +554,16 @@ export function createMlCoordinatorRouter({
         readAuthJson,
         handle((token, request) =>
           voice.click(token, request.params.id, request.body),
+        ),
+      );
+    router
+      .route("/voice/:id/alternative")
+      .options(handleAuthPreflight(origin, "POST"))
+      .post(
+        post,
+        readAuthJson,
+        handle((token, request) =>
+          voice.chooseAlternative(token, request.params.id, request.body),
         ),
       );
     router

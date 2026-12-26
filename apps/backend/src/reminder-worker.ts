@@ -83,7 +83,7 @@ async function lockWork(
     }>
   >`
     SELECT version, visibility, starts_at, deleted_at, cancelled_at, completed_at FROM timed_appointments
-    WHERE id = ${scope.appointment_id}::uuid AND owner_id = ${scope.owner_id}::uuid FOR UPDATE
+    WHERE id = ${scope.appointment_id}::uuid AND owner_id = ${scope.owner_id}::uuid AND agenda_viewer_allowed(viewer_links, owner_id, ${scope.recipient_id}::uuid) FOR UPDATE
   `;
   if (!appointment) return null;
   if (scope.owner_id !== scope.recipient_id) {

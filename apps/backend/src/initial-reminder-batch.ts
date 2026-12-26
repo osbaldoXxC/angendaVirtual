@@ -109,7 +109,7 @@ export async function createInitialReminderBatch(
         ON l.owner_id = x.owner_id AND l.assistant_id = x.assignee_id
       WHERE x.owner_id = ${actor.userId}::uuid AND x.appointment_id = ${input.appointmentId}::uuid
         AND x.assignee_id <> ${actor.userId}::uuid AND x.removed_at IS NULL AND x.completed_at IS NULL
-        AND l.status = 'ACTIVE' AND l.revision = x.link_revision AND ${appointment.visibility} = 'SHARED'
+        AND l.status = 'ACTIVE' AND l.revision = x.link_revision AND ${appointment.visibility} = 'SHARED' AND EXISTS (SELECT 1 FROM timed_appointments a WHERE a.id = x.appointment_id AND agenda_viewer_allowed(a.viewer_links, a.owner_id, x.assignee_id))
       ORDER BY x.assignee_id FOR UPDATE OF x, l`;
     const actual = [
       ...new Set([

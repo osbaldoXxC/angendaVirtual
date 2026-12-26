@@ -450,6 +450,7 @@ export function createTimedAppointmentRouter(
           phone_number: string | null;
           priority: string;
           visibility: string;
+          viewer_links: Record<string, number> | null;
           start_date: string;
           end_date: string | null;
           busy: boolean | null;
@@ -465,7 +466,7 @@ export function createTimedAppointmentRouter(
           } | null;
         }>
       >`
-        SELECT id, calendar_id, temporal_type, title, reason, place, address, modality, custom_modality_id, custom_modality_name, meeting_link, phone_number, priority, visibility,
+        SELECT id, calendar_id, temporal_type, title, reason, place, address, modality, custom_modality_id, custom_modality_name, meeting_link, phone_number, priority, visibility, viewer_links,
           to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version, cancelled_at, completed_at,
           ARRAY(SELECT c.name FROM civil_appointment_categories ac JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id
             WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY c.name, c.id) AS category_names,
@@ -497,6 +498,7 @@ export function createTimedAppointmentRouter(
           phoneNumber: row.phone_number,
           priority: row.priority,
           visibility: row.visibility,
+          ...(row.viewer_links ? { viewerLinks: row.viewer_links } : {}),
           startDate: row.start_date,
           cancelledAt: row.cancelled_at,
           completedAt: row.completed_at,
@@ -1356,6 +1358,7 @@ export function createTimedAppointmentRouter(
               phone_number: string | null;
               priority: string;
               visibility: string;
+              viewer_links: Record<string, number> | null;
               start_date: string;
               end_date: string | null;
               busy: boolean | null;
@@ -1365,7 +1368,7 @@ export function createTimedAppointmentRouter(
               category_ids: string[];
             }>
           >`
-        SELECT id, calendar_id, temporal_type, title, reason, place, address, modality, custom_modality_id, custom_modality_name, meeting_link, phone_number, priority, visibility,
+        SELECT id, calendar_id, temporal_type, title, reason, place, address, modality, custom_modality_id, custom_modality_name, meeting_link, phone_number, priority, visibility, viewer_links,
           to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, cancelled_at, completed_at, version,
           ARRAY(SELECT ac.category_id::text FROM civil_appointment_categories ac WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY ac.category_id) AS category_ids
         FROM civil_appointments a WHERE id = ${id.data}::uuid AND owner_id = ${actor.userId}::uuid AND deleted_at IS NULL FOR SHARE
@@ -1402,6 +1405,7 @@ export function createTimedAppointmentRouter(
               phoneNumber: row.phone_number,
               priority: row.priority,
               visibility: row.visibility,
+              ...(row.viewer_links ? { viewerLinks: row.viewer_links } : {}),
               cancelledAt: row.cancelled_at,
               completedAt: row.completed_at,
               startDate: row.start_date,
@@ -2041,6 +2045,7 @@ export function createTimedAppointmentRouter(
             sendAuthJson(response, 200, {
               version: result.version,
               removedAssignments: result.removedAssignments,
+              viewerLinks: result.viewerLinks,
               impactToken: result.impactToken,
             });
             return;

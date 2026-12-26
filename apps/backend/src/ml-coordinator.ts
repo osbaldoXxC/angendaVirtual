@@ -12,8 +12,16 @@ import { nluStoppedBeforeInference } from "./nlu-queue-policy.js";
 import { authorizedScope as authorizeExecutionScope } from "./nlu-text-turn.js";
 import type { createNluAdmissionExperiment } from "./nlu-redis-coordinator.js";
 import { NluReviewSession } from "./nlu-review-session.js";
+import { correction, type VoiceLearning } from "./voice-learning.js";
 import { VoiceReviewSession } from "./voice-review-session.js";
-import type { WavTranscription } from "./stt-python-worker.js";
+import { createAriPersonalizationStore } from "./ari-personalization-store.js";
+import { ariTimeSnapshot } from "./ari-time-evidence.js";
+import { suggestAriSlots } from "./ari-conflict-slots.js";
+import type {
+  LiveTranscription,
+  WavTranscription,
+} from "./stt-python-worker.js";
+import { PassThrough } from "node:stream";
 import {
   purgeExpiredPrivateHistory,
   recordPrivateHistoryTurn,
@@ -709,6 +717,8 @@ type QueuedText = QueuedScope &
   z.output<typeof textSubmission> & { kind: "text" };
 const voiceUnavailable = { status: "unavailable" } as const;
 type VoiceOutcome =
+  | Awaited<ReturnType<VoiceReviewSession["contribute"]>>
+  | Awaited<ReturnType<VoiceReviewSession["hearConfirmation"]>>
   | Awaited<ReturnType<VoiceReviewSession["transcribe"]>>
   | Awaited<ReturnType<VoiceReviewSession["prepareReviewed"]>>;
 type QueuedVoice = QueuedScope & {
@@ -723,7 +733,37 @@ type VoiceConversation = {
   cancel: AbortController;
   expires: ReturnType<typeof setTimeout>;
   running: boolean;
+  live?: {
+    turnId: string;
+    audio: PassThrough;
+    cancel: AbortController;
+    ready: boolean;
+    ended: boolean;
+    seq: number;
+    length: number;
+    partial: string;
+  };
 };
+const liveStart = z.strictObject({
+  revision: z.number().int().positive(),
+  proposalId: z.uuid().optional(),
+});
+const liveControl = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("state") }),
+  z.strictObject({
+    action: z.literal("finish"),
+    seq: z.number().int().min(1).max(256),
+  }),
+  z.strictObject({
+    action: z.literal("frame"),
+    seq: z.number().int().min(0).max(255),
+    pcm: z
+      .string()
+      .min(4)
+      .max(10924)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/u),
+  }),
+]);
 const voicePreparation = textSubmission
   .omit({ ownerId: true, continuationId: true, conversationId: true })
   .extend({
@@ -740,9 +780,16 @@ export function createMlTextRuntime(input: {
   clock: () => Date;
   feedbackEnabled?: boolean;
   transcribe?: WavTranscription;
+  transcribeLive?: LiveTranscription;
+  learnVoice?: VoiceLearning;
+  ariPersonalizationEnabled?: boolean;
 }) {
   const { prisma, redis, opaqueAccount, infer, clock } = input;
   const transcribe = input.transcribe;
+  const personalization = createAriPersonalizationStore(prisma, clock);
+  const learningAction = z.strictObject({
+    action: z.enum(["enable", "pause", "erase"]),
+  });
   const pending = new Map<string, QueuedJob>();
   const voices = new Map<string, VoiceConversation>();
   const results = new Map<
@@ -1423,7 +1470,7 @@ export function createMlTextRuntime(input: {
       dispatch: Dispatch,
       infer: TextInference,
     ) => Promise<VoiceOutcome>,
-  ): Promise<VoiceOutcome> {
+  ) {
     const current = await voiceFor(accessToken, rawId);
     if (!current || current.voice.running || requestSignal.aborted)
       return voiceUnavailable;
@@ -1475,7 +1522,17 @@ export function createMlTextRuntime(input: {
       try {
         if (signal.aborted) stop();
         if (abort.signal.aborted) abortJob();
-        return await done;
+        const result = await done;
+        if (result.status !== "heard") return result;
+        // No mutation before the STT grant is released. Keep the per-voice
+        // lock until reauthorization and the existing proposal transaction end.
+        if (
+          signal.aborted ||
+          (await voiceFor(accessToken, rawId))?.voice !== voice ||
+          signal.aborted
+        )
+          return voiceUnavailable;
+        return await result.apply();
       } finally {
         signal.removeEventListener("abort", stop);
         abort.signal.removeEventListener("abort", abortJob);
@@ -1509,8 +1566,31 @@ export function createMlTextRuntime(input: {
             };
           });
           if (!scope) return voiceUnavailable;
-          const review = new VoiceReviewSession(prisma, scope, clock);
-          const configured = await review.configure(accessToken, settings);
+          let handsFree = false;
+          let preferences = settings;
+          if (
+            settings &&
+            typeof settings === "object" &&
+            Object.hasOwn(settings, "handsFree")
+          ) {
+            const { handsFree: requested, ...rest } = settings as Record<
+              string,
+              unknown
+            >;
+            if (requested !== true) return voiceUnavailable;
+            handsFree = true;
+            preferences = rest;
+          }
+          const id = randomUUID();
+          const review = new VoiceReviewSession(
+            prisma,
+            scope,
+            clock,
+            input.ariPersonalizationEnabled ? personalization : undefined,
+            id,
+            handsFree,
+          );
+          const configured = await review.configure(accessToken, preferences);
           if (
             configured.status !== "configured" ||
             closed ||
@@ -1520,7 +1600,6 @@ export function createMlTextRuntime(input: {
             review.close();
             return voiceUnavailable;
           }
-          const id = randomUUID();
           const expires = setTimeout(() => revokeVoice(id), 30 * 60_000);
           expires.unref();
           voices.set(id, {
@@ -1530,7 +1609,14 @@ export function createMlTextRuntime(input: {
             cancel: new AbortController(),
             running: false,
           });
-          return { ...configured, id };
+          return {
+            ...configured,
+            id,
+            ...(input.transcribeLive ? { live: true } : {}),
+            ...(input.learnVoice && !input.ariPersonalizationEnabled
+              ? { corrections: true }
+              : {}),
+          };
         },
         transcribe(
           accessToken: string,
@@ -1544,6 +1630,172 @@ export function createMlTextRuntime(input: {
               dispatch,
               accessToken,
               revision,
+              open,
+              transcribe,
+            ),
+          );
+        },
+        async stream(
+          accessToken: string,
+          id: unknown,
+          turnId: unknown,
+          body: unknown,
+          signal: AbortSignal,
+        ) {
+          const worker = input.transcribeLive;
+          const revision = liveStart.safeParse(body);
+          const turn = identifier.safeParse(turnId);
+          if (!worker || !revision.success || !turn.success)
+            return { status: "invalid" } as const;
+          const current = await voiceFor(accessToken, id);
+          if (
+            !current ||
+            current.voice.live ||
+            current.voice.running ||
+            signal.aborted
+          )
+            return voiceUnavailable;
+          const entry = {
+            turnId: turn.data,
+            audio: new PassThrough({ highWaterMark: 16384 }),
+            cancel: new AbortController(),
+            ready: false,
+            ended: false,
+            seq: 0,
+            length: 0,
+            partial: "",
+          };
+          current.voice.live = entry;
+          const liveSignal = AbortSignal.any([
+            signal,
+            entry.cancel.signal,
+            current.voice.cancel.signal,
+          ]);
+          const expiry = setTimeout(() => entry.cancel.abort(), 65_000);
+          expiry.unref();
+          try {
+            return await runVoice(
+              accessToken,
+              id,
+              "STT",
+              liveSignal,
+              (review, dispatch) => {
+                const open = () => {
+                  entry.ready = true;
+                  return entry.audio;
+                };
+                const recognize: WavTranscription = (audio, execution) =>
+                  worker(audio, execution, (text) => {
+                    if (!execution.signal.aborted && !liveSignal.aborted)
+                      entry.partial = text;
+                  });
+                return revision.data.proposalId
+                  ? review.hearConfirmation(
+                      dispatch,
+                      accessToken,
+                      revision.data.revision,
+                      revision.data.proposalId,
+                      open,
+                      recognize,
+                    )
+                  : review.transcribe(
+                      dispatch,
+                      accessToken,
+                      revision.data.revision,
+                      open,
+                      recognize,
+                    );
+              },
+            );
+          } finally {
+            clearTimeout(expiry);
+            entry.partial = "";
+            entry.audio.destroy();
+            if (current.voice.live === entry) current.voice.live = undefined;
+          }
+        },
+        async streamControl(
+          accessToken: string,
+          id: unknown,
+          turnId: unknown,
+          body: unknown,
+        ) {
+          const turn = identifier.safeParse(turnId);
+          const parsed = liveControl.safeParse(body);
+          if (!turn.success || !parsed.success)
+            return { status: "invalid" } as const;
+          const current = await voiceFor(accessToken, id);
+          if (!current) return voiceUnavailable;
+          const entry = current.voice.live;
+          if (!entry || entry.turnId !== turn.data || !entry.ready)
+            return { status: "waiting" } as const;
+          if (
+            entry.ended ||
+            entry.audio.destroyed ||
+            entry.cancel.signal.aborted
+          )
+            return voiceUnavailable;
+          const value = parsed.data;
+          if (value.action !== "state" && value.seq !== entry.seq)
+            return { status: "invalid" } as const;
+          if (value.action === "frame") {
+            const pcm = Buffer.from(value.pcm, "base64");
+            if (
+              !pcm.length ||
+              pcm.length > 8192 ||
+              pcm.length % 2 ||
+              pcm.toString("base64") !== value.pcm ||
+              entry.length + pcm.length > 60 * 16_000 * 2 ||
+              entry.audio.writableLength +
+                entry.audio.readableLength +
+                pcm.length >
+                32768
+            ) {
+              entry.cancel.abort();
+              return { status: "invalid" } as const;
+            }
+            entry.seq++;
+            entry.length += pcm.length;
+            entry.audio.write(pcm);
+          } else if (value.action === "finish") {
+            entry.ended = true;
+            entry.audio.end();
+          }
+          return { status: "ready", text: entry.partial } as const;
+        },
+        async contribute(
+          accessToken: string,
+          id: unknown,
+          body: unknown,
+          signal: AbortSignal,
+        ) {
+          const learn = input.ariPersonalizationEnabled
+            ? undefined
+            : input.learnVoice;
+          if (!learn) return voiceUnavailable;
+          const value = correction.safeParse(body);
+          if (!value.success) return { status: "invalid" } as const;
+          const { proposalId, category } = value.data;
+          return runVoice(accessToken, id, "NLU", signal, (review, dispatch) =>
+            review.contribute(dispatch, proposalId, category, learn),
+          );
+        },
+        async confirm(
+          accessToken: string,
+          id: unknown,
+          revision: number,
+          rawProposal: unknown,
+          open: () => Readable,
+          signal: AbortSignal,
+        ) {
+          const proposal = identifier.safeParse(rawProposal);
+          if (!proposal.success) return { status: "invalid" } as const;
+          return runVoice(accessToken, id, "STT", signal, (review, dispatch) =>
+            review.hearConfirmation(
+              dispatch,
+              accessToken,
+              revision,
+              proposal.data,
               open,
               transcribe,
             ),
@@ -1572,6 +1824,26 @@ export function createMlTextRuntime(input: {
             ? current.voice.review.click(accessToken, body)
             : voiceUnavailable;
         },
+        async chooseAlternative(
+          accessToken: string,
+          id: unknown,
+          body: unknown,
+        ) {
+          const choice = z
+            .strictObject({
+              proposalId: z.uuid(),
+              startsAt: z.iso.datetime({ precision: 3 }),
+            })
+            .safeParse(body);
+          const current = await voiceFor(accessToken, id);
+          return current && !current.voice.running && choice.success
+            ? current.voice.review.chooseAlternative(
+                accessToken,
+                choice.data.proposalId,
+                choice.data.startsAt,
+              )
+            : voiceUnavailable;
+        },
         async revoke(accessToken: string, id: unknown) {
           const current = await voiceFor(accessToken, id);
           if (current) revokeVoice(current.id);
@@ -1581,6 +1853,37 @@ export function createMlTextRuntime(input: {
 
   return {
     voice,
+    learning: {
+      async state(accessToken: string, body?: unknown) {
+        if (closed) return { status: "unavailable" } as const;
+        const parsed =
+          body === undefined ? undefined : learningAction.safeParse(body);
+        if (parsed && !parsed.success) return { status: "invalid" } as const;
+        if (!input.ariPersonalizationEnabled) {
+          const actor = await prisma.$transaction((tx) =>
+            authenticateAccessToken(tx, accessToken, clock),
+          );
+          return actor
+            ? ({ status: "ok", enabled: false, available: false } as const)
+            : ({ status: "unauthorized" } as const);
+        }
+        const action = parsed?.success ? parsed.data.action : undefined;
+        const result = await (action === "enable"
+          ? personalization.enable(accessToken)
+          : action === "pause"
+            ? personalization.pause(accessToken)
+            : action === "erase"
+              ? personalization.erase(accessToken)
+              : personalization.get(accessToken));
+        return result.status === "ok"
+          ? ({
+              status: "ok",
+              enabled: result.enabled,
+              available: true,
+            } as const)
+          : result;
+      },
+    },
     async submit(accessToken: string, body: unknown) {
       if (closed) return voiceUnavailable;
       const parsed = textSubmission.safeParse(body);
@@ -1660,7 +1963,35 @@ export function createMlTextRuntime(input: {
         results.get(jobId) !== result
       )
         return { status: "unavailable" as const };
-      return result.review.click(accessToken, event);
+      const clicked = await result.review.click(accessToken, event);
+      if (clicked.status !== "overlap" || result.value.status !== "review")
+        return clicked;
+      const selection = z.object({ proposalId: z.uuid() }).safeParse(event);
+      const proposal = selection.success
+        ? result.value.views.find(
+            (view) => view.proposalId === selection.data.proposalId,
+          )
+        : undefined;
+      if (
+        !proposal ||
+        proposal.scope !== "OWN" ||
+        proposal.action !== "CREATE_EVENT" ||
+        !("fields" in proposal)
+      )
+        return clicked;
+      const snapshot = ariTimeSnapshot(proposal.fields);
+      if (!snapshot) return clicked;
+      const alternatives = await suggestAriSlots(
+        prisma,
+        accessToken,
+        result.scope,
+        snapshot,
+        clock,
+      );
+      return results.get(jobId) === result &&
+        proposal.expiresAt > clock().getTime()
+        ? { ...clicked, alternatives }
+        : voiceUnavailable;
     },
     feedback: input.feedbackEnabled
       ? async (accessToken: string, rawJobId: string, body: unknown) => {
