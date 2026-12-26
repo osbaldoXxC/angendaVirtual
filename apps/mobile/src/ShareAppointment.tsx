@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -21,6 +22,7 @@ export function ShareAppointment({
   onUnauthorized(): void;
   onChanged(): void;
 }) {
+  const { themed } = useNativeTheme();
   const es = locale === "es-MX";
   const [pending, setPending] = useState<RequestBody | null>(null);
   const [busy, setBusy] = useState(false);
@@ -125,26 +127,33 @@ export function ShareAppointment({
       accessibilityState={{ disabled: busy || disabled }}
       disabled={busy || disabled}
       onPress={action}
-      style={{
-        padding: 12,
-        borderWidth: 1,
-        opacity: busy || disabled ? 0.6 : 1,
-      }}
+      style={[
+        themed.outline,
+        {
+          padding: 12,
+          borderWidth: 1,
+          opacity: busy || disabled ? 0.6 : 1,
+        },
+      ]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 10, paddingTop: 12 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Compartir cita" : "Share appointment"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "La cita dejará de ser privada. Esta acción no restaura responsables ni recordatorios anteriores."
           : "The appointment will no longer be private. This action does not restore previous assignees or reminders."}
       </Text>
-      {status && <Text accessibilityRole="alert">{messages[status]}</Text>}
+      {status && (
+        <Text style={themed.text} accessibilityRole="alert">
+          {messages[status]}
+        </Text>
+      )}
       {!pending &&
         status !== "conflict" &&
         status !== "denied" &&

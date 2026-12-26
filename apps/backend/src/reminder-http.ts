@@ -1,3 +1,7 @@
+import {
+  getOwnerReminderSettings,
+  saveOwnerReminderSettings,
+} from "./owner-reminder-settings.js";
 import { createInitialReminderBatch } from "./initial-reminder-batch.js";
 import { changeCivilReminders, listCivilReminders } from "./reminder-civil.js";
 import {
@@ -70,6 +74,91 @@ export function createReminderRouter({
 }) {
   const router = Router({ caseSensitive: true, strict: true });
   const origin = getAuthWebOrigin(channel);
+  router
+    .route("/appointment/:id/settings")
+    .options(handleAuthPreflight(origin, "GET"))
+    .get(protectAuthRequest(origin, "GET"), async (request, response) => {
+      const token = readAppointmentAccessToken(request, channel);
+      if (!token) {
+        response.status(401).end();
+        return;
+      }
+      try {
+        const result = await getOwnerReminderSettings(
+          prisma,
+          token,
+          request.params.id,
+          clock,
+        );
+        if (result.status === "ok")
+          sendAuthJson(response, 200, {
+            revision: result.revision,
+            defaultsMs: result.defaultsMs,
+            offsetsMs: result.offsetsMs,
+          });
+        else
+          response
+            .status(
+              result.status === "invalid"
+                ? 400
+                : result.status === "unauthorized"
+                  ? 401
+                  : result.status === "not-found"
+                    ? 404
+                    : 503,
+            )
+            .end();
+      } catch {
+        response.status(503).end();
+      }
+    });
+  router
+    .route("/settings")
+    .options(handleAuthPreflight(origin, "POST"))
+    .post(
+      protectAuthRequest(origin, "POST"),
+      readAuthJson,
+      async (request, response) => {
+        const token = readAppointmentAccessToken(request, channel);
+        if (!token) {
+          response.status(401).end();
+          return;
+        }
+        try {
+          const result = await saveOwnerReminderSettings(
+            prisma,
+            token,
+            request.body,
+            clock,
+          );
+          if (result.status === "ok") {
+            sendAuthJson(response, 200, {
+              revision: result.revision,
+              defaultsMs: result.defaultsMs,
+              offsetsMs: result.offsetsMs,
+            });
+            return;
+          }
+          response
+            .status(
+              result.status === "invalid"
+                ? 400
+                : result.status === "unauthorized"
+                  ? 401
+                  : result.status === "not-found"
+                    ? 404
+                    : result.status === "version-conflict"
+                      ? 412
+                      : result.status === "state-conflict"
+                        ? 409
+                        : 503,
+            )
+            .end();
+        } catch {
+          response.status(503).end();
+        }
+      },
+    );
   // Owner's own pending reminders, without implying that delivery occurred.
   const listMine: RequestHandler = async (request, response) => {
     const cursor =
@@ -186,7 +275,7 @@ export function createReminderRouter({
           JOIN reminder_outbox o ON o.reminder_id = r.id
           WHERE r.owner_id = ${owner.data}::uuid AND r.recipient_id = ${actor.userId}::uuid
             AND ${pendingReminder(clock())}
-            AND a.visibility = 'SHARED'
+            AND a.visibility = 'SHARED' AND agenda_viewer_allowed(a.viewer_links, a.owner_id, r.recipient_id)
             AND NOT EXISTS (
               SELECT 1 FROM assignment_reminder_confirmations p
               WHERE p.assignment_id = x.id AND p.confirmed_at IS NULL
@@ -280,7 +369,7 @@ export function createReminderRouter({
           JOIN owner_assistant_links l ON l.owner_id = x.owner_id AND l.assistant_id = x.assignee_id
           WHERE x.owner_id = ${actor.userId}::uuid AND x.appointment_id = ${appointmentId.data}::uuid
             AND x.assignee_id <> ${actor.userId}::uuid AND x.removed_at IS NULL AND x.completed_at IS NULL
-            AND l.status = 'ACTIVE' AND l.revision = x.link_revision AND ${appointment.visibility} = 'SHARED'
+            AND l.status = 'ACTIVE' AND l.revision = x.link_revision AND ${appointment.visibility} = 'SHARED' AND EXISTS (SELECT 1 FROM timed_appointments a WHERE a.id = x.appointment_id AND agenda_viewer_allowed(a.viewer_links, a.owner_id, x.assignee_id))
             AND (${cursorId}::uuid IS NULL OR x.id > ${cursorId}::uuid)
           ORDER BY x.id LIMIT 51 FOR SHARE OF x, l
         `;

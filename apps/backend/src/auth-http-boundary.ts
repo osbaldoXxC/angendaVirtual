@@ -1,3 +1,5 @@
+import { isUtf8 } from "node:buffer";
+import { validJsonText, validRouteParameters } from "./request-text.js";
 import express, {
   json,
   type RequestHandler,
@@ -13,6 +15,7 @@ const parseJson = json({
   inflate: false,
   strict: true,
   verify: (_request, _response, bytes) => {
+    if (!isUtf8(bytes)) throw new Error("Invalid UTF-8");
     if (bytes.length === 0) throw new Error("JSON body is required");
   },
 });
@@ -81,7 +84,7 @@ export function protectAuthRequest(
       response.status(403).end();
       return;
     }
-    if (request.url.includes("?")) {
+    if (request.url.includes("?") || !validRouteParameters(request.params)) {
       response.status(400).end();
       return;
     }
@@ -110,7 +113,7 @@ export function handleAuthPreflight(
       response.status(403).end();
       return;
     }
-    if (request.url.includes("?")) {
+    if (request.url.includes("?") || !validRouteParameters(request.params)) {
       response.status(400).end();
       return;
     }
@@ -135,6 +138,10 @@ export const readAuthJson: RequestHandler = (request, response, next) => {
   }
   parseJson(request, response, (error?: unknown) => {
     if (error === undefined) {
+      if (!validJsonText(request.body)) {
+        response.status(400).end();
+        return;
+      }
       next();
       return;
     }

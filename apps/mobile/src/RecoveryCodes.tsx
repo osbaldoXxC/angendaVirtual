@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { RegenerateRecoveryCodes } from "./RegenerateRecoveryCodes";
 import { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, Text, View } from "react-native";
@@ -13,6 +14,7 @@ export function RecoveryCodes({
   session: ReturnType<typeof createMobileSession>;
   onUnauthorized(): void;
 }) {
+  const { themed } = useNativeTheme();
   const es = locale === "es-MX";
   const [open, setOpen] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
@@ -135,14 +137,17 @@ export function RecoveryCodes({
       accessibilityState={{ disabled: busy }}
       disabled={busy}
       onPress={action}
-      style={{ padding: 12, borderWidth: 1, opacity: busy ? 0.6 : 1 }}
+      style={[
+        themed.outline,
+        { padding: 12, borderWidth: 1, opacity: busy ? 0.6 : 1 },
+      ]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ padding: 12, gap: 10 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Códigos de recuperación" : "Recovery codes"}
       </Text>
       {!open ? (
@@ -155,16 +160,20 @@ export function RecoveryCodes({
         )
       ) : (
         <>
-          {message ? <Text accessibilityRole="alert">{message}</Text> : null}
+          {message ? (
+            <Text style={themed.text} accessibilityRole="alert">
+              {message}
+            </Text>
+          ) : null}
           {codes ? (
             <>
-              <Text>
+              <Text style={themed.text}>
                 {es
                   ? "Guarda estos códigos en un lugar seguro ahora. Solo se muestran una vez; cada uno es un secreto de recuperación."
                   : "Save these codes somewhere safe now. They are shown only once; each is a recovery secret."}
               </Text>
               {codes.map((code) => (
-                <Text selectable key={code}>
+                <Text style={themed.text} selectable key={code}>
                   {code}
                 </Text>
               ))}
@@ -173,7 +182,7 @@ export function RecoveryCodes({
             <>
               {initialized === true && (
                 <>
-                  <Text>
+                  <Text style={themed.text}>
                     {es
                       ? "Los códigos ya fueron emitidos; no se pueden mostrar de nuevo."
                       : "Codes have already been issued and cannot be shown again."}
@@ -202,7 +211,7 @@ export function RecoveryCodes({
                 )}
               {initialized === false && confirming && (
                 <>
-                  <Text>
+                  <Text style={themed.text}>
                     {es
                       ? "Confirma la emisión inicial. Guarda los códigos cuando aparezcan: no podrás volver a verlos."
                       : "Confirm initial issuance. Save the codes when they appear: they cannot be shown again."}

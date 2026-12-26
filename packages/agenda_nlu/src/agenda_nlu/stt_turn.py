@@ -51,7 +51,11 @@ def transcribe(stream, model_path, *, factory=_factory):
             text = result.review.text
             if len(text) > 512 or '\r' in text or '\n' in text:
                 return {'status':'invalid'}
-            return {'status':'review_required','text':text}
+            response = {'status':'review_required','text':text}
+            confidence = getattr(result, 'confidence', None)
+            if confidence is not None:
+                response['confidence'] = confidence
+            return response
         return {'status':result.status if result.status in ('invalid','unavailable') else 'unavailable'}
     except Exception:
         return {'status':'unavailable'}

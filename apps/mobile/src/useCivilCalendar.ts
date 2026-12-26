@@ -25,6 +25,7 @@ export function useCivilCalendar(
   session: ReturnType<typeof createMobileSession> | null,
   enabled: boolean,
   onUnauthorized: () => void,
+  revision = 0,
 ) {
   const [items, setItems] = useState<CivilCalendarItem[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -89,7 +90,7 @@ export function useCivilCalendar(
     return () => {
       generation.current++;
     };
-  }, [start, end, session, enabled]);
+  }, [start, end, session, enabled, revision]);
   return {
     items,
     cursor,

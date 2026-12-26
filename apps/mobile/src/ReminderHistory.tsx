@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -23,6 +24,7 @@ export function ReminderHistory({
   appointmentId: string;
   onUnauthorized(): void;
 }) {
+  const { themed } = useNativeTheme();
   const es = locale === "es-MX",
     flight = useRef(false),
     generation = useRef(0);
@@ -98,36 +100,36 @@ export function ReminderHistory({
       accessibilityState={{ disabled: busy }}
       disabled={busy}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1 }}
+      style={[themed.outline, { padding: 10, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es
           ? "Historial de recordatorios cancelados"
           : "Cancelled reminder history"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Muestra registros cancelados; no indica por qué se cancelaron ni los reactiva."
           : "Shows cancelled records; it does not state why they were cancelled or reactivate them."}
       </Text>
       {button(es ? "Consultar historial" : "Load history", () => void load())}
       {error && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es ? "No se pudo cargar el historial." : "Could not load history."}
         </Text>
       )}
       {loaded && !items.length && (
-        <Text>
+        <Text style={themed.text}>
           {es ? "No hay registros cancelados." : "No cancelled records."}
         </Text>
       )}
       {items.map((item) => (
-        <Text key={item.id}>
+        <Text style={themed.text} key={item.id}>
           {es ? "Destinatario" : "Recipient"}: {item.recipientId} ·{" "}
           {es ? "Previsto" : "Due"}: {format(item.dueAt)} ·{" "}
           {es ? "Cancelado" : "Cancelled"}: {format(item.cancelledAt)} ·{" "}

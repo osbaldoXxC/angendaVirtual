@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { CustomModalityHistory } from "./CustomModalityHistory";
 import { Pressable, Text, TextInput, View } from "react-native";
@@ -14,6 +15,7 @@ export function CustomModalities({
   session: ReturnType<typeof createMobileSession>;
   onUnauthorized(): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX";
   const [owner, setOwner] = useState("");
   const [name, setName] = useState("");
@@ -168,28 +170,33 @@ export function CustomModalities({
       accessibilityState={{ disabled: busy || disabled }}
       disabled={busy || disabled}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1 }}
+      style={[themed.outline, { padding: 10, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Modalidades personalizadas" : "Custom modalities"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Las modalidades personalizadas pueden usarse en citas civiles y con hora."
           : "Custom modalities can be used for civil and timed appointments."}
       </Text>
-      {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
-      <Text>
+      {message ? (
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
+      <Text style={themed.text}>
         {es
           ? "Propietario (vacío para mi agenda)"
           : "Owner (empty for my calendar)"}
       </Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={es ? "Propietario" : "Owner"}
         editable={!busy && !pending}
         value={owner}
@@ -197,7 +204,7 @@ export function CustomModalities({
           clear();
           setOwner(value);
         }}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
       {button(
         es ? "Cargar catálogo" : "Load catalog",
@@ -210,14 +217,15 @@ export function CustomModalities({
           () => void load(cursor),
           !!pending,
         )}
-      <Text>{es ? "Nombre" : "Name"}</Text>
+      <Text style={themed.text}>{es ? "Nombre" : "Name"}</Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={es ? "Nombre" : "Name"}
         editable={!busy && !pending}
         maxLength={256}
         value={name}
         onChangeText={setName}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
       {button(
         editing
@@ -241,7 +249,7 @@ export function CustomModalities({
         )}
       {items.map((item) => (
         <View key={item.id}>
-          <Text>
+          <Text style={themed.text}>
             {item.name} · {item.id} · {es ? "Revisión" : "Revision"}{" "}
             {item.version}
           </Text>
@@ -266,7 +274,7 @@ export function CustomModalities({
       ))}
       {retiring && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es ? "Confirmar retiro de" : "Confirm retirement of"}:{" "}
             {retiring.name}
           </Text>

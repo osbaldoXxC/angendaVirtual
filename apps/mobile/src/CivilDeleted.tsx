@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { CivilDeletion } from "./CivilDeletion";
@@ -23,6 +24,7 @@ export function CivilDeleted({
   onUnauthorized(): void;
   onChanged(): void;
 }) {
+  const { themed } = useNativeTheme();
   const es = locale === "es-MX";
   const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -89,35 +91,35 @@ export function CivilDeleted({
       accessibilityState={{ disabled: busy }}
       disabled={busy}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1 }}
+      style={[themed.outline, { padding: 10, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Citas civiles eliminadas" : "Deleted civil appointments"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "La restauración puede no estar disponible por fecha, cruces o protección de recuperación."
           : "Restoration may be unavailable due to date, conflicts or recovery protection."}
       </Text>
       {button(es ? "Consultar eliminadas" : "Load deleted", () => void load())}
       {error && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es ? "No se pudo cargar la lista." : "Could not load the list."}
         </Text>
       )}
       {loaded && !items.length && (
-        <Text>
+        <Text style={themed.text}>
           {es ? "Sin citas en la lista." : "No appointments in the list."}
         </Text>
       )}
       {items.map((item) => (
         <View key={item.id}>
-          <Text>
+          <Text style={themed.text}>
             {item.title} · {item.startDate} · {es ? "Hasta" : "Until"}:{" "}
             {new Intl.DateTimeFormat(locale, {
               dateStyle: "medium",

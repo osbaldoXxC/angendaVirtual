@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import {
   validRecurrenceReference,
   type RecurrenceReference,
@@ -49,6 +50,7 @@ export function DateRangeSearch({
   onOpenTimed(id: string): void;
   openDisabled: boolean;
 }) {
+  const { themed, palette } = useNativeTheme();
   const [civilId, setCivilId] = useState<string | null>(null);
   const [civilPending, setCivilPending] = useState(false);
   const es = locale === "es-MX",
@@ -260,17 +262,17 @@ export function DateRangeSearch({
       accessibilityState={{ disabled: busy || civilPending }}
       disabled={busy || civilPending}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1 }}
+      style={[themed.outline, { padding: 10, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ padding: 12, gap: 8 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Buscar por rango" : "Search by range"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Inicio incluido y final excluido; las fechas civiles no tienen hora."
           : "Start is inclusive and end is exclusive; civil dates have no time."}
@@ -288,8 +290,9 @@ export function DateRangeSearch({
           )}
         </View>
       ))}
-      <Text>{es ? "Inicio" : "Start"}</Text>
+      <Text style={themed.text}>{es ? "Inicio" : "Start"}</Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={es ? "Inicio del rango" : "Range start"}
         editable={!busy && !civilPending}
         value={start}
@@ -300,10 +303,13 @@ export function DateRangeSearch({
           clear();
           setStart(value);
         }}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
-      <Text>{es ? "Final exclusivo" : "Exclusive end"}</Text>
+      <Text style={themed.text}>
+        {es ? "Final exclusivo" : "Exclusive end"}
+      </Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={es ? "Final exclusivo" : "Exclusive end"}
         editable={!busy && !civilPending}
         value={end}
@@ -314,7 +320,7 @@ export function DateRangeSearch({
           clear();
           setEnd(value);
         }}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
       {button(
         (!tolerant ? "✓ " : "") + (es ? "Texto literal" : "Literal text"),
@@ -332,7 +338,9 @@ export function DateRangeSearch({
       )}
       {tolerant && (
         <>
-          <Text>{es ? "Errores por palabra" : "Edits per word"}</Text>
+          <Text style={themed.text}>
+            {es ? "Errores por palabra" : "Edits per word"}
+          </Text>
           {([0, 1, 2] as const).map((value) => (
             <View key={value}>
               {button((maxEdits === value ? "✓ " : "") + value, () => {
@@ -343,12 +351,13 @@ export function DateRangeSearch({
           ))}
         </>
       )}
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Texto (requerido si es tolerante)"
           : "Text (required for tolerant search)"}
       </Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={es ? "Texto literal" : "Literal text"}
         editable={!busy && !civilPending}
         maxLength={256}
@@ -357,7 +366,7 @@ export function DateRangeSearch({
           clear();
           setText(value);
         }}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
       <CategoryFilter
         locale={locale}
@@ -370,12 +379,13 @@ export function DateRangeSearch({
         disabled={busy || civilPending}
         onUnauthorized={onUnauthorized}
       />
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Identificador de categoría (opcional)"
           : "Category identifier (optional)"}
       </Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={
           es ? "Identificador de categoría" : "Category identifier"
         }
@@ -385,7 +395,7 @@ export function DateRangeSearch({
           clear();
           setCategoryId(value);
         }}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
       {kind === "TIMED" && (
         <AssigneeFilter
@@ -402,12 +412,13 @@ export function DateRangeSearch({
       )}
       {kind === "TIMED" && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es
               ? "Identificador de responsable (opcional)"
               : "Assignee identifier (optional)"}
           </Text>
           <TextInput
+            placeholderTextColor={palette.muted}
             accessibilityLabel={
               es ? "Identificador de responsable" : "Assignee identifier"
             }
@@ -417,11 +428,11 @@ export function DateRangeSearch({
               clear();
               setAssigneeId(value);
             }}
-            style={{ borderWidth: 1, padding: 8 }}
+            style={[themed.input, { borderWidth: 1, padding: 8 }]}
           />
         </>
       )}
-      <Text>{es ? "Prioridad" : "Priority"}</Text>
+      <Text style={themed.text}>{es ? "Prioridad" : "Priority"}</Text>
       {(
         [
           ["", es ? "Todas" : "All"],
@@ -439,9 +450,13 @@ export function DateRangeSearch({
         </View>
       ))}{" "}
       {button(es ? "Buscar" : "Search", submit)}
-      {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
+      {message ? (
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
       {items.map((item) => (
-        <Text key={item.id}>
+        <Text style={themed.text} key={item.id}>
           <Text
             accessibilityRole="button"
             accessibilityState={{ disabled: openDisabled || civilPending }}

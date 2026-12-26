@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { CreateCategorySelector } from "./CreateCategorySelector";
@@ -68,6 +69,7 @@ export function EditSeriesDraft({
   onLockChange(value: boolean): void;
   onUpdated(): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX",
     live = useRef(true),
     inFlight = useRef(false);
@@ -247,9 +249,12 @@ export function EditSeriesDraft({
       }}
       disabled={disabled}
       onPress={action}
-      style={{ padding: 8, borderWidth: 1, opacity: disabled ? 0.6 : 1 }}
+      style={[
+        themed.outline,
+        { padding: 8, borderWidth: 1, opacity: disabled ? 0.6 : 1 },
+      ]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   const field = (
@@ -259,15 +264,16 @@ export function EditSeriesDraft({
     numeric = false,
   ) => (
     <View>
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={label}
         value={value}
         editable={!pending}
         keyboardType={numeric ? "number-pad" : "default"}
         maxLength={numeric ? 10 : 4096}
         onChangeText={change}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
     </View>
   );
@@ -278,7 +284,7 @@ export function EditSeriesDraft({
     change: (value: string) => void,
   ) => (
     <View>
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
       {values.map(([value, text]) => (
         <View key={value}>
           {button(
@@ -293,10 +299,14 @@ export function EditSeriesDraft({
   );
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Editar borrador" : "Edit draft"}
       </Text>
-      {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
+      {message ? (
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
       {!open &&
         button(es ? "Editar borrador" : "Edit draft", () => {
           setMessage("");
@@ -304,7 +314,7 @@ export function EditSeriesDraft({
         })}
       {open && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es
               ? "La serie seguirá inactiva. Las fechas usan AAAA-MM-DD."
               : "The series remains inactive. Dates use YYYY-MM-DD."}
@@ -346,7 +356,7 @@ export function EditSeriesDraft({
               onUnauthorized={onUnauthorized}
             />
           )}
-          <Text>
+          <Text style={themed.text}>
             {es ? "Categorías seleccionadas" : "Selected categories"}:{" "}
             {categoryIds.join(", ") || "—"}
           </Text>
@@ -458,16 +468,16 @@ export function EditSeriesDraft({
             </>
           ) : (
             <>
-              <Text>
+              <Text style={themed.text}>
                 {es
                   ? "Confirma los cambios al borrador inactivo."
                   : "Confirm changes to the inactive draft."}
               </Text>
-              <Text>
+              <Text style={themed.text}>
                 {pending.template.title} · {pending.template.reason} ·{" "}
                 {pending.template.place}
               </Text>
-              <Text>
+              <Text style={themed.text}>
                 {es ? "Fecha y tipo" : "Date and type"}:{" "}
                 {pending.template.startDate} · {pending.template.type}
                 {pending.template.endDate
@@ -483,7 +493,7 @@ export function EditSeriesDraft({
                       : " · free"
                   : ""}
               </Text>
-              <Text>
+              <Text style={themed.text}>
                 {es ? "Modalidad" : "Modality"}: {pending.template.modality}
                 {pending.template.customModalityId
                   ? " · " + pending.template.customModalityId
@@ -498,15 +508,15 @@ export function EditSeriesDraft({
                   ? " · " + pending.template.phoneNumber
                   : ""}
               </Text>
-              <Text>
+              <Text style={themed.text}>
                 {es ? "Prioridad y visibilidad" : "Priority and visibility"}:{" "}
                 {pending.template.priority} · {pending.template.visibility}
               </Text>
-              <Text>
+              <Text style={themed.text}>
                 {es ? "Categorías" : "Categories"}:{" "}
                 {pending.template.categoryIds?.join(", ") || "—"}
               </Text>
-              <Text>
+              <Text style={themed.text}>
                 {es ? "Recurrencia" : "Recurrence"}: {pending.rule.frequency} /{" "}
                 {pending.rule.interval} · {pending.rule.end.type}
                 {pending.rule.end.date ? " · " + pending.rule.end.date : ""}

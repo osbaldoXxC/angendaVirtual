@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { post } from "./http";
+import {
+  AppointmentPrivacyDialog,
+  type ViewerChoice,
+} from "./AppointmentPrivacyDialog";
 import type { Locale } from "./messages";
 
-type RequestBody = { requestKey: string; baseVersion: number; confirmed: true };
+type RequestBody = {
+  requestKey: string;
+  baseVersion: number;
+  confirmed: true;
+  viewers?: Exclude<ViewerChoice, "all">;
+};
 export function ShareAppointment({
+  title,
   locale,
   appointmentId,
   version,
@@ -11,6 +21,7 @@ export function ShareAppointment({
   onUnauthorized,
   onChanged,
 }: {
+  title?: string;
   locale: Locale;
   appointmentId: string;
   version: number;
@@ -19,6 +30,7 @@ export function ShareAppointment({
   onChanged(): void;
 }) {
   const es = locale === "es-MX";
+  const [choice, onChoose] = useState<ViewerChoice>([]);
   const [pending, setPending] = useState<RequestBody | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<
@@ -81,6 +93,7 @@ export function ShareAppointment({
   }
   function confirm() {
     if (
+      !choice.length ||
       flight.current ||
       pending ||
       status === "conflict" ||
@@ -92,6 +105,7 @@ export function ShareAppointment({
       return;
     }
     const body: RequestBody = {
+      ...(choice === "all" ? {} : { viewers: choice }),
       requestKey: globalThis.crypto.randomUUID(),
       baseVersion: version,
       confirmed: true,
@@ -117,31 +131,47 @@ export function ShareAppointment({
       : "A secure request key cannot be generated.",
   };
   return (
-    <section>
-      <h3>{es ? "Compartir cita" : "Share appointment"}</h3>
+    <AppointmentPrivacyDialog
+      choice={choice}
+      onChoose={onChoose}
+      locale={locale}
+      title={title}
+      onClose={onClose}
+      onUnauthorized={onUnauthorized}
+      locked={busy || !!pending}
+      showAudience={!pending && status !== "conflict" && status !== "denied"}
+    >
       <p>
         {es
-          ? "La cita dejará de ser privada. Esta acción no restaura responsables ni recordatorios anteriores."
-          : "The appointment will no longer be private. This action does not restore previous assignees or reminders."}
+          ? "No se restaurarán responsables ni recordatorios anteriores."
+          : "Previous assignments and reminders will not be restored."}
       </p>
       {status && <p role="alert">{messages[status]}</p>}
-      {!pending && status !== "conflict" && status !== "denied" && (
-        <button type="button" disabled={busy} onClick={confirm}>
-          {es ? "Confirmar y compartir" : "Confirm and share"}
+      {busy && <p role="status">{es ? "Compartiendo…" : "Sharing…"}</p>}
+      <div className="av-privacy-actions">
+        <button type="button" disabled={busy || !!pending} onClick={onClose}>
+          {es ? "Cerrar" : "Close"}
         </button>
-      )}
-      {pending && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void send(pending)}
-        >
-          {es ? "Reintentar la misma solicitud" : "Retry the same request"}
-        </button>
-      )}
-      <button type="button" disabled={busy || !!pending} onClick={onClose}>
-        {es ? "Cerrar" : "Close"}
-      </button>
-    </section>
+        {!pending && status !== "conflict" && status !== "denied" && (
+          <button
+            className="primary"
+            type="button"
+            disabled={busy || !choice.length}
+            onClick={confirm}
+          >
+            {es ? "Confirmar y compartir" : "Confirm and share"}
+          </button>
+        )}
+        {pending && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void send(pending)}
+          >
+            {es ? "Reintentar la misma solicitud" : "Retry the same request"}
+          </button>
+        )}
+      </div>
+    </AppointmentPrivacyDialog>
   );
 }

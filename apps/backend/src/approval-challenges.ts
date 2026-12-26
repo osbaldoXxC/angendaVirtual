@@ -94,7 +94,7 @@ async function lockContext(
     }>
   >`
     SELECT version, visibility, starts_at, cancelled_at, deleted_at, completed_at FROM timed_appointments
-    WHERE id = ${scope.appointment_id}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
+    WHERE id = ${scope.appointment_id}::uuid AND owner_id = ${actor.userId}::uuid AND agenda_viewer_allowed(viewer_links, owner_id, ${scope.requester_id}::uuid) FOR UPDATE
   `;
   const [request] = await tx.$queryRaw<
     Array<{

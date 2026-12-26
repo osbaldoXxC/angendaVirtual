@@ -883,6 +883,10 @@ import { mount } from "./coverage-mobile-controls";
 import entryTraces from "../../../docs/operacion/evidencias/I02/entradas/entry.json";
 const lab = vi.hoisted(() => ({ register: vi.fn() }));
 vi.mock("expo", () => ({ registerRootComponent: lab.register }));
+vi.mock("expo-secure-store", () => ({
+  getItemAsync: vi.fn(async () => null),
+  setItemAsync: vi.fn(async () => {}),
+}));
 vi.mock("../src/MobileApp", () => ({ MobileApp: () => null }));
 describe("I02 mobile entry points", () => {
   afterEach(() => vi.unstubAllEnvs());

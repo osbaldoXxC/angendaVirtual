@@ -1,3 +1,8 @@
+import {
+  deliverDevice,
+  enrollment,
+  type DeviceEnrollment,
+} from "./trusted-device.js";
 import express, {
   Router,
   type ErrorRequestHandler,
@@ -43,7 +48,9 @@ const verify = z.strictObject({
 export type RegistrationTransportService = {
   register(input: z.infer<typeof register> & { ip: string }): Promise<void>;
   resend(input: z.infer<typeof resend> & { ip: string }): Promise<void>;
-  verify(input: z.infer<typeof verify> & { ip: string }): Promise<boolean>;
+  verify(
+    input: z.infer<typeof verify> & { ip: string; device?: DeviceEnrollment },
+  ): Promise<boolean>;
 };
 
 /** Transport only: domain validation, quotas and credential ownership belong
@@ -61,7 +68,11 @@ export function createRegistrationRouter(
   });
   function handle<T>(
     schema: z.ZodType<T>,
-    execute: (input: T, ip: string) => Promise<void | boolean>,
+    execute: (
+      input: T,
+      ip: string,
+      device?: DeviceEnrollment,
+    ) => Promise<void | boolean>,
     success: number,
   ): RequestHandler {
     return async (request, response, next) => {
@@ -76,7 +87,10 @@ export function createRegistrationRouter(
         return;
       }
       try {
-        const result = await execute(parsed.data, ip);
+        const device =
+          success === 204 ? enrollment(response, origin !== null) : undefined;
+        const result = await execute(parsed.data, ip, device);
+        if (result === true) deliverDevice(response, device);
         response
           .status(success === 204 && result !== true ? 400 : success)
           .end();
@@ -107,7 +121,12 @@ export function createRegistrationRouter(
     .post(
       post,
       readAuthJson,
-      handle(verify, (input, ip) => service.verify({ ...input, ip }), 204),
+      handle(
+        verify,
+        (input, ip, device) =>
+          service.verify({ ...input, ip, ...(device ? { device } : {}) }),
+        204,
+      ),
     );
   const errors: ErrorRequestHandler = (
     error: unknown,

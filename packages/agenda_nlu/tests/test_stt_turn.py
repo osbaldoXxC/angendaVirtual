@@ -5,6 +5,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import io
+from unittest.mock import patch
+from types import SimpleNamespace
 from datetime import datetime, timezone
 from pathlib import Path
 from agenda_nlu.stt_turn import transcribe
@@ -14,7 +17,7 @@ from agenda_nlu.transcription_review import (
     prepare_reviewed_instructions,
     record_uncertainty_assessment,
 )
-from agenda_nlu.voice_stream import CHUNK_LIMIT, MAX_SAMPLES, RATE, transcribe_pcm_wav
+from agenda_nlu.voice_stream import CHUNK_LIMIT, MAX_SAMPLES, RATE, transcribe_pcm_wav, vosk_factory
 
 
 def wav(pcm):
@@ -23,6 +26,57 @@ def wav(pcm):
 
 class SttTurnTest(unittest.TestCase):
     scope = TemporalScope(*("00000000-0000-0000-0000-000000000001",) * 4)
+
+    def test_vosk_word_confidence_is_enabled(self):
+        calls = []
+        recognizer = SimpleNamespace(SetWords=lambda enabled: calls.append(enabled))
+        with patch.dict(sys.modules, {'vosk': SimpleNamespace(
+                KaldiRecognizer=lambda model, rate: recognizer)}):
+            self.assertIs(vosk_factory(object())(), recognizer)
+        self.assertEqual(calls, [True])
+
+    def test_confidence_is_lowest_aligned_word_across_segments(self):
+        class Recognizer:
+            def AcceptWaveform(self, data): return True
+            def Result(self):
+                return json.dumps({'text': 'cita mañana', 'result': [
+                    {'word': 'cita', 'conf': .94}, {'word': 'mañana', 'conf': .32}]})
+            def FinalResult(self):
+                return json.dumps({'text': 'temprano', 'result': [
+                    {'word': 'temprano', 'conf': .8}]})
+            def Reset(self): pass
+
+        with tempfile.TemporaryDirectory() as path:
+            result = transcribe(io.BytesIO(wav(bytes(2))), path,
+                                factory=lambda _: Recognizer)
+        self.assertEqual(result, {'status': 'review_required',
+                                  'text': 'cita mañana temprano', 'confidence': .32})
+
+    def test_missing_invalid_or_unaligned_scores_do_not_claim_confidence(self):
+        for words in (None, [{'word': 'cita', 'conf': float('nan')}],
+                      [{'word': 'otra', 'conf': .9}],
+                      [{'word': 'cita', 'conf': 1.1}],
+                      [{'word': 'cita', 'conf': True}]):
+            with self.subTest(words=words):
+                class Recognizer:
+                    def AcceptWaveform(self, data): return False
+                    def FinalResult(self): return json.dumps({'text': 'cita', 'result': words})
+                    def Reset(self): pass
+                with tempfile.TemporaryDirectory() as path:
+                    result = transcribe(io.BytesIO(wav(bytes(2))), path,
+                                        factory=lambda _: Recognizer)
+                self.assertEqual(result, {'status': 'review_required', 'text': 'cita'})
+
+    def test_missing_score_in_one_segment_invalidates_all_confidence(self):
+        class Recognizer:
+            def AcceptWaveform(self, data): return True
+            def Result(self):
+                return json.dumps({'text': 'cita', 'result': [{'word': 'cita', 'conf': .9}]})
+            def FinalResult(self): return json.dumps({'text': 'mañana'})
+            def Reset(self): pass
+        with tempfile.TemporaryDirectory() as path:
+            result = transcribe(io.BytesIO(wav(bytes(2))), path, factory=lambda _: Recognizer)
+        self.assertEqual(result, {'status': 'review_required', 'text': 'cita mañana'})
 
     def test_synthetic_audio_requires_uncertainty_review_before_preparation(self):
         events = []

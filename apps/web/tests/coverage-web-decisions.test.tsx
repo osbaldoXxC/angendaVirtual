@@ -5,6 +5,7 @@ import { CivilCancellation } from "../src/CivilCancellation";
 import { CivilCompletion } from "../src/CivilCompletion";
 import { CivilDeletion } from "../src/CivilDeletion";
 import { CivilVisibility } from "../src/CivilVisibility";
+import { AppointmentPrivacyDialog } from "../src/AppointmentPrivacyDialog";
 import { SharedAcknowledge } from "../src/SharedAcknowledge";
 import { SharedComplete } from "../src/SharedComplete";
 import { post } from "../src/http";
@@ -112,6 +113,12 @@ async function replay(
     switch (action) {
       case "ask":
         await ui.press(start);
+        if (operation === "share") {
+          expect(ui.button(confirm)?.disabled).toBe(true);
+          await act(async () =>
+            ui.child(AppointmentPrivacyDialog)!.onChoose!("all"),
+          );
+        }
         expect(ui.button(confirm)).toBeDefined();
         expect(write).not.toHaveBeenCalled();
         break;

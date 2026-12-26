@@ -99,6 +99,7 @@ for (const locale of ["es-MX", "en-US"] as const)
             session,
             true,
             onUnauthorized,
+            undefined,
           );
           expect(
             ui

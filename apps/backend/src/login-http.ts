@@ -1,3 +1,9 @@
+import {
+  deliverDevice,
+  deviceAttempt,
+  enrollment,
+  type DeviceEnrollment,
+} from "./trusted-device.js";
 import { randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import {
@@ -38,6 +44,7 @@ const loginProof = z.strictObject({
   attemptToken: z.string().regex(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/),
 });
 const startInput = z.strictObject({
+  selectedSessionId: uuid.optional(),
   email: z.string().refine((value) => parseRegistrationEmail(value) !== null),
   password: z.string().refine((value) => {
     try {
@@ -62,6 +69,7 @@ export type LoginHttpDependencies = {
     attemptToken: string;
     code: string;
     selectedSessionId: string | null;
+    device?: DeviceEnrollment;
   }) => Promise<LoginCompletionResult>;
   channel: AuthHttpChannel;
 };
@@ -102,6 +110,38 @@ export function createLoginRouter({
   const post = protectAuthRequest(webOrigin, "POST");
   const options = handleAuthPreflight(webOrigin, "POST");
 
+  function finish(
+    response: Response,
+    result: LoginCompletionResult,
+    device?: DeviceEnrollment,
+  ) {
+    if (result.status === "selection-required" && result.sessions) {
+      sendAuthJson(response, 409, {
+        status: "selection-required",
+        sessions: result.sessions,
+      });
+      return;
+    }
+    if (result.status !== "issued") {
+      response.status(result.status === "denied" ? 401 : 409).end();
+      return;
+    }
+    deliverDevice(response, device);
+    const { accessToken, refreshToken } = result;
+    if (webOrigin === null) {
+      sendAuthJson(response, 200, { accessToken, refreshToken });
+      return;
+    }
+    response.cookie(ACCESS_COOKIE_NAME, accessToken, {
+      ...sessionCookie,
+      maxAge: 15 * 60_000,
+    });
+    response.cookie("__Host-agenda_refresh", refreshToken, {
+      ...sessionCookie,
+      maxAge: 30 * 24 * 60 * 60_000,
+    });
+    response.status(204).end();
+  }
   router
     .route("/login")
     .options(options)
@@ -109,7 +149,32 @@ export function createLoginRouter({
       post,
       readAuthJson,
       handle(startInput, async (input, ip, response) => {
-        const proof = (await start({ ...input, ip })) ?? {
+        const { selectedSessionId, ...credentials } = input;
+        let result: LoginCompletionResult | undefined;
+        const attempt = deviceAttempt(
+          response,
+          webOrigin !== null,
+          selectedSessionId ?? null,
+          (value) => {
+            result = value;
+          },
+        );
+        if (selectedSessionId && !attempt) {
+          response.status(401).end();
+          return;
+        }
+        const started = attempt
+          ? await start({ ...credentials, ip }, attempt)
+          : await start({ ...credentials, ip });
+        if (result) {
+          finish(response, result, attempt?.device);
+          return;
+        }
+        if (selectedSessionId) {
+          response.status(401).end();
+          return;
+        }
+        const proof = started ?? {
           challengeId: randomUUID(),
           attemptToken: generateOpaqueToken(),
         };
@@ -140,35 +205,13 @@ export function createLoginRouter({
       post,
       readAuthJson,
       handle(verifyInput, async (input, _ip, response) => {
+        const device = enrollment(response, webOrigin !== null);
         const result = await complete({
+          ...(device ? { device } : {}),
           ...input,
           selectedSessionId: input.selectedSessionId ?? null,
         });
-        if (result.status === "selection-required" && result.sessions) {
-          sendAuthJson(response, 409, {
-            status: "selection-required",
-            sessions: result.sessions,
-          });
-          return;
-        }
-        if (result.status !== "issued") {
-          response.status(result.status === "denied" ? 401 : 409).end();
-          return;
-        }
-        const { accessToken, refreshToken } = result;
-        if (webOrigin === null) {
-          sendAuthJson(response, 200, { accessToken, refreshToken });
-          return;
-        }
-        response.cookie(ACCESS_COOKIE_NAME, accessToken, {
-          ...sessionCookie,
-          maxAge: 15 * 60_000,
-        });
-        response.cookie("__Host-agenda_refresh", refreshToken, {
-          ...sessionCookie,
-          maxAge: 30 * 24 * 60 * 60_000,
-        });
-        response.status(204).end();
+        finish(response, result, device);
       }),
     );
 

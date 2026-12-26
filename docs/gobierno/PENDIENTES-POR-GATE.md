@@ -21,6 +21,18 @@ Solo detener la operación que carezca de su entrada o evidencia. Los 15 cortes 
 
 Los ensayos técnicos no sustituyen la aprobación de criterios materiales. El índice AP permite localizar casos, sin declarar ejecución. Conservar el histórico y actualizar al integrar cada dependencia.
 
+## Funciones pendientes de presentación en la agenda web
+
+- Citas cargadas y consulta manual por identificador.
+- Búsqueda de citas por texto o fechas.
+- Disponibilidad.
+- Papelera.
+- Panel de citas sin hora, de día completo y series.
+
+La agenda oculta estos accesos mientras se revisa su ubicación. Los componentes y sus operaciones siguen disponibles para pruebas. La creación de citas y la apertura de su detalle desde el calendario siguen visibles, incluidas las citas sin hora y de día completo.
+
+La verificación de esta presentación semanal usa la rama `feature/w01-agenda-compacta` sobre `56b8e6b` en Windows. `node --test apps/web/tests/compact-agenda.test.cjs` pasó en Edge 158. Comprobó siete días, alineación de la cita con su hora, paneles pendientes ocultos, acceso al detalle y los tres tipos existentes de creación. La comprobación HTTPS con PostgreSQL desechable confirmó la vista de escritorio y la cuadrícula desplazable en móvil a 390 px. Evidencia parcial para AP1066 y AP1067, limitada a Edge y datos ficticios.
+
 ## DECISIÓN HUMANA PENDIENTE
 
 Referencia de la firma del propietario: `6421f5e` de `develop`. Las marcas **APROBADO** se limitan al alcance escrito. Las casillas diferidas no están firmadas como aprobación. Ninguna firma acredita ejecución de un gate de I02 ni autoriza AWS apply, facturación, promoción o entrega.

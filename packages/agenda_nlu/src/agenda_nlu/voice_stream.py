@@ -1,6 +1,7 @@
 """Server-side candidate STT adapter. No storage, uploads, auto-acceptance or NLU actions."""
 from collections.abc import Callable, Iterable
 from contextlib import ExitStack
+from dataclasses import dataclass
 import json
 from math import isfinite
 from struct import Struct
@@ -16,6 +17,12 @@ CHUNK_LIMIT = 65_536
 MAX_SAMPLES = RATE * 60
 
 
+@dataclass(frozen=True)
+class SttOutcome(ReviewOutcome):
+    # Recognition confidence is advisory, never authorization or review.
+    confidence: float | None = None
+
+
 class Recognizer(Protocol):
     def AcceptWaveform(self, data: bytes) -> bool: ...
     def Result(self) -> str: ...
@@ -27,7 +34,9 @@ def vosk_factory(spanish_stt_model):
     """Use an independently provisioned, verified Spanish acoustic model only for STT."""
     def create():
         from vosk import KaldiRecognizer
-        return KaldiRecognizer(spanish_stt_model, RATE)
+        recognizer = KaldiRecognizer(spanish_stt_model, RATE)
+        recognizer.SetWords(True)
+        return recognizer
     return create
 
 
@@ -35,7 +44,25 @@ def _read_text(value):
     data = json.loads(value)
     if not isinstance(data, dict) or not isinstance(data.get("text"), str):
         raise ValueError("Invalid recognition result")
-    return data["text"].strip()
+    text = data["text"].strip()
+    words = data.get("result")
+    confidence = None
+    if text and isinstance(words, list) and words:
+        tokens, scores = [], []
+        for item in words:
+            if not isinstance(item, dict):
+                break
+            token, score = item.get("word"), item.get("conf")
+            if (not isinstance(token, str) or not token or
+                    type(score) not in (int, float) or not 0 <= score <= 1 or
+                    not isfinite(score)):
+                break
+            tokens.append(token)
+            scores.append(score)
+        else:
+            if " ".join(tokens).split() == text.split():
+                confidence = float(min(scores))
+    return text, confidence
 
 
 def transcribe_pcm_wav(scope: TemporalScope, chunks: Iterable[bytes], *,
@@ -62,6 +89,18 @@ def _consume(scope, chunks, create, active, clock, cleanup: ExitStack) -> Review
     recognizer = None
     declared = None
     actual = 0
+    confidence = None
+    confidence_complete = True
+
+    def append_result(raw):
+        nonlocal confidence, confidence_complete
+        text, score = _read_text(raw)
+        pieces.append(text)
+        if text:
+            if score is None:
+                confidence_complete = False
+            else:
+                confidence = score if confidence is None else min(confidence, score)
 
     try:
         if not _valid_scope(scope):
@@ -120,15 +159,17 @@ def _consume(scope, chunks, create, active, clock, cleanup: ExitStack) -> Review
             if data and recognizer.AcceptWaveform(data):
                 if not allowed():
                     return ReviewOutcome("unavailable")
-                pieces.append(_read_text(recognizer.Result()))
+                append_result(recognizer.Result())
         if actual != declared or tail or not recognizer:
             return ReviewOutcome("invalid")
         if not allowed():
             return ReviewOutcome("unavailable")
-        pieces.append(_read_text(recognizer.FinalResult()))
+        append_result(recognizer.FinalResult())
         if not allowed():
             return ReviewOutcome("unavailable")
-        return begin_transcript_review(scope, " ".join(p for p in pieces if p))
+        outcome = begin_transcript_review(scope, " ".join(p for p in pieces if p))
+        return SttOutcome(outcome.status, outcome.review, outcome.prepared,
+                          confidence if confidence_complete else None)
     finally:
         pieces.clear()
         header.clear()

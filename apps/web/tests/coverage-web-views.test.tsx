@@ -100,12 +100,16 @@ for (const locale of ["es-MX", "en-US"] as const)
           );
           expect(ui.tags("li")).toHaveLength(n);
         };
+        expect(ui.tags("li")).toHaveLength(1);
+        await ui.press(t("Mes", "Month"));
         const next = t("Período siguiente", "Next period");
         for (const [action] of steps) {
           switch (action) {
             case "month":
               check("2024-02-01", "2024-03-01", 29);
-              expect(ui.tags("span")).toHaveLength(7);
+              expect(
+                ui.tags("span").filter((s) => typeof s.children === "string"),
+              ).toHaveLength(7);
               expect(
                 ui.tags("button").filter((b) => b.children === "All"),
               ).toHaveLength(2);

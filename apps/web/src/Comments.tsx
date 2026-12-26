@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { getWithSession, post } from "./http";
+import { appointmentIconLabel } from "./AppointmentIcon";
 import { commentsMessages } from "./comments-messages";
 import type { Locale } from "./messages";
 
@@ -277,11 +278,12 @@ export function Comments({
     <section className="comments" aria-labelledby={`comments-${appointmentId}`}>
       <h3 id={`comments-${appointmentId}`}>{t.title}</h3>
       <button
+        className="av-comment-load"
         type="button"
         disabled={Boolean(pending) || busy}
         onClick={() => void load()}
       >
-        {t.load}
+        {appointmentIconLabel("comments", t.load)}
       </button>
       {state === "loading" && <p role="status">{t.loading}</p>}
       {state === "error" && <p role="alert">{t.error}</p>}
@@ -305,7 +307,9 @@ export function Comments({
                 {fmt(item.updatedAt)}
               </p>
               <button
+                className="av-detail-icon-button"
                 type="button"
+                title={t.edit}
                 disabled={Boolean(pending) || busy}
                 onClick={() => {
                   setMode("edit");
@@ -314,10 +318,12 @@ export function Comments({
                   setStatus(null);
                 }}
               >
-                {t.edit}
+                {appointmentIconLabel("edit", t.edit)}
               </button>{" "}
               <button
+                className="av-detail-icon-button"
                 type="button"
+                title={t.delete}
                 disabled={Boolean(pending) || busy}
                 onClick={() => {
                   setMode("delete");
@@ -326,7 +332,7 @@ export function Comments({
                   setStatus(null);
                 }}
               >
-                {t.delete}
+                {appointmentIconLabel("delete", t.delete)}
               </button>
             </li>
           ))}
@@ -361,7 +367,14 @@ export function Comments({
             </p>
           )}
           <button type="submit">
-            {mode === "create" ? t.create : mode === "edit" ? t.edit : t.delete}
+            {appointmentIconLabel(
+              mode === "create" ? "send" : mode === "edit" ? "edit" : "delete",
+              mode === "create"
+                ? t.create
+                : mode === "edit"
+                  ? t.edit
+                  : t.delete,
+            )}
           </button>
           {mode !== "create" && (
             <button

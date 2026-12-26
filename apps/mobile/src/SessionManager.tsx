@@ -1,3 +1,5 @@
+import { useNativeTheme, makeNativeStyles } from "./native-theme";
+import { designTokens } from "./theme-tokens";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { sessionMessages } from "./session-messages";
@@ -17,6 +19,8 @@ type Props = {
 };
 
 export function SessionManager({ locale, session, onUnauthorized }: Props) {
+  const { scheme, themed, palette } = useNativeTheme();
+  const styles = stylesByScheme[scheme];
   const t = sessionMessages[locale];
   const [open, setOpen] = useState(false);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -214,12 +218,12 @@ export function SessionManager({ locale, session, onUnauthorized }: Props) {
       onPress={action}
       style={[styles.button, (busy || disabled) && styles.disabled]}
     >
-      <Text style={styles.buttonText}>{label}</Text>
+      <Text style={[themed.text, styles.buttonText]}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={styles.panel}>
-      <Text accessibilityRole="header" style={styles.heading}>
+      <Text accessibilityRole="header" style={[themed.text, styles.heading]}>
         {t.title}
       </Text>
       {!open ? (
@@ -241,19 +245,29 @@ export function SessionManager({ locale, session, onUnauthorized }: Props) {
             setStatus("idle");
           })}
           {status === "loading" && (
-            <Text accessibilityLiveRegion="polite">{t.loading}</Text>
+            <Text style={themed.text} accessibilityLiveRegion="polite">
+              {t.loading}
+            </Text>
           )}
           {status === "error" && (
-            <Text accessibilityRole="alert">{t.error}</Text>
+            <Text style={themed.text} accessibilityRole="alert">
+              {t.error}
+            </Text>
           )}
           {status === "uncertain" && (
-            <Text accessibilityRole="alert">{t.uncertain}</Text>
+            <Text style={themed.text} accessibilityRole="alert">
+              {t.uncertain}
+            </Text>
           )}
           {status === "absent" && (
-            <Text accessibilityLiveRegion="polite">{t.absent}</Text>
+            <Text style={themed.text} accessibilityLiveRegion="polite">
+              {t.absent}
+            </Text>
           )}
           {status === "others-revoked" && (
-            <Text accessibilityLiveRegion="polite">{t.othersRevoked}</Text>
+            <Text style={themed.text} accessibilityLiveRegion="polite">
+              {t.othersRevoked}
+            </Text>
           )}
           {(status === "error" ||
             status === "uncertain" ||
@@ -266,23 +280,24 @@ export function SessionManager({ locale, session, onUnauthorized }: Props) {
             button(t.closeOthers, () => setConfirmOthers(true))}
           {confirmOthers && (
             <View style={styles.session}>
-              <Text>{t.confirmOthersText}</Text>
+              <Text style={themed.text}>{t.confirmOthersText}</Text>
               {button(t.confirm, () => void revokeOthers())}
               {button(t.cancel, () => setConfirmOthers(false))}
             </View>
           )}
           {editingLabel && (
             <View style={styles.session}>
-              <Text>{t.deviceLabel}</Text>
+              <Text style={themed.text}>{t.deviceLabel}</Text>
               <TextInput
+                placeholderTextColor={palette.muted}
                 accessibilityLabel={t.deviceLabel}
                 editable={!busy}
                 value={label}
                 maxLength={100}
                 onChangeText={setLabel}
-                style={{ borderWidth: 1, padding: 8 }}
+                style={[themed.input, { borderWidth: 1, padding: 8 }]}
               />
-              <Text>{t.labelHelp}</Text>
+              <Text style={themed.text}>{t.labelHelp}</Text>
               {button(t.saveLabel, () => void saveLabel())}
               {button(t.cancel, () => {
                 setEditingLabel(false);
@@ -292,14 +307,14 @@ export function SessionManager({ locale, session, onUnauthorized }: Props) {
           )}
           {sessions.map((item) => (
             <View key={item.id} style={styles.session}>
-              <Text style={styles.label}>
+              <Text style={[themed.text, styles.label]}>
                 {item.deviceLabel || t.unnamed}
                 {item.id === current ? ` · ${t.current}` : ""}
               </Text>
-              <Text>
+              <Text style={themed.text}>
                 {t.created}: {fmt(item.createdAt)}
               </Text>
-              <Text>
+              <Text style={themed.text}>
                 {t.activity}: {fmt(item.lastActivityAt)}
               </Text>
               {item.id === current &&
@@ -321,14 +336,14 @@ export function SessionManager({ locale, session, onUnauthorized }: Props) {
           ))}
           {selected && (
             <View style={styles.session}>
-              <Text>{t.confirmText}</Text>
-              <Text style={styles.label}>
+              <Text style={themed.text}>{t.confirmText}</Text>
+              <Text style={[themed.text, styles.label]}>
                 {selected.deviceLabel || t.unnamed}
               </Text>
-              <Text>
+              <Text style={themed.text}>
                 {t.created}: {fmt(selected.createdAt)}
               </Text>
-              <Text>
+              <Text style={themed.text}>
                 {t.activity}: {fmt(selected.lastActivityAt)}
               </Text>
               {button(t.confirm, () => void revoke())}
@@ -340,32 +355,36 @@ export function SessionManager({ locale, session, onUnauthorized }: Props) {
     </View>
   );
 }
-const styles = StyleSheet.create({
-  panel: {
-    backgroundColor: "#fff",
-    borderColor: "#d9dce8",
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 18,
-    gap: 12,
-  },
-  heading: { fontSize: 20, fontWeight: "700", color: "#1e1b4b" },
-  label: { color: "#1e1b4b", fontWeight: "700" },
-  session: {
-    borderTopWidth: 1,
-    borderColor: "#d9dce8",
-    paddingTop: 12,
-    gap: 6,
-  },
-  button: {
-    minHeight: 44,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 6,
-    borderColor: "#4338ca",
-    borderWidth: 1,
-    justifyContent: "center",
-  },
-  disabled: { opacity: 0.6 },
-  buttonText: { color: "#312e81", fontWeight: "600" },
-});
+const { layout, radius, space } = designTokens;
+
+const stylesByScheme = makeNativeStyles((palette) =>
+  StyleSheet.create({
+    panel: {
+      backgroundColor: palette.surface,
+      borderColor: palette.divider,
+      borderWidth: layout.borderWidth,
+      borderRadius: radius.control,
+      padding: space.lg,
+      gap: space.md,
+    },
+    heading: { fontSize: 20, fontWeight: "700", color: palette.text },
+    label: { color: palette.text, fontWeight: "700" },
+    session: {
+      borderTopWidth: 1,
+      borderColor: palette.divider,
+      paddingTop: 12,
+      gap: 6,
+    },
+    button: {
+      minHeight: layout.touch,
+      paddingHorizontal: space.md,
+      paddingVertical: 10,
+      borderRadius: radius.control,
+      borderColor: palette.border,
+      borderWidth: layout.borderWidth,
+      justifyContent: "center",
+    },
+    disabled: { opacity: 0.6 },
+    buttonText: { color: palette.text, fontWeight: "600" },
+  }),
+);

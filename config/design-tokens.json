@@ -1,0 +1,139 @@
+{
+  "brand": {
+    "accent": "#2167d5",
+    "wash": 5,
+    "shared": "#008978",
+    "civil": "#8056cf",
+    "urgent": "#d75723",
+    "swatches": {
+      "blue": "#2167d5",
+      "teal": "#008c99",
+      "forest": "#178451",
+      "violet": "#7950d2",
+      "berry": "#bf4079",
+      "tangerine": "#d75c1d"
+    }
+  },
+  "color": {
+    "claro": {
+      "canvas": "#ffffff",
+      "surface": "#ffffff",
+      "elevated": "#ffffff",
+      "rail": "#ffffff",
+      "text": "#142944",
+      "muted": "#435871",
+      "border": "#73849a",
+      "divider": "#d9e3ef",
+      "disabled": "#506079",
+      "disabledSurface": "#e4ebf2",
+      "skeleton": "#d9e3ef",
+      "scrim": "#071d3aa6",
+      "success": "#166534",
+      "successSurface": "#E8F7EC",
+      "warning": "#78350F",
+      "warningSurface": "#FFF2D1",
+      "error": "#991B1B",
+      "errorSurface": "#FDECEC"
+    },
+    "oscuro": {
+      "canvas": "#030d18",
+      "surface": "#081928",
+      "elevated": "#102132",
+      "rail": "#06121f",
+      "text": "#f9fbff",
+      "muted": "#edf7ff",
+      "border": "#c8e9ff",
+      "divider": "#24394c",
+      "disabled": "#c2d2e6",
+      "disabledSurface": "#28394c",
+      "skeleton": "#364e69",
+      "scrim": "#030d18b8",
+      "success": "#A8EDBD",
+      "successSurface": "#183826",
+      "warning": "#FFDA91",
+      "warningSurface": "#49321E",
+      "error": "#FFB9BF",
+      "errorSurface": "#512631"
+    }
+  },
+  "type": {
+    "familyWeb": "system-ui, Segoe UI, sans-serif",
+    "familyNative": "system",
+    "label": 14,
+    "caption": 12,
+    "body": 16,
+    "title": 20,
+    "section": 24,
+    "page": 32,
+    "lineLabel": 20,
+    "lineCaption": 16,
+    "lineBody": 24,
+    "lineTitle": 28,
+    "lineSection": 32,
+    "linePage": 40,
+    "regular": 400,
+    "medium": 500,
+    "semibold": 600,
+    "bold": 700
+  },
+  "space": {
+    "none": 0,
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "xxl": 32,
+    "section": 48,
+    "layout": 64
+  },
+  "radius": {
+    "none": 0,
+    "sm": 4,
+    "control": 8,
+    "panel": 12,
+    "dialog": 16,
+    "pill": 999
+  },
+  "shadow": {
+    "none": "none",
+    "raised": "0 2px 8px rgb(0 0 0 / 10%)",
+    "overlay": "0 8px 32px rgb(0 0 0 / 20%)"
+  },
+  "elevation": {
+    "flat": 0,
+    "raised": 2,
+    "overlay": 8
+  },
+  "z": {
+    "base": 0,
+    "sticky": 10,
+    "menu": 20,
+    "scrim": 30,
+    "dialog": 40,
+    "toast": 50
+  },
+  "layout": {
+    "touch": 44,
+    "focusWidth": 2,
+    "focusGap": 2,
+    "borderWidth": 1,
+    "narrow": 0,
+    "medium": 768,
+    "wide": 1200,
+    "railCompact": 72,
+    "railExpanded": 240,
+    "detail": 400,
+    "contentMax": 1440,
+    "formMax": 640,
+    "bannerHeight": 144,
+    "bannerMascot": 96,
+    "bannerWide": 160,
+    "bannerMascotCompact": 72
+  },
+  "motion": {
+    "none": 0,
+    "fast": 120,
+    "standard": 180
+  }
+}

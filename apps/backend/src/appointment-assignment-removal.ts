@@ -187,7 +187,9 @@ export async function removeAppointmentAssignment(
     `;
     await tx.$executeRaw`UPDATE appointment_assignments SET removed_at = ${now} WHERE id = ${selected.id}::uuid AND removed_at IS NULL`;
     await tx.$executeRaw`
-      UPDATE timed_appointments SET version = ${version} WHERE id = ${appointment.data}::uuid AND owner_id = ${actor.userId}::uuid
+      UPDATE timed_appointments SET
+      owner_reminders_revision = CASE WHEN owner_reminders_revision = version THEN ${version}::integer ELSE NULL END,
+      version = ${version} WHERE id = ${appointment.data}::uuid AND owner_id = ${actor.userId}::uuid
     `;
     await tx.$executeRaw`
       INSERT INTO appointment_acknowledgments (assignment_id, revision, created_at)

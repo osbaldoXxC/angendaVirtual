@@ -140,7 +140,6 @@ for (const scenario of Object.keys(traces) as Array<keyof typeof traces>) {
           case "fill":
             if (mode === "create") {
               for (const [key, value] of [
-                [t.calendarId, calendarId],
                 [t.title, "Taller"],
                 [t.reason, "Revisión"],
                 [t.place, "Sala"],

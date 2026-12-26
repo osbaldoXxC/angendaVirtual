@@ -98,7 +98,7 @@ export async function queryOwnChangeRequests(
       JOIN owner_assistant_links l ON l.owner_id = r.owner_id AND l.assistant_id = r.requester_id
       WHERE (r.owner_id = ${actor.userId}::uuid OR
         (r.requester_id = ${actor.userId}::uuid AND l.status = 'ACTIVE' AND l.revision = r.link_revision
-          AND a.visibility = 'SHARED' AND a.deleted_at IS NULL))
+          AND a.visibility = 'SHARED' AND agenda_viewer_allowed(a.viewer_links, a.owner_id, ${actor.userId}::uuid) AND a.deleted_at IS NULL))
         AND (${target}::uuid IS NULL OR r.id = ${target}::uuid)
         AND (${target}::uuid IS NOT NULL OR r.id > ${cursor}::uuid)
       ORDER BY r.id LIMIT ${query.kind === "detail" ? 1 : pageSize + 1} FOR SHARE OF r, a, l

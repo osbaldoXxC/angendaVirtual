@@ -79,7 +79,7 @@ async function lockScope(
     }>
   >`
     SELECT version, visibility, visibility_epoch, starts_at, deleted_at, cancelled_at, completed_at
-    FROM timed_appointments WHERE id = ${appointmentId}::uuid AND owner_id = ${candidate.owner_id}::uuid FOR UPDATE
+    FROM timed_appointments WHERE id = ${appointmentId}::uuid AND owner_id = ${candidate.owner_id}::uuid AND agenda_viewer_allowed(viewer_links, owner_id, ${actor.userId}::uuid) FOR UPDATE
   `;
   if (
     !a ||
@@ -260,7 +260,7 @@ export async function mutateAppointmentComment(
         await tx.$executeRaw`
         INSERT INTO appointment_comment_audience (comment_id, assistant_id, link_revision)
         SELECT ${id}::uuid, assistant_id, revision FROM owner_assistant_links
-        WHERE owner_id = ${scope.ownerId}::uuid AND status = 'ACTIVE'
+        WHERE owner_id = ${scope.ownerId}::uuid AND status = 'ACTIVE' AND EXISTS (SELECT 1 FROM timed_appointments a WHERE a.id = ${target.data}::uuid AND a.owner_id = ${scope.ownerId}::uuid AND agenda_viewer_allowed(a.viewer_links, a.owner_id, assistant_id))
       `;
     } else if (action === "EDIT") {
       await tx.$executeRaw`UPDATE appointment_comments SET body = ${commentText}, version = ${version}, updated_at = ${now} WHERE id = ${id}::uuid`;

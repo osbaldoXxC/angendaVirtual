@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -12,6 +13,7 @@ export function ReminderPreferences({
   session: ReturnType<typeof createMobileSession>;
   onUnauthorized(): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX";
   const [value, setValue] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -157,46 +159,54 @@ export function ReminderPreferences({
       accessibilityState={{ disabled: busy }}
       disabled={busy}
       onPress={action}
-      style={{ padding: 12, borderWidth: 1, opacity: busy ? 0.6 : 1 }}
+      style={[
+        themed.outline,
+        { padding: 12, borderWidth: 1, opacity: busy ? 0.6 : 1 },
+      ]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ padding: 12, gap: 10 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es
           ? "Preferencias generales de recordatorios"
           : "General reminder preferences"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Se usan al crear recordatorios nuevos; no activan envíos ni modifican avisos existentes."
           : "Used when creating new reminders; they do not enable delivery or change existing reminders."}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Introduce hasta 20 intervalos únicos en milisegundos, separados por comas: de 60000 (1 minuto) a 31536000000 (365 días). Deja vacío para ninguno."
           : "Enter up to 20 unique offsets in milliseconds, separated by commas: from 60000 (1 minute) to 31536000000 (365 days). Leave empty for none."}
       </Text>
-      {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
+      {message ? (
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
       {button(
         es ? "Cargar preferencias" : "Load preferences",
         () => void load(),
       )}
       {loaded && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es ? "Intervalos en milisegundos" : "Offsets in milliseconds"}
           </Text>
           <TextInput
+            placeholderTextColor={palette.muted}
             accessibilityLabel={
               es ? "Intervalos en milisegundos" : "Offsets in milliseconds"
             }
             editable={!busy}
             value={value}
             onChangeText={setValue}
-            style={{ borderWidth: 1, padding: 8 }}
+            style={[themed.input, { borderWidth: 1, padding: 8 }]}
           />
           {button(
             es ? "Guardar preferencias" : "Save preferences",

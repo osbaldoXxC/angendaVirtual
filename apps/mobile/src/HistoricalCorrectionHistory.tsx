@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -30,6 +31,7 @@ export function HistoricalCorrectionHistory({
   civil?: boolean;
   onUnauthorized(): void;
 }) {
+  const { themed } = useNativeTheme();
   const es = locale === "es-MX";
   const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -92,27 +94,27 @@ export function HistoricalCorrectionHistory({
       accessibilityState={{ disabled: busy }}
       disabled={busy}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1 }}
+      style={[themed.outline, { padding: 10, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   const content = (value: Content) => (
     <View>
-      <Text>
+      <Text style={themed.text}>
         {es ? "Título" : "Title"}: {value.title}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es ? "Motivo" : "Reason"}: {value.reason}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es ? "Lugar" : "Place"}: {value.place}
       </Text>
     </View>
   );
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Historial de correcciones" : "Correction history"}
       </Text>
       {button(
@@ -120,16 +122,18 @@ export function HistoricalCorrectionHistory({
         () => void load(),
       )}
       {error && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es ? "No se pudo cargar el historial." : "Could not load history."}
         </Text>
       )}
       {loaded && !items.length && (
-        <Text>{es ? "Sin correcciones." : "No corrections."}</Text>
+        <Text style={themed.text}>
+          {es ? "Sin correcciones." : "No corrections."}
+        </Text>
       )}
       {items.map((item) => (
         <View key={item.revision}>
-          <Text>
+          <Text style={themed.text}>
             {es ? "Corrección" : "Correction"} {item.revision} ·{" "}
             {new Intl.DateTimeFormat(locale, {
               dateStyle: "medium",
@@ -138,12 +142,12 @@ export function HistoricalCorrectionHistory({
             }).format(new Date(item.occurredAt))}{" "}
             · {es ? "Autor" : "Actor"}: {item.actorId}
           </Text>
-          <Text>
+          <Text style={themed.text}>
             {es ? "Justificación" : "Justification"}: {item.justification}
           </Text>
-          <Text>{es ? "Antes" : "Before"}</Text>
+          <Text style={themed.text}>{es ? "Antes" : "Before"}</Text>
           {content(item.previousContent)}
-          <Text>{es ? "Después" : "After"}</Text>
+          <Text style={themed.text}>{es ? "Después" : "After"}</Text>
           {content(item.correctedContent)}
         </View>
       ))}

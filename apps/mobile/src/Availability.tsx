@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -18,6 +19,7 @@ export function Availability({
   session: ReturnType<typeof createMobileSession>;
   onUnauthorized(): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX";
   const [owner, setOwner] = useState("");
   const [start, setStart] = useState("");
@@ -117,14 +119,15 @@ export function Availability({
     change: (value: string) => void,
   ) => (
     <View>
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={label}
         editable={!busy}
         autoCapitalize="none"
         value={value}
         onChangeText={change}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
     </View>
   );
@@ -139,17 +142,21 @@ export function Availability({
           onUnauthorized={onUnauthorized}
         />
       )}
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es
           ? "Disponibilidad de propietario vinculado"
           : "Linked owner's availability"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Introduce el identificador y un rango con zona explícita: AAAA-MM-DDTHH:MM:SSZ o con ±HH:MM."
           : "Enter the identifier and a range with an explicit offset: YYYY-MM-DDTHH:MM:SSZ or ±HH:MM."}
       </Text>
-      {message ? <Text accessibilityRole="alert">{message}</Text> : null}
+      {message ? (
+        <Text style={themed.text} accessibilityRole="alert">
+          {message}
+        </Text>
+      ) : null}
       {input(
         es ? "Identificador del propietario" : "Owner identifier",
         owner,
@@ -174,9 +181,12 @@ export function Availability({
         accessibilityState={{ disabled: busy }}
         disabled={busy}
         onPress={() => void consult()}
-        style={{ padding: 12, borderWidth: 1, opacity: busy ? 0.6 : 1 }}
+        style={[
+          themed.outline,
+          { padding: 12, borderWidth: 1, opacity: busy ? 0.6 : 1 },
+        ]}
       >
-        <Text>
+        <Text style={themed.text}>
           {busy
             ? es
               ? "Consultando…"
@@ -188,7 +198,7 @@ export function Availability({
       </Pressable>
       {coverage && (
         <>
-          <Text accessibilityLiveRegion="polite">
+          <Text style={themed.text} accessibilityLiveRegion="polite">
             {coverage === "incomplete"
               ? es
                 ? "Cobertura incompleta: este resultado no garantiza disponibilidad."
@@ -197,16 +207,18 @@ export function Availability({
                 ? "Cobertura completa para el rango consultado."
                 : "Complete coverage for the requested range."}
           </Text>
-          <Text>{es ? "Intervalos ocupados" : "Busy intervals"}</Text>
+          <Text style={themed.text}>
+            {es ? "Intervalos ocupados" : "Busy intervals"}
+          </Text>
           {!intervals.length && (
-            <Text>
+            <Text style={themed.text}>
               {es
                 ? "No se devolvieron intervalos."
                 : "No intervals were returned."}
             </Text>
           )}
           {intervals.map((item, i) => (
-            <Text key={item.startsAt + item.endsAt + i}>
+            <Text style={themed.text} key={item.startsAt + item.endsAt + i}>
               {item.startsAt} – {item.endsAt}
             </Text>
           ))}

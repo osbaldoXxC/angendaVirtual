@@ -38,6 +38,8 @@ export function pythonJsonWorker(
   module:
     | "text_turn"
     | "stt_turn"
+    | "stt_live_turn"
+    | "voice_learning"
     | "subword_turn"
     | "family_turn"
     | "int8_turn"
@@ -54,6 +56,7 @@ export function pythonJsonWorker(
   return async (
     execution: NluExecution,
     write: (stdin: Writable) => Promise<void> | void,
+    onPartial?: (text: string) => void,
   ) => {
     if (!(await currentExecution(execution))) return null;
     const response = await new Promise<unknown>((resolve) => {
@@ -80,6 +83,8 @@ export function pythonJsonWorker(
         retryableStartFailure = false,
         size = 0;
       const chunks: Buffer[] = [];
+      let remainder = "";
+      let final: unknown;
       const stop = () => {
         failed = true;
         if (child.exitCode === null && child.signalCode === null)
@@ -94,6 +99,7 @@ export function pythonJsonWorker(
         failed = true;
         retryableStartFailure =
           module !== "stt_turn" &&
+          module !== "stt_live_turn" &&
           child.pid === undefined &&
           error.code === "EAGAIN";
       });
@@ -102,8 +108,33 @@ export function pythonJsonWorker(
       child.stdout.on("data", (chunk: Buffer) => {
         // Local adapter bound, well above the JSON for five 512-character inputs.
         size += chunk.length;
-        if (size > 65536) stop();
-        if (!failed) chunks.push(chunk);
+        if (size > (onPartial ? 1024 * 1024 : 65536)) stop();
+        if (failed) return;
+        if (!onPartial) {
+          chunks.push(chunk);
+          return;
+        }
+        // The live worker emits ASCII JSON lines, with one terminal object.
+        const lines = (remainder + chunk.toString("ascii")).split("\n");
+        remainder = lines.pop() ?? "";
+        if (remainder.length > 8192) stop();
+        for (const line of lines) {
+          try {
+            const value = JSON.parse(line);
+            if (final !== undefined) return stop();
+            if (value?.status === "partial") {
+              if (
+                typeof value.text !== "string" ||
+                Array.from(value.text).length > 512 ||
+                /[\r\n]/u.test(value.text)
+              )
+                return stop();
+              if (!execution.signal.aborted) onPartial(value.text);
+            } else final = value;
+          } catch {
+            return stop();
+          }
+        }
       });
       child.once("close", (code) => {
         clearTimeout(timeout);
@@ -112,6 +143,7 @@ export function pythonJsonWorker(
           return resolve(null);
         if (retryableStartFailure) return resolve(nluStoppedBeforeInference);
         if (failed || code !== 0) return resolve(null);
+        if (onPartial) return resolve(remainder ? null : final);
         try {
           resolve(
             JSON.parse(

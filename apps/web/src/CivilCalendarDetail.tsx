@@ -1,3 +1,4 @@
+import { AppointmentColor } from "./Appearance";
 import { CivilDates } from "./CivilDates";
 import { CivilCancellation } from "./CivilCancellation";
 import { CivilCompletion } from "./CivilCompletion";
@@ -5,6 +6,7 @@ import { CivilVisibility } from "./CivilVisibility";
 import { CivilDeletion } from "./CivilDeletion";
 import { CivilEdit } from "./CivilEdit";
 import { AppointmentRevisions } from "./AppointmentRevisions";
+import { AppointmentDetailDialog } from "./AppointmentDetailDialog";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession } from "./http";
 import type { Locale } from "./messages";
@@ -25,6 +27,7 @@ type Detail = {
   endDate?: string;
   busy?: boolean;
   visibility: "PRIVATE" | "SHARED";
+  viewerLinks?: Record<string, number>;
   cancelledAt: string | null;
   completedAt: string | null;
   version: number;
@@ -130,12 +133,12 @@ export function CivilCalendarDetail({
     };
   }, [appointmentId]);
   return (
-    <section
-      aria-label={
-        es ? "Detalle de cita sin hora" : "Appointment without a time"
-      }
+    <AppointmentDetailDialog
+      title={es ? "Detalle de cita sin hora" : "Appointment without a time"}
+      locale={locale}
+      onClose={onClose}
+      closeDisabled={!!pending}
     >
-      <h3>{es ? "Detalle de cita sin hora" : "Appointment without a time"}</h3>
       {busy && <p role="status">{es ? "Cargando…" : "Loading…"}</p>}
       {error && (
         <p role="alert">
@@ -146,8 +149,14 @@ export function CivilCalendarDetail({
       )}
       {detail && (
         <>
+          <h3>{detail.title}</h3>
+          <AppointmentColor
+            locale={locale}
+            id={detail.id}
+            kind={detail.priority === "URGENT" ? "urgent" : "civil"}
+          />
           <p>
-            {detail.title} · {detail.startDate}
+            {detail.startDate}
             {detail.endDate ? ` – ${detail.endDate}` : ""}
           </p>
           {detail.recurrence && (
@@ -180,7 +189,30 @@ export function CivilCalendarDetail({
           {detail.cancelledAt && <p>{es ? "Cancelada" : "Cancelled"}</p>}
           {detail.completedAt && <p>{es ? "Realizada" : "Completed"}</p>}
           {!detail.cancelledAt && !detail.completedAt && (
-            <>
+            <div className="av-civil-appointment-actions">
+              {(!pending || pending === "visibility") && (
+                <CivilVisibility
+                  key="visibility"
+                  prominent
+                  title={detail.title}
+                  viewerLinks={detail.viewerLinks}
+                  locale={locale}
+                  onUnauthorized={onUnauthorized}
+                  id={detail.id}
+                  version={detail.version}
+                  operation={
+                    detail.visibility === "PRIVATE" ? "share" : "privatize"
+                  }
+                  onPendingChange={(value) => {
+                    setPending(value ? "visibility" : null);
+                    onPendingChange(value);
+                  }}
+                  onChanged={() => {
+                    onChanged();
+                    void load(++turn.current);
+                  }}
+                />
+              )}
               {(!pending || pending === "edit") && (
                 <CivilEdit
                   key="edit"
@@ -249,26 +281,6 @@ export function CivilCalendarDetail({
                   }}
                 />
               )}
-              {(!pending || pending === "visibility") && (
-                <CivilVisibility
-                  key="visibility"
-                  locale={locale}
-                  onUnauthorized={onUnauthorized}
-                  id={detail.id}
-                  version={detail.version}
-                  operation={
-                    detail.visibility === "PRIVATE" ? "share" : "privatize"
-                  }
-                  onPendingChange={(value) => {
-                    setPending(value ? "visibility" : null);
-                    onPendingChange(value);
-                  }}
-                  onChanged={() => {
-                    onChanged();
-                    void load(++turn.current);
-                  }}
-                />
-              )}
               {(!pending || pending === "delete") && (
                 <CivilDeletion
                   key="delete"
@@ -287,7 +299,7 @@ export function CivilCalendarDetail({
                   }}
                 />
               )}
-            </>
+            </div>
           )}
           <AppointmentRevisions
             civil
@@ -297,9 +309,6 @@ export function CivilCalendarDetail({
           />
         </>
       )}
-      <button type="button" disabled={!!pending} onClick={onClose}>
-        {es ? "Cerrar" : "Close"}
-      </button>
-    </section>
+    </AppointmentDetailDialog>
   );
 }

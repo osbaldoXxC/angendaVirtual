@@ -1,3 +1,4 @@
+import { registerDevice, type DeviceEnrollment } from "./trusted-device.js";
 import type { PrismaClient } from "@prisma/client";
 import { verifyAndConsumeLoginChallenge } from "./login-challenge.js";
 import type {
@@ -39,6 +40,7 @@ export async function completeLoginAndIssueSession(
   hmacKey: Uint8Array,
   selectedSessionId: string | null,
   now: Date | (() => Date),
+  device?: DeviceEnrollment,
 ): Promise<LoginCompletionResult> {
   try {
     return await prisma.$transaction(async (transaction) => {
@@ -101,6 +103,7 @@ export async function completeLoginAndIssueSession(
           AND user_id = ${userId}::uuid AND consumed_at IS NOT NULL AND expires_at > ${issuedAt}
       `;
       if (!validChallenge) throw new SessionIssueAbort("expired-challenge");
+      if (device) await registerDevice(transaction, userId, device, issuedAt);
       return issued;
     });
   } catch (error) {

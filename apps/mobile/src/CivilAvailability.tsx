@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -14,6 +15,7 @@ export function CivilAvailability({
   ownerId: string;
   onUnauthorized(): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX";
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
@@ -91,8 +93,9 @@ export function CivilAvailability({
     change: (value: string) => void,
   ) => (
     <View>
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={label}
         editable={!busy}
         value={value}
@@ -101,16 +104,16 @@ export function CivilAvailability({
           setCoverage(null);
           setItems([]);
         }}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
     </View>
   );
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Días completos ocupados" : "Busy all-day dates"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Fechas AAAA-MM-DD; fin exclusivo. No incluye horarios ni citas de solo fecha."
           : "Dates YYYY-MM-DD; exclusive end. Timed and date-only appointments are not included."}
@@ -122,13 +125,17 @@ export function CivilAvailability({
         accessibilityState={{ disabled: busy }}
         disabled={busy}
         onPress={() => void load()}
-        style={{ padding: 10, borderWidth: 1 }}
+        style={[themed.outline, { padding: 10, borderWidth: 1 }]}
       >
-        <Text>{es ? "Consultar días" : "Check dates"}</Text>
+        <Text style={themed.text}>{es ? "Consultar días" : "Check dates"}</Text>
       </Pressable>
-      {error ? <Text accessibilityRole="alert">{error}</Text> : null}
+      {error ? (
+        <Text style={themed.text} accessibilityRole="alert">
+          {error}
+        </Text>
+      ) : null}
       {coverage && (
-        <Text>
+        <Text style={themed.text}>
           {coverage === "incomplete"
             ? es
               ? "Cobertura incompleta: no interpretes los días sin resultados como libres."
@@ -139,7 +146,10 @@ export function CivilAvailability({
         </Text>
       )}
       {items.map((item, index) => (
-        <Text key={`${item.startDate}-${item.endDate}-${index}`}>
+        <Text
+          style={themed.text}
+          key={`${item.startDate}-${item.endDate}-${index}`}
+        >
           {item.startDate} – {item.endDate} (
           {es ? "fin exclusivo" : "exclusive end"})
         </Text>

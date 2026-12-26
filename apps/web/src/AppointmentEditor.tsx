@@ -1,3 +1,5 @@
+import { CivilAppointments, type CivilPreset } from "./CivilAppointments";
+import { AppointmentSchedule, type LocalSchedule } from "./AppointmentSchedule";
 import { CreateCategorySelector } from "./CreateCategorySelector";
 import { CustomModalitySelector } from "./CustomModalitySelector";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -5,7 +7,7 @@ import { getWithSession, post } from "./http";
 import { editorMessages } from "./editor-messages";
 import type { Locale } from "./messages";
 
-const timeZones = [
+export const timeZones = [
   "UTC",
   ...(Intl.supportedValuesOf?.("timeZone") ?? []).filter(
     (zone) => zone !== "UTC",
@@ -43,6 +45,24 @@ function editorInstant(value: string | null | undefined, timeZone: string) {
   }
 }
 
+// Match both offsets on a daylight-saving transition. Never choose silently between two instants.
+function resolveTime(wall: string, zone: string) {
+  const time = Date.parse(wall + "Z");
+  if (!Number.isFinite(time)) return "";
+  const offsets = new Set<string>();
+  for (const hours of [-24, 0, 24]) {
+    const value = editorInstant(
+      new Date(time + hours * 3600000).toISOString(),
+      zone,
+    );
+    if (value) offsets.add(value.slice(19));
+  }
+  const matches = [...offsets]
+    .map((offset) => wall + offset)
+    .filter((value) => matchesZone(value, zone));
+  return matches.length === 1 ? matches[0] : "";
+}
+
 function matchesZone(value: string, timeZone: string) {
   if (
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(
@@ -73,7 +93,6 @@ export type EditableAppointment = {
   version: number;
 };
 type Draft = {
-  calendarId: string;
   title: string;
   reason: string;
   place: string;
@@ -115,6 +134,11 @@ export function AppointmentEditor({
   onClose,
   onUnauthorized,
   onChanged,
+  onBack,
+  onCivilCreated,
+  defaultZone,
+  selectedDay = "",
+  onPeople,
 }: {
   locale: Locale;
   appointment: EditableAppointment | null;
@@ -123,6 +147,11 @@ export function AppointmentEditor({
   onClose(): void;
   onUnauthorized(): void;
   onChanged(): void;
+  onBack?(): void;
+  onCivilCreated?(): void;
+  defaultZone?: string;
+  selectedDay?: string;
+  onPeople?(): void;
 }) {
   const t = editorMessages[locale];
   const heading = useRef<HTMLHeadingElement>(null);
@@ -140,7 +169,6 @@ export function AppointmentEditor({
   }, []);
   const timeZoneListId = useId();
   const [draft, setDraft] = useState<Draft>(() => ({
-    calendarId: appointment?.calendarId ?? calendarId,
     title: appointment?.title ?? "",
     reason: appointment?.reason ?? "",
     place: appointment?.place ?? "",
@@ -150,7 +178,10 @@ export function AppointmentEditor({
     modality: appointment?.modality ?? "IN_PERSON",
     priority: appointment?.priority ?? "NORMAL",
     visibility: appointment?.visibility ?? "PRIVATE",
-    timeZone: appointment?.timeZone ?? "",
+    timeZone:
+      appointment?.timeZone ??
+      defaultZone ??
+      Intl.DateTimeFormat().resolvedOptions().timeZone,
     startsAt: appointment
       ? editorInstant(appointment.startsAt, appointment.timeZone)
       : "",
@@ -171,6 +202,10 @@ export function AppointmentEditor({
   } | null>(null);
   const [previewError, setPreviewError] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
+  const feedback = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (outcome) feedback.current?.scrollIntoView({ block: "nearest" });
+  }, [outcome]);
   const [overlapToken, setOverlapToken] = useState<string | null>(null);
   const inFlight = useRef(false);
   const [restoreTarget, setRestoreTarget] = useState<{
@@ -181,6 +216,112 @@ export function AppointmentEditor({
   const [busy, setBusy] = useState(false);
   const [createdId, setCreatedId] = useState("");
   const [removeEnd, setRemoveEnd] = useState(false);
+  const es = locale === "es-MX";
+  const [civil, setCivil] = useState<CivilPreset | null>(null);
+  const [allDay, setAllDay] = useState({ endDate: "", busy: true });
+  const [schedule, setSchedule] = useState<LocalSchedule>(() => ({
+    day: draft.startsAt.slice(0, 10) || selectedDay,
+    from: draft.startsAt.slice(11, 16),
+    until: draft.endsAt.slice(11, 16),
+    endDay:
+      draft.endsAt.slice(0, 10) === draft.startsAt.slice(0, 10)
+        ? ""
+        : draft.endsAt.slice(0, 10),
+  }));
+  function applySchedule(next: LocalSchedule, zone = draft.timeZone) {
+    setSchedule(next);
+    const resolve = (day: string, clock: string, original: string) => {
+      if (!day || !clock) return "";
+      const wall = day + "T" + clock;
+      if (
+        zone === draft.timeZone &&
+        original.slice(0, 16) === wall &&
+        matchesZone(original, zone)
+      )
+        return original;
+      return resolveTime(wall + (clock.length === 5 ? ":00" : ""), zone);
+    };
+    const startsAt = resolve(next.day, next.from, draft.startsAt);
+    const endsAt = removeEnd
+      ? ""
+      : resolve(next.endDay || next.day, next.until, draft.endsAt);
+    setDraft((old) => ({ ...old, startsAt, endsAt, timeZone: zone }));
+  }
+  function manualTime(key: "startsAt" | "endsAt", value: string) {
+    const next = { ...draft, [key]: value };
+    setDraft(next);
+    if (!value || matchesZone(value, draft.timeZone)) {
+      const day = next.startsAt.slice(0, 10);
+      setSchedule({
+        day,
+        from: next.startsAt.slice(11, 16),
+        until: next.endsAt.slice(11, 16),
+        endDay:
+          day === next.endsAt.slice(0, 10) ? "" : next.endsAt.slice(0, 10),
+      });
+    }
+  }
+  function chooseCivil(type: CivilPreset["type"], repeat = false) {
+    setCivil({
+      ...allDay,
+      type,
+      repeat,
+      startDate: schedule.day,
+      categoryIds,
+      customModalityId,
+      modality: draft.modality,
+      meetingLink: draft.meetingLink,
+      phoneNumber: draft.phoneNumber,
+      title: draft.title,
+      reason: draft.reason,
+      place: draft.place,
+      address: draft.address,
+      priority: draft.priority,
+      visibility: draft.visibility,
+    });
+    heading.current?.focus();
+  }
+  function resumeTimed(created: boolean, changes: CivilPreset) {
+    if (created) {
+      onCivilCreated?.();
+      return;
+    }
+    const {
+      categoryIds,
+      customModalityId,
+      startDate,
+      endDate,
+      busy,
+      title,
+      reason,
+      place,
+      address,
+      modality,
+      meetingLink,
+      phoneNumber,
+      priority,
+      visibility,
+    } = changes;
+    const fields = {
+      title,
+      reason,
+      place,
+      address,
+      modality,
+      meetingLink,
+      phoneNumber,
+      priority,
+      visibility,
+    };
+    setAllDay({ endDate, busy });
+    setCategoryIds(categoryIds);
+    setCustomModalityId(customModalityId);
+    if (schedule.day !== startDate)
+      applySchedule({ ...schedule, day: startDate });
+    setDraft((old) => ({ ...old, ...fields }));
+    setCivil(null);
+    heading.current?.focus();
+  }
   const update = (key: keyof Draft, value: string) =>
     setDraft((old) => ({ ...old, [key]: value }));
   async function loadDeletionPreview() {
@@ -341,9 +482,18 @@ export function AppointmentEditor({
       busy ||
       pending ||
       inFlight.current ||
+      (mode === "create" && !calendarId.trim()) ||
       (mode === "delete" && !deletionPreview)
     )
       return;
+    if (
+      (mode === "create" || mode === "edit") &&
+      ((schedule.from && !draft.startsAt) ||
+        (!removeEnd && schedule.until && !draft.endsAt))
+    ) {
+      setOutcome("invalidTime");
+      return;
+    }
     if (mode === "edit" && !editImpact) {
       setOutcome("invalid");
       return;
@@ -440,7 +590,7 @@ export function AppointmentEditor({
         path: "/api/v1/appointments/",
         body: {
           requestKey,
-          calendarId: draft.calendarId,
+          calendarId,
           ...(categoryIds.length ? { categoryIds: [...categoryIds] } : {}),
           title: draft.title,
           reason: draft.reason,
@@ -468,376 +618,481 @@ export function AppointmentEditor({
     void transmit(submission);
   }
   return (
-    <section className="editor" aria-labelledby="editor-title">
-      <h2 id="editor-title" ref={heading} tabIndex={-1}>
-        {mode === "create"
-          ? t.newAppointment
-          : mode === "edit"
-            ? t.edit
-            : mode === "complete"
-              ? t.complete
-              : mode === "delete"
-                ? t.delete
-                : t.cancel}
-      </h2>
-      {appointment && (
-        <>
-          <p>
-            {appointment.title} · {t.current} {appointment.version}
-          </p>
-          <p>
-            {t.existingStart}: {appointment.startsAt}
-            {appointment.endsAt && (
-              <>
-                {" "}
-                · {t.existingEnd}: {appointment.endsAt}
-              </>
-            )}
-          </p>
-        </>
-      )}
-      {mode === "cancel" && <p>{t.cancelWarning}</p>}
-      {mode === "complete" && <p>{t.completeWarning}</p>}
-      {mode === "delete" && <p>{t.deleteWarning}</p>}
-      {mode === "delete" && (
-        <div>
+    <section className="editor appointment-form" aria-labelledby="editor-title">
+      <header className="appointment-form__header">
+        {onBack && !civil && (
           <button
             type="button"
-            disabled={busy || !!pending}
-            onClick={() => void loadDeletionPreview()}
+            className="appointment-form__back"
+            disabled={busy || Boolean(pending && outcome !== "overlap")}
+            onClick={onBack}
           >
-            {locale === "es-MX"
-              ? "Consultar responsables afectados"
-              : "Review affected assignees"}
-          </button>
-          {previewError && (
-            <p role="alert">
-              {locale === "es-MX"
-                ? "No se pudo consultar el impacto o la cita cambió. Vuelve a abrirla."
-                : "Could not review the impact or the appointment changed. Reopen it."}
-            </p>
-          )}
-          {deletionPreview && (
-            <>
-              <p>
-                {locale === "es-MX"
-                  ? "Al eliminar se retirarán estos responsables; restaurar no los devuelve."
-                  : "Deletion removes these assignees; restoring does not restore them."}
-              </p>
-              {deletionPreview.assignments.length === 0 ? (
-                <p>
-                  {locale === "es-MX"
-                    ? "Sin responsables activos."
-                    : "No active assignees."}
-                </p>
-              ) : (
-                <ul>
-                  {deletionPreview.assignments.map((a) => (
-                    <li key={a.id}>
-                      {a.assigneeId}
-                      {a.completed
-                        ? locale === "es-MX"
-                          ? " · Realizada"
-                          : " · Completed"
-                        : ""}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
-        </div>
-      )}
-      {outcome && (
-        <p className="notice" role={outcome === "success" ? "status" : "alert"}>
-          {t[outcome]}
-        </p>
-      )}
-      {pending && <p className="muted">{t.inputLocked}</p>}
-      {createdId && (
-        <p>
-          {t.id}: <code>{createdId}</code>
-        </p>
-      )}
-      {outcome !== "success" && (
-        <form onSubmit={submit}>
-          {(mode === "create" || mode === "edit") && (
-            <fieldset disabled={Boolean(pending) || busy}>
-              {mode === "edit" && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={editImpact}
-                    onChange={(e) => setEditImpact(e.target.checked)}
-                  />
-                  {locale === "es-MX"
-                    ? "Acepto que se cancelen los avisos pendientes y que los responsables deban dar un nuevo acuse. Podré configurar nuevos avisos."
-                    : "I understand pending reminders will be cancelled and assignees must acknowledge the new revision. I can configure new reminders."}
-                </label>
-              )}
-              {mode === "create" && (
-                <>
-                  <label>
-                    {t.calendarId}
-                    <input
-                      required
-                      value={draft.calendarId}
-                      onChange={(e) => update("calendarId", e.target.value)}
-                    />
-                  </label>
-                  <CreateCategorySelector
-                    locale={locale}
-                    selected={categoryIds}
-                    onChange={setCategoryIds}
-                    disabled={Boolean(pending) || busy}
-                    onUnauthorized={onUnauthorized}
-                  />
-                </>
-              )}
-              <label>
-                {t.title}
-                <input
-                  required
-                  value={draft.title}
-                  onChange={(e) => update("title", e.target.value)}
-                />
-              </label>
-              <label>
-                {t.reason}
-                <input
-                  required
-                  value={draft.reason}
-                  onChange={(e) => update("reason", e.target.value)}
-                />
-              </label>
-              <label>
-                {t.place}
-                <input
-                  required
-                  value={draft.place}
-                  onChange={(e) => update("place", e.target.value)}
-                />
-              </label>
-              <label>
-                {t.modality}
-                <select
-                  value={draft.modality}
-                  onChange={(e) => update("modality", e.target.value)}
-                >
-                  <option value="IN_PERSON">{t.inPerson}</option>
-                  <option value="VIRTUAL">{t.virtual}</option>
-                  <option value="PHONE">{t.phone}</option>
-                  <option value="CUSTOM">
-                    {locale === "es-MX" ? "Personalizada" : "Custom"}
-                  </option>
-                </select>
-              </label>
-              {draft.modality === "CUSTOM" && (
-                <CustomModalitySelector
-                  locale={locale}
-                  selected={customModalityId}
-                  onChange={setCustomModalityId}
-                  disabled={Boolean(pending) || busy}
-                  onUnauthorized={onUnauthorized}
-                />
-              )}
-              {draft.modality === "VIRTUAL" && (
-                <label>
-                  {locale === "es-MX"
-                    ? "Enlace de reunión (opcional)"
-                    : "Meeting link (optional)"}
-                  <input
-                    maxLength={4096}
-                    value={draft.meetingLink}
-                    onChange={(e) => update("meetingLink", e.target.value)}
-                  />
-                </label>
-              )}
-              {draft.modality === "PHONE" && (
-                <label>
-                  {locale === "es-MX"
-                    ? "Teléfono (opcional)"
-                    : "Phone number (optional)"}
-                  <input
-                    maxLength={4096}
-                    value={draft.phoneNumber}
-                    onChange={(e) => update("phoneNumber", e.target.value)}
-                  />
-                </label>
-              )}
-              <p>
-                {mode === "edit" &&
-                  (appointment?.meetingLink || appointment?.phoneNumber) &&
-                  (locale === "es-MX"
-                    ? "Al cambiar de modalidad se eliminará el contacto incompatible al guardar."
-                    : "Changing modality removes the incompatible contact when saved.")}
-              </p>
-              <label>
-                {t.address}
-                <input
-                  required={draft.modality === "IN_PERSON"}
-                  value={draft.address}
-                  onChange={(e) => update("address", e.target.value)}
-                />
-              </label>
-              <label>
-                {t.priority}
-                <select
-                  value={draft.priority}
-                  onChange={(e) => update("priority", e.target.value)}
-                >
-                  <option value="LOW">{t.low}</option>
-                  <option value="NORMAL">{t.normal}</option>
-                  <option value="HIGH">{t.high}</option>
-                  <option value="URGENT">{t.urgent}</option>
-                </select>
-              </label>
-              <label>
-                {t.visibility}
-                <select
-                  disabled={mode === "edit"}
-                  value={draft.visibility}
-                  onChange={(e) => update("visibility", e.target.value)}
-                >
-                  <option value="PRIVATE">{t.private}</option>
-                  <option value="SHARED">{t.shared}</option>
-                </select>
-              </label>
-              <label>
-                {t.zone}
-                <input
-                  required
-                  list={timeZoneListId}
-                  value={draft.timeZone}
-                  onChange={(e) => update("timeZone", e.target.value)}
-                />
-              </label>
-              <datalist id={timeZoneListId}>
-                {timeZones.map((timeZone) => (
-                  <option key={timeZone} value={timeZone} />
-                ))}
-              </datalist>
-              <p className="muted">{t.timeHint}</p>
-              <label>
-                {t.start}
-                <input
-                  required
-                  value={draft.startsAt}
-                  onChange={(e) => update("startsAt", e.target.value)}
-                />
-              </label>
-              <label>
-                {t.end}
-                <input
-                  required={
-                    mode === "edit" &&
-                    Boolean(appointment?.endsAt) &&
-                    !removeEnd
-                  }
-                  disabled={removeEnd}
-                  value={draft.endsAt}
-                  onChange={(e) => update("endsAt", e.target.value)}
-                />
-              </label>
-              {mode === "edit" && appointment?.endsAt && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={removeEnd}
-                    onChange={(e) => {
-                      setRemoveEnd(e.target.checked);
-                      if (e.target.checked) update("endsAt", "");
-                    }}
-                  />{" "}
-                  {t.removeEnd}
-                </label>
-              )}
-            </fieldset>
-          )}
-          {!pending && (
-            <button
-              className="primary"
-              disabled={busy || (mode === "delete" && !deletionPreview)}
-            >
-              {busy
-                ? t.sent
-                : mode === "cancel"
-                  ? t.confirmCancel
-                  : mode === "complete"
-                    ? t.confirmComplete
-                    : mode === "delete"
-                      ? t.confirmDelete
-                      : t.save}
-            </button>
-          )}
-        </form>
-      )}
-      {pending && outcome === "overlap" && overlapToken && (
-        <button
-          className="primary"
-          type="button"
-          disabled={busy}
-          onClick={() => void transmit(pending, overlapToken)}
-        >
-          {t.confirmOverlap}
-        </button>
-      )}
-      {pending &&
-        (outcome === "uncertain" ||
-          outcome === "unavailable" ||
-          outcome === "completeUnavailable" ||
-          outcome === "transitionUnavailable") && (
-          <button
-            className="primary"
-            type="button"
-            disabled={busy}
-            onClick={() => void transmit(pending, overlapToken ?? undefined)}
-          >
-            {t.retry}
+            ‹ {locale === "es-MX" ? "Agenda" : "Calendar"}
           </button>
         )}
-      {restoreTarget && outcome === "success" && !confirmingRestore && (
-        <button type="button" onClick={() => setConfirmingRestore(true)}>
-          {t.restore}
-        </button>
-      )}
-      {restoreTarget && outcome === "success" && confirmingRestore && (
-        <div>
-          <p>{t.restoreWarning}</p>
-          <button
-            className="primary"
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              if (inFlight.current) return;
-              const submission: Submission = {
-                action: "restore",
-                targetId: restoreTarget.id,
-                path: `/api/v1/appointments/${restoreTarget.id}/restore`,
-                body: {
-                  requestKey: crypto.randomUUID(),
-                  baseVersion: restoreTarget.version,
-                  confirmed: true,
-                },
-              };
-              setPending(submission);
-              void transmit(submission);
-            }}
-          >
-            {t.confirmRestore}
-          </button>
-          <button type="button" onClick={() => setConfirmingRestore(false)}>
-            {t.back}
-          </button>
+        <h2 id="editor-title" ref={heading} tabIndex={-1}>
+          {mode === "create"
+            ? t.newAppointment
+            : mode === "edit"
+              ? t.edit
+              : mode === "complete"
+                ? t.complete
+                : mode === "delete"
+                  ? t.delete
+                  : t.cancel}
+        </h2>
+        <p>{es ? "Mi agenda" : "My agenda"}</p>
+      </header>
+      {civil && (
+        <div className="av-tools av-civil av-civil-editor">
+          <CivilAppointments
+            preset={civil}
+            locale={locale}
+            calendarId={calendarId}
+            onReturn={resumeTimed}
+            onUnauthorized={onUnauthorized}
+          />
         </div>
       )}
-      <button
-        type="button"
-        disabled={busy || Boolean(pending && outcome !== "overlap")}
-        onClick={onClose}
-      >
-        {outcome === "success" ? t.close : t.back}
-      </button>
+      <div hidden={!!civil} className="appointment-form__layout">
+        <div className="appointment-form__main">
+          {appointment && (
+            <>
+              <p>
+                {appointment.title} · {t.current} {appointment.version}
+              </p>
+              <p>
+                {t.existingStart}: {appointment.startsAt}
+                {appointment.endsAt && (
+                  <>
+                    {" "}
+                    · {t.existingEnd}: {appointment.endsAt}
+                  </>
+                )}
+              </p>
+            </>
+          )}
+          {mode === "cancel" && <p>{t.cancelWarning}</p>}
+          {mode === "complete" && <p>{t.completeWarning}</p>}
+          {mode === "delete" && <p>{t.deleteWarning}</p>}
+          {mode === "delete" && (
+            <div>
+              <button
+                type="button"
+                disabled={busy || !!pending}
+                onClick={() => void loadDeletionPreview()}
+              >
+                {locale === "es-MX"
+                  ? "Consultar responsables afectados"
+                  : "Review affected assignees"}
+              </button>
+              {previewError && (
+                <p role="alert">
+                  {locale === "es-MX"
+                    ? "No se pudo consultar el impacto o la cita cambió. Vuelve a abrirla."
+                    : "Could not review the impact or the appointment changed. Reopen it."}
+                </p>
+              )}
+              {deletionPreview && (
+                <>
+                  <p>
+                    {locale === "es-MX"
+                      ? "Al eliminar se retirarán estos responsables; restaurar no los devuelve."
+                      : "Deletion removes these assignees; restoring does not restore them."}
+                  </p>
+                  {deletionPreview.assignments.length === 0 ? (
+                    <p>
+                      {locale === "es-MX"
+                        ? "Sin responsables activos."
+                        : "No active assignees."}
+                    </p>
+                  ) : (
+                    <ul>
+                      {deletionPreview.assignments.map((a) => (
+                        <li key={a.id}>
+                          {a.assigneeId}
+                          {a.completed
+                            ? locale === "es-MX"
+                              ? " · Realizada"
+                              : " · Completed"
+                            : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+          {outcome && (
+            <p
+              ref={feedback}
+              className="notice"
+              role={outcome === "success" ? "status" : "alert"}
+            >
+              {t[outcome]}
+            </p>
+          )}
+          {pending && <p className="muted">{t.inputLocked}</p>}
+          {createdId && (
+            <p>
+              {t.id}: <code>{createdId}</code>
+            </p>
+          )}
+          {outcome !== "success" && (
+            <form onSubmit={submit}>
+              {(mode === "create" || mode === "edit") && (
+                <fieldset
+                  className="appointment-form__fields"
+                  disabled={Boolean(pending) || busy}
+                >
+                  <div className="appointment-form__section av-essentials">
+                    <label>
+                      {t.title}
+                      <input
+                        required
+                        value={draft.title}
+                        onChange={(e) => update("title", e.target.value)}
+                      />
+                    </label>{" "}
+                    <label>
+                      {t.visibility}
+                      <select
+                        disabled={mode === "edit"}
+                        value={draft.visibility}
+                        onChange={(e) => update("visibility", e.target.value)}
+                      >
+                        <option value="PRIVATE">{t.private}</option>
+                        <option value="SHARED">{t.shared}</option>
+                      </select>
+                    </label>
+                    <AppointmentSchedule
+                      locale={locale}
+                      value={schedule}
+                      change={applySchedule}
+                      removeEnd={removeEnd}
+                      chooseCivil={
+                        mode === "create" && onCivilCreated
+                          ? chooseCivil
+                          : undefined
+                      }
+                    />
+                    {mode === "edit" && appointment?.endsAt && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={removeEnd}
+                          onChange={(e) => {
+                            setRemoveEnd(e.target.checked);
+                            if (e.target.checked) manualTime("endsAt", "");
+                          }}
+                        />{" "}
+                        {t.removeEnd}
+                      </label>
+                    )}
+                    <details className="av-exact">
+                      <summary>
+                        {es ? "Zona horaria" : "Time zone"} ·{" "}
+                        {draft.timeZone.replaceAll("_", " ")}
+                      </summary>
+                      <div className="appointment-form__section">
+                        {" "}
+                        <label>
+                          {t.zone}
+                          <input
+                            list={timeZoneListId}
+                            value={draft.timeZone}
+                            onChange={(e) =>
+                              applySchedule(schedule, e.target.value)
+                            }
+                          />
+                        </label>
+                        <datalist id={timeZoneListId}>
+                          {timeZones.map((timeZone) => (
+                            <option key={timeZone} value={timeZone} />
+                          ))}
+                        </datalist>
+                        <p className="muted">{t.timeHint}</p>
+                        <label>
+                          {t.start}
+                          <input
+                            value={draft.startsAt}
+                            onChange={(e) =>
+                              manualTime("startsAt", e.target.value)
+                            }
+                          />
+                        </label>
+                        <label>
+                          {t.end}
+                          <input
+                            disabled={removeEnd}
+                            value={draft.endsAt}
+                            onChange={(e) =>
+                              manualTime("endsAt", e.target.value)
+                            }
+                          />
+                        </label>
+                      </div>
+                    </details>
+                    <label>
+                      {t.reason}
+                      <input
+                        required
+                        value={draft.reason}
+                        onChange={(e) => update("reason", e.target.value)}
+                      />
+                    </label>{" "}
+                    <label>
+                      {t.place}
+                      <input
+                        required
+                        value={draft.place}
+                        onChange={(e) => update("place", e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      {t.modality}
+                      <select
+                        value={draft.modality}
+                        onChange={(e) => update("modality", e.target.value)}
+                      >
+                        <option value="IN_PERSON">{t.inPerson}</option>
+                        <option value="VIRTUAL">{t.virtual}</option>
+                        <option value="PHONE">{t.phone}</option>
+                        <option value="CUSTOM">
+                          {locale === "es-MX" ? "Personalizada" : "Custom"}
+                        </option>
+                      </select>
+                    </label>
+                    {draft.modality === "CUSTOM" && (
+                      <CustomModalitySelector
+                        locale={locale}
+                        selected={customModalityId}
+                        onChange={setCustomModalityId}
+                        disabled={Boolean(pending) || busy}
+                        onUnauthorized={onUnauthorized}
+                      />
+                    )}
+                    {draft.modality === "VIRTUAL" && (
+                      <label>
+                        {locale === "es-MX"
+                          ? "Enlace de reunión (opcional)"
+                          : "Meeting link (optional)"}
+                        <input
+                          maxLength={4096}
+                          value={draft.meetingLink}
+                          onChange={(e) =>
+                            update("meetingLink", e.target.value)
+                          }
+                        />
+                      </label>
+                    )}
+                    {draft.modality === "PHONE" && (
+                      <label>
+                        {locale === "es-MX"
+                          ? "Teléfono (opcional)"
+                          : "Phone number (optional)"}
+                        <input
+                          maxLength={4096}
+                          value={draft.phoneNumber}
+                          onChange={(e) =>
+                            update("phoneNumber", e.target.value)
+                          }
+                        />
+                      </label>
+                    )}
+                    <p>
+                      {mode === "edit" &&
+                        (appointment?.meetingLink ||
+                          appointment?.phoneNumber) &&
+                        (locale === "es-MX"
+                          ? "Al cambiar de modalidad se eliminará el contacto incompatible al guardar."
+                          : "Changing modality removes the incompatible contact when saved.")}
+                    </p>
+                    <label>
+                      {t.address}
+                      <input
+                        required={draft.modality === "IN_PERSON"}
+                        value={draft.address}
+                        onChange={(e) => update("address", e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <details className="av-extra">
+                    <summary>
+                      {es ? "Más opciones" : "More options"}
+                      <small>
+                        {es
+                          ? "Prioridad, categorías y personas"
+                          : "Priority, categories and people"}
+                      </small>
+                    </summary>
+                    <div className="appointment-form__section">
+                      <label>
+                        {t.priority}
+                        <select
+                          value={draft.priority}
+                          onChange={(e) => update("priority", e.target.value)}
+                        >
+                          <option value="LOW">{t.low}</option>
+                          <option value="NORMAL">{t.normal}</option>
+                          <option value="HIGH">{t.high}</option>
+                          <option value="URGENT">{t.urgent}</option>
+                        </select>
+                      </label>{" "}
+                      {mode === "create" && (
+                        <CreateCategorySelector
+                          compact
+                          locale={locale}
+                          selected={categoryIds}
+                          onChange={setCategoryIds}
+                          disabled={Boolean(pending) || busy}
+                          onUnauthorized={onUnauthorized}
+                        />
+                      )}
+                      {onPeople && (
+                        <button type="button" onClick={onPeople}>
+                          {locale === "es-MX"
+                            ? "Gestionar colaboración"
+                            : "Manage collaboration"}
+                        </button>
+                      )}
+                      {mode === "create" && onCivilCreated && (
+                        <button
+                          type="button"
+                          onClick={() => chooseCivil("DATE_ONLY", true)}
+                        >
+                          {es
+                            ? "Repetir cita sin hora"
+                            : "Repeat an untimed appointment"}
+                        </button>
+                      )}
+                    </div>
+                  </details>
+                  {mode === "edit" && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={editImpact}
+                        onChange={(e) => setEditImpact(e.target.checked)}
+                      />
+                      {locale === "es-MX"
+                        ? "Acepto que se cancelen los avisos pendientes y que los responsables deban dar un nuevo acuse. Podré configurar nuevos avisos."
+                        : "I understand pending reminders will be cancelled and assignees must acknowledge the new revision. I can configure new reminders."}
+                    </label>
+                  )}
+                </fieldset>
+              )}
+              {!pending && (
+                <button
+                  className="primary"
+                  disabled={
+                    busy ||
+                    (mode === "create" && !calendarId.trim()) ||
+                    (mode === "delete" && !deletionPreview)
+                  }
+                >
+                  {busy
+                    ? t.sent
+                    : mode === "cancel"
+                      ? t.confirmCancel
+                      : mode === "complete"
+                        ? t.confirmComplete
+                        : mode === "delete"
+                          ? t.confirmDelete
+                          : t.save}
+                </button>
+              )}
+            </form>
+          )}
+          {pending && outcome === "overlap" && overlapToken && (
+            <button
+              className="primary"
+              type="button"
+              disabled={busy}
+              onClick={() => void transmit(pending, overlapToken)}
+            >
+              {t.confirmOverlap}
+            </button>
+          )}
+          {pending &&
+            (outcome === "uncertain" ||
+              outcome === "unavailable" ||
+              outcome === "completeUnavailable" ||
+              outcome === "transitionUnavailable") && (
+              <button
+                className="primary"
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void transmit(pending, overlapToken ?? undefined)
+                }
+              >
+                {t.retry}
+              </button>
+            )}
+          {restoreTarget && outcome === "success" && !confirmingRestore && (
+            <button type="button" onClick={() => setConfirmingRestore(true)}>
+              {t.restore}
+            </button>
+          )}
+          {restoreTarget && outcome === "success" && confirmingRestore && (
+            <div>
+              <p>{t.restoreWarning}</p>
+              <button
+                className="primary"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  if (inFlight.current) return;
+                  const submission: Submission = {
+                    action: "restore",
+                    targetId: restoreTarget.id,
+                    path: `/api/v1/appointments/${restoreTarget.id}/restore`,
+                    body: {
+                      requestKey: crypto.randomUUID(),
+                      baseVersion: restoreTarget.version,
+                      confirmed: true,
+                    },
+                  };
+                  setPending(submission);
+                  void transmit(submission);
+                }}
+              >
+                {t.confirmRestore}
+              </button>
+              <button type="button" onClick={() => setConfirmingRestore(false)}>
+                {t.back}
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={busy || Boolean(pending && outcome !== "overlap")}
+            onClick={onClose}
+          >
+            {outcome === "success" ? t.close : t.back}
+          </button>
+        </div>
+        {(mode === "edit" || mode === "create") && (
+          <details className="av-summary">
+            <summary>{es ? "Resumen" : "Summary"}</summary>
+            <strong>{draft.title || (es ? "Sin título" : "Untitled")}</strong>
+            <p>
+              {matchesZone(draft.startsAt, draft.timeZone)
+                ? new Intl.DateTimeFormat(locale, {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                    timeZone: draft.timeZone,
+                  }).format(new Date(draft.startsAt))
+                : es
+                  ? "Sin horario"
+                  : "No time selected"}{" "}
+              · {draft.timeZone}
+            </p>
+          </details>
+        )}
+      </div>
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -31,6 +32,7 @@ export function AppointmentRevisions({
   civil?: boolean;
   onUnauthorized(): void;
 }) {
+  const { themed } = useNativeTheme();
   const es = locale === "es-MX";
   const [items, setItems] = useState<Revision[]>([]);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -97,9 +99,9 @@ export function AppointmentRevisions({
       accessibilityState={{ disabled: busy }}
       disabled={busy}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1 }}
+      style={[themed.outline, { padding: 10, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
@@ -137,10 +139,10 @@ export function AppointmentRevisions({
           onUnauthorized={onUnauthorized}
         />
       )}
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Revisiones de la cita" : "Appointment revisions"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Muestra versiones guardadas; no incluye todos los eventos de auditoría."
           : "Shows saved versions; not every audit event is included."}
@@ -150,18 +152,20 @@ export function AppointmentRevisions({
         () => void load(),
       )}
       {error && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es
             ? "No se pudieron cargar las revisiones."
             : "Could not load revisions."}
         </Text>
       )}
       {loaded && !items.length && (
-        <Text>{es ? "Sin revisiones." : "No revisions."}</Text>
+        <Text style={themed.text}>
+          {es ? "Sin revisiones." : "No revisions."}
+        </Text>
       )}
       {items.map((item) => (
         <View key={item.version}>
-          <Text>
+          <Text style={themed.text}>
             {es ? "Versión" : "Version"} {item.version} · {item.operation} ·{" "}
             {new Intl.DateTimeFormat(locale, {
               dateStyle: "medium",
@@ -170,21 +174,21 @@ export function AppointmentRevisions({
             }).format(new Date(item.occurredAt))}
           </Text>
           {typeof item.snapshot.title === "string" && (
-            <Text>{item.snapshot.title}</Text>
+            <Text style={themed.text}>{item.snapshot.title}</Text>
           )}
           {typeof item.snapshot.reason === "string" && (
-            <Text>{item.snapshot.reason}</Text>
+            <Text style={themed.text}>{item.snapshot.reason}</Text>
           )}
           {typeof item.snapshot.place === "string" && (
-            <Text>{item.snapshot.place}</Text>
+            <Text style={themed.text}>{item.snapshot.place}</Text>
           )}
           {typeof item.snapshot.custom_modality_name === "string" && (
-            <Text>
+            <Text style={themed.text}>
               {es ? "Modalidad" : "Modality"}:{" "}
               {item.snapshot.custom_modality_name}
             </Text>
           )}
-          <Text>
+          <Text style={themed.text}>
             {es ? "Categorías" : "Categories"}:{" "}
             {item.categoryNames === null
               ? es

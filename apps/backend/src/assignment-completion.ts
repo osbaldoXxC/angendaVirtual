@@ -69,7 +69,7 @@ export async function completeOwnAssignment(
       }>
     >`
       SELECT version, visibility, deleted_at, cancelled_at, completed_at FROM timed_appointments
-      WHERE id = ${scope.appointment_id}::uuid AND owner_id = ${scope.owner_id}::uuid FOR UPDATE
+      WHERE id = ${scope.appointment_id}::uuid AND owner_id = ${scope.owner_id}::uuid AND agenda_viewer_allowed(viewer_links, owner_id, ${actor.userId}::uuid) FOR UPDATE
     `;
     if (!appointment) return { status: "not-found" };
     const assignments = await tx.$queryRaw<

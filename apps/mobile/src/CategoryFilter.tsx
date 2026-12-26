@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -22,6 +23,7 @@ export function CategoryFilter({
   disabled: boolean;
   onUnauthorized(): void;
 }) {
+  const { themed } = useNativeTheme();
   const es = locale === "es-MX",
     generation = useRef(0),
     inFlight = useRef(false),
@@ -95,9 +97,9 @@ export function CategoryFilter({
       accessibilityState={{ disabled: disabled || busy, selected: active }}
       disabled={disabled || busy}
       onPress={action}
-      style={{ padding: 8, borderWidth: 1 }}
+      style={[themed.outline, { padding: 8, borderWidth: 1 }]}
     >
-      <Text>
+      <Text style={themed.text}>
         {active ? "✓ " : ""}
         {label}
       </Text>
@@ -105,22 +107,22 @@ export function CategoryFilter({
   );
   return (
     <View>
-      <Text>
+      <Text style={themed.text}>
         {es ? "Filtrar por categoría activa" : "Filter by active category"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Para una categoría retirada, usa su identificador en el campo de búsqueda."
           : "For a retired category, enter its identifier in the search field."}
       </Text>
       {button(es ? "Cargar categorías" : "Load categories", () => void load())}
       {error && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es ? "No se pudo cargar el catálogo." : "Could not load categories."}
         </Text>
       )}
       {loaded && !items.length && (
-        <Text>
+        <Text style={themed.text}>
           {es ? "No hay categorías activas." : "No active categories."}
         </Text>
       )}

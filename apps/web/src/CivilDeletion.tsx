@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { post } from "./http";
+import { appointmentIconLabel } from "./AppointmentIcon";
 import type { Locale } from "./messages";
 export function CivilDeletion({
   locale,
@@ -107,14 +108,16 @@ export function CivilDeletion({
       {message && <span role="status">{message}</span>}
       {!confirming && !pending && (
         <button
+          className={operation === "delete" ? "av-civil-action" : undefined}
           type="button"
+          title={
+            operation === "delete" ? (es ? "Eliminar" : "Delete") : undefined
+          }
           disabled={busy}
           onClick={() => setConfirming(true)}
         >
           {operation === "delete"
-            ? es
-              ? "Eliminar"
-              : "Delete"
+            ? appointmentIconLabel("delete", es ? "Eliminar" : "Delete")
             : es
               ? "Restaurar"
               : "Restore"}

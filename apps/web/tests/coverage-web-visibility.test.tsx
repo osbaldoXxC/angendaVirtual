@@ -2,6 +2,7 @@ import { act } from "react";
 import { it, expect, vi } from "vitest";
 import { mount } from "./coverage-web-controls";
 import { ShareAppointment } from "../src/ShareAppointment";
+import { AppointmentPrivacyDialog } from "../src/AppointmentPrivacyDialog";
 import { PrivatizeAppointment } from "../src/PrivatizeAppointment";
 import { getWithSession, post } from "../src/http";
 import traces from "../../../docs/operacion/evidencias/I02/T-030b/visibility.json";
@@ -55,7 +56,13 @@ async function replay(
           );
           expect(ui.button(confirm)).toBeUndefined();
           expect(ui.button(close)?.disabled).toBe(true);
-        } else expect(get).not.toHaveBeenCalled();
+        } else {
+          expect(get).not.toHaveBeenCalled();
+          expect(ui.button(confirm)?.disabled).toBe(true);
+          await act(async () =>
+            ui.child(AppointmentPrivacyDialog)!.onChoose!("all"),
+          );
+        }
         break;
       case "previewFail":
       case "previewDenied":

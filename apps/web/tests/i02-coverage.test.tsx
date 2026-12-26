@@ -494,8 +494,11 @@ describe("I02 web appointment editor", () => {
         await page.goto(origin);
         await page.addStyleTag({ content: css });
         await page.addScriptTag({ content: bundle.outputFiles[0].text });
-        if (locale === "en-US")
+        if (locale === "en-US") {
+          await page.locator(".av-rail-foot button").first().press("Enter");
           await page.getByLabel(/^Idioma/).selectOption(locale);
+          await page.locator(".av-rail nav button").first().press("Enter");
+        }
         const axePath = process.env.AGENDA_W02_AXE_SCRIPT;
         if (axePath) {
           const script = await readFile(axePath);
@@ -565,10 +568,12 @@ describe("I02 web appointment editor", () => {
           await page.emulateMedia({ colorScheme: "light" });
           await page.setViewportSize({ width: 320, height: 680 });
         };
+        await page.locator(".av-loaded > summary").press("Enter");
         await page
           .locator(".agenda-list")
           .getByRole("button", { name: fixture.title })
           .press("Enter");
+        await page.locator(".appointment-actions summary").press("Enter");
         const trigger = page
           .locator(".appointment")
           .getByRole("button", { name: deletion, exact: true });

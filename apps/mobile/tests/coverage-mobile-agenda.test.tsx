@@ -1,5 +1,8 @@
+import { designTokens } from "../src/theme-tokens";
+import { images } from "../src/brand-assets";
 import { act, mount, text } from "./coverage-mobile-controls";
 import { it, vi, expect } from "vitest";
+import { Children, isValidElement } from "react";
 import { MobileApp } from "../src/MobileApp";
 import { strings } from "../src/strings";
 const mock = vi.hoisted(() => ({
@@ -330,7 +333,23 @@ for (const locale of ["es-MX", "en-US"] as const)
                 delete: e.delete,
                 complete: e.complete,
               };
+              if (
+                [
+                  "share",
+                  "private",
+                  "assign",
+                  "cancel",
+                  "delete",
+                  "complete",
+                ].includes(v)
+              ) {
+                expect(
+                  ui.button(labels[v as keyof typeof labels]),
+                ).toBeUndefined();
+                await ui.press(es ? "Más acciones" : "More actions");
+              }
               await ui.press(labels[v as keyof typeof labels]);
+              if (v === "create") await ui.press(es ? "Con hora" : "Timed");
               expect(panel()).toBeDefined();
               expect(ui.button(t.search)?.disabled).toBe(true);
               break;
@@ -392,3 +411,126 @@ for (const locale of ["es-MX", "en-US"] as const)
           }
         }
       });
+
+it("opens the five authenticated destinations without replacing the session", async () => {
+  const { transport } = fixture();
+  const ui = await mount(() => MobileApp({ apiOrigin }));
+  expect(
+    ui.tags("Pressable").filter((node) => node.accessibilityRole === "tab"),
+  ).toHaveLength(0);
+  await ui.press(strings["es-MX"].unlock);
+  const tabs = () =>
+    Children.toArray(
+      ui
+        .tags("View")
+        .find((node) => node.accessibilityLabel === "Navegación principal")
+        ?.children,
+    ).flatMap((node) =>
+      isValidElement<{
+        accessibilityLabel?: string;
+        accessibilityState?: { selected?: boolean };
+      }>(node)
+        ? [node.props]
+        : [],
+    );
+  expect(tabs().map((tab) => tab.accessibilityLabel)).toEqual([
+    "Agenda",
+    "Equipo",
+    "Avisos",
+    "Ari",
+    "Configuración",
+  ]);
+  for (const label of ["Configuración", "Equipo", "Avisos", "Ari", "Agenda"]) {
+    await ui.press(label);
+    expect(
+      tabs()
+        .filter((tab) => tab.accessibilityState?.selected)
+        .map((tab) => tab.accessibilityLabel),
+    ).toEqual([label]);
+  }
+  expect(transport.loadCurrentSession).toHaveBeenCalledTimes(1);
+  expect(transport.signOut).not.toHaveBeenCalled();
+  expect(transport.write).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["Solo fecha", "DATE_ONLY"],
+  ["Todo el día", "ALL_DAY"],
+] as const)(
+  "opens the existing civil editor from Nueva cita for %s",
+  async (label, kind) => {
+    const { transport } = fixture();
+    const ui = await mount(() => MobileApp({ apiOrigin }));
+    await ui.press(strings["es-MX"].unlock);
+    await ui.press("＋ Cita");
+    await ui.press(label);
+    const controls = ui.child(CivilAppointments);
+    expect(controls?.createOnly).toBe(kind);
+    expect(controls?.calendarId).toBe(calendarId);
+    expect(controls?.session).toBe(transport);
+    expect(transport.write).not.toHaveBeenCalled();
+    await act(async () => controls?.onClose?.());
+    expect(ui.child(CivilAppointments)?.createOnly).toBeUndefined();
+  },
+);
+
+it("changes appearance without replacing the session or leaving settings", async () => {
+  const { transport } = fixture();
+  const ui = await mount(() => MobileApp({ apiOrigin }), "dark");
+  const surface = () => ui.tags("SafeAreaView")[0]?.style;
+  expect(ui.tags("Image")[0]).toMatchObject({ source: images.mark });
+  expect(designTokens.color.claro.canvas).not.toBe(
+    designTokens.color.oscuro.canvas,
+  );
+  expect(surface()).toMatchObject({
+    backgroundColor: designTokens.color.oscuro.canvas,
+  });
+  await ui.press(strings["es-MX"].unlock);
+  await ui.press("Configuración");
+  await ui.press("Claro");
+  expect(surface()).toMatchObject({
+    backgroundColor: designTokens.color.claro.canvas,
+  });
+  await ui.press("Oscuro");
+  expect(surface()).toMatchObject({
+    backgroundColor: designTokens.color.oscuro.canvas,
+  });
+  await ui.press("Sistema");
+  expect(surface()).toMatchObject({
+    backgroundColor: designTokens.color.oscuro.canvas,
+  });
+  expect(transport.loadCurrentSession).toHaveBeenCalledTimes(1);
+  expect(transport.write).not.toHaveBeenCalled();
+});
+
+it("restores the stored appearance before entering the agenda", async () => {
+  fixture();
+  const store = {
+    read: vi.fn().mockResolvedValue("dark"),
+    write: vi.fn().mockResolvedValue(undefined),
+  };
+  const ui = await mount(() => MobileApp({ apiOrigin }), "light", store);
+  expect(ui.tags("SafeAreaView")[0]?.style).toMatchObject({
+    backgroundColor: designTokens.color.oscuro.canvas,
+  });
+  expect(store.read).toHaveBeenCalledTimes(1);
+  expect(store.write).not.toHaveBeenCalled();
+});
+
+it("keeps a newly chosen theme when the previous stored preference arrives late", async () => {
+  fixture();
+  const load = Promise.withResolvers<string | null>();
+  const store = {
+    read: vi.fn(() => load.promise),
+    write: vi.fn().mockResolvedValue(undefined),
+  };
+  const ui = await mount(() => MobileApp({ apiOrigin }), "light", store);
+  await ui.press(strings["es-MX"].unlock);
+  await ui.press("Configuración");
+  await ui.press("Oscuro");
+  await act(async () => load.resolve("light"));
+  expect(ui.tags("SafeAreaView")[0]?.style).toMatchObject({
+    backgroundColor: designTokens.color.oscuro.canvas,
+  });
+  expect(store.write).toHaveBeenCalledExactlyOnceWith("dark");
+});

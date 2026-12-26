@@ -1,5 +1,7 @@
+import { useNativeTheme } from "./native-theme";
+import { ActionButton } from "./ui-primitives";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
 import type { Locale } from "./strings";
 
@@ -23,6 +25,7 @@ export function SharedComplete({
   onPendingChange(value: boolean): void;
   onCompleted(completedAt: string, appointmentCompleted: boolean): void;
 }) {
+  const { scheme, themed } = useNativeTheme();
   const es = locale === "es-MX",
     turn = useRef(0),
     flight = useRef(false);
@@ -94,14 +97,12 @@ export function SharedComplete({
     }
   }
   const button = (label: string, action: () => void) => (
-    <Pressable
-      accessibilityRole="button"
+    <ActionButton
+      scheme={scheme}
+      label={label}
       disabled={busy}
-      accessibilityState={{ disabled: busy }}
       onPress={action}
-    >
-      <Text>{label}</Text>
-    </Pressable>
+    />
   );
   return (
     <View>
@@ -112,7 +113,7 @@ export function SharedComplete({
         )}
       {confirming && !pending && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es
               ? "Confirmas que completaste tu asignación de esta revisión."
               : "Confirm that you completed your assignment for this revision."}
@@ -124,7 +125,11 @@ export function SharedComplete({
           {button(es ? "Volver" : "Back", () => setConfirming(false))}
         </>
       )}
-      {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
+      {message ? (
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
       {pending &&
         button(
           es ? "Reintentar la misma finalización" : "Retry the same completion",

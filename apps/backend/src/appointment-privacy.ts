@@ -3,6 +3,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
 import { runAgendaMutation } from "./calendar-repository.js";
+import { lockViewers, viewerSelection } from "./appointment-viewers.js";
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 const bodySchema = z.strictObject({
@@ -18,6 +19,7 @@ type Assignment = {
   completed_at: Date | null;
 };
 type Appointment = {
+  viewer_links: Record<string, number> | null;
   version: number;
   visibility: string;
   visibility_epoch: number;
@@ -70,7 +72,7 @@ async function lockRows(
     ) ORDER BY l.assistant_id FOR UPDATE OF l
   `;
   const [row] = await tx.$queryRaw<Appointment[]>`
-    SELECT version, visibility, visibility_epoch, starts_at, deleted_at, cancelled_at, completed_at
+    SELECT version, visibility, visibility_epoch, starts_at, deleted_at, cancelled_at, completed_at, viewer_links
     FROM timed_appointments WHERE id = ${appointmentId}::uuid AND owner_id = ${ownerId}::uuid FOR UPDATE
   `;
   if (!row) return null;
@@ -107,6 +109,7 @@ export async function previewPrivatization(
     return {
       status: "ok" as const,
       version: data.row.version,
+      viewerLinks: data.row.viewer_links,
       removedAssignments: data.assignments
         .filter((a) => a.assignee_id !== actor.userId)
         .map((a) => ({ id: a.id, assigneeId: a.assignee_id })),
@@ -263,7 +266,9 @@ export async function privatizeAppointment(
       INSERT INTO appointment_change_request_audit(id, request_id, actor_id, operation, occurred_at)
       SELECT gen_random_uuid(), id, ${actor.userId}::uuid, 'CANCEL_PRIVACY', ${now} FROM cancelled
     `;
-    await tx.$executeRaw`UPDATE timed_appointments SET visibility = 'PRIVATE', version = ${version} WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
+    await tx.$executeRaw`UPDATE timed_appointments SET visibility = 'PRIVATE', viewer_links = NULL,
+      owner_reminders_revision = CASE WHEN owner_reminders_revision = version THEN ${version}::integer ELSE NULL END,
+      version = ${version} WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
     await tx.$executeRaw`
       INSERT INTO appointment_acknowledgments (assignment_id, revision, created_at)
       SELECT id, ${version}, ${now} FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid
@@ -287,6 +292,7 @@ export async function privatizeAppointment(
 }
 
 const shareBody = z.strictObject({
+  viewers: viewerSelection.optional(),
   requestKey: uuid,
   baseVersion: z.number().int().positive().max(2147483646),
   confirmed: z.literal(true),
@@ -337,11 +343,20 @@ export async function shareAppointment(
         ? { status: "replayed" as const, version: prior.result_version }
         : { status: "idempotency-conflict" as const };
     }
+    const viewers = await lockViewers(tx, actor.userId, parsed.data.viewers);
+    if (viewers === false) return { status: "state-conflict" as const };
     const pending = data.pending;
+    await tx.$queryRaw`
+      SELECT o.id FROM reminder_outbox o JOIN scheduled_reminders r ON r.id=o.reminder_id
+      WHERE r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${target.data}::uuid
+        AND r.processed_at IS NULL AND r.cancelled_at IS NULL ORDER BY o.id FOR UPDATE OF o`;
     const reminders = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM scheduled_reminders WHERE owner_id = ${actor.userId}::uuid AND appointment_id = ${target.data}::uuid
-        AND processed_at IS NULL AND cancelled_at IS NULL ORDER BY id FOR UPDATE
-    `;
+      SELECT r.id FROM scheduled_reminders r LEFT JOIN reminder_outbox o ON o.reminder_id=r.id
+      WHERE r.owner_id = ${actor.userId}::uuid AND r.appointment_id = ${target.data}::uuid
+        AND r.processed_at IS NULL AND r.cancelled_at IS NULL
+        AND (r.recipient_id <> ${actor.userId}::uuid OR r.revision <> ${baseVersion}
+          OR o.id IS NULL OR o.cancelled_at IS NOT NULL OR o.dispatched_at IS NOT NULL OR o.delivery_attempted_at IS NOT NULL)
+      ORDER BY r.id FOR UPDATE OF r`;
     const current = await authenticateAccessToken(tx, token, clock);
     const now = clock();
     if (!current || current.sessionId !== actor.sessionId)
@@ -364,7 +379,16 @@ export async function shareAppointment(
     )
       return { status: "unavailable" as const };
     const version = baseVersion + 1;
-    await tx.$executeRaw`UPDATE timed_appointments SET visibility = 'SHARED', version = ${version} WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
+    await tx.$executeRaw`UPDATE reminder_outbox o SET reservation_digest = NULL, reservation_session_id = NULL, reserved_at = NULL, reserved_until = NULL
+      FROM scheduled_reminders r WHERE o.reminder_id=r.id AND r.owner_id=${actor.userId}::uuid
+        AND r.appointment_id=${target.data}::uuid AND r.recipient_id=r.owner_id AND r.revision=${baseVersion}
+        AND r.processed_at IS NULL AND r.cancelled_at IS NULL AND o.delivery_attempted_at IS NULL AND o.dispatched_at IS NULL`;
+    await tx.$executeRaw`UPDATE scheduled_reminders SET revision=${version} WHERE owner_id=${actor.userId}::uuid
+      AND appointment_id=${target.data}::uuid AND recipient_id=owner_id AND revision=${baseVersion}
+      AND processed_at IS NULL AND cancelled_at IS NULL`;
+    await tx.$executeRaw`UPDATE timed_appointments SET visibility = 'SHARED', viewer_links = ${viewers}::jsonb,
+      owner_reminders_revision = CASE WHEN owner_reminders_revision = version THEN ${version}::integer ELSE NULL END,
+      version = ${version} WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
     await tx.$executeRaw`
       INSERT INTO appointment_acknowledgments (assignment_id, revision, created_at)
       SELECT id, ${version}, ${now} FROM appointment_assignments WHERE owner_id = ${actor.userId}::uuid

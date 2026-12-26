@@ -338,7 +338,9 @@ export async function setTimedAppointmentCategories(
       await tx.$executeRaw`INSERT INTO timed_appointment_categories (appointment_id, owner_id, category_id) VALUES (${target.data}::uuid, ${actor.userId}::uuid, ${categoryId}::uuid)`;
       await tx.$executeRaw`INSERT INTO timed_appointment_category_revisions (appointment_id, owner_id, revision, category_id) VALUES (${target.data}::uuid, ${actor.userId}::uuid, ${version}, ${categoryId}::uuid)`;
     }
-    await tx.$executeRaw`UPDATE timed_appointments SET version = ${version} WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
+    await tx.$executeRaw`UPDATE timed_appointments SET
+      owner_reminders_revision = CASE WHEN owner_reminders_revision = version THEN ${version}::integer ELSE NULL END,
+      version = ${version} WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid`;
     await tx.$executeRaw`INSERT INTO timed_appointment_mutation_receipts (owner_id, request_key, appointment_id, operation, payload_digest, result_version) VALUES (${actor.userId}::uuid, ${data.requestKey}::uuid, ${target.data}::uuid, 'CATEGORIES', ${digest}, ${version})`;
     await tx.$executeRaw`INSERT INTO timed_appointment_audit (id, appointment_id, owner_id, actor_id, operation, occurred_at) VALUES (${randomUUID()}::uuid, ${target.data}::uuid, ${actor.userId}::uuid, ${actor.userId}::uuid, 'CATEGORIES', ${now})`;
     await tx.$executeRaw`INSERT INTO timed_appointment_revisions (appointment_id, owner_id, version, actor_id, operation, occurred_at, snapshot)

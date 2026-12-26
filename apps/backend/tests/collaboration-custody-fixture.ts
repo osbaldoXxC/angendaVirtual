@@ -22,7 +22,14 @@ export async function withSyntheticCustody(
     guarded: PrismaClient,
     onNextPrepared: (action: () => Promise<void>) => void,
   ) => Promise<void>,
+  evidenceTtlMs = 60_000,
 ) {
+  if (
+    !Number.isSafeInteger(evidenceTtlMs) ||
+    evidenceTtlMs < 1 ||
+    evidenceTtlMs > 540_000
+  )
+    throw new RangeError("Invalid isolated fixture lifetime");
   const url = process.env.DATABASE_URL;
   if (
     !url ||
@@ -93,7 +100,7 @@ export async function withSyntheticCustody(
       recoverableLsn: row.lsn,
       recoverableAtMs: now,
       observedAtMs: now,
-      expiresAtMs: now + 60000,
+      expiresAtMs: now + evidenceTtlMs,
       restoreProofId: "synthetic-a06",
     };
     const message = JSON.stringify([

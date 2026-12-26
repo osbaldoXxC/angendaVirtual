@@ -1,5 +1,6 @@
 import { AssignmentReminderConfirmations } from "./AssignmentReminderConfirmations";
 import { InitialReminders } from "./InitialReminders";
+import { ReminderDialog } from "./ReminderDialog";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
 import type { Locale } from "./messages";
@@ -106,12 +107,16 @@ const words = {
   },
 };
 export function ReminderPanel({
+  title,
+  startsAt,
   locale,
   appointmentId,
   revision,
   onUnauthorized,
   onClose,
 }: {
+  title?: string;
+  startsAt?: string;
   locale: Locale;
   appointmentId: string;
   revision: number;
@@ -344,9 +349,9 @@ export function ReminderPanel({
       if (turn === generation.current) setBusy(false);
     }
   }
-  return (
+  const advanced = (
     <section>
-      <h3>{t.title}</h3>
+      {!startsAt && <h3>{t.title}</h3>}
       {!pending && !assignmentPending && (
         <InitialReminders
           locale={locale}
@@ -590,9 +595,27 @@ export function ReminderPanel({
           {t.retry}
         </button>
       )}
-      <button disabled={busy || !!pending || blocked} onClick={onClose}>
-        {t.close}
-      </button>
+      {!startsAt && (
+        <button disabled={busy || !!pending || blocked} onClick={onClose}>
+          {t.close}
+        </button>
+      )}
     </section>
+  );
+  return startsAt ? (
+    <ReminderDialog
+      title={title}
+      startsAt={startsAt}
+      appointmentId={appointmentId}
+      revision={revision}
+      locale={locale}
+      onClose={onClose}
+      onUnauthorized={onUnauthorized}
+      locked={busy || !!pending || blocked}
+    >
+      {advanced}
+    </ReminderDialog>
+  ) : (
+    advanced
   );
 }

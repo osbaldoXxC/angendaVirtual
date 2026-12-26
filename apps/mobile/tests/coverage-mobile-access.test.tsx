@@ -1,3 +1,4 @@
+import { connectionMessages } from "../../../config/connection-messages";
 import { act, mount, background } from "./coverage-mobile-controls";
 import { it, vi, expect } from "vitest";
 import { MobileApp } from "../src/MobileApp";
@@ -126,7 +127,7 @@ for (const locale of ["en-US", "es-MX"] as const)
                   ? t.config
                   : v === "biometric"
                     ? t.unlockFailed
-                    : t.offline,
+                    : connectionMessages[locale].detail,
               );
               expect(ui.button(t.signOut)).toBeUndefined();
               break;
@@ -295,3 +296,30 @@ for (const locale of ["en-US", "es-MX"] as const)
           }
         }
       });
+
+it.each(["es-MX", "en-US"] as const)(
+  "retries offline session checks and offers safe sign-in in %s",
+  async (locale) => {
+    const { transport, offline } = fixture();
+    transport.loadCurrentSession.mockResolvedValue({ status: "offline" });
+    const ui = await mount(() => MobileApp({ apiOrigin }), "light");
+    if (locale === "en-US") await ui.press("EN");
+    const t = connectionMessages[locale];
+    await ui.press(strings[locale].unlock);
+    expect(ui.notice()).toContain(t.detail);
+    expect(ui.button(t.local)).toBeDefined();
+    await ui.press(t.dark);
+    expect(ui.button(t.light)).toBeDefined();
+    await ui.press(t.retry);
+    expect(mock.device).toHaveBeenCalledTimes(2);
+    expect(transport.loadCurrentSession).toHaveBeenCalledTimes(2);
+    await ui.press(t.signIn);
+    expect(ui.button(strings[locale].signIn)).toBeDefined();
+    expect(ui.field(strings[locale].password).value).toBe("");
+    expect(transport.lock).toHaveBeenCalled();
+    expect(offline.lock).toHaveBeenCalled();
+    expect(offline.purge).not.toHaveBeenCalled();
+    expect(offline.open).not.toHaveBeenCalled();
+    expect(transport.write).not.toHaveBeenCalled();
+  },
+);

@@ -74,7 +74,7 @@ export const applyApprovedTextChange: ApprovalMutation = async (
     }>
   >`
     SELECT version, title, reason, place, visibility, starts_at, deleted_at, cancelled_at, completed_at
-    FROM timed_appointments WHERE id = ${request.appointment_id}::uuid AND owner_id = ${scope.ownerId}::uuid FOR UPDATE
+    FROM timed_appointments WHERE id = ${request.appointment_id}::uuid AND owner_id = ${scope.ownerId}::uuid AND agenda_viewer_allowed(viewer_links, owner_id, ${request.requester_id}::uuid) AND agenda_viewer_allowed(viewer_links, owner_id, ${reassignment?.targetAssigneeId ?? request.requester_id}::uuid) FOR UPDATE
   `;
   const assignments = await tx.$queryRaw<
     Array<{

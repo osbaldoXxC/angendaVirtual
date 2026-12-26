@@ -1,3 +1,5 @@
+import { useNativeTheme } from "./native-theme";
+import { ActionButton } from "./ui-primitives";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -18,6 +20,7 @@ export function MyReminders({
   session: ReturnType<typeof createMobileSession>;
   onUnauthorized(): void;
 }) {
+  const { scheme, themed } = useNativeTheme();
   const es = locale === "es-MX";
   const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -136,37 +139,37 @@ export function MyReminders({
       accessibilityState={{ disabled: busy || !!pending }}
       disabled={busy || !!pending}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1 }}
+      style={[themed.outline, { padding: 10, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Mis recordatorios propios" : "My own reminders"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Recordatorios pendientes para tus propias citas. El envío todavía no está habilitado."
           : "Pending reminders for your own appointments. Delivery is not enabled yet."}
       </Text>
       {button(es ? "Actualizar" : "Refresh", () => void load())}
       {error && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es
             ? "No se pudieron cargar los recordatorios."
             : "Could not load reminders."}
         </Text>
       )}
       {loaded && !items.length && (
-        <Text>
+        <Text style={themed.text}>
           {es ? "No hay recordatorios pendientes." : "No pending reminders."}
         </Text>
       )}
       {items.map((item) => (
         <View key={item.id}>
-          <Text>
+          <Text style={themed.text}>
             {new Intl.DateTimeFormat(locale, {
               dateStyle: "medium",
               timeStyle: "short",
@@ -182,36 +185,37 @@ export function MyReminders({
         </View>
       ))}
       {cancelMessage ? (
-        <Text accessibilityLiveRegion="polite">{cancelMessage}</Text>
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {cancelMessage}
+        </Text>
       ) : null}
       {pending && (
         <View>
-          <Text>
+          <Text style={themed.text}>
             {es ? "¿Cancelar este recordatorio?" : "Cancel this reminder?"}
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            disabled={busy}
-            onPress={() => void cancel()}
-          >
-            <Text>
-              {sent
+          <ActionButton
+            scheme={scheme}
+            label={
+              sent
                 ? es
                   ? "Reintentar"
                   : "Retry"
                 : es
                   ? "Confirmar cancelación"
-                  : "Confirm cancellation"}
-            </Text>
-          </Pressable>
+                  : "Confirm cancellation"
+            }
+            disabled={busy}
+            tone="primary"
+            onPress={() => void cancel()}
+          />
           {!sent && (
-            <Pressable
-              accessibilityRole="button"
+            <ActionButton
+              scheme={scheme}
+              label={es ? "Volver" : "Back"}
               disabled={busy}
               onPress={() => setPending(null)}
-            >
-              <Text>{es ? "Volver" : "Back"}</Text>
-            </Pressable>
+            />
           )}
         </View>
       )}

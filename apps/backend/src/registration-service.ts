@@ -1,3 +1,4 @@
+import { registerDevice, type DeviceEnrollment } from "./trusted-device.js";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import type { NormalizedEmailIdentity } from "./email-identity.js";
@@ -102,6 +103,7 @@ export function createRegistrationService(
     },
 
     async verify(input: {
+      device?: DeviceEnrollment;
       email: string;
       code: string;
       password: string;
@@ -159,6 +161,8 @@ export function createRegistrationService(
           await tx.userCredential.create({
             data: { userId, ...identity, passwordHash, verifiedAt },
           });
+          if (input.device)
+            await registerDevice(tx, userId, input.device, verifiedAt);
           return true;
         },
         { timeout: 30000 },

@@ -18,6 +18,8 @@ function aborted(): DOMException {
 /** Call directly from a user gesture. A host must discard results on scope/session loss. */
 export async function startWavCapture(
   signal: AbortSignal,
+  stopAfterSpeech = false,
+  onFrame?: (pcm: Int16Array) => void,
 ): Promise<WavCapture> {
   if (!(signal instanceof AbortSignal))
     throw new TypeError("AbortSignal required");
@@ -71,6 +73,8 @@ export async function startWavCapture(
     const mute = audioContext.createGain();
     mute.gain.value = 0;
     const chunks: Int16Array[] = [];
+    let spokenSamples = 0,
+      quietSamples = 0;
     let samples = 0,
       nonzero = false,
       finished = false;
@@ -165,6 +169,7 @@ export async function startWavCapture(
       const input = event.inputBuffer.getChannelData(0);
       const count = Math.min(input.length, MAX_SAMPLES - samples);
       const pcm = new Int16Array(count);
+      let energy = 0;
       for (let i = 0; i < count; i++) {
         const value = input[i];
         if (!Number.isFinite(value)) {
@@ -172,6 +177,7 @@ export async function startWavCapture(
           return;
         }
         const clamped = Math.max(-1, Math.min(1, value));
+        if (stopAfterSpeech) energy += clamped * clamped;
         pcm[i] =
           clamped < 0
             ? Math.round(clamped * 32768)
@@ -181,6 +187,17 @@ export async function startWavCapture(
       if (count) {
         chunks.push(pcm);
         samples += count;
+        onFrame?.(pcm);
+      }
+      // A pause only ends this recording. It never answers a question.
+      if (stopAfterSpeech && count) {
+        if (Math.sqrt(energy / count) > 0.012) {
+          spokenSamples += count;
+          quietSamples = 0;
+        } else quietSamples += count;
+        if (spokenSamples >= RATE / 5 && quietSamples >= RATE * 1.75) finish();
+        else if (spokenSamples < RATE / 5 && samples >= RATE * 10)
+          finish(new DOMException("No voice detected", "NoSpeechError"));
       }
       if (samples >= MAX_SAMPLES) finish();
     };

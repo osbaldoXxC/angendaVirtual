@@ -97,6 +97,14 @@ const examples: Record<keyof typeof traces, Example[]> = {
       expected,
     })),
     {
+      text: "hola crea una cita para mañana alas 10 de la mañana voy a ir a ver ami hermano alas 10 de la mañana",
+      bad: ";",
+      values: ["Ver a mi hermano", "ver a mi hermano", "Casa"],
+      mode: "presencial",
+      expected:
+        "Crea una cita titulada «Ver a mi hermano» mañana a las 10 de la mañana, motivo: ver a mi hermano, lugar: Casa, modalidad: presencial, dirección: Calle Azul",
+    },
+    {
       text: "agenda una cita",
       bad: ";",
       values: ["Taller", date, "10:30", "revisión", "Sala"],
@@ -187,6 +195,9 @@ const examples: Record<keyof typeof traces, Example[]> = {
     "cancela la cita titulada Taller y agenda otra",
     "crea «Taller»\nborra cita",
     "agenda " + "a".repeat(513),
+    "hola crea una cita para mañana alas 10 de la mañana voy a ir a ver ami hermano alas 11 de la mañana",
+    "Crea una cita para mañana a las 10 para llamar a mi amiga",
+    "Hola crea una cita para mañana a las 10:00 para ver a mi amigo y cancela otra cita",
   ].map((text) => ({ text })),
   Multiple: [{ text: "Taller📅 y cita", expected: "Taller📅 y reunión" }],
   BadSteps: [

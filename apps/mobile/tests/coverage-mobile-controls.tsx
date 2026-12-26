@@ -1,6 +1,12 @@
+import { ConnectionScreen } from "../src/ConnectionScreen";
 import { createRequire } from "node:module";
 import type { ReactNode, ReactElement } from "react";
 import { afterEach, expect, vi } from "vitest";
+import { ActionButton } from "../src/ui-primitives";
+import {
+  NativeThemeProvider,
+  type NativeAppearanceStore,
+} from "../src/native-theme";
 // A single React instance for the renderer and for mobile hooks.
 const web = createRequire(new URL("../../web/package.json", import.meta.url));
 const React = web("react") as typeof import("react");
@@ -17,6 +23,8 @@ vi.mock("react", async () => {
 });
 const lifecycle = vi.hoisted(() => new Set<(state: string) => void>());
 vi.mock("react-native", () => ({
+  Image: "Image",
+  ImageBackground: "ImageBackground",
   Text: "Text",
   View: "View",
   Pressable: "Pressable",
@@ -25,6 +33,8 @@ vi.mock("react-native", () => ({
   SafeAreaView: "SafeAreaView",
   Switch: "Switch",
   ActivityIndicator: "ActivityIndicator",
+  StatusBar: "StatusBar",
+  useColorScheme: () => "light",
   StyleSheet: { create: (style: unknown) => style },
   Platform: { OS: "android" },
   AppState: {
@@ -47,6 +57,7 @@ type Control = {
   accessibilityLiveRegion?: string;
   accessibilityState?: { disabled?: boolean; selected?: boolean };
   value?: string;
+  style?: unknown;
   disabled?: boolean;
   selectable?: boolean;
   onPress?: () => void;
@@ -55,6 +66,18 @@ type Control = {
 function nodes(tree: ReactNode): ReactElement<Control>[] {
   if (Array.isArray(tree)) return tree.flatMap(nodes);
   if (!React.isValidElement<Control>(tree)) return [];
+  if (tree.type === ConnectionScreen) {
+    return nodes(
+      ConnectionScreen(
+        tree.props as unknown as Parameters<typeof ConnectionScreen>[0],
+      ),
+    );
+  }
+  if (tree.type === ActionButton) {
+    return nodes(
+      ActionButton(tree.props as Parameters<typeof ActionButton>[0]),
+    );
+  }
   return [tree, ...nodes(tree.props.children)];
 }
 export function text(tree: ReactNode): string {
@@ -74,7 +97,11 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.resetAllMocks();
 });
-export async function mount(render: () => ReactNode) {
+export async function mount(
+  render: () => ReactNode,
+  systemScheme?: "light" | "dark",
+  appearanceStore?: NativeAppearanceStore,
+) {
   vi.stubGlobal("React", React);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const doc = Object.assign(new EventTarget(), { activeElement: null });
@@ -98,7 +125,16 @@ export async function mount(render: () => ReactNode) {
     return null;
   }
   await act(async () => {
-    root!.render(React.createElement(Probe));
+    const probe = React.createElement(Probe);
+    root!.render(
+      systemScheme
+        ? React.createElement(NativeThemeProvider, {
+            systemScheme,
+            appearanceStore,
+            children: probe,
+          })
+        : probe,
+    );
   });
   const tags = (type: string) =>
     nodes(tree)

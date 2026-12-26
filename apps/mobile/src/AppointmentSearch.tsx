@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import {
   validRecurrenceReference,
   type RecurrenceReference,
@@ -45,6 +46,7 @@ export function AppointmentSearch({
   onOpenTimed(id: string): void;
   openDisabled: boolean;
 }) {
+  const { themed, palette } = useNativeTheme();
   const [civilId, setCivilId] = useState<string | null>(null);
   const [civilPending, setCivilPending] = useState(false);
   const es = locale === "es-MX";
@@ -194,17 +196,20 @@ export function AppointmentSearch({
       accessibilityState={{ disabled: busy || civilPending }}
       disabled={busy || civilPending}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1, opacity: busy ? 0.6 : 1 }}
+      style={[
+        themed.outline,
+        { padding: 10, borderWidth: 1, opacity: busy ? 0.6 : 1 },
+      ]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ padding: 12, gap: 10 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Buscar citas propias" : "Search your appointments"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "La búsqueda literal busca texto en título, motivo, lugar o nombres de categorías. La tolerante ignora acentos y mayúsculas y permite la distancia elegida; no interpreta fechas. Una página vacía puede tener continuación."
           : "Literal search matches text in title, reason, place, or category names. Tolerant search ignores accents and case and uses the chosen distance; it does not interpret dates. An empty page can have a continuation."}
@@ -219,7 +224,7 @@ export function AppointmentSearch({
       })}
       {tolerant && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es ? "Máximo de errores por palabra" : "Maximum edits per word"}
           </Text>
           {([0, 1, 2] as const).map((value) => (
@@ -232,7 +237,11 @@ export function AppointmentSearch({
           ))}
         </>
       )}
-      {error ? <Text accessibilityRole="alert">{error}</Text> : null}
+      {error ? (
+        <Text style={themed.text} accessibilityRole="alert">
+          {error}
+        </Text>
+      ) : null}
       {(
         [
           ["TIMED", es ? "Con hora" : "Timed"],
@@ -247,8 +256,9 @@ export function AppointmentSearch({
           })}
         </View>
       ))}
-      <Text>{es ? "Texto" : "Text"}</Text>
+      <Text style={themed.text}>{es ? "Texto" : "Text"}</Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={es ? "Texto" : "Text"}
         maxLength={256}
         editable={!busy && !civilPending}
@@ -257,7 +267,7 @@ export function AppointmentSearch({
           setText(value);
           resetResults();
         }}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
       {
         <>
@@ -272,12 +282,13 @@ export function AppointmentSearch({
             disabled={busy || civilPending}
             onUnauthorized={onUnauthorized}
           />
-          <Text>
+          <Text style={themed.text}>
             {es
               ? "Identificador de categoría (opcional)"
               : "Category identifier (optional)"}
           </Text>
           <TextInput
+            placeholderTextColor={palette.muted}
             accessibilityLabel={
               es
                 ? "Identificador de categoría (opcional)"
@@ -289,7 +300,7 @@ export function AppointmentSearch({
               setCategory(value);
               resetResults();
             }}
-            style={{ borderWidth: 1, padding: 8 }}
+            style={[themed.input, { borderWidth: 1, padding: 8 }]}
           />
         </>
       }
@@ -308,12 +319,13 @@ export function AppointmentSearch({
       )}
       {type === "TIMED" && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es
               ? "Identificador de responsable vigente (opcional)"
               : "Active assignee identifier (optional)"}
           </Text>
           <TextInput
+            placeholderTextColor={palette.muted}
             accessibilityLabel={
               es
                 ? "Identificador de responsable vigente"
@@ -325,11 +337,11 @@ export function AppointmentSearch({
               setAssignee(value);
               resetResults();
             }}
-            style={{ borderWidth: 1, padding: 8 }}
+            style={[themed.input, { borderWidth: 1, padding: 8 }]}
           />
         </>
       )}
-      <Text>{es ? "Prioridad" : "Priority"}</Text>
+      <Text style={themed.text}>{es ? "Prioridad" : "Priority"}</Text>
       {(
         [
           ["", es ? "Todas" : "All"],
@@ -348,7 +360,7 @@ export function AppointmentSearch({
       ))}
       {button(es ? "Buscar" : "Search", submit)}
       {loaded && !items.length && (
-        <Text>
+        <Text style={themed.text}>
           {cursor
             ? es
               ? "Sin coincidencias aún; hay más páginas."
@@ -359,7 +371,7 @@ export function AppointmentSearch({
         </Text>
       )}
       {items.map((item) => (
-        <Text key={item.id}>
+        <Text style={themed.text} key={item.id}>
           <Text
             accessibilityRole="button"
             accessibilityState={{ disabled: openDisabled || civilPending }}

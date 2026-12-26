@@ -1,5 +1,19 @@
 # Tablero de tareas
 
+### W01-COMPACTA · Configuración web y duración de recordatorios
+
+Prueba local en Windows sobre `56b8e6b` con cambios sin confirmar. `pnpm verify` PASS con seis procesadores disponibles para la ejecución (8 738 pruebas Vitest, 37 omitidas y 35 pruebas web). Edge verificó la ocultación de Organización y su acceso en modo pendiente, la captura de 17 min, 1 h 25 min y 3 h, el rechazo de 60 min en modo combinado y la conservación de duraciones al guardar. Verificación visual en 320 y 390 px. Sin cambios en el backend ni despliegue en esta tarea.
+
+**Pendiente de habilitar** — Organización (Modalidades y Categorías) queda detrás de `showPendingAgendaTools`. Mantener su gestión y los selectores existentes en las citas. El editor manual en milisegundos se conserva fuera del flujo habitual.
+
+Alcance local en `apps/web/src/{AgendaApp.tsx,ReminderSlots.tsx,ReminderPreferences.tsx,ReminderDialog.tsx,workspace-design.css}` y `apps/web/tests/compact-agenda.test.cjs`. Los valores generales y las excepciones por cita mantienen el contrato actual.
+
+### W01-COMPACTA · 2026-12-25 · permisos y recordatorios (local)
+
+Verificación local sobre `56b8e6b` con cambios sin confirmar en Windows. `pnpm verify` PASS (8 738 pruebas Vitest, 37 omitidas y 35 pruebas web), Prettier en el alcance y compilación Vite PASS. Integración con `vitest run --config apps/backend/vitest.integration.config.mjs` en PostgreSQL sintético PASS (62 pruebas, una opcional de Redis omitida sin CLI). Se repitió la entrega simulada sin competencia de Edge tras un timeout. Flujo real local en Edge con dos citas y dos asistentes ficticios PASS para la selección individual, la vuelta a privada, los tres avisos, los valores predeterminados y la excepción individual. El envío de avisos sigue inactivo. CI y despliegue no ejecutados.
+
+Excepción del propietario para cambios locales sin push. Congelación para el orquestador en `feature/w01-agenda-compacta` de `apps/backend/prisma/schema.prisma` y `migrations/20261225000200_appointment_viewers/**`. Alcance web en AgendaApp, visibilidad de citas, recordatorios, estilos y pruebas. Backend de audiencia, privacidad, consultas compartidas, comentarios, asignaciones, solicitudes, aprobaciones, avisos y sus pruebas. El agente de recordatorios trabaja aislado en `codex/w01-reminder-settings` sobre el servicio, router y pruebas de recordatorios propios. Integración y verificación local a cargo del orquestador en la rama de W01. Sin cambios a producción.
+
 El plan maestro y las fichas correspondientes gobiernan alcance y dependencias. Asignar cada ticket a un solo agente, worktree y rama.
 
 > **Regla de propiedad.** Un ticket está tomado si existe en `origin` la ref `refs/heads/lease/<ID>`. `Assignee/Machine` es informativo. Para consultar los leases, usa `git ls-remote --heads origin "refs/heads/lease/*"`. El lease de cada contrato compartido prevalece sobre el registro de auditoría de abajo.
@@ -1197,3 +1211,45 @@ T-030b · [PR #126](https://github.com/osbaldoXxC/angendaVirtual/pull/126) integ
 - **Modelo sugerido:**
 - **Modelo asignado por el orquestador:**
 - **Estado:** TODO / IN_PROGRESS / BLOCKED / DONE
+
+### T-033 — Seguridad — Dispositivos verificados en LOGIN
+
+- Estado IN_PROGRESS · Máquina A. Solicitud directa del propietario para registro y acceso posterior en web y móvil.
+- Base local 2ae3b35. Reserva de seguridad, migraciones y esquema antes de implementar. Sin cambios de APPROVAL, recuperación, límites ni verificación de contraseña.
+- Rutas de backend en apps/backend/src: trusted-device.ts, login-http.ts, login-start.ts, login-service-http.ts, connected-application.ts, complete-login.ts, registration-router.ts, registration-service.ts. Prisma schema.prisma y migración 20261221000100_verified_devices. Pruebas apps/backend/tests/verified-device*.ts.
+- Rutas de cliente web en apps/web/src: AgendaApp.tsx, http.ts, Registration.tsx, mensajes de acceso. Cliente móvil en apps/mobile/src: MobileApp.tsx, session/mobile-session.ts, session/secure-refresh-store.ts y pruebas de sesión. Pruebas web apps/web/tests/verified-device*.cjs. Contrato docs/backend/CONTRATO-API.md.
+- Aceptación: registro válido reconoce la instalación, contraseña siempre obligatoria, dispositivo desconocido exige código correcto, cierre ordinario conserva reconocimiento, credencial cambiada lo invalida. Verificación con datos sintéticos y pnpm verify.
+- Evidencia local 2026-12-21 sobre base 2ae3b35, Windows y datos sintéticos. PASS en pnpm verify (8653 Vitest aprobadas, 37 omitidas, 30 Node aprobadas), 3 pruebas de verified-device.integration.test.ts con PostgreSQL y reingreso tras logout en Edge con API del mismo origen. QA dirigida de qa_visual, 51 pruebas aprobadas. Pendientes integración y prueba nativa de SecureStore en dispositivo. Sin publicación.
+
+#### T-033 · Verificación de acceso y aislamiento · 2026-12-21
+
+Base de producto `c8b584b` en Windows. Cuentas, mensajes y audio sintéticos. Cambios locales de pruebas y evidencia. Sin despliegue, cambios de permisos ni modificaciones a los criterios existentes.
+
+| Control | Evidencia local | Resultado |
+| --- | --- | --- |
+| Navegación privada | Edge, acceso directo a Agenda, Solicitudes, Avisos, Asistente y Configuración con cookie de dispositivo y sin sesión. La prueba de interfaz simula el rechazo del servidor. | PASS |
+| API local | Con la demo sin sesión, 401 en sesiones, listado de citas, avisos propios, preferencias, vínculos, solicitudes e historial. Al retirar la cookie de acceso con refresh vigente se recuperó la sesión. Tras logout quedó solo el reconocimiento y se exigió inicio de sesión. | PASS |
+| Reconocimiento | verified-device.integration.test.ts comprueba registro, contraseña, rotación, caducidad, límite de sesiones y separación de cuenta y canal con PostgreSQL. | PASS |
+| Aislamiento | Pruebas de propietario de calendario y recordatorios, delegación vigente, historial privado por actor, caché antes de 304, revocación, aprobación, sincronización y restauración de feedback. | PASS |
+| Entradas | Contratos de LOGIN para cuerpos JSON inválidos, campos extra, tipo de contenido y origen. Validaciones de identificadores y ámbitos de citas. | PASS en los casos cubiertos |
+| Móvil y voz | Ciclo de sesión y bloqueo, revisión de WAV sintético y cierre del proceso de voz. Sin prueba física. | PASS local |
+
+- `pnpm verify` aprobó TypeScript, ESLint, 8653 pruebas Vitest con 37 omitidas y 31 pruebas Node, incluidas pruebas de Edge.
+- `pnpm test:integration --reporter=verbose --testTimeout=30000` aprobó 293 de 293 en 41 archivos. Se usaron PostgreSQL 18.7 desechable con transacciones preparadas, migraciones de Prisma, Redis 8.0.5 aislado, certificado local en el proceso Node, Vosk ES 0.42 y dos valoraciones sintéticas restauradas desde pg_dump. Se retiraron los contenedores de ensayo. Los intentos previos sin transacciones preparadas, sin confianza TLS local o con límite de cinco segundos no completaron esta campaña.
+- Desde packages/agenda_nlu/tests con PYTHONPATH en packages/agenda_nlu/src, `python -B -m unittest test_dialogue_owner_sync test_dialogue_corrections test_dialogue_turn test_owner_approval test_invalid_predictions test_artifact_manifest` pasó 27 casos con el entorno ML06. Python general y el entorno reducido de la demo no tenían pycrfsuite para esas pruebas.
+- Alcance parcial. No acredita cada combinación de ruta, campo y rol, dispositivos físicos, dependencias desplegadas, infraestructura ni producción. Sigue pendiente la revisión histórica del pin setuptools 78.1.0, conservado por indicación del propietario. Sin comprobación de CI remota.
+
+### T-034 — Validación transversal y pruebas opcionales
+
+- IN_PROGRESS · Verificado localmente, pendiente de integración · Máquina A · base 287ffac. Continuación local del trabajo de seguridad bajo la reserva contract-security ya adquirida en T-033, sin edición simultánea. Solicitud directa para validar campos y rutas y ejecutar las 37 pruebas opcionales.
+- Rutas autorizadas por este alcance: apps/backend/src/auth-http-boundary.ts, apps/backend/src/request-text.ts, apps/backend/tests/request-text.test.ts, apps/web/src/AppointmentEditor.tsx, apps/web/src/ReminderPreferences.tsx, apps/backend/tests/nlu-text-turn.test.ts (solo preparación del entorno de voz), apps/backend/tests/nlu-coordinator-rpo.integration.test.ts (sincronización del reintento sintético), apps/web/tests/fixtures/nlu-local-turn.cjs (adaptador de Edge y nombres accesibles), .gitattributes (exclusivamente el formato original de metadata.json de curated-7cce87f1527a96d4 para respetar el manifiesto), TASKS.md. No cambiar aserciones, seguridad de sesión, permisos, esquemas ni modelos.
+- Aceptación: validar bytes, estructura textual de JSON y parámetros sin transformar secretos, mantener los contratos de dominio, corregir los fallos reproducidos en Edge y documentar las condiciones y resultados de las pruebas opcionales.
+
+#### Alcance y reproducción de T-034
+
+- Windows, Node y Edge de sistema. Base 287ffac. El control común rechaza UTF-8 malformado antes de decodificar, controles incompatibles y sustitutos Unicode aislados en claves, valores y parámetros de ruta, y números no finitos. Mantiene saltos y tabulaciones del contenido, y conserva la política específica de contraseña. No escribe HTML escapado en la base. Los esquemas de dominio y la autorización continúan siendo necesarios.
+- Inventario de 26 módulos Express con 132 declaraciones de ruta. De 79 manejadores POST, 78 usan readAuthJson. El de transcripción es binario, con contrato WAV y longitud acotada. Se revisó la conexión de los controles comunes, sin afirmar revisión manual de cada combinación de campo, rol y salida.
+- La suite ordinaria deja 37 casos opcionales fuera. La ejecución ampliada de Vitest con `--maxWorkers=1 --reporter=verbose --testTimeout=90000` pasó 8693/8693 en 189 archivos, sin omisiones. Incluye los tres ensayos nuevos del contrato de texto. QA de apoyo en modo lectura revisó las condiciones y los tres casos.
+- 21 casos de texto, 6 de voz y 1 de formulario NLU en Edge, 1 creación Python, 1 referencia a cita y 1 cierre de proceso. Definir AGENDA_SYNTHETIC_{TEXT,VOICE,BROWSER,CREATION,REFERENCE}_MODEL=1 (cinco variables), AGENDA_REFERENCE_VERSION=curated-fc5a1dce61f69c3b, AGENDA_PYTHON y AGENDA_SYNTHETIC_PYTHON con el intérprete del laboratorio en PATH, PYTHONPATH en packages/agenda_nlu/src y AGENDA_STT_SYNTHETIC_LAB con Vosk español. Usar copia aislada de ml/artifacts/weak en LOCALAPPDATA/AgendaVirtual/ML/weak y los paquetes de inferencia, incluido onnxruntime 1.32.0. Git conserva CRLF exclusivamente para el metadata.json que lo exige. Huella cotejada con artifacts.json sin cambiar el manifiesto, entrenar ni publicar.
+- 2 casos de editor con PostgreSQL migrado y desechable, DATABASE_URL local agenda_test, AGENDA_ALLOW_SYNTHETIC_DB=1, AGENDA_TEST_PREPARED=1 y max_prepared_transactions=64. Otros 3 de Edge con AGENDA_I02_EDGE=1 y 1 de accesibilidad con AGENDA_W02_AXE_SCRIPT apuntando al axe.min.js 4.14.1 de huella verificada. El ensayo de conversación usa playwright-core en Edge. Se corrigieron el contraste indeterminado del icono decorativo y los blancos táctiles en preferencias sin cambiar aserciones.
+- 2026-12-21. PASS en pnpm verify (TypeScript, ESLint, 8656 pruebas Vitest ordinarias y 31 Node), formato de archivos de código modificados y git diff --check. Las 37 opcionales se contabilizan únicamente en la campaña ampliada. PASS en pnpm test:integration --reporter=verbose --testTimeout=120000 con las condiciones de T-033, 293/293. En la primera campaña concurrente el sondeo previo a la señal de rotación de Redis agotó su espera. Se espera ahora la señal existente antes de hacer la misma comprobación. La demo local arrancó con la validación actualizada. Sin CI remota ni despliegue.

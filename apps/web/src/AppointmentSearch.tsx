@@ -249,75 +249,89 @@ export function AppointmentSearch({
             }}
           />
         </label>
-        {
-          <CategoryFilter
-            locale={locale}
-            selected={category}
-            onChange={(value) => {
-              setCategory(value);
-              resetResults();
-            }}
-            disabled={busy || civilPending}
-            onUnauthorized={onUnauthorized}
-          />
-        }
-        {
-          <label>
+        <details className="av-search-more">
+          <summary>
+            {es ? "Más filtros" : "More filters"} ·{" "}
             {es
-              ? "Identificador de categoría (opcional)"
-              : "Category identifier (optional)"}
-            <input
-              value={category}
-              onChange={(e) => {
-                setCategory(e.target.value);
-                resetResults();
-              }}
-            />
-          </label>
-        }
-        {type === "TIMED" && (
-          <AssigneeFilter
-            locale={locale}
-            selected={assignee}
-            onChange={(value) => {
-              setAssignee(value);
-              resetResults();
-            }}
-            disabled={busy || civilPending}
-            onUnauthorized={onUnauthorized}
-          />
-        )}
-        {type === "TIMED" && (
-          <label>
-            {es
-              ? "Identificador de responsable vigente (opcional)"
-              : "Active assignee identifier (optional)"}
-            <input
-              value={assignee}
-              onChange={(e) => {
-                setAssignee(e.target.value);
-                resetResults();
-              }}
-            />
-          </label>
-        )}
-        <label>
-          {es ? "Prioridad" : "Priority"}
-          <select
-            value={priority}
-            onChange={(e) => {
-              setPriority(e.target.value as typeof priority);
-              resetResults();
-            }}
-          >
-            <option value="">{es ? "Todas" : "All"}</option>
-            <option value="LOW">{es ? "Baja" : "Low"}</option>
-            <option value="NORMAL">Normal</option>
-            <option value="HIGH">{es ? "Alta" : "High"}</option>
-            <option value="URGENT">{es ? "Urgente" : "Urgent"}</option>
-          </select>
-        </label>
-        <button type="button" onClick={submit}>
+              ? "Categoría, responsable y prioridad"
+              : "Category, assignee and priority"}
+            {(category || (type === "TIMED" && assignee) || priority) && (
+              <strong>{es ? " · Activos" : " · Active"}</strong>
+            )}
+          </summary>
+          <div>
+            {" "}
+            {
+              <CategoryFilter
+                locale={locale}
+                selected={category}
+                onChange={(value) => {
+                  setCategory(value);
+                  resetResults();
+                }}
+                disabled={busy || civilPending}
+                onUnauthorized={onUnauthorized}
+              />
+            }
+            {
+              <label>
+                {es
+                  ? "Identificador de categoría (opcional)"
+                  : "Category identifier (optional)"}
+                <input
+                  value={category}
+                  onChange={(e) => {
+                    setCategory(e.target.value);
+                    resetResults();
+                  }}
+                />
+              </label>
+            }
+            {type === "TIMED" && (
+              <AssigneeFilter
+                locale={locale}
+                selected={assignee}
+                onChange={(value) => {
+                  setAssignee(value);
+                  resetResults();
+                }}
+                disabled={busy || civilPending}
+                onUnauthorized={onUnauthorized}
+              />
+            )}
+            {type === "TIMED" && (
+              <label>
+                {es
+                  ? "Identificador de responsable vigente (opcional)"
+                  : "Active assignee identifier (optional)"}
+                <input
+                  value={assignee}
+                  onChange={(e) => {
+                    setAssignee(e.target.value);
+                    resetResults();
+                  }}
+                />
+              </label>
+            )}
+            <label>
+              {es ? "Prioridad" : "Priority"}
+              <select
+                value={priority}
+                onChange={(e) => {
+                  setPriority(e.target.value as typeof priority);
+                  resetResults();
+                }}
+              >
+                <option value="">{es ? "Todas" : "All"}</option>
+                <option value="LOW">{es ? "Baja" : "Low"}</option>
+                <option value="NORMAL">Normal</option>
+                <option value="HIGH">{es ? "Alta" : "High"}</option>
+                <option value="URGENT">{es ? "Urgente" : "Urgent"}</option>
+              </select>
+            </label>
+          </div>
+        </details>
+        <button type="button" className="primary" onClick={submit}>
           {es ? "Buscar" : "Search"}
         </button>
       </fieldset>

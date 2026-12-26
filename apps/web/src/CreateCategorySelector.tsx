@@ -11,6 +11,7 @@ export function CreateCategorySelector({
   selected,
   onChange,
   disabled,
+  compact = false,
   preserveSelection = false,
   onUnauthorized,
 }: {
@@ -19,6 +20,7 @@ export function CreateCategorySelector({
   selected: string[];
   onChange(ids: string[]): void;
   disabled: boolean;
+  compact?: boolean;
   preserveSelection?: boolean;
   onUnauthorized(): void;
 }) {
@@ -45,7 +47,7 @@ export function CreateCategorySelector({
       setItems([]);
       setCursor(null);
       setLoaded(false);
-      if (!preserveSelection) onChange([]);
+      if (!compact && !preserveSelection) onChange([]);
     }
     const turn = generation.current;
     try {
@@ -97,20 +99,34 @@ export function CreateCategorySelector({
     if (selected.includes(id)) onChange(selected.filter((x) => x !== id));
     else if (selected.length < 10) onChange([...selected, id]);
   }
-  return (
-    <fieldset disabled={disabled || busy}>
-      <legend>
-        {es
-          ? ownerId
-            ? "Categorías del propietario (máximo 10)"
-            : "Categorías propias opcionales (máximo 10)"
-          : ownerId
-            ? "Owner categories (up to 10)"
-            : "Optional own categories (up to 10)"}
-      </legend>
-      <button type="button" onClick={() => void load()}>
-        {es ? "Cargar categorías" : "Load categories"}
-      </button>
+  const label = es ? "Categorías" : "Categories";
+  const choices = (
+    <fieldset
+      disabled={disabled || busy}
+      aria-label={compact ? label : undefined}
+    >
+      {!compact && (
+        <>
+          <legend>
+            {es
+              ? ownerId
+                ? "Categorías del propietario (máximo 10)"
+                : "Categorías propias opcionales (máximo 10)"
+              : ownerId
+                ? "Owner categories (up to 10)"
+                : "Optional own categories (up to 10)"}
+          </legend>
+          <button type="button" onClick={() => void load()}>
+            {es ? "Cargar categorías" : "Load categories"}
+          </button>
+        </>
+      )}
+      {compact && busy && <p role="status">{es ? "Cargando…" : "Loading…"}</p>}
+      {compact && error && !cursor && (
+        <button type="button" onClick={() => void load()}>
+          {es ? "Reintentar" : "Retry"}
+        </button>
+      )}
       {error && (
         <p role="alert">
           {es
@@ -129,7 +145,7 @@ export function CreateCategorySelector({
             disabled={!selected.includes(item.id) && selected.length >= 10}
             onChange={() => toggle(item.id)}
           />
-          {item.name} · {item.color}
+          {compact ? item.name : item.name + " · " + item.color}
         </label>
       ))}
       {cursor && (
@@ -138,5 +154,21 @@ export function CreateCategorySelector({
         </button>
       )}
     </fieldset>
+  );
+  if (!compact) return choices;
+  return (
+    <details
+      className="appointment-categories"
+      onToggle={(event) => {
+        if (event.currentTarget.open && !loaded && !busy && !disabled)
+          void load();
+      }}
+    >
+      <summary>
+        {label}
+        {selected.length > 0 && ` (${selected.length}/10)`}
+      </summary>
+      {choices}
+    </details>
   );
 }

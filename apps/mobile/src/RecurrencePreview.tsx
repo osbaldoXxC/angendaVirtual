@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -18,6 +19,7 @@ export function RecurrencePreview({
   onUnauthorized(): void;
   template: Record<string, unknown>;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX";
   const [start, setStart] = useState("");
   const [windowStart, setWindowStart] = useState("");
@@ -214,8 +216,9 @@ export function RecurrencePreview({
     numeric = false,
   ) => (
     <View>
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={label}
         editable={!busy}
         value={value}
@@ -224,7 +227,7 @@ export function RecurrencePreview({
           change(value);
           clear();
         }}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
     </View>
   );
@@ -234,9 +237,12 @@ export function RecurrencePreview({
       accessibilityState={{ disabled: busy, selected }}
       disabled={busy}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1, opacity: busy ? 0.6 : 1 }}
+      style={[
+        themed.outline,
+        { padding: 10, borderWidth: 1, opacity: busy ? 0.6 : 1 },
+      ]}
     >
-      <Text>
+      <Text style={themed.text}>
         {selected ? "✓ " : ""}
         {label}
       </Text>
@@ -244,10 +250,10 @@ export function RecurrencePreview({
   );
   return (
     <View style={{ gap: 8, paddingVertical: 12 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Vista previa de recurrencia" : "Recurrence preview"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Solo calcula fechas; todavía no crea una serie ni citas. Escribe las fechas como AAAA-MM-DD."
           : "Calculates dates only; it does not create a series or appointments. Enter dates as YYYY-MM-DD."}
@@ -263,7 +269,7 @@ export function RecurrencePreview({
         end,
         setEnd,
       )}
-      <Text>{es ? "Frecuencia" : "Frequency"}</Text>
+      <Text style={themed.text}>{es ? "Frecuencia" : "Frequency"}</Text>
       {(
         [
           ["DAILY", es ? "Diaria" : "Daily"],
@@ -284,7 +290,7 @@ export function RecurrencePreview({
         </View>
       ))}
       {input(es ? "Intervalo" : "Interval", interval, setInterval, true)}
-      <Text>{es ? "Final de la serie" : "Series end"}</Text>
+      <Text style={themed.text}>{es ? "Final de la serie" : "Series end"}</Text>
       {(
         [
           ["NEVER", es ? "Sin fecha final" : "No end date"],
@@ -330,9 +336,13 @@ export function RecurrencePreview({
           es ? "Reintentar el mismo borrador" : "Retry the same draft",
           () => void saveDraft(draftRequest),
         )}
-      {message ? <Text accessibilityRole="alert">{message}</Text> : null}
+      {message ? (
+        <Text style={themed.text} accessibilityRole="alert">
+          {message}
+        </Text>
+      ) : null}
       {loaded && !items.length && (
-        <Text>
+        <Text style={themed.text}>
           {next === null
             ? es
               ? "Sin fechas en la vista."
@@ -343,7 +353,9 @@ export function RecurrencePreview({
         </Text>
       )}
       {items.map((item) => (
-        <Text key={item.ordinal}>{item.date}</Text>
+        <Text style={themed.text} key={item.ordinal}>
+          {item.date}
+        </Text>
       ))}
       {active &&
         next !== null &&

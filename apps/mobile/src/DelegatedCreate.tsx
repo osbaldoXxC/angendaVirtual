@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { CreateCategorySelector } from "./CreateCategorySelector";
 import { CustomModalitySelector } from "./CustomModalitySelector";
@@ -17,6 +18,7 @@ export function DelegatedCreate({
   onUnauthorized(): void;
   onCreated(): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX";
   const [draft, setDraft] = useState({
     title: "",
@@ -172,9 +174,9 @@ export function DelegatedCreate({
       accessibilityState={{ disabled: busy || disabled }}
       disabled={busy || disabled}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1 }}
+      style={[themed.outline, { padding: 10, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
@@ -188,13 +190,15 @@ export function DelegatedCreate({
       )}
       {open && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es
               ? "Se creará como compartida. Escribe horas con desplazamiento y zona IANA, por ejemplo 2026-12-12T09:00:00-06:00 y America/Guatemala."
               : "The appointment will be shared. Enter timestamps with an explicit offset and an IANA time zone."}
           </Text>
           {message ? (
-            <Text accessibilityLiveRegion="polite">{message}</Text>
+            <Text style={themed.text} accessibilityLiveRegion="polite">
+              {message}
+            </Text>
           ) : null}
           {(
             [
@@ -216,17 +220,18 @@ export function DelegatedCreate({
             ] as const
           ).map(([key, label]) => (
             <View key={key}>
-              <Text>{label}</Text>
+              <Text style={themed.text}>{label}</Text>
               <TextInput
+                placeholderTextColor={palette.muted}
                 accessibilityLabel={label}
                 editable={!busy && !pending}
                 value={draft[key]}
                 onChangeText={(value) => update(key, value)}
-                style={{ borderWidth: 1, padding: 8 }}
+                style={[themed.input, { borderWidth: 1, padding: 8 }]}
               />
             </View>
           ))}
-          <Text>{es ? "Modalidad" : "Modality"}</Text>
+          <Text style={themed.text}>{es ? "Modalidad" : "Modality"}</Text>
           {(
             [
               ["IN_PERSON", es ? "Presencial" : "In person"],
@@ -245,12 +250,13 @@ export function DelegatedCreate({
           ))}
           {draft.modality === "VIRTUAL" && (
             <>
-              <Text>
+              <Text style={themed.text}>
                 {locale === "es-MX"
                   ? "Enlace de reunión (opcional)"
                   : "Meeting link (optional)"}
               </Text>
               <TextInput
+                placeholderTextColor={palette.muted}
                 accessibilityLabel={
                   locale === "es-MX" ? "Enlace de reunión" : "Meeting link"
                 }
@@ -258,18 +264,19 @@ export function DelegatedCreate({
                 maxLength={4096}
                 value={draft.meetingLink}
                 onChangeText={(value) => update("meetingLink", value)}
-                style={{ borderWidth: 1, padding: 8 }}
+                style={[themed.input, { borderWidth: 1, padding: 8 }]}
               />
             </>
           )}
           {draft.modality === "PHONE" && (
             <>
-              <Text>
+              <Text style={themed.text}>
                 {locale === "es-MX"
                   ? "Teléfono (opcional)"
                   : "Phone number (optional)"}
               </Text>
               <TextInput
+                placeholderTextColor={palette.muted}
                 accessibilityLabel={
                   locale === "es-MX" ? "Teléfono" : "Phone number"
                 }
@@ -277,7 +284,7 @@ export function DelegatedCreate({
                 maxLength={4096}
                 value={draft.phoneNumber}
                 onChangeText={(value) => update("phoneNumber", value)}
-                style={{ borderWidth: 1, padding: 8 }}
+                style={[themed.input, { borderWidth: 1, padding: 8 }]}
               />
             </>
           )}
@@ -292,7 +299,7 @@ export function DelegatedCreate({
               onUnauthorized={onUnauthorized}
             />
           )}
-          <Text>{es ? "Prioridad" : "Priority"}</Text>
+          <Text style={themed.text}>{es ? "Prioridad" : "Priority"}</Text>
           {(
             [
               ["LOW", es ? "Baja" : "Low"],

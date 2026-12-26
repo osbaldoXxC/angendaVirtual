@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { SeriesProjection } from "./SeriesProjection";
 import { EditSeriesDraft } from "./EditSeriesDraft";
 import { useEffect, useRef, useState } from "react";
@@ -94,6 +95,7 @@ export function SavedSeriesDrafts({
   session: ReturnType<typeof createMobileSession>;
   onUnauthorized(): void;
 }) {
+  const { themed } = useNativeTheme();
   const es = locale === "es-MX",
     generation = useRef(0),
     flight = useRef(false),
@@ -388,17 +390,17 @@ export function SavedSeriesDrafts({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={action}
-      style={{ padding: 8, borderWidth: 1 }}
+      style={[themed.outline, { padding: 8, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Borradores de series (inactivos)" : "Series drafts (inactive)"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Son borradores guardados: no crean citas ni generan recordatorios."
           : "Saved drafts do not create appointments or reminders."}
@@ -409,12 +411,12 @@ export function SavedSeriesDrafts({
         busy || !!discard || editLocked,
       )}
       {error && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es ? "No se pudieron cargar." : "Could not load drafts."}
         </Text>
       )}
       {loaded && !items.length && (
-        <Text>{es ? "Sin borradores." : "No drafts."}</Text>
+        <Text style={themed.text}>{es ? "Sin borradores." : "No drafts."}</Text>
       )}
       {items.map((item) => (
         <View key={item.id}>
@@ -438,56 +440,60 @@ export function SavedSeriesDrafts({
           busy || !!discard || editLocked,
         )}
       {discardMessage ? (
-        <Text accessibilityLiveRegion="polite">{discardMessage}</Text>
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {discardMessage}
+        </Text>
       ) : null}
       {detailBusy && (
-        <Text accessibilityLiveRegion="polite">
+        <Text style={themed.text} accessibilityLiveRegion="polite">
           {es ? "Cargando detalle…" : "Loading details…"}
         </Text>
       )}
       {detailError && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es ? "El borrador no está disponible." : "The draft is unavailable."}
         </Text>
       )}
       {detail && (
         <View style={{ gap: 5 }}>
-          <Text accessibilityRole="header">{detail.template.title}</Text>
-          <Text>
+          <Text style={themed.text} accessibilityRole="header">
+            {detail.template.title}
+          </Text>
+          <Text style={themed.text}>
             {es
               ? "Inactivo: no hay citas programadas."
               : "Inactive: no appointments are scheduled."}
           </Text>
-          <Text>
+          <Text style={themed.text}>
             {es ? "Motivo" : "Reason"}: {detail.template.reason}
           </Text>
-          <Text>
+          <Text style={themed.text}>
             {es ? "Lugar" : "Place"}: {detail.template.place}
           </Text>
           {detail.template.address && (
-            <Text>
+            <Text style={themed.text}>
               {es ? "Dirección" : "Address"}: {detail.template.address}
             </Text>
           )}
-          <Text>
+          <Text style={themed.text}>
             {es ? "Modalidad" : "Modality"}: {detail.template.modality}
           </Text>
           {detail.template.meetingLink && (
-            <Text>
+            <Text style={themed.text}>
               {es ? "Enlace de reunión" : "Meeting link"}:{" "}
               {detail.template.meetingLink}
             </Text>
           )}
           {detail.template.phoneNumber && (
-            <Text>
+            <Text style={themed.text}>
               {es ? "Teléfono" : "Phone number"}: {detail.template.phoneNumber}
             </Text>
           )}
-          <Text>
+          <Text style={themed.text}>
             {es ? "Prioridad" : "Priority"}: {detail.template.priority} ·{" "}
             {es ? "Visibilidad" : "Visibility"}: {detail.template.visibility}
           </Text>
-          <Text>
+          <Text style={themed.text}>
             {detail.template.type === "ALL_DAY"
               ? es
                 ? "Todo el día"
@@ -499,16 +505,16 @@ export function SavedSeriesDrafts({
             {detail.template.endDate ? " – " + detail.template.endDate : ""}
           </Text>
           {detail.template.type === "ALL_DAY" && (
-            <Text>
+            <Text style={themed.text}>
               {es ? "Final exclusivo; ocupado" : "Exclusive end; busy"}:{" "}
               {detail.template.busy ? (es ? "Sí" : "Yes") : "No"}
             </Text>
           )}
-          <Text>
+          <Text style={themed.text}>
             {frequencies[detail.rule.frequency]} ·{" "}
             {es ? "intervalo" : "interval"} {detail.rule.interval} · {endLabel}
           </Text>
-          <Text>
+          <Text style={themed.text}>
             {es ? "Categorías" : "Categories"}:{" "}
             {detail.template.categoryIds?.length ?? 0}
           </Text>
@@ -518,7 +524,7 @@ export function SavedSeriesDrafts({
             inspectionBusy,
           )}
           {inspectionError && (
-            <Text accessibilityRole="alert">
+            <Text style={themed.text} accessibilityRole="alert">
               {es
                 ? "El borrador pudo cambiar o no se pudo realizar la consulta. Vuelve a cargarlo."
                 : "The draft may have changed or could not be checked. Reload it."}
@@ -526,20 +532,22 @@ export function SavedSeriesDrafts({
           )}
           {inspection && (
             <View>
-              <Text>
+              <Text style={themed.text}>
                 {es
                   ? "Comprobación orientativa; no activa la serie ni garantiza que pueda activarse."
                   : "Advisory only; this does not activate the series or guarantee activation."}
               </Text>
               {inspection.length === 0 ? (
-                <Text>
+                <Text style={themed.text}>
                   {es
                     ? "Sin observaciones en esta consulta."
                     : "No issues found in this check."}
                 </Text>
               ) : (
                 inspection.map((issue) => (
-                  <Text key={issue}>{inspectionMessages[issue]}</Text>
+                  <Text style={themed.text} key={issue}>
+                    {inspectionMessages[issue]}
+                  </Text>
                 ))
               )}
             </View>
@@ -575,7 +583,7 @@ export function SavedSeriesDrafts({
               }}
             />
           )}
-          <Text>
+          <Text style={themed.text}>
             {es
               ? "La activación aún no está disponible."
               : "Activation is not yet available."}
@@ -593,7 +601,7 @@ export function SavedSeriesDrafts({
             })}
           {discard && (
             <View>
-              <Text>
+              <Text style={themed.text}>
                 {es
                   ? "¿Descartar este borrador inactivo? Se eliminará su contenido del registro activo."
                   : "Discard this inactive draft? Its content will be removed from the active record."}

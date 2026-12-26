@@ -83,7 +83,7 @@ export function createSharedAgendaRouter({
             to_char(a.start_date,'YYYY-MM-DD') AS start_date, to_char(a.end_date,'YYYY-MM-DD') AS end_date,
             a.busy, a.version, a.cancelled_at, a.completed_at,
             ARRAY(SELECT c.name FROM civil_appointment_categories ac JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY c.name, c.id) AS category_names
-          FROM civil_appointments a WHERE a.id = ${id.data}::uuid AND a.owner_id = ${owner.data}::uuid AND a.deleted_at IS NULL AND a.visibility = 'SHARED' FOR SHARE OF a`;
+          FROM civil_appointments a WHERE a.id = ${id.data}::uuid AND a.owner_id = ${owner.data}::uuid AND a.deleted_at IS NULL AND a.visibility = 'SHARED' AND agenda_viewer_allowed(a.viewer_links, a.owner_id, ${actor.userId}::uuid) FOR SHARE OF a`;
           const current = await authenticateAccessToken(tx, token, clock);
           if (!current || current.sessionId !== actor.sessionId)
             return { status: "unauthorized" as const };
@@ -169,7 +169,7 @@ export function createSharedAgendaRouter({
         );
         if (cursor?.success) {
           const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`
-            SELECT id FROM civil_appointments WHERE id = ${cursor.data}::uuid AND owner_id = ${owner.data}::uuid AND deleted_at IS NULL AND visibility = 'SHARED' AND ${inRange}
+            SELECT id FROM civil_appointments WHERE id = ${cursor.data}::uuid AND owner_id = ${owner.data}::uuid AND deleted_at IS NULL AND visibility = 'SHARED' AND agenda_viewer_allowed(viewer_links, owner_id, ${actor.userId}::uuid) AND ${inRange}
           `;
           if (!anchor) return { status: "invalid" as const };
         }
@@ -193,7 +193,7 @@ export function createSharedAgendaRouter({
             to_char(end_date, 'YYYY-MM-DD') AS end_date, busy, version, cancelled_at, completed_at,
             ARRAY(SELECT c.name FROM civil_appointment_categories ac JOIN categories c ON c.id = ac.category_id AND c.owner_id = ac.owner_id
               WHERE ac.appointment_id = a.id AND ac.owner_id = a.owner_id ORDER BY c.name, c.id) AS category_names
-          FROM civil_appointments a WHERE owner_id = ${owner.data}::uuid AND deleted_at IS NULL AND visibility = 'SHARED' AND ${inRange}
+          FROM civil_appointments a WHERE owner_id = ${owner.data}::uuid AND deleted_at IS NULL AND visibility = 'SHARED' AND agenda_viewer_allowed(viewer_links, owner_id, ${actor.userId}::uuid) AND ${inRange}
             AND id > ${cursor?.success ? cursor.data : "00000000-0000-0000-0000-000000000000"}::uuid ORDER BY id LIMIT 51 FOR SHARE
         `;
         const current = await authenticateAccessToken(tx, token, clock);

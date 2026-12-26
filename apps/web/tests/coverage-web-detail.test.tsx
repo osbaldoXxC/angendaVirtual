@@ -9,6 +9,7 @@ import { CivilVisibility } from "../src/CivilVisibility";
 import { CivilEdit } from "../src/CivilEdit";
 import { CivilDates } from "../src/CivilDates";
 import { AppointmentRevisions } from "../src/AppointmentRevisions";
+import { AppointmentDetailDialog } from "../src/AppointmentDetailDialog";
 import { getWithSession } from "../src/http";
 import traces from "../../../docs/operacion/evidencias/I02/T-030b/detail.json";
 vi.mock("../src/http", () => ({ getWithSession: vi.fn() }));
@@ -75,7 +76,7 @@ async function replay(
       onChanged,
     }),
   );
-  const close = es ? "Cerrar" : "Close";
+  const dialog = () => ui.child(AppointmentDetailDialog);
   function child(name: Action): Child | undefined {
     switch (name) {
       case "edit":
@@ -155,12 +156,12 @@ async function replay(
         await act(async () => child(action)!.onPendingChange!(true));
         expect(onPendingChange).toHaveBeenCalledExactlyOnceWith(true);
         expect(visible()).toEqual([action]);
-        expect(ui.button(close)?.disabled).toBe(true);
+        expect(dialog()?.closeDisabled).toBe(true);
         break;
       case "release":
         await act(async () => child(action)!.onPendingChange!(false));
         expect(onPendingChange).toHaveBeenLastCalledWith(false);
-        expect(ui.button(close)?.disabled).toBe(false);
+        expect(dialog()?.closeDisabled).toBe(false);
         break;
       case "reload":
         get.mockReturnValueOnce(next.promise);
@@ -202,7 +203,8 @@ async function replay(
         throw Error(step);
     }
   }
-  await ui.press(close);
+  expect(dialog()?.closeDisabled).toBe(false);
+  await act(async () => dialog()!.onClose());
   expect(onClose).toHaveBeenCalledOnce();
 }
 for (const es of [true, false]) {

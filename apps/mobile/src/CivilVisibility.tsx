@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -21,6 +22,7 @@ export function CivilVisibility({
   onChanged(): void;
   onPendingChange?(pending: boolean): void;
 }) {
+  const { themed } = useNativeTheme();
   const es = locale === "es-MX";
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState<Record<string, unknown> | null>(null);
@@ -111,14 +113,18 @@ export function CivilVisibility({
       accessibilityState={{ disabled: busy }}
       disabled={busy}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1 }}
+      style={[themed.outline, { padding: 10, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View>
-      {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
+      {message ? (
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
       {!confirming &&
         !pending &&
         button(
@@ -133,7 +139,7 @@ export function CivilVisibility({
         )}
       {confirming && !pending && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es
               ? "Al compartir, los asistentes con vínculo vigente podrán consultar esta cita. Al hacerla privada, perderán acceso. Confirma el cambio."
               : "Sharing allows assistants with active links to view this appointment. Making it private removes their access. Confirm the change."}

@@ -199,7 +199,7 @@ export async function createConfirmedReminders(
       }>
     >`
       SELECT version, visibility, starts_at, cancelled_at, deleted_at, completed_at FROM timed_appointments
-      WHERE id = ${input.appointmentId}::uuid AND owner_id = ${actor.userId}::uuid FOR UPDATE
+      WHERE id = ${input.appointmentId}::uuid AND owner_id = ${actor.userId}::uuid AND agenda_viewer_allowed(viewer_links, owner_id, ${input.recipientId}::uuid) FOR UPDATE
     `;
     if (!appointment) return { status: "not-found" };
     if (input.recipientId !== actor.userId) {

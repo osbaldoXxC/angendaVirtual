@@ -68,6 +68,14 @@ const dictatedHeader =
   "(?:\\s+durante\\s+" +
   durationPattern +
   ")?";
+// Only suggest a rewrite for one activity, one relative day and one
+// unambiguous clock. The user reviews the completed instruction before sending.
+const spokenClock = String.raw`(?:[01]\d|2[0-3]):[0-5]\d|(?:una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|[1-9]|1[0-2])(?:\s+y\s+(?:cuarto|media))?\s+de\s+la\s+(?:ma[ñn]ana|tarde|noche)`;
+export const spokenCreationDay = String.raw`(?:¡?hola(?:,?\s+ari)?[!,.:]?\s+)?¿?(?:(?:por\s+favor,?\s+)?(?:crea|agenda|ag[eé]ndame|programa|reserva)|(?:quiero|necesito|quisiera|me\s+gustar[ií]a)|(?:puedes|podr[ií]as|quiero|necesito|quisiera|me\s+ayudas\s+a)\s+(?:crear|agendar|programar|reservar)(?:me)?)\s+una\s+cita\s+(?:para\s+)?(?<day>${futureDayPattern})`;
+const dateFirst = new RegExp(
+  String.raw`^${spokenCreationDay}\s+a\s*las?\s+(?<time>${spokenClock}),?\s+(?:voy\s+a\s+(?:ir\s+a\s+)?|para\s+)(?<purpose>.+?)(?:\s+a\s*las?\s+\k<time>)?\.?$`,
+  "iu",
+);
 const dictatedSuffix =
   "(?:\\s+modalidad\\s+(presencial|virtual|telef[oó]nica))?(?:\\s+direcci[oó]n\\s+(" +
   dictatedField +
@@ -108,6 +116,7 @@ type Prefix = {
   placeStart?: number;
   mode?: "presencial" | "virtual" | "telefónica";
   address?: boolean;
+  purpose?: string;
   titleSpan?: { start: number; end: number };
   missingAnswer?: "reason" | "place";
 };
@@ -145,6 +154,26 @@ function parsePrefix(text: string): Prefix | null {
     /[\r\n]/.test(text)
   )
     return null;
+  const spoken = dateFirst.exec(text)?.groups;
+  if (spoken && safeDictatedTitle(spoken.purpose)) {
+    const { day, time, purpose } = spoken;
+    if (
+      /\d|\b(?:alas?|las|y|pero)\b/iu.test(purpose) ||
+      (/^(?:doce|12)\b/iu.test(time)
+        ? /ma[ñn]ana$/iu.test(time)
+        : /noche$/iu.test(time))
+    )
+      return null;
+    return {
+      title: false,
+      date: day,
+      time,
+      reason: false,
+      place: false,
+      dictated: false,
+      purpose: purpose.replace(/\bami(?=\s)/gu, "a mi"),
+    };
+  }
   const alternate = dictatedPlaceFirst.exec(text);
   const dictated = alternate ?? dictatedPrefix.exec(text);
   if (dictated) {
@@ -336,10 +365,13 @@ function Draft({
   prefix: Prefix;
 }) {
   const t = copy[locale];
-  const [title, setTitle] = useState("");
+  const purpose = prefix.purpose ?? "";
+  const [title, setTitle] = useState(
+    purpose.charAt(0).toUpperCase() + purpose.slice(1),
+  );
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(purpose);
   const [place, setPlace] = useState("");
   const [mode, setMode] = useState<
     "" | "presencial" | "virtual" | "telefónica"
@@ -355,7 +387,9 @@ function Draft({
   const append = (value: string) => {
     preview += (/\s$/u.test(preview) ? "" : " ") + value;
   };
-  if (prefix.titleSpan && title.trim())
+  if (prefix.purpose)
+    preview = `Crea una cita titulada «${title.trim()}» ${prefix.date} a las ${prefix.time}`;
+  else if (prefix.titleSpan && title.trim())
     preview =
       text.slice(0, prefix.titleSpan.start) +
       title.trim() +
@@ -399,18 +433,42 @@ function Draft({
     Boolean(selectedMode) &&
     (selectedMode !== "presencial" || prefix.address || validField(address)) &&
     Array.from(preview).length <= 512;
+  const titleField = !prefix.title && (
+    <label>
+      {t.title}
+      <input
+        value={title}
+        maxLength={150}
+        onChange={(event) => setTitle(event.target.value)}
+      />
+    </label>
+  );
+  const reasonField = !prefix.reason && (
+    <label>
+      {t.reason}
+      <input
+        value={reason}
+        maxLength={150}
+        onChange={(event) => setReason(event.target.value)}
+      />
+    </label>
+  );
   return (
-    <section aria-label={t.heading}>
+    <section aria-label={t.heading} className="assistant-draft">
       <h3>{t.heading}</h3>
-      {!prefix.title && (
-        <label>
-          {t.title}
-          <input
-            value={title}
-            maxLength={150}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </label>
+      {prefix.purpose ? (
+        <details>
+          <summary>
+            {title || t.title} ·{" "}
+            {locale === "es-MX"
+              ? "Editar título y motivo"
+              : "Edit title and reason"}
+          </summary>
+          {titleField}
+          {reasonField}
+        </details>
+      ) : (
+        titleField
       )}
       {!prefix.date && (
         <label>
@@ -433,16 +491,7 @@ function Draft({
           />
         </label>
       )}
-      {!prefix.reason && (
-        <label>
-          {t.reason}
-          <input
-            value={reason}
-            maxLength={150}
-            onChange={(event) => setReason(event.target.value)}
-          />
-        </label>
-      )}
+      {!prefix.purpose && reasonField}
       {!prefix.place && (
         <label>
           {t.place}
@@ -477,8 +526,17 @@ function Draft({
           />
         </label>
       )}
-      <p>{t.preview}</p>
-      <p aria-live="polite">{preview}</p>
+      {prefix.purpose ? (
+        <details>
+          <summary>{t.preview}</summary>
+          <p aria-live="polite">{preview}</p>
+        </details>
+      ) : (
+        <>
+          <p>{t.preview}</p>
+          <p aria-live="polite">{preview}</p>
+        </>
+      )}
       <button
         type="button"
         disabled={!ready}

@@ -22,7 +22,6 @@ export const editorMessages = {
     completeUnavailable:
       "No fue posible finalizar: revisa responsables y solicitudes pendientes, o intenta más tarde si el servicio no está disponible.",
     newAppointment: "Nueva cita",
-    calendarId: "Identificador de la agenda",
     title: "Título",
     reason: "Motivo",
     place: "Lugar",
@@ -97,7 +96,6 @@ export const editorMessages = {
     completeUnavailable:
       "Could not complete: check assignees and pending requests, or try again later if the service is unavailable.",
     newAppointment: "New appointment",
-    calendarId: "Calendar identifier",
     title: "Title",
     reason: "Reason",
     place: "Place",

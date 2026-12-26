@@ -1,6 +1,6 @@
 import { SelectAssignedForRequest } from "./SelectAssignedForRequest";
 import { ReassignmentProposal } from "./ReassignmentProposal";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { post } from "./http";
 import { collaborationMessages } from "./collaboration-messages";
 import { CollaborationLists } from "./CollaborationLists";
@@ -27,14 +27,30 @@ const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function Collaboration({
+  children,
+  active = false,
   locale,
   onUnauthorized,
 }: {
+  children?: ReactNode;
+  active?: boolean;
   locale: Locale;
   onUnauthorized(): void;
 }) {
   const t = collaborationMessages[locale];
-  const [action, setAction] = useState<Action>("invite");
+  const es = locale === "es-MX";
+  const [section, setSection] = useState<
+    "requests" | "links" | "invitations" | "assigned"
+  >("requests");
+  const [approvalLocked, setApprovalLocked] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(!active);
+  const actions: Action[] =
+    section === "requests"
+      ? ["create", "reject", "withdraw"]
+      : section === "links"
+        ? ["revoke"]
+        : ["invite", "accept"];
+  const [action, setAction] = useState<Action>(active ? "create" : "invite");
   const [email, setEmail] = useState("");
   const [token, setToken] = useState("");
   const [assistantId, setAssistantId] = useState("");
@@ -108,7 +124,7 @@ export function Collaboration({
         (uuid.test(assignmentId) && uuid.test(targetAssigneeId))) &&
       ((!assignmentId && !targetAssigneeId) ||
         (uuid.test(assignmentId) && uuid.test(targetAssigneeId))) &&
-      globalThis.crypto?.randomUUID
+      typeof globalThis.crypto?.randomUUID === "function"
     ) {
       value = {
         action,
@@ -206,240 +222,377 @@ export function Collaboration({
   }
   const finalized =
     status === "success" || status === "genericInvite" || status === "created";
+  function sectionButton(
+    key: typeof section,
+    label: string,
+    selected: boolean,
+  ) {
+    return (
+      <button
+        type="button"
+        aria-pressed={selected}
+        disabled={!!prepared || busy || approvalLocked}
+        onClick={() => {
+          if (key === section || (key === "links" && selected)) return;
+          clear();
+          setSection(key);
+          setActionsOpen(key === "invitations");
+          setAction(
+            key === "requests"
+              ? "create"
+              : key === "links"
+                ? "revoke"
+                : "invite",
+          );
+        }}
+      >
+        {label}
+      </button>
+    );
+  }
+
   return (
-    <section className="collaboration" aria-labelledby="collaboration-title">
-      <h2 id="collaboration-title">{t.title}</h2>
-      <p className="muted">{t.missingList}</p>
-      {status && (
-        <p role={finalized ? "status" : "alert"} className="notice">
-          {t[status]}
-        </p>
+    <>
+      {active && (
+        <>
+          <nav className="av-subnav" aria-label={t.title}>
+            {sectionButton(
+              "requests",
+              es ? "Solicitudes" : "Requests",
+              section === "requests",
+            )}
+            {sectionButton(
+              "links",
+              es ? "Colaboración" : "Collaboration",
+              section === "links" || section === "invitations",
+            )}
+            {children &&
+              sectionButton(
+                "assigned",
+                es ? "Citas de equipo" : "Team appointments",
+                section === "assigned",
+              )}
+          </nav>
+          {(section === "links" || section === "invitations") && (
+            <div
+              className="av-filters"
+              role="group"
+              aria-label={es ? "Colaboración" : "Collaboration"}
+            >
+              {sectionButton(
+                "links",
+                es ? "Vínculos" : "Links",
+                section === "links",
+              )}
+              {sectionButton(
+                "invitations",
+                es ? "Invitaciones" : "Invitations",
+                section === "invitations",
+              )}
+            </div>
+          )}
+        </>
       )}
-      {result && (
-        <p>
-          {t.resultId}: <code>{result.id}</code>
-          <br />
-          {t.expires}:{" "}
-          {new Intl.DateTimeFormat(locale, {
-            dateStyle: "medium",
-            timeStyle: "short",
-            hour12: true,
-          }).format(new Date(result.expiresAt))}
-        </p>
-      )}
-      {!prepared && (
-        <CollaborationLists
-          locale={locale}
-          onUnauthorized={onUnauthorized}
-          onUseLink={(id) => {
-            setAssistantId(id);
-            setAction("revoke");
-            setStatus(null);
-          }}
-          onUseRequest={(id, nextAction) => {
-            setRequestId(id);
-            setReason("");
-            setAction(nextAction);
-            setStatus(null);
-          }}
-        />
-      )}
-      {!prepared && (
-        <form onSubmit={prepare}>
-          <label>
-            {t.choose}
-            <select
-              value={action}
-              onChange={(e) => {
-                setAction(e.target.value as Action);
+      {section === "assigned" ? (
+        children
+      ) : (
+        <section
+          className="collaboration"
+          aria-labelledby="collaboration-title"
+        >
+          <h2 id="collaboration-title">
+            {!active
+              ? t.title
+              : section === "requests"
+                ? es
+                  ? "Solicitudes de cambio"
+                  : "Change requests"
+                : section === "links"
+                  ? es
+                    ? "Vínculos activos"
+                    : "Active links"
+                  : es
+                    ? "Invitaciones"
+                    : "Invitations"}
+          </h2>
+          {status && (
+            <p role={finalized ? "status" : "alert"} className="notice">
+              {t[status]}
+            </p>
+          )}
+          {result && (
+            <p>
+              {t.resultId}: <code>{result.id}</code>
+              <br />
+              {t.expires}:{" "}
+              {new Intl.DateTimeFormat(locale, {
+                dateStyle: "medium",
+                timeStyle: "short",
+                hour12: true,
+              }).format(new Date(result.expiresAt))}
+            </p>
+          )}
+          {!prepared && section !== "invitations" && (
+            <CollaborationLists
+              key={section}
+              view={active ? section : undefined}
+              onLocked={setApprovalLocked}
+              active={active}
+              locale={locale}
+              onUnauthorized={onUnauthorized}
+              onUseLink={(id) => {
+                setActionsOpen(true);
+                setAssistantId(id);
+                setAction("revoke");
                 setStatus(null);
               }}
-            >
-              <option value="invite">{t.invite}</option>
-              <option value="accept">{t.accept}</option>
-              <option value="revoke">{t.revoke}</option>
-              <option value="create">{t.create}</option>
-              <option value="reject">{t.reject}</option>
-              <option value="withdraw">{t.withdraw}</option>
-            </select>
-          </label>
-          {action === "invite" && (
-            <label>
-              {t.email}
-              <input
-                type="email"
-                required
-                autoComplete="off"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </label>
+              onUseRequest={(id, nextAction) => {
+                setActionsOpen(true);
+                setRequestId(id);
+                setReason("");
+                setAction(nextAction);
+                setStatus(null);
+              }}
+            />
           )}
-          {action === "accept" && (
-            <label>
-              {t.token}
-              <input
-                required
-                type="password"
-                autoComplete="off"
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-              />
-            </label>
+          {!prepared && (
+            <div className="av-team-actions">
+              {active && (
+                <div
+                  role="group"
+                  aria-label={t.choose}
+                  className="av-action-choices"
+                >
+                  {actions.map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      disabled={approvalLocked}
+                      aria-pressed={actionsOpen && key === action}
+                      onClick={() => {
+                        if (key !== action) clear();
+                        setAction(key);
+                        setActionsOpen(key !== action || !actionsOpen);
+                      }}
+                    >
+                      {t[key]}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {actionsOpen && !approvalLocked && (
+                <form onSubmit={prepare}>
+                  {active ? (
+                    <h3>{t[action]}</h3>
+                  ) : (
+                    <label>
+                      {t.choose}
+                      <select
+                        value={action}
+                        onChange={(e) => {
+                          setAction(e.target.value as Action);
+                          setStatus(null);
+                        }}
+                      >
+                        <option value="invite">{t.invite}</option>
+                        <option value="accept">{t.accept}</option>
+                        <option value="revoke">{t.revoke}</option>
+                        <option value="create">{t.create}</option>
+                        <option value="reject">{t.reject}</option>
+                        <option value="withdraw">{t.withdraw}</option>
+                      </select>
+                    </label>
+                  )}
+                  {action === "invite" && (
+                    <label>
+                      {t.email}
+                      <input
+                        type="email"
+                        required
+                        autoComplete="off"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                      />
+                    </label>
+                  )}
+                  {action === "accept" && (
+                    <label>
+                      {t.token}
+                      <input
+                        required
+                        type="password"
+                        autoComplete="off"
+                        value={token}
+                        onChange={(e) => setToken(e.target.value)}
+                      />
+                    </label>
+                  )}
+                  {action === "revoke" && (
+                    <label>
+                      {t.assistantId}
+                      <input
+                        required
+                        value={assistantId}
+                        onChange={(e) => setAssistantId(e.target.value)}
+                      />
+                    </label>
+                  )}
+                  {action === "create" && (
+                    <>
+                      <SelectAssignedForRequest
+                        locale={locale}
+                        onUnauthorized={onUnauthorized}
+                        onSelect={(value) => {
+                          setAppointmentId(value.appointmentId);
+                          setAssignmentId(value.assignmentId);
+                          setVersion(String(value.version));
+                        }}
+                      />
+                      <label>
+                        {t.appointmentId}
+                        <input
+                          required
+                          value={appointmentId}
+                          onChange={(e) => {
+                            setAppointmentId(e.target.value);
+                            setAssignmentId("");
+                          }}
+                        />
+                      </label>
+                      <label>
+                        {t.baseVersion}
+                        <input
+                          required
+                          inputMode="numeric"
+                          value={version}
+                          onChange={(e) => setVersion(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        {t.titleField}
+                        <input
+                          value={title}
+                          onChange={(e) => setTitle(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        {t.reasonField}
+                        <input
+                          value={reason}
+                          onChange={(e) => setReason(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        {t.placeField}
+                        <input
+                          value={place}
+                          onChange={(e) => setPlace(e.target.value)}
+                        />
+                      </label>
+                      <p>
+                        {locale === "es-MX"
+                          ? "Reasignación opcional: indica la asignación actual y el colaborador de destino. Requiere aprobación del propietario."
+                          : "Optional reassignment: enter the current assignment and destination collaborator. Owner approval is required."}
+                      </p>
+                      <label>
+                        {locale === "es-MX"
+                          ? "ID de asignación"
+                          : "Assignment ID"}
+                        <input
+                          value={assignmentId}
+                          onChange={(e) => setAssignmentId(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        {locale === "es-MX"
+                          ? "ID del colaborador de destino"
+                          : "Destination collaborator ID"}
+                        <input
+                          value={targetAssigneeId}
+                          onChange={(e) => setTargetAssigneeId(e.target.value)}
+                        />
+                      </label>
+                    </>
+                  )}
+                  {(action === "reject" || action === "withdraw") && (
+                    <>
+                      <label>
+                        {t.requestId}
+                        <input
+                          required
+                          value={requestId}
+                          onChange={(e) => setRequestId(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        {t.resolutionReason}
+                        <input
+                          value={reason}
+                          onChange={(e) => setReason(e.target.value)}
+                        />
+                      </label>
+                    </>
+                  )}
+                  <button className="primary">{t.review}</button>
+                </form>
+              )}
+            </div>
           )}
-          {action === "revoke" && (
-            <label>
-              {t.assistantId}
-              <input
-                required
-                value={assistantId}
-                onChange={(e) => setAssistantId(e.target.value)}
-              />
-            </label>
-          )}
-          {action === "create" && (
-            <>
-              <SelectAssignedForRequest
-                locale={locale}
-                onUnauthorized={onUnauthorized}
-                onSelect={(value) => {
-                  setAppointmentId(value.appointmentId);
-                  setAssignmentId(value.assignmentId);
-                  setVersion(String(value.version));
-                }}
-              />
-              <label>
-                {t.appointmentId}
-                <input
-                  required
-                  value={appointmentId}
-                  onChange={(e) => {
-                    setAppointmentId(e.target.value);
-                    setAssignmentId("");
-                  }}
-                />
-              </label>
-              <label>
-                {t.baseVersion}
-                <input
-                  required
-                  inputMode="numeric"
-                  value={version}
-                  onChange={(e) => setVersion(e.target.value)}
-                />
-              </label>
-              <label>
-                {t.titleField}
-                <input
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                />
-              </label>
-              <label>
-                {t.reasonField}
-                <input
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                />
-              </label>
-              <label>
-                {t.placeField}
-                <input
-                  value={place}
-                  onChange={(e) => setPlace(e.target.value)}
-                />
-              </label>
+          {prepared && !status && (
+            <div className="confirmation">
+              <p>{t.warning}</p>
               <p>
-                {locale === "es-MX"
-                  ? "Reasignación opcional: indica la asignación actual y el colaborador de destino. Requiere aprobación del propietario."
-                  : "Optional reassignment: enter the current assignment and destination collaborator. Owner approval is required."}
+                <strong>{t[prepared.action]}</strong>{" "}
+                {prepared.action === "invite"
+                  ? email
+                  : prepared.action === "revoke"
+                    ? assistantId
+                    : prepared.action === "create"
+                      ? appointmentId
+                      : prepared.action === "reject" ||
+                          prepared.action === "withdraw"
+                        ? requestId
+                        : ""}
               </p>
-              <label>
-                {locale === "es-MX" ? "ID de asignación" : "Assignment ID"}
-                <input
-                  value={assignmentId}
-                  onChange={(e) => setAssignmentId(e.target.value)}
-                />
-              </label>
-              <label>
-                {locale === "es-MX"
-                  ? "ID del colaborador de destino"
-                  : "Destination collaborator ID"}
-                <input
-                  value={targetAssigneeId}
-                  onChange={(e) => setTargetAssigneeId(e.target.value)}
-                />
-              </label>
-            </>
+              <ReassignmentProposal
+                patch={prepared.body.patch}
+                locale={locale}
+              />
+              <button
+                className="primary"
+                disabled={busy}
+                type="button"
+                onClick={() => void transmit()}
+              >
+                {busy ? t.sending : t.confirm}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setPrepared(null)}
+              >
+                {t.back}
+              </button>
+            </div>
           )}
-          {(action === "reject" || action === "withdraw") && (
-            <>
-              <label>
-                {t.requestId}
-                <input
-                  required
-                  value={requestId}
-                  onChange={(e) => setRequestId(e.target.value)}
-                />
-              </label>
-              <label>
-                {t.resolutionReason}
-                <input
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                />
-              </label>
-            </>
+          {prepared &&
+            (status === "uncertain" || status === "unavailable") &&
+            prepared.replaySafe && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void transmit()}
+              >
+                {t.retry}
+              </button>
+            )}
+          {prepared && status && (
+            <button type="button" disabled={busy} onClick={clear}>
+              {t.close}
+            </button>
           )}
-          <button className="primary">{t.review}</button>
-        </form>
+        </section>
       )}
-      {prepared && !status && (
-        <div className="confirmation">
-          <p>{t.warning}</p>
-          <p>
-            <strong>{t[prepared.action]}</strong>{" "}
-            {prepared.action === "invite"
-              ? email
-              : prepared.action === "revoke"
-                ? assistantId
-                : prepared.action === "create"
-                  ? appointmentId
-                  : prepared.action === "reject" ||
-                      prepared.action === "withdraw"
-                    ? requestId
-                    : ""}
-          </p>
-          <ReassignmentProposal patch={prepared.body.patch} locale={locale} />
-          <button
-            className="primary"
-            disabled={busy}
-            type="button"
-            onClick={() => void transmit()}
-          >
-            {busy ? t.sending : t.confirm}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setPrepared(null)}
-          >
-            {t.back}
-          </button>
-        </div>
-      )}
-      {prepared &&
-        (status === "uncertain" || status === "unavailable") &&
-        prepared.replaySafe && (
-          <button type="button" disabled={busy} onClick={() => void transmit()}>
-            {t.retry}
-          </button>
-        )}
-      {prepared && status && (
-        <button type="button" disabled={busy} onClick={clear}>
-          {t.close}
-        </button>
-      )}
-    </section>
+    </>
   );
 }

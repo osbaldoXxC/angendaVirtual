@@ -165,7 +165,7 @@ export async function confirmAssignmentReminders(
         }>
       >`
       SELECT version, visibility, starts_at, deleted_at, cancelled_at, completed_at FROM timed_appointments
-      WHERE owner_id = ${actor.userId}::uuid AND id = ${scope.appointment_id}::uuid FOR UPDATE
+      WHERE owner_id = ${actor.userId}::uuid AND id = ${scope.appointment_id}::uuid AND agenda_viewer_allowed(viewer_links, owner_id, ${scope.assignee_id}::uuid) FOR UPDATE
     `;
       const [assignment] = await tx.$queryRaw<
         Array<{

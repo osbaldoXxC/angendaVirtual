@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -17,6 +18,7 @@ export function ReceivedReminders({
   session: ReturnType<typeof createMobileSession>;
   onUnauthorized(): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX";
   const [owner, setOwner] = useState("");
   const [active, setActive] = useState("");
@@ -82,23 +84,26 @@ export function ReceivedReminders({
       accessibilityState={{ disabled: busy || disabled }}
       disabled={busy || disabled}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1 }}
+      style={[themed.outline, { padding: 10, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Recordatorios asignados" : "Assigned reminders"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Consulta por propietario; el envío todavía no está habilitado."
           : "Look up by owner; delivery is not enabled yet."}
       </Text>
-      <Text>{es ? "Identificador del propietario" : "Owner identifier"}</Text>
+      <Text style={themed.text}>
+        {es ? "Identificador del propietario" : "Owner identifier"}
+      </Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={
           es ? "Identificador del propietario" : "Owner identifier"
         }
@@ -112,7 +117,7 @@ export function ReceivedReminders({
           setLoaded(false);
           setError(false);
         }}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
       {button(
         es ? "Consultar" : "Load",
@@ -120,19 +125,19 @@ export function ReceivedReminders({
         !owner.trim(),
       )}
       {error && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es
             ? "No se pudieron cargar los recordatorios; revisa el vínculo y el identificador."
             : "Could not load reminders; check the link and identifier."}
         </Text>
       )}
       {loaded && !items.length && (
-        <Text>
+        <Text style={themed.text}>
           {es ? "No hay recordatorios pendientes." : "No pending reminders."}
         </Text>
       )}
       {items.map((item) => (
-        <Text key={item.id}>
+        <Text style={themed.text} key={item.id}>
           {new Intl.DateTimeFormat(locale, {
             dateStyle: "medium",
             timeStyle: "short",

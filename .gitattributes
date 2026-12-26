@@ -7,3 +7,5 @@
 Dockerfile text eol=lf
 .dockerignore text eol=lf
 .prettierignore text eol=lf
+# Preserve the original bytes verified by this model’s artifacts.json.
+ml/artifacts/weak/curated-7cce87f1527a96d4/metadata.json text eol=crlf

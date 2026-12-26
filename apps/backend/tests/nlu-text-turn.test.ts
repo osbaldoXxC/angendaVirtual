@@ -1,4 +1,5 @@
 import { NluReviewSession } from "../src/nlu-review-session.js";
+import { correction } from "../src/voice-learning.js";
 import { VoiceReviewSession } from "../src/voice-review-session.js";
 import { bindRunningStt, VoicePrivacy } from "../src/stt-running-job.js";
 import { Readable } from "node:stream";
@@ -66,7 +67,11 @@ $pcm = [IO.MemoryStream]::new()
 $wav = [IO.MemoryStream]::new()
 $writer = [IO.BinaryWriter]::new($wav)
 try {
-  $s.SelectVoice('Microsoft Helena Desktop')
+  $voices = @($s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq 'es' })
+  if (!$voices.Count) { throw 'Spanish SAPI voice required for synthetic STT' }
+  $preferred = $voices | Where-Object { $_.VoiceInfo.Name -eq 'Microsoft Helena Desktop' } | Select-Object -First 1
+  if (!$preferred) { $preferred = $voices[0] }
+  $s.SelectVoice($preferred.VoiceInfo.Name)
   $format = [System.Speech.AudioFormat.SpeechAudioFormatInfo]::new(16000,[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,[System.Speech.AudioFormat.AudioChannel]::Mono)
   $s.SetOutputToAudioStream($pcm,$format)
   $s.Speak($env:AGENDA_SYNTHETIC_UTTERANCE)
@@ -247,6 +252,330 @@ function fixture(now = "2028-01-01T00:00:00Z") {
 }
 
 describe("NLU text job to server turn", () => {
+  it("requires explicit consent and rejects extra or free-form training input", () => {
+    const base = {
+      proposalId: randomUUID(),
+      category: "morning",
+      consent: true,
+    };
+    expect(correction.safeParse(base).success).toBe(true);
+    for (const body of [
+      { ...base, consent: false },
+      { ...base, text: "test" },
+      { ...base, category: "test" },
+      { ...base, audio: "wav" },
+      { category: "morning", proposalId: base.proposalId },
+    ])
+      expect(correction.safeParse(body).success).toBe(false);
+  });
+  it.each([
+    "success",
+    "clarified",
+    "closed",
+    "expired",
+    "multiple",
+    "mixed",
+    "other",
+    "changed",
+    "correction",
+    "interpretation",
+    "low-confidence",
+    "missing-confidence",
+  ])(
+    "binds a separate spoken confirmation to one live own creation (%s)",
+    async (scenario) => {
+      const { db, ticket, token, active, clock } = fixture();
+      let now = clock().getTime();
+      const handsFree = scenario.endsWith("-confidence");
+      const voice = new VoiceReviewSession(
+        db,
+        ticket,
+        () => new Date(now),
+        undefined,
+        randomUUID(),
+        handsFree,
+      );
+      const privacy = await configureVoice(voice, token);
+      const open = vi.fn(() => Readable.from([]));
+      const proposalId = randomUUID();
+      const hear = (
+        text: string,
+        id = proposalId,
+        revision = privacy,
+        confidence?: number,
+      ) =>
+        voice.hearConfirmation(ticket, token, revision, id, open, async () => ({
+          status: "review_required",
+          text,
+          ...(confidence === undefined ? {} : { confidence }),
+        }));
+      active.kind = "STT";
+      const original = await voice.transcribe(
+        ticket,
+        token,
+        privacy,
+        open,
+        async () => ({ status: "review_required", text: creation }),
+      );
+      if (original.status !== "review_required") throw Error("transcript");
+      const view = {
+        proposalId,
+        scope: "OWN",
+        expiresAt: now + 300000,
+        action: scenario === "other" ? "CANCEL_EVENT" : "CREATE_EVENT",
+      };
+      const prepare = vi
+        .spyOn(NluReviewSession.prototype, "prepare")
+        .mockResolvedValue({
+          status: "review",
+          views: scenario === "multiple" ? [view, view] : [view],
+          ...(scenario === "mixed" ? { answers: [{}] } : {}),
+        } as unknown as Awaited<ReturnType<NluReviewSession["prepare"]>>);
+      const click = vi
+        .spyOn(NluReviewSession.prototype, "click")
+        .mockResolvedValue({ status: "created" });
+      try {
+        await voice.prepareReviewed(
+          ticket,
+          token,
+          { revision: original.revision, text: creation, controls: [options] },
+          async () => null,
+        );
+        expect((await hear("confirmo", randomUUID())).status).toBe(
+          "unavailable",
+        );
+        expect((await hear("confirmo", proposalId, privacy + 1)).status).toBe(
+          "unavailable",
+        );
+        expect(open).toHaveBeenCalledTimes(1);
+        if (handsFree) {
+          const confidence = scenario === "low-confidence" ? 0.31 : undefined;
+          expect(
+            (await hear("confirmo cita", proposalId, privacy, confidence))
+              .status,
+          ).toBe("repeat");
+          expect(click).not.toHaveBeenCalled();
+          const recognized = await hear(
+            "confirmo cita",
+            proposalId,
+            privacy,
+            0.94,
+          );
+          if (recognized.status !== "heard")
+            throw Error("Expected final high-confidence turn");
+          expect((await recognized.apply()).status).toBe("created");
+          expect(click).toHaveBeenCalledTimes(1);
+          return;
+        }
+        if (["multiple", "mixed", "other"].includes(scenario)) {
+          expect((await hear("confirmo")).status).toBe("unavailable");
+          expect(open).toHaveBeenCalledTimes(1);
+          return;
+        }
+        if (scenario === "correction" || scenario === "interpretation") {
+          const text =
+            scenario === "correction"
+              ? "confirmo, pero mejor a las once de la mañana"
+              : "dije por la mañana";
+          const result = await hear(text);
+          expect(result.status).toBe("review_required");
+          if (result.status !== "review_required") throw Error("correction");
+          expect(result.text).toBe(text);
+          expect(result.revision).toBeGreaterThan(original.revision);
+          expect((await hear("confirmo")).status).toBe("unavailable");
+          expect(click).not.toHaveBeenCalled();
+          return;
+        }
+        for (const text of [
+          "sí",
+          "no confirmo",
+          "guarda esta cita",
+          "confirmo y cancela",
+          "confirmo confirmo",
+        ])
+          expect((await hear(text)).status).toBe("repeat");
+        if (scenario === "success") {
+          active.kind = "NLU";
+          const learn = vi.fn(async () => true);
+          expect(
+            (await voice.contribute(ticket, randomUUID(), "morning", learn))
+              .status,
+          ).toBe("unavailable");
+          expect(
+            (await voice.contribute(ticket, proposalId, "morning", learn))
+              .status,
+          ).toBe("evaluated");
+          expect(
+            (await voice.contribute(ticket, proposalId, "evening", learn))
+              .status,
+          ).toBe("unavailable");
+          expect(learn).toHaveBeenCalledTimes(1);
+          expect(learn).toHaveBeenCalledWith("morning", {
+            signal: expect.any(AbortSignal),
+            deadline: expect.any(Number),
+            isCurrent: expect.any(Function),
+          });
+          active.kind = "STT";
+        }
+        expect((await hear("confirmó")).status).toBe("repeat_phrase");
+        expect((await hear("confirmó")).status).toBe("repeat");
+        expect((await hear("no guarda esta cita")).status).toBe("repeat");
+        const match = await hear(
+          scenario === "clarified" ? "guarda esta cita" : "confirmo",
+        );
+        const accepted = scenario === "success" || scenario === "clarified";
+        if (match.status !== "heard") throw Error("match");
+        expect(click).not.toHaveBeenCalled();
+        if (scenario === "closed") voice.close();
+        if (scenario === "changed") await voice.configure(token, silent);
+        if (scenario === "expired") now += 300000;
+        expect((await match.apply()).status).toBe(
+          accepted ? "created" : "unavailable",
+        );
+        expect((await match.apply()).status).toBe("unavailable");
+        expect(click).toHaveBeenCalledTimes(accepted ? 1 : 0);
+        if (accepted)
+          expect(click).toHaveBeenCalledWith(token, {
+            action: "confirm",
+            proposalId,
+          });
+      } finally {
+        prepare.mockRestore();
+        click.mockRestore();
+        voice.close();
+      }
+    },
+  );
+
+  it.each(["match", "other-field", "change", "failed-save"])(
+    "learns only a matching saved interpretation (%s)",
+    async (scenario) => {
+      const { db, ticket, token, active, clock } = fixture();
+      const generation = randomUUID();
+      const recordConfirmed = vi.fn(async (_token, _signal, verify) => {
+        const tx = { $queryRaw: vi.fn(async () => [{ id: randomUUID() }]) };
+        expect(
+          await verify(tx, {
+            userId: ticket.actorId,
+            sessionId: ticket.sessionId,
+          }),
+        ).toBe(true);
+        return { status: "recorded" };
+      });
+      const store = {
+        get: vi.fn(async () => ({ status: "ok", enabled: true, generation })),
+        recordConfirmed,
+      };
+      const voice = new VoiceReviewSession(
+        db,
+        ticket,
+        clock,
+        store as never,
+        randomUUID(),
+      );
+      const privacy = await configureVoice(voice, token);
+      const open = () => Readable.from([]);
+      active.kind = "STT";
+      const initial = await voice.transcribe(
+        ticket,
+        token,
+        privacy,
+        open,
+        async () => ({ status: "review_required", text: creation }),
+      );
+      if (initial.status !== "review_required") throw Error("initial");
+      const id1 = randomUUID(),
+        id2 = randomUUID();
+      const fields = {
+        title: "Visita",
+        reason: "Consulta",
+        place: "Centro",
+        timeZone: "America/Mexico_City",
+        startsAt: "2026-06-13T22:00:00-06:00",
+        endsAt: "2026-06-13T23:00:00-06:00",
+        modality: "VIRTUAL",
+        visibility: "PRIVATE",
+        priority: "NORMAL",
+      };
+      const view = (id: string, values: object) => ({
+        proposalId: id,
+        expiresAt: clock().getTime() + 300000,
+        scope: "OWN",
+        action: "CREATE_EVENT",
+        fields: values,
+      });
+      const prepare = vi
+        .spyOn(NluReviewSession.prototype, "prepare")
+        .mockResolvedValueOnce({
+          status: "review",
+          views: [view(id1, fields)],
+        } as never)
+        .mockResolvedValueOnce({
+          status: "review",
+          views: [
+            view(id2, {
+              ...fields,
+              startsAt: "2026-06-13T10:00:00-06:00",
+              endsAt: "2026-06-13T11:00:00-06:00",
+              ...(scenario === "other-field" ? { place: "Otro" } : {}),
+            }),
+          ],
+        } as never);
+      const click = vi
+        .spyOn(NluReviewSession.prototype, "click")
+        .mockResolvedValue({
+          status: scenario === "failed-save" ? "overlap" : "created",
+        } as never);
+      try {
+        await voice.prepareReviewed(
+          ticket,
+          token,
+          { revision: initial.revision, text: creation, controls: [options] },
+          async () => null,
+        );
+        const text =
+          scenario === "change"
+            ? "mejor a las diez de la mañana"
+            : "dije por la mañana";
+        const correction = await voice.hearConfirmation(
+          ticket,
+          token,
+          privacy,
+          id1,
+          open,
+          async () => ({ status: "review_required", text }),
+        );
+        if (correction.status !== "review_required") throw Error("correction");
+        await voice.prepareReviewed(
+          ticket,
+          token,
+          {
+            revision: correction.revision,
+            text: creation,
+            controls: [options],
+          },
+          async () => null,
+        );
+        await voice.click(token, { action: "confirm", proposalId: id2 });
+        expect(recordConfirmed).toHaveBeenCalledTimes(
+          scenario === "match" ? 1 : 0,
+        );
+        if (scenario === "match")
+          expect(recordConfirmed.mock.calls[0][1]).toMatchObject({
+            previous: "pm",
+            corrected: "am",
+            deduplicationId: id2,
+            consentToken: generation,
+            outcome: "saved",
+          });
+      } finally {
+        prepare.mockRestore();
+        click.mockRestore();
+        voice.close();
+      }
+    },
+  );
+
   it("requires explicit voice privacy for the current authenticated session before opening audio", async () => {
     const { db, clock, ticket, token, active, state } = fixture();
     active.kind = "STT";
@@ -2124,12 +2453,9 @@ describe("NLU text job to server turn", () => {
     "asks for a literal title after spoken completion and binds only its reviewed revision",
     async () => {
       const wav = await syntheticWav("completion");
-      const lab = join(
-        process.env.LOCALAPPDATA!,
-        "AgendaVirtual",
-        "ML",
-        "stt-lab",
-      );
+      const lab =
+        process.env.AGENDA_STT_SYNTHETIC_LAB ??
+        join(process.env.LOCALAPPDATA!, "AgendaVirtual", "ML", "stt-lab");
       const source = resolve("packages/agenda_nlu/src");
       const transcribe = pythonWavTranscription(
         join(lab, "venv", "Scripts", "python.exe"),
@@ -2137,14 +2463,15 @@ describe("NLU text job to server turn", () => {
         join(lab, "vosk-model-small-es-0.42"),
       );
       const infer = pythonTextInference(
-        join(
-          homedir(),
-          ".codex",
-          "venvs",
-          "agenda-torch",
-          "Scripts",
-          "python.exe",
-        ),
+        process.env.AGENDA_PYTHON ??
+          join(
+            homedir(),
+            ".codex",
+            "venvs",
+            "agenda-torch",
+            "Scripts",
+            "python.exe",
+          ),
         source,
         process.env.LOCALAPPDATA!,
         "experimental-titles-int8",
@@ -2231,12 +2558,9 @@ describe("NLU text job to server turn", () => {
     "prepares a %s creation from reviewed audio without writes",
     async (utterance) => {
       const wav = await syntheticWav(utterance);
-      const lab = join(
-        process.env.LOCALAPPDATA!,
-        "AgendaVirtual",
-        "ML",
-        "stt-lab",
-      );
+      const lab =
+        process.env.AGENDA_STT_SYNTHETIC_LAB ??
+        join(process.env.LOCALAPPDATA!, "AgendaVirtual", "ML", "stt-lab");
       const source = resolve("packages/agenda_nlu/src");
       const transcribe = pythonWavTranscription(
         join(lab, "venv", "Scripts", "python.exe"),
@@ -2244,14 +2568,15 @@ describe("NLU text job to server turn", () => {
         join(lab, "vosk-model-small-es-0.42"),
       );
       const infer = pythonTextInference(
-        join(
-          homedir(),
-          ".codex",
-          "venvs",
-          "agenda-torch",
-          "Scripts",
-          "python.exe",
-        ),
+        process.env.AGENDA_PYTHON ??
+          join(
+            homedir(),
+            ".codex",
+            "venvs",
+            "agenda-torch",
+            "Scripts",
+            "python.exe",
+          ),
         source,
         process.env.LOCALAPPDATA!,
         utterance === "civil"
@@ -2391,12 +2716,9 @@ describe("NLU text job to server turn", () => {
     "answers an unedited spoken query across local midnight",
     async () => {
       const wav = await syntheticWav("tomorrow");
-      const lab = join(
-        process.env.LOCALAPPDATA!,
-        "AgendaVirtual",
-        "ML",
-        "stt-lab",
-      );
+      const lab =
+        process.env.AGENDA_STT_SYNTHETIC_LAB ??
+        join(process.env.LOCALAPPDATA!, "AgendaVirtual", "ML", "stt-lab");
       const source = resolve("packages/agenda_nlu/src");
       const transcribe = pythonWavTranscription(
         join(lab, "venv", "Scripts", "python.exe"),
@@ -2404,14 +2726,15 @@ describe("NLU text job to server turn", () => {
         join(lab, "vosk-model-small-es-0.42"),
       );
       const infer = pythonTextInference(
-        join(
-          homedir(),
-          ".codex",
-          "venvs",
-          "agenda-torch",
-          "Scripts",
-          "python.exe",
-        ),
+        process.env.AGENDA_PYTHON ??
+          join(
+            homedir(),
+            ".codex",
+            "venvs",
+            "agenda-torch",
+            "Scripts",
+            "python.exe",
+          ),
         source,
         process.env.LOCALAPPDATA!,
         "experimental-int8",
@@ -2471,12 +2794,9 @@ describe("NLU text job to server turn", () => {
     "reviews synthetic speech through the local STT and NLU processes without writes",
     async () => {
       const wav = await syntheticWav();
-      const lab = join(
-        process.env.LOCALAPPDATA!,
-        "AgendaVirtual",
-        "ML",
-        "stt-lab",
-      );
+      const lab =
+        process.env.AGENDA_STT_SYNTHETIC_LAB ??
+        join(process.env.LOCALAPPDATA!, "AgendaVirtual", "ML", "stt-lab");
       const source = resolve("packages/agenda_nlu/src");
       const transcribe = pythonWavTranscription(
         join(lab, "venv", "Scripts", "python.exe"),
@@ -2484,14 +2804,15 @@ describe("NLU text job to server turn", () => {
         join(lab, "vosk-model-small-es-0.42"),
       );
       const infer = pythonTextInference(
-        join(
-          homedir(),
-          ".codex",
-          "venvs",
-          "agenda-torch",
-          "Scripts",
-          "python.exe",
-        ),
+        process.env.AGENDA_PYTHON ??
+          join(
+            homedir(),
+            ".codex",
+            "venvs",
+            "agenda-torch",
+            "Scripts",
+            "python.exe",
+          ),
         source,
         process.env.LOCALAPPDATA!,
         "experimental-subwords",

@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   AppState,
@@ -71,6 +72,7 @@ export function PushConsent(props: ConsentProps) {
 }
 
 function SessionConsent({ locale, session, onUnauthorized }: ConsentProps) {
+  const { themed } = useNativeTheme();
   const es = locale === "es-MX";
   const [active, setActive] = useState(AppState.currentState === "active");
   const [preparing, setPreparing] = useState(false);
@@ -322,38 +324,45 @@ function SessionConsent({ locale, session, onUnauthorized }: ConsentProps) {
       accessibilityState={{ disabled: busy || disabled, busy }}
       disabled={busy || disabled}
       onPress={action}
-      style={{
-        padding: 12,
-        borderWidth: 1,
-        opacity: busy || disabled ? 0.6 : 1,
-      }}
+      style={[
+        themed.outline,
+        {
+          padding: 12,
+          borderWidth: 1,
+          opacity: busy || disabled ? 0.6 : 1,
+        },
+      ]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ padding: 12, gap: 10 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Notificaciones push" : "Push notifications"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Solo se solicitará permiso al elegir Activar. El buzón interno funciona sin push; los avisos no tienen entrega garantizada."
           : "Permission is requested only when you choose Enable. The internal inbox works without push; delivery is not guaranteed."}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "El envío push todavía no está habilitado."
           : "Push delivery is not enabled yet."}
       </Text>
       {!configured && (
-        <Text>
+        <Text style={themed.text}>
           {es
             ? "Falta el identificador del proyecto Expo y la configuración de plataforma."
             : "The Expo project identifier and platform setup are missing."}
         </Text>
       )}
-      {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
+      {message ? (
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
       {!pending &&
         button(
           es ? "Activar en este dispositivo" : "Enable on this device",

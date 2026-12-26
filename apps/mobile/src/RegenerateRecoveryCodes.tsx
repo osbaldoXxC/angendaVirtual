@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -14,6 +15,7 @@ export function RegenerateRecoveryCodes({
   onIssued(codes: string[]): void;
   onClose(): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX";
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -311,37 +313,45 @@ export function RegenerateRecoveryCodes({
       accessibilityState={{ disabled: busy || disabled }}
       disabled={busy || disabled}
       onPress={action}
-      style={{
-        padding: 12,
-        borderWidth: 1,
-        opacity: busy || disabled ? 0.6 : 1,
-      }}
+      style={[
+        themed.outline,
+        {
+          padding: 12,
+          borderWidth: 1,
+          opacity: busy || disabled ? 0.6 : 1,
+        },
+      ]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 10 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Regenerar códigos" : "Regenerate codes"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Al confirmar, los códigos anteriores dejarán de funcionar. Guarda los nuevos: solo se mostrarán una vez."
           : "On confirmation, previous codes will stop working. Save the new codes: they will be shown only once."}
       </Text>
-      {message ? <Text accessibilityRole="alert">{message}</Text> : null}
+      {message ? (
+        <Text style={themed.text} accessibilityRole="alert">
+          {message}
+        </Text>
+      ) : null}
       {!uncertain &&
         (!challenge && !proof ? (
           <>
-            <Text>{es ? "Contraseña" : "Password"}</Text>
+            <Text style={themed.text}>{es ? "Contraseña" : "Password"}</Text>
             <TextInput
+              placeholderTextColor={palette.muted}
               accessibilityLabel={es ? "Contraseña" : "Password"}
               secureTextEntry
               editable={!busy}
               value={password}
               onChangeText={setPassword}
-              style={{ borderWidth: 1, padding: 8 }}
+              style={[themed.input, { borderWidth: 1, padding: 8 }]}
             />
             {button(
               es ? "Continuar" : "Continue",
@@ -351,8 +361,11 @@ export function RegenerateRecoveryCodes({
           </>
         ) : challenge ? (
           <>
-            <Text>{es ? "Código de verificación" : "Verification code"}</Text>
+            <Text style={themed.text}>
+              {es ? "Código de verificación" : "Verification code"}
+            </Text>
             <TextInput
+              placeholderTextColor={palette.muted}
               accessibilityLabel={
                 es ? "Código de verificación" : "Verification code"
               }
@@ -360,10 +373,10 @@ export function RegenerateRecoveryCodes({
               editable={!busy}
               value={code}
               onChangeText={(value) => setCode(value.toUpperCase())}
-              style={{ borderWidth: 1, padding: 8 }}
+              style={[themed.input, { borderWidth: 1, padding: 8 }]}
             />
             {button(es ? "Verificar" : "Verify", () => void verify())}
-            <Text>
+            <Text style={themed.text}>
               {es
                 ? "El servidor puede limitar los reenvíos y no confirma la entrega."
                 : "The server may limit resends and does not confirm delivery."}

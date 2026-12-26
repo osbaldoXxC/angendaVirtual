@@ -25,7 +25,16 @@ function send(path: string, options: RequestInit = {}): Promise<Response> {
 }
 
 export function post(path: string, body: object): Promise<Response> {
-  return send(path, { method: "POST", body: JSON.stringify(body) });
+  const remember = [
+    "/api/v1/auth/email/verify",
+    "/api/v1/auth/login",
+    "/api/v1/auth/login/verify",
+  ].includes(path);
+  return send(path, {
+    method: "POST",
+    body: JSON.stringify(body),
+    ...(remember ? { headers: { "X-Agenda-Remember": "1" } } : {}),
+  });
 }
 
 /** Only safe reads are retried, and refresh itself is never retried. */

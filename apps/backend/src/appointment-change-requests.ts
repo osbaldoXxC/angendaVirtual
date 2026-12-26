@@ -89,7 +89,7 @@ export async function createAppointmentChangeRequest(
     `;
     const events = await tx.$queryRaw<Event[]>`
       SELECT version, visibility, starts_at, cancelled_at, deleted_at, completed_at FROM timed_appointments
-      WHERE id = ${input.appointmentId}::uuid AND owner_id = ${ownerId}::uuid FOR UPDATE
+      WHERE id = ${input.appointmentId}::uuid AND owner_id = ${ownerId}::uuid AND agenda_viewer_allowed(viewer_links, owner_id, ${actor.userId}::uuid) AND agenda_viewer_allowed(viewer_links, owner_id, ${reassignment?.targetAssigneeId ?? actor.userId}::uuid) FOR UPDATE
     `;
     const requesterLink = links.find(
       (link) => link.assistant_id === actor.userId,
@@ -261,7 +261,7 @@ export async function resolveAppointmentChangeRequest(
     `;
     const events = await tx.$queryRaw<Event[]>`
       SELECT version, visibility, starts_at, cancelled_at, deleted_at, completed_at FROM timed_appointments
-      WHERE id = ${appointmentId}::uuid AND owner_id = ${ownerId}::uuid FOR UPDATE
+      WHERE id = ${appointmentId}::uuid AND owner_id = ${ownerId}::uuid AND agenda_viewer_allowed(viewer_links, owner_id, ${requesterId}::uuid) FOR UPDATE
     `;
     const requests = await tx.$queryRaw<LockedRequest[]>`
       SELECT status, expires_at, base_version, link_revision, resolved_by, reason

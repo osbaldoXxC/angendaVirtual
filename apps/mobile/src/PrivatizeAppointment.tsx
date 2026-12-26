@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { Locale } from "./strings";
@@ -72,6 +73,7 @@ export function PrivatizeAppointment({
   onChanged(): void;
   onClose(): void;
 }) {
+  const { themed } = useNativeTheme();
   const t = copy[locale];
   const [preview, setPreview] = useState<Preview | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -217,21 +219,27 @@ export function PrivatizeAppointment({
       accessibilityState={{ disabled: busy || disabled }}
       disabled={busy || disabled}
       onPress={action}
-      style={{
-        padding: 12,
-        borderWidth: 1,
-        borderRadius: 6,
-        opacity: busy || disabled ? 0.6 : 1,
-      }}
+      style={[
+        themed.outline,
+        {
+          padding: 12,
+          borderWidth: 1,
+          borderRadius: 6,
+          opacity: busy || disabled ? 0.6 : 1,
+        },
+      ]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 10, paddingTop: 12 }}>
-      <Text accessibilityRole="header">{t.title}</Text>
+      <Text style={themed.text} accessibilityRole="header">
+        {t.title}
+      </Text>
       {status && (
         <Text
+          style={themed.text}
           accessibilityRole={status === "loading" ? "text" : "alert"}
           accessibilityLiveRegion="polite"
         >
@@ -240,13 +248,15 @@ export function PrivatizeAppointment({
       )}
       {preview && (
         <>
-          <Text>{preview.removedAssignments.length ? t.impact : t.none}</Text>
+          <Text style={themed.text}>
+            {preview.removedAssignments.length ? t.impact : t.none}
+          </Text>
           {preview.removedAssignments.map((item) => (
-            <Text selectable key={item.id}>
+            <Text style={themed.text} selectable key={item.id}>
               {item.assigneeId}
             </Text>
           ))}
-          <Text>{t.history}</Text>
+          <Text style={themed.text}>{t.history}</Text>
           {!pending && button(t.confirm, confirm)}
         </>
       )}

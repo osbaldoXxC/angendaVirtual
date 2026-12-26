@@ -51,7 +51,7 @@ export async function listAppointmentAssignments(
       Array<{ version: number; visibility: string; deleted_at: Date | null }>
     >`
       SELECT version, visibility, deleted_at FROM timed_appointments
-      WHERE id = ${target.data}::uuid AND owner_id = ${scope.owner_id}::uuid FOR UPDATE
+      WHERE id = ${target.data}::uuid AND owner_id = ${scope.owner_id}::uuid AND agenda_viewer_allowed(viewer_links, owner_id, ${actor.userId}::uuid) FOR UPDATE
     `;
     if (
       !appointment ||
@@ -156,7 +156,7 @@ export async function acknowledgeOwnAssignment(
       }>
     >`
       SELECT version, visibility, starts_at, deleted_at, cancelled_at, completed_at FROM timed_appointments
-      WHERE id = ${scope.appointment_id}::uuid AND owner_id = ${scope.owner_id}::uuid FOR UPDATE
+      WHERE id = ${scope.appointment_id}::uuid AND owner_id = ${scope.owner_id}::uuid AND agenda_viewer_allowed(viewer_links, owner_id, ${actor.userId}::uuid) FOR UPDATE
     `;
     const [assignment] = await tx.$queryRaw<
       Array<{

@@ -1,3 +1,4 @@
+import { loginOnVerifiedDevice, type DeviceAttempt } from "./trusted-device.js";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import type { NormalizedEmailIdentity } from "./email-identity.js";
@@ -59,11 +60,14 @@ export function createLoginStartService(deps: LoginStartDependencies) {
   const key = Uint8Array.from(deps.hmacKey);
   const { prisma, reserveAdmission, provider, clock } = deps;
   return {
-    async start(input: {
-      email: string;
-      password: string;
-      ip: string;
-    }): Promise<{ challengeId: string; attemptToken: string } | null> {
+    async start(
+      input: {
+        email: string;
+        password: string;
+        ip: string;
+      },
+      attempt?: DeviceAttempt,
+    ): Promise<{ challengeId: string; attemptToken: string } | null> {
       const identity = parseRegistrationEmail(input.email);
       const ip = canonicalLoginIp(input.ip);
       if (!identity || ip === null || typeof reserveAdmission !== "function")
@@ -125,6 +129,16 @@ export function createLoginStartService(deps: LoginStartDependencies) {
 
           const now = new Date(clock());
           if (!Number.isFinite(now.getTime())) return null;
+          if (attempt) {
+            const result = await loginOnVerifiedDevice(
+              tx,
+              userId,
+              attempt,
+              now,
+            );
+            if (result) return { deviceResult: result };
+            if (attempt.selectedSessionId) return null;
+          }
           const active = await tx.loginChallenge.findFirst({
             where: {
               userId,
@@ -160,6 +174,10 @@ export function createLoginStartService(deps: LoginStartDependencies) {
       );
 
       if (!issued) return null;
+      if (issued.deviceResult) {
+        attempt?.complete(issued.deviceResult);
+        return null;
+      }
 
       // Dispatch only after commit. Acceptance or failure cannot replace the challenge.
       try {

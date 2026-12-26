@@ -1,0 +1,828 @@
+.assistant-conversation {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 760px;
+  min-height: 430px;
+  color: var(--ink);
+}
+.assistant-conversation .assistant-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 17px;
+}
+.assistant-conversation .assistant-heading h2 {
+  margin: 0;
+}
+.assistant-conversation .assistant-heading p {
+  color: var(--muted);
+  margin: 5px 0 0;
+}
+.assistant-conversation > .muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.assistant-conversation .assistant-user-message {
+  align-self: flex-end;
+  max-width: 85%;
+  margin: 0;
+  padding: 15px 18px;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--primary-bg);
+  color: var(--on-primary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.assistant-conversation > article,
+.assistant-conversation .assistant-proposal {
+  padding: 17px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.assistant-conversation article h3 {
+  margin: 0 0 16px;
+  font-size: 1rem;
+}
+.assistant-conversation .assistant-pending {
+  display: table;
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: var(--ds-color-warning-surface);
+  color: var(--ds-color-warning);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.assistant-conversation button {
+  cursor: pointer;
+}
+.assistant-conversation button:disabled {
+  cursor: not-allowed;
+}
+.assistant-conversation :focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.assistant-conversation .assistant-voice {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+.assistant-conversation .assistant-voice label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+.assistant-conversation .assistant-voice details {
+  margin: 10px 0;
+}
+.assistant-conversation .assistant-voice-active {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.av-assistant .auth-panel.assistant-conversation {
+  width: 100%;
+  max-width: 760px;
+  min-height: calc(100dvh - 130px);
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  gap: 20px;
+  font-size: 16px;
+}
+.assistant-conversation .assistant-heading h2 {
+  font-size: 1.6rem;
+  letter-spacing: -0.035em;
+}
+.assistant-conversation .assistant-heading p {
+  font-size: 0.92rem;
+}
+.assistant-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.assistant-user-message svg {
+  vertical-align: middle;
+}
+.assistant-conversation .assistant-question {
+  margin: 0;
+}
+.assistant-question + .assistant-question {
+  margin-top: -12px;
+}
+.av-assistant .assistant-draft {
+  display: grid;
+  gap: 12px;
+}
+.assistant-draft h3,
+.assistant-draft label {
+  margin: 0;
+}
+.assistant-draft summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.assistant-draft label {
+  display: grid;
+  gap: 5px;
+}
+.assistant-draft details[open] label {
+  margin-top: 10px;
+}
+.assistant-visit {
+  display: grid;
+  gap: 14px;
+  width: min(100%, 34rem);
+  align-self: flex-start;
+}
+.assistant-visit :is(h3, p) {
+  margin: 0;
+}
+.assistant-visit .visit-summary {
+  display: grid;
+  gap: 3px;
+  padding-left: 12px;
+  border-left: 3px solid var(--accent);
+}
+.assistant-visit :is(.visit-summary span, p, summary) {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.assistant-visit summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.assistant-visit label {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+}
+.assistant-visit h3 {
+  font-size: 1.05rem;
+}
+.assistant-visit p + h3 {
+  margin-top: 6px;
+}
+.assistant-visit :is(.visit-choices, .visit-links) {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.agenda-app .assistant-visit .visit-choices button {
+  flex: 1 0 auto;
+  margin: 0;
+  color: var(--accent);
+  background: var(--tint);
+  border: 1px solid transparent;
+  min-height: 44px;
+  border-radius: 12px;
+}
+.agenda-app .assistant-visit .visit-choices button:hover {
+  border-color: var(--accent);
+}
+.agenda-app .assistant-visit .visit-links button {
+  padding: 4px;
+  margin: 0;
+  border: none;
+  color: var(--accent);
+  background: transparent;
+}
+.assistant-visit .visit-voice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.assistant-visit .visit-voice button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 12px;
+  min-height: 44px;
+  margin: 0;
+}
+.assistant-visit .visit-voice button:first-of-type {
+  flex: 1;
+  color: var(--on-primary);
+  background: var(--primary-bg);
+}
+.assistant-visit .visit-links {
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+}
+.assistant-turn .assistant-reply {
+  margin: 0;
+}
+.assistant-proposal dl {
+  display: grid;
+  grid-template-columns: minmax(6rem, auto) minmax(0, 1fr);
+  gap: 0.4rem 1rem;
+  font-size: 0.9rem;
+}
+.assistant-proposal dt {
+  color: var(--muted);
+}
+.assistant-proposal dd {
+  margin: 0;
+}
+
+.assistant-proposal > button {
+  margin: 4px 8px 4px 0;
+  min-height: 46px;
+}
+.agenda-app .assistant-confirm,
+.agenda-app .assistant-composer button[type="submit"] {
+  background: var(--primary-bg);
+  border-color: transparent;
+  color: var(--on-primary);
+  font-weight: 600;
+}
+.assistant-feedback {
+  order: 2;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.assistant-feedback summary {
+  cursor: pointer;
+  padding-block: 0.35rem;
+}
+.assistant-end {
+  order: 2;
+  margin-top: auto;
+  scroll-margin-bottom: 255px;
+}
+.assistant-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.agenda-app .assistant-conversation .assistant-composer {
+  order: 4;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: none;
+  border: 1px solid var(--edge);
+  border-radius: 17px;
+  background: var(--surface);
+  padding: 10px;
+}
+.agenda-app .assistant-composer .assistant-entry {
+  display: block;
+  min-width: 0;
+  margin: 0;
+}
+.agenda-app .assistant-composer .assistant-entry textarea {
+  background: transparent;
+  display: block;
+  width: 100%;
+  max-width: none;
+  min-height: 44px;
+  max-height: 9rem;
+  field-sizing: content;
+  resize: none;
+  padding: 10px 6px;
+  border: none;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.5;
+}
+.assistant-entry textarea::placeholder {
+  color: var(--muted);
+}
+.agenda-app .assistant-conversation .assistant-composer:has(.assistant-mic) {
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+}
+.agenda-app .assistant-composer :is(.assistant-options, .assistant-mic) {
+  display: grid;
+  place-items: center;
+  border: none;
+  padding: 0;
+  width: 42px;
+  height: 44px;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+}
+.agenda-app .assistant-composer .assistant-mic,
+.agenda-app .assistant-composer .assistant-options[aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.assistant-mic[data-recording="true"] svg {
+  fill: currentColor;
+}
+.av-assistant
+  .assistant-conversation
+  > :is(
+    .assistant-voice,
+    .assistant-voice-active,
+    .assistant-recording,
+    .assistant-transcript-hint
+  ) {
+  order: 3;
+  margin: 0;
+  min-width: 0;
+  font-size: 0.9rem;
+}
+.av-assistant .assistant-conversation .assistant-voice {
+  background: var(--surface);
+}
+.assistant-voice summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.assistant-voice label input[type="checkbox"] {
+  width: auto;
+  min-height: auto;
+}
+.assistant-conversation .assistant-welcome {
+  text-align: center;
+  margin: auto 0 0;
+  font-weight: 600;
+  font-size: clamp(1.1rem, 3vw, 1.5rem);
+  letter-spacing: -0.025em;
+}
+.av-assistant .assistant-conversation > section[aria-label] {
+  padding: 16px;
+  min-width: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.av-assistant .assistant-conversation > section[aria-label] :is(input, select) {
+  min-width: 0;
+  width: 100%;
+}
+@media (max-width: 520px) {
+  .agenda-app .assistant-conversation .assistant-composer {
+    padding: 6px;
+    gap: 3px;
+  }
+  .agenda-app .assistant-composer :is(.assistant-options, .assistant-mic) {
+    width: 38px;
+  }
+  .agenda-app .assistant-composer .assistant-entry {
+    grid-column: 1/-1;
+  }
+  .agenda-app .assistant-conversation .assistant-composer .assistant-options {
+    grid-column: 1 / 2;
+    justify-self: start;
+  }
+  .assistant-composer .assistant-mic {
+    grid-column: -3 / -2;
+  }
+  .assistant-composer button[type="submit"] {
+    grid-column: -2 / -1;
+  }
+  .assistant-composer .assistant-preferences {
+    grid-row: 3;
+  }
+}
+.agenda-app .assistant-composer .assistant-send {
+  font-size: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  padding: 0;
+}
+.assistant-send::before {
+  content: "↑";
+  font-size: 1.25rem;
+}
+.assistant-composer .assistant-preferences {
+  grid-area: 2/1/3/-1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+  font-size: 0.85rem;
+}
+.assistant-preferences p {
+  grid-column: 1/-1;
+  color: var(--muted);
+}
+.assistant-preferences :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+.assistant-preferences[data-expanded="false"] {
+  display: none;
+}
+@media (max-width: 760px) {
+  .av-assistant .auth-panel.assistant-conversation {
+    min-height: calc(100dvh - 190px);
+    font-size: 14px;
+  }
+  .assistant-conversation .assistant-heading h2 {
+    font-size: 1.25rem;
+  }
+  .assistant-proposal dl {
+    font-size: 0.82rem;
+    gap: 0.5rem;
+  }
+  .assistant-conversation .assistant-user-message {
+    max-width: 90%;
+  }
+}
+
+.av-assistant:has(> .chat-history) {
+  display: grid;
+  grid-template-columns: clamp(210px, 19vw, 270px) minmax(0, 1fr);
+  gap: clamp(20px, 3vw, 52px);
+  align-items: start;
+}
+.av-assistant:has(> .chat-history) .assistant-conversation {
+  min-width: 0;
+  margin: 0 auto;
+}
+.chat-history {
+  position: sticky;
+  top: 16px;
+  min-width: 0;
+  max-height: calc(100dvh - 44px);
+  overflow: auto;
+  padding: 14px;
+  background: var(--canvas);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.chat-tools {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.chat-tools select,
+.agenda-app .chat-toggle {
+  display: none;
+}
+.agenda-app .chat-new {
+  width: 100%;
+  min-height: 44px;
+  background: var(--primary-bg);
+  color: var(--on-primary);
+  border: 0;
+  font-weight: 600;
+  border-radius: 10px;
+}
+.chat-recents h2 {
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  margin: 22px 10px 10px;
+  color: var(--muted);
+}
+.chat-recents p {
+  color: var(--muted);
+  font-size: 0.9rem;
+  padding-inline: 10px;
+}
+.chat-recents ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+.chat-recents li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  align-items: center;
+  border-radius: 10px;
+}
+.chat-recents li:hover,
+.chat-recents li:focus-within {
+  background: var(--surface);
+}
+.chat-recents li[data-selected="true"] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.agenda-app .chat-recents button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.agenda-app .chat-item {
+  min-width: 0;
+  padding: 10px 4px 10px 10px;
+  display: grid;
+  gap: 3px;
+  font-size: 14px;
+}
+.chat-item span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 550;
+}
+.chat-item time {
+  font-size: 12px;
+  color: var(--muted);
+}
+.agenda-app .chat-more {
+  padding: 0;
+  justify-self: center;
+  width: 32px;
+  min-height: 36px;
+  text-align: center;
+  font-size: 12px;
+}
+.agenda-app .chat-more:hover,
+.agenda-app .chat-more[aria-expanded="true"],
+.agenda-app .chat-item-actions button:hover {
+  background: var(--tint);
+}
+.chat-item-actions {
+  grid-column: 1/-1;
+  margin: 0 4px 6px;
+  display: grid;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 4px;
+  border-radius: 10px;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.agenda-app .chat-recents .chat-danger {
+  color: var(--ds-color-error);
+}
+.chat-dialog {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 24px;
+  width: min(410px, calc(100vw - 32px));
+  box-shadow: 0 16px 60px var(--ds-color-scrim);
+}
+.chat-dialog::backdrop {
+  background: var(--ds-color-scrim);
+}
+.chat-dialog h2,
+.chat-dialog p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.chat-dialog h2 {
+  font-size: 20px;
+}
+.agenda-app .chat-dialog form {
+  margin: 0;
+  display: grid;
+  gap: 18px;
+}
+.chat-dialog form > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.agenda-app .chat-dialog input {
+  width: 100%;
+  margin-top: 6px;
+}
+@media (max-width: 1040px) {
+  .av-assistant:has(> .chat-history) {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .chat-history {
+    position: static;
+    max-height: none;
+    width: 100%;
+    padding: 8px;
+    border-radius: 12px;
+  }
+  .agenda-app .chat-toggle,
+  .chat-tools select {
+    display: block;
+    min-height: 40px;
+  }
+  .chat-tools select {
+    flex: 1;
+    min-width: 0;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    padding: 6px;
+  }
+  .agenda-app .chat-toggle {
+    width: 40px;
+    padding: 0;
+  }
+  .agenda-app .chat-new {
+    width: auto;
+    min-height: 40px;
+    font-size: 13px;
+    padding: 6px 10px;
+  }
+  .chat-history[data-expanded="false"] .chat-recents {
+    display: none;
+  }
+  .chat-recents {
+    max-height: 50dvh;
+    overflow-y: auto;
+    padding: 4px;
+  }
+  .av-assistant:has(> .chat-history) .assistant-conversation {
+    min-height: calc(100dvh - 258px);
+  }
+}
+.chat-archive {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.chat-archive p {
+  margin: 0;
+}
+.assistant-reply {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistant-conversation > .visit-voice {
+  order: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.assistant-conversation > .visit-voice button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ari-correction > button {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.86rem;
+  padding: 4px;
+}
+.ari-correction form {
+  background: var(--tint);
+  padding: 12px;
+  border-radius: 12px;
+  font-size: 0.9rem;
+}
+.assistant-proposal .visit-voice {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.assistant-proposal .visit-voice button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ari-call-bar,
+.ari-call-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  margin: 10px 0;
+  background: var(--tint);
+  border-radius: 16px;
+  color: var(--ink);
+}
+.ari-call-bar {
+  position: sticky;
+  z-index: 3;
+  top: 4px;
+  justify-content: space-between;
+}
+.ari-call-bar strong {
+  font-size: 0.94rem;
+}
+.ari-call-bar button {
+  color: var(--ds-color-error);
+  background: var(--surface);
+  border-color: var(--ds-color-error);
+}
+.ari-call-option p,
+.visit-voice p {
+  font-size: 0.88rem;
+  margin: 0;
+  flex-basis: 100%;
+}
+.ari-call-option button {
+  color: var(--accent);
+  font-weight: 650;
+}
+.assistant-heading > button {
+  flex: none;
+  white-space: nowrap;
+}
+.chat-history .chat-recents li {
+  min-width: 0;
+}
+.chat-history .chat-recents ul {
+  grid-template-columns: minmax(0, 1fr);
+}
+.chat-dialog label {
+  min-width: 0;
+}
+.chat-dialog input {
+  min-width: 0;
+}
+
+.assistant-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.assistant-heading h2 img {
+  background: var(--tint);
+  border-radius: 50%;
+  object-fit: contain;
+}
+.av-assistant .assistant-proposal {
+  display: flex;
+  align-items: start;
+  flex-wrap: wrap;
+  gap: 8px 0;
+  padding: 20px;
+  border-radius: 20px;
+}
+.assistant-proposal > :not(button) {
+  flex-basis: 100%;
+  margin: 0;
+}
+.assistant-proposal .assistant-pending {
+  order: -1;
+  flex-basis: auto;
+  margin: 0 0 4px;
+  background: var(--ds-color-warning-surface);
+  color: var(--ink);
+}
+.assistant-conversation .assistant-proposal h3 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+.assistant-conversation .assistant-proposal > button {
+  border-radius: 24px;
+}
+.assistant-conversation .assistant-proposal > button:not(.assistant-confirm) {
+  background: var(--tint);
+  color: var(--accent);
+}
+
+.agenda-app .assistant-conversation .assistant-composer {
+  gap: var(--ds-space-xs);
+  border-radius: var(--ds-radius-dialog);
+  padding: var(--ds-space-sm);
+}
+
+.agenda-app .assistant-composer :is(.assistant-mic, .assistant-options),
+.agenda-app .assistant-composer button[type="submit"],
+.agenda-app .chat-tools :is(.chat-toggle, .chat-new, select) {
+  min-inline-size: var(--ds-layout-touch);
+  min-block-size: var(--ds-layout-touch);
+  border-radius: var(--ds-radius-control);
+}
+
+.agenda-app .assistant-composer .assistant-mic[data-recording="true"],
+.agenda-app .chat-dialog .chat-delete {
+  background: var(--ds-color-error-surface);
+  color: var(--ds-color-error);
+  border-color: var(--ds-color-error);
+}
+
+.chat-history {
+  border-radius: var(--ds-radius-panel);
+  padding: var(--ds-space-md);
+}
+
+.chat-dialog {
+  border-radius: var(--ds-radius-dialog);
+  padding: var(--ds-space-xl);
+  box-shadow: var(--ds-shadow-overlay);
+}
+
+.chat-dialog::backdrop {
+  background: var(--ds-color-scrim);
+}
