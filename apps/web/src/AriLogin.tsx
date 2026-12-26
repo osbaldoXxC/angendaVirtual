@@ -1,3 +1,4 @@
+import { images } from "./brand-assets";
 import { useEffect, useRef } from "react";
 import type { Locale } from "./messages";
 
@@ -121,6 +122,224 @@ function MobileFace() {
     </g>
   );
 }
+// The backdrop has its own coordinates so resizing never changes Ari's gaze.
+function MoonGarden() {
+  return (
+    <div className="ari-garden" aria-hidden="true">
+      <svg className="ari-moon" viewBox="0 0 360 360">
+        <defs>
+          <radialGradient id="moonlight" cx=".48" cy=".13" r=".86">
+            <stop stopColor="var(--ds-color-scene-light)" />
+            <stop offset=".58" stopColor="var(--ds-color-scene-bright)" />
+            <stop offset="1" stopColor="var(--ds-color-primary-glow)" />
+          </radialGradient>
+          <linearGradient id="moon-rim" x2="0" y2="1">
+            <stop stopColor="white" stopOpacity=".74" />
+            <stop
+              offset=".7"
+              stopColor="var(--ds-color-scene-light)"
+              stopOpacity="0"
+            />
+          </linearGradient>
+        </defs>
+        <circle
+          cx="180"
+          cy="180"
+          r="179"
+          fill="url(#moonlight)"
+          stroke="url(#moon-rim)"
+          strokeWidth="2"
+        />
+        <g fill="var(--ds-color-primary-glow)" opacity=".34">
+          <ellipse
+            cx="103"
+            cy="43"
+            rx="33"
+            ry="10"
+            transform="rotate(-30 103 43)"
+          />
+          <ellipse
+            cx="142"
+            cy="56"
+            rx="24"
+            ry="11"
+            transform="rotate(-24 142 56)"
+          />
+          <ellipse
+            cx="216"
+            cy="22"
+            rx="24"
+            ry="8"
+            transform="rotate(14 216 22)"
+          />
+          <ellipse
+            cx="269"
+            cy="62"
+            rx="32"
+            ry="13"
+            transform="rotate(32 269 62)"
+          />
+          <ellipse
+            cx="322"
+            cy="114"
+            rx="17"
+            ry="33"
+            transform="rotate(-28 322 114)"
+          />
+          <ellipse
+            cx="31"
+            cy="129"
+            rx="13"
+            ry="31"
+            transform="rotate(24 31 129)"
+          />
+          <path d="M165 96q22-22 37 4t-12 36q-38 8-25-40M51 86q-9-17 12-28t24 5q-13 20-36 23M288 92q14-5 18 12t-16 15q-18-19-2-27" />
+        </g>
+      </svg>
+      <svg
+        className="ari-hills"
+        viewBox="0 0 648 592"
+        preserveAspectRatio="none"
+      >
+        <defs>
+          <linearGradient id="hill" x2=".1" y2=".46">
+            <stop stopColor="var(--ds-color-scene-middle)" />
+            <stop offset="1" stopColor="var(--ds-color-primary-glow)" />
+          </linearGradient>
+          <path
+            id="star"
+            d="M0-16C2-3 3-2 15 0 3 2 2 3 0 16-2 3-3 2-15 0-3-2-2-3 0-16"
+          />
+          <path id="leaf" d="M0 0Q-17-24 2-48Q17-24 0 0" />
+          <g id="sprig" fill="var(--ds-color-scene-shadow)">
+            <path d="M0 0Q-30-73-4-140Q-26-63 6 0" />
+            <use
+              href="#leaf"
+              transform="translate(-12 -55) rotate(-52) scale(1.1)"
+            />
+            <use href="#leaf" transform="translate(-13 -71) rotate(44)" />
+            <use
+              href="#leaf"
+              transform="translate(-12 -92) rotate(-37) scale(.85)"
+            />
+            <use
+              href="#leaf"
+              transform="translate(-9 -111) rotate(41) scale(.82)"
+            />
+            <use
+              href="#leaf"
+              transform="translate(-5 -134) rotate(8) scale(.77)"
+            />
+          </g>
+          <g id="blossom" fill="var(--ds-color-scene-bright)">
+            <path d="M0 0q-16-23-2-24 10 0 5 17Q17-22 22-10 26 1 6 1 23 8 13 14 6 18 0 4-5 19-13 12-20 6-6 1-24 4-22-7-19-19 0 0" />
+            <circle r="4" fill="white" />
+          </g>
+          <g id="garden-edge">
+            <path
+              fill="var(--ds-color-scene-shadow)"
+              d="M0 592V462Q32 471 28 568Q42 501 82 448Q39 506 34 561Q59 520 120 518Q64 539 46 580Q106 542 155 545Q116 556 108 592Z"
+            />
+            <use href="#sprig" transform="translate(-5 519) rotate(14)" />
+            <use
+              href="#sprig"
+              transform="translate(24 605) rotate(27) scale(1.1)"
+            />
+            <use
+              href="#sprig"
+              transform="translate(64 614) rotate(51) scale(.8)"
+            />
+            <use
+              href="#sprig"
+              transform="translate(26 595) rotate(-4) scale(.78)"
+            />
+            <use href="#blossom" transform="translate(90 445) rotate(19)" />
+            <use
+              href="#blossom"
+              transform="translate(166 539) rotate(-12) scale(.6)"
+            />
+          </g>
+        </defs>
+        <g fill="var(--ds-color-warning-surface)">
+          <use href="#star" x="132" y="48" />
+          <use href="#star" x="548" y="60" />
+          <use href="#star" x="53" y="162" />
+          <use href="#star" transform="translate(88 208) scale(.35)" />
+          <use href="#star" transform="translate(533 208) scale(.35)" />
+        </g>
+        <g fill="var(--ds-color-banner-text)">
+          <use href="#star" transform="translate(74 91) scale(.36)" />
+          <use href="#star" transform="translate(450 36) scale(.37)" />
+          <use href="#star" transform="translate(510 109) scale(.32)" />
+          <use href="#star" transform="translate(608 101) scale(.38)" />
+        </g>
+        <g fill="var(--ds-color-scene-bright)">
+          <use href="#star" transform="translate(112 123) scale(.35)" />
+          <use href="#star" transform="translate(574 157) scale(.8)" />
+        </g>
+        <path
+          fill="url(#hill)"
+          d="M0 315C110 197 167 362 361 310S550 204 648 216V592H0Z"
+        />
+        <path
+          fill="url(#hill)"
+          d="M0 296C110 308 165 407 316 331S428 359 556 295Q610 264 648 270V592H0Z"
+        />
+        <path
+          fill="url(#hill)"
+          d="M0 428Q105 337 238 390T506 364Q590 315 648 343V592H0Z"
+        />
+        <path
+          fill="var(--ds-color-banner-base)"
+          d="M0 513Q51 491 81 546Q261 451 536 527Q614 533 648 502V592H0Z"
+        />
+        <ellipse
+          fill="var(--ds-color-scene-shadow)"
+          cx="324"
+          cy="512"
+          rx="118"
+          ry="11"
+          opacity=".6"
+        />
+        <use href="#garden-edge" />
+        <use
+          href="#garden-edge"
+          transform="translate(648 83) scale(-.84 .86)"
+        />
+      </svg>
+    </div>
+  );
+}
+
+export function LoginIcon({
+  name,
+}: {
+  name: "sun" | "mail" | "arrow" | "lock";
+}) {
+  const paths = {
+    sun: "M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2M18 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0",
+    mail: "M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM3 6l9 7 9-7",
+    lock: "M5 10h14q2 0 2 2v8q0 2-2 2H5q-2 0-2-2v-8q0-2 2-2ZM7 10V7a5 5 0 0 1 10 0v3m-5 5v3",
+    arrow: "M3 12h18m-7-7 7 7-7 7",
+  };
+  return (
+    <svg
+      aria-hidden="true"
+      className={"login-" + name}
+      viewBox="0 0 24 24"
+      width="24"
+      height="24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={name === "arrow" ? 2.6 : 1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}
+
 export function AriLogin() {
   const gaze = useRef<SVGGElement>(null);
   useEffect(() => {
@@ -156,8 +375,9 @@ export function AriLogin() {
   }, []);
   return (
     <div className="ari-scene">
+      <MoonGarden />
       <div className="ari-portrait" aria-hidden="true">
-        <img src="/ari.png" alt="" width="1254" height="1254" />
+        <img src={images.ari} alt="" width="1254" height="1254" />
         {/* Eye contours in the coordinate system of Ari's original illustration. */}
         <svg viewBox="0 0 1254 1254" fill="none">
           <defs>

@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -24,6 +25,7 @@ export function HistoricalCorrection({
   onUnauthorized(): void;
   onChanged(): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX";
   const [revision, setRevision] = useState<number | null>(null);
   const [baseVersion, setBaseVersion] = useState<number | null>(null);
@@ -169,9 +171,9 @@ export function HistoricalCorrection({
       accessibilityState={{ disabled: busy }}
       disabled={busy}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1 }}
+      style={[themed.outline, { padding: 10, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   const input = (
@@ -180,30 +182,35 @@ export function HistoricalCorrection({
     change: (value: string) => void,
   ) => (
     <View>
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={label}
         editable={!busy && !pending}
         maxLength={4096}
         value={value}
         onChangeText={change}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
     </View>
   );
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es
           ? "Corregir cita pasada o realizada"
           : "Correct past or completed appointment"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "La corrección conserva el estado y los acuses; no reactiva recordatorios. El servidor comprueba la fecha."
           : "The correction preserves the status and acknowledgments; it does not reactivate reminders. The server checks the date."}
       </Text>
-      {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
+      {message ? (
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
       {revision === null &&
         button(
           es ? "Preparar corrección" : "Prepare correction",

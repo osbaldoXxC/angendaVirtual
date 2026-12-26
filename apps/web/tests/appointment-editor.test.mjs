@@ -95,6 +95,8 @@ test(
       const start = page.getByLabel("Inicio con desplazamiento");
       const end = page.getByLabel("Fin con desplazamiento");
       const save = page.getByRole("button", { name: "Guardar" });
+      assert.equal(await zone.isVisible(), false);
+      await page.locator(".av-exact summary").click();
       await zone.fill(appointment.timeZone);
       for (const invalid of [
         "2027-03-14T02:30:00-05:00",
@@ -128,6 +130,7 @@ test(
       assert.deepEqual(sent[1], sent[0]);
 
       await open({ mode: "edit", calendarId, locale: "en-US", appointment });
+      await page.locator(".av-exact summary").click();
       const first = page.getByLabel("Start with UTC offset");
       const last = page.getByLabel("End with UTC offset");
       assert.equal(await first.inputValue(), "2027-11-07T01:45:00.123-04:00");
@@ -247,7 +250,7 @@ async function exerciseEditor(guarded) {
     const appScript = buildSync({
       stdin: {
         contents:
-          'import {createRoot} from "react-dom/client"; import {AgendaApp} from "./src/AgendaApp"; createRoot(document.getElementById("app")).render(<AgendaApp/>);',
+          'import {createRoot} from "react-dom/client"; import {AgendaApp} from "./src/AgendaApp"; createRoot(document.getElementById("app")).render(<AgendaApp showPendingAgendaTools />);',
         loader: "tsx",
         resolveDir: join(import.meta.dirname, ".."),
       },
@@ -304,6 +307,7 @@ async function exerciseEditor(guarded) {
     });
     await page.goto(origin);
     await page.addScriptTag({ content: appScript });
+    await page.locator(".av-loaded > summary").press("Enter");
     await page
       .locator(".agenda-list")
       .getByRole("button", { name: /^Consulta ·/ })

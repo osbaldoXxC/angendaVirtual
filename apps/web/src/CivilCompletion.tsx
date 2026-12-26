@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { post } from "./http";
+import { appointmentIconLabel } from "./AppointmentIcon";
 import type { Locale } from "./messages";
 export function CivilCompletion({
   locale,
@@ -107,11 +108,16 @@ export function CivilCompletion({
       {message && <span role="status">{message}</span>}
       {!confirming && !pending && (
         <button
+          className="av-civil-action"
           type="button"
+          title={es ? "Marcar realizada" : "Mark completed"}
           disabled={busy}
           onClick={() => setConfirming(true)}
         >
-          {es ? "Marcar realizada" : "Mark completed"}
+          {appointmentIconLabel(
+            "complete",
+            es ? "Marcar realizada" : "Mark completed",
+          )}
         </button>
       )}
       {confirming && !pending && (

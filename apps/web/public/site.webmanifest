@@ -2,11 +2,20 @@
   "name": "Agenda Virtual",
   "short_name": "Agenda",
   "icons": [
-    {"src": "/web-app-manifest-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-    {"src": "/web-app-manifest-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
-    {"src": "/maskable-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+    {
+      "src": "/agenda-mark.webp?v=d3df3eba16fc",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "any"
+    },
+    {
+      "src": "/agenda-maskable.webp?v=36e58c7ec1db",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "maskable"
+    }
   ],
-  "theme_color": "#6040bb",
-  "background_color": "#f1edff",
+  "theme_color": "#2167d5",
+  "background_color": "#f4f7fd",
   "display": "browser"
 }

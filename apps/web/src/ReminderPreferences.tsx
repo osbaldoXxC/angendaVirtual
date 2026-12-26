@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
+import {
+  ReminderSlots,
+  slotsFrom,
+  slotOffsets,
+  validOffsets,
+} from "./ReminderSlots";
 import type { Locale } from "./messages";
 
 export function ReminderPreferences({
@@ -13,6 +19,7 @@ export function ReminderPreferences({
 }) {
   const es = locale === "es-MX";
   const [value, setValue] = useState("");
+  const [slots, setSlots] = useState(() => slotsFrom([]));
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -26,15 +33,8 @@ export function ReminderPreferences({
   );
   function accept(data: unknown) {
     const offsets = (data as { offsetsMs?: unknown })?.offsetsMs;
-    if (
-      !Array.isArray(offsets) ||
-      offsets.length > 20 ||
-      !offsets.every(
-        (x) => Number.isSafeInteger(x) && x >= 60000 && x <= 31536000000,
-      ) ||
-      new Set(offsets).size !== offsets.length
-    )
-      return false;
+    if (!validOffsets(offsets)) return false;
+    setSlots(slotsFrom(offsets));
     setValue(offsets.join(", "));
     setLoaded(true);
     return true;
@@ -75,7 +75,11 @@ export function ReminderPreferences({
   }
   async function save() {
     if (flight.current || !loaded) return;
-    const parts = value.trim() ? value.split(",").map((x) => x.trim()) : [];
+    const parts = active
+      ? slotOffsets(slots).map(String)
+      : value.trim()
+        ? value.split(",").map((x) => x.trim())
+        : [];
     if (
       parts.some((x) => !/^\d+$/.test(x)) ||
       parts.some(
@@ -88,9 +92,13 @@ export function ReminderPreferences({
       parts.length > 20
     ) {
       setMessage(
-        es
-          ? "Usa hasta 20 valores distintos entre 60000 y 31536000000 milisegundos."
-          : "Use up to 20 distinct values between 60000 and 31536000000 milliseconds.",
+        active
+          ? es
+            ? "Elige intervalos distintos de 1 minuto a 365 días."
+            : "Choose different intervals from 1 minute to 365 days."
+          : es
+            ? "Usa hasta 20 valores distintos entre 60000 y 31536000000 milisegundos."
+            : "Use up to 20 distinct values between 60000 and 31536000000 milliseconds.",
       );
       return;
     }
@@ -101,6 +109,7 @@ export function ReminderPreferences({
     try {
       const response = await post("/api/v1/reminder-preferences/update", {
         offsetsMs: parts.map(Number),
+        ...(active ? { futureOnly: true } : {}),
       });
       if (turn !== generation.current) return;
       if (response.status === 401) {
@@ -161,18 +170,21 @@ export function ReminderPreferences({
       </h2>
       <p>
         {es
-          ? "Se usan al crear recordatorios nuevos; no activan envíos ni modifican avisos existentes."
-          : "Used when creating new reminders; they do not enable delivery or change existing reminders."}
+          ? "Elige cuánto antes quieres cada aviso. Los cambios solo se aplican a recordatorios nuevos. El envío aún no está activo."
+          : "Choose how far in advance to be reminded. Changes apply only to new reminders. Delivery is not active yet."}
       </p>
       <p hidden={active}>
         {es
           ? "Introduce hasta 20 intervalos únicos en milisegundos, separados por comas: de 60000 (1 minuto) a 31536000000 (365 días). Deja vacío para ninguno."
           : "Enter up to 20 unique offsets in milliseconds, separated by commas: from 60000 (1 minute) to 31536000000 (365 days). Leave empty for none."}
       </p>
+      {active && busy && (
+        <p role="status">{es ? "Actualizando…" : "Updating…"}</p>
+      )}
       {message && <p role="status">{message}</p>}
       <button
         type="button"
-        style={{ minHeight: 44 }}
+        hidden={active && (loaded || busy)}
         disabled={busy}
         onClick={() => void load()}
       >
@@ -181,63 +193,43 @@ export function ReminderPreferences({
       {loaded && (
         <>
           {active && (
-            <label>
-              {es ? "Anticipación" : "Advance notice"}
-              <select
-                value={
-                  ["", "900000", "3600000", "86400000"].includes(value)
-                    ? value
-                    : "custom"
-                }
-                disabled={busy}
-                onChange={(e) => {
-                  if (e.target.value !== "custom") setValue(e.target.value);
-                }}
-              >
-                <option value="">
-                  {es ? "Sin recordatorio" : "No reminder"}
-                </option>
-                <option value="900000">
-                  {es ? "15 minutos antes" : "15 minutes before"}
-                </option>
-                <option value="3600000">
-                  {es ? "1 hora antes" : "1 hour before"}
-                </option>
-                <option value="86400000">
-                  {es ? "1 día antes" : "1 day before"}
-                </option>
-                {!["", "900000", "3600000", "86400000"].includes(value) && (
-                  <option value="custom">
-                    {es ? "Personalizado" : "Custom"}
-                  </option>
-                )}
-              </select>
-            </label>
-          )}
-          <details open={!active}>
-            <summary
-              style={{
-                minHeight: 44,
-                paddingBlock: 10,
-                boxSizing: "border-box",
+            <ReminderSlots
+              locale={locale}
+              slots={slots}
+              disabled={busy}
+              onChange={(next) => {
+                setSlots(next);
+                setMessage("");
               }}
-            >
-              {es ? "Intervalos personalizados" : "Custom offsets"}
-            </summary>
-            <label>
-              {es ? "Intervalos en milisegundos" : "Offsets in milliseconds"}
-              <input
-                disabled={busy}
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-              />
-            </label>
-            <small>
-              {es
-                ? "Hasta 20 intervalos separados por comas, de 60 000 a 31 536 000 000 ms."
-                : "Up to 20 comma-separated offsets from 60,000 to 31,536,000,000 ms."}
-            </small>
-          </details>
+            />
+          )}
+          {!active && (
+            <details open>
+              <summary>
+                {es ? "Intervalos personalizados" : "Custom offsets"}
+              </summary>
+              <label>
+                {es ? "Intervalos en milisegundos" : "Offsets in milliseconds"}
+                <input
+                  disabled={busy}
+                  value={value}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setValue(raw);
+                    const offsets = raw.trim()
+                      ? raw.split(",").map(Number)
+                      : [];
+                    if (validOffsets(offsets)) setSlots(slotsFrom(offsets));
+                  }}
+                />
+              </label>
+              <small>
+                {es
+                  ? "Hasta 20 intervalos separados por comas, de 60 000 a 31 536 000 000 ms."
+                  : "Up to 20 comma-separated offsets from 60,000 to 31,536,000,000 ms."}
+              </small>
+            </details>
+          )}
           <button
             className="primary"
             type="button"

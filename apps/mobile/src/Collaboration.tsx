@@ -1,3 +1,4 @@
+import { useNativeTheme, makeNativeStyles } from "./native-theme";
 import { randomUUID } from "expo-crypto";
 import { ReassignmentProposal } from "./ReassignmentProposal";
 import { SelectAssignedForRequest } from "./SelectAssignedForRequest";
@@ -32,13 +33,19 @@ export function Collaboration({
   locale,
   session,
   onUnauthorized,
+  area,
 }: {
   locale: Locale;
   session: ReturnType<typeof createMobileSession>;
   onUnauthorized(): void;
+  area?: "requests" | "links";
 }) {
+  const { scheme, themed, palette } = useNativeTheme();
+  const styles = stylesByScheme[scheme];
   const t = collaborationMessages[locale];
-  const [action, setAction] = useState<Action>("invite");
+  const [action, setAction] = useState<Action>(
+    area === "requests" ? "create" : "invite",
+  );
   const [email, setEmail] = useState("");
   const [token, setToken] = useState("");
   const [assistantId, setAssistantId] = useState("");
@@ -232,7 +239,7 @@ export function Collaboration({
         (busy || disabled) && styles.disabled,
       ]}
     >
-      <Text style={styles.buttonText}>{label}</Text>
+      <Text style={[themed.text, styles.buttonText]}>{label}</Text>
     </Pressable>
   );
   const input = (
@@ -242,37 +249,36 @@ export function Collaboration({
     secret = false,
   ) => (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={[themed.text, styles.label]}>{label}</Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={label}
         autoCapitalize="none"
         autoCorrect={false}
         secureTextEntry={secret}
         value={value}
         onChangeText={change}
-        style={styles.input}
+        style={[themed.input, styles.input]}
       />
     </View>
   );
   return (
     <View style={styles.panel}>
-      <Text accessibilityRole="header" style={styles.heading}>
+      <Text accessibilityRole="header" style={[themed.text, styles.heading]}>
         {t.title}
       </Text>
-      <Text>{t.missingList}</Text>
-      <Text>{t.approvalUnavailable}</Text>
-      {button(t.approve, () => {}, true)}
+      <Text style={themed.text}>{t.missingList}</Text>
       {status && (
         <Text
           accessibilityRole={finalized ? "text" : "alert"}
           accessibilityLiveRegion="polite"
-          style={styles.notice}
+          style={[themed.text, styles.notice]}
         >
           {t[status]}
         </Text>
       )}
       {result && (
-        <Text selectable>
+        <Text style={themed.text} selectable>
           {t.resultId}: {result.id}
           {"\n"}
           {t.expires}:{" "}
@@ -285,6 +291,7 @@ export function Collaboration({
       )}
       {!prepared && (
         <CollaborationLists
+          view={area}
           locale={locale}
           session={session}
           onUnauthorized={onUnauthorized}
@@ -303,7 +310,7 @@ export function Collaboration({
       )}
       {!prepared && (
         <>
-          <Text style={styles.label}>{t.choose}</Text>
+          <Text style={[themed.text, styles.label]}>{t.choose}</Text>
           <View style={styles.row}>
             {(
               [
@@ -314,19 +321,26 @@ export function Collaboration({
                 "reject",
                 "withdraw",
               ] as Action[]
-            ).map((item) => (
-              <View key={item}>
-                {button(
-                  t[item],
-                  () => {
-                    setAction(item);
-                    setStatus(null);
-                  },
-                  false,
-                  action === item,
-                )}
-              </View>
-            ))}
+            )
+              .filter((item) => {
+                if (!area) return true;
+                const isRequest =
+                  item === "create" || item === "reject" || item === "withdraw";
+                return area === "requests" ? isRequest : !isRequest;
+              })
+              .map((item) => (
+                <View key={item}>
+                  {button(
+                    t[item],
+                    () => {
+                      setAction(item);
+                      setStatus(null);
+                    },
+                    false,
+                    action === item,
+                  )}
+                </View>
+              ))}
           </View>
           {action === "invite" && input(t.email, email, setEmail)}
           {action === "accept" && input(t.token, token, setToken, true)}
@@ -352,7 +366,7 @@ export function Collaboration({
               {input(t.titleField, title, setTitle)}
               {input(t.reasonField, reason, setReason)}
               {input(t.placeField, place, setPlace)}
-              <Text>
+              <Text style={themed.text}>
                 {locale === "es-MX"
                   ? "Reasignación opcional: indica la asignación actual y el colaborador de destino. Requiere aprobación del propietario."
                   : "Optional reassignment: enter the current assignment and destination collaborator. Owner approval is required."}
@@ -382,8 +396,8 @@ export function Collaboration({
       )}
       {prepared && !status && (
         <>
-          <Text>{t.warning}</Text>
-          <Text style={styles.label}>
+          <Text style={themed.text}>{t.warning}</Text>
+          <Text style={[themed.text, styles.label]}>
             {t[prepared.action]}{" "}
             {prepared.action === "invite"
               ? email
@@ -409,38 +423,44 @@ export function Collaboration({
     </View>
   );
 }
-const styles = StyleSheet.create({
-  panel: {
-    backgroundColor: "#fff",
-    borderColor: "#d9dce8",
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 18,
-    gap: 12,
-  },
-  heading: { fontSize: 20, fontWeight: "700", color: "#1e1b4b" },
-  field: { gap: 5 },
-  label: { color: "#1e1b4b", fontWeight: "600" },
-  input: {
-    borderWidth: 1,
-    borderColor: "#9ca3b5",
-    borderRadius: 6,
-    minHeight: 48,
-    paddingHorizontal: 12,
-    color: "#1e1b4b",
-  },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  button: {
-    minHeight: 44,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 6,
-    borderColor: "#4338ca",
-    borderWidth: 1,
-    justifyContent: "center",
-  },
-  selected: { backgroundColor: "#e0e7ff" },
-  disabled: { opacity: 0.6 },
-  buttonText: { color: "#312e81", fontWeight: "600" },
-  notice: { padding: 10, backgroundColor: "#edeefe", color: "#1e1b4b" },
-});
+const stylesByScheme = makeNativeStyles((palette) =>
+  StyleSheet.create({
+    panel: {
+      backgroundColor: palette.surface,
+      borderColor: palette.divider,
+      borderWidth: 1,
+      borderRadius: 8,
+      padding: 18,
+      gap: 12,
+    },
+    heading: { fontSize: 20, fontWeight: "700", color: palette.text },
+    field: { gap: 5 },
+    label: { color: palette.text, fontWeight: "600" },
+    input: {
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 6,
+      minHeight: 48,
+      paddingHorizontal: 12,
+      color: palette.text,
+    },
+    row: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    button: {
+      minHeight: 44,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: 6,
+      borderColor: palette.border,
+      borderWidth: 1,
+      justifyContent: "center",
+    },
+    selected: { backgroundColor: palette.secondary },
+    disabled: { opacity: 0.6 },
+    buttonText: { color: palette.text, fontWeight: "600" },
+    notice: {
+      padding: 10,
+      backgroundColor: palette.infoSurface,
+      color: palette.text,
+    },
+  }),
+);

@@ -1,3 +1,4 @@
+import { useNativeTheme, makeNativeStyles } from "./native-theme";
 import { SharedAcknowledge } from "./SharedAcknowledge";
 import { SharedComplete } from "./SharedComplete";
 import { useEffect, useRef, useState } from "react";
@@ -49,6 +50,8 @@ export function SharedAgenda({
   session: ReturnType<typeof createMobileSession>;
   onUnauthorized(): void;
 }) {
+  const { scheme, themed } = useNativeTheme();
+  const styles = stylesByScheme[scheme];
   const t = sharedAgendaMessages[locale];
   const [owners, setOwners] = useState<Link[]>([]);
   const [ownersCursor, setOwnersCursor] = useState<string | null>(null);
@@ -293,23 +296,27 @@ export function SharedAgenda({
       onPress={action}
       style={[styles.button, selected && styles.selected]}
     >
-      <Text style={styles.buttonText}>{label}</Text>
+      <Text style={[themed.text, styles.buttonText]}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={styles.panel}>
-      <Text accessibilityRole="header" style={styles.heading}>
+      <Text accessibilityRole="header" style={[themed.text, styles.heading]}>
         {t.title}
       </Text>
       {button(t.owners, () => void loadOwners())}
       {ownersState === "loading" && (
-        <Text accessibilityLiveRegion="polite">{t.loading}</Text>
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {t.loading}
+        </Text>
       )}
       {ownersState === "error" && (
-        <Text accessibilityRole="alert">{t.error}</Text>
+        <Text style={themed.text} accessibilityRole="alert">
+          {t.error}
+        </Text>
       )}
       {ownersState === "ready" && owners.length === 0 && !ownersCursor && (
-        <Text>{t.noOwners}</Text>
+        <Text style={themed.text}>{t.noOwners}</Text>
       )}
       {ownersState === "ready" &&
         owners.map((item) => (
@@ -326,7 +333,7 @@ export function SharedAgenda({
         button(t.more, () => void loadOwners(ownersCursor))}
       {owner !== "" && (
         <>
-          <Text selectable>
+          <Text style={themed.text} selectable>
             {t.owner}: {owner}
           </Text>
           <View style={styles.row}>
@@ -341,15 +348,21 @@ export function SharedAgenda({
               view === "assigned",
             )}
           </View>
-          <Text>{t.listLimit}</Text>
+          <Text style={themed.text}>{t.listLimit}</Text>
         </>
       )}
       {state === "loading" && (
-        <Text accessibilityLiveRegion="polite">{t.loading}</Text>
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {t.loading}
+        </Text>
       )}
-      {state === "error" && <Text accessibilityRole="alert">{t.error}</Text>}
+      {state === "error" && (
+        <Text style={themed.text} accessibilityRole="alert">
+          {t.error}
+        </Text>
+      )}
       {state === "ready" && items.length === 0 && !detail && (
-        <Text>{t.empty}</Text>
+        <Text style={themed.text}>{t.empty}</Text>
       )}
       {owner && (
         <CivilAppointments
@@ -385,52 +398,55 @@ export function SharedAgenda({
         button(t.more, () => void load(owner, view, cursor))}
       {detail && state === "ready" && (
         <View style={styles.item}>
-          <Text accessibilityRole="header" style={styles.heading}>
+          <Text
+            accessibilityRole="header"
+            style={[themed.text, styles.heading]}
+          >
             {detail.title}
           </Text>
-          <Text selectable>
+          <Text style={themed.text} selectable>
             {t.id}: {detail.id}
           </Text>
-          <Text>
+          <Text style={themed.text}>
             {t.start}: {fmt(detail.startsAt)}
           </Text>
-          <Text>
+          <Text style={themed.text}>
             {t.end}: {detail.endsAt ? fmt(detail.endsAt) : t.noEnd}
           </Text>
-          <Text>
+          <Text style={themed.text}>
             {t.reason}: {detail.reason}
           </Text>
-          <Text>
+          <Text style={themed.text}>
             {t.place}: {detail.place}
           </Text>
           {detail.customModalityName && (
-            <Text>
+            <Text style={themed.text}>
               {locale === "es-MX" ? "Modalidad" : "Modality"}:{" "}
               {detail.customModalityName}
             </Text>
           )}
           {detail.address && (
-            <Text>
+            <Text style={themed.text}>
               {t.address}: {detail.address}
             </Text>
           )}
           {detail.meetingLink && (
-            <Text>
+            <Text style={themed.text}>
               {locale === "es-MX" ? "Enlace de reunión" : "Meeting link"}:{" "}
               {detail.meetingLink}
             </Text>
           )}
           {detail.phoneNumber && (
-            <Text>
+            <Text style={themed.text}>
               {locale === "es-MX" ? "Teléfono" : "Phone number"}:{" "}
               {detail.phoneNumber}
             </Text>
           )}
-          {detail.cancelledAt && <Text>{t.cancelled}</Text>}
+          {detail.cancelledAt && <Text style={themed.text}>{t.cancelled}</Text>}
           {(detail.completedAt || detail.completionReported) && (
-            <Text>{t.completed}</Text>
+            <Text style={themed.text}>{t.completed}</Text>
           )}
-          <Text>
+          <Text style={themed.text}>
             {ack === "pending"
               ? t.pending
               : ack === "acknowledged"
@@ -482,13 +498,13 @@ export function SharedAgenda({
                   }}
                 />
               ) : (
-                <Text>{t.ackHint}</Text>
+                <Text style={themed.text}>{t.ackHint}</Text>
               );
             })()}
           {(view === "assigned"
             ? detail.assignmentCompletedAt
             : detail.assignment?.completedAt) && (
-            <Text>
+            <Text style={themed.text}>
               {locale === "es-MX"
                 ? "Tu asignación está finalizada."
                 : "Your assignment is complete."}
@@ -573,27 +589,34 @@ export function SharedAgenda({
     </View>
   );
 }
-const styles = StyleSheet.create({
-  panel: {
-    backgroundColor: "#fff",
-    borderColor: "#d9dce8",
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 18,
-    gap: 12,
-  },
-  heading: { fontSize: 20, fontWeight: "700", color: "#1e1b4b" },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  item: { borderTopWidth: 1, borderColor: "#d9dce8", paddingTop: 12, gap: 6 },
-  button: {
-    minHeight: 44,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 6,
-    borderColor: "#4338ca",
-    borderWidth: 1,
-    justifyContent: "center",
-  },
-  selected: { backgroundColor: "#e0e7ff" },
-  buttonText: { color: "#312e81", fontWeight: "600" },
-});
+const stylesByScheme = makeNativeStyles((palette) =>
+  StyleSheet.create({
+    panel: {
+      backgroundColor: palette.surface,
+      borderColor: palette.divider,
+      borderWidth: 1,
+      borderRadius: 8,
+      padding: 18,
+      gap: 12,
+    },
+    heading: { fontSize: 20, fontWeight: "700", color: palette.text },
+    row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    item: {
+      borderTopWidth: 1,
+      borderColor: palette.divider,
+      paddingTop: 12,
+      gap: 6,
+    },
+    button: {
+      minHeight: 44,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: 6,
+      borderColor: palette.border,
+      borderWidth: 1,
+      justifyContent: "center",
+    },
+    selected: { backgroundColor: palette.secondary },
+    buttonText: { color: palette.text, fontWeight: "600" },
+  }),
+);

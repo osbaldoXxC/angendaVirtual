@@ -1,5 +1,7 @@
+import { useNativeTheme } from "./native-theme";
+import { ActionButton } from "./ui-primitives";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
 import type { Locale } from "./strings";
 type Occurrence = {
@@ -23,6 +25,7 @@ export function SeriesProjection({
   session: ReturnType<typeof createMobileSession>;
   onUnauthorized(): void;
 }) {
+  const { scheme, themed, palette } = useNativeTheme();
   const es = locale === "es-MX",
     generation = useRef(0),
     flight = useRef(false);
@@ -146,22 +149,28 @@ export function SeriesProjection({
     void load({ start, end }, 0);
   }
   const button = (label: string, action: () => void) => (
-    <Pressable accessibilityRole="button" disabled={busy} onPress={action}>
-      <Text>{label}</Text>
-    </Pressable>
+    <ActionButton
+      scheme={scheme}
+      label={label}
+      disabled={busy}
+      onPress={action}
+    />
   );
   return (
     <View>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Proyección del borrador" : "Draft projection"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Solo muestra fechas; no crea citas ni disponibilidad."
           : "Shows dates only; no appointments or availability are created."}
       </Text>
-      <Text>{es ? "Desde AAAA-MM-DD" : "From YYYY-MM-DD"}</Text>
+      <Text style={themed.text}>
+        {es ? "Desde AAAA-MM-DD" : "From YYYY-MM-DD"}
+      </Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         editable={!busy}
         value={start}
         onChangeText={(value) => {
@@ -169,12 +178,13 @@ export function SeriesProjection({
           clear();
         }}
         accessibilityLabel={es ? "Desde" : "From"}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
-      <Text>
+      <Text style={themed.text}>
         {es ? "Hasta exclusiva AAAA-MM-DD" : "Exclusive end YYYY-MM-DD"}
       </Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         editable={!busy}
         value={end}
         onChangeText={(value) => {
@@ -182,12 +192,16 @@ export function SeriesProjection({
           clear();
         }}
         accessibilityLabel={es ? "Hasta exclusiva" : "Exclusive end"}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
       {button(es ? "Calcular fechas" : "Calculate dates", submit)}
-      {message ? <Text accessibilityRole="alert">{message}</Text> : null}
+      {message ? (
+        <Text style={themed.text} accessibilityRole="alert">
+          {message}
+        </Text>
+      ) : null}
       {loaded && !items.length && (
-        <Text>
+        <Text style={themed.text}>
           {next === null
             ? es
               ? "Sin fechas en el rango."
@@ -198,7 +212,7 @@ export function SeriesProjection({
         </Text>
       )}
       {items.map((item) => (
-        <Text key={item.ordinal}>
+        <Text style={themed.text} key={item.ordinal}>
           {item.startDate}
           {item.endDate
             ? ` – ${item.endDate} (${es ? "fin exclusivo" : "exclusive end"})`

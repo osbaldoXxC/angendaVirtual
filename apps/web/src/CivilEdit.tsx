@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { appointmentIconLabel } from "./AppointmentIcon";
 import { CreateCategorySelector } from "./CreateCategorySelector";
 import { CustomModalitySelector } from "./CustomModalitySelector";
 import { getWithSession, post } from "./http";
@@ -198,11 +199,13 @@ export function CivilEdit({
   return (
     <section>
       <button
+        className="av-civil-action"
         type="button"
+        title={es ? "Editar datos" : "Edit details"}
         disabled={busy || !!pending}
         onClick={() => void load()}
       >
-        {es ? "Editar datos" : "Edit details"}
+        {appointmentIconLabel("edit", es ? "Editar datos" : "Edit details")}
       </button>
       {message && <p role="status">{message}</p>}
       {draft && (

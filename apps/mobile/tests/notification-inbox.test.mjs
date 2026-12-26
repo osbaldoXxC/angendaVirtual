@@ -10,7 +10,8 @@ const esbuild = requireWeb("esbuild");
 const { chromium } = requireWeb("playwright-core");
 const shims = {
   "react-native": `
-    export const View = ({children}) => <div>{children}</div>;
+    export const StyleSheet = { create: styles => styles };
+    export const View = ({children, style}) => <div hidden={style?.display === "none"}>{children}</div>;
     export const Text = ({children, accessibilityRole}) => <div role={accessibilityRole==="alert" ? "alert" : undefined}>{children}</div>;
     export const Pressable = ({children,onPress,disabled}) => <button onClick={onPress} disabled={disabled}>{children}</button>;
     const listeners=new Set();

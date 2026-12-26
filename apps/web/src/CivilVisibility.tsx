@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { post } from "./http";
+import { AppointmentVisibilityButton } from "./AppointmentVisibilityButton";
+import {
+  AppointmentPrivacyDialog,
+  type ViewerChoice,
+} from "./AppointmentPrivacyDialog";
 import type { Locale } from "./messages";
 export function CivilVisibility({
   locale,
@@ -9,6 +14,9 @@ export function CivilVisibility({
   onUnauthorized,
   onChanged,
   onPendingChange,
+  prominent = false,
+  title,
+  viewerLinks,
 }: {
   locale: Locale;
   id: string;
@@ -17,8 +25,12 @@ export function CivilVisibility({
   onUnauthorized(): void;
   onChanged(): void;
   onPendingChange?(pending: boolean): void;
+  prominent?: boolean;
+  title?: string;
+  viewerLinks?: Record<string, number>;
 }) {
   const es = locale === "es-MX";
+  const [choice, onChoose] = useState<ViewerChoice>([]);
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState<Record<string, unknown> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,6 +99,7 @@ export function CivilVisibility({
     }
   }
   function confirm() {
+    if (operation === "share" && !choice.length) return;
     if (!globalThis.crypto?.randomUUID) {
       setMessage(
         es ? "No hay clave segura disponible." : "A secure key is unavailable.",
@@ -94,6 +107,7 @@ export function CivilVisibility({
       return;
     }
     const body = {
+      ...(operation === "share" && choice !== "all" ? { viewers: choice } : {}),
       requestKey: globalThis.crypto.randomUUID(),
       baseVersion: version,
       confirmed: true,
@@ -102,14 +116,38 @@ export function CivilVisibility({
     onPendingChange?.(true);
     void send(body);
   }
+  const privacy = operation === "privatize";
+  const retry = pending && (
+    <button type="button" disabled={busy} onClick={() => void send(pending)}>
+      {es ? "Reintentar la misma solicitud" : "Retry the same request"}
+    </button>
+  );
+  function back() {
+    setMessage("");
+    setConfirming(false);
+  }
+  function review() {
+    onChoose([]);
+    setMessage("");
+    setConfirming(true);
+  }
   return (
-    <span>
-      {message && <span role="status">{message}</span>}
-      {!confirming && !pending && (
+    <span className={prominent ? "av-civil-visibility" : undefined}>
+      {message && !confirming && <span role="status">{message}</span>}
+      {prominent ? (
+        <AppointmentVisibilityButton
+          locale={locale}
+          shared={privacy}
+          dialog
+          disabled={busy}
+          onClick={review}
+        />
+      ) : (
         <button
           type="button"
           disabled={busy}
-          onClick={() => setConfirming(true)}
+          aria-haspopup="dialog"
+          onClick={review}
         >
           {operation === "share"
             ? es
@@ -120,33 +158,40 @@ export function CivilVisibility({
               : "Make private"}
         </button>
       )}
-      {confirming && !pending && (
-        <span>
-          <span>
-            {es
-              ? "Al compartir, los asistentes con vínculo vigente podrán consultar esta cita. Al hacerla privada, perderán acceso. Confirma el cambio."
-              : "Sharing allows assistants with active links to view this appointment. Making it private removes their access. Confirm the change."}
-          </span>
-          <button type="button" disabled={busy} onClick={confirm}>
-            {es ? "Confirmar" : "Confirm"}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setConfirming(false)}
-          >
-            {es ? "Volver" : "Back"}
-          </button>
-        </span>
-      )}
-      {pending && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void send(pending)}
+      {confirming && (
+        <AppointmentPrivacyDialog
+          choice={choice}
+          viewerLinks={privacy ? viewerLinks : undefined}
+          onChoose={privacy ? undefined : onChoose}
+          locale={locale}
+          title={title}
+          locked={busy || !!pending}
+          showAudience={!pending}
+          onClose={back}
+          onUnauthorized={onUnauthorized}
         >
-          {es ? "Reintentar la misma solicitud" : "Retry the same request"}
-        </button>
+          {message && <span role="status">{message}</span>}
+          {busy && <span role="status">{es ? "Guardando…" : "Saving…"}</span>}
+          <div className="av-privacy-actions">
+            {pending ? (
+              retry
+            ) : (
+              <>
+                <button type="button" onClick={back}>
+                  {es ? "Volver" : "Back"}
+                </button>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={!privacy && !choice.length}
+                  onClick={confirm}
+                >
+                  {es ? "Confirmar" : "Confirm"}
+                </button>
+              </>
+            )}
+          </div>
+        </AppointmentPrivacyDialog>
       )}
     </span>
   );

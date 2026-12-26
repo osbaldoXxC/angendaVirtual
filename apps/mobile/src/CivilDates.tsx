@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -25,6 +26,7 @@ export function CivilDates({
   onChanged(): void;
   onPendingChange?(pending: boolean): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX";
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<Appointment["type"]>(appointment.type);
@@ -125,9 +127,9 @@ export function CivilDates({
       accessibilityState={{ disabled: busy || disabled }}
       disabled={busy || disabled}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1 }}
+      style={[themed.outline, { padding: 10, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
@@ -143,15 +145,21 @@ export function CivilDates({
         },
         !!pending,
       )}
-      {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
+      {message ? (
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
       {open && !pending && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es
               ? "Solo fechas futuras. Posibles cruces pueden impedir el cambio; escribe AAAA-MM-DD y usa final exclusivo."
               : "Future dates only. Possible conflicts may prevent the change; enter YYYY-MM-DD and use an exclusive end."}
           </Text>
-          <Text>{es ? "Tipo de cita" : "Appointment type"}</Text>
+          <Text style={themed.text}>
+            {es ? "Tipo de cita" : "Appointment type"}
+          </Text>
           {button(
             (type === "DATE_ONLY" ? "✓ " : "") +
               (es ? "Solo fecha" : "Date only"),
@@ -161,28 +169,32 @@ export function CivilDates({
             (type === "ALL_DAY" ? "✓ " : "") + (es ? "Todo el día" : "All day"),
             () => setType("ALL_DAY"),
           )}
-          <Text>
+          <Text style={themed.text}>
             {es
               ? "El tipo se cambia solo por tu selección; para todo el día se requiere fecha final exclusiva."
               : "The type changes only by your selection; all-day requires an exclusive end date."}
           </Text>
-          <Text>{es ? "Inicio" : "Start"}</Text>
+          <Text style={themed.text}>{es ? "Inicio" : "Start"}</Text>
           <TextInput
+            placeholderTextColor={palette.muted}
             accessibilityLabel={es ? "Inicio" : "Start"}
             editable={!busy}
             value={start}
             onChangeText={setStart}
-            style={{ borderWidth: 1, padding: 8 }}
+            style={[themed.input, { borderWidth: 1, padding: 8 }]}
           />
           {type === "ALL_DAY" && (
             <>
-              <Text>{es ? "Final exclusivo" : "Exclusive end"}</Text>
+              <Text style={themed.text}>
+                {es ? "Final exclusivo" : "Exclusive end"}
+              </Text>
               <TextInput
+                placeholderTextColor={palette.muted}
                 accessibilityLabel={es ? "Final exclusivo" : "Exclusive end"}
                 editable={!busy}
                 value={end}
                 onChangeText={setEnd}
-                style={{ borderWidth: 1, padding: 8 }}
+                style={[themed.input, { borderWidth: 1, padding: 8 }]}
               />
               {button((occupied ? "✓ " : "") + (es ? "Ocupado" : "Busy"), () =>
                 setOccupied(!occupied),

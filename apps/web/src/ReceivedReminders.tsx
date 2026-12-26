@@ -76,11 +76,7 @@ export function ReceivedReminders({
   return (
     <section>
       <h3>{es ? "Recordatorios asignados" : "Assigned reminders"}</h3>
-      <p>
-        {es
-          ? "Consulta por propietario; el envío todavía no está habilitado."
-          : "Look up by owner; delivery is not enabled yet."}
-      </p>
+      <p>{es ? "El envío está desactivado." : "Delivery is disabled."}</p>
       <label>
         {es ? "Identificador del propietario" : "Owner identifier"}
         <input

@@ -1,6 +1,8 @@
+import { useNativeTheme, makeNativeStyles } from "./native-theme";
+import { designTokens } from "./theme-tokens";
 import { ReassignmentProposal } from "./ReassignmentProposal";
 import { useLayoutEffect, useRef, useState } from "react";
-import { AppState, Pressable, Text, View } from "react-native";
+import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
 import type { Locale } from "./strings";
 import { MyReminders } from "./MyReminders";
@@ -57,7 +59,12 @@ export function NotificationInbox(props: InboxProps) {
 }
 
 function SessionInbox({ locale, session, onUnauthorized }: InboxProps) {
+  const { scheme, themed } = useNativeTheme();
+  const styles = stylesByScheme[scheme];
   const es = locale === "es-MX";
+  const [section, setSection] = useState<"inbox" | "mine" | "assigned">(
+    "inbox",
+  );
   const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -215,9 +222,12 @@ function SessionInbox({ locale, session, onUnauthorized }: InboxProps) {
       accessibilityState={{ disabled: busy }}
       disabled={busy}
       onPress={action}
-      style={{ padding: 12, borderWidth: 1, opacity: busy ? 0.6 : 1 }}
+      style={[
+        themed.outline,
+        { padding: 12, borderWidth: 1, opacity: busy ? 0.6 : 1 },
+      ]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   async function openProgress(id: string) {
@@ -372,174 +382,254 @@ function SessionInbox({ locale, session, onUnauthorized }: InboxProps) {
     }
   }
   return (
-    <View style={{ padding: 12, gap: 10 }}>
-      <MyReminders
-        locale={locale}
-        session={session}
-        onUnauthorized={onUnauthorized}
-      />
-      <ReceivedReminders
-        locale={locale}
-        session={session}
-        onUnauthorized={onUnauthorized}
-      />
-      <Text accessibilityRole="header">{es ? "Buzón" : "Inbox"}</Text>
-      <Text>
-        {es
-          ? "Notificaciones internas; los detalles requieren autorización vigente."
-          : "Internal notifications; details require current authorization."}
-      </Text>
-      {button(es ? "Actualizar" : "Refresh", () => void load())}
-      {listState === "loading" && (
-        <Text accessibilityLiveRegion="polite">
-          {es ? "Verificando el buzón…" : "Checking the inbox…"}
+    <View style={styles.inbox}>
+      <View
+        accessibilityRole="tablist"
+        accessibilityLabel={
+          es ? "Secciones de avisos" : "Notification sections"
+        }
+        style={styles.tabs}
+      >
+        {(
+          [
+            ["inbox", es ? "Buzón" : "Inbox"],
+            ["mine", es ? "Mis recordatorios" : "My reminders"],
+            ["assigned", es ? "Asignados" : "Assigned"],
+          ] as const
+        ).map(([id, label]) => (
+          <Pressable
+            key={id}
+            accessibilityRole="tab"
+            accessibilityLabel={label}
+            accessibilityState={{ selected: section === id, disabled: busy }}
+            disabled={busy}
+            onPress={() => setSection(id)}
+            style={[
+              styles.tab,
+              section === id && styles.selectedTab,
+              busy && styles.disabledTab,
+            ]}
+          >
+            <Text
+              style={[
+                themed.text,
+                [
+                  styles.label,
+                  section === id && styles.selectedLabel,
+                  busy && styles.disabledLabel,
+                ],
+              ]}
+            >
+              {label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      <View style={section !== "mine" ? styles.hidden : undefined}>
+        <MyReminders
+          locale={locale}
+          session={session}
+          onUnauthorized={onUnauthorized}
+        />
+      </View>
+      <View style={section !== "assigned" ? styles.hidden : undefined}>
+        <ReceivedReminders
+          locale={locale}
+          session={session}
+          onUnauthorized={onUnauthorized}
+        />
+      </View>
+      <View style={section !== "inbox" ? styles.hidden : styles.entries}>
+        <Text style={themed.text} accessibilityRole="header">
+          {es ? "Buzón" : "Inbox"}
         </Text>
-      )}
-      {listState === "denied" && (
-        <Text accessibilityRole="alert">
-          {es ? "El buzón no está disponible." : "The inbox is unavailable."}
+        <Text style={themed.text}>
+          {es
+            ? "Notificaciones internas; los detalles requieren autorización vigente."
+            : "Internal notifications; details require current authorization."}
         </Text>
-      )}
-      {listState === "error" && (
-        <Text accessibilityRole="alert">
-          {es ? "No se pudo cargar el buzón." : "Could not load the inbox."}
-        </Text>
-      )}
-      {listState === "ready" && !items.length && (
-        <Text>{es ? "No hay notificaciones." : "No notifications."}</Text>
-      )}
-      {items.map((item) => (
-        <View key={item.id}>
-          <Text>
-            {item.kind === "CHANGE_REQUEST_CREATED"
-              ? es
-                ? "Solicitud nueva"
-                : "New request"
-              : item.kind === "CHANGE_REQUEST_REJECTED"
+        {button(es ? "Actualizar" : "Refresh", () => void load())}
+        {listState === "loading" && (
+          <Text style={themed.text} accessibilityLiveRegion="polite">
+            {es ? "Verificando el buzón…" : "Checking the inbox…"}
+          </Text>
+        )}
+        {listState === "denied" && (
+          <Text style={themed.text} accessibilityRole="alert">
+            {es ? "El buzón no está disponible." : "The inbox is unavailable."}
+          </Text>
+        )}
+        {listState === "error" && (
+          <Text style={themed.text} accessibilityRole="alert">
+            {es ? "No se pudo cargar el buzón." : "Could not load the inbox."}
+          </Text>
+        )}
+        {listState === "ready" && !items.length && (
+          <Text style={themed.text}>
+            {es ? "No hay notificaciones." : "No notifications."}
+          </Text>
+        )}
+        {items.map((item) => (
+          <View key={item.id}>
+            <Text style={themed.text}>
+              {item.kind === "CHANGE_REQUEST_CREATED"
                 ? es
-                  ? "Solicitud rechazada"
-                  : "Request rejected"
-                : item.kind === "CHANGE_REQUEST_WITHDRAWN"
+                  ? "Solicitud nueva"
+                  : "New request"
+                : item.kind === "CHANGE_REQUEST_REJECTED"
                   ? es
-                    ? "Solicitud retirada"
-                    : "Request withdrawn"
-                  : item.kind === "CHANGE_REQUEST_APPLIED"
+                    ? "Solicitud rechazada"
+                    : "Request rejected"
+                  : item.kind === "CHANGE_REQUEST_WITHDRAWN"
                     ? es
-                      ? "Solicitud aprobada"
-                      : "Request approved"
-                    : item.kind === "ASSIGNMENT_REASSIGNED_TO" ||
-                        item.kind === "ASSIGNMENT_CREATED"
+                      ? "Solicitud retirada"
+                      : "Request withdrawn"
+                    : item.kind === "CHANGE_REQUEST_APPLIED"
                       ? es
-                        ? "Nueva asignación"
-                        : "New assignment"
-                      : item.kind === "ASSIGNMENT_REASSIGNED_FROM"
+                        ? "Solicitud aprobada"
+                        : "Request approved"
+                      : item.kind === "ASSIGNMENT_REASSIGNED_TO" ||
+                          item.kind === "ASSIGNMENT_CREATED"
                         ? es
-                          ? "Asignación retirada"
-                          : "Assignment removed"
-                        : item.kind ===
-                            "ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED"
+                          ? "Nueva asignación"
+                          : "New assignment"
+                        : item.kind === "ASSIGNMENT_REASSIGNED_FROM"
                           ? es
-                            ? "Confirmación de recordatorios pendiente"
-                            : "Reminder confirmation pending"
-                          : item.kind === "ASSIGNMENT_ACKNOWLEDGED"
+                            ? "Asignación retirada"
+                            : "Assignment removed"
+                          : item.kind ===
+                              "ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED"
                             ? es
-                              ? "Responsable enterado"
-                              : "Assignee acknowledged"
-                            : es
-                              ? "Responsable finalizó"
-                              : "Assignee completed"}{" "}
-            ·{" "}
+                              ? "Confirmación de recordatorios pendiente"
+                              : "Reminder confirmation pending"
+                            : item.kind === "ASSIGNMENT_ACKNOWLEDGED"
+                              ? es
+                                ? "Responsable enterado"
+                                : "Assignee acknowledged"
+                              : es
+                                ? "Responsable finalizó"
+                                : "Assignee completed"}{" "}
+              ·{" "}
+              {new Intl.DateTimeFormat(locale, {
+                dateStyle: "medium",
+                timeStyle: "short",
+                hour12: true,
+              }).format(new Date(item.createdAt))}
+            </Text>
+            {item.kind !== "ASSIGNMENT_REASSIGNED_FROM" &&
+              button(
+                es ? "Consultar detalle" : "View detail",
+                () =>
+                  void (item.kind === "ASSIGNMENT_REASSIGNED_TO" ||
+                  item.kind === "ASSIGNMENT_CREATED"
+                    ? openAssigned(item.id)
+                    : item.kind === "ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED"
+                      ? openReminder(item.id)
+                      : item.kind === "ASSIGNMENT_ACKNOWLEDGED" ||
+                          item.kind === "ASSIGNMENT_COMPLETED"
+                        ? openProgress(item.id)
+                        : openDetail(item.id)),
+              )}
+          </View>
+        ))}
+        {detailMessage ? (
+          <Text style={themed.text} accessibilityLiveRegion="polite">
+            {detailMessage}
+          </Text>
+        ) : null}
+        {assigned && (
+          <Text style={themed.text}>
+            {assigned.title} ·{" "}
             {new Intl.DateTimeFormat(locale, {
               dateStyle: "medium",
               timeStyle: "short",
               hour12: true,
-            }).format(new Date(item.createdAt))}
+            }).format(new Date(assigned.startsAt))}
           </Text>
-          {item.kind !== "ASSIGNMENT_REASSIGNED_FROM" &&
-            button(
-              es ? "Consultar detalle" : "View detail",
-              () =>
-                void (item.kind === "ASSIGNMENT_REASSIGNED_TO" ||
-                item.kind === "ASSIGNMENT_CREATED"
-                  ? openAssigned(item.id)
-                  : item.kind === "ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED"
-                    ? openReminder(item.id)
-                    : item.kind === "ASSIGNMENT_ACKNOWLEDGED" ||
-                        item.kind === "ASSIGNMENT_COMPLETED"
-                      ? openProgress(item.id)
-                      : openDetail(item.id)),
-            )}
-        </View>
-      ))}
-      {detailMessage ? (
-        <Text accessibilityLiveRegion="polite">{detailMessage}</Text>
-      ) : null}
-      {assigned && (
-        <Text>
-          {assigned.title} ·{" "}
-          {new Intl.DateTimeFormat(locale, {
-            dateStyle: "medium",
-            timeStyle: "short",
-            hour12: true,
-          }).format(new Date(assigned.startsAt))}
-        </Text>
-      )}
-      {reminderInfo && (
-        <Text>
-          {reminderInfo.title} · {reminderInfo.appointmentId} ·{" "}
-          {es ? "Versión" : "Version"} {reminderInfo.version}.{" "}
-          {es
-            ? "Abre la cita y consulta sus recordatorios para confirmar."
-            : "Open the appointment and its reminders to confirm."}
-        </Text>
-      )}
-      {progress && (
-        <Text>
-          {es ? "Cita actual" : "Current appointment"}: {progress.title} ·{" "}
-          {es ? "Responsable" : "Assignee"}: {progress.assigneeId} ·{" "}
-          {es ? "Versión del aviso" : "Event version"}: {progress.revision} ·{" "}
-          {es ? "Versión actual" : "Current version"}: {progress.currentVersion}
-        </Text>
-      )}
-      {detail && (
-        <View>
-          <Text>
-            {es ? "Solicitud" : "Request"}: {detail.id} ·{" "}
-            {es ? "Cita" : "Appointment"}: {detail.appointmentId} ·{" "}
-            {detail.status}
+        )}
+        {reminderInfo && (
+          <Text style={themed.text}>
+            {reminderInfo.title} · {reminderInfo.appointmentId} ·{" "}
+            {es ? "Versión" : "Version"} {reminderInfo.version}.{" "}
+            {es
+              ? "Abre la cita y consulta sus recordatorios para confirmar."
+              : "Open the appointment and its reminders to confirm."}
           </Text>
-          <Text>{detail.reason}</Text>
-          {!detail.versionMatches && (
-            <Text accessibilityRole="alert">
-              {es
-                ? "La cita cambió desde esta solicitud."
-                : "The appointment changed since this request."}
+        )}
+        {progress && (
+          <Text style={themed.text}>
+            {es ? "Cita actual" : "Current appointment"}: {progress.title} ·{" "}
+            {es ? "Responsable" : "Assignee"}: {progress.assigneeId} ·{" "}
+            {es ? "Versión del aviso" : "Event version"}: {progress.revision} ·{" "}
+            {es ? "Versión actual" : "Current version"}:{" "}
+            {progress.currentVersion}
+          </Text>
+        )}
+        {detail && (
+          <View>
+            <Text style={themed.text}>
+              {es ? "Solicitud" : "Request"}: {detail.id} ·{" "}
+              {es ? "Cita" : "Appointment"}: {detail.appointmentId} ·{" "}
+              {detail.status}
             </Text>
-          )}
-          <ReassignmentProposal patch={detail.patch} locale={locale} />
-          {(
-            [
-              ["title", es ? "Título" : "Title"],
-              ["reason", es ? "Motivo" : "Reason"],
-              ["place", es ? "Lugar" : "Place"],
-            ] as const
-          ).map(([key, label]) =>
-            typeof detail.patch[key] === "string" ? (
-              <View key={key}>
-                <Text>{label}</Text>
-                <Text>
-                  {es ? "Actual" : "Current"}: {detail.current[key]}
-                </Text>
-                <Text>
-                  {es ? "Propuesto" : "Proposed"}: {detail.patch[key] as string}
-                </Text>
-              </View>
-            ) : null,
-          )}
-        </View>
-      )}
-      {cursor &&
-        button(es ? "Cargar más" : "Load more", () => void load(cursor))}
+            <Text style={themed.text}>{detail.reason}</Text>
+            {!detail.versionMatches && (
+              <Text style={themed.text} accessibilityRole="alert">
+                {es
+                  ? "La cita cambió desde esta solicitud."
+                  : "The appointment changed since this request."}
+              </Text>
+            )}
+            <ReassignmentProposal patch={detail.patch} locale={locale} />
+            {(
+              [
+                ["title", es ? "Título" : "Title"],
+                ["reason", es ? "Motivo" : "Reason"],
+                ["place", es ? "Lugar" : "Place"],
+              ] as const
+            ).map(([key, label]) =>
+              typeof detail.patch[key] === "string" ? (
+                <View key={key}>
+                  <Text style={themed.text}>{label}</Text>
+                  <Text style={themed.text}>
+                    {es ? "Actual" : "Current"}: {detail.current[key]}
+                  </Text>
+                  <Text style={themed.text}>
+                    {es ? "Propuesto" : "Proposed"}:{" "}
+                    {detail.patch[key] as string}
+                  </Text>
+                </View>
+              ) : null,
+            )}
+          </View>
+        )}
+        {cursor &&
+          button(es ? "Cargar más" : "Load more", () => void load(cursor))}
+      </View>
     </View>
   );
 }
+
+const { layout, radius, space } = designTokens;
+
+const stylesByScheme = makeNativeStyles((palette) =>
+  StyleSheet.create({
+    inbox: { padding: space.md, gap: space.md },
+    entries: { gap: space.sm },
+    tabs: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
+    hidden: { display: "none" },
+    tab: {
+      minHeight: layout.touch,
+      minWidth: layout.touch,
+      justifyContent: "center",
+      paddingHorizontal: space.sm,
+      borderRadius: radius.control,
+      backgroundColor: palette.surface,
+    },
+    selectedTab: { backgroundColor: palette.secondary },
+    disabledTab: { backgroundColor: palette.disabledSurface },
+    label: { color: palette.text },
+    selectedLabel: { color: palette.onSecondary },
+    disabledLabel: { color: palette.disabled },
+  }),
+);

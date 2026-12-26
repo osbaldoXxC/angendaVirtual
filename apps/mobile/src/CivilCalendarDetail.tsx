@@ -1,3 +1,5 @@
+import { useNativeTheme } from "./native-theme";
+import { ActionButton } from "./ui-primitives";
 import { CivilDates } from "./CivilDates";
 import { CivilCancellation } from "./CivilCancellation";
 import { CivilCompletion } from "./CivilCompletion";
@@ -6,7 +8,7 @@ import { CivilDeletion } from "./CivilDeletion";
 import { CivilEdit } from "./CivilEdit";
 import { AppointmentRevisions } from "./AppointmentRevisions";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
 import type { Locale } from "./strings";
 
@@ -55,6 +57,7 @@ export function CivilCalendarDetail({
   onPendingChange(value: boolean): void;
   onChanged(): void;
 }) {
+  const { scheme, themed } = useNativeTheme();
   const es = locale === "es-MX";
   const [pending, setPending] = useState<
     "edit" | "dates" | "cancel" | "complete" | "visibility" | "delete" | null
@@ -134,12 +137,12 @@ export function CivilCalendarDetail({
   }, [appointmentId, session]);
   return (
     <View style={{ gap: 6 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Detalle de cita sin hora" : "Appointment without a time"}
       </Text>
-      {busy && <Text>{es ? "Cargando…" : "Loading…"}</Text>}
+      {busy && <Text style={themed.text}>{es ? "Cargando…" : "Loading…"}</Text>}
       {error && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es
             ? "La cita no está disponible."
             : "The appointment is unavailable."}
@@ -147,39 +150,43 @@ export function CivilCalendarDetail({
       )}
       {detail && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {detail.title} · {detail.startDate}
             {detail.endDate ? ` – ${detail.endDate}` : ""}
           </Text>
           {detail.recurrence && (
-            <Text>
+            <Text style={themed.text}>
               {es ? "Ocurrencia de una serie" : "Series occurrence"} ·{" "}
               {es ? "Número" : "Number"}: {detail.recurrence.ordinal + 1} ·{" "}
               {es ? "Fecha original" : "Original date"}:{" "}
               {detail.recurrence.nominalDate}
             </Text>
           )}
-          <Text>
+          <Text style={themed.text}>
             {detail.reason} · {detail.place}
             {detail.address ? ` · ${detail.address}` : ""}
           </Text>
-          <Text>
+          <Text style={themed.text}>
             {es ? "Modalidad" : "Modality"}:{" "}
             {detail.customModalityName ?? detail.modality} ·{" "}
             {es ? "Prioridad" : "Priority"}: {detail.priority}
           </Text>
           {detail.meetingLink && (
-            <Text>
+            <Text style={themed.text}>
               {es ? "Enlace de reunión" : "Meeting link"}: {detail.meetingLink}
             </Text>
           )}
           {detail.phoneNumber && (
-            <Text>
+            <Text style={themed.text}>
               {es ? "Teléfono" : "Phone number"}: {detail.phoneNumber}
             </Text>
           )}
-          {detail.cancelledAt && <Text>{es ? "Cancelada" : "Cancelled"}</Text>}
-          {detail.completedAt && <Text>{es ? "Realizada" : "Completed"}</Text>}
+          {detail.cancelledAt && (
+            <Text style={themed.text}>{es ? "Cancelada" : "Cancelled"}</Text>
+          )}
+          {detail.completedAt && (
+            <Text style={themed.text}>{es ? "Realizada" : "Completed"}</Text>
+          )}
           {!detail.cancelledAt && !detail.completedAt && (
             <>
               {(!pending || pending === "edit") && (
@@ -305,14 +312,12 @@ export function CivilCalendarDetail({
           />
         </>
       )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ disabled: !!pending }}
+      <ActionButton
+        scheme={scheme}
+        label={es ? "Cerrar" : "Close"}
         disabled={!!pending}
         onPress={onClose}
-      >
-        <Text>{es ? "Cerrar" : "Close"}</Text>
-      </Pressable>
+      />
     </View>
   );
 }

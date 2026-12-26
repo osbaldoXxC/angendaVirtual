@@ -66,7 +66,7 @@ async function replay(
   const ui = await mount(() =>
     CivilAppointments({
       locale: es ? "es-MX" : "en-US",
-      calendarId,
+      calendarId: omit === "calendar" ? "" : calendarId,
       ownerId: shared ? owner : undefined,
       onUnauthorized,
     }),
@@ -200,10 +200,6 @@ async function replay(
       case "fill":
         expect(!!ui.child(RecurrencePreview)).toBe(!shared);
         if (!shared) {
-          await ui.change(
-            es ? "Agenda" : "Calendar",
-            omit === "calendar" ? "" : calendarId,
-          );
           await ui.change(es ? "Visibilidad" : "Visibility", "SHARED");
         }
         await ui.change(

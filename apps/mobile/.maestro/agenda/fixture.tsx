@@ -2,7 +2,8 @@
 // App.tsx never imports this module and no request falls through to the network.
 import { registerRootComponent } from "expo";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, View, useColorScheme } from "react-native";
+import { NativeThemeProvider } from "../../src/native-theme";
 import { MobileApp } from "../../src/MobileApp";
 
 const origin = "https://agenda.example.invalid";
@@ -166,6 +167,7 @@ globalThis.fetch = async (input, options) => {
 
 function Lab() {
   const [accessRevoked, setAccessRevoked] = useState(false);
+  const scheme = useColorScheme();
   return (
     <View style={{ flex: 1, paddingTop: 32 }}>
       <Text>Laboratorio M02 · Datos ficticios</Text>
@@ -183,7 +185,9 @@ function Lab() {
             : "Revocar acceso ficticio"}
         </Text>
       </Pressable>
-      <MobileApp apiOrigin={origin} />
+      <NativeThemeProvider systemScheme={scheme}>
+        <MobileApp apiOrigin={origin} />
+      </NativeThemeProvider>
     </View>
   );
 }

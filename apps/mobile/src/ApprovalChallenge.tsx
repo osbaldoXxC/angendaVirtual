@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -21,6 +22,7 @@ export function ApprovalChallenge({
   onUnauthorized(): void;
   onApplied(): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX",
     live = useRef(true),
     flight = useRef(false);
@@ -219,17 +221,24 @@ export function ApprovalChallenge({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1, opacity: disabled ? 0.6 : 1 }}
+      style={[
+        themed.outline,
+        { padding: 10, borderWidth: 1, opacity: disabled ? 0.6 : 1 },
+      ]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Aprobar cambio" : "Approve change"}
       </Text>
-      {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
+      {message ? (
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
       {!challengeId &&
         !attemptedStart &&
         !confirmStart &&
@@ -240,7 +249,7 @@ export function ApprovalChallenge({
         )}
       {confirmStart && !attemptedStart && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es
               ? "¿Solicitar un código al correo verificado para aprobar este cambio?"
               : "Request a code to the verified email to approve this change?"}
@@ -262,12 +271,13 @@ export function ApprovalChallenge({
         )}
       {challengeId && !pending && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es
               ? "Ingresa el código más reciente. La aprobación se revisará de nuevo en el servidor."
               : "Enter the latest code. The server will recheck the approval."}
           </Text>
           <TextInput
+            placeholderTextColor={palette.muted}
             accessibilityLabel={es ? "Código de aprobación" : "Approval code"}
             autoCapitalize="characters"
             autoCorrect={false}
@@ -275,7 +285,7 @@ export function ApprovalChallenge({
             maxLength={8}
             value={code}
             onChangeText={setCode}
-            style={{ borderWidth: 1, padding: 8 }}
+            style={[themed.input, { borderWidth: 1, padding: 8 }]}
           />
           {button(
             es ? "Revisar aprobación" : "Review approval",
@@ -297,7 +307,7 @@ export function ApprovalChallenge({
       )}
       {pending && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es
               ? "¿Aprobar los cambios mostrados en esta solicitud?"
               : "Approve the changes shown in this request?"}

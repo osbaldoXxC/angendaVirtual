@@ -1,0 +1,112 @@
+.agenda-app,
+.agenda-app[data-ready="true"],
+.agenda-app[data-theme] {
+  --ink: var(--ds-color-text);
+  --muted: var(--ds-color-muted);
+  --canvas: var(--ds-color-canvas);
+  --surface: var(--ds-color-surface);
+  --border: var(--ds-color-divider);
+  --accent: var(--ds-color-info);
+  --tint: var(--ds-color-secondary);
+  --primary-bg: var(--ds-color-primary);
+  --on-primary: var(--ds-color-on-primary);
+  --edge: var(--ds-color-border);
+  --focus: var(--ds-color-focus);
+}
+
+.agenda-app {
+  font-family: var(--ds-type-family-web);
+}
+
+.agenda-app :is(button, input, select, textarea) {
+  min-height: var(--ds-layout-touch);
+  border-radius: var(--ds-radius-control);
+}
+
+.agenda-app :focus-visible {
+  outline: var(--ds-layout-focus-width) solid var(--focus);
+  outline-offset: var(--ds-layout-focus-gap);
+}
+
+.agenda-app button.primary {
+  color: var(--on-primary);
+  background: var(--primary-bg);
+  border-color: var(--primary-bg);
+}
+
+.agenda-app button.primary:not(:disabled):hover {
+  background: var(--ds-color-primary-hover);
+}
+
+.agenda-app button.primary:not(:disabled):active {
+  background: var(--ds-color-primary-active);
+}
+
+.agenda-app button.primary:disabled {
+  color: var(--ds-color-disabled);
+  background: var(--ds-color-disabled-surface);
+  border-color: var(--edge);
+  opacity: 1;
+}
+
+.agenda-app .auth-panel :is(input, select, textarea) {
+  min-height: var(--ds-layout-touch);
+  border: var(--ds-layout-border-width) solid var(--edge);
+  border-radius: var(--ds-radius-control);
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.agenda-app .auth-panel label {
+  font-size: var(--ds-type-label);
+  line-height: var(--ds-type-line-label);
+}
+
+.agenda-app .auth-panel [role="alert"] {
+  color: var(--ds-color-error);
+}
+
+.agenda-app .av-rail {
+  background: var(--ds-color-rail);
+}
+
+.agenda-app .av-rail nav [aria-current="page"] {
+  background: var(--ds-color-secondary);
+  color: var(--ds-color-on-secondary);
+  box-shadow: inset var(--ds-space-xs) 0 var(--ds-color-selection);
+}
+
+.agenda-app button.primary:not(:disabled) {
+  background: linear-gradient(
+    135deg,
+    var(--ds-color-primary),
+    var(--ds-color-primary-gradient)
+  );
+}
+
+.agenda-app button.primary:not(:disabled):hover {
+  background: var(--ds-color-primary-hover);
+  box-shadow: 0 0 var(--ds-space-md)
+    color-mix(in srgb, var(--ds-color-primary-glow) 45%, transparent);
+}
+
+.agenda-app button.primary:not(:disabled):active {
+  background: var(--ds-color-primary-active);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .agenda-app button.primary,
+  .agenda-app .av-rail nav button {
+    transition:
+      background-color var(--ds-motion-fast) ease,
+      box-shadow var(--ds-motion-fast) ease;
+  }
+}
+
+@media (forced-colors: active) {
+  .agenda-app .av-rail nav [aria-current="page"] {
+    color: HighlightText;
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}

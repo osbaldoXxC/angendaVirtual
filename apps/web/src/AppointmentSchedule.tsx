@@ -1,38 +1,28 @@
-import { useState } from "react";
 import type { Locale } from "./messages";
 
+export type LocalSchedule = {
+  day: string;
+  from: string;
+  until: string;
+  endDay: string;
+};
 export function AppointmentSchedule({
   locale,
-  zone,
-  resolve,
+  value,
   change,
   chooseCivil,
+  removeEnd,
 }: {
   locale: Locale;
-  zone: string;
-  resolve: (wall: string, zone: string) => string;
-  change: (start: string, end: string, zone: string) => void;
-  chooseCivil?: (type: "DATE_ONLY" | "ALL_DAY", date: string) => void;
+  value: LocalSchedule;
+  change: (value: LocalSchedule) => void;
+  chooseCivil?: (type: "DATE_ONLY" | "ALL_DAY") => void;
+  removeEnd: boolean;
 }) {
   const es = locale === "es-MX";
-  const [day, setDay] = useState("");
-  const [from, setFrom] = useState("");
-  const [until, setUntil] = useState("");
-  const [problem, setProblem] = useState(false);
-  function apply(date: string, start: string, end: string) {
-    setDay(date);
-    setFrom(start);
-    setUntil(end);
-    const tz = zone || Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const convert = (value: string) =>
-      date && value ? resolve(date + "T" + value + ":00", tz) : "";
-    const a = convert(start),
-      b = convert(end);
-    setProblem(Boolean(date && ((start && !a) || (end && !b))));
-    change(a, b, tz);
-  }
+  const { day, endDay, from, until } = value;
   return (
-    <div className="av-schedule">
+    <div>
       {chooseCivil && (
         <div
           role="group"
@@ -40,12 +30,12 @@ export function AppointmentSchedule({
           className="av-kinds"
         >
           <button type="button" disabled aria-pressed="true">
-            {es ? "Con horario" : "Timed"}
+            {es ? "Con hora" : "Timed"}
           </button>
-          <button type="button" onClick={() => chooseCivil("DATE_ONLY", day)}>
+          <button type="button" onClick={() => chooseCivil("DATE_ONLY")}>
             {es ? "Solo fecha" : "Date only"}
           </button>
-          <button type="button" onClick={() => chooseCivil("ALL_DAY", day)}>
+          <button type="button" onClick={() => chooseCivil("ALL_DAY")}>
             {es ? "Todo el día" : "All day"}
           </button>
         </div>
@@ -56,33 +46,45 @@ export function AppointmentSchedule({
           <input
             type="date"
             value={day}
-            onChange={(e) => apply(e.target.value, from, until)}
+            onChange={(e) =>
+              change({
+                ...value,
+                day: e.target.value,
+                endDay: endDay === day ? "" : endDay,
+              })
+            }
           />
         </label>
         <label>
           {es ? "Hora de inicio" : "Start time"}
           <input
             type="time"
+            step="any"
             value={from}
-            onChange={(e) => apply(day, e.target.value, until)}
+            onChange={(e) => change({ ...value, from: e.target.value })}
           />
         </label>
         <label>
           {es ? "Hora de fin (opcional)" : "End time (optional)"}
           <input
             type="time"
-            value={until}
-            onChange={(e) => apply(day, from, e.target.value)}
+            step="any"
+            disabled={removeEnd}
+            value={removeEnd ? "" : until}
+            onChange={(e) => change({ ...value, until: e.target.value })}
           />
         </label>
+        {until && !removeEnd && (
+          <label>
+            {es ? "Fecha de fin" : "End date"}
+            <input
+              type="date"
+              value={endDay || day}
+              onChange={(e) => change({ ...value, endDay: e.target.value })}
+            />
+          </label>
+        )}
       </div>
-      {problem && (
-        <p role="alert">
-          {es
-            ? "Hora inexistente o ambigua. Verifica la zona y escribe el desplazamiento exacto en los campos de abajo."
-            : "Invalid or ambiguous local time. Verify the zone and enter the precise offset below."}
-        </p>
-      )}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -20,6 +21,7 @@ export function CustomModalitySelector({
   disabled: boolean;
   onUnauthorized(): void;
 }) {
+  const { themed } = useNativeTheme();
   const es = locale === "es-MX";
   const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -74,19 +76,19 @@ export function CustomModalitySelector({
       accessibilityState={{ disabled: disabled || busy }}
       disabled={disabled || busy}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1 }}
+      style={[themed.outline, { padding: 10, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Modalidad personalizada" : "Custom modality"}
       </Text>
       {button(es ? "Cargar modalidades" : "Load modalities", () => void load())}
       {error && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es
             ? "No se pudo cargar el catálogo."
             : "Could not load the catalog."}
@@ -100,7 +102,7 @@ export function CustomModalitySelector({
         </View>
       ))}
       {selected && !items.some((item) => item.id === selected) ? (
-        <Text>
+        <Text style={themed.text}>
           {es
             ? "Se conserva la modalidad existente."
             : "The existing modality is preserved."}

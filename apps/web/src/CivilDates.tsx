@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { appointmentIconLabel } from "./AppointmentIcon";
 import { post } from "./http";
 import type { Locale } from "./messages";
 type Appointment = {
@@ -119,7 +120,9 @@ export function CivilDates({
   return (
     <section>
       <button
+        className="av-civil-action"
         type="button"
+        title={es ? "Cambiar fechas" : "Change dates"}
         disabled={busy || !!pending}
         onClick={() => {
           setType(appointment.type);
@@ -129,7 +132,7 @@ export function CivilDates({
           setOpen(!open);
         }}
       >
-        {es ? "Cambiar fechas" : "Change dates"}
+        {appointmentIconLabel("dates", es ? "Cambiar fechas" : "Change dates")}
       </button>
       {message && <p role="status">{message}</p>}
       {open && !pending && (

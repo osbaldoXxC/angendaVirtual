@@ -9,8 +9,7 @@ const requireWeb = createRequire(join(web, "package.json"));
 const esbuild = requireWeb("esbuild");
 const { chromium } = requireWeb("playwright-core");
 const measuring = process.env.W01_COVERAGE === "1";
-const bundle = esbuild.buildSync({
-  entryPoints: [join(web, "src/main.tsx")],
+const bundleOptions = {
   jsx: "automatic",
   loader: { ".css": "empty" },
   bundle: true,
@@ -19,17 +18,54 @@ const bundle = esbuild.buildSync({
   write: false,
   outfile: join(web, "w01.js"),
   sourcemap: measuring ? "external" : false,
+};
+const bundle = esbuild.buildSync({
+  ...bundleOptions,
+  entryPoints: [join(web, "src/main.tsx")],
 });
+const pendingBundle = esbuild.buildSync({
+  ...bundleOptions,
+  sourcemap: false,
+  stdin: {
+    contents: `
+      import { createRoot } from "react-dom/client";
+      import { AgendaApp } from "./AgendaApp";
+      createRoot(document.getElementById("root")).render(<AgendaApp showPendingAgendaTools />);
+    `,
+    resolveDir: join(web, "src"),
+    loader: "tsx",
+  },
+});
+async function mountPendingTools(page) {
+  await page.addScriptTag({ content: pendingBundle.outputFiles[0].text });
+}
 const mount = measuring
   ? require("./w01-coverage.cjs")(bundle)
   : async (page) => {
       await page.addScriptTag({ content: bundle.outputFiles[0].text });
     };
-const css = readFileSync(join(web, "src/agenda.css"), "utf8");
+const css = ["agenda", "theme-tokens", "ui-primitives"]
+  .map((name) => readFileSync(join(web, "src/" + name + ".css"), "utf8"))
+  .join("\n");
 const html = readFileSync(join(web, "index.html"), "utf8").replace(
   /<script[^>]*><\/script>/,
   "",
 );
+
+const settings = async (page) =>
+  page
+    .locator(".av-rail nav")
+    .getByRole("button", { name: /^(Configuración|Settings)$/ })
+    .press("Enter");
+async function preference(page, label, value) {
+  await settings(page);
+  await page.getByLabel(label).selectOption(value);
+  await page.locator(".av-rail nav button").first().press("Enter");
+}
+const showList = async (page) =>
+  page.locator(".av-loaded>summary").press("Enter");
+const moreActions = async (page) =>
+  page.locator(".appointment-actions summary").press("Enter");
 
 test("monthly navigation localizes weekdays, uses memory-only theme and adapts without dropping dates", async (t) => {
   const browser = await chromium.launch({ channel: "msedge", headless: true });
@@ -63,6 +99,8 @@ test("monthly navigation localizes weekdays, uses memory-only theme and adapts w
     const finish = await mount(page);
     const calendar = page.locator(".calendar-views");
     await calendar.getByRole("button", { name: "Mes", exact: true }).waitFor();
+    assert.equal(await calendar.locator(".calendar-days>li").count(), 1);
+    await calendar.getByRole("button", { name: "Mes", exact: true }).click();
     const days = calendar.locator(".calendar-days > li");
     const first = days.first();
     const weekday = calendar.locator(".calendar-weekdays span").first();
@@ -106,7 +144,7 @@ test("monthly navigation localizes weekdays, uses memory-only theme and adapts w
     await openDate("2026-05-01", /mayo/);
     await calendar.getByRole("button", { name: "Hoy", exact: true }).click();
     await calendar.getByRole("button", { name: "Mes", exact: true }).click();
-    await page.getByLabel(/^Idioma/).selectOption("en-US");
+    await preference(page, /^Idioma/, "en-US");
     const previous = calendar.getByRole("button", { name: "Previous period" });
     await previous.focus();
     await page.keyboard.press("Tab");
@@ -134,7 +172,7 @@ test("monthly navigation localizes weekdays, uses memory-only theme and adapts w
     );
     assert.equal(await days.count(), 7);
     await calendar.getByRole("button", { name: "Month", exact: true }).click();
-    await page.getByLabel(/^Theme/).selectOption("dark");
+    await preference(page, /^Theme/, "dark");
     assert.equal(
       await page
         .locator(".agenda-app")
@@ -171,11 +209,11 @@ test("monthly navigation localizes weekdays, uses memory-only theme and adapts w
       ["en-US", "Calendar navigation"],
       ["es-MX", "Navegación del calendario"],
     ]) {
-      await page.getByLabel(/^(Language|Idioma)/).selectOption(locale);
+      await preference(page, /^(Language|Idioma)/, locale);
       const controls = calendar.getByRole("group", { name: label });
       const buttons = controls.getByRole("button");
       assert.equal(await buttons.count(), 6);
-      await calendar.locator("#calendar-title").focus();
+      await controls.focus();
       for (const [step, index] of [0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 0].entries()) {
         await page.keyboard.press(step < 6 ? "Tab" : "Shift+Tab");
         assert.equal(
@@ -234,6 +272,7 @@ test("calendar states, keyboard detail, and editor reflow stay consistent across
       completedAt: null,
     };
     const origin = "https://agenda-fixture.test";
+    let queryDay = false;
     const requests = [];
     const pending = Promise.withResolvers();
     let detailStatus = 200;
@@ -250,7 +289,8 @@ test("calendar states, keyboard detail, and editor reflow stay consistent across
         const query = route.request().postDataJSON();
         if (
           query.type === "TIMED" &&
-          query.rangeStart?.startsWith("2026-03-08")
+          query.rangeStart?.startsWith("2026-03-08") &&
+          queryDay
         ) {
           requests.push(query);
           if (requests.length === 1) {
@@ -275,7 +315,7 @@ test("calendar states, keyboard detail, and editor reflow stay consistent across
     });
     await page.goto(origin);
     await page.addStyleTag({ content: css });
-    const finish = await mount(page);
+    await mountPendingTools(page);
     const calendar = page.locator(".calendar-views");
     const status = calendar.getByRole("status");
     const nav = page.locator(".agenda-shortcuts");
@@ -294,15 +334,17 @@ test("calendar states, keyboard detail, and editor reflow stay consistent across
       await nav.getByRole("link", { name, exact: true }).press("Enter");
       await page.locator("#" + id + ":focus").waitFor();
     };
+    await calendar.getByRole("button", { name: "Mes", exact: true }).click();
     await status.getByText("No hay citas en este período.").waitFor();
     await checkWidth();
     assert.equal(await scheme(), "light");
     await page.emulateMedia({ colorScheme: "dark" });
     assert.equal(await scheme(), "dark");
-    await page.getByLabel(/^Tema/).selectOption("light");
+    await preference(page, /^Tema/, "light");
     assert.equal(await scheme(), "light");
     await jump("Citas cargadas", "list-title");
     await jump("Calendario", "calendar-title");
+    queryDay = true;
     await calendar.locator('button[aria-current="date"]').press("Enter");
     await status.getByText("Cargando citas…").waitFor();
     pending.resolve();
@@ -310,10 +352,13 @@ test("calendar states, keyboard detail, and editor reflow stay consistent across
     assert.match(await status.innerText(), /No se pudieron cargar/);
     await calendar.getByRole("button", { name: "Reintentar" }).press("Enter");
     await status.getByText(/Vista parcial/).waitFor();
-    await page.getByLabel(/^Idioma/).selectOption("en-US");
+    await preference(page, /^Idioma/, "en-US");
     assert.match(await status.innerText(), /Partial view/);
     assert.match(await calendar.innerText(), /Time zone: America\/New_York/);
-    assert.match(await calendar.innerText(), /1:30 AM.*3:30 AM/);
+    assert.match(
+      (await calendar.innerText()).replace(/\s+/g, " "),
+      /1:30 AM.*3:30 AM/,
+    );
     await calendar
       .getByRole("button", { name: "More timed appointments" })
       .click();
@@ -367,7 +412,17 @@ test("calendar states, keyboard detail, and editor reflow stay consistent across
         { timeout: 3000 },
       );
     }
-    await jump("Back to editor", "editor-title");
+    const detailDialog = page.getByRole("dialog");
+    assert.equal(await detailDialog.locator("#editor-title").isVisible(), true);
+    assert.equal(
+      await nav
+        .getByRole("link", { name: "Back to editor" })
+        .evaluate((link) => {
+          link.focus();
+          return link === document.activeElement;
+        }),
+      false,
+    );
     await editor
       .getByRole("button", { name: "Back", exact: true })
       .press("Enter");
@@ -376,6 +431,8 @@ test("calendar states, keyboard detail, and editor reflow stay consistent across
       await create.evaluate((el) => el === document.activeElement),
       true,
     );
+    await page.keyboard.press("Escape");
+    await detailDialog.waitFor({ state: "hidden" });
     for (const code of [403, 404]) {
       detailStatus = code;
       await open.press("Enter");
@@ -384,6 +441,8 @@ test("calendar states, keyboard detail, and editor reflow stay consistent across
         .getByText("No appointment is available for this account.")
         .waitFor();
       assert.equal(await page.locator(".appointment").count(), 0);
+      await page.keyboard.press("Escape");
+      await detailDialog.waitFor({ state: "hidden" });
     }
     detailStatus = 401;
     await open.press("Enter");
@@ -400,7 +459,6 @@ test("calendar states, keyboard detail, and editor reflow stay consistent across
       [0, 0],
     );
     assert.deepEqual(errors, []);
-    await finish?.();
   } finally {
     await browser.close();
   }
@@ -459,6 +517,116 @@ test("keyboard focus follows the sign-in steps and returns to email", async () =
   } finally {
     await browser.close();
   }
+});
+
+test("switching tabs preserves sign-in and registration but locks an authenticated agenda", async () => {
+  let sessionChecks = 0;
+  let signedIn = false;
+  const submissions = [];
+  await scenario(
+    (path, request) => {
+      if (path === "/api/v1/auth/sessions") {
+        sessionChecks++;
+        return signedIn
+          ? { json: { currentSessionId: "session" } }
+          : { status: 401 };
+      }
+      if (path === "/api/v1/auth/refresh") return { status: 401 };
+      if (path === "/api/v1/auth/register") return { status: 202 };
+      if (path === "/api/v1/auth/login")
+        return {
+          status: 202,
+          json: { challengeId: "fixture", attemptToken: "attempt" },
+        };
+      if (path === "/api/v1/auth/login/verify") {
+        submissions.push(request.postDataJSON());
+        if (submissions.length === 1)
+          return {
+            status: 409,
+            json: {
+              status: "selection-required",
+              sessions: [
+                {
+                  id: "old",
+                  deviceLabel: "Equipo",
+                  lastActivityAt: "2026-01-01T00:00:00Z",
+                },
+              ],
+            },
+          };
+        signedIn = true;
+        return { status: 204 };
+      }
+    },
+    async (page) => {
+      const visibility = (state) =>
+        page.evaluate((value) => {
+          Object.defineProperty(document, "visibilityState", {
+            configurable: true,
+            value,
+          });
+          document.dispatchEvent(new Event("visibilitychange"));
+        }, state);
+      const switchTabs = async () => {
+        await visibility("hidden");
+        await visibility("visible");
+      };
+      const email = page.locator('input[type="email"]');
+      const password = page.locator('[autocomplete="current-password"]');
+      const code = page.locator('[autocomplete="one-time-code"]');
+      const address = "fixture@example.invalid";
+      await button(page, "Crear cuenta").click();
+      await email.fill(address);
+      await button(page, "Solicitar código").click();
+      await code.fill("AB");
+      await switchTabs();
+      assert.equal(await code.inputValue(), "AB");
+      await button(page, "Volver a iniciar sesión").click();
+      await email.fill(address);
+      await password.fill("synthetic");
+      await button(page, "Mostrar contraseña").click();
+      await password.and(page.locator('input[type="text"]')).waitFor();
+      await switchTabs();
+      await password.and(page.locator('input[type="password"]')).waitFor();
+      assert.equal(await email.inputValue(), address);
+      assert.equal(await password.inputValue(), "synthetic");
+      assert.equal(await password.getAttribute("type"), "password");
+      await password.press("Enter");
+      await code.fill("ABCD");
+      await switchTabs();
+      assert.equal(await code.inputValue(), "ABCD");
+      await code.fill("ABCDEFGH");
+      await code.press("Enter");
+      const devices = page.locator(".auth-panel select");
+      await devices.selectOption("old");
+      await switchTabs();
+      assert.equal(await devices.inputValue(), "old");
+      assert.equal(sessionChecks, 1);
+      assert.deepEqual(
+        await page.evaluate(() => [localStorage.length, sessionStorage.length]),
+        [0, 0],
+      );
+      await page.locator(".auth-panel button.primary").click();
+      await page.locator(".av-agenda").waitFor();
+      assert.deepEqual(submissions, [
+        { challengeId: "fixture", attemptToken: "attempt", code: "ABCDEFGH" },
+        {
+          challengeId: "fixture",
+          attemptToken: "attempt",
+          code: "ABCDEFGH",
+          selectedSessionId: "old",
+        },
+      ]);
+      await visibility("hidden");
+      await page.locator(".workspace").waitFor({ state: "detached" });
+      signedIn = false;
+      await visibility("visible");
+      await email.waitFor();
+      assert.equal(await email.inputValue(), "");
+      assert.equal(await password.inputValue(), "");
+      assert.equal(sessionChecks, 3);
+    },
+  );
 });
 
 test("late editor callbacks cannot sign out or reload a newer session", async () => {
@@ -521,7 +689,8 @@ test("late editor callbacks cannot sign out or reload a newer session", async ()
         return route.fulfill({ json: { items: [], nextCursor: null } });
       });
       await page.goto(origin);
-      const finish = await mount(page);
+      await mountPendingTools(page);
+      await showList(page);
       const list = page.locator(".agenda-list");
       await list.getByRole("button", { name: /^Anterior ·/ }).click();
       await page
@@ -539,6 +708,8 @@ test("late editor callbacks cannot sign out or reload a newer session", async ()
       await page.evaluate(() =>
         document.dispatchEvent(new Event("visibilitychange")),
       );
+      await page.locator(".editor").waitFor({ state: "detached" });
+      await showList(page);
       const active = list.getByRole("button", { name: /^Actual ·/ });
       await active.waitFor();
       assert.equal(await editor.count(), 0);
@@ -562,7 +733,6 @@ test("late editor callbacks cannot sign out or reload a newer session", async ()
         await page.evaluate(() => [localStorage.length, sessionStorage.length]),
         [0, 0],
       );
-      await finish?.();
       await page.close();
     }
   } finally {
@@ -621,10 +791,9 @@ async function scenario(serve, exercise) {
     });
     await page.goto("https://agenda-fixture.test");
     await page.addStyleTag({ content: css });
-    const finish = await mount(page);
+    await mountPendingTools(page);
     await exercise(page);
     assert.deepEqual(errors, []);
-    await finish?.();
   } finally {
     await browser.close();
   }
@@ -674,6 +843,12 @@ test("localized session controls edit by keyboard and verify remote revocation",
       }
     },
     async (page) => {
+      await settings(page);
+      await page
+        .getByRole("button", {
+          name: /^(Cuenta y seguridad|Account and security)$/,
+        })
+        .press("Enter");
       const panel = page.getByRole("region", { name: "Sesiones", exact: true });
       await button(panel, "Administrar sesiones").press("Enter");
       await panel.getByText("Local", { exact: true }).waitFor();
@@ -688,7 +863,13 @@ test("localized session controls edit by keyboard and verify remote revocation",
         .waitFor();
       assert.deepEqual(calls, []);
       await button(panel, "Cerrar panel").press("Enter");
+      await page
+        .getByRole("button", { name: "General", exact: true })
+        .press("Enter");
       await page.getByLabel(/^Idioma/).selectOption("en-US");
+      await page
+        .getByRole("button", { name: "Account and security", exact: true })
+        .press("Enter");
       const english = page.getByRole("region", {
         name: "Sessions",
         exact: true,
@@ -807,6 +988,12 @@ test("session label failures return keyboard focus to a safe refresh", async () 
       }
     },
     async (page) => {
+      await settings(page);
+      await page
+        .getByRole("button", {
+          name: /^(Cuenta y seguridad|Account and security)$/,
+        })
+        .press("Enter");
       const cases = [
         {
           mode: "rejected",
@@ -854,7 +1041,15 @@ test("session label failures return keyboard focus to a safe refresh", async () 
           );
         }
         if (entry.mode === "read failed") saveStatus = 204;
+        await page
+          .getByRole("button", { name: "General", exact: true })
+          .press("Enter");
         await page.getByLabel(/^(Idioma|Language)/).selectOption(entry.locale);
+        await page
+          .getByRole("button", {
+            name: /^(Cuenta y seguridad|Account and security)$/,
+          })
+          .press("Enter");
         const panel = page.getByRole("region", {
           name: entry.region,
           exact: true,
@@ -927,6 +1122,12 @@ test("bulk session close requires confirmation and drops private data on a 401",
         return { status: 401 };
     },
     async (page) => {
+      await settings(page);
+      await page
+        .getByRole("button", {
+          name: /^(Cuenta y seguridad|Account and security)$/,
+        })
+        .press("Enter");
       const panel = page.getByRole("region", { name: "Sesiones", exact: true });
       await button(panel, "Administrar sesiones").press("Enter");
       const close = button(panel, "Cerrar todas las demás sesiones");
@@ -997,8 +1198,10 @@ test("detail panels respect access loss during keyboard edits without any write"
           writes.push(path);
       },
       async (page) => {
+        await showList(page);
         await page.locator(".agenda-list li button").press("Enter");
         const detail = page.locator(".detail");
+        await moreActions(page);
         const actions = detail.locator(".appointment-actions");
         const edit = button(actions, "Editar cita");
         for (const name of [
@@ -1054,13 +1257,20 @@ test("creation rejects invalid local times and confirms an overlap only after ex
     },
     async (page) => {
       const detail = page.locator(".detail");
+      await showList(page);
       await page.locator(".agenda-list li").waitFor();
       await button(detail, "Crear cita").click();
       const form = detail.locator(".editor");
       const save = button(form, "Guardar");
       const alert = form.getByRole("alert");
       const field = (name) => form.getByLabel(name, { exact: true });
-      await field("Identificador de la agenda").fill(fixture.calendarId);
+      await form.locator(".av-extra > summary").click();
+      await form.locator(".av-exact summary").click();
+      assert.equal(await field("Identificador de la agenda").count(), 0);
+      assert.equal(
+        await form.getByText("Cargar categorías", { exact: true }).count(),
+        0,
+      );
       for (const label of ["Título", "Motivo", "Lugar", "Dirección"])
         await field(label).fill("Prueba");
       await form.getByLabel(/^Prioridad/).selectOption("HIGH");
@@ -1084,6 +1294,7 @@ test("creation rejects invalid local times and confirms an overlap only after ex
       await save.click();
       await alert.getByText(/cruce/).waitFor();
       assert.equal(writes.length, 3);
+      assert.equal(writes[2].calendarId, fixture.calendarId);
       assert.equal(writes[2].overlapConfirmation, undefined);
       assert.equal(writes[2].endsAt, "2028-11-05T01:15:00-05:00");
       assert.equal(await start.isDisabled(), true);
@@ -1114,6 +1325,7 @@ test("edits remove incompatible contact and end time, and conflicts never report
       }
     },
     async (page) => {
+      await showList(page);
       await page.locator(".agenda-list li button").click();
       await button(page.locator(".appointment"), "Editar cita").click();
       const form = page.locator(".editor");
@@ -1174,7 +1386,9 @@ test("deletion requires a current impact preview and restoration uses the confir
       }
     },
     async (page) => {
+      await showList(page);
       await page.locator(".agenda-list li button").click();
+      await moreActions(page);
       await button(page.locator(".appointment"), "Eliminar cita").click();
       const form = page.locator(".editor");
       const review = button(form, "Consultar responsables afectados");
@@ -1232,7 +1446,9 @@ test("cancellation and completion retry the same request until the correct recei
         }
       },
       async (page) => {
+        await showList(page);
         await page.locator(".agenda-list li button").click();
+        await moreActions(page);
         await button(page.locator(".appointment"), label).click();
         const form = page.locator(".editor");
         await button(form, confirm).click();
@@ -1316,9 +1532,16 @@ test("failed sign-in attempts and a pending session selection expose no agenda",
       assert.equal(await page.locator(".agenda-list").count(), 0);
       await panel.locator("select").selectOption("old");
       await proceed.click();
+      await showList(page);
       await page.locator(".agenda-list li").waitFor();
       assert.deepEqual(selections, [undefined, undefined, "old"]);
-      await button(page.locator("header"), "Cerrar sesión").click();
+      await settings(page);
+      await page
+        .getByRole("button", {
+          name: /^(Cuenta y seguridad|Account and security)$/,
+        })
+        .press("Enter");
+      await button(page.locator(".av-profile"), "Cerrar sesión").click();
       await panel.getByText(/No se pudo confirmar/).waitFor();
       assert.equal(await page.locator(".agenda-list").count(), 0);
       assert.equal(await panel.getByLabel("Contraseña").inputValue(), "");
@@ -1465,6 +1688,7 @@ test("civil and timed dates respect day boundaries, localized status, and the ex
     },
     async (page) => {
       const calendar = page.locator(".calendar-views");
+      await button(calendar, "Mes").click();
       await button(calendar, "Aniversario").waitFor();
       await button(calendar, "Consulta").waitFor();
       assert.equal(await button(calendar, "Viaje").count(), 2);
@@ -1472,7 +1696,7 @@ test("civil and timed dates respect day boundaries, localized status, and the ex
       assert.match(await calendar.innerText(), /Todo el día · Realizada/);
       await button(calendar, "Aniversario").click();
       await button(calendar, "Cerrar").click();
-      await page.getByLabel(/^Idioma/).selectOption("en-US");
+      await preference(page, /^Idioma/, "en-US");
       assert.match(await calendar.innerText(), /Date only · Cancelled/);
       assert.match(await calendar.innerText(), /All day · Completed/);
       await button(calendar, "Day").click();

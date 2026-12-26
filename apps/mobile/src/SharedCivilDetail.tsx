@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -27,6 +28,7 @@ export function SharedCivilDetail({
   onUnauthorized(): void;
   onScopeLost(): void;
 }) {
+  const { themed } = useNativeTheme();
   const es = locale === "es-MX";
   const [detail, setDetail] = useState<Detail | null>(null);
   const [busy, setBusy] = useState(false);
@@ -86,16 +88,16 @@ export function SharedCivilDetail({
       accessibilityState={{ disabled: busy }}
       disabled={busy}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1 }}
+      style={[themed.outline, { padding: 10, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View>
       {button(es ? "Consultar detalles" : "Load details", () => void load())}
       {error && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es
             ? "No se pudieron cargar los detalles."
             : "Could not load details."}
@@ -103,7 +105,7 @@ export function SharedCivilDetail({
       )}
       {detail && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es ? "Modalidad" : "Modality"}:{" "}
             {detail.customModalityName ?? detail.modality} ·{" "}
             {es ? "Prioridad" : "Priority"}: {detail.priority}

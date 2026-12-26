@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { post } from "./http";
+import { appointmentIconLabel } from "./AppointmentIcon";
 import type { Locale } from "./messages";
 export function CivilCancellation({
   locale,
@@ -107,11 +108,16 @@ export function CivilCancellation({
       {message && <span role="status">{message}</span>}
       {!confirming && !pending && (
         <button
+          className="av-civil-action"
           type="button"
+          title={es ? "Cancelar cita" : "Cancel appointment"}
           disabled={busy}
           onClick={() => setConfirming(true)}
         >
-          {es ? "Cancelar cita" : "Cancel appointment"}
+          {appointmentIconLabel(
+            "cancel",
+            es ? "Cancelar cita" : "Cancel appointment",
+          )}
         </button>
       )}
       {confirming && !pending && (

@@ -1,5 +1,12 @@
+import { images } from "./brand-assets";
+import { AriLearningControls } from "./AriLearningControls";
+import { createLiveCapture, type LiveCapture } from "./ari-live-capture";
+import { reviseAriTime } from "./ari-timed-revision";
+import { Glyph } from "./WorkspaceNavigation";
 import { ChatHistory, ChatTranscript, useChatHistory } from "./ChatHistory";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+import { VisitVoiceTurn } from "./VisitVoiceTurn";
+import { NluVisitClarification, visitDraft } from "./NluVisitClarification";
 import { NluCreationDraft } from "./NluCreationDraft";
 import {
   CIVIL_TITLE_QUESTION,
@@ -113,24 +120,69 @@ export type NluClick =
       proposalId: string;
       confirmationToken: string;
     };
-export type NluClickResult = { status: string; confirmationToken?: string };
+export type NluClickResult = {
+  status: string;
+  confirmationToken?: string;
+  text?: string;
+  revision?: number;
+  confidence?: number;
+  alternatives?: readonly string[];
+};
 type Controls = readonly {
   timeZone?: string;
   visibility?: "PRIVATE" | "SHARED";
 }[];
+const correctionOptions = {
+  morning: ["Por la mañana", "Morning"],
+  afternoon: ["Por la tarde", "Afternoon"],
+  evening: ["Por la noche", "Evening"],
+  in_person: ["Presencial", "In person"],
+  virtual: ["Virtual", "Virtual"],
+  phone: ["Telefónica", "Phone"],
+  unclear: ["Quería aclarar o rechazar", "I was clarifying or declining"],
+} as const;
+type Correction = keyof typeof correctionOptions;
 export interface VoiceTransport {
+  chooseAlternative?(
+    proposalId: string,
+    startsAt: string,
+    signal: AbortSignal,
+  ): Promise<NluClickResult | undefined>;
+  beginLive?(
+    revision: number,
+    signal: AbortSignal,
+    partial: (text: string) => void,
+    proposalId?: string,
+  ): LiveCapture | undefined;
+  contribute?(
+    proposalId: string,
+    category: Correction,
+    signal: AbortSignal,
+  ): Promise<boolean>;
+  confirm?(
+    audio: Blob,
+    signal: AbortSignal,
+    privacyRevision: number,
+    proposalId: string,
+  ): Promise<NluClickResult>;
   configure(
-    preferences: VoicePreferences,
+    preferences: VoicePreferences & { handsFree?: true },
     signal: AbortSignal,
   ): Promise<
-    { status: "configured"; revision: number } | { status: "unavailable" }
+    | { status: "configured"; revision: number; corrections?: boolean }
+    | { status: "unavailable" }
   >;
   transcribe(
     audio: Blob,
     signal: AbortSignal,
     privacyRevision: number,
   ): Promise<
-    | { status: "review_required"; text: string; revision: number }
+    | {
+        status: "review_required";
+        text: string;
+        revision: number;
+        confidence?: number;
+      }
     | { status: "invalid" | "stale" | "unavailable" }
   >;
   prepare(
@@ -214,9 +266,12 @@ export function createHttpNluTransport({
   let jobId: string | undefined;
   let voiceId: string | undefined;
   let interruptPreparation: (() => void) | undefined;
+  const cancellations = new Set<Promise<unknown>>();
 
   function cancel(id: string) {
-    void post(`${nluRoot}${id}/cancel`, {}).catch(() => {});
+    const request = post(`${nluRoot}${id}/cancel`, {}).catch(() => {});
+    cancellations.add(request);
+    void request.then(() => cancellations.delete(request));
   }
 
   const revokeVoice = (id: string) => {
@@ -278,8 +333,20 @@ export function createHttpNluTransport({
     }
   }
 
+  let liveSupported = false;
   const voice: VoiceTransport | undefined = voiceEnabled
     ? {
+        beginLive(revision, signal, partial, proposalId) {
+          return liveSupported && voiceId
+            ? createLiveCapture(
+                revision,
+                signal,
+                voiceRequest,
+                partial,
+                proposalId,
+              )
+            : undefined;
+        },
         async configure(settings, signal) {
           const expected = generation;
           if (signal.aborted) return nluUnavailable;
@@ -300,10 +367,45 @@ export function createHttpNluTransport({
             }
             if (voiceId) revokeVoice(voiceId);
             voiceId = value.id;
-            return { status: "configured", revision: value.revision };
+            liveSupported = value.live === true;
+            return {
+              status: "configured",
+              revision: value.revision,
+              ...(value.corrections === true ? { corrections: true } : {}),
+            };
           } catch {
             return nluUnavailable;
           }
+        },
+        async contribute(proposalId, category, signal) {
+          if (
+            !jobIdPattern.test(proposalId) ||
+            !Object.hasOwn(correctionOptions, category)
+          )
+            return false;
+          const result = await voiceRequest(
+            "correction",
+            { proposalId, category, consent: true },
+            signal,
+          );
+          return result?.status === "evaluated";
+        },
+        async confirm(audio, signal, revision, proposalId) {
+          if (
+            audio.type !== "audio/wav" ||
+            audio.size < 44 ||
+            audio.size > 1_920_044 ||
+            !Number.isSafeInteger(revision) ||
+            revision < 1 ||
+            !jobIdPattern.test(proposalId)
+          )
+            return { status: "invalid" };
+          const result = await voiceRequest(
+            `confirm/${revision}/${proposalId}`,
+            audio,
+            signal,
+          );
+          return result ?? nluUnavailable;
         },
         async transcribe(audio, signal, privacyRevision) {
           if (
@@ -330,6 +432,12 @@ export function createHttpNluTransport({
               status: "review_required",
               text: result.text,
               revision: result.revision,
+              ...(typeof result.confidence === "number" &&
+              Number.isFinite(result.confidence) &&
+              result.confidence >= 0 &&
+              result.confidence <= 1
+                ? { confidence: result.confidence }
+                : {}),
             };
           if (result?.status === "invalid" || result?.status === "stale")
             return { status: result.status };
@@ -352,8 +460,14 @@ export function createHttpNluTransport({
                 ...(typeof result.confirmationToken === "string"
                   ? { confirmationToken: result.confirmationToken }
                   : {}),
+                ...(Array.isArray(result.alternatives)
+                  ? { alternatives: result.alternatives }
+                  : {}),
               }
             : nluUnavailable;
+        },
+        chooseAlternative(proposalId, startsAt, signal) {
+          return voiceRequest("alternative", { proposalId, startsAt }, signal);
         },
       }
     : undefined;
@@ -394,6 +508,20 @@ export function createHttpNluTransport({
       };
       signal.addEventListener("abort", onAbort, { once: true });
       try {
+        if (cancellations.size > 0) {
+          // A replacement and the preceding cancellation share the write
+          // guard. Finish retiring the old job before admitting a new one.
+          const timeout = setTimeout(interrupt, 120_000);
+          try {
+            const stopped = await Promise.race([
+              Promise.all(cancellations),
+              interrupted,
+            ]);
+            if (!stopped || !live()) return nluUnavailable;
+          } finally {
+            clearTimeout(timeout);
+          }
+        }
         const agenda = await Promise.race([
           getWithSession("/api/v1/appointments/mine").then(
             async (response) => ({
@@ -518,6 +646,9 @@ export function createHttpNluTransport({
           status: result.status,
           ...(typeof result.confirmationToken === "string"
             ? { confirmationToken: result.confirmationToken }
+            : {}),
+          ...(Array.isArray(result.alternatives)
+            ? { alternatives: result.alternatives }
             : {}),
         };
       } catch {
@@ -734,9 +865,11 @@ function ProposalTime({
 }
 
 function CreationDetails({
+  compact,
   detail,
   locale,
 }: {
+  compact?: boolean;
   detail: TimedCreation | CivilCreation;
   locale: Locale;
 }) {
@@ -778,7 +911,7 @@ function CreationDetails({
         </>
       ) : (
         <>
-          <dt>{t.zone}</dt>
+          <dt>{compact ? (spanish ? "Zona horaria" : "Time zone") : t.zone}</dt>
           <dd>{detail.timeZone}</dd>
           <dt>{t.date}</dt>
           <dd>
@@ -802,7 +935,9 @@ function CreationDetails({
           )}
         </>
       )}
-      <dt>{t.visibility}</dt>
+      <dt>
+        {compact ? (spanish ? "Visibilidad" : "Visibility") : t.visibility}
+      </dt>
       <dd>
         {detail.visibility === "PRIVATE"
           ? t.private
@@ -1278,6 +1413,7 @@ export function NluConversation({
   sessionKey,
   defaultZone = "",
   interaction = "guided",
+  active = true,
   locale,
   onClose,
   onApplied,
@@ -1287,6 +1423,7 @@ export function NluConversation({
   sessionKey: string;
   defaultZone?: string;
   interaction?: "chat" | "guided";
+  active?: boolean;
   locale: Locale;
   onClose: () => void;
   onApplied?: () => void;
@@ -1300,9 +1437,15 @@ export function NluConversation({
   const chat = interaction === "chat";
   const history = useChatHistory(chat, sessionKey, onUnauthorized);
   const [turns, setTurns] = useState<
-    { message: string; reply: string; clarification?: boolean }[]
+    {
+      message: string;
+      reply: string;
+      clarification?: boolean;
+      voice?: boolean;
+    }[]
   >([]);
   const [options, setOptions] = useState(false);
+  const [micPrompt, setMicPrompt] = useState(false);
   const reply = (value: string, clarification = false) =>
     setTurns((previous) =>
       previous.map((turn, index) =>
@@ -1316,8 +1459,11 @@ export function NluConversation({
     if (turns.length || history.messages.length)
       chatEnd.current?.scrollIntoView({ block: "nearest" });
   }, [turns, history.messages]);
-  const [zone, setZone] = useState(defaultZone);
-  const [visibility, setVisibility] = useState<"" | "PRIVATE" | "SHARED">("");
+  const [guidedZone, setZone] = useState(defaultZone);
+  const zone = chat ? defaultZone : guidedZone;
+  const [visibility, setVisibility] = useState<"" | "PRIVATE" | "SHARED">(
+    chat ? "PRIVATE" : "",
+  );
   const [clarify, setClarify] = useState(false);
   const [stepClarification, setStepClarification] = useState<{
     text: string;
@@ -1328,6 +1474,9 @@ export function NluConversation({
   const [views, setViews] = useState<readonly NluView[]>([]);
   const [questions, setQuestions] = useState<readonly string[]>([]);
   const [overlap, setOverlap] = useState<Record<string, string>>({});
+  const [alternatives, setAlternatives] = useState<
+    Record<string, readonly string[]>
+  >({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [feedback, setFeedback] = useState<
@@ -1341,16 +1490,48 @@ export function NluConversation({
   const [voicePhase, setVoicePhase] = useState<
     "permission" | "recording" | "transcribing"
   >();
+  const [liveTranscript, setLiveTranscript] = useState("");
   const stopCapture = useRef<(() => void) | undefined>(undefined);
   const proposalSource = useRef<"text" | "voice">("text");
   const textContinuation = useRef<string | undefined>(undefined);
+  const [call, setCall] = useState(false);
+  const [callMuted, setCallMuted] = useState(false);
+  const autoTranscript = useRef<
+    | {
+        revision: number;
+        controls?: Controls;
+      }
+    | undefined
+  >(undefined);
+  const callStart = useRef(0);
+  const [clarifyVoice, setClarifyVoice] = useState(false);
+  useEffect(() => {
+    if (!micPrompt) return;
+    const frame = window.requestAnimationFrame(() =>
+      instruction.current
+        ?.closest("form")
+        ?.scrollIntoView({ block: "nearest" }),
+    );
+    return () => window.cancelAnimationFrame(frame);
+  }, [micPrompt]);
   const [privacy, setPrivacy] = useState<VoicePreferences>();
   const [privacyKey, setPrivacyKey] = useState(0);
+  const privacyRevision = useRef<number | undefined>(undefined);
   const [playback, setPlayback] = useState<Playback>("idle");
+  const [callReceipt, setCallReceipt] = useState<VoiceNotice>();
+  const [listenNext, setListenNext] = useState(false);
   const [speaker] = useState(() => createLocalVoiceFeedback(setPlayback));
-  function announce(notice: VoiceNotice) {
+  useEffect(() => {
+    if (callReceipt === undefined) return;
+    setCallReceipt(undefined);
+    if (active && call && privacy && document.visibilityState === "visible") {
+      speaker.play(callReceipt, privacy.rate);
+      setListenNext(true);
+    }
+  }, [active, call, callReceipt, privacy, speaker]);
+  function announce(notice: VoiceNotice, onSpoken?: () => void) {
     if (privacy?.notices && document.visibilityState === "visible")
-      speaker.play(notice, privacy.rate);
+      speaker.play(notice, privacy.rate, onSpoken);
   }
 
   const reset = (preserveTextContinuation = false) => {
@@ -1363,14 +1544,24 @@ export function NluConversation({
     controller.current = null;
     stopCapture.current = undefined;
     transport.close();
+    privacyRevision.current = undefined;
+    setCall(false);
+    setCallMuted(false);
+    setListenNext(false);
+    setCallReceipt(undefined);
+    autoTranscript.current = undefined;
+    setClarifyVoice(false);
     setTranscriptRevision(undefined);
     setVoicePhase(undefined);
+    setLiveTranscript("");
+    setMicPrompt(false);
     setClarify(false);
     setStepClarification(undefined);
     setViews([]);
     setAnswers([]);
     setQuestions([]);
     setOverlap({});
+    setAlternatives({});
     setBusy(false);
     setNotice("");
     setFeedback(undefined);
@@ -1382,7 +1573,7 @@ export function NluConversation({
       reset();
       setText("");
       setZone(defaultZone);
-      setVisibility("");
+      setVisibility(chat ? "PRIVATE" : "");
       setPrivacy(undefined);
       setPrivacyKey((value) => value + 1);
     };
@@ -1401,12 +1592,55 @@ export function NluConversation({
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", hidden);
     };
-  }, [transport, sessionKey, defaultZone]);
-  async function record() {
+  }, [transport, sessionKey, chat]);
+  useEffect(() => {
+    setZone(defaultZone);
+  }, [defaultZone]);
+  useEffect(() => {
+    if (!active) {
+      setMicPrompt(false);
+      setOptions(false);
+      if (
+        call ||
+        voicePhase ||
+        transcriptRevision !== undefined ||
+        proposalSource.current === "voice"
+      ) {
+        reset();
+        setText("");
+      }
+    }
+  }, [active]);
+  async function record(choice = privacy, asCall = false) {
     const voice = transport.voice;
-    if (!voice || busy || !privacy || document.visibilityState !== "visible")
+    if (
+      !active ||
+      !voice ||
+      busy ||
+      !choice ||
+      (chat && text.trim()) ||
+      document.visibilityState !== "visible"
+    )
       return;
-    reset();
+    const continuing = asCall && call;
+    if (continuing) {
+      setListenNext(false);
+      setNotice("");
+      setQuestions([]);
+    } else {
+      reset();
+      setCall(asCall);
+      callStart.current = turns.length;
+    }
+    if (choice.notices) {
+      // Edge populates the local voice list asynchronously on first access.
+      try {
+        window.speechSynthesis?.getVoices();
+      } catch {
+        setPlayback("unavailable");
+      }
+    }
+    setOptions(false);
     setText("");
     const token = ++generation.current;
     const abort = new AbortController();
@@ -1415,8 +1649,16 @@ export function NluConversation({
       token === generation.current && !abort.signal.aborted;
     setBusy(true);
     setVoicePhase("permission");
+    let keepSession = false;
+    let live: LiveCapture | undefined;
     try {
-      const access = await voice.configure({ ...privacy }, abort.signal);
+      const access =
+        continuing && privacyRevision.current
+          ? { status: "configured" as const, revision: privacyRevision.current }
+          : await voice.configure(
+              { ...choice, ...(asCall ? { handsFree: true } : {}) },
+              abort.signal,
+            );
       if (!isCurrent()) return;
       if (
         access.status !== "configured" ||
@@ -1427,7 +1669,11 @@ export function NluConversation({
         setNotice(voiceText.error);
         return;
       }
-      const capture = await startWavCapture(abort.signal);
+      privacyRevision.current = access.revision;
+      live = voice.beginLive?.(access.revision, abort.signal, (partial) => {
+        if (isCurrent()) setLiveTranscript(partial);
+      });
+      const capture = await startWavCapture(abort.signal, asCall, live?.frame);
       // Await result even after disposal so the recorder's abort is observed.
       if (isCurrent()) {
         stopCapture.current = capture.stop;
@@ -1437,42 +1683,147 @@ export function NluConversation({
       if (!isCurrent()) return;
       stopCapture.current = undefined;
       setVoicePhase("transcribing");
-      const result = await voice.transcribe(
-        audio,
-        abort.signal,
-        access.revision,
-      );
+      const result = live
+        ? await live.finish()
+        : await voice.transcribe(audio, abort.signal, access.revision);
       if (!isCurrent()) return;
-      if (result.status === "review_required") {
+      if (
+        result?.status === "review_required" &&
+        typeof result.text === "string" &&
+        typeof result.revision === "number" &&
+        Number.isSafeInteger(result.revision) &&
+        result.revision > 0
+      ) {
+        keepSession = true;
         setText(result.text);
         setTranscriptRevision(result.revision);
-        announce("review");
+        if (asCall) {
+          if (
+            typeof result.confidence === "number" &&
+            result.confidence >= 0.85 &&
+            result.confidence <= 1 &&
+            result.text.trim()
+          )
+            autoTranscript.current = { revision: result.revision };
+          else {
+            setCall(false);
+            if (choice.notices) speaker.play("review", choice.rate);
+          }
+        }
+        if (!asCall && choice.notices && document.visibilityState === "visible")
+          speaker.play("review", choice.rate);
       } else setNotice(voiceText.error);
-    } catch {
-      if (isCurrent()) setNotice(voiceText.error);
-    } finally {
+    } catch (error) {
       if (isCurrent()) {
+        if (
+          asCall &&
+          error instanceof DOMException &&
+          error.name === "NoSpeechError"
+        ) {
+          keepSession = true;
+          setListenNext(true);
+        } else if (
+          error instanceof DOMException &&
+          error.name === "NotAllowedError"
+        ) {
+          setNotice(
+            es
+              ? "Permite el acceso al micrófono en el navegador y vuelve a iniciar la llamada."
+              : "Allow microphone access in your browser and try again.",
+          );
+        } else setNotice(voiceText.error);
+      }
+    } finally {
+      live?.cancel();
+      if (isCurrent()) {
+        if (asCall && !keepSession) {
+          setCall(false);
+          setPrivacy(undefined);
+          privacyRevision.current = undefined;
+          transport.close();
+        }
         setVoicePhase(undefined);
+        setLiveTranscript("");
         setBusy(false);
         stopCapture.current = undefined;
       }
     }
   }
 
-  async function prepare(event: FormEvent) {
-    event.preventDefault();
+  // Guided questions and confirmations own their microphone in VisitVoiceTurn.
+  useEffect(() => {
+    if (
+      !active ||
+      !call ||
+      !listenNext ||
+      callMuted ||
+      busy ||
+      history.loading ||
+      !privacy ||
+      views.length ||
+      clarify ||
+      stepClarification ||
+      text.trim() ||
+      transcriptRevision !== undefined ||
+      playback === "playing" ||
+      playback === "paused"
+    )
+      return;
+    const token = generation.current;
+    const timer = window.setTimeout(() => {
+      if (token === generation.current) void record(privacy, true);
+    }, 420);
+    return () => window.clearTimeout(timer);
+  }, [
+    active,
+    call,
+    listenNext,
+    callMuted,
+    busy,
+    history.loading,
+    privacy,
+    views.length,
+    clarify,
+    stepClarification,
+    text,
+    transcriptRevision,
+    playback,
+  ]);
+
+  // The capture transport only returns a final transcript. Notes keep their
+  // existing manual review; a call sends that final result once after capture.
+  useEffect(() => {
+    if (
+      call &&
+      !callMuted &&
+      !busy &&
+      !clarify &&
+      transcriptRevision !== undefined &&
+      autoTranscript.current?.revision === transcriptRevision &&
+      text.trim()
+    ) {
+      const controls = autoTranscript.current.controls;
+      autoTranscript.current = undefined;
+      void prepare(text, transcriptRevision, controls);
+    }
+  }, [call, callMuted, busy, clarify, transcriptRevision, text]);
+
+  async function prepare(
+    message: string,
+    revision = transcriptRevision,
+    revisedControls?: Controls,
+  ) {
     if (busy || history.loading) return;
-    if (!text.trim()) {
+    if (!message.trim()) {
       if (chat) return;
       setNotice(t.unavailable);
       return;
     }
-    const revision = transcriptRevision;
     setOptions(false);
-    if (revision === undefined) {
+    if (revision === undefined || chat) {
       setTurns((previous) => [
         ...previous,
-        { message: text.trim(), reply: "" },
+        { message: message.trim(), reply: "", voice: revision !== undefined },
       ]);
       setText("");
       if (chat) instruction.current?.focus();
@@ -1497,21 +1848,22 @@ export function NluConversation({
     setBusy(true);
     try {
       const controls: Controls =
-        zone.trim() || visibility
+        revisedControls ??
+        (zone.trim() || visibility
           ? Array.from({ length: 5 }, () => ({
               ...(zone.trim() ? { timeZone: zone.trim() } : {}),
               ...(visibility ? { visibility } : {}),
             }))
-          : [];
+          : []);
       const result =
         revision !== undefined && voice
           ? await voice.prepare(
-              { revision, text: text.trim(), controls },
+              { revision, text: message.trim(), controls },
               abort.signal,
             )
           : await transport.prepare(
               {
-                text,
+                text: message,
                 controls,
                 ...(chat ? { conversationId: history.active } : {}),
                 ...(continuationId ? { continuationId } : {}),
@@ -1548,7 +1900,20 @@ export function NluConversation({
         result.status !== "unavailable"
       )
         setFeedback("ready");
-      if (revision !== undefined) {
+      if (
+        revision !== undefined &&
+        !(
+          chat &&
+          ((result.status === "clarification_required" &&
+            visitDraft(message, result.questions)) ||
+            (result.status === "review" &&
+              result.views.length === 1 &&
+              !result.answers?.length &&
+              result.views[0].scope === "OWN" &&
+              result.views[0].action === "CREATE_EVENT" &&
+              voice?.confirm))
+        )
+      ) {
         announce(
           result.status === "review"
             ? result.views.length
@@ -1561,7 +1926,7 @@ export function NluConversation({
       }
       if (result.status === "review") {
         proposalSource.current = revision === undefined ? "text" : "voice";
-        if (revision === undefined)
+        if (revision === undefined || chat)
           reply(
             result.views.length
               ? es
@@ -1571,6 +1936,8 @@ export function NluConversation({
                 ? "Consulté tu agenda."
                 : "I checked your calendar.",
           );
+        if (call && revision !== undefined && !result.views.length)
+          setListenNext(true);
         setAnswers(result.answers ?? []);
         setViews(result.views);
         setNow(Date.now());
@@ -1578,19 +1945,21 @@ export function NluConversation({
         setNotice(t.unavailable);
         if (revision === undefined) {
           if (chat) reply(t.unavailable);
-          else setText(text);
+          else setText(message);
         }
       } else {
-        if (revision === undefined) {
+        if (revision === undefined || chat) {
           reply(result.questions.join("\n"), true);
-          if (!chat) setText(text);
+          if (!chat) setText(message);
         }
+        if (call && revision !== undefined && result.status === "unsupported")
+          setListenNext(true);
         setQuestions(result.questions);
         const next =
           "transcriptRevision" in result
             ? result.transcriptRevision
             : undefined;
-        const sentText = revision !== undefined ? text.trim() : text;
+        const sentText = revision !== undefined ? message.trim() : message;
         const hasSteps =
           result.status === "clarification_required" &&
           Object.prototype.hasOwnProperty.call(result, "steps");
@@ -1625,7 +1994,7 @@ export function NluConversation({
         setNotice(t.unavailable);
         if (revision === undefined) {
           if (chat) reply(t.unavailable);
-          else setText(text);
+          else setText(message);
         }
       }
     } finally {
@@ -1635,6 +2004,8 @@ export function NluConversation({
   async function click(
     view: NluView,
     action: "confirm" | "discard" | "confirm-overlap",
+    audio?: Blob,
+    liveResult?: NluClickResult,
   ) {
     if (busy || !supportedView(view) || view.expiresAt <= Date.now()) return;
     speaker.stop();
@@ -1655,14 +2026,86 @@ export function NluConversation({
       const source =
         proposalSource.current === "voice" ? transport.voice : transport;
       if (!source) return;
-      const result = await source.click(event, abort.signal);
+      if (
+        audio &&
+        (!transport.voice?.confirm ||
+          source !== transport.voice ||
+          !privacyRevision.current ||
+          action !== "confirm")
+      )
+        return;
+      const result =
+        liveResult ??
+        (audio
+          ? await transport.voice!.confirm!(
+              audio,
+              abort.signal,
+              privacyRevision.current!,
+              view.proposalId,
+            )
+          : await source.click(event, abort.signal));
       if (token !== generation.current || abort.signal.aborted) return;
       if (
+        result.status === "review_required" &&
+        typeof result.text === "string" &&
+        result.text.length <= 1024 &&
+        typeof result.revision === "number" &&
+        Number.isSafeInteger(result.revision) &&
+        result.revision > 0
+      ) {
+        setViews((previous) =>
+          previous.filter((item) => item.proposalId !== view.proposalId),
+        );
+        const fields = view.fields;
+        const revised =
+          call &&
+          fields &&
+          "startsAt" in fields &&
+          (fields.visibility === "PRIVATE" || fields.visibility === "SHARED")
+            ? reviseAriTime(fields, result.text)
+            : undefined;
+        if (
+          revised &&
+          fields &&
+          "startsAt" in fields &&
+          (fields.visibility === "PRIVATE" || fields.visibility === "SHARED")
+        ) {
+          autoTranscript.current = {
+            revision: result.revision,
+            controls: [
+              { timeZone: fields.timeZone, visibility: fields.visibility },
+            ],
+          };
+        } else setCall(false);
+        setText(revised ?? result.text);
+        setTranscriptRevision(result.revision);
+        setNotice(
+          es
+            ? revised
+              ? "Actualizando el horario de la propuesta."
+              : "La propuesta anterior ya no está vigente. Completa los datos y prepara una propuesta nueva."
+            : revised
+              ? "Updating the proposed time."
+              : "The previous proposal is no longer valid. Complete the details and prepare a new proposal.",
+        );
+      } else if (
         result.status === "overlap" &&
         typeof result.confirmationToken === "string" &&
         /^[0-9a-f]{64}$/.test(result.confirmationToken)
       ) {
         if (proposalSource.current === "voice") announce("overlap");
+        const choices = result.alternatives
+          ?.filter(
+            (time) =>
+              typeof time === "string" &&
+              /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/u.test(time),
+          )
+          .slice(0, 3);
+        if (choices?.length)
+          setAlternatives((previous) => ({
+            ...previous,
+            [view.proposalId]: choices,
+          }));
         const confirmationToken = result.confirmationToken;
         setOverlap((previous) => ({
           ...previous,
@@ -1692,7 +2135,7 @@ export function NluConversation({
           delete next[view.proposalId];
           return next;
         });
-        if (proposalSource.current === "text" && views.length === 1)
+        if ((chat || proposalSource.current === "text") && views.length === 1)
           reply(
             result.status === "discarded"
               ? es
@@ -1703,9 +2146,19 @@ export function NluConversation({
                 : "You confirmed the change.",
           );
         setNotice(result.status === "discarded" ? t.discarded : t.applied);
-        if (proposalSource.current === "voice")
-          announce(result.status === "discarded" ? "discarded" : "applied");
-      } else setNotice(t.unavailable);
+        if (proposalSource.current === "voice") {
+          const receipt =
+            result.status === "discarded"
+              ? "discarded"
+              : call && view.action === "CREATE_EVENT"
+                ? "createdCall"
+                : "applied";
+          if (call && views.length === 1) setCallReceipt(receipt);
+          else announce(receipt);
+        }
+      } else if (result.status === "repeat_phrase" && (audio || liveResult))
+        setClarifyVoice(true);
+      else if (result.status !== "repeat") setNotice(t.unavailable);
     } catch {
       if (token === generation.current && !abort.signal.aborted)
         setNotice(t.unavailable);
@@ -1713,19 +2166,91 @@ export function NluConversation({
       if (token === generation.current) setBusy(false);
     }
   }
+  const lastTurn = turns.at(-1);
+  async function chooseAlternative(view: NluView, startsAt: string) {
+    const fields = view.fields;
+    const choose = transport.voice?.chooseAlternative;
+    const voiceProposal = proposalSource.current === "voice";
+    if (
+      busy ||
+      (voiceProposal && !choose) ||
+      !fields ||
+      !("startsAt" in fields) ||
+      (fields.visibility !== "PRIVATE" && fields.visibility !== "SHARED")
+    )
+      return;
+    const command = reviseAriTime(fields, "", startsAt);
+    if (!command) return;
+    const abort = new AbortController();
+    controller.current = abort;
+    const token = ++generation.current;
+    setBusy(true);
+    const result = voiceProposal
+      ? await choose!(view.proposalId, startsAt, abort.signal)
+      : await transport.click(
+          { action: "discard", proposalId: view.proposalId },
+          abort.signal,
+        );
+    if (token !== generation.current || abort.signal.aborted) return;
+    setBusy(false);
+    if (
+      voiceProposal
+        ? result?.status !== "review_required" ||
+          typeof result.revision !== "number" ||
+          !Number.isSafeInteger(result.revision)
+        : result?.status !== "discarded"
+    ) {
+      setNotice(
+        es
+          ? "Ese horario ya no se puede verificar."
+          : "This time can no longer be verified.",
+      );
+      return;
+    }
+    setViews([]);
+    setOverlap({});
+    setAlternatives({});
+    void prepare(command, result?.revision, [
+      { timeZone: fields.timeZone, visibility: fields.visibility },
+    ]);
+  }
+  const visit =
+    chat &&
+    clarify &&
+    !busy &&
+    !stepClarification &&
+    lastTurn &&
+    (!lastTurn.voice || transcriptRevision !== undefined)
+      ? visitDraft(lastTurn.message, questions)
+      : null;
+  const voiceTurn =
+    chat && active && privacy && privacyRevision.current && transport.voice
+      ? {
+          transport: transport.voice,
+          privacyRevision: privacyRevision.current,
+          onRevision: setTranscriptRevision,
+          call,
+          muted: callMuted,
+          speak: announce,
+          stop: speaker.stop,
+        }
+      : undefined;
   const conversation = (
     <section
       className="auth-panel assistant-conversation"
       aria-labelledby="nlu-title"
     >
-      <div className="row assistant-heading">
+      <div className="assistant-heading">
         <div>
-          <h2 id="nlu-title">{t.title}</h2>
-          <p>
-            {locale === "es-MX"
-              ? "Organiza citas mediante lenguaje natural"
-              : "Organize appointments using natural language"}
-          </p>
+          <h2 id="nlu-title">
+            {chat && (
+              <>
+                <img width="46" height="46" alt="" src={images.ari} />
+                Ari ·{" "}
+              </>
+            )}
+            {t.title}
+          </h2>
         </div>
         <button
           type="button"
@@ -1744,56 +2269,140 @@ export function NluConversation({
         </button>
       </div>
 
-      {chat && <ChatTranscript history={history} locale={locale} />}
-      {transport.voice && (
-        <VoicePrivacyPanel
-          key={privacyKey}
-          locale={locale}
-          enabled={!!privacy}
-          busy={busy}
-          state={playback}
-          control={(action) => speaker[action]()}
-          onChange={(choice) => {
-            if (!choice) {
-              if (transcriptRevision !== undefined || voicePhase) setText("");
-              reset();
-              setPrivacyKey((v) => v + 1);
+      {chat && !call && <ChatTranscript history={history} locale={locale} />}
+      {call && (
+        <div className="ari-call-bar">
+          <strong>{es ? "En llamada con Ari" : "On a call with Ari"}</strong>
+          {voicePhase === "permission" && (
+            <span role="status">
+              {es ? "Conectando el micrófono…" : "Connecting microphone…"}
+            </span>
+          )}
+          {playback === "playing" && (
+            <span role="status">
+              {es ? "Ari está hablando…" : "Ari is speaking…"}
+            </span>
+          )}
+          <button
+            type="button"
+            aria-pressed={callMuted}
+            disabled={
+              busy && voicePhase !== "recording" && voicePhase !== "permission"
             }
-            setPrivacy(choice);
-          }}
-        />
-      )}
-      {transport.voice && privacy && (
-        <div className="row">
-          <button type="button" disabled={busy} onClick={() => void record()}>
-            {voiceText.start}
+            onClick={() => {
+              if (voicePhase === "recording" || voicePhase === "permission") {
+                generation.current++;
+                controller.current?.abort();
+                stopCapture.current = undefined;
+                setVoicePhase(undefined);
+                setLiveTranscript("");
+                setBusy(false);
+                setListenNext(true);
+              }
+              setCallMuted((value) => !value);
+            }}
+          >
+            {callMuted
+              ? es
+                ? "Reactivar micrófono"
+                : "Unmute microphone"
+              : es
+                ? "Silenciar micrófono"
+                : "Mute microphone"}
           </button>
-          {voicePhase === "recording" && (
-            <button type="button" onClick={() => stopCapture.current?.()}>
-              {voiceText.stop}
-            </button>
-          )}
-          {(voicePhase || transcriptRevision !== undefined) && (
-            <button
-              type="button"
-              onClick={() => {
-                reset();
-                setText("");
-              }}
-            >
-              {voiceText.abort}
-            </button>
-          )}
-          {voicePhase === "recording" && (
-            <span role="status">{voiceText.recording}</span>
-          )}
-          {voicePhase === "transcribing" && (
-            <span role="status">{voiceText.processing}</span>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              reset();
+              setText("");
+              setPrivacy(undefined);
+              setPrivacyKey((v) => v + 1);
+            }}
+          >
+            {es ? "Finalizar llamada" : "End call"}
+          </button>
         </div>
       )}
-      {transcriptRevision !== undefined && (
-        <p role="status">{voiceText.review}</p>
+      {liveTranscript && (
+        <p className="assistant-transcript-hint" aria-live="off">
+          <strong>{es ? "Transcripción en vivo" : "Live transcript"}</strong>{" "}
+          {liveTranscript}
+        </p>
+      )}
+      {transport.voice &&
+        (!chat ||
+          options ||
+          micPrompt ||
+          (!!privacy && playback !== "idle")) && (
+          <VoicePrivacyPanel
+            compact={chat}
+            startOnEnable={micPrompt}
+            onCall={
+              chat && !call && !text.trim() && !history.loading && !views.length
+                ? (choice) => {
+                    setPrivacy(choice);
+                    void record(choice, true);
+                  }
+                : undefined
+            }
+            key={privacyKey}
+            locale={locale}
+            enabled={!!privacy}
+            busy={busy}
+            state={playback}
+            control={(action) => speaker[action]()}
+            onChange={(choice) => {
+              if (!choice) {
+                if (transcriptRevision !== undefined || voicePhase) setText("");
+                reset();
+                setPrivacyKey((v) => v + 1);
+              }
+              setPrivacy(choice);
+              if (choice && micPrompt) void record(choice);
+            }}
+          />
+        )}
+      {transport.voice &&
+        privacy &&
+        (!chat || voicePhase || transcriptRevision !== undefined) && (
+          <div className="assistant-recording">
+            {!chat && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void record()}
+              >
+                {voiceText.start}
+              </button>
+            )}
+            {!chat && voicePhase === "recording" && (
+              <button type="button" onClick={() => stopCapture.current?.()}>
+                {voiceText.stop}
+              </button>
+            )}
+            {!call && (voicePhase || transcriptRevision !== undefined) && (
+              <button
+                type="button"
+                onClick={() => {
+                  reset();
+                  setText("");
+                }}
+              >
+                {voiceText.abort}
+              </button>
+            )}
+            {voicePhase === "recording" && (
+              <span role="status">{voiceText.recording}</span>
+            )}
+            {voicePhase === "transcribing" && (
+              <span role="status">{voiceText.processing}</span>
+            )}
+          </div>
+        )}
+      {!visit && transcriptRevision !== undefined && (
+        <p className="assistant-transcript-hint" role="status">
+          {voiceText.review}
+        </p>
       )}
       {!history.loading &&
         !history.messages.length &&
@@ -1804,24 +2413,36 @@ export function NluConversation({
         !voicePhase && (
           <p className="assistant-welcome">
             {es
-              ? "¿Qué quieres organizar hoy? Puedes consultar tu agenda o pedirme una cita. Revisarás cada cambio antes de confirmarlo."
-              : "What would you like to organize today? Ask in Spanish about your calendar or request an appointment. You review each change before confirming."}
+              ? "¿Qué quieres organizar hoy?"
+              : "What would you like to organize today?"}
           </p>
         )}
-      {turns.map((turn, index) => (
-        <div className="assistant-turn" key={index}>
-          <p className="assistant-user-message">{turn.message}</p>
-          {turn.reply &&
-            ((chat &&
-              (index < turns.length - 1 ||
-                (turn.clarification && !questions.length))) ||
-              (views.length > 0 && !questions.length)) && (
-              <p className="assistant-reply" role="status">
-                {turn.reply}
-              </p>
-            )}
-        </div>
-      ))}
+      {turns.map((turn, index) =>
+        call && (index < callStart.current || !!views.length) ? null : (
+          <div className="assistant-turn" key={index}>
+            <p className="assistant-user-message">
+              {turn.voice && (
+                <>
+                  <Glyph name="mic" />
+                  <span className="assistant-sr">
+                    {es ? "Audio" : "Voice"}
+                  </span>{" "}
+                </>
+              )}
+              {turn.message}
+            </p>
+            {turn.reply &&
+              ((chat &&
+                (index < turns.length - 1 ||
+                  (turn.clarification && !questions.length))) ||
+                (views.length > 0 && !questions.length)) && (
+                <p className="assistant-reply" role="status">
+                  {turn.reply}
+                </p>
+              )}
+          </div>
+        ),
+      )}
       {busy && !voicePhase && <p role="status">{t.loading}</p>}
       {notice && <p role="status">{notice}</p>}
       {feedback && (
@@ -1896,9 +2517,26 @@ export function NluConversation({
           )}
         </details>
       )}
-      {!stepClarification &&
+      {visit && lastTurn && (
+        <NluVisitClarification
+          key={turns.length}
+          draft={visit}
+          voice={lastTurn.voice ? voiceTurn : undefined}
+          locale={locale}
+          onEdit={() => {
+            speaker.stop();
+            setClarify(false);
+            setQuestions([]);
+            setText(lastTurn.message);
+            window.requestAnimationFrame(() => instruction.current?.focus());
+          }}
+          onReview={(command) => void prepare(command)}
+        />
+      )}
+      {!visit &&
+        !stepClarification &&
         questions.map((question, index) => (
-          <p role="status" key={index}>
+          <p className="assistant-question" role="status" key={index}>
             {question}
           </p>
         ))}
@@ -1920,7 +2558,7 @@ export function NluConversation({
           }}
         />
       )}
-      {clarify && !busy && (text || turns.length > 0) && (
+      {!visit && clarify && !busy && (text || turns.length > 0) && (
         <FollowUp
           text={
             chat && transcriptRevision === undefined
@@ -1983,7 +2621,11 @@ export function NluConversation({
               </h3>
               <p>{t.scope[view.scope]}</p>
               {detail ? (
-                <CreationDetails detail={detail} locale={locale} />
+                <CreationDetails
+                  compact={chat}
+                  detail={detail}
+                  locale={locale}
+                />
               ) : (
                 <p>
                   {view.startsAt} {view.timeZone}
@@ -2000,6 +2642,45 @@ export function NluConversation({
                 <p role="status">{t.expired}</p>
               ) : (
                 <>
+                  {voiceTurn &&
+                    voiceTurn.transport.confirm &&
+                    proposalSource.current === "voice" &&
+                    views.length === 1 &&
+                    !answers.length &&
+                    view.action === "CREATE_EVENT" &&
+                    view.scope === "OWN" &&
+                    !overlap[view.proposalId] && (
+                      <VisitVoiceTurn
+                        voice={{
+                          ...voiceTurn,
+                          speak: (prompt, done) =>
+                            call &&
+                            prompt === "confirmVisit" &&
+                            detail &&
+                            "startsAt" in detail &&
+                            privacy
+                              ? speaker.confirmTime(
+                                  detail.startsAt,
+                                  detail.timeZone,
+                                  privacy,
+                                  done,
+                                )
+                              : announce(prompt, done),
+                        }}
+                        es={es}
+                        key={clarifyVoice ? "clarification" : "confirmation"}
+                        prompt={
+                          clarifyVoice ? "clarifyConfirm" : "confirmVisit"
+                        }
+                        disabled={busy}
+                        confirm={(audio) => click(view, "confirm", audio)}
+                        liveConfirmation={{
+                          proposalId: view.proposalId,
+                          apply: (result) =>
+                            click(view, "confirm", undefined, result),
+                        }}
+                      />
+                    )}
                   <button
                     type="button"
                     className="assistant-confirm"
@@ -2021,7 +2702,7 @@ export function NluConversation({
                         instruction.current?.focus();
                       }}
                     >
-                      {es ? "Editar" : "Edit"}
+                      {es ? "Editar mensaje" : "Edit message"}
                     </button>
                   )}
                   <button
@@ -2034,6 +2715,35 @@ export function NluConversation({
                   {overlap[view.proposalId] && (
                     <div>
                       <p role="alert">{t.overlap}</p>
+                      {detail &&
+                        "startsAt" in detail &&
+                        !!alternatives[view.proposalId]?.length && (
+                          <div className="visit-choices">
+                            <p>
+                              {es
+                                ? "Otros horarios disponibles"
+                                : "Other available times"}
+                            </p>
+                            {alternatives[view.proposalId].map((time) => (
+                              <button
+                                type="button"
+                                key={time}
+                                disabled={
+                                  busy || !reviseAriTime(detail, "", time)
+                                }
+                                onClick={() =>
+                                  void chooseAlternative(view, time)
+                                }
+                              >
+                                <ProposalTime
+                                  value={time}
+                                  zone={detail.timeZone}
+                                  locale={locale}
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       <button
                         type="button"
                         disabled={busy}
@@ -2049,132 +2759,176 @@ export function NluConversation({
           );
         })}
       <div ref={chatEnd} className="assistant-end" />
-      <form
-        className="assistant-composer"
-        onSubmit={(event) => void prepare(event)}
-      >
-        <label className="assistant-entry">
-          <span
-            className={
-              transcriptRevision === undefined ? "assistant-sr" : undefined
-            }
-          >
-            {transcriptRevision === undefined
-              ? t.command
-              : voiceText.transcript}
-          </span>
-          <textarea
-            placeholder={
-              locale === "es-MX"
-                ? "Escribe algo para tu agenda..."
-                : "Write something for your calendar..."
-            }
-            ref={instruction}
-            rows={1}
-            onKeyDown={(event) => {
-              if (
-                event.key === "Enter" &&
-                !event.shiftKey &&
-                !event.nativeEvent.isComposing &&
-                transcriptRevision === undefined
-              ) {
-                event.preventDefault();
-                if (text.trim() && !busy)
-                  event.currentTarget.form?.requestSubmit();
-              }
-            }}
-            value={text}
-            maxLength={1024}
-            readOnly={busy && views.length > 0}
-            disabled={!!voicePhase || history.loading}
-            onChange={(event) => {
-              if (transcriptRevision === undefined) {
-                if (!chat) reset(!!event.target.value.trim());
-              } else {
-                speaker.stop();
-                setClarify(false);
-                setQuestions([]);
-                setStepClarification(undefined);
-              }
-              setText(event.target.value);
-            }}
-          />
-        </label>
-        <button
-          type="button"
-          className="assistant-options"
-          aria-expanded={options}
-          aria-label={es ? "Opciones del mensaje" : "Message options"}
-          onClick={() => setOptions(!options)}
+      {!visit && !(call && views.length) && (
+        <form
+          className="assistant-composer"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void prepare(text);
+          }}
         >
-          ⚙
-        </button>
-        <div className="assistant-preferences" data-expanded={options}>
-          <p>
-            {t.localized}{" "}
-            {chat
-              ? es
-                ? "Enviar otro mensaje sustituye las propuestas pendientes."
-                : "Sending another message replaces pending proposals."
-              : t.clear}
-          </p>
-          <label>
-            {t.zone}
-            <input
-              value={zone}
+          <label className="assistant-entry">
+            <span
+              className={
+                transcriptRevision === undefined ? "assistant-sr" : undefined
+              }
+            >
+              {transcriptRevision === undefined
+                ? t.command
+                : voiceText.transcript}
+            </span>
+            <textarea
+              placeholder={
+                locale === "es-MX"
+                  ? "Escribe algo para tu agenda..."
+                  : "Write something for your calendar..."
+              }
+              ref={instruction}
+              rows={transcriptRevision === undefined ? 1 : 3}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  !event.shiftKey &&
+                  !event.nativeEvent.isComposing &&
+                  transcriptRevision === undefined
+                ) {
+                  event.preventDefault();
+                  if (text.trim() && !busy)
+                    event.currentTarget.form?.requestSubmit();
+                }
+              }}
+              value={text}
+              maxLength={1024}
+              readOnly={busy && views.length > 0}
+              disabled={!!voicePhase || history.loading}
               onChange={(event) => {
-                if (transcriptRevision === undefined && !voicePhase)
-                  reset(true);
-                else {
-                  setStepClarification(undefined);
+                if (transcriptRevision === undefined) {
+                  if (!chat) reset(!!event.target.value.trim());
+                } else {
+                  speaker.stop();
                   setClarify(false);
                   setQuestions([]);
+                  setStepClarification(undefined);
                 }
-                setZone(event.target.value);
+                setText(event.target.value);
               }}
-              placeholder="America/Guatemala"
             />
           </label>
-          <label>
-            {t.visibility}
-            <select
-              value={visibility}
-              onChange={(event) => {
-                if (transcriptRevision === undefined && !voicePhase)
-                  reset(true);
+          <button
+            type="button"
+            className="assistant-options"
+            aria-expanded={options}
+            aria-label={es ? "Opciones del mensaje" : "Message options"}
+            onClick={() => {
+              setMicPrompt(false);
+              setOptions(!options);
+            }}
+          >
+            {chat ? <Glyph name="settings" /> : "⚙"}
+          </button>
+          {chat && transport.voice && transcriptRevision === undefined && (
+            <button
+              type="button"
+              className="assistant-mic"
+              aria-label={
+                voicePhase === "recording" ? voiceText.stop : voiceText.start
+              }
+              title={
+                voicePhase === "recording" ? voiceText.stop : voiceText.start
+              }
+              aria-expanded={privacy ? undefined : micPrompt}
+              data-recording={voicePhase === "recording"}
+              disabled={
+                history.loading ||
+                (call && !voicePhase) ||
+                !!text.trim() ||
+                (busy && voicePhase !== "recording")
+              }
+              onClick={() => {
+                if (voicePhase === "recording") stopCapture.current?.();
+                else if (privacy) void record();
                 else {
-                  setStepClarification(undefined);
-                  setClarify(false);
-                  setQuestions([]);
+                  setOptions(false);
+                  setMicPrompt(!micPrompt);
                 }
-                setVisibility(event.target.value as typeof visibility);
               }}
             >
-              <option value="">{t.select}</option>
-              <option value="PRIVATE">{t.private}</option>
-              <option value="SHARED">{t.shared}</option>
-            </select>
-          </label>
-        </div>
-        <button
-          type="submit"
-          className={
-            transcriptRevision === undefined ? "assistant-send" : undefined
-          }
-          aria-label={
-            transcriptRevision === undefined && !busy
-              ? (es ? "Enviar mensaje · " : "Send message · ") + t.prepare
-              : undefined
-          }
-          disabled={busy || history.loading || (chat && !text.trim())}
-        >
-          {busy
-            ? t.loading
-            : transcriptRevision === undefined
-              ? t.prepare
-              : voiceText.send}
-        </button>
-      </form>
+              <Glyph name={voicePhase === "recording" ? "stop" : "mic"} />
+            </button>
+          )}
+          <div className="assistant-preferences" data-expanded={options}>
+            {options && transport.voice && (
+              <AriLearningControls locale={locale} />
+            )}
+            {!chat && (
+              <p>
+                {t.localized} {t.clear}
+              </p>
+            )}
+            {!chat && (
+              <label>
+                {t.zone}
+                <input
+                  value={zone}
+                  onChange={(event) => {
+                    if (transcriptRevision === undefined && !voicePhase)
+                      reset(true);
+                    else {
+                      setStepClarification(undefined);
+                      setClarify(false);
+                      setQuestions([]);
+                    }
+                    setZone(event.target.value);
+                  }}
+                  placeholder="America/Guatemala"
+                />
+              </label>
+            )}
+            <label>
+              {t.visibility}
+              <select
+                value={visibility}
+                onChange={(event) => {
+                  if (transcriptRevision === undefined && !voicePhase)
+                    reset(true);
+                  else {
+                    setStepClarification(undefined);
+                    setClarify(false);
+                    setQuestions([]);
+                  }
+                  setVisibility(event.target.value as typeof visibility);
+                }}
+              >
+                <option value="">{t.select}</option>
+                <option value="PRIVATE">{t.private}</option>
+                <option value="SHARED">{t.shared}</option>
+              </select>
+            </label>
+          </div>
+          <button
+            type="submit"
+            className={
+              transcriptRevision === undefined || chat
+                ? "assistant-send"
+                : undefined
+            }
+            aria-label={
+              transcriptRevision !== undefined
+                ? voiceText.send
+                : !busy
+                  ? (es ? "Enviar mensaje · " : "Send message · ") + t.prepare
+                  : t.loading
+            }
+            disabled={busy || history.loading || (chat && !text.trim())}
+          >
+            {busy
+              ? t.loading
+              : transcriptRevision === undefined
+                ? t.prepare
+                : voiceText.send}
+          </button>
+        </form>
+      )}
     </section>
   );
   return (

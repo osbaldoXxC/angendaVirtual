@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -18,6 +19,7 @@ export function CivilCompletionHistory({
   appointmentId: string;
   onUnauthorized(): void;
 }) {
+  const { themed } = useNativeTheme();
   const es = locale === "es-MX";
   const [item, setItem] = useState<RecordOfCompletion | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -70,7 +72,7 @@ export function CivilCompletionHistory({
   }
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Finalización" : "Completion"}
       </Text>
       <Pressable
@@ -78,24 +80,26 @@ export function CivilCompletionHistory({
         accessibilityState={{ disabled: busy }}
         disabled={busy}
         onPress={() => void load()}
-        style={{ padding: 10, borderWidth: 1 }}
+        style={[themed.outline, { padding: 10, borderWidth: 1 }]}
       >
-        <Text>{es ? "Consultar finalización" : "Load completion"}</Text>
+        <Text style={themed.text}>
+          {es ? "Consultar finalización" : "Load completion"}
+        </Text>
       </Pressable>
       {error && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es
             ? "No se pudo cargar la finalización."
             : "Could not load completion."}
         </Text>
       )}
       {loaded && !item && (
-        <Text>
+        <Text style={themed.text}>
           {es ? "Sin finalización registrada." : "No completion recorded."}
         </Text>
       )}
       {item && (
-        <Text>
+        <Text style={themed.text}>
           {es ? "Confirmada por" : "Confirmed by"}: {item.actorId} ·{" "}
           {new Intl.DateTimeFormat(locale, {
             dateStyle: "medium",

@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -25,6 +26,7 @@ export function CreateCategorySelector({
   preserveSelection?: boolean;
   onUnauthorized(): void;
 }) {
+  const { themed } = useNativeTheme();
   const es = locale === "es-MX";
   const [items, setItems] = useState<Category[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -114,13 +116,16 @@ export function CreateCategorySelector({
       }}
       disabled={disabled || busy || blocked}
       onPress={action}
-      style={{
-        padding: 10,
-        borderWidth: 1,
-        opacity: disabled || busy || blocked ? 0.6 : 1,
-      }}
+      style={[
+        themed.outline,
+        {
+          padding: 10,
+          borderWidth: 1,
+          opacity: disabled || busy || blocked ? 0.6 : 1,
+        },
+      ]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   const actionButton = (label: string, action: () => void) => (
@@ -129,18 +134,21 @@ export function CreateCategorySelector({
       accessibilityState={{ disabled: disabled || busy }}
       disabled={disabled || busy}
       onPress={action}
-      style={{
-        padding: 10,
-        borderWidth: 1,
-        opacity: disabled || busy ? 0.6 : 1,
-      }}
+      style={[
+        themed.outline,
+        {
+          padding: 10,
+          borderWidth: 1,
+          opacity: disabled || busy ? 0.6 : 1,
+        },
+      ]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es
           ? ownerId
             ? "Categorías del propietario (máximo 10)"
@@ -154,14 +162,16 @@ export function CreateCategorySelector({
         () => void load(),
       )}
       {error && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es
             ? "No se pudo cargar el catálogo."
             : "Could not load the catalog."}
         </Text>
       )}
       {loaded && !items.length && (
-        <Text>{es ? "No hay categorías." : "No categories."}</Text>
+        <Text style={themed.text}>
+          {es ? "No hay categorías." : "No categories."}
+        </Text>
       )}
       {items.map((item) => (
         <View key={item.id}>

@@ -19,7 +19,7 @@ const copy = {
     heading: "Privacidad de voz",
     enable: "Habilitar micrófono para esta sesión",
     change: "Desactivar voz y revisar privacidad",
-    help: "El micrófono se abre al grabar. La lectura local solo anuncia estados generales en español. Los datos de las citas se mantienen en pantalla.",
+    help: "El micrófono se abre al grabar. Ari lee preguntas y avisos en español. Los datos de las citas se mantienen en pantalla.",
     notices: "Escuchar avisos generales en este dispositivo",
     rate: "Velocidad de lectura",
     privacy: "Preferencias de lectura de datos privados",
@@ -57,15 +57,21 @@ const copy = {
 export function VoicePrivacyPanel({
   locale,
   enabled,
+  compact = false,
+  startOnEnable = false,
   busy,
   onChange,
+  onCall,
   state,
   control,
 }: {
   locale: Locale;
   enabled: boolean;
+  compact?: boolean;
+  startOnEnable?: boolean;
   busy: boolean;
   onChange: (choice?: VoicePreferences) => void;
+  onCall?: (choice: VoicePreferences) => void;
   state: Playback;
   control: (action: "pause" | "resume" | "stop") => void;
 }) {
@@ -84,55 +90,105 @@ export function VoicePrivacyPanel({
     return (
       <fieldset className="assistant-voice" disabled={busy}>
         <legend>{t.heading}</legend>
-        <p>{t.help}</p>
-        <label>
-          <input
-            type="checkbox"
-            checked={choice.notices}
-            onChange={(e) =>
-              setChoice({ ...choice, notices: e.target.checked })
-            }
-          />
-          {t.notices}
-        </label>
-        <label>
-          {t.rate}
-          <select
-            disabled={!choice.notices}
-            value={choice.rate}
-            onChange={(e) =>
-              setChoice({ ...choice, rate: Number(e.target.value) })
-            }
-          >
-            {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => (
-              <option key={rate} value={rate}>
-                {rate}×
-              </option>
-            ))}
-          </select>
-        </label>
-        <details>
-          <summary>{t.privacy}</summary>
-          {fields.map((key) => (
-            <label key={key}>
-              <input
-                type="checkbox"
-                checked={choice[key]}
-                onChange={(e) =>
-                  setChoice({ ...choice, [key]: e.target.checked })
-                }
-              />
-              {t[key]}
-            </label>
-          ))}
-        </details>
-        <button type="button" onClick={() => onChange(choice)}>
-          {t.enable}
+        <p>
+          {compact
+            ? locale === "es-MX"
+              ? "Graba hasta 60 segundos. Revisa el texto antes de enviarlo."
+              : "Record up to 60 seconds. Review the text before sending."
+            : t.help}
+        </p>
+        <button
+          type="button"
+          className="primary"
+          onClick={() => onChange(choice)}
+        >
+          {startOnEnable
+            ? locale === "es-MX"
+              ? "Habilitar y grabar"
+              : "Enable and record"
+            : t.enable}
         </button>
+        {onCall && (
+          <div className="ari-call-option">
+            <button
+              type="button"
+              onClick={() => onCall({ ...choice, notices: true })}
+            >
+              {locale === "es-MX"
+                ? "Iniciar llamada con Ari"
+                : "Start a call with Ari"}
+            </button>
+            <p>
+              {locale === "es-MX"
+                ? "Ari lee las preguntas en español y activa el micrófono por turnos. Puedes colgar cuando quieras."
+                : "Ari asks questions in Spanish and listens between turns. You can hang up anytime."}
+            </p>
+          </div>
+        )}
+        <details open={!compact}>
+          <summary>
+            {locale === "es-MX" ? "Lectura en voz alta" : "Read aloud"}
+          </summary>
+          {compact && <p>{t.help}</p>}
+          <label>
+            <input
+              type="checkbox"
+              checked={choice.notices}
+              onChange={(e) =>
+                setChoice({ ...choice, notices: e.target.checked })
+              }
+            />
+            {compact && locale === "es-MX"
+              ? "Escuchar preguntas y avisos de Ari en este dispositivo"
+              : t.notices}
+          </label>
+          <label>
+            {t.rate}
+            <select
+              disabled={!choice.notices}
+              value={choice.rate}
+              onChange={(e) =>
+                setChoice({ ...choice, rate: Number(e.target.value) })
+              }
+            >
+              {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => (
+                <option key={rate} value={rate}>
+                  {rate}×
+                </option>
+              ))}
+            </select>
+          </label>
+          <details>
+            <summary>{t.privacy}</summary>
+            {fields.map((key) => (
+              <label key={key}>
+                <input
+                  type="checkbox"
+                  checked={choice[key]}
+                  onChange={(e) =>
+                    setChoice({ ...choice, [key]: e.target.checked })
+                  }
+                />
+                {t[key]}
+              </label>
+            ))}
+          </details>
+        </details>
       </fieldset>
     );
   return (
-    <div className="row assistant-voice-active">
+    <div className="assistant-voice-active">
+      {onCall && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onCall({ ...choice, notices: true })}
+        >
+          {locale === "es-MX"
+            ? "Iniciar llamada con Ari"
+            : "Start a call with Ari"}
+        </button>
+      )}
       <button type="button" onClick={() => onChange()}>
         {t.change}
       </button>

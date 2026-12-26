@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -39,13 +40,20 @@ export function CivilAppointments({
   ownerId,
   session,
   onUnauthorized,
+  createOnly,
+  onClose,
+  onCreated,
 }: {
   locale: Locale;
   calendarId: string;
   ownerId?: string;
   session: ReturnType<typeof createMobileSession>;
   onUnauthorized(): void;
+  createOnly?: Civil["type"];
+  onClose?(): void;
+  onCreated?(): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX";
   const [draft, setDraft] = useState({
     calendarId,
@@ -58,7 +66,7 @@ export function CivilAppointments({
     modality: "IN_PERSON",
     priority: "NORMAL",
     visibility: "PRIVATE",
-    type: "DATE_ONLY",
+    type: createOnly ?? "DATE_ONLY",
     startDate: "",
     endDate: "",
     busy: true,
@@ -149,6 +157,7 @@ export function CivilAppointments({
         setLoaded(false);
         setItems([]);
         setCursor(null);
+        onCreated?.();
         return;
       }
       if ([400, 404, 409].includes(response.status)) {
@@ -181,7 +190,7 @@ export function CivilAppointments({
     if (flight.current || pending) return;
     if (
       !globalThis.crypto?.randomUUID ||
-      (!ownerId && !draft.calendarId.trim()) ||
+      (!ownerId && !(createOnly ? calendarId : draft.calendarId).trim()) ||
       !draft.title.trim() ||
       !draft.reason.trim() ||
       !draft.place.trim() ||
@@ -200,7 +209,9 @@ export function CivilAppointments({
     }
     const body = {
       requestKey: globalThis.crypto.randomUUID(),
-      ...(ownerId ? {} : { calendarId: draft.calendarId }),
+      ...(ownerId
+        ? {}
+        : { calendarId: createOnly ? calendarId : draft.calendarId }),
       title: draft.title,
       reason: draft.reason,
       place: draft.place,
@@ -229,13 +240,16 @@ export function CivilAppointments({
       disabled={busy || disabled}
       accessibilityState={{ disabled: busy || disabled }}
       onPress={action}
-      style={{
-        padding: 10,
-        borderWidth: 1,
-        opacity: busy || disabled ? 0.6 : 1,
-      }}
+      style={[
+        themed.outline,
+        {
+          padding: 10,
+          borderWidth: 1,
+          opacity: busy || disabled ? 0.6 : 1,
+        },
+      ]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   const input = (
@@ -244,19 +258,20 @@ export function CivilAppointments({
     change: (value: string) => void,
   ) => (
     <View>
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={label}
         editable={!busy && !pending}
         value={value}
         onChangeText={change}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
     </View>
   );
   return (
     <View style={{ padding: 12, gap: 8 }}>
-      {!ownerId && (
+      {!ownerId && !createOnly && (
         <RecurrencePreview
           locale={locale}
           session={session}
@@ -288,14 +303,14 @@ export function CivilAppointments({
           }}
         />
       )}
-      {!ownerId && (
+      {!ownerId && !createOnly && (
         <SavedSeriesDrafts
           locale={locale}
           session={session}
           onUnauthorized={onUnauthorized}
         />
       )}
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {ownerId
           ? es
             ? "Citas compartidas sin hora"
@@ -304,7 +319,11 @@ export function CivilAppointments({
             ? "Citas sin hora"
             : "Appointments without a time"}
       </Text>
-      {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
+      {message ? (
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
       {(
         [
           ["calendarId", es ? "Agenda" : "Calendar"],
@@ -314,7 +333,7 @@ export function CivilAppointments({
           ["address", es ? "Dirección" : "Address"],
         ] as const
       )
-        .filter(([key]) => !ownerId || key !== "calendarId")
+        .filter(([key]) => (!ownerId && !createOnly) || key !== "calendarId")
         .map(([key, label]) => (
           <View key={key}>
             {input(label, draft[key], (value) => update(key, value))}
@@ -364,10 +383,14 @@ export function CivilAppointments({
           string[][],
         ][]
       )
-        .filter(([key]) => !ownerId || key !== "visibility")
+        .filter(
+          ([key]) =>
+            (!ownerId || key !== "visibility") &&
+            (!createOnly || key !== "type"),
+        )
         .map(([key, label, choices]) => (
           <View key={key}>
-            <Text>{label}</Text>
+            <Text style={themed.text}>{label}</Text>
             {choices.map(([value, text]) => (
               <View key={value}>
                 {button(
@@ -381,12 +404,13 @@ export function CivilAppointments({
         ))}
       {draft.modality === "VIRTUAL" && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {locale === "es-MX"
               ? "Enlace de reunión (opcional)"
               : "Meeting link (optional)"}
           </Text>
           <TextInput
+            placeholderTextColor={palette.muted}
             accessibilityLabel={
               locale === "es-MX" ? "Enlace de reunión" : "Meeting link"
             }
@@ -394,18 +418,19 @@ export function CivilAppointments({
             maxLength={4096}
             value={draft.meetingLink}
             onChangeText={(value) => update("meetingLink", value)}
-            style={{ borderWidth: 1, padding: 8 }}
+            style={[themed.input, { borderWidth: 1, padding: 8 }]}
           />
         </>
       )}
       {draft.modality === "PHONE" && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {locale === "es-MX"
               ? "Teléfono (opcional)"
               : "Phone number (optional)"}
           </Text>
           <TextInput
+            placeholderTextColor={palette.muted}
             accessibilityLabel={
               locale === "es-MX" ? "Teléfono" : "Phone number"
             }
@@ -413,7 +438,7 @@ export function CivilAppointments({
             maxLength={4096}
             value={draft.phoneNumber}
             onChangeText={(value) => update("phoneNumber", value)}
-            style={{ borderWidth: 1, padding: 8 }}
+            style={[themed.input, { borderWidth: 1, padding: 8 }]}
           />
         </>
       )}
@@ -464,214 +489,227 @@ export function CivilAppointments({
           es ? "Reintentar la misma solicitud" : "Retry the same request",
           () => void send(pending),
         )}
-      {input(
-        es ? "Inicio del rango AAAA-MM-DD" : "Range start YYYY-MM-DD",
-        range.start,
-        (value) => setRange({ ...range, start: value }),
-      )}
-      {input(
-        es
-          ? "Fin exclusivo del rango AAAA-MM-DD"
-          : "Exclusive range end YYYY-MM-DD",
-        range.end,
-        (value) => setRange({ ...range, end: value }),
-      )}
-      {button(
-        es ? "Consultar" : "Load",
-        () => {
-          if (!range.start || !range.end || range.start >= range.end) {
-            setMessage(es ? "Revisa el rango." : "Check the range.");
-            return;
-          }
-          void load(range);
-        },
-        !!pending,
-      )}
-      {loaded && !items.length && (
-        <Text>
-          {es ? "No hay citas en el rango." : "No appointments in this range."}
-        </Text>
-      )}
-      {items.map((item) => (
-        <View key={item.id}>
-          <Text>
-            {item.title}
-            {item.cancelledAt
-              ? es
-                ? " (Cancelada)"
-                : " (Cancelled)"
-              : item.completedAt
-                ? es
-                  ? " (Realizada)"
-                  : " (Completed)"
-                : ""}{" "}
-            ·{" "}
-            {item.type === "ALL_DAY"
-              ? es
-                ? "Todo el día"
-                : "All day"
-              : es
-                ? "Solo fecha"
-                : "Date only"}{" "}
-            · {item.startDate}
-            {item.endDate
-              ? " – " +
-                item.endDate +
-                (es ? " (fin exclusivo)" : " (exclusive end)")
-              : ""}{" "}
-            · {item.reason} · {item.place}
-            {item.customModalityName
-              ? ` · ${item.customModalityName}`
-              : ""} · {item.id}
-            {item.categoryNames?.length
-              ? " · " + item.categoryNames.join(", ")
-              : ""}
-          </Text>
-          {ownerId && (
-            <SharedCivilDetail
-              locale={locale}
-              session={session}
-              ownerId={ownerId}
-              appointmentId={item.id}
-              onUnauthorized={onUnauthorized}
-              onScopeLost={() => {
-                generation.current++;
-                flight.current = false;
-                setBusy(false);
-                setItems([]);
-                setCursor(null);
-                setLoaded(false);
-                setMessage(
-                  es
-                    ? "La cita o el acceso ya no están disponibles."
-                    : "The appointment or access is no longer available.",
-                );
-              }}
-            />
+      {onClose &&
+        button(
+          es ? "Volver a la agenda" : "Back to agenda",
+          onClose,
+          !!pending,
+        )}
+      {!createOnly && (
+        <>
+          {input(
+            es ? "Inicio del rango AAAA-MM-DD" : "Range start YYYY-MM-DD",
+            range.start,
+            (value) => setRange({ ...range, start: value }),
           )}
-          {!ownerId && (
-            <>
-              {!item.cancelledAt && !item.completedAt && (
+          {input(
+            es
+              ? "Fin exclusivo del rango AAAA-MM-DD"
+              : "Exclusive range end YYYY-MM-DD",
+            range.end,
+            (value) => setRange({ ...range, end: value }),
+          )}
+          {button(
+            es ? "Consultar" : "Load",
+            () => {
+              if (!range.start || !range.end || range.start >= range.end) {
+                setMessage(es ? "Revisa el rango." : "Check the range.");
+                return;
+              }
+              void load(range);
+            },
+            !!pending,
+          )}
+          {loaded && !items.length && (
+            <Text style={themed.text}>
+              {es
+                ? "No hay citas en el rango."
+                : "No appointments in this range."}
+            </Text>
+          )}
+          {items.map((item) => (
+            <View key={item.id}>
+              <Text style={themed.text}>
+                {item.title}
+                {item.cancelledAt
+                  ? es
+                    ? " (Cancelada)"
+                    : " (Cancelled)"
+                  : item.completedAt
+                    ? es
+                      ? " (Realizada)"
+                      : " (Completed)"
+                    : ""}{" "}
+                ·{" "}
+                {item.type === "ALL_DAY"
+                  ? es
+                    ? "Todo el día"
+                    : "All day"
+                  : es
+                    ? "Solo fecha"
+                    : "Date only"}{" "}
+                · {item.startDate}
+                {item.endDate
+                  ? " – " +
+                    item.endDate +
+                    (es ? " (fin exclusivo)" : " (exclusive end)")
+                  : ""}{" "}
+                · {item.reason} · {item.place}
+                {item.customModalityName
+                  ? ` · ${item.customModalityName}`
+                  : ""}{" "}
+                · {item.id}
+                {item.categoryNames?.length
+                  ? " · " + item.categoryNames.join(", ")
+                  : ""}
+              </Text>
+              {ownerId && (
+                <SharedCivilDetail
+                  locale={locale}
+                  session={session}
+                  ownerId={ownerId}
+                  appointmentId={item.id}
+                  onUnauthorized={onUnauthorized}
+                  onScopeLost={() => {
+                    generation.current++;
+                    flight.current = false;
+                    setBusy(false);
+                    setItems([]);
+                    setCursor(null);
+                    setLoaded(false);
+                    setMessage(
+                      es
+                        ? "La cita o el acceso ya no están disponibles."
+                        : "The appointment or access is no longer available.",
+                    );
+                  }}
+                />
+              )}
+              {!ownerId && (
                 <>
-                  <CivilEdit
+                  {!item.cancelledAt && !item.completedAt && (
+                    <>
+                      <CivilEdit
+                        locale={locale}
+                        session={session}
+                        appointmentId={item.id}
+                        onUnauthorized={onUnauthorized}
+                        onChanged={() => {
+                          if (active) void load(active);
+                        }}
+                      />
+                      <CivilDates
+                        locale={locale}
+                        session={session}
+                        appointment={item}
+                        onUnauthorized={onUnauthorized}
+                        onChanged={() => {
+                          if (active) void load(active);
+                        }}
+                      />
+                    </>
+                  )}
+                  {!item.cancelledAt && (
+                    <HistoricalCorrection
+                      civil
+                      locale={locale}
+                      session={session}
+                      appointment={item}
+                      onUnauthorized={onUnauthorized}
+                      onChanged={() => {
+                        if (active) void load(active);
+                      }}
+                    />
+                  )}
+                  <AppointmentRevisions
+                    civil
                     locale={locale}
                     session={session}
                     appointmentId={item.id}
                     onUnauthorized={onUnauthorized}
-                    onChanged={() => {
-                      if (active) void load(active);
-                    }}
                   />
-                  <CivilDates
-                    locale={locale}
-                    session={session}
-                    appointment={item}
-                    onUnauthorized={onUnauthorized}
-                    onChanged={() => {
-                      if (active) void load(active);
-                    }}
-                  />
+                  {!item.cancelledAt && !item.completedAt && (
+                    <CivilCancellation
+                      locale={locale}
+                      session={session}
+                      id={item.id}
+                      version={item.version}
+                      operation="cancel"
+                      onUnauthorized={onUnauthorized}
+                      onChanged={() => {
+                        if (active) void load(active);
+                      }}
+                    />
+                  )}
+                  {!item.cancelledAt && !item.completedAt && (
+                    <CivilCompletion
+                      locale={locale}
+                      session={session}
+                      id={item.id}
+                      version={item.version}
+                      operation="complete"
+                      onUnauthorized={onUnauthorized}
+                      onChanged={() => {
+                        if (active) void load(active);
+                      }}
+                    />
+                  )}
+                  {!item.cancelledAt &&
+                    !item.completedAt &&
+                    (item.visibility === "PRIVATE" ||
+                      item.visibility === "SHARED") && (
+                      <CivilVisibility
+                        locale={locale}
+                        session={session}
+                        id={item.id}
+                        version={item.version}
+                        operation={
+                          item.visibility === "PRIVATE" ? "share" : "privatize"
+                        }
+                        onUnauthorized={onUnauthorized}
+                        onChanged={() => {
+                          if (active) void load(active);
+                        }}
+                      />
+                    )}
+                  {!item.cancelledAt &&
+                    !item.completedAt &&
+                    (item.visibility === "PRIVATE" ||
+                      item.visibility === "SHARED") && (
+                      <CivilDeletion
+                        locale={locale}
+                        session={session}
+                        id={item.id}
+                        version={item.version}
+                        operation="delete"
+                        onUnauthorized={onUnauthorized}
+                        onChanged={() => {
+                          if (active) void load(active);
+                        }}
+                      />
+                    )}
                 </>
               )}
-              {!item.cancelledAt && (
-                <HistoricalCorrection
-                  civil
-                  locale={locale}
-                  session={session}
-                  appointment={item}
-                  onUnauthorized={onUnauthorized}
-                  onChanged={() => {
-                    if (active) void load(active);
-                  }}
-                />
-              )}
-              <AppointmentRevisions
-                civil
-                locale={locale}
-                session={session}
-                appointmentId={item.id}
-                onUnauthorized={onUnauthorized}
-              />
-              {!item.cancelledAt && !item.completedAt && (
-                <CivilCancellation
-                  locale={locale}
-                  session={session}
-                  id={item.id}
-                  version={item.version}
-                  operation="cancel"
-                  onUnauthorized={onUnauthorized}
-                  onChanged={() => {
-                    if (active) void load(active);
-                  }}
-                />
-              )}
-              {!item.cancelledAt && !item.completedAt && (
-                <CivilCompletion
-                  locale={locale}
-                  session={session}
-                  id={item.id}
-                  version={item.version}
-                  operation="complete"
-                  onUnauthorized={onUnauthorized}
-                  onChanged={() => {
-                    if (active) void load(active);
-                  }}
-                />
-              )}
-              {!item.cancelledAt &&
-                !item.completedAt &&
-                (item.visibility === "PRIVATE" ||
-                  item.visibility === "SHARED") && (
-                  <CivilVisibility
-                    locale={locale}
-                    session={session}
-                    id={item.id}
-                    version={item.version}
-                    operation={
-                      item.visibility === "PRIVATE" ? "share" : "privatize"
-                    }
-                    onUnauthorized={onUnauthorized}
-                    onChanged={() => {
-                      if (active) void load(active);
-                    }}
-                  />
-                )}
-              {!item.cancelledAt &&
-                !item.completedAt &&
-                (item.visibility === "PRIVATE" ||
-                  item.visibility === "SHARED") && (
-                  <CivilDeletion
-                    locale={locale}
-                    session={session}
-                    id={item.id}
-                    version={item.version}
-                    operation="delete"
-                    onUnauthorized={onUnauthorized}
-                    onChanged={() => {
-                      if (active) void load(active);
-                    }}
-                  />
-                )}
-            </>
+            </View>
+          ))}
+          {cursor &&
+            active &&
+            button(
+              es ? "Cargar más" : "Load more",
+              () => void load(active, cursor),
+              !!pending,
+            )}
+          {!ownerId && (
+            <CivilDeleted
+              locale={locale}
+              session={session}
+              onUnauthorized={onUnauthorized}
+              onChanged={() => {
+                if (active) void load(active);
+              }}
+            />
           )}
-        </View>
-      ))}
-      {cursor &&
-        active &&
-        button(
-          es ? "Cargar más" : "Load more",
-          () => void load(active, cursor),
-          !!pending,
-        )}
-      {!ownerId && (
-        <CivilDeleted
-          locale={locale}
-          session={session}
-          onUnauthorized={onUnauthorized}
-          onChanged={() => {
-            if (active) void load(active);
-          }}
-        />
+        </>
       )}
     </View>
   );

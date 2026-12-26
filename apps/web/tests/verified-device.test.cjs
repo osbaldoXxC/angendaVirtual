@@ -35,18 +35,16 @@ test("a remembered installation without a session keeps every private section lo
   try {
     const page = await browser.newPage();
     const origin = "https://agenda-fixture.test";
-    await page
-      .context()
-      .addCookies([
-        {
-          name: "__Host-agenda_verified",
-          value: "A".repeat(43),
-          url: origin + "/",
-          httpOnly: true,
-          secure: true,
-          sameSite: "Strict",
-        },
-      ]);
+    await page.context().addCookies([
+      {
+        name: "__Host-agenda_verified",
+        value: "A".repeat(43),
+        url: origin + "/",
+        httpOnly: true,
+        secure: true,
+        sameSite: "Strict",
+      },
+    ]);
     const calls = [];
     await page.route(origin + "/**", (route) => {
       const path = new URL(route.request().url()).pathname;

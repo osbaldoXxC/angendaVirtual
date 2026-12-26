@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -20,6 +21,7 @@ const dateKey = (d: Date) =>
   `${String(d.getFullYear()).padStart(4, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 export function CalendarViews({
   locale,
+  civilRevision,
   session,
   appointments,
   onUnauthorized,
@@ -27,6 +29,7 @@ export function CalendarViews({
   disabled,
 }: {
   locale: Locale;
+  civilRevision?: number;
   session: ReturnType<typeof createMobileSession>;
   appointments: Appointment[];
   partial: boolean;
@@ -34,6 +37,7 @@ export function CalendarViews({
   onOpen(id: string): void;
   disabled: boolean;
 }) {
+  const { themed, palette } = useNativeTheme();
   const [civilId, setCivilId] = useState<string | null>(null);
   const [civilPending, setCivilPending] = useState(false);
   const es = locale === "es-MX";
@@ -58,6 +62,7 @@ export function CalendarViews({
     session,
     true,
     onUnauthorized,
+    civilRevision,
   );
   const timed = useTimedCalendar(
     start.toISOString(),
@@ -90,16 +95,20 @@ export function CalendarViews({
         justifyContent: "center",
         paddingHorizontal: 12,
         borderRadius: 10,
-        backgroundColor: selected ? "#eeedff" : "#f7f7fa",
+        backgroundColor: selected ? palette.secondary : palette.surface,
         opacity: disabled ? 0.6 : 1,
       }}
     >
-      <Text style={{ color: "#4338ca", fontWeight: "600" }}>{label}</Text>
+      <Text style={[themed.text, { color: palette.info, fontWeight: "600" }]}>
+        {label}
+      </Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 12 }}>
-      <Text accessibilityRole="header">{es ? "Calendario" : "Calendar"}</Text>
+      <Text style={themed.text} accessibilityRole="header">
+        {es ? "Calendario" : "Calendar"}
+      </Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
         {(
           [
@@ -119,7 +128,7 @@ export function CalendarViews({
         })}
         {button(es ? "Siguiente" : "Next", () => move(1))}
       </View>
-      <Text>
+      <Text style={themed.text}>
         {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(start)}{" "}
         –{" "}
         {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
@@ -130,7 +139,7 @@ export function CalendarViews({
         !!timed.cursor ||
         civil.state !== "ready" ||
         !!civil.cursor) && (
-        <Text accessibilityLiveRegion="polite">
+        <Text style={themed.text} accessibilityLiveRegion="polite">
           {es
             ? "Vista parcial: hay páginas pendientes o datos que no se pudieron cargar."
             : "Partial view: pages remain or some data could not be loaded."}
@@ -144,11 +153,14 @@ export function CalendarViews({
               return (
                 <Text
                   key={index}
-                  style={{
-                    width: "14.2857%",
-                    textAlign: "center",
-                    color: "#858598",
-                  }}
+                  style={[
+                    themed.text,
+                    {
+                      width: "14.2857%",
+                      textAlign: "center",
+                      color: palette.muted,
+                    },
+                  ]}
                 >
                   {new Intl.DateTimeFormat(locale, {
                     weekday: "narrow",
@@ -185,25 +197,28 @@ export function CalendarViews({
                 }}
               >
                 <Text
-                  style={{
-                    overflow: "hidden",
-                    textAlign: "center",
-                    textAlignVertical: "center",
-                    width: 36,
-                    height: 36,
-                    lineHeight: 36,
-                    borderRadius: 18,
-                    backgroundColor:
-                      selectedDay !== null &&
-                      dateKey(day) === dateKey(selectedDay)
-                        ? "#4338ca"
-                        : "transparent",
-                    color:
-                      selectedDay !== null &&
-                      dateKey(day) === dateKey(selectedDay)
-                        ? "white"
-                        : "#333348",
-                  }}
+                  style={[
+                    themed.text,
+                    {
+                      overflow: "hidden",
+                      textAlign: "center",
+                      textAlignVertical: "center",
+                      width: 36,
+                      height: 36,
+                      lineHeight: 36,
+                      borderRadius: 18,
+                      backgroundColor:
+                        selectedDay !== null &&
+                        dateKey(day) === dateKey(selectedDay)
+                          ? palette.selection
+                          : "transparent",
+                      color:
+                        selectedDay !== null &&
+                        dateKey(day) === dateKey(selectedDay)
+                          ? palette.onSelection
+                          : palette.text,
+                    },
+                  ]}
                 >
                   {day.getDate()}
                 </Text>
@@ -220,7 +235,7 @@ export function CalendarViews({
         const next = addDays(day, 1);
         return (
           <View key={key}>
-            <Text accessibilityRole="header">
+            <Text style={themed.text} accessibilityRole="header">
               {new Intl.DateTimeFormat(locale, { dateStyle: "full" }).format(
                 day,
               )}
@@ -238,7 +253,7 @@ export function CalendarViews({
                 );
               })
               .map((item) => (
-                <Text key={item.id}>
+                <Text style={themed.text} key={item.id}>
                   <Text
                     accessibilityRole="button"
                     accessibilityState={{ disabled }}
@@ -286,7 +301,7 @@ export function CalendarViews({
                     key < item.endDate,
               )
               .map((item) => (
-                <Text key={item.id}>
+                <Text style={themed.text} key={item.id}>
                   <Text
                     accessibilityRole="button"
                     accessibilityState={{ disabled: disabled || civilPending }}
@@ -347,7 +362,7 @@ export function CalendarViews({
       )}
       {timed.state === "error" && (
         <>
-          <Text accessibilityRole="alert">
+          <Text style={themed.text} accessibilityRole="alert">
             {es
               ? "No se pudieron cargar las citas con hora."
               : "Could not load timed appointments."}
@@ -370,7 +385,7 @@ export function CalendarViews({
       )}
       {civil.state === "error" && (
         <>
-          <Text accessibilityRole="alert">
+          <Text style={themed.text} accessibilityRole="alert">
             {es
               ? "No se pudieron cargar las citas sin hora."
               : "Could not load appointments without a time."}

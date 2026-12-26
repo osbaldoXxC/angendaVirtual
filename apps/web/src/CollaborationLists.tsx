@@ -57,12 +57,16 @@ function approvable(patch: unknown): boolean {
 }
 
 export function CollaborationLists({
+  view,
+  onLocked,
   active = false,
   locale,
   onUnauthorized,
   onUseLink,
   onUseRequest,
 }: {
+  view?: "links" | "requests";
+  onLocked?(locked: boolean): void;
   active?: boolean;
   locale: Locale;
   onUnauthorized(): void;
@@ -89,8 +93,8 @@ export function CollaborationLists({
     [],
   );
   useEffect(() => {
-    if (active) void load("requests");
-  }, [active]);
+    if (active) void load(view ?? "requests");
+  }, [active, view]);
   async function load(target: "links" | "requests", next?: string) {
     if (approvalLocked) return;
     const turn = ++generation.current;
@@ -238,52 +242,80 @@ export function CollaborationLists({
   const es = locale === "es-MX";
   return (
     <div className="collaboration-list">
-      {active && (
+      {!view && <h3>{t.title}</h3>}
+      {view !== "links" && (
         <div className="av-filters">
-          {(["pending", "history"] as const).map((key) => (
+          {active && kind === "requests" && (
+            <>
+              {(["pending", "history"] as const).map((key) => (
+                <button
+                  type="button"
+                  key={key}
+                  disabled={approvalLocked}
+                  aria-pressed={kind === "requests" && bucket === key}
+                  onClick={() => {
+                    setBucket(key);
+                    setDetail(null);
+                    void load("requests");
+                  }}
+                >
+                  {key === "pending"
+                    ? es
+                      ? "Pendientes"
+                      : "Pending"
+                    : es
+                      ? "Historial"
+                      : "History"}
+                </button>
+              ))}
+            </>
+          )}
+          {!view && (
             <button
               type="button"
-              key={key}
               disabled={approvalLocked}
-              aria-pressed={kind === "requests" && bucket === key}
-              onClick={() => {
-                setBucket(key);
-                setDetail(null);
-                void load("requests");
-              }}
+              aria-pressed={kind === "links"}
+              onClick={() => void load("links")}
             >
-              {key === "pending"
-                ? es
-                  ? "Pendientes"
-                  : "Pending"
-                : es
-                  ? "Historial"
-                  : "History"}
+              {t.links}
             </button>
-          ))}
+          )}
+          <button
+            type="button"
+            disabled={approvalLocked}
+            aria-pressed={kind === "requests" && bucket === "all"}
+            onClick={() => {
+              setBucket("all");
+              void load("requests");
+            }}
+          >
+            {view ? (es ? "Todas" : "All") : t.requests}
+          </button>
         </div>
       )}
-      <h3>{t.title}</h3>
-      <button
-        type="button"
-        disabled={approvalLocked}
-        onClick={() => void load("links")}
-      >
-        {t.links}
-      </button>{" "}
-      <button
-        type="button"
-        disabled={approvalLocked}
-        onClick={() => {
-          setBucket("all");
-          void load("requests");
-        }}
-      >
-        {t.requests}
-      </button>
       {state === "loading" && <p role="status">{t.loading}</p>}
       {state === "error" && <p role="alert">{t.error}</p>}
-      {state === "ready" && visible.length === 0 && !detail && <p>{t.empty}</p>}
+      {state === "ready" && visible.length === 0 && !detail && (
+        <p>
+          {!view || cursor
+            ? t.empty
+            : view === "links"
+              ? es
+                ? "No hay vínculos activos."
+                : "No active links."
+              : bucket === "pending"
+                ? es
+                  ? "No hay solicitudes pendientes."
+                  : "No pending requests."
+                : bucket === "history"
+                  ? es
+                    ? "El historial está vacío."
+                    : "History is empty."
+                  : es
+                    ? "No hay solicitudes."
+                    : "No requests."}
+        </p>
+      )}
       <ul>
         {state === "ready" &&
           visible.map((item) => (
@@ -426,9 +458,13 @@ export function CollaborationLists({
                 requestId={detail.id}
                 locale={locale}
                 onUnauthorized={onUnauthorized}
-                onLockChange={setApprovalLocked}
+                onLockChange={(locked) => {
+                  setApprovalLocked(locked);
+                  onLocked?.(locked);
+                }}
                 onApplied={() => {
                   setApprovalLocked(false);
+                  onLocked?.(false);
                   setDetail((old) =>
                     old ? { ...old, status: "APPLIED" } : old,
                   );

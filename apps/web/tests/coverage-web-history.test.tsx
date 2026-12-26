@@ -19,8 +19,8 @@ const audit = { actorId, occurredAt, operation: "EDIT" };
 const sources = {
   revisions: {
     component: AppointmentRevisions,
-    button: ["Consultar revisiones", "Load revisions"],
-    empty: ["Sin revisiones", "No revisions"],
+    button: ["Historial", "History"],
+    empty: ["Aún no hay cambios registrados", "No changes recorded yet"],
     item: {
       ...audit,
       version: 3,
@@ -137,13 +137,27 @@ async function replay(
     Response.json(
       single ? { completion: null } : { items: [], nextCursor: null },
     );
+  if (kind === "revisions")
+    get.mockImplementation(async (path) =>
+      path.endsWith("/completion")
+        ? Response.json({ completion: null })
+        : blank(),
+    );
   for (const [action] of traces[key]) {
     switch (action) {
       case "lookup":
         get.mockReturnValueOnce(list.promise);
         await ui.press(load);
-        expect(get).toHaveBeenCalledExactlyOnceWith(base);
-        expect(ui.button(load)?.disabled).toBe(true);
+        if (kind === "revisions") {
+          expect(get).toHaveBeenNthCalledWith(1, base);
+          expect(get).toHaveBeenNthCalledWith(
+            2,
+            base.replace("/revisions", "/historical-corrections/history"),
+          );
+        } else {
+          expect(get).toHaveBeenCalledExactlyOnceWith(base);
+          expect(ui.button(load)?.disabled).toBe(true);
+        }
         break;
       case "fail":
         await act(async () => list.resolve(failure!));
@@ -209,7 +223,7 @@ async function replay(
         );
         expect(ui.button(more)).toBeUndefined();
         if (kind === "revisions" && !civil)
-          expect(ui.contents()).toContain(
+          expect(ui.contents()).not.toContain(
             es ? "Historial no disponible" : "History unavailable",
           );
         if (kind === "reminders")
@@ -218,9 +232,14 @@ async function replay(
         break;
       }
       case "reload":
+        if (kind === "revisions") {
+          await ui.press(load);
+          get.mockClear();
+        }
         get.mockResolvedValueOnce(blank());
         await ui.press(load);
-        expect(get).toHaveBeenLastCalledWith(base);
+        if (kind === "revisions") expect(get).toHaveBeenNthCalledWith(1, base);
+        else expect(get).toHaveBeenLastCalledWith(base);
         expect(ui.contents()).not.toContain(actorId);
         expect(ui.contents()).toContain(empty[es ? 0 : 1]);
         break;

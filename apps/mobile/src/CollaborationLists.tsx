@@ -1,3 +1,4 @@
+import { useNativeTheme, makeNativeStyles } from "./native-theme";
 import { ReassignmentProposal } from "./ReassignmentProposal";
 import { ApprovalChallenge } from "./ApprovalChallenge";
 import { useEffect, useRef, useState } from "react";
@@ -83,14 +84,18 @@ export function CollaborationLists({
   session,
   onUnauthorized,
   onUseLink,
+  view,
   onUseRequest,
 }: {
   locale: Locale;
   session: ReturnType<typeof createMobileSession>;
   onUnauthorized(): void;
+  view?: "links" | "requests";
   onUseLink(id: string): void;
   onUseRequest(id: string, action: "reject" | "withdraw"): void;
 }) {
+  const { scheme, themed } = useNativeTheme();
+  const styles = stylesByScheme[scheme];
   const t = collaborationListMessages[locale];
   const [kind, setKind] = useState<"links" | "requests" | null>(null);
   const [items, setItems] = useState<Array<Link | Change>>([]);
@@ -247,38 +252,44 @@ export function CollaborationLists({
       onPress={handler}
       style={styles.button}
     >
-      <Text style={styles.buttonText}>{text}</Text>
+      <Text style={[themed.text, styles.buttonText]}>{text}</Text>
     </Pressable>
   );
   return (
     <View style={styles.container}>
-      <Text accessibilityRole="header" style={styles.heading}>
+      <Text accessibilityRole="header" style={[themed.text, styles.heading]}>
         {t.title}
       </Text>
       <View style={styles.row}>
-        {button(t.links, () => void load("links"))}
-        {button(t.requests, () => void load("requests"))}
+        {view !== "requests" && button(t.links, () => void load("links"))}
+        {view !== "links" && button(t.requests, () => void load("requests"))}
       </View>
       {state === "loading" && (
-        <Text accessibilityLiveRegion="polite">{t.loading}</Text>
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {t.loading}
+        </Text>
       )}
-      {state === "error" && <Text accessibilityRole="alert">{t.error}</Text>}
+      {state === "error" && (
+        <Text style={themed.text} accessibilityRole="alert">
+          {t.error}
+        </Text>
+      )}
       {state === "ready" && items.length === 0 && !detail && (
-        <Text>{t.empty}</Text>
+        <Text style={themed.text}>{t.empty}</Text>
       )}
       {state === "ready" &&
         items.map((item) => (
           <View key={item.id} style={styles.item}>
             {kind === "links" ? (
               <>
-                <Text>
+                <Text style={themed.text}>
                   {t.role}:{" "}
                   {(item as Link).role === "OWNER" ? t.owner : t.assistant}
                 </Text>
-                <Text selectable>
+                <Text style={themed.text} selectable>
                   {t.ownerId}: {(item as Link).ownerId}
                 </Text>
-                <Text selectable>
+                <Text style={themed.text} selectable>
                   {t.assistantId}: {(item as Link).assistantId}
                 </Text>
                 {(item as Link).role === "OWNER" &&
@@ -286,13 +297,13 @@ export function CollaborationLists({
               </>
             ) : (
               <>
-                <Text selectable>
+                <Text style={themed.text} selectable>
                   {t.requestId}: {item.id}
                 </Text>
-                <Text selectable>
+                <Text style={themed.text} selectable>
                   {t.appointmentId}: {(item as Change).appointmentId}
                 </Text>
-                <Text>
+                <Text style={themed.text}>
                   {t.status}: {stateLabel((item as Change).status)}
                 </Text>
                 {button(t.details, () => void showDetail(item.id))}
@@ -338,20 +349,23 @@ export function CollaborationLists({
                   detail.role === "OWNER" ? "reject" : "withdraw",
                 ),
             )}
-          <Text accessibilityRole="header" style={styles.heading}>
+          <Text
+            accessibilityRole="header"
+            style={[themed.text, styles.heading]}
+          >
             {t.patch}
           </Text>
-          <Text selectable>
+          <Text style={themed.text} selectable>
             {t.requestId}: {detail.id}
           </Text>
-          <Text>
+          <Text style={themed.text}>
             {t.status}: {stateLabel(detail.status)}
           </Text>
-          <Text>
+          <Text style={themed.text}>
             {t.expires}: {detail.expiresAt}
           </Text>
           {!detail.versionMatches && (
-            <Text accessibilityRole="alert">
+            <Text style={themed.text} accessibilityRole="alert">
               {locale === "es-MX"
                 ? "La cita cambió desde esta solicitud; revisa la versión actual."
                 : "The appointment changed since this request; review the current version."}
@@ -367,12 +381,12 @@ export function CollaborationLists({
           ).map(([key, label]) =>
             typeof detail.patch?.[key] === "string" && detail.current ? (
               <View key={key}>
-                <Text>{label}</Text>
-                <Text>
+                <Text style={themed.text}>{label}</Text>
+                <Text style={themed.text}>
                   {locale === "es-MX" ? "Actual" : "Current"}:{" "}
                   {detail.current[key]}
                 </Text>
-                <Text>
+                <Text style={themed.text}>
                   {locale === "es-MX" ? "Propuesto" : "Proposed"}:{" "}
                   {detail.patch[key] as string}
                 </Text>
@@ -394,24 +408,31 @@ export function CollaborationLists({
     </View>
   );
 }
-const styles = StyleSheet.create({
-  container: {
-    borderTopWidth: 1,
-    borderColor: "#d9dce8",
-    paddingTop: 12,
-    gap: 10,
-  },
-  heading: { fontSize: 17, fontWeight: "700", color: "#1e1b4b" },
-  row: { flexDirection: "row", gap: 8 },
-  item: { gap: 6, borderTopWidth: 1, borderColor: "#d9dce8", paddingTop: 10 },
-  button: {
-    minHeight: 44,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 6,
-    borderColor: "#4338ca",
-    borderWidth: 1,
-    justifyContent: "center",
-  },
-  buttonText: { color: "#312e81", fontWeight: "600" },
-});
+const stylesByScheme = makeNativeStyles((palette) =>
+  StyleSheet.create({
+    container: {
+      borderTopWidth: 1,
+      borderColor: palette.divider,
+      paddingTop: 12,
+      gap: 10,
+    },
+    heading: { fontSize: 17, fontWeight: "700", color: palette.text },
+    row: { flexDirection: "row", gap: 8 },
+    item: {
+      gap: 6,
+      borderTopWidth: 1,
+      borderColor: palette.divider,
+      paddingTop: 10,
+    },
+    button: {
+      minHeight: 44,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: 6,
+      borderColor: palette.border,
+      borderWidth: 1,
+      justifyContent: "center",
+    },
+    buttonText: { color: palette.text, fontWeight: "600" },
+  }),
+);

@@ -129,12 +129,8 @@ export function MyReminders({
   }
   return (
     <section>
-      <h3>{es ? "Mis recordatorios propios" : "My own reminders"}</h3>
-      <p>
-        {es
-          ? "Recordatorios pendientes para tus propias citas. El envío todavía no está habilitado."
-          : "Pending reminders for your own appointments. Delivery is not enabled yet."}
-      </p>
+      <h3>{es ? "Mis recordatorios" : "My own reminders"}</h3>
+      <p>{es ? "El envío está desactivado." : "Delivery is disabled."}</p>
       <button
         type="button"
         disabled={busy || !!pending}

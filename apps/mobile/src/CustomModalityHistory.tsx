@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -19,6 +20,7 @@ export function CustomModalityHistory({
   session: ReturnType<typeof createMobileSession>;
   onUnauthorized(): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX";
   const [retired, setRetired] = useState<Retired[]>([]);
   const [retiredCursor, setRetiredCursor] = useState<string | null>(null);
@@ -129,14 +131,14 @@ export function CustomModalityHistory({
       accessibilityState={{ disabled: busy }}
       disabled={busy}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1 }}
+      style={[themed.outline, { padding: 10, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Historial de modalidad propia" : "Own modality history"}
       </Text>
       {button(
@@ -144,7 +146,7 @@ export function CustomModalityHistory({
         () => void loadRetired(),
       )}
       {retiredLoaded && !retired.length && (
-        <Text>
+        <Text style={themed.text}>
           {es ? "No hay modalidades retiradas." : "No retired modalities."}
         </Text>
       )}
@@ -170,8 +172,9 @@ export function CustomModalityHistory({
           es ? "Más retiradas" : "More retired",
           () => void loadRetired(retiredCursor),
         )}
-      <Text>{es ? "Identificador" : "Identifier"}</Text>
+      <Text style={themed.text}>{es ? "Identificador" : "Identifier"}</Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={es ? "Identificador" : "Identifier"}
         editable={!busy}
         value={id}
@@ -181,21 +184,21 @@ export function CustomModalityHistory({
           setCursor(null);
           setActive("");
         }}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
       {button(
         es ? "Consultar historial" : "Load history",
         () => void load(id.trim()),
       )}
       {error && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es
             ? "No se pudo consultar el historial."
             : "Could not load history."}
         </Text>
       )}
       {items.map((item) => (
-        <Text key={item.version}>
+        <Text style={themed.text} key={item.version}>
           {item.name} · {item.operation} ·{" "}
           {new Intl.DateTimeFormat(locale, {
             dateStyle: "medium",

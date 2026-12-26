@@ -1,5 +1,19 @@
 # Tablero de tareas
 
+### W01-COMPACTA · Configuración web y duración de recordatorios
+
+Prueba local en Windows sobre `56b8e6b` con cambios sin confirmar. `pnpm verify` PASS con seis procesadores disponibles para la ejecución (8 738 pruebas Vitest, 37 omitidas y 35 pruebas web). Edge verificó la ocultación de Organización y su acceso en modo pendiente, la captura de 17 min, 1 h 25 min y 3 h, el rechazo de 60 min en modo combinado y la conservación de duraciones al guardar. Verificación visual en 320 y 390 px. Sin cambios en el backend ni despliegue en esta tarea.
+
+**Pendiente de habilitar** — Organización (Modalidades y Categorías) queda detrás de `showPendingAgendaTools`. Mantener su gestión y los selectores existentes en las citas. El editor manual en milisegundos se conserva fuera del flujo habitual.
+
+Alcance local en `apps/web/src/{AgendaApp.tsx,ReminderSlots.tsx,ReminderPreferences.tsx,ReminderDialog.tsx,workspace-design.css}` y `apps/web/tests/compact-agenda.test.cjs`. Los valores generales y las excepciones por cita mantienen el contrato actual.
+
+### W01-COMPACTA · 2026-12-25 · permisos y recordatorios (local)
+
+Verificación local sobre `56b8e6b` con cambios sin confirmar en Windows. `pnpm verify` PASS (8 738 pruebas Vitest, 37 omitidas y 35 pruebas web), Prettier en el alcance y compilación Vite PASS. Integración con `vitest run --config apps/backend/vitest.integration.config.mjs` en PostgreSQL sintético PASS (62 pruebas, una opcional de Redis omitida sin CLI). Se repitió la entrega simulada sin competencia de Edge tras un timeout. Flujo real local en Edge con dos citas y dos asistentes ficticios PASS para la selección individual, la vuelta a privada, los tres avisos, los valores predeterminados y la excepción individual. El envío de avisos sigue inactivo. CI y despliegue no ejecutados.
+
+Excepción del propietario para cambios locales sin push. Congelación para el orquestador en `feature/w01-agenda-compacta` de `apps/backend/prisma/schema.prisma` y `migrations/20261225000200_appointment_viewers/**`. Alcance web en AgendaApp, visibilidad de citas, recordatorios, estilos y pruebas. Backend de audiencia, privacidad, consultas compartidas, comentarios, asignaciones, solicitudes, aprobaciones, avisos y sus pruebas. El agente de recordatorios trabaja aislado en `codex/w01-reminder-settings` sobre el servicio, router y pruebas de recordatorios propios. Integración y verificación local a cargo del orquestador en la rama de W01. Sin cambios a producción.
+
 El plan maestro y las fichas correspondientes gobiernan alcance y dependencias. Asignar cada ticket a un solo agente, worktree y rama.
 
 > **Regla de propiedad.** Un ticket está tomado si existe en `origin` la ref `refs/heads/lease/<ID>`. `Assignee/Machine` es informativo. Para consultar los leases, usa `git ls-remote --heads origin "refs/heads/lease/*"`. El lease de cada contrato compartido prevalece sobre el registro de auditoría de abajo.

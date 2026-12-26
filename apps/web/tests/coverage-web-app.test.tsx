@@ -13,6 +13,7 @@ import {
 import traces from "../../../docs/operacion/evidencias/I02/T-030b/app.json";
 import { AgendaApp } from "../src/AgendaApp";
 import { AppointmentEditor } from "../src/AppointmentEditor";
+import { AppointmentVisibilityButton } from "../src/AppointmentVisibilityButton";
 import { CalendarViews } from "../src/CalendarViews";
 import { NluConversation } from "../src/NluConversation";
 import { AppointmentSearch } from "../src/AppointmentSearch";
@@ -26,6 +27,7 @@ import { PrivatizeAppointment } from "../src/PrivatizeAppointment";
 import { Comments } from "../src/Comments";
 import { Categories } from "../src/Categories";
 import { AssignmentPanel } from "../src/AssignmentPanel";
+import { WorkspaceNavigation } from "../src/WorkspaceNavigation";
 import { HistoricalCorrection } from "../src/HistoricalCorrection";
 import { DeletedAppointments } from "../src/DeletedAppointments";
 vi.mock("../src/http", () => ({
@@ -104,7 +106,10 @@ for (const [scenario, steps] of Object.entries(traces)) {
           });
           installed = true;
         }
-        return AgendaApp({ nluTransport: vi.fn() });
+        return AgendaApp({
+          nluTransport: vi.fn(),
+          showPendingAgendaTools: true,
+        });
       });
       const visibility = async (value: string) =>
         act(async () => {
@@ -440,14 +445,18 @@ for (const [scenario, steps] of Object.entries(traces)) {
             expect(ui.tags("article")).toHaveLength(0);
             break;
           case "panel":
-            await ui.press(
-              {
-                assign: assignmentMessages["es-MX"].assign,
-                private: "Hacer privada",
-                share: "Compartir cita",
-                reminders: "Recordatorios",
-              }[variant]!,
-            );
+            if (variant === "private" || variant === "share") {
+              const control = ui.child(AppointmentVisibilityButton);
+              expect(control?.disabled).toBe(false);
+              expect(control?.shared).toBe(variant === "private");
+              await act(async () => control!.onClick());
+            } else {
+              await ui.press(
+                variant === "assign"
+                  ? assignmentMessages["es-MX"].assign
+                  : "Recordatorios",
+              );
+            }
             expect(panel()?.appointmentId).toBe(id);
             expect(ui.child(CalendarViews)?.disabled).toBe(true);
             break;
@@ -456,20 +465,46 @@ for (const [scenario, steps] of Object.entries(traces)) {
             expect(panel()).toBeUndefined();
             expect(ui.child(CalendarViews)?.disabled).toBe(false);
             break;
-          case "completePanel":
+          case "completePanel": {
+            const visibilityChanged =
+              variant === "share" || variant === "private";
+            if (visibilityChanged)
+              detail.mockResolvedValueOnce(
+                Response.json({
+                  ...item,
+                  version: 2,
+                  visibility: variant === "share" ? "SHARED" : "PRIVATE",
+                }),
+              );
             await act(async () => {
               const p = panel()!;
               if ("onChanged" in p) p.onChanged();
             });
             expect(list).toHaveBeenCalledTimes(2);
-            expect(ui.tags("article")).toHaveLength(0);
+            if (visibilityChanged) {
+              expect(detail).toHaveBeenLastCalledWith(
+                "/api/v1/appointments/" + id,
+                etag,
+              );
+              expect(ui.child(AppointmentVisibilityButton)?.shared).toBe(
+                variant === "share",
+              );
+            } else expect(ui.tags("article")).toHaveLength(0);
             break;
+          }
           case "restoreDeleted":
             await act(async () => ui.child(DeletedAppointments)!.onChanged());
             expect(list).toHaveBeenCalledTimes(2);
             expect(ui.tags("article")).toHaveLength(1);
             break;
           case "refreshChild":
+            if (variant === "assignment") {
+              expect(ui.child(AssignmentPanel)).toBeUndefined();
+              await act(async () =>
+                ui.child(WorkspaceNavigation)!.go("requests"),
+              );
+              expect(ui.child(WorkspaceNavigation)!.page).toBe("requests");
+            }
             await act(async () => {
               if (variant === "history")
                 ui.child(HistoricalCorrection)!.onChanged();

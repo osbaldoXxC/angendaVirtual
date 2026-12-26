@@ -1,3 +1,4 @@
+import { useNativeTheme, makeNativeStyles } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { assignmentMessages } from "./assignment-messages";
@@ -35,6 +36,8 @@ export function AssignResponsible({
   onChanged(): void;
   onClose(): void;
 }) {
+  const { scheme, themed, palette } = useNativeTheme();
+  const styles = stylesByScheme[scheme];
   const t = assignmentMessages[locale];
   const [assigneeId, setAssigneeId] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
@@ -229,17 +232,18 @@ export function AssignResponsible({
       onPress={action}
       style={[styles.button, (busy || disabled) && styles.disabled]}
     >
-      <Text style={styles.buttonText}>{label}</Text>
+      <Text style={[themed.text, styles.buttonText]}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={styles.panel}>
-      <Text accessibilityRole="header" style={styles.heading}>
+      <Text accessibilityRole="header" style={[themed.text, styles.heading]}>
         {t.assign}
       </Text>
-      <Text>{t.description}</Text>
+      <Text style={themed.text}>{t.description}</Text>
       {status && (
         <Text
+          style={themed.text}
           accessibilityRole={status === "success" ? "text" : "alert"}
           accessibilityLiveRegion="polite"
         >
@@ -251,40 +255,49 @@ export function AssignResponsible({
           {button(t.selectSelf, () => void selectSelf())}
           {button(t.links, () => void load())}
           {linksState === "loading" && (
-            <Text accessibilityLiveRegion="polite">{t.loading}</Text>
+            <Text style={themed.text} accessibilityLiveRegion="polite">
+              {t.loading}
+            </Text>
           )}
           {linksState === "error" && (
-            <Text accessibilityRole="alert">{t.linkError}</Text>
+            <Text style={themed.text} accessibilityRole="alert">
+              {t.linkError}
+            </Text>
           )}
           {linksState === "ready" && links.length === 0 && !cursor && (
-            <Text>{t.noLinks}</Text>
+            <Text style={themed.text}>{t.noLinks}</Text>
           )}
           {linksState === "ready" &&
             links.map((link) => (
               <View key={link.id}>
-                <Text selectable>{link.assistantId}</Text>
+                <Text style={themed.text} selectable>
+                  {link.assistantId}
+                </Text>
                 {button(t.select, () => setAssigneeId(link.assistantId))}
               </View>
             ))}
           {cursor &&
             linksState === "ready" &&
             button(t.more, () => void load(cursor))}
-          <Text>{t.id}</Text>
+          <Text style={themed.text}>{t.id}</Text>
           <TextInput
+            placeholderTextColor={palette.muted}
             accessibilityLabel={t.id}
             autoCapitalize="none"
             editable={!busy}
             value={assigneeId}
             onChangeText={setAssigneeId}
-            style={styles.input}
+            style={[themed.input, styles.input]}
           />
           {button(t.assign, prepare)}
         </>
       )}
       {pending && !status && (
         <>
-          <Text>{t.warning}</Text>
-          <Text selectable>{pending.assigneeId}</Text>
+          <Text style={themed.text}>{t.warning}</Text>
+          <Text style={themed.text} selectable>
+            {pending.assigneeId}
+          </Text>
           {button(t.confirm, () => void transmit())}
           {button(t.back, () => setPending(null))}
         </>
@@ -296,26 +309,33 @@ export function AssignResponsible({
     </View>
   );
 }
-const styles = StyleSheet.create({
-  panel: { borderTopWidth: 1, borderColor: "#d9dce8", paddingTop: 12, gap: 10 },
-  heading: { fontSize: 18, fontWeight: "700", color: "#1e1b4b" },
-  input: {
-    borderWidth: 1,
-    borderColor: "#9ca3b5",
-    borderRadius: 6,
-    minHeight: 48,
-    paddingHorizontal: 12,
-    color: "#1e1b4b",
-  },
-  button: {
-    minHeight: 44,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 6,
-    borderColor: "#4338ca",
-    borderWidth: 1,
-    justifyContent: "center",
-  },
-  disabled: { opacity: 0.6 },
-  buttonText: { color: "#312e81", fontWeight: "600" },
-});
+const stylesByScheme = makeNativeStyles((palette) =>
+  StyleSheet.create({
+    panel: {
+      borderTopWidth: 1,
+      borderColor: palette.divider,
+      paddingTop: 12,
+      gap: 10,
+    },
+    heading: { fontSize: 18, fontWeight: "700", color: palette.text },
+    input: {
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 6,
+      minHeight: 48,
+      paddingHorizontal: 12,
+      color: palette.text,
+    },
+    button: {
+      minHeight: 44,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: 6,
+      borderColor: palette.border,
+      borderWidth: 1,
+      justifyContent: "center",
+    },
+    disabled: { opacity: 0.6 },
+    buttonText: { color: palette.text, fontWeight: "600" },
+  }),
+);

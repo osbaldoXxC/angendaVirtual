@@ -1,3 +1,4 @@
+import { useNativeTheme, makeNativeStyles } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { acknowledgmentMessages } from "./acknowledgment-messages";
@@ -47,6 +48,8 @@ export function AssignmentPanel({
   onUnauthorized(): void;
   onChanged(): void;
 }) {
+  const { scheme, themed, palette } = useNativeTheme();
+  const styles = stylesByScheme[scheme];
   const t = acknowledgmentMessages[locale];
   const [appointmentId, setAppointmentId] = useState("");
   const [scope, setScope] = useState("");
@@ -297,37 +300,47 @@ export function AssignmentPanel({
       onPress={action}
       style={[styles.button, (busy || disabled) && styles.disabled]}
     >
-      <Text style={styles.buttonText}>{label}</Text>
+      <Text style={[themed.text, styles.buttonText]}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={styles.panel}>
-      <Text accessibilityRole="header" style={styles.heading}>
+      <Text accessibilityRole="header" style={[themed.text, styles.heading]}>
         {t.title}
       </Text>
-      <Text>{t.warning}</Text>
-      <Text>{t.appointment}</Text>
+      <Text style={themed.text}>{t.warning}</Text>
+      <Text style={themed.text}>{t.appointment}</Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={t.appointment}
         autoCapitalize="none"
         editable={!pending && !busy}
         value={appointmentId}
         onChangeText={setAppointmentId}
-        style={styles.input}
+        style={[themed.input, styles.input]}
       />
       {button(t.load, () => void load(appointmentId), Boolean(pending))}
       {state === "loading" && (
-        <Text accessibilityLiveRegion="polite">{t.loading}</Text>
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {t.loading}
+        </Text>
       )}
-      {state === "error" && <Text accessibilityRole="alert">{t.error}</Text>}
-      {state === "ready" && items.length === 0 && <Text>{t.empty}</Text>}
+      {state === "error" && (
+        <Text style={themed.text} accessibilityRole="alert">
+          {t.error}
+        </Text>
+      )}
+      {state === "ready" && items.length === 0 && (
+        <Text style={themed.text}>{t.empty}</Text>
+      )}
       {revision !== null && (
-        <Text>
+        <Text style={themed.text}>
           {t.revision}: {revision}
         </Text>
       )}
       {notice && (
         <Text
+          style={themed.text}
           accessibilityRole={
             notice === "success" ||
             notice === "ownComplete" ||
@@ -344,10 +357,10 @@ export function AssignmentPanel({
       {state === "ready" &&
         items.map((item) => (
           <View key={item.id} style={styles.item}>
-            <Text selectable>
+            <Text style={themed.text} selectable>
               {t.person}: {item.assigneeId}
             </Text>
-            <Text>
+            <Text style={themed.text}>
               {t[item.acknowledgment]}
               {item.completedAt ? ` · ${t.completed}` : ""}
             </Text>
@@ -377,7 +390,7 @@ export function AssignmentPanel({
         button(t.more, () => void load(scope, cursor), Boolean(pending))}
       {pending && !notice && (
         <View>
-          <Text>
+          <Text style={themed.text}>
             {pending.action === "remove"
               ? t.removeWarning
               : pending.action === "complete"
@@ -409,34 +422,41 @@ export function AssignmentPanel({
     </View>
   );
 }
-const styles = StyleSheet.create({
-  panel: {
-    backgroundColor: "#fff",
-    borderColor: "#d9dce8",
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 18,
-    gap: 12,
-  },
-  heading: { fontSize: 20, fontWeight: "700", color: "#1e1b4b" },
-  item: { borderTopWidth: 1, borderColor: "#d9dce8", paddingTop: 12, gap: 6 },
-  input: {
-    borderWidth: 1,
-    borderColor: "#9ca3b5",
-    borderRadius: 6,
-    minHeight: 48,
-    paddingHorizontal: 12,
-    color: "#1e1b4b",
-  },
-  button: {
-    minHeight: 44,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 6,
-    borderColor: "#4338ca",
-    borderWidth: 1,
-    justifyContent: "center",
-  },
-  disabled: { opacity: 0.6 },
-  buttonText: { color: "#312e81", fontWeight: "600" },
-});
+const stylesByScheme = makeNativeStyles((palette) =>
+  StyleSheet.create({
+    panel: {
+      backgroundColor: palette.surface,
+      borderColor: palette.divider,
+      borderWidth: 1,
+      borderRadius: 8,
+      padding: 18,
+      gap: 12,
+    },
+    heading: { fontSize: 20, fontWeight: "700", color: palette.text },
+    item: {
+      borderTopWidth: 1,
+      borderColor: palette.divider,
+      paddingTop: 12,
+      gap: 6,
+    },
+    input: {
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 6,
+      minHeight: 48,
+      paddingHorizontal: 12,
+      color: palette.text,
+    },
+    button: {
+      minHeight: 44,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: 6,
+      borderColor: palette.border,
+      borderWidth: 1,
+      justifyContent: "center",
+    },
+    disabled: { opacity: 0.6 },
+    buttonText: { color: palette.text, fontWeight: "600" },
+  }),
+);

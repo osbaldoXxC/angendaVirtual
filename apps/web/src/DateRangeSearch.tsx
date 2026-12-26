@@ -345,71 +345,85 @@ export function DateRangeSearch({
             }}
           />
         </label>
-        <CategoryFilter
-          locale={locale}
-          selected={categoryId}
-          onChange={(value) => {
-            setCategoryId(value);
-            clear();
-          }}
-          disabled={busy || civilPending}
-          onUnauthorized={onUnauthorized}
-        />
-        <label>
-          {es
-            ? "Identificador de categoría (opcional)"
-            : "Category identifier (optional)"}
-          <input
-            value={categoryId}
-            onChange={(e) => {
-              clear();
-              setCategoryId(e.target.value);
-            }}
-          />
-        </label>
-        {kind === "TIMED" && (
-          <AssigneeFilter
-            locale={locale}
-            selected={assigneeId}
-            onChange={(value) => {
-              setAssigneeId(value);
-              clear();
-            }}
-            disabled={busy || civilPending}
-            onUnauthorized={onUnauthorized}
-          />
-        )}
-        {kind === "TIMED" && (
-          <label>
+        <details className="av-search-more">
+          <summary>
+            {es ? "Más filtros" : "More filters"} ·{" "}
             {es
-              ? "Identificador de responsable (opcional)"
-              : "Assignee identifier (optional)"}
-            <input
-              value={assigneeId}
-              onChange={(e) => {
+              ? "Categoría, responsable y prioridad"
+              : "Category, assignee and priority"}
+            {(categoryId || (kind === "TIMED" && assigneeId) || priority) && (
+              <strong>{es ? " · Activos" : " · Active"}</strong>
+            )}
+          </summary>
+          <div>
+            {" "}
+            <CategoryFilter
+              locale={locale}
+              selected={categoryId}
+              onChange={(value) => {
+                setCategoryId(value);
                 clear();
-                setAssigneeId(e.target.value);
               }}
+              disabled={busy || civilPending}
+              onUnauthorized={onUnauthorized}
             />
-          </label>
-        )}
-        <label>
-          {es ? "Prioridad" : "Priority"}
-          <select
-            value={priority}
-            onChange={(e) => {
-              setPriority(e.target.value as typeof priority);
-              clear();
-            }}
-          >
-            <option value="">{es ? "Todas" : "All"}</option>
-            <option value="LOW">{es ? "Baja" : "Low"}</option>
-            <option value="NORMAL">Normal</option>
-            <option value="HIGH">{es ? "Alta" : "High"}</option>
-            <option value="URGENT">{es ? "Urgente" : "Urgent"}</option>
-          </select>
-        </label>{" "}
-        <button type="button" onClick={submit}>
+            <label>
+              {es
+                ? "Identificador de categoría (opcional)"
+                : "Category identifier (optional)"}
+              <input
+                value={categoryId}
+                onChange={(e) => {
+                  clear();
+                  setCategoryId(e.target.value);
+                }}
+              />
+            </label>
+            {kind === "TIMED" && (
+              <AssigneeFilter
+                locale={locale}
+                selected={assigneeId}
+                onChange={(value) => {
+                  setAssigneeId(value);
+                  clear();
+                }}
+                disabled={busy || civilPending}
+                onUnauthorized={onUnauthorized}
+              />
+            )}
+            {kind === "TIMED" && (
+              <label>
+                {es
+                  ? "Identificador de responsable (opcional)"
+                  : "Assignee identifier (optional)"}
+                <input
+                  value={assigneeId}
+                  onChange={(e) => {
+                    clear();
+                    setAssigneeId(e.target.value);
+                  }}
+                />
+              </label>
+            )}
+            <label>
+              {es ? "Prioridad" : "Priority"}
+              <select
+                value={priority}
+                onChange={(e) => {
+                  setPriority(e.target.value as typeof priority);
+                  clear();
+                }}
+              >
+                <option value="">{es ? "Todas" : "All"}</option>
+                <option value="LOW">{es ? "Baja" : "Low"}</option>
+                <option value="NORMAL">Normal</option>
+                <option value="HIGH">{es ? "Alta" : "High"}</option>
+                <option value="URGENT">{es ? "Urgente" : "Urgent"}</option>
+              </select>
+            </label>{" "}
+          </div>
+        </details>
+        <button type="button" className="primary" onClick={submit}>
           {es ? "Buscar" : "Search"}
         </button>
       </fieldset>

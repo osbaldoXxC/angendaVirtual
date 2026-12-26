@@ -17,6 +17,46 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 import traces from "../../../docs/operacion/evidencias/I02/T-030b/transport.json";
+
+it("waits for cancellation before submitting a replacement proposal", async () => {
+  vi.useFakeTimers();
+  const client = createHttpNluTransport({ voiceEnabled: false });
+  const { signal } = new AbortController();
+  const input = { text: "Consulta de prueba", controls: [] };
+  const cancellation = Promise.withResolvers<Response>();
+  read
+    .mockResolvedValueOnce(Response.json({ ownerId }))
+    .mockResolvedValueOnce(
+      Response.json({
+        status: "SUCCEEDED",
+        result: { status: "review", views: [] },
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ ownerId }));
+  send
+    .mockResolvedValueOnce(Response.json({ id }, { status: 201 }))
+    .mockReturnValueOnce(cancellation.promise)
+    .mockResolvedValueOnce(response(503));
+
+  const original = client.prepare(input, signal);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(await original).toMatchObject({ status: "review" });
+
+  const replacement = { text: "Consulta corregida", controls: [] };
+  const next = client.prepare(replacement, signal);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send).toHaveBeenLastCalledWith(job + "/cancel", {});
+
+  cancellation.resolve(response(204));
+  await expect(next).resolves.toEqual({ status: "unavailable" });
+  expect(send).toHaveBeenLastCalledWith(root, {
+    ownerId,
+    ...replacement,
+    continuationId: null,
+  });
+});
+
 const outcomes = [
   { status: "review", views: [], answers: [] },
   { status: "clarification_required", questions: ["¿Cuándo?"] },

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { images } from "./brand-assets";
 import type { Locale } from "./messages";
 
 export const routes = [
@@ -41,23 +41,33 @@ export function navigateSection(page: WorkspacePage, replace = false) {
 const names = {
   "es-MX": {
     agenda: "Agenda",
-    requests: "Solicitudes",
+    requests: "Equipo",
     alerts: "Avisos",
-    assistant: "Asistente",
+    assistant: "Ari",
     settings: "Configuración",
   },
   "en-US": {
     agenda: "Agenda",
-    requests: "Requests",
+    requests: "Team",
     alerts: "Notifications",
-    assistant: "Assistant",
+    assistant: "Ari",
     settings: "Settings",
   },
 };
 const paths = {
   agenda:
     "M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1M3 9h18M9 9v12m6-12v12M3 15h18",
-  requests: "M5 3h14v18H5zM8 8h8M8 12h8m-8 4h5",
+  requests:
+    "M2 21v-2a6 6 0 0 1 12 0v2M12 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M16 4a4 4 0 0 1 0 7m1 3q5 1 5 7",
+  search: "M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0m-2 6 6 6",
+  lock: "M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 5v2",
+  moon: "M21 14A9.5 9.5 0 0 1 10 3 9.5 9.5 0 1 0 21 14Z",
+  clock: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2",
+  left: "m15 6-6 6 6 6",
+  right: "m9 6 6 6-6 6",
+  plus: "M12 4v16M4 12h16",
+  mic: "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6",
+  stop: "M6 6h12v12H6z",
   alerts: "M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0M12 2v1",
   assistant: "M10 4q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM19 1v6m-3-3h6",
   settings:
@@ -84,27 +94,29 @@ export function Glyph({ name }: { name: keyof typeof paths }) {
   );
 }
 type NavProps = {
+  night?: boolean;
+  toggleNight?: () => void;
   locale: Locale;
   page: WorkspacePage;
   go: (page: WorkspacePage) => void;
-  shared: () => void;
 };
-export function WorkspaceNavigation({ locale, page, go, shared }: NavProps) {
-  const es = locale === "es-MX",
-    [expanded, setExpanded] = useState(false);
-  const personal = es ? "Agenda personal" : "Personal agenda";
+export function WorkspaceNavigation({
+  locale,
+  page,
+  go,
+  night,
+  toggleNight,
+}: NavProps) {
+  const es = locale === "es-MX";
   const link = (route: WorkspacePage) => (
     <button
       type="button"
       key={route}
       aria-current={route === page ? "page" : undefined}
-      onClick={() => {
-        setExpanded(false);
-        go(route);
-      }}
+      onClick={() => go(route)}
     >
       <Glyph name={route} />
-      {names[locale][route]}
+      <span>{names[locale][route]}</span>
     </button>
   );
   return (
@@ -112,111 +124,24 @@ export function WorkspaceNavigation({ locale, page, go, shared }: NavProps) {
       <div className="av-identity">
         <AgendaLogo />
       </div>
-      <div
-        className="av-switch"
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            setExpanded(false);
-            e.currentTarget.querySelector("button")?.focus();
-          }
-        }}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget)) setExpanded(false);
-        }}
-      >
-        <span>{es ? "Espacio de trabajo" : "Workspace"}</span>
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-        >
-          <span aria-hidden="true">◉</span>
-          <span>
-            {personal}
-            <small>{es ? "Mi espacio" : "My space"}</small>
-          </span>
-          <span aria-hidden="true">⌄</span>
-        </button>
-        {expanded && (
-          <div className="av-space-options">
-            <button
-              type="button"
-              onClick={() => {
-                setExpanded(false);
-                go("agenda");
-              }}
-            >
-              {personal}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setExpanded(false);
-                shared();
-              }}
-            >
-              {es ? "Agenda compartida" : "Shared agenda"}
-            </button>
-          </div>
-        )}
-      </div>
       <nav aria-label={es ? "Navegación principal" : "Main navigation"}>
-        {routes.slice(0, 4).map(link)}
+        {routes.map(link)}
       </nav>
-      <div className="av-rail-foot">
-        {link("settings")}
+      {toggleNight && (
         <button
-          className="av-account"
+          className="av-theme-switch"
+          role="switch"
           type="button"
-          onClick={() => go("settings")}
+          aria-checked={night}
+          onClick={toggleNight}
+          aria-label={es ? "Modo oscuro" : "Dark mode"}
         >
-          <b>AV</b>
-          <span>
-            {es ? "Mi cuenta" : "My account"}
-            <small>{personal}</small>
-          </span>
+          <Glyph name="moon" />
+          <span>{es ? "Modo oscuro" : "Dark mode"}</span>
+          <i aria-hidden="true" />
         </button>
-      </div>
+      )}
     </aside>
-  );
-}
-export function LocationLabel({
-  locale,
-  page,
-  configure,
-}: {
-  locale: Locale;
-  page: WorkspacePage;
-  configure: () => void;
-}) {
-  const es = locale === "es-MX";
-  return (
-    <>
-      <div className="av-crumb">
-        <span>{es ? "Mi espacio" : "My space"} / </span>
-        {names[locale][page]}
-      </div>
-      <div className="av-mobile-brand">
-        <span className="av-symbol" aria-hidden="true">
-          <img src="/agenda-virtual.webp" alt="" />
-        </span>
-        <div>
-          <strong>{es ? "Asistente de agenda" : "Agenda assistant"}</strong>
-          <small>
-            {es
-              ? "Organiza citas con tus palabras"
-              : "Organize appointments in your own words"}
-          </small>
-        </div>
-        <button
-          type="button"
-          aria-label={names[locale].settings}
-          onClick={configure}
-        >
-          <Glyph name="settings" />
-        </button>
-      </div>
-    </>
   );
 }
 export function PageHeading({
@@ -229,33 +154,34 @@ export function PageHeading({
   const es = locale === "es-MX";
   const captions = {
     agenda: "",
-    requests: es
-      ? "Revisa los cambios que necesitan tu atención."
-      : "Review changes that need your attention.",
-    alerts: es
-      ? "Recordatorios y novedades de tu agenda."
-      : "Reminders and updates from your agenda.",
-    assistant: es
-      ? "Organiza citas mediante lenguaje natural."
-      : "Use natural language to organize appointments.",
+    requests: "",
+    alerts: "",
+    assistant: "",
     settings: es
       ? "Adapta Agenda Virtual a tus preferencias."
       : "Customize Agenda Virtual to suit your preferences.",
   };
   return (
     <div className="av-heading">
-      <h1>{names[locale][page]}</h1>
-      <p>{captions[page]}</p>
+      <div className="av-page-title">
+        <h1>
+          <Glyph name={page} />
+          {names[locale][page]}
+        </h1>
+      </div>
+      {captions[page] && <p>{captions[page]}</p>}
     </div>
   );
 }
 
 export function AgendaLogo() {
-  const src = "/agenda-virtual.webp";
   return (
     <span className="av-logo">
-      <img src={src} alt="Agenda Virtual" width="240" height="80" />
-      <span aria-hidden="true" style={{ maskImage: "url(" + src + ")" }} />
+      <img src={images.mark} alt="Agenda Virtual" width="80" height="80" />
+      <span
+        aria-hidden="true"
+        style={{ maskImage: "url(" + images.logo + ")" }}
+      />
     </span>
   );
 }

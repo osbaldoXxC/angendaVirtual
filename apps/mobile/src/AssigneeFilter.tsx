@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -22,6 +23,7 @@ export function AssigneeFilter({
   disabled: boolean;
   onUnauthorized(): void;
 }) {
+  const { themed } = useNativeTheme();
   const es = locale === "es-MX",
     generation = useRef(0),
     flight = useRef(false),
@@ -125,9 +127,9 @@ export function AssigneeFilter({
       accessibilityState={{ disabled: disabled || busy, selected: active }}
       disabled={disabled || busy}
       onPress={action}
-      style={{ padding: 8, borderWidth: 1 }}
+      style={[themed.outline, { padding: 8, borderWidth: 1 }]}
     >
-      <Text>
+      <Text style={themed.text}>
         {active ? "✓ " : ""}
         {label}
       </Text>
@@ -135,13 +137,15 @@ export function AssigneeFilter({
   );
   return (
     <View>
-      <Text>{es ? "Filtrar por responsable" : "Filter by assignee"}</Text>
+      <Text style={themed.text}>
+        {es ? "Filtrar por responsable" : "Filter by assignee"}
+      </Text>
       {button(
         es ? "Cargar responsables disponibles" : "Load available assignees",
         () => void load(),
       )}
       {error && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es
             ? "No se pudieron cargar los responsables."
             : "Could not load assignees."}
@@ -154,7 +158,7 @@ export function AssigneeFilter({
           selected.toLowerCase() === owner,
         )}
       {loaded && !items.length && !cursor && (
-        <Text>
+        <Text style={themed.text}>
           {es ? "No hay colaboradores activos." : "No active collaborators."}
         </Text>
       )}

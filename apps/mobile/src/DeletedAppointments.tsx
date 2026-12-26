@@ -1,3 +1,4 @@
+import { useNativeTheme, makeNativeStyles } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { deletedMessages } from "./deleted-messages";
@@ -37,6 +38,8 @@ export function DeletedAppointments({
   onUnauthorized(): void;
   onChanged(): void;
 }) {
+  const { scheme, themed } = useNativeTheme();
+  const styles = stylesByScheme[scheme];
   const t = deletedMessages[locale];
   const [items, setItems] = useState<Deleted[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -201,20 +204,24 @@ export function DeletedAppointments({
       onPress={action}
       style={[styles.button, (busy || disabled) && styles.disabled]}
     >
-      <Text style={styles.buttonText}>{label}</Text>
+      <Text style={[themed.text, styles.buttonText]}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={styles.panel}>
-      <Text accessibilityRole="header" style={styles.heading}>
+      <Text accessibilityRole="header" style={[themed.text, styles.heading]}>
         {t.title}
       </Text>
-      <Text>{t.description}</Text>
+      <Text style={themed.text}>{t.description}</Text>
       {button(t.load, () => void load(), Boolean(pending))}
       {status === "loading" && (
-        <Text accessibilityLiveRegion="polite">{t.loading}</Text>
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {t.loading}
+        </Text>
       )}
-      {status === "ready" && items.length === 0 && <Text>{t.empty}</Text>}
+      {status === "ready" && items.length === 0 && (
+        <Text style={themed.text}>{t.empty}</Text>
+      )}
       {[
         "error",
         "conflict",
@@ -224,6 +231,7 @@ export function DeletedAppointments({
         "success",
       ].includes(status) && (
         <Text
+          style={themed.text}
           accessibilityRole={status === "success" ? "text" : "alert"}
           accessibilityLiveRegion="polite"
         >
@@ -243,14 +251,14 @@ export function DeletedAppointments({
       {status === "ready" &&
         items.map((item) => (
           <View key={item.id} style={styles.item}>
-            <Text style={styles.label}>{item.title}</Text>
-            <Text>
+            <Text style={[themed.text, styles.label]}>{item.title}</Text>
+            <Text style={themed.text}>
               {t.startsAt}: {fmt(item.startsAt)}
             </Text>
-            <Text>
+            <Text style={themed.text}>
               {t.deletedAt}: {fmt(item.deletedAt)}
             </Text>
-            <Text>
+            <Text style={themed.text}>
               {t.until}: {fmt(item.restorableUntil)}
             </Text>
             {button(
@@ -269,8 +277,8 @@ export function DeletedAppointments({
         )}
       {selected && !pending && (
         <View style={styles.item}>
-          <Text>{t.warning}</Text>
-          <Text style={styles.label}>{selected.title}</Text>
+          <Text style={themed.text}>{t.warning}</Text>
+          <Text style={[themed.text, styles.label]}>{selected.title}</Text>
           {button(t.confirm, confirm)}
           {button(t.back, () => setSelected(null))}
         </View>
@@ -281,27 +289,34 @@ export function DeletedAppointments({
     </View>
   );
 }
-const styles = StyleSheet.create({
-  panel: {
-    backgroundColor: "#fff",
-    borderColor: "#d9dce8",
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 18,
-    gap: 12,
-  },
-  heading: { fontSize: 20, fontWeight: "700", color: "#1e1b4b" },
-  label: { color: "#1e1b4b", fontWeight: "700" },
-  item: { borderTopWidth: 1, borderColor: "#d9dce8", paddingTop: 12, gap: 6 },
-  button: {
-    minHeight: 44,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 6,
-    borderColor: "#4338ca",
-    borderWidth: 1,
-    justifyContent: "center",
-  },
-  disabled: { opacity: 0.6 },
-  buttonText: { color: "#312e81", fontWeight: "600" },
-});
+const stylesByScheme = makeNativeStyles((palette) =>
+  StyleSheet.create({
+    panel: {
+      backgroundColor: palette.surface,
+      borderColor: palette.divider,
+      borderWidth: 1,
+      borderRadius: 8,
+      padding: 18,
+      gap: 12,
+    },
+    heading: { fontSize: 20, fontWeight: "700", color: palette.text },
+    label: { color: palette.text, fontWeight: "700" },
+    item: {
+      borderTopWidth: 1,
+      borderColor: palette.divider,
+      paddingTop: 12,
+      gap: 6,
+    },
+    button: {
+      minHeight: 44,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: 6,
+      borderColor: palette.border,
+      borderWidth: 1,
+      justifyContent: "center",
+    },
+    disabled: { opacity: 0.6 },
+    buttonText: { color: palette.text, fontWeight: "600" },
+  }),
+);

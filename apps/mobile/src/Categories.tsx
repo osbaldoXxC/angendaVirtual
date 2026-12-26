@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { CategoryManagement } from "./CategoryManagement";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
@@ -27,6 +28,7 @@ export function Categories({
   onUnauthorized(): void;
   onChanged(): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX";
   const [managing, setManaging] = useState<{
     item: Category & { version: number };
@@ -256,13 +258,16 @@ export function Categories({
       accessibilityState={{ disabled: busy || disabled }}
       disabled={busy || disabled}
       onPress={action}
-      style={{
-        padding: 10,
-        borderWidth: 1,
-        opacity: busy || disabled ? 0.6 : 1,
-      }}
+      style={[
+        themed.outline,
+        {
+          padding: 10,
+          borderWidth: 1,
+          opacity: busy || disabled ? 0.6 : 1,
+        },
+      ]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   const input = (
@@ -271,20 +276,27 @@ export function Categories({
     change: (value: string) => void,
   ) => (
     <View>
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={label}
         editable={!busy && !pending && !review && !managing}
         value={value}
         onChangeText={change}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
     </View>
   );
   return (
     <View style={{ padding: 12, gap: 10 }}>
-      <Text accessibilityRole="header">{es ? "Categorías" : "Categories"}</Text>
-      {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
+      <Text style={themed.text} accessibilityRole="header">
+        {es ? "Categorías" : "Categories"}
+      </Text>
+      {message ? (
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
       {input(es ? "Nombre" : "Name", name, setName)}
       {input(es ? "Color" : "Color", color, setColor)}
       {button(
@@ -305,7 +317,7 @@ export function Categories({
         )}
       {items.map((item) => (
         <View key={item.id}>
-          <Text>
+          <Text style={themed.text}>
             {item.name} · {item.color} · {item.id} ·{" "}
             {es ? "Revisión" : "Revision"} {item.version}
           </Text>
@@ -364,7 +376,7 @@ export function Categories({
       )}
       {version !== null && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es ? "Revisión" : "Revision"}: {version}.{" "}
             {es
               ? "Selecciona de 0 a 10 categorías. Si hay una referencia retirada, se conserva y la edición de categorías está temporalmente bloqueada."
@@ -405,7 +417,7 @@ export function Categories({
       )}
       {review && !pending && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es
               ? "Confirma el reemplazo de las categorías de esta cita:"
               : "Confirm replacement of this appointment's categories:"}{" "}

@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { AssignmentReminderConfirmations } from "./AssignmentReminderConfirmations";
 import { InitialReminders } from "./InitialReminders";
 import { useEffect, useRef, useState } from "react";
@@ -121,6 +122,7 @@ export function ReminderPanel({
   onUnauthorized(): void;
   onClose(): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const [initialPending, setInitialPending] = useState(false);
   const [assignmentPending, setAssignmentPending] = useState(false);
   const blocked = initialPending || assignmentPending;
@@ -351,19 +353,24 @@ export function ReminderPanel({
       accessibilityState={{ disabled: busy || disabled }}
       disabled={busy || disabled}
       onPress={action}
-      style={{
-        padding: 12,
-        borderWidth: 1,
-        borderRadius: 6,
-        opacity: busy || disabled ? 0.6 : 1,
-      }}
+      style={[
+        themed.outline,
+        {
+          padding: 12,
+          borderWidth: 1,
+          borderRadius: 6,
+          opacity: busy || disabled ? 0.6 : 1,
+        },
+      ]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 10, paddingTop: 12 }}>
-      <Text accessibilityRole="header">{t.title}</Text>
+      <Text style={themed.text} accessibilityRole="header">
+        {t.title}
+      </Text>
       {!pending && !assignmentPending && (
         <InitialReminders
           locale={locale}
@@ -394,10 +401,11 @@ export function ReminderPanel({
           }}
         />
       )}
-      <Text>{t.disabled}</Text>
-      <Text>{t.general}</Text>
+      <Text style={themed.text}>{t.disabled}</Text>
+      <Text style={themed.text}>{t.general}</Text>
       {status && (
         <Text
+          style={themed.text}
           accessibilityRole={
             status === "loading" || status === "success" ? "text" : "alert"
           }
@@ -407,10 +415,12 @@ export function ReminderPanel({
         </Text>
       )}
       {button(t.load, () => void initial(), !!pending || blocked)}
-      {loaded && items.length === 0 && <Text>{t.empty}</Text>}
+      {loaded && items.length === 0 && (
+        <Text style={themed.text}>{t.empty}</Text>
+      )}
       {items.map((item) => (
         <View key={item.id}>
-          <Text>
+          <Text style={themed.text}>
             {item.recipientId} · {item.dueAt} ·{" "}
             {item.processedAt ? t.processed : t.pending} · v{item.revision}
           </Text>
@@ -432,7 +442,7 @@ export function ReminderPanel({
           () => void load("reminders", cursor),
           !!pending || blocked,
         )}
-      <Text>
+      <Text style={themed.text}>
         {locale === "es-MX"
           ? "Selecciona al propietario o a un responsable vigente."
           : "Select the owner or a current assignee."}
@@ -443,14 +453,15 @@ export function ReminderPanel({
           () => setRecipient(ownerId),
           !!pending || blocked,
         )}
-      <Text>{t.recipient}</Text>
+      <Text style={themed.text}>{t.recipient}</Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={t.recipient}
         editable={!busy && !pending && !blocked}
         value={recipient}
         onChangeText={setRecipient}
         autoCapitalize="none"
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
       {people.map((p) => (
         <View key={p.id}>
@@ -467,22 +478,23 @@ export function ReminderPanel({
           () => void load("people", peopleCursor),
           !!pending || blocked,
         )}
-      <Text>
+      <Text style={themed.text}>
         {locale === "es-MX"
           ? "Intervalos personalizados antes de la cita (hasta 20)"
           : "Custom intervals before the appointment (up to 20)"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {locale === "es-MX"
           ? "Entre 1 minuto y 365 días; no repitas intervalos equivalentes. Si no agregas intervalos, confirma que deseas usar solo las preferencias generales."
           : "Between 1 minute and 365 days; do not repeat equivalent intervals. If you add no intervals, confirm that you want to use only general preferences."}
       </Text>
       {offsets.map((entry, index) => (
         <View key={index}>
-          <Text>
+          <Text style={themed.text}>
             {locale === "es-MX" ? "Cantidad" : "Amount"} {index + 1}
           </Text>
           <TextInput
+            placeholderTextColor={palette.muted}
             accessibilityLabel={
               (locale === "es-MX" ? "Cantidad " : "Amount ") + (index + 1)
             }
@@ -490,9 +502,9 @@ export function ReminderPanel({
             editable={!busy && !pending && !blocked}
             value={entry.value}
             onChangeText={(value) => updateOffset(index, { value })}
-            style={{ borderWidth: 1, padding: 8 }}
+            style={[themed.input, { borderWidth: 1, padding: 8 }]}
           />
-          <Text>
+          <Text style={themed.text}>
             {locale === "es-MX" ? "Unidad" : "Unit"} {index + 1}
           </Text>
           {(["minutes", "hours", "days"] as Unit[]).map((unit) => (
@@ -543,7 +555,7 @@ export function ReminderPanel({
       {button(t.prepare, prepare, !!pending || blocked)}
       {pending && !sent && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {t.review}{" "}
             {pending.kind === "create"
               ? pending.body.recipientId +

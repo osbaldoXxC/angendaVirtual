@@ -33,6 +33,9 @@ export function NotificationInbox({
 }) {
   const es = locale === "es-MX";
   const headingId = useId();
+  const [section, setSection] = useState<"inbox" | "mine" | "assigned">(
+    "inbox",
+  );
   const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [listState, setListState] = useState<
@@ -359,6 +362,12 @@ export function NotificationInbox({
   );
   const inbox = (
     <section className="av-inbox" aria-labelledby={headingId}>
+      <div className="av-section-title">
+        <h2 id={headingId}>{es ? "Buzón" : "Inbox"}</h2>
+        <button type="button" disabled={busy} onClick={() => void load()}>
+          {es ? "Actualizar" : "Refresh"}
+        </button>
+      </div>
       {active && (
         <div className="av-filters">
           {(["all", "unread", "recent"] as const).map((key, i) => (
@@ -384,22 +393,13 @@ export function NotificationInbox({
         <p>
           {filter === "unread"
             ? es
-              ? "Sin abrir en esta vista del buzón."
-              : "Not opened in this inbox view."
+              ? "Sin abrir en esta vista."
+              : "Unopened in this view."
             : es
               ? "Últimos siete días."
               : "Last seven days."}
         </p>
       )}
-      <h2 id={headingId}>{es ? "Buzón" : "Inbox"}</h2>
-      <p>
-        {es
-          ? "Notificaciones internas; los detalles requieren autorización vigente."
-          : "Internal notifications; details require current authorization."}
-      </p>
-      <button type="button" disabled={busy} onClick={() => void load()}>
-        {es ? "Actualizar" : "Refresh"}
-      </button>
       {busy && (
         <p role="status">
           {es ? "Cargando notificaciones…" : "Loading notifications…"}
@@ -571,9 +571,34 @@ export function NotificationInbox({
 
   return (
     <>
-      {inbox}
-      <MyReminders locale={locale} onUnauthorized={onUnauthorized} />
-      <ReceivedReminders locale={locale} onUnauthorized={onUnauthorized} />
+      {active && (
+        <nav className="av-subnav" aria-label={es ? "Avisos" : "Notifications"}>
+          {(["inbox", "mine", "assigned"] as const).map((key, index) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={section === key}
+              onClick={() => {
+                clearDetails();
+                setSection(key);
+              }}
+            >
+              {
+                (es
+                  ? ["Buzón", "Mis recordatorios", "Asignados"]
+                  : ["Inbox", "My reminders", "Assigned"])[index]
+              }
+            </button>
+          ))}
+        </nav>
+      )}
+      {(!active || section === "inbox") && inbox}
+      {(!active || section === "mine") && (
+        <MyReminders locale={locale} onUnauthorized={onUnauthorized} />
+      )}
+      {(!active || section === "assigned") && (
+        <ReceivedReminders locale={locale} onUnauthorized={onUnauthorized} />
+      )}
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -32,6 +33,7 @@ export function AssignmentReminderConfirmations({
   onPendingChange(value: boolean): void;
   onChanged(): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX",
     flight = useRef(false),
     generation = useRef(0);
@@ -208,19 +210,19 @@ export function AssignmentReminderConfirmations({
       accessibilityState={{ disabled: busy || disabled, selected }}
       disabled={busy || disabled}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1 }}
+      style={[themed.outline, { padding: 10, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es
           ? "Recordatorios para nuevos responsables"
           : "Reminders for new assignees"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Confirma por separado sus preferencias generales y los intervalos adicionales. No activa envíos."
           : "Confirm their general preferences and any additional intervals. Delivery remains disabled."}
@@ -232,21 +234,26 @@ export function AssignmentReminderConfirmations({
         () => void load(),
         !!pending,
       )}
-      {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
+      {message ? (
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
       {items.length > 0 && !pending && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es
               ? "Minutos adicionales, separados por comas"
               : "Additional minutes, comma-separated"}
           </Text>
           <TextInput
+            placeholderTextColor={palette.muted}
             accessibilityLabel={
               es ? "Minutos adicionales" : "Additional minutes"
             }
             value={minutes}
             onChangeText={setMinutes}
-            style={{ borderWidth: 1, padding: 8 }}
+            style={[themed.input, { borderWidth: 1, padding: 8 }]}
           />
           {!minutes.trim() &&
             button(
@@ -259,7 +266,7 @@ export function AssignmentReminderConfirmations({
             )}
           {items.map((item) => (
             <View key={item.assignmentId}>
-              <Text>{item.assigneeId}</Text>
+              <Text style={themed.text}>{item.assigneeId}</Text>
               {button(es ? "Revisar recordatorios" : "Review reminders", () =>
                 prepare(item, "CONFIGURE"),
               )}
@@ -269,7 +276,7 @@ export function AssignmentReminderConfirmations({
               {item.reminders.length > 0 && (
                 <>
                   {item.reminders.map((r) => (
-                    <Text key={r.id}>
+                    <Text style={themed.text} key={r.id}>
                       {new Intl.DateTimeFormat(locale, {
                         dateStyle: "medium",
                         timeStyle: "short",
@@ -289,7 +296,7 @@ export function AssignmentReminderConfirmations({
       )}
       {pending && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es ? "Confirma la selección para" : "Confirm selection for"}{" "}
             {
               items.find((item) => item.assignmentId === pending.assignmentId)
@@ -312,7 +319,7 @@ export function AssignmentReminderConfirmations({
           </Text>
           {pending.mode === "KEEP" &&
             pending.observedReminders?.map((r) => (
-              <Text key={r.id}>
+              <Text style={themed.text} key={r.id}>
                 {new Intl.DateTimeFormat(locale, {
                   dateStyle: "medium",
                   timeStyle: "short",

@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -34,6 +35,7 @@ export function InitialReminders({
   onPendingChange(value: boolean): void;
   onChanged(): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX",
     flight = useRef(false),
     generation = useRef(0);
@@ -276,19 +278,19 @@ export function InitialReminders({
       accessibilityState={{ disabled: busy || disabled }}
       disabled={busy || disabled}
       onPress={action}
-      style={{ padding: 8, borderWidth: 1 }}
+      style={[themed.outline, { padding: 8, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es
           ? "Selección inicial de destinatarios"
           : "Initial recipient selection"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Se seleccionan inicialmente tú y todos los responsables vigentes; puedes cambiar la selección antes de confirmar. Se aplican las preferencias generales de cada persona."
           : "You and all current assignees are initially selected; you may change this before confirmation. Each person's general preferences apply."}
@@ -320,17 +322,18 @@ export function InitialReminders({
           () => void load(cursor),
           !!pending,
         )}
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Minutos adicionales, separados por comas (opcional)"
           : "Additional minutes, comma-separated (optional)"}
       </Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         editable={!busy && !pending}
         accessibilityLabel={es ? "Minutos adicionales" : "Additional minutes"}
         value={offsets}
         onChangeText={setOffsets}
-        style={{ borderWidth: 1, padding: 8 }}
+        style={[themed.input, { borderWidth: 1, padding: 8 }]}
       />
       {!offsets.trim() &&
         button(
@@ -341,7 +344,11 @@ export function InitialReminders({
           () => setGeneralOnly(!generalOnly),
           !!pending,
         )}
-      {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
+      {message ? (
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
       {!pending &&
         button(
           es ? "Revisar selección" : "Review selection",
@@ -350,11 +357,11 @@ export function InitialReminders({
         )}
       {pending && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {es ? "Destinatarios seleccionados" : "Selected recipients"}:{" "}
             {pending.recipientIds.join(", ")}
           </Text>
-          <Text>
+          <Text style={themed.text}>
             {es ? "Intervalos adicionales" : "Additional intervals"}:{" "}
             {pending.customOffsetMs.length
               ? pending.customOffsetMs

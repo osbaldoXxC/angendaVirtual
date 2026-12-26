@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
+import { AppointmentPrivacyDialog } from "./AppointmentPrivacyDialog";
 import type { Locale } from "./messages";
 type Preview = {
+  viewerLinks?: Record<string, number> | null;
   version: number;
   impactToken: string;
   removedAssignments: { id: string; assigneeId: string }[];
@@ -14,10 +16,9 @@ type Pending = {
 };
 const copy = {
   "es-MX": {
-    title: "Hacer privada",
-    loading: "Cargando impacto…",
+    loading: "Revisando asignaciones…",
     impact:
-      "Estas asignaciones se retirarán y sus recordatorios pendientes se cancelarán:",
+      "Se retirarán estas asignaciones y se cancelarán sus recordatorios pendientes.",
     none: "No se retirarán asignaciones de asistentes.",
     history: "Los vínculos y el historial se conservarán.",
     confirm: "Confirmar y hacer privada",
@@ -35,8 +36,7 @@ const copy = {
     noKey: "No se puede generar una clave segura para la solicitud.",
   },
   "en-US": {
-    title: "Make private",
-    loading: "Loading impact…",
+    loading: "Checking assignments…",
     impact:
       "These assignments will be removed and their pending reminders cancelled:",
     none: "No assistant assignments will be removed.",
@@ -58,12 +58,14 @@ const copy = {
 };
 export function PrivatizeAppointment({
   locale,
+  title,
   appointmentId,
   onUnauthorized,
   onChanged,
   onClose,
 }: {
   locale: Locale;
+  title?: string;
   appointmentId: string;
   onUnauthorized(): void;
   onChanged(): void;
@@ -107,7 +109,7 @@ export function PrivatizeAppointment({
         onUnauthorized();
         return;
       }
-      if (response.status === 404) {
+      if (response.status === 403 || response.status === 404) {
         setStatus("denied");
         return;
       }
@@ -209,46 +211,65 @@ export function PrivatizeAppointment({
     }
   }
   return (
-    <section aria-labelledby="privacy-title">
-      <h3 id="privacy-title">{t.title}</h3>
+    <AppointmentPrivacyDialog
+      locale={locale}
+      title={title}
+      locked={busy || !!pending}
+      showAudience={!!preview && !pending}
+      viewerLinks={preview?.viewerLinks}
+      onClose={onClose}
+      onUnauthorized={onUnauthorized}
+    >
       {status && (
         <p role={status === "loading" ? "status" : "alert"}>{t[status]}</p>
       )}
-      {preview && (
-        <>
+      {preview && !pending && (
+        <div className="av-privacy-impact">
           <p>{preview.removedAssignments.length ? t.impact : t.none}</p>
-          <ul>
-            {preview.removedAssignments.map((item) => (
-              <li key={item.id}>
-                <code>{item.assigneeId}</code>
-              </li>
-            ))}
-          </ul>
-          <p>{t.history}</p>
-          {!pending && (
-            <button type="button" disabled={busy} onClick={confirm}>
-              {t.confirm}
-            </button>
+          {preview.removedAssignments.length > 0 && (
+            <ul>
+              {preview.removedAssignments.map((item) => (
+                <li key={item.id}>
+                  <code>{item.assigneeId}</code>
+                </li>
+              ))}
+            </ul>
           )}
-        </>
+          <p>{t.history}</p>
+        </div>
       )}
-      {!pending && (status === "error" || status === "conflict") && (
-        <button type="button" disabled={busy} onClick={() => void load()}>
-          {t.review}
+      {pending && busy && (
+        <p role="status">{locale === "es-MX" ? "Guardando…" : "Saving…"}</p>
+      )}
+      <div className="av-privacy-actions">
+        <button type="button" disabled={busy || !!pending} onClick={onClose}>
+          {t.close}
         </button>
-      )}
-      {pending && (status === "uncertain" || status === "unavailable") && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void transmit(pending)}
-        >
-          {t.retry}
-        </button>
-      )}
-      <button type="button" disabled={busy || !!pending} onClick={onClose}>
-        {t.close}
-      </button>
-    </section>
+        {preview && !pending && (
+          <button
+            className="primary"
+            type="button"
+            disabled={busy}
+            onClick={confirm}
+          >
+            {t.confirm}
+          </button>
+        )}
+        {!pending && (status === "error" || status === "conflict") && (
+          <button type="button" disabled={busy} onClick={() => void load()}>
+            {t.review}
+          </button>
+        )}
+        {pending && (status === "uncertain" || status === "unavailable") && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void transmit(pending)}
+          >
+            {t.retry}
+          </button>
+        )}
+      </div>
+    </AppointmentPrivacyDialog>
   );
 }

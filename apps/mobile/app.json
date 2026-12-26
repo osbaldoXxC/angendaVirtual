@@ -4,6 +4,7 @@
     "slug": "agenda-virtual",
     "version": "0.0.0",
     "platforms": ["android", "ios"],
+    "userInterfaceStyle": "automatic",
     "android": { "allowBackup": false },
     "plugins": [
       ["expo-sqlite", { "useSQLCipher": true }],

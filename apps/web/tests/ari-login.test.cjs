@@ -35,12 +35,13 @@ test("Ari reacts to the pointer and password without changing sign-in", async ()
             "",
           ),
         });
-      if (pathname === "/agenda-virtual.webp")
-        return route.fulfill({
-          path: join(root, "public/agenda-virtual.webp"),
-        });
-      if (pathname === "/ari.png")
-        return route.fulfill({ path: join(root, "public/ari.png") });
+      if (
+        pathname === "/agenda-virtual.webp" ||
+        pathname === "/agenda-mark.webp"
+      )
+        return route.fulfill({ path: join(root, "public", pathname) });
+      if (pathname === "/ari.webp")
+        return route.fulfill({ path: join(root, "public/ari.webp") });
       return route.fulfill({ status: 401 });
     });
     await page.goto(origin);
@@ -51,12 +52,30 @@ test("Ari reacts to the pointer and password without changing sign-in", async ()
         "appointment-form",
         "assistant-design",
         "workspace-design",
+        "theme-tokens",
+        "ui-primitives",
+        "appearance",
       ]
         .map((name) => readFileSync(join(root, "src/" + name + ".css"), "utf8"))
         .join("\n"),
     });
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
     const image = page.locator(".ari-portrait img");
+    const scene = page.locator(".ari-scene");
+    const panel = page.locator(".auth-panel");
+    await scene.locator(".ari-moon").waitFor();
+    assert.ok((await scene.boundingBox()).x < (await panel.boundingBox()).x);
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollHeight),
+      800,
+    );
+    const scheme = () =>
+      page
+        .locator(".agenda-app")
+        .evaluate((el) => getComputedStyle(el).colorScheme);
+    assert.equal(await scheme(), "dark");
+    await page.locator(".settings select").last().selectOption("light");
+    assert.equal(await scheme(), "light");
     await image.waitFor();
     await page
       .getByRole("img", { name: "Agenda Virtual" })
@@ -137,6 +156,8 @@ test("Ari reacts to the pointer and password without changing sign-in", async ()
         ),
       );
     }
+    assert.equal(await scheme(), "dark");
+    assert.ok((await scene.boundingBox()).y < (await panel.boundingBox()).y);
     const portrait = page.locator(".ari-portrait");
     const animations = () =>
       portrait.evaluate((el) =>

@@ -1,3 +1,5 @@
+import { useNativeTheme, makeNativeStyles } from "./native-theme";
+import { designTokens } from "./theme-tokens";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { registrationMessages } from "./registration-messages";
@@ -20,6 +22,8 @@ export function Registration({
   onComplete(): void;
   onInterrupted(): void;
 }) {
+  const { scheme, themed, palette } = useNativeTheme();
+  const styles = stylesByScheme[scheme];
   const t = registrationMessages[locale];
   const [step, setStep] = useState<"email" | "verify">("email");
   const [email, setEmail] = useState("");
@@ -120,31 +124,41 @@ export function Registration({
         busy && styles.disabled,
       ]}
     >
-      <Text style={secondary ? styles.secondaryText : styles.buttonText}>
+      <Text
+        style={[
+          themed.text,
+          secondary ? styles.secondaryText : styles.buttonText,
+        ]}
+      >
         {label}
       </Text>
     </Pressable>
   );
   return (
     <View style={styles.panel}>
-      <Text accessibilityRole="header" style={styles.title}>
+      <Text accessibilityRole="header" style={[themed.text, styles.title]}>
         {step === "email" ? t.title : t.verifyTitle}
       </Text>
-      <Text>{step === "email" ? t.intro : t.hint}</Text>
+      <Text style={themed.text}>{step === "email" ? t.intro : t.hint}</Text>
       {status && (
         <Text
           accessibilityRole={status === "generic" ? "text" : "alert"}
           accessibilityLiveRegion="polite"
-          style={styles.notice}
+          style={[themed.text, styles.notice]}
         >
           {t[status]}
         </Text>
       )}
-      {busy && <Text accessibilityLiveRegion="polite">{t.busy}</Text>}
+      {busy && (
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {t.busy}
+        </Text>
+      )}
       {step === "email" ? (
         <>
-          <Text>{t.email}</Text>
+          <Text style={themed.text}>{t.email}</Text>
           <TextInput
+            placeholderTextColor={palette.muted}
             accessibilityLabel={t.email}
             autoCapitalize="none"
             autoCorrect={false}
@@ -154,17 +168,18 @@ export function Registration({
             editable={!busy}
             value={email}
             onChangeText={setEmail}
-            style={styles.input}
+            style={[themed.input, styles.input]}
           />
           {button(t.continue, () => void requestCode(false))}
         </>
       ) : (
         <>
-          <Text>
+          <Text style={themed.text}>
             {t.email}: {email}
           </Text>
-          <Text>{t.code}</Text>
+          <Text style={themed.text}>{t.code}</Text>
           <TextInput
+            placeholderTextColor={palette.muted}
             accessibilityLabel={t.code}
             autoCapitalize="characters"
             autoCorrect={false}
@@ -174,10 +189,11 @@ export function Registration({
             editable={!busy}
             value={code}
             onChangeText={(value) => setCode(value.toUpperCase())}
-            style={styles.input}
+            style={[themed.input, styles.input]}
           />
-          <Text>{t.password}</Text>
+          <Text style={themed.text}>{t.password}</Text>
           <TextInput
+            placeholderTextColor={palette.muted}
             accessibilityLabel={t.password}
             secureTextEntry
             autoComplete="off"
@@ -185,10 +201,11 @@ export function Registration({
             editable={!busy}
             value={password}
             onChangeText={setPassword}
-            style={styles.input}
+            style={[themed.input, styles.input]}
           />
-          <Text>{t.confirmPassword}</Text>
+          <Text style={themed.text}>{t.confirmPassword}</Text>
           <TextInput
+            placeholderTextColor={palette.muted}
             accessibilityLabel={t.confirmPassword}
             secureTextEntry
             autoComplete="off"
@@ -196,7 +213,7 @@ export function Registration({
             editable={!busy}
             value={confirmation}
             onChangeText={setConfirmation}
-            style={styles.input}
+            style={[themed.input, styles.input]}
           />
           {button(t.verify, () => void verify())}
           {button(t.resend, () => void requestCode(true), true)}
@@ -216,46 +233,50 @@ export function Registration({
     </View>
   );
 }
-const styles = StyleSheet.create({
-  panel: {
-    backgroundColor: "#fff",
-    borderColor: "#d9dce8",
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 18,
-    gap: 12,
-  },
-  title: { fontSize: 24, fontWeight: "700", color: "#1e1b4b" },
-  input: {
-    borderWidth: 1,
-    borderColor: "#9ca3b5",
-    borderRadius: 6,
-    minHeight: 48,
-    paddingHorizontal: 12,
-    color: "#1e1b4b",
-  },
-  button: {
-    minHeight: 44,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 6,
-    backgroundColor: "#3730a3",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  secondary: {
-    backgroundColor: "#fff",
-    borderColor: "#4338ca",
-    borderWidth: 1,
-  },
-  disabled: { opacity: 0.6 },
-  buttonText: { color: "#fff", fontWeight: "700" },
-  secondaryText: { color: "#312e81", fontWeight: "600" },
-  notice: {
-    padding: 12,
-    borderLeftWidth: 3,
-    borderColor: "#4338ca",
-    backgroundColor: "#edeefe",
-    color: "#1e1b4b",
-  },
-});
+const { layout, radius, space, type } = designTokens;
+
+const stylesByScheme = makeNativeStyles((palette) =>
+  StyleSheet.create({
+    panel: {
+      backgroundColor: palette.surface,
+      borderColor: palette.divider,
+      borderWidth: layout.borderWidth,
+      borderRadius: radius.control,
+      padding: space.lg,
+      gap: space.md,
+    },
+    title: { fontSize: type.section, fontWeight: "700", color: palette.text },
+    input: {
+      borderWidth: layout.borderWidth,
+      borderColor: palette.border,
+      borderRadius: radius.control,
+      minHeight: layout.touch,
+      paddingHorizontal: space.md,
+      color: palette.text,
+    },
+    button: {
+      minHeight: layout.touch,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      borderRadius: radius.control,
+      backgroundColor: palette.primary,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    secondary: {
+      backgroundColor: palette.surface,
+      borderColor: palette.border,
+      borderWidth: layout.borderWidth,
+    },
+    disabled: { opacity: 0.6 },
+    buttonText: { color: palette.onPrimary, fontWeight: "700" },
+    secondaryText: { color: palette.text, fontWeight: "600" },
+    notice: {
+      padding: space.md,
+      borderLeftWidth: 3,
+      borderColor: palette.border,
+      backgroundColor: palette.infoSurface,
+      color: palette.text,
+    },
+  }),
+);

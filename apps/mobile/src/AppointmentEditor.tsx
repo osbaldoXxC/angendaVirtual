@@ -1,3 +1,4 @@
+import { useNativeTheme, makeNativeStyles } from "./native-theme";
 import { randomUUID } from "expo-crypto";
 import { CreateCategorySelector } from "./CreateCategorySelector";
 import { CustomModalitySelector } from "./CustomModalitySelector";
@@ -84,6 +85,8 @@ export function AppointmentEditor({
   onUnauthorized,
   onChanged,
 }: Props) {
+  const { scheme, themed, palette } = useNativeTheme();
+  const styles = stylesByScheme[scheme];
   const t = editorStrings[locale];
   const [draft, setDraft] = useState<Draft>(() => ({
     calendarId: appointment?.calendarId ?? calendarId,
@@ -417,19 +420,20 @@ export function AppointmentEditor({
         disabled && styles.disabled,
       ]}
     >
-      <Text style={styles.buttonText}>{label}</Text>
+      <Text style={[themed.text, styles.buttonText]}>{label}</Text>
     </Pressable>
   );
   const input = (label: string, name: keyof Draft, disabled = false) => (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={[themed.text, styles.label]}>{label}</Text>
       <TextInput
+        placeholderTextColor={palette.muted}
         accessibilityLabel={label}
         editable={!pending && !busy && !disabled}
         autoCorrect={false}
         value={draft[name]}
         onChangeText={(value) => update(name, value)}
-        style={styles.input}
+        style={[themed.input, styles.input]}
       />
     </View>
   );
@@ -440,7 +444,7 @@ export function AppointmentEditor({
     disabled = false,
   ) => (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={[themed.text, styles.label]}>{label}</Text>
       <View style={styles.row}>
         {options.map(([value, labelText]) => (
           <View key={value}>
@@ -457,7 +461,7 @@ export function AppointmentEditor({
   );
   return (
     <View style={styles.panel}>
-      <Text accessibilityRole="header" style={styles.heading}>
+      <Text accessibilityRole="header" style={[themed.text, styles.heading]}>
         {mode === "create"
           ? t.create
           : mode === "edit"
@@ -470,22 +474,24 @@ export function AppointmentEditor({
       </Text>
       {appointment && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {appointment.title} · {t.current} {appointment.version}
           </Text>
-          <Text>
+          <Text style={themed.text}>
             {t.startUTC}: {appointment.startsAt}
           </Text>
           {appointment.endsAt && (
-            <Text>
+            <Text style={themed.text}>
               {t.endUTC}: {appointment.endsAt}
             </Text>
           )}
         </>
       )}
-      {mode === "cancel" && <Text>{t.warning}</Text>}
-      {mode === "complete" && <Text>{t.completeWarning}</Text>}
-      {mode === "delete" && <Text>{t.deleteWarning}</Text>}
+      {mode === "cancel" && <Text style={themed.text}>{t.warning}</Text>}
+      {mode === "complete" && (
+        <Text style={themed.text}>{t.completeWarning}</Text>
+      )}
+      {mode === "delete" && <Text style={themed.text}>{t.deleteWarning}</Text>}
       {mode === "delete" && (
         <View>
           {button(
@@ -496,7 +502,7 @@ export function AppointmentEditor({
             busy || !!pending,
           )}
           {previewError && (
-            <Text accessibilityRole="alert">
+            <Text style={themed.text} accessibilityRole="alert">
               {locale === "es-MX"
                 ? "No se pudo consultar el impacto o la cita cambió. Vuelve a abrirla."
                 : "Could not review the impact or the appointment changed. Reopen it."}
@@ -504,20 +510,20 @@ export function AppointmentEditor({
           )}
           {deletionPreview && (
             <>
-              <Text>
+              <Text style={themed.text}>
                 {locale === "es-MX"
                   ? "Al eliminar se retirarán estos responsables; restaurar no los devuelve."
                   : "Deletion removes these assignees; restoring does not restore them."}
               </Text>
               {deletionPreview.assignments.length === 0 ? (
-                <Text>
+                <Text style={themed.text}>
                   {locale === "es-MX"
                     ? "Sin responsables activos."
                     : "No active assignees."}
                 </Text>
               ) : (
                 deletionPreview.assignments.map((a) => (
-                  <Text key={a.id}>
+                  <Text style={themed.text} key={a.id}>
                     {a.assigneeId}
                     {a.completed
                       ? locale === "es-MX"
@@ -535,14 +541,14 @@ export function AppointmentEditor({
         <Text
           accessibilityRole={outcome === "success" ? "text" : "alert"}
           accessibilityLiveRegion="polite"
-          style={styles.notice}
+          style={[themed.text, styles.notice]}
         >
           {t[outcome]}
         </Text>
       )}
-      {pending && <Text>{t.locked}</Text>}
+      {pending && <Text style={themed.text}>{t.locked}</Text>}
       {createdId !== "" && (
-        <Text selectable>
+        <Text style={themed.text} selectable>
           {t.id}: {createdId}
         </Text>
       )}
@@ -592,12 +598,13 @@ export function AppointmentEditor({
           )}
           {draft.modality === "VIRTUAL" && (
             <>
-              <Text>
+              <Text style={themed.text}>
                 {locale === "es-MX"
                   ? "Enlace de reunión (opcional)"
                   : "Meeting link (optional)"}
               </Text>
               <TextInput
+                placeholderTextColor={palette.muted}
                 accessibilityLabel={
                   locale === "es-MX" ? "Enlace de reunión" : "Meeting link"
                 }
@@ -605,18 +612,19 @@ export function AppointmentEditor({
                 maxLength={4096}
                 value={draft.meetingLink}
                 onChangeText={(value) => update("meetingLink", value)}
-                style={{ borderWidth: 1, padding: 8 }}
+                style={[themed.input, { borderWidth: 1, padding: 8 }]}
               />
             </>
           )}
           {draft.modality === "PHONE" && (
             <>
-              <Text>
+              <Text style={themed.text}>
                 {locale === "es-MX"
                   ? "Teléfono (opcional)"
                   : "Phone number (optional)"}
               </Text>
               <TextInput
+                placeholderTextColor={palette.muted}
                 accessibilityLabel={
                   locale === "es-MX" ? "Teléfono" : "Phone number"
                 }
@@ -624,13 +632,13 @@ export function AppointmentEditor({
                 maxLength={4096}
                 value={draft.phoneNumber}
                 onChangeText={(value) => update("phoneNumber", value)}
-                style={{ borderWidth: 1, padding: 8 }}
+                style={[themed.input, { borderWidth: 1, padding: 8 }]}
               />
             </>
           )}
           {mode === "edit" &&
             (appointment?.meetingLink || appointment?.phoneNumber) && (
-              <Text>
+              <Text style={themed.text}>
                 {locale === "es-MX"
                   ? "Al cambiar de modalidad se eliminará el contacto incompatible al guardar."
                   : "Changing modality removes the incompatible contact when saved."}
@@ -653,7 +661,7 @@ export function AppointmentEditor({
             mode === "edit",
           )}
           {input(t.zone, "timeZone")}
-          <Text>{t.hint}</Text>
+          <Text style={themed.text}>{t.hint}</Text>
           {input(t.start, "startsAt")}
           {input(t.end, "endsAt", removeEnd)}
           {mode === "edit" &&
@@ -706,7 +714,7 @@ export function AppointmentEditor({
         button(t.restore, () => setConfirmingRestore(true), busy)}
       {restoreTarget && outcome === "success" && confirmingRestore && (
         <View>
-          <Text>{t.restoreWarning}</Text>
+          <Text style={themed.text}>{t.restoreWarning}</Text>
           {button(
             t.confirmRestore,
             () => {
@@ -739,31 +747,42 @@ export function AppointmentEditor({
     </View>
   );
 }
-const styles = StyleSheet.create({
-  panel: { borderTopWidth: 1, borderColor: "#eeeef4", paddingTop: 18, gap: 16 },
-  heading: { fontSize: 20, fontWeight: "700", color: "#1e1b4b" },
-  field: { gap: 5 },
-  label: { color: "#1e1b4b", fontWeight: "600" },
-  input: {
-    borderWidth: 1,
-    borderColor: "#dddde8",
-    borderRadius: 9,
-    minHeight: 48,
-    paddingHorizontal: 12,
-    color: "#1e1b4b",
-  },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  button: {
-    minHeight: 44,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 9,
-    borderColor: "#4338ca",
-    borderWidth: 1,
-    justifyContent: "center",
-  },
-  selected: { backgroundColor: "#efeeff" },
-  disabled: { opacity: 0.6 },
-  buttonText: { color: "#312e81", fontWeight: "600" },
-  notice: { padding: 10, backgroundColor: "#edeefe", color: "#1e1b4b" },
-});
+const stylesByScheme = makeNativeStyles((palette) =>
+  StyleSheet.create({
+    panel: {
+      borderTopWidth: 1,
+      borderColor: palette.divider,
+      paddingTop: 18,
+      gap: 16,
+    },
+    heading: { fontSize: 20, fontWeight: "700", color: palette.text },
+    field: { gap: 5 },
+    label: { color: palette.text, fontWeight: "600" },
+    input: {
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 9,
+      minHeight: 48,
+      paddingHorizontal: 12,
+      color: palette.text,
+    },
+    row: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    button: {
+      minHeight: 44,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: 9,
+      borderColor: palette.border,
+      borderWidth: 1,
+      justifyContent: "center",
+    },
+    selected: { backgroundColor: palette.secondary },
+    disabled: { opacity: 0.6 },
+    buttonText: { color: palette.text, fontWeight: "600" },
+    notice: {
+      padding: 10,
+      backgroundColor: palette.infoSurface,
+      color: palette.text,
+    },
+  }),
+);

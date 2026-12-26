@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -28,6 +29,7 @@ export function CategoryManagement({
   onClose(): void;
   onChanged(): void;
 }) {
+  const { themed, palette } = useNativeTheme();
   const es = locale === "es-MX";
   const [name, setName] = useState(item.name);
   const [color, setColor] = useState(item.color);
@@ -140,18 +142,21 @@ export function CategoryManagement({
       accessibilityState={{ disabled: busy || disabled }}
       disabled={busy || disabled}
       onPress={action}
-      style={{
-        padding: 10,
-        borderWidth: 1,
-        opacity: busy || disabled ? 0.6 : 1,
-      }}
+      style={[
+        themed.outline,
+        {
+          padding: 10,
+          borderWidth: 1,
+          opacity: busy || disabled ? 0.6 : 1,
+        },
+      ]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 10 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {mode === "edit"
           ? es
             ? "Editar categoría"
@@ -160,32 +165,38 @@ export function CategoryManagement({
             ? "Retirar categoría"
             : "Retire category"}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {item.name} · {es ? "Revisión" : "Revision"} {item.version}
       </Text>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "El historial se conserva. Las citas activas pueden impedir el retiro; la edición puede estar limitada por asociaciones históricas."
           : "History is preserved. Active appointments may prevent retirement; historical associations may restrict editing."}
       </Text>
-      {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
+      {message ? (
+        <Text style={themed.text} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
       {mode === "edit" && !review && !pending && !done && (
         <>
-          <Text>{es ? "Nombre" : "Name"}</Text>
+          <Text style={themed.text}>{es ? "Nombre" : "Name"}</Text>
           <TextInput
+            placeholderTextColor={palette.muted}
             accessibilityLabel={es ? "Nombre" : "Name"}
             editable={!busy}
             value={name}
             onChangeText={setName}
-            style={{ borderWidth: 1, padding: 8 }}
+            style={[themed.input, { borderWidth: 1, padding: 8 }]}
           />
-          <Text>{es ? "Color" : "Color"}</Text>
+          <Text style={themed.text}>{es ? "Color" : "Color"}</Text>
           <TextInput
+            placeholderTextColor={palette.muted}
             accessibilityLabel={es ? "Color" : "Color"}
             editable={!busy}
             value={color}
             onChangeText={setColor}
-            style={{ borderWidth: 1, padding: 8 }}
+            style={[themed.input, { borderWidth: 1, padding: 8 }]}
           />
         </>
       )}
@@ -195,7 +206,7 @@ export function CategoryManagement({
         button(es ? "Revisar cambio" : "Review change", () => setReview(true))}
       {review && !pending && !done && (
         <>
-          <Text>
+          <Text style={themed.text}>
             {mode === "edit"
               ? name + " · " + color
               : es

@@ -1,5 +1,5 @@
-import type { CivilPreset } from "./CivilAppointments";
-import { AppointmentSchedule } from "./AppointmentSchedule";
+import { CivilAppointments, type CivilPreset } from "./CivilAppointments";
+import { AppointmentSchedule, type LocalSchedule } from "./AppointmentSchedule";
 import { CreateCategorySelector } from "./CreateCategorySelector";
 import { CustomModalitySelector } from "./CustomModalitySelector";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -7,7 +7,7 @@ import { getWithSession, post } from "./http";
 import { editorMessages } from "./editor-messages";
 import type { Locale } from "./messages";
 
-const timeZones = [
+export const timeZones = [
   "UTC",
   ...(Intl.supportedValuesOf?.("timeZone") ?? []).filter(
     (zone) => zone !== "UTC",
@@ -93,7 +93,6 @@ export type EditableAppointment = {
   version: number;
 };
 type Draft = {
-  calendarId: string;
   title: string;
   reason: string;
   place: string;
@@ -136,7 +135,9 @@ export function AppointmentEditor({
   onUnauthorized,
   onChanged,
   onBack,
-  onCivil,
+  onCivilCreated,
+  defaultZone,
+  selectedDay = "",
   onPeople,
 }: {
   locale: Locale;
@@ -147,7 +148,9 @@ export function AppointmentEditor({
   onUnauthorized(): void;
   onChanged(): void;
   onBack?(): void;
-  onCivil?(data: CivilPreset): void;
+  onCivilCreated?(): void;
+  defaultZone?: string;
+  selectedDay?: string;
   onPeople?(): void;
 }) {
   const t = editorMessages[locale];
@@ -166,7 +169,6 @@ export function AppointmentEditor({
   }, []);
   const timeZoneListId = useId();
   const [draft, setDraft] = useState<Draft>(() => ({
-    calendarId: appointment?.calendarId ?? calendarId,
     title: appointment?.title ?? "",
     reason: appointment?.reason ?? "",
     place: appointment?.place ?? "",
@@ -176,7 +178,10 @@ export function AppointmentEditor({
     modality: appointment?.modality ?? "IN_PERSON",
     priority: appointment?.priority ?? "NORMAL",
     visibility: appointment?.visibility ?? "PRIVATE",
-    timeZone: appointment?.timeZone ?? "",
+    timeZone:
+      appointment?.timeZone ??
+      defaultZone ??
+      Intl.DateTimeFormat().resolvedOptions().timeZone,
     startsAt: appointment
       ? editorInstant(appointment.startsAt, appointment.timeZone)
       : "",
@@ -197,6 +202,10 @@ export function AppointmentEditor({
   } | null>(null);
   const [previewError, setPreviewError] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
+  const feedback = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (outcome) feedback.current?.scrollIntoView({ block: "nearest" });
+  }, [outcome]);
   const [overlapToken, setOverlapToken] = useState<string | null>(null);
   const inFlight = useRef(false);
   const [restoreTarget, setRestoreTarget] = useState<{
@@ -207,6 +216,112 @@ export function AppointmentEditor({
   const [busy, setBusy] = useState(false);
   const [createdId, setCreatedId] = useState("");
   const [removeEnd, setRemoveEnd] = useState(false);
+  const es = locale === "es-MX";
+  const [civil, setCivil] = useState<CivilPreset | null>(null);
+  const [allDay, setAllDay] = useState({ endDate: "", busy: true });
+  const [schedule, setSchedule] = useState<LocalSchedule>(() => ({
+    day: draft.startsAt.slice(0, 10) || selectedDay,
+    from: draft.startsAt.slice(11, 16),
+    until: draft.endsAt.slice(11, 16),
+    endDay:
+      draft.endsAt.slice(0, 10) === draft.startsAt.slice(0, 10)
+        ? ""
+        : draft.endsAt.slice(0, 10),
+  }));
+  function applySchedule(next: LocalSchedule, zone = draft.timeZone) {
+    setSchedule(next);
+    const resolve = (day: string, clock: string, original: string) => {
+      if (!day || !clock) return "";
+      const wall = day + "T" + clock;
+      if (
+        zone === draft.timeZone &&
+        original.slice(0, 16) === wall &&
+        matchesZone(original, zone)
+      )
+        return original;
+      return resolveTime(wall + (clock.length === 5 ? ":00" : ""), zone);
+    };
+    const startsAt = resolve(next.day, next.from, draft.startsAt);
+    const endsAt = removeEnd
+      ? ""
+      : resolve(next.endDay || next.day, next.until, draft.endsAt);
+    setDraft((old) => ({ ...old, startsAt, endsAt, timeZone: zone }));
+  }
+  function manualTime(key: "startsAt" | "endsAt", value: string) {
+    const next = { ...draft, [key]: value };
+    setDraft(next);
+    if (!value || matchesZone(value, draft.timeZone)) {
+      const day = next.startsAt.slice(0, 10);
+      setSchedule({
+        day,
+        from: next.startsAt.slice(11, 16),
+        until: next.endsAt.slice(11, 16),
+        endDay:
+          day === next.endsAt.slice(0, 10) ? "" : next.endsAt.slice(0, 10),
+      });
+    }
+  }
+  function chooseCivil(type: CivilPreset["type"], repeat = false) {
+    setCivil({
+      ...allDay,
+      type,
+      repeat,
+      startDate: schedule.day,
+      categoryIds,
+      customModalityId,
+      modality: draft.modality,
+      meetingLink: draft.meetingLink,
+      phoneNumber: draft.phoneNumber,
+      title: draft.title,
+      reason: draft.reason,
+      place: draft.place,
+      address: draft.address,
+      priority: draft.priority,
+      visibility: draft.visibility,
+    });
+    heading.current?.focus();
+  }
+  function resumeTimed(created: boolean, changes: CivilPreset) {
+    if (created) {
+      onCivilCreated?.();
+      return;
+    }
+    const {
+      categoryIds,
+      customModalityId,
+      startDate,
+      endDate,
+      busy,
+      title,
+      reason,
+      place,
+      address,
+      modality,
+      meetingLink,
+      phoneNumber,
+      priority,
+      visibility,
+    } = changes;
+    const fields = {
+      title,
+      reason,
+      place,
+      address,
+      modality,
+      meetingLink,
+      phoneNumber,
+      priority,
+      visibility,
+    };
+    setAllDay({ endDate, busy });
+    setCategoryIds(categoryIds);
+    setCustomModalityId(customModalityId);
+    if (schedule.day !== startDate)
+      applySchedule({ ...schedule, day: startDate });
+    setDraft((old) => ({ ...old, ...fields }));
+    setCivil(null);
+    heading.current?.focus();
+  }
   const update = (key: keyof Draft, value: string) =>
     setDraft((old) => ({ ...old, [key]: value }));
   async function loadDeletionPreview() {
@@ -367,9 +482,18 @@ export function AppointmentEditor({
       busy ||
       pending ||
       inFlight.current ||
+      (mode === "create" && !calendarId.trim()) ||
       (mode === "delete" && !deletionPreview)
     )
       return;
+    if (
+      (mode === "create" || mode === "edit") &&
+      ((schedule.from && !draft.startsAt) ||
+        (!removeEnd && schedule.until && !draft.endsAt))
+    ) {
+      setOutcome("invalidTime");
+      return;
+    }
     if (mode === "edit" && !editImpact) {
       setOutcome("invalid");
       return;
@@ -466,7 +590,7 @@ export function AppointmentEditor({
         path: "/api/v1/appointments/",
         body: {
           requestKey,
-          calendarId: draft.calendarId,
+          calendarId,
           ...(categoryIds.length ? { categoryIds: [...categoryIds] } : {}),
           title: draft.title,
           reason: draft.reason,
@@ -496,7 +620,7 @@ export function AppointmentEditor({
   return (
     <section className="editor appointment-form" aria-labelledby="editor-title">
       <header className="appointment-form__header">
-        {onBack && (
+        {onBack && !civil && (
           <button
             type="button"
             className="appointment-form__back"
@@ -517,13 +641,20 @@ export function AppointmentEditor({
                   ? t.delete
                   : t.cancel}
         </h2>
-        <p>
-          {locale === "es-MX"
-            ? "Organiza los detalles y revisa la información antes de continuar."
-            : "Organize the details and review the information before continuing."}
-        </p>
+        <p>{es ? "Mi agenda" : "My agenda"}</p>
       </header>
-      <div className="appointment-form__layout">
+      {civil && (
+        <div className="av-tools av-civil av-civil-editor">
+          <CivilAppointments
+            preset={civil}
+            locale={locale}
+            calendarId={calendarId}
+            onReturn={resumeTimed}
+            onUnauthorized={onUnauthorized}
+          />
+        </div>
+      )}
+      <div hidden={!!civil} className="appointment-form__layout">
         <div className="appointment-form__main">
           {appointment && (
             <>
@@ -595,6 +726,7 @@ export function AppointmentEditor({
           )}
           {outcome && (
             <p
+              ref={feedback}
               className="notice"
               role={outcome === "success" ? "status" : "alert"}
             >
@@ -614,34 +746,7 @@ export function AppointmentEditor({
                   className="appointment-form__fields"
                   disabled={Boolean(pending) || busy}
                 >
-                  <div className="appointment-form__section">
-                    <div className="appointment-form__section-title">
-                      <span>01</span>
-                      <div>
-                        <h3>
-                          {locale === "es-MX"
-                            ? "Información de la cita"
-                            : "Appointment information"}
-                        </h3>
-                        <p>
-                          {locale === "es-MX"
-                            ? "Lo esencial para identificarla."
-                            : "The essentials to identify it."}
-                        </p>
-                      </div>
-                    </div>
-                    {mode === "edit" && (
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={editImpact}
-                          onChange={(e) => setEditImpact(e.target.checked)}
-                        />
-                        {locale === "es-MX"
-                          ? "Acepto que se cancelen los avisos pendientes y que los responsables deban dar un nuevo acuse. Podré configurar nuevos avisos."
-                          : "I understand pending reminders will be cancelled and assignees must acknowledge the new revision. I can configure new reminders."}
-                      </label>
-                    )}
+                  <div className="appointment-form__section av-essentials">
                     <label>
                       {t.title}
                       <input
@@ -649,27 +754,7 @@ export function AppointmentEditor({
                         value={draft.title}
                         onChange={(e) => update("title", e.target.value)}
                       />
-                    </label>
-                    <label>
-                      {t.reason}
-                      <input
-                        required
-                        value={draft.reason}
-                        onChange={(e) => update("reason", e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      {t.priority}
-                      <select
-                        value={draft.priority}
-                        onChange={(e) => update("priority", e.target.value)}
-                      >
-                        <option value="LOW">{t.low}</option>
-                        <option value="NORMAL">{t.normal}</option>
-                        <option value="HIGH">{t.high}</option>
-                        <option value="URGENT">{t.urgent}</option>
-                      </select>
-                    </label>
+                    </label>{" "}
                     <label>
                       {t.visibility}
                       <select
@@ -681,99 +766,17 @@ export function AppointmentEditor({
                         <option value="SHARED">{t.shared}</option>
                       </select>
                     </label>
-                  </div>
-                  <div className="appointment-form__section">
-                    <div className="appointment-form__section-title">
-                      <span>02</span>
-                      <div>
-                        <h3>
-                          {locale === "es-MX"
-                            ? "Fecha y horario"
-                            : "Date and time"}
-                        </h3>
-                        <p>
-                          {locale === "es-MX"
-                            ? "Elige cuándo programarla."
-                            : "Choose when to schedule it."}
-                        </p>
-                      </div>
-                    </div>
-                    {mode === "create" && (
-                      <AppointmentSchedule
-                        key={
-                          draft.timeZone ||
-                          Intl.DateTimeFormat().resolvedOptions().timeZone
-                        }
-                        locale={locale}
-                        zone={draft.timeZone}
-                        resolve={resolveTime}
-                        change={(startsAt, endsAt, timeZone) =>
-                          setDraft((old) => ({
-                            ...old,
-                            startsAt,
-                            endsAt,
-                            timeZone,
-                          }))
-                        }
-                        chooseCivil={
-                          onCivil
-                            ? (type, startDate) =>
-                                onCivil({
-                                  type,
-                                  startDate:
-                                    startDate || draft.startsAt.slice(0, 10),
-                                  categoryIds,
-                                  customModalityId,
-                                  modality: draft.modality,
-                                  meetingLink: draft.meetingLink,
-                                  phoneNumber: draft.phoneNumber,
-                                  title: draft.title,
-                                  reason: draft.reason,
-                                  place: draft.place,
-                                  address: draft.address,
-                                  priority: draft.priority,
-                                  visibility: draft.visibility,
-                                })
-                            : undefined
-                        }
-                      />
-                    )}
-                    <label>
-                      {t.zone}
-                      <input
-                        required
-                        list={timeZoneListId}
-                        value={draft.timeZone}
-                        onChange={(e) => update("timeZone", e.target.value)}
-                      />
-                    </label>
-                    <datalist id={timeZoneListId}>
-                      {timeZones.map((timeZone) => (
-                        <option key={timeZone} value={timeZone} />
-                      ))}
-                    </datalist>
-                    <p className="muted">{t.timeHint}</p>
-                    <label>
-                      {t.start}
-                      <input
-                        required
-                        value={draft.startsAt}
-                        onChange={(e) => update("startsAt", e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      {t.end}
-                      <input
-                        required={
-                          mode === "edit" &&
-                          Boolean(appointment?.endsAt) &&
-                          !removeEnd
-                        }
-                        disabled={removeEnd}
-                        value={draft.endsAt}
-                        onChange={(e) => update("endsAt", e.target.value)}
-                      />
-                    </label>
+                    <AppointmentSchedule
+                      locale={locale}
+                      value={schedule}
+                      change={applySchedule}
+                      removeEnd={removeEnd}
+                      chooseCivil={
+                        mode === "create" && onCivilCreated
+                          ? chooseCivil
+                          : undefined
+                      }
+                    />
                     {mode === "edit" && appointment?.endsAt && (
                       <label>
                         <input
@@ -781,29 +784,64 @@ export function AppointmentEditor({
                           checked={removeEnd}
                           onChange={(e) => {
                             setRemoveEnd(e.target.checked);
-                            if (e.target.checked) update("endsAt", "");
+                            if (e.target.checked) manualTime("endsAt", "");
                           }}
                         />{" "}
                         {t.removeEnd}
                       </label>
                     )}
-                  </div>
-                  <div className="appointment-form__section">
-                    <div className="appointment-form__section-title">
-                      <span>03</span>
-                      <div>
-                        <h3>
-                          {locale === "es-MX"
-                            ? "Modalidad y lugar"
-                            : "Format and location"}
-                        </h3>
-                        <p>
-                          {locale === "es-MX"
-                            ? "Agrega los detalles de la cita."
-                            : "Add the appointment details."}
-                        </p>
+                    <details className="av-exact">
+                      <summary>
+                        {es ? "Zona horaria" : "Time zone"} ·{" "}
+                        {draft.timeZone.replaceAll("_", " ")}
+                      </summary>
+                      <div className="appointment-form__section">
+                        {" "}
+                        <label>
+                          {t.zone}
+                          <input
+                            list={timeZoneListId}
+                            value={draft.timeZone}
+                            onChange={(e) =>
+                              applySchedule(schedule, e.target.value)
+                            }
+                          />
+                        </label>
+                        <datalist id={timeZoneListId}>
+                          {timeZones.map((timeZone) => (
+                            <option key={timeZone} value={timeZone} />
+                          ))}
+                        </datalist>
+                        <p className="muted">{t.timeHint}</p>
+                        <label>
+                          {t.start}
+                          <input
+                            value={draft.startsAt}
+                            onChange={(e) =>
+                              manualTime("startsAt", e.target.value)
+                            }
+                          />
+                        </label>
+                        <label>
+                          {t.end}
+                          <input
+                            disabled={removeEnd}
+                            value={draft.endsAt}
+                            onChange={(e) =>
+                              manualTime("endsAt", e.target.value)
+                            }
+                          />
+                        </label>
                       </div>
-                    </div>
+                    </details>
+                    <label>
+                      {t.reason}
+                      <input
+                        required
+                        value={draft.reason}
+                        onChange={(e) => update("reason", e.target.value)}
+                      />
+                    </label>{" "}
                     <label>
                       {t.place}
                       <input
@@ -880,78 +918,79 @@ export function AppointmentEditor({
                       />
                     </label>
                   </div>
-                  <div className="appointment-form__section">
-                    <div className="appointment-form__section-title">
-                      <span>04</span>
-                      <div>
-                        <h3>
-                          {locale === "es-MX"
-                            ? "Personas y categorías"
-                            : "People and categories"}
-                        </h3>
-                        <p>
-                          {locale === "es-MX"
-                            ? "Organiza tu cita."
-                            : "Organize your appointment."}
-                        </p>
-                      </div>
-                    </div>
-                    {mode === "create" && (
-                      <>
-                        <label>
-                          {t.calendarId}
-                          <input
-                            required
-                            value={draft.calendarId}
-                            onChange={(e) =>
-                              update("calendarId", e.target.value)
-                            }
-                          />
-                        </label>
+                  <details className="av-extra">
+                    <summary>
+                      {es ? "Más opciones" : "More options"}
+                      <small>
+                        {es
+                          ? "Prioridad, categorías y personas"
+                          : "Priority, categories and people"}
+                      </small>
+                    </summary>
+                    <div className="appointment-form__section">
+                      <label>
+                        {t.priority}
+                        <select
+                          value={draft.priority}
+                          onChange={(e) => update("priority", e.target.value)}
+                        >
+                          <option value="LOW">{t.low}</option>
+                          <option value="NORMAL">{t.normal}</option>
+                          <option value="HIGH">{t.high}</option>
+                          <option value="URGENT">{t.urgent}</option>
+                        </select>
+                      </label>{" "}
+                      {mode === "create" && (
                         <CreateCategorySelector
+                          compact
                           locale={locale}
                           selected={categoryIds}
                           onChange={setCategoryIds}
                           disabled={Boolean(pending) || busy}
                           onUnauthorized={onUnauthorized}
                         />
-                      </>
-                    )}
-                    {onPeople && (
-                      <button type="button" onClick={onPeople}>
-                        {locale === "es-MX"
-                          ? "Gestionar colaboración"
-                          : "Manage collaboration"}
-                      </button>
-                    )}
-                    {mode === "create" && onCivil && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onCivil({
-                            type: "DATE_ONLY",
-                            startDate: draft.startsAt.slice(0, 10),
-                            title: draft.title,
-                            reason: draft.reason,
-                            place: draft.place,
-                            address: draft.address,
-                            priority: draft.priority,
-                            visibility: draft.visibility,
-                          })
-                        }
-                      >
-                        {locale === "es-MX"
-                          ? "Repetir cita sin hora"
-                          : "Repeat an untimed appointment"}
-                      </button>
-                    )}
-                  </div>
+                      )}
+                      {onPeople && (
+                        <button type="button" onClick={onPeople}>
+                          {locale === "es-MX"
+                            ? "Gestionar colaboración"
+                            : "Manage collaboration"}
+                        </button>
+                      )}
+                      {mode === "create" && onCivilCreated && (
+                        <button
+                          type="button"
+                          onClick={() => chooseCivil("DATE_ONLY", true)}
+                        >
+                          {es
+                            ? "Repetir cita sin hora"
+                            : "Repeat an untimed appointment"}
+                        </button>
+                      )}
+                    </div>
+                  </details>
+                  {mode === "edit" && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={editImpact}
+                        onChange={(e) => setEditImpact(e.target.checked)}
+                      />
+                      {locale === "es-MX"
+                        ? "Acepto que se cancelen los avisos pendientes y que los responsables deban dar un nuevo acuse. Podré configurar nuevos avisos."
+                        : "I understand pending reminders will be cancelled and assignees must acknowledge the new revision. I can configure new reminders."}
+                    </label>
+                  )}
                 </fieldset>
               )}
               {!pending && (
                 <button
                   className="primary"
-                  disabled={busy || (mode === "delete" && !deletionPreview)}
+                  disabled={
+                    busy ||
+                    (mode === "create" && !calendarId.trim()) ||
+                    (mode === "delete" && !deletionPreview)
+                  }
                 >
                   {busy
                     ? t.sent
@@ -1035,36 +1074,24 @@ export function AppointmentEditor({
             {outcome === "success" ? t.close : t.back}
           </button>
         </div>
-        <aside className="appointment-form__aside">
-          <div className="appointment-form__aside-icon" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 16 16" focusable="false">
-              <path
-                fill="currentColor"
-                d="M8 0Q9 7 16 8Q9 9 8 16Q7 9 0 8Q7 7 8 0Z"
-              />
-            </svg>
-          </div>
-          <h3>
-            {locale === "es-MX"
-              ? "Una cita clara, paso a paso"
-              : "A clear appointment, step by step"}
-          </h3>
-          <p>
-            {locale === "es-MX"
-              ? "Completa los datos obligatorios y revisa los detalles antes de guardar."
-              : "Complete the required fields and review the details before saving."}
-          </p>
-          <hr />
-          <strong>{locale === "es-MX" ? "Resumen" : "Summary"}</strong>
-          <p>
-            {draft.title || (locale === "es-MX" ? "Sin título" : "Untitled")}
-          </p>
-          <p>
-            {draft.startsAt ||
-              (locale === "es-MX" ? "Sin horario" : "No time selected")}
-          </p>
-          <p>{draft.timeZone}</p>
-        </aside>
+        {(mode === "edit" || mode === "create") && (
+          <details className="av-summary">
+            <summary>{es ? "Resumen" : "Summary"}</summary>
+            <strong>{draft.title || (es ? "Sin título" : "Untitled")}</strong>
+            <p>
+              {matchesZone(draft.startsAt, draft.timeZone)
+                ? new Intl.DateTimeFormat(locale, {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                    timeZone: draft.timeZone,
+                  }).format(new Date(draft.startsAt))
+                : es
+                  ? "Sin horario"
+                  : "No time selected"}{" "}
+              · {draft.timeZone}
+            </p>
+          </details>
+        )}
       </div>
     </section>
   );

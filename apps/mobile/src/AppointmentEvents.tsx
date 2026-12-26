@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -19,6 +20,7 @@ export function AppointmentEvents({
   appointmentId: string;
   onUnauthorized(): void;
 }) {
+  const { themed } = useNativeTheme();
   const es = locale === "es-MX";
   const [items, setItems] = useState<Event[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -81,27 +83,29 @@ export function AppointmentEvents({
       accessibilityState={{ disabled: busy }}
       disabled={busy}
       onPress={action}
-      style={{ padding: 10, borderWidth: 1 }}
+      style={[themed.outline, { padding: 10, borderWidth: 1 }]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header">
+      <Text style={themed.text} accessibilityRole="header">
         {es ? "Eventos registrados" : "Recorded events"}
       </Text>
       {button(es ? "Consultar eventos" : "Load events", () => void load())}
       {error && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es ? "No se pudieron cargar los eventos." : "Could not load events."}
         </Text>
       )}
       {loaded && !items.length && (
-        <Text>{es ? "Sin eventos registrados." : "No recorded events."}</Text>
+        <Text style={themed.text}>
+          {es ? "Sin eventos registrados." : "No recorded events."}
+        </Text>
       )}
       {items.map((item) => (
-        <Text key={item.id}>
+        <Text style={themed.text} key={item.id}>
           {item.operation} ·{" "}
           {new Intl.DateTimeFormat(locale, {
             dateStyle: "medium",

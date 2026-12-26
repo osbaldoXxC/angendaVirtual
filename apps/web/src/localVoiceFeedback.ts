@@ -2,6 +2,16 @@ import type { VoicePreferences } from "./VoicePrivacyPanel";
 
 /** Fixed public Spanish notices played only by an on-device browser voice. */
 export type VoiceNotice =
+  | "askTime"
+  | "askPeriod"
+  | "askAfternoon"
+  | "confirmVisit"
+  | "clarifyConfirm"
+  | "askPlace"
+  | "askPurpose"
+  | "askMode"
+  | "askAddress"
+  | "reviewVisit"
   | "review"
   | "proposal"
   | "answer"
@@ -9,11 +19,25 @@ export type VoiceNotice =
   | "unsupported"
   | "unavailable"
   | "applied"
+  | "createdCall"
   | "discarded"
   | "overlap";
 export type Playback = "idle" | "playing" | "paused" | "unavailable";
 
 const notices: Record<VoiceNotice, string> = {
+  askAfternoon:
+    "¿Por la mañana o por la tarde? También puedes decir la hora completa.",
+  clarifyConfirm:
+    "No me quedó claro. Revisa la frase en pantalla o usa el botón.",
+  confirmVisit: "La propuesta está en pantalla. ¿Confirmas la cita?",
+  askTime: "Me falta la hora. ¿A qué hora quieres ir?",
+  askPeriod:
+    "¿Por la mañana o por la noche? También puedes decir la hora completa.",
+  askPlace: "Me falta el lugar. ¿Dónde será la cita?",
+  askPurpose: "¿Me puedes decir para qué es la cita?",
+  askMode: "¿La cita es presencial, virtual o telefónica?",
+  askAddress: "Me falta la dirección. ¿Me la puedes decir?",
+  reviewVisit: "Ya tengo los datos. Revisa el resumen en la aplicación.",
   review: "Revisa la transcripción antes de continuar.",
   proposal: "Hay una propuesta para revisar.",
   answer: "La respuesta está disponible para revisar.",
@@ -22,6 +46,7 @@ const notices: Record<VoiceNotice, string> = {
     "No tengo autorización para realizar esa acción y no fui desarrollado para esa función",
   unavailable: "El servicio no está disponible.",
   applied: "La operación se aplicó.",
+  createdCall: "Listo, tu cita quedó agendada.",
   discarded: "La propuesta se descartó.",
   overlap: "Hay un cruce de horario para revisar.",
 };
@@ -89,9 +114,8 @@ export function createLocalVoiceFeedback(onState: (state: Playback) => void) {
     utterance.onpause = null;
     utterance.onresume = null;
   };
-  function play(notice: VoiceNotice, rate: number) {
+  function playText(text: string, rate: number, onSpoken?: () => void) {
     if (
-      !Object.prototype.hasOwnProperty.call(notices, notice) ||
       typeof rate !== "number" ||
       !Number.isFinite(rate) ||
       rate < 0.5 ||
@@ -119,7 +143,7 @@ export function createLocalVoiceFeedback(onState: (state: Playback) => void) {
         emit("unavailable");
         return;
       }
-      const utterance = new window.SpeechSynthesisUtterance(notices[notice]);
+      const utterance = new window.SpeechSynthesisUtterance(text);
       utterance.lang = voice.lang;
       utterance.voice = voice;
       utterance.rate = rate;
@@ -136,6 +160,7 @@ export function createLocalVoiceFeedback(onState: (state: Playback) => void) {
           detach(utterance);
           current = undefined;
           emit("idle");
+          if (noticePlayback.started) onSpoken?.();
         }
       };
       utterance.onerror = () => {
@@ -219,5 +244,39 @@ export function createLocalVoiceFeedback(onState: (state: Playback) => void) {
     }
     if (!current) emit(next);
   }
-  return { play, pause, resume, stop: () => finish("idle") };
+  function play(notice: VoiceNotice, rate: number, onSpoken?: () => void) {
+    if (Object.hasOwn(notices, notice))
+      playText(notices[notice], rate, onSpoken);
+  }
+  function confirmTime(
+    startsAt: string,
+    timeZone: string,
+    preferences: VoicePreferences,
+    onSpoken?: () => void,
+  ) {
+    if (
+      ownValue(preferences, "notices") !== true ||
+      typeof document === "undefined" ||
+      document.visibilityState !== "visible"
+    )
+      return;
+    if (ownValue(preferences, "time") !== true)
+      return play("confirmVisit", preferences.rate, onSpoken);
+    let time: string;
+    try {
+      time = new Intl.DateTimeFormat("es-MX", {
+        timeZone,
+        dateStyle: "long",
+        timeStyle: "short",
+      }).format(new Date(startsAt));
+    } catch {
+      return play("confirmVisit", preferences.rate, onSpoken);
+    }
+    playText(
+      "La cita sería el " + time + ". ¿Confirmas la cita?",
+      preferences.rate,
+      onSpoken,
+    );
+  }
+  return { play, confirmTime, pause, resume, stop: () => finish("idle") };
 }

@@ -1,3 +1,4 @@
+import { useNativeTheme } from "./native-theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { createMobileSession } from "./session/mobile-session";
@@ -29,6 +30,7 @@ export function SelectAssignedForRequest({
     version: number;
   }): void;
 }) {
+  const { themed } = useNativeTheme();
   const es = locale === "es-MX",
     generation = useRef(0),
     flight = useRef(false);
@@ -158,19 +160,22 @@ export function SelectAssignedForRequest({
       accessibilityState={{ disabled: busy }}
       disabled={busy}
       onPress={action}
-      style={{
-        minHeight: 44,
-        padding: 10,
-        borderWidth: 1,
-        opacity: busy ? 0.6 : 1,
-      }}
+      style={[
+        themed.outline,
+        {
+          minHeight: 44,
+          padding: 10,
+          borderWidth: 1,
+          opacity: busy ? 0.6 : 1,
+        },
+      ]}
     >
-      <Text>{label}</Text>
+      <Text style={themed.text}>{label}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 8 }}>
-      <Text>
+      <Text style={themed.text}>
         {es
           ? "Elige una de tus asignaciones vigentes para solicitar su reasignación."
           : "Choose one of your current assignments to request reassignment."}
@@ -204,7 +209,7 @@ export function SelectAssignedForRequest({
           () => void load(owner, cursor),
         )}
       {error && (
-        <Text accessibilityRole="alert">
+        <Text style={themed.text} accessibilityRole="alert">
           {es
             ? "No se pudieron cargar las asignaciones. Puedes introducir los datos manualmente."
             : "Could not load assignments. You can enter the details manually."}
