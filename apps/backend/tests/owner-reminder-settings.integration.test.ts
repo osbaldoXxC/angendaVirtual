@@ -3,6 +3,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { issueAuthenticatedSession } from "../src/session-tokens.js";
+import { setTimedAppointmentCategories } from "../src/categories.js";
 import { shareAppointment } from "../src/appointment-privacy.js";
 import { querySharedAgenda } from "../src/shared-agenda.js";
 import { listAppointmentComments } from "../src/appointment-comments.js";
@@ -38,6 +39,8 @@ describe.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
       linkId = randomUUID(),
       selectedId = randomUUID(),
       inheritedId = randomUUID(),
+      noAlertsId = randomUUID(),
+      categoryId = randomUUID(),
       legacyId = randomUUID(),
       calendarId = randomUUID(),
       appointmentId = randomUUID();
@@ -69,7 +72,13 @@ describe.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
         else if (user === otherId) other = session.accessToken;
         else included = session.accessToken;
       }
-      for (const id of [appointmentId, selectedId, inheritedId, legacyId])
+      for (const id of [
+        appointmentId,
+        selectedId,
+        inheritedId,
+        legacyId,
+        noAlertsId,
+      ])
         await db.timedAppointment.create({
           data: {
             id,
@@ -93,6 +102,10 @@ describe.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
       await db.$executeRaw`DELETE FROM scheduled_reminders WHERE owner_id = ${ownerId}::uuid`;
       await db.$executeRaw`DELETE FROM appointment_reminder_preferences WHERE appointment_id IN (SELECT id FROM timed_appointments WHERE owner_id = ${ownerId}::uuid)`;
       await db.$executeRaw`DELETE FROM general_reminder_preferences WHERE user_id = ${ownerId}::uuid`;
+      await db.$executeRaw`DELETE FROM timed_appointment_category_revisions WHERE appointment_id = ${noAlertsId}::uuid`;
+      await db.$executeRaw`DELETE FROM timed_appointment_category_sets WHERE appointment_id = ${noAlertsId}::uuid`;
+      await db.$executeRaw`DELETE FROM timed_appointment_categories WHERE appointment_id = ${noAlertsId}::uuid`;
+      await db.$executeRaw`DELETE FROM categories WHERE id = ${categoryId}::uuid`;
       await db.timedAppointmentMutationReceipt.deleteMany({
         where: { ownerId },
       });
@@ -188,6 +201,52 @@ describe.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
             )
           ).status,
         ).toBe("invalid");
+      });
+    });
+    it("preserves the explicit choice of no reminders when categories change", async () => {
+      await withSyntheticCustody(async (guarded) => {
+        const previous = await getOwnerReminderSettings(
+          guarded,
+          owner,
+          noAlertsId,
+          clock,
+        );
+        if (previous.status !== "ok")
+          throw new Error("Missing reminder settings");
+        expect(previous.offsetsMs).toBeNull();
+        expect(
+          await saveOwnerReminderSettings(
+            guarded,
+            owner,
+            {
+              appointmentId: noAlertsId,
+              revision: 1,
+              confirmed: true,
+              saveAsDefault: false,
+              offsetsMs: [],
+              observedOffsetsMs: null,
+              observedDefaultsMs: previous.defaultsMs,
+            },
+            clock,
+          ),
+        ).toMatchObject({ status: "ok", offsetsMs: [] });
+        await db.$executeRaw`INSERT INTO categories (id,owner_id,name,color,created_at) VALUES (${categoryId}::uuid,${ownerId}::uuid,'Prueba','azul',${now})`;
+        expect(
+          await setTimedAppointmentCategories(
+            guarded,
+            owner,
+            noAlertsId,
+            {
+              requestKey: randomUUID(),
+              baseVersion: 1,
+              categoryIds: [categoryId],
+            },
+            clock,
+          ),
+        ).toMatchObject({ status: "applied", version: 2 });
+        expect(
+          await getOwnerReminderSettings(guarded, owner, noAlertsId, clock),
+        ).toMatchObject({ status: "ok", revision: 2, offsetsMs: [] });
       });
     });
     it("keeps legacy reminders eligible when an inherited interval is removed from defaults", async () => {

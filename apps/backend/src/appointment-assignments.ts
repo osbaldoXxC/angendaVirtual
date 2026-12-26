@@ -207,7 +207,9 @@ export async function assignAppointment(
       await tx.$executeRaw`INSERT INTO internal_notification_outbox (notification_id, created_at) VALUES (${notificationId}::uuid, ${now})`;
     }
     await tx.$executeRaw`
-      UPDATE timed_appointments SET version = ${version} WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid
+      UPDATE timed_appointments SET
+      owner_reminders_revision = CASE WHEN owner_reminders_revision = version THEN ${version}::integer ELSE NULL END,
+      version = ${version} WHERE id = ${target.data}::uuid AND owner_id = ${actor.userId}::uuid
     `;
     await tx.$executeRaw`
       INSERT INTO appointment_acknowledgments (assignment_id, revision, created_at)
