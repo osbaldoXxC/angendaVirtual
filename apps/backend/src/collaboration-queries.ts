@@ -1,3 +1,4 @@
+import { teamAlias } from "./team-directory.js";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
@@ -43,6 +44,10 @@ export async function listOwnAssistantLinks(
         id: row.id,
         ownerId: row.owner_id,
         assistantId: row.assistant_id,
+        alias: teamAlias(
+          row.owner_id,
+          row.owner_id === actor.userId ? row.assistant_id : row.owner_id,
+        ),
         revision: row.revision,
         role: row.owner_id === actor.userId ? "OWNER" : "ASSISTANT",
       })),
@@ -51,6 +56,13 @@ export async function listOwnAssistantLinks(
   });
 }
 
+function proposalAlias(owner: string, patch: unknown) {
+  const id = (patch as { reassignment?: { targetAssigneeId?: unknown } } | null)
+    ?.reassignment?.targetAssigneeId;
+  return typeof id === "string" && uuid.safeParse(id).success
+    ? teamAlias(owner, id)
+    : undefined;
+}
 type RequestRow = {
   id: string;
   owner_id: string;
@@ -116,6 +128,11 @@ export async function queryOwnChangeRequests(
       requesterId: row.requester_id,
       role: row.owner_id === actor.userId ? "OWNER" : "REQUESTER",
       appointmentId: row.appointment_id,
+      appointmentTitle: row.current_title,
+      alias: teamAlias(
+        row.owner_id,
+        row.owner_id === actor.userId ? row.requester_id : row.owner_id,
+      ),
       baseVersion: row.base_version,
       status:
         row.status === "PENDING" && row.expires_at <= now
@@ -127,6 +144,7 @@ export async function queryOwnChangeRequests(
       ...(query.kind === "detail"
         ? {
             patch: row.patch,
+            targetAlias: proposalAlias(row.owner_id, row.patch),
             reason: row.reason,
             current: {
               title: row.current_title,

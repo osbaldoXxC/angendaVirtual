@@ -1,3 +1,4 @@
+import { teamAlias } from "./team-directory.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
@@ -112,7 +113,11 @@ export async function previewPrivatization(
       viewerLinks: data.row.viewer_links,
       removedAssignments: data.assignments
         .filter((a) => a.assignee_id !== actor.userId)
-        .map((a) => ({ id: a.id, assigneeId: a.assignee_id })),
+        .map((a) => ({
+          id: a.id,
+          assigneeId: a.assignee_id,
+          alias: teamAlias(actor.userId, a.assignee_id),
+        })),
       impactToken: impact(
         actor.userId,
         target.data,

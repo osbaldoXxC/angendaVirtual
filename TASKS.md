@@ -1,5 +1,15 @@
 # Tablero de tareas
 
+### W02-UX · Agenda y Equipo
+
+IN_PROGRESS · Codex · Máquina A · base b6bf2e6 · lease W02-UX · 2026-12-27 22:12 UTC. Petición del propietario. Desarrollo local con autorización de ampliar las proyecciones y publicar únicamente el lease. Sin contratos congelados, dependencias nuevas ni cambios de permisos.
+
+- Objetivo. Agendas compartidas y acciones desde cada cita, colaboradores con alias, bandejas por rol y comparación de propuestas. AP1089–1091, autorización vigente, accesibilidad y reflujo.
+- Rutas web en `apps/web/src/` — AgendaApp.tsx, CalendarViews.tsx, Collaboration.tsx, CollaborationLists.tsx, SharedAgenda.tsx, SharedAcknowledge.tsx, AssignmentPanel.tsx, AssignResponsible.tsx, AppointmentPrivacyDialog.tsx, PrivatizeAppointment.tsx, ReassignmentProposal.tsx, SelectAssignedForRequest.tsx, ApproveChangeRequest.tsx, collaboration-messages.ts, collaboration-list-messages.ts, acknowledgment-messages.ts, assignment-messages.ts, shared-agenda-messages.ts y workspace-design.css.
+- Backend en `apps/backend/src/` — collaboration-queries.ts, shared-agenda.ts, assigned-agenda.ts, assignment-acknowledgments.ts, appointment-privacy.ts y team-directory.ts. Contrato en `docs/backend/AUTORIZACIONES-API.md`. Seguimiento en `TASKS.md`.
+- Pruebas en `apps/backend/tests/{owner-reminder-settings.integration,team-directory}.test.ts` y `apps/web/tests/{assistant-chat,compact-agenda,team-flow,calendar-navigation}.test.cjs`, `apps/web/tests/coverage-web-{app,approval,assigned,collaboration,decisions,links,panelassign,responsible,shared,visibility}.test.tsx` y `apps/web/tests/collaboration/{accessibility,actions}.test.tsx`.
+
+
 ### W01-COMPACTA · Configuración web y duración de recordatorios
 
 Prueba local en Windows sobre `56b8e6b` con cambios sin confirmar. `pnpm verify` PASS con seis procesadores disponibles para la ejecución (8 738 pruebas Vitest, 37 omitidas y 35 pruebas web). Edge verificó la ocultación de Organización y su acceso en modo pendiente, la captura de 17 min, 1 h 25 min y 3 h, el rechazo de 60 min en modo combinado y la conservación de duraciones al guardar. Verificación visual en 320 y 390 px. Sin cambios en el backend ni despliegue en esta tarea.

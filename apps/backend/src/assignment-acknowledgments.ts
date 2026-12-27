@@ -1,3 +1,4 @@
+import { teamAlias } from "./team-directory.js";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
@@ -90,6 +91,8 @@ export async function listAppointmentAssignments(
       items: page.map((row) => ({
         id: row.id,
         assigneeId: row.assignee_id,
+        alias: teamAlias(scope.owner_id, row.assignee_id),
+        isMine: row.assignee_id === actor.userId,
         createdAt: row.created_at,
         completedAt:
           row.completed_revision === appointment.version
