@@ -1,3 +1,4 @@
+import { Collaboration, NotificationInbox, SharedAgenda } from "./sections";
 import { LoadingSkeleton } from "./LoadingSkeleton";
 import { ConnectionPanel } from "./ConnectionPanel";
 import { AriLogin, LoginIcon, PasswordToggle } from "./AriLogin";
@@ -9,7 +10,6 @@ import { DateRangeSearch } from "./DateRangeSearch";
 import { Categories } from "./Categories";
 import { CustomModalities } from "./CustomModalities";
 import { RecoveryCodes } from "./RecoveryCodes";
-import { NotificationInbox } from "./NotificationInbox";
 import { ReminderPreferences } from "./ReminderPreferences";
 import { ShareAppointment } from "./ShareAppointment";
 import { CivilAppointments } from "./CivilAppointments";
@@ -21,6 +21,7 @@ import { AppointmentVisibilityButton } from "./AppointmentVisibilityButton";
 import { HistoricalCorrection } from "./HistoricalCorrection";
 import { PrivatizeAppointment } from "./PrivatizeAppointment";
 import {
+  Suspense,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -41,13 +42,11 @@ import {
   type EditableAppointment,
 } from "./AppointmentEditor";
 import { editorMessages } from "./editor-messages";
-import { Collaboration } from "./Collaboration";
 import { SessionManager } from "./SessionManager";
 import { DeletedAppointments } from "./DeletedAppointments";
 import { AssignResponsible } from "./AssignResponsible";
 import { assignmentMessages } from "./assignment-messages";
 import { AssignmentPanel } from "./AssignmentPanel";
-import { SharedAgenda } from "./SharedAgenda";
 import { Comments } from "./Comments";
 import { Registration } from "./Registration";
 import {
@@ -101,9 +100,11 @@ type Appointment = EditableAppointment & {
 type Challenge = { challengeId: string; attemptToken: string };
 
 export function AgendaApp({
+  onSessionChecked,
   nluTransport,
   showPendingAgendaTools = false,
 }: {
+  onSessionChecked?(): void;
   nluTransport?: NluTransport;
   showPendingAgendaTools?: boolean;
 } = {}) {
@@ -112,6 +113,9 @@ export function AgendaApp({
   const night = useDarkTheme(theme);
   const t: Messages = messages[locale];
   const [stage, setStage] = useState<Stage>("checking");
+  useEffect(() => {
+    if (stage !== "checking") onSessionChecked?.();
+  }, [stage, onSessionChecked]);
   const [email, setEmail] = useState("");
   const [visiblePassword, setVisiblePassword] = useState(false);
   const [password, setPassword] = useState("");
@@ -120,7 +124,18 @@ export function AgendaApp({
   const [sessions, setSessions] = useState<Session[]>([]);
   const [selected, setSelected] = useState("");
   const [currentSession, setCurrentSession] = useState("");
-  const palette = usePalette(night, currentSession);
+  const [page, setPage] = useState<WorkspacePage>(currentSection);
+  const [agendaVisited, setAgendaVisited] = useState(false);
+  const [colorsStarted, setColorsStarted] = useState(false);
+  const showAgenda = page === "agenda" || agendaVisited;
+  const palette = usePalette(
+    night,
+    showAgenda || page === "settings" || colorsStarted ? currentSession : "",
+  );
+  useEffect(() => {
+    if (stage === "ready" && (showAgenda || page === "settings"))
+      setColorsStarted(true);
+  }, [stage, showAgenda, page]);
   const { clearOverrides, resetLocal: resetPalette } = palette;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<keyof Messages | null>(null);
@@ -132,7 +147,6 @@ export function AgendaApp({
     if (previous !== stage && previous !== "checking")
       authTitle.current?.focus();
   }, [stage]);
-  const [page, setPage] = useState<WorkspacePage>(currentSection);
   const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [preferredZone, setPreferredZone] = useState("");
   const defaultZone = preferredZone || deviceZone;
@@ -287,6 +301,8 @@ export function AgendaApp({
   const clearPrivate = useCallback(() => {
     generation.current++;
     setPage(currentSection());
+    setAgendaVisited(false);
+    setColorsStarted(false);
     readIds.current = new Set();
     setUnread(0);
     setAlertTarget(null);
@@ -407,9 +423,11 @@ export function AgendaApp({
     };
   }
 
+  const [rangeRevision, refreshRange] = useState(0);
   const loadAppointments = useCallback(
-    async (next?: string) => {
+    async (next?: string, initial = false) => {
       if (activeTurn !== generation.current) return;
+      if (!next && !initial) refreshRange((value) => value + 1);
       const request = ++listRequest.current;
       const current = () =>
         activeTurn === generation.current && request === listRequest.current;
@@ -462,8 +480,11 @@ export function AgendaApp({
     [activeTurn, expireSession],
   );
   useEffect(() => {
-    if (stage === "ready") void loadAppointments();
-  }, [stage, loadAppointments]);
+    if (stage === "ready" && page === "agenda" && !agendaVisited) {
+      setAgendaVisited(true);
+      void loadAppointments(undefined, true);
+    }
+  }, [stage, page, agendaVisited, loadAppointments]);
 
   async function start(event: FormEvent) {
     event.preventDefault();
@@ -1082,58 +1103,63 @@ export function AgendaApp({
                 {es ? "Volver a mi agenda" : "Back to my agenda"}
               </button>
               {sharedView && page === "agenda" && (
-                <SharedAgenda
-                  initial={alertTarget}
-                  locale={locale}
-                  onUnauthorized={expireSession}
-                />
+                <Suspense fallback={<LoadingSkeleton locale={locale} />}>
+                  <SharedAgenda
+                    initial={alertTarget}
+                    locale={locale}
+                    onUnauthorized={expireSession}
+                  />
+                </Suspense>
               )}
             </div>
             <div hidden={page !== "agenda" || sharedView} className="av-agenda">
-              <CalendarViews
-                civilRevision={civilRevision}
-                onAri={
-                  nluTransport && currentSession
-                    ? () => go("assistant")
-                    : undefined
-                }
-                onShared={() => {
-                  setSharedView(true);
-                  go("agenda", content.current);
-                }}
-                onCreate={(date) => {
-                  revealTools();
-                  setSelectedDay(date);
-                  if (document.activeElement instanceof HTMLButtonElement)
-                    openEditor("create", document.activeElement);
-                  else setEditor("create");
-                }}
-                onSearch={
-                  showPendingAgendaTools
-                    ? () => go("agenda", searchArea.current)
-                    : undefined
-                }
-                locale={locale}
-                appointments={appointments}
-                partial={listStatus !== "ready" || !!cursor}
-                disabled={
-                  busy ||
-                  editor !== null ||
-                  assignOpen ||
-                  privacyOpen ||
-                  shareOpen ||
-                  remindersOpen
-                }
-                onOpen={forActiveSession((id) => {
-                  const source = document.activeElement as HTMLElement | null;
-                  calendarDetailTrigger.current =
-                    source?.tagName === "BUTTON" ? source : null;
-                  setOpenCalendarDetail(true);
-                  setIdentifier(id);
-                  void find(null, id);
-                })}
-                onUnauthorized={expireSession}
-              />
+              {showAgenda && (
+                <CalendarViews
+                  rangeRevision={rangeRevision}
+                  civilRevision={civilRevision}
+                  onAri={
+                    nluTransport && currentSession
+                      ? () => go("assistant")
+                      : undefined
+                  }
+                  onShared={() => {
+                    setSharedView(true);
+                    go("agenda", content.current);
+                  }}
+                  onCreate={(date) => {
+                    revealTools();
+                    setSelectedDay(date);
+                    if (document.activeElement instanceof HTMLButtonElement)
+                      openEditor("create", document.activeElement);
+                    else setEditor("create");
+                  }}
+                  onSearch={
+                    showPendingAgendaTools
+                      ? () => go("agenda", searchArea.current)
+                      : undefined
+                  }
+                  locale={locale}
+                  appointments={appointments}
+                  partial={listStatus !== "ready" || !!cursor}
+                  disabled={
+                    busy ||
+                    editor !== null ||
+                    assignOpen ||
+                    privacyOpen ||
+                    shareOpen ||
+                    remindersOpen
+                  }
+                  onOpen={forActiveSession((id) => {
+                    const source = document.activeElement as HTMLElement | null;
+                    calendarDetailTrigger.current =
+                      source?.tagName === "BUTTON" ? source : null;
+                    setOpenCalendarDetail(true);
+                    setIdentifier(id);
+                    void find(null, id);
+                  })}
+                  onUnauthorized={expireSession}
+                />
+              )}
               <details
                 className="av-disclosure av-loaded"
                 ref={toolsGroup}
@@ -1782,34 +1808,36 @@ export function AgendaApp({
             </div>
             {page === "alerts" && (
               <div className="av-tools av-alerts">
-                <NotificationInbox
-                  active
-                  readIds={readIds.current}
-                  onCount={setUnread}
-                  locked={busy || appointmentLocked}
-                  onSettings={() => {
-                    setSettingsPanel("reminders");
-                    go("settings");
-                  }}
-                  onRequest={(id) => {
-                    go("requests");
-                    setAlertRequest(id);
-                  }}
-                  onOpen={(id, owner, edit) => {
-                    if (busy || appointmentLocked) return;
-                    go("agenda");
-                    if (owner) {
-                      setSharedView(true);
-                      setAlertTarget({ owner, id });
-                      return;
-                    }
-                    setOpenCalendarDetail(true);
-                    setIdentifier(id);
-                    void find(null, id, edit);
-                  }}
-                  locale={locale}
-                  onUnauthorized={expireSession}
-                />
+                <Suspense fallback={<LoadingSkeleton locale={locale} />}>
+                  <NotificationInbox
+                    active
+                    readIds={readIds.current}
+                    onCount={setUnread}
+                    locked={busy || appointmentLocked}
+                    onSettings={() => {
+                      setSettingsPanel("reminders");
+                      go("settings");
+                    }}
+                    onRequest={(id) => {
+                      go("requests");
+                      setAlertRequest(id);
+                    }}
+                    onOpen={(id, owner, edit) => {
+                      if (busy || appointmentLocked) return;
+                      go("agenda");
+                      if (owner) {
+                        setSharedView(true);
+                        setAlertTarget({ owner, id });
+                        return;
+                      }
+                      setOpenCalendarDetail(true);
+                      setIdentifier(id);
+                      void find(null, id, edit);
+                    }}
+                    locale={locale}
+                    onUnauthorized={expireSession}
+                  />
+                </Suspense>
               </div>
             )}
             <div
@@ -1947,11 +1975,13 @@ export function AgendaApp({
             </div>
             <div className="av-tools av-requests" hidden={page !== "requests"}>
               {page === "requests" && (
-                <Collaboration
-                  request={alertRequest}
-                  locale={locale}
-                  onUnauthorized={expireSession}
-                />
+                <Suspense fallback={<LoadingSkeleton locale={locale} />}>
+                  <Collaboration
+                    request={alertRequest}
+                    locale={locale}
+                    onUnauthorized={expireSession}
+                  />
+                </Suspense>
               )}
             </div>
           </>

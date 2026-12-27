@@ -35,15 +35,25 @@ for (const [scenario, steps] of Object.entries(traces))
         expect(createRoot).not.toHaveBeenCalled();
         expect(make).not.toHaveBeenCalled();
       } else {
-        await import("../src/main");
+        const { sessionChecked } = await import("../src/main");
         expect(createRoot).toHaveBeenCalledWith(root);
         expect(make).toHaveBeenCalledTimes(enabled ? 1 : 0);
         expect(render).toHaveBeenCalledWith(
           expect.objectContaining({
             type: app,
-            props: { nluTransport: enabled ? client : undefined },
+            props: {
+              nluTransport: enabled ? client : undefined,
+              onSessionChecked: expect.any(Function),
+            },
           }),
         );
+        const settled = vi.fn();
+        void sessionChecked.then(settled);
+        await Promise.resolve();
+        expect(settled).not.toHaveBeenCalled();
+        render.mock.calls[0][0].props.onSessionChecked();
+        await sessionChecked;
+        expect(settled).toHaveBeenCalledOnce();
       }
       expect(getElementById).toHaveBeenCalledWith("root");
     }

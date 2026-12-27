@@ -1,0 +1,80 @@
+#app-startup:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  background: radial-gradient(ellipse at 50% 38%, #fff 0%, #f1f5fe 80%);
+  color: #162e50;
+  font:
+    1rem/1.5 "Segoe UI",
+    system-ui,
+    sans-serif;
+  --startup-track: #dae4f7;
+  --startup-progress: #5841c1;
+}
+#app-startup .startup-panel {
+  display: grid;
+  justify-items: center;
+  max-width: min(23rem, 84vw);
+  padding: 2rem 0;
+  text-align: center;
+}
+#app-startup img {
+  object-fit: contain;
+  margin-bottom: 1rem;
+  border-radius: 22%;
+}
+#app-startup strong {
+  font-size: clamp(1.55rem, 4vw, 1.9rem);
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+}
+#app-startup p {
+  font-size: 0.94rem;
+  margin: 0.65rem 0 1.35rem;
+}
+#app-startup progress {
+  appearance: none;
+  inline-size: min(15rem, 72vw);
+  block-size: 0.375rem;
+  border: 0;
+  border-radius: 1rem;
+  background: var(--startup-track);
+  overflow: hidden;
+  accent-color: var(--startup-progress);
+}
+#app-startup progress::-webkit-progress-bar {
+  background: var(--startup-track);
+}
+#app-startup progress::-webkit-progress-value {
+  background: var(--startup-progress);
+  border-radius: 1rem;
+}
+#app-startup progress::-moz-progress-bar {
+  background: var(--startup-progress);
+}
+#app-startup button {
+  background: #513ab4;
+  color: white;
+  border: 0;
+  border-radius: 0.7rem;
+  font: inherit;
+  min-height: 44px;
+  padding: 0.5rem 1.25rem;
+  cursor: pointer;
+}
+@media (prefers-color-scheme: dark) {
+  #app-startup:not([hidden]) {
+    background: radial-gradient(ellipse at 50% 38%, #122b49, #061321 80%);
+    color: #f1f6ff;
+    --startup-track: #28425e;
+    --startup-progress: #a9a1ff;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #app-startup progress::-webkit-progress-value {
+    transition: inline-size 0.15s ease;
+  }
+}

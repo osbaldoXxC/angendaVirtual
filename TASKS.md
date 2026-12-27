@@ -2,7 +2,7 @@
 
 ### W02-UX · Arranque y temas
 
-IN_PROGRESS · Codex · base 02ca1e1 · mismo lease. Petición del propietario. Igualar geometría y tipografía en ambos temas, preparar recursos públicos al iniciar en segundo plano y limitar trabajo tras F5 manteniendo la navegación interna y la validación de sesión. Sin cambios de contratos, permisos ni dependencias. Archivos permitidos en `apps/web/index.html`, `apps/web/src/{bootstrap.ts,preload.worker.ts,sections.ts,startup.css,main.tsx,AgendaApp.tsx,CalendarViews.tsx,appearance.css,appointment-colors.ts}`, `apps/web/tests/{appearance,startup}.test.cjs` y `TASKS.md`. Evidencia visual parcial AP180–184 y AP1059–1082.
+IN_PROGRESS · Codex · base 02ca1e1 · mismo lease. Petición del propietario. Igualar geometría y tipografía en ambos temas, preparar recursos públicos al iniciar en segundo plano y limitar trabajo tras F5 manteniendo la navegación interna y la validación de sesión. Sin cambios de contratos, permisos ni dependencias. Archivos permitidos en `apps/web/index.html`, `apps/web/src/{bootstrap.ts,preload.worker.ts,sections.ts,startup.css,main.tsx,AgendaApp.tsx,CalendarViews.tsx,appearance.css,appointment-colors.ts}`, `apps/web/tests/{appearance,startup}.test.cjs`, `apps/web/tests/coverage-web-entry.test.tsx` y `TASKS.md`. Evidencia visual parcial AP180–184 y AP1059–1082.
 
 ### W02-UX · Colores por cuenta
 

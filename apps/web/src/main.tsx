@@ -8,4 +8,10 @@ const nluTransport =
   import.meta.env?.VITE_AGENDA_NLU_TEXT === "1"
     ? createHttpNluTransport()
     : undefined;
-createRoot(root).render(<AgendaApp nluTransport={nluTransport} />);
+let ready: () => void;
+export const sessionChecked = new Promise<void>((resolve) => {
+  ready = resolve;
+});
+createRoot(root).render(
+  <AgendaApp nluTransport={nluTransport} onSessionChecked={ready!} />,
+);

@@ -35,6 +35,7 @@ export function CalendarViews({
   onAri,
   onShared,
   onSearch,
+  rangeRevision,
   civilRevision,
 }: {
   locale: Locale;
@@ -47,6 +48,7 @@ export function CalendarViews({
   onAri?: () => void;
   onShared?: () => void;
   onSearch?: () => void;
+  rangeRevision?: number;
   civilRevision?: number;
 }) {
   const eventStyle = useEventStyle();
@@ -91,7 +93,7 @@ export function CalendarViews({
   const timed = useTimedCalendar(
     start.toISOString(),
     end.toISOString(),
-    appointments,
+    rangeRevision ?? appointments,
     onUnauthorized,
   );
   const loading = timed.state === "loading" || civil.state === "loading";
