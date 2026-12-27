@@ -14,7 +14,7 @@ const assigneeId = "22222222-2222-4222-8222-222222222222";
 const preview = {
   version: 3,
   impactToken: "a".repeat(64),
-  removedAssignments: [{ id: "assignment", assigneeId }],
+  removedAssignments: [{ id: "assignment", alias: "Luna", assigneeId }],
 };
 const status = (code: number) => new Response(null, { status: code });
 const base = "/api/v1/appointments/" + appointmentId;
@@ -86,7 +86,8 @@ async function replay(
       case "review":
         if (makePrivate) {
           await act(async () => impact.resolve(Response.json(preview)));
-          expect(ui.contents()).toContain(assigneeId);
+          expect(ui.contents()).toContain("Luna");
+          expect(ui.contents()).not.toContain(assigneeId);
           expect(ui.tags("li")).toHaveLength(1);
         }
         expect(ui.button(confirm)?.disabled).toBe(false);

@@ -429,27 +429,23 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
     await page.locator('[data-ready="true"][data-page="alerts"]').waitFor();
     await navigate("Equipo");
     const team = page.locator(".av-requests");
-    await team.getByRole("button", { name: "Solicitar cambio" }).click();
+    for (const name of ["Recibidas", "Enviadas", "Historial"])
+      await team.getByRole("button", { name, exact: true }).click();
     assert.equal(
-      await team.getByRole("combobox", { name: "Acción" }).count(),
+      await team
+        .getByRole("button", {
+          name: /Solicitar cambio|Rechazar solicitud|Retirar solicitud|Citas de equipo/,
+        })
+        .count(),
       0,
     );
-    await team
-      .getByRole("button", { name: "Colaboración", exact: true })
-      .click();
+    await team.getByRole("button", { name: "Colaboradores" }).click();
     await team.getByRole("button", { name: "Invitaciones" }).click();
     await team.getByLabel("Correo de la persona").waitFor();
     await team.getByRole("button", { name: "Aceptar invitación" }).click();
     await team.getByLabel("Código de invitación").waitFor();
-    await team.getByRole("button", { name: "Vínculos", exact: true }).click();
-    await team.getByRole("button", { name: "Revocar vínculo" }).click();
-    await team
-      .getByLabel("Identificador del asistente", { exact: true })
-      .waitFor();
-    assert.equal(await team.getByLabel("Código de invitación").count(), 0);
-    await team.getByRole("button", { name: "Citas de equipo" }).click();
-    await team.getByText("Responsables de una cita", { exact: true }).click();
-    await team.locator("#ack-title").waitFor();
+    await team.getByRole("button", { name: "Personas", exact: true }).click();
+    assert.equal(await team.locator("input").count(), 0);
     await navigate("Ari");
     await page.reload();
     await mount();

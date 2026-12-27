@@ -1,3 +1,4 @@
+import { AppointmentIcon } from "./AppointmentIcon";
 import { ReassignmentProposal } from "./ReassignmentProposal";
 import { ApproveChangeRequest } from "./ApproveChangeRequest";
 import { useEffect, useRef, useState } from "react";
@@ -7,13 +8,18 @@ import type { Locale } from "./messages";
 
 type Link = {
   id: string;
+  alias?: string;
   ownerId: string;
   assistantId: string;
   role: "OWNER" | "ASSISTANT";
 };
 type Change = {
   id: string;
+  alias?: string;
   appointmentId: string;
+  appointmentTitle?: string;
+  targetAlias?: string;
+  reason?: string;
   role: "OWNER" | "REQUESTER";
   status: string;
   expiresAt: string;
@@ -59,6 +65,7 @@ function approvable(patch: unknown): boolean {
 export function CollaborationLists({
   view,
   onLocked,
+  initialBucket = "received",
   active = false,
   locale,
   onUnauthorized,
@@ -67,15 +74,16 @@ export function CollaborationLists({
 }: {
   view?: "links" | "requests";
   onLocked?(locked: boolean): void;
+  initialBucket?: "received" | "sent";
   active?: boolean;
   locale: Locale;
   onUnauthorized(): void;
-  onUseLink(id: string): void;
-  onUseRequest(id: string, action: "reject" | "withdraw"): void;
+  onUseLink(id: string, label?: string): void;
+  onUseRequest(id: string, action: "reject" | "withdraw", label?: string): void;
 }) {
   const t = collaborationListMessages[locale];
-  const [bucket, setBucket] = useState<"pending" | "history" | "all">(
-    active ? "pending" : "all",
+  const [bucket, setBucket] = useState<"received" | "sent" | "history" | "all">(
+    active ? initialBucket : "all",
   );
   const [kind, setKind] = useState<"links" | "requests" | null>(null);
   const [items, setItems] = useState<Array<Link | Change>>([]);
@@ -234,190 +242,218 @@ export function CollaborationLists({
     )[value] ?? value;
   const visible = items.filter(
     (item) =>
-      kind !== "requests" ||
+      !("status" in item) ||
       bucket === "all" ||
-      ("status" in item &&
-        (item.status === "PENDING") === (bucket === "pending")),
+      (bucket === "history"
+        ? item.status !== "PENDING"
+        : item.status === "PENDING" &&
+          item.role === (bucket === "received" ? "OWNER" : "REQUESTER")),
   );
   const es = locale === "es-MX";
+  const date = (value: string) =>
+    Number.isFinite(Date.parse(value))
+      ? new Date(value).toLocaleString(locale, {
+          dateStyle: "medium",
+          timeStyle: "short",
+        })
+      : "—";
+  const tabs = [
+    ["received", es ? "Recibidas" : "Received", "comments"],
+    ["sent", es ? "Enviadas" : "Sent", "send"],
+    ["history", es ? "Historial" : "History", "history"],
+  ] as const;
   return (
     <div className="collaboration-list">
-      {!view && <h3>{t.title}</h3>}
-      {view !== "links" && (
-        <div className="av-filters">
-          {active && kind === "requests" && (
-            <>
-              {(["pending", "history"] as const).map((key) => (
-                <button
-                  type="button"
-                  key={key}
-                  disabled={approvalLocked}
-                  aria-pressed={kind === "requests" && bucket === key}
-                  onClick={() => {
-                    setBucket(key);
-                    setDetail(null);
-                    void load("requests");
-                  }}
-                >
-                  {key === "pending"
-                    ? es
-                      ? "Pendientes"
-                      : "Pending"
-                    : es
-                      ? "Historial"
-                      : "History"}
-                </button>
-              ))}
-            </>
-          )}
-          {!view && (
-            <button
-              type="button"
-              disabled={approvalLocked}
-              aria-pressed={kind === "links"}
-              onClick={() => void load("links")}
-            >
-              {t.links}
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={approvalLocked}
-            aria-pressed={kind === "requests" && bucket === "all"}
-            onClick={() => {
-              setBucket("all");
-              void load("requests");
-            }}
-          >
-            {view ? (es ? "Todas" : "All") : t.requests}
+      {!view && (
+        <>
+          <h3>{t.title}</h3>
+          <button disabled={approvalLocked} onClick={() => void load("links")}>
+            {t.links}
           </button>
+          <button
+            disabled={approvalLocked}
+            onClick={() => void load("requests")}
+          >
+            {t.requests}
+          </button>
+        </>
+      )}
+      {view === "requests" && (
+        <div className="av-filters team-tabs">
+          {tabs.map(([key, label, icon]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={bucket === key}
+              disabled={approvalLocked}
+              onClick={() => {
+                setBucket(key);
+                void load("requests");
+              }}
+            >
+              <AppointmentIcon name={icon} />
+              {label}
+            </button>
+          ))}
         </div>
       )}
       {state === "loading" && <p role="status">{t.loading}</p>}
-      {state === "error" && <p role="alert">{t.error}</p>}
-      {state === "ready" && visible.length === 0 && !detail && (
-        <p>
-          {!view || cursor
-            ? t.empty
-            : view === "links"
-              ? es
-                ? "No hay vínculos activos."
-                : "No active links."
-              : bucket === "pending"
-                ? es
-                  ? "No hay solicitudes pendientes."
-                  : "No pending requests."
-                : bucket === "history"
-                  ? es
-                    ? "El historial está vacío."
-                    : "History is empty."
-                  : es
-                    ? "No hay solicitudes."
-                    : "No requests."}
-        </p>
+      {state === "error" && (
+        <>
+          <p role="alert">{t.error}</p>
+          <button
+            type="button"
+            onClick={() => void load(view ?? kind ?? "requests")}
+          >
+            {es ? "Reintentar" : "Retry"}
+          </button>
+        </>
       )}
-      <ul>
-        {state === "ready" &&
-          visible.map((item) => (
-            <li key={item.id}>
-              {active && "status" in item && (
-                <strong className="av-status">{stateLabel(item.status)}</strong>
-              )}
-              {kind === "links" ? (
-                <>
-                  <p>
-                    {t.role}:{" "}
-                    {(item as Link).role === "OWNER" ? t.owner : t.assistant}
-                    <br />
-                    {t.ownerId}: {(item as Link).ownerId}
-                    <br />
-                    {t.assistantId}: {(item as Link).assistantId}
-                  </p>
-                  {(item as Link).role === "OWNER" && (
-                    <button
-                      type="button"
-                      onClick={() => onUseLink((item as Link).assistantId)}
-                    >
-                      {t.useId}
-                    </button>
-                  )}
-                </>
-              ) : (
-                <>
-                  <p>
-                    {t.requestId}: {item.id}
-                    <br />
-                    {t.appointmentId}: {(item as Change).appointmentId}
-                    <br />
-                    {t.status}: {stateLabel((item as Change).status)}
-                  </p>
+      {state === "ready" && !visible.length && !detail && (
+        <section className="team-empty" role="status">
+          <AppointmentIcon
+            name={
+              view === "links"
+                ? "assign"
+                : bucket === "history"
+                  ? "history"
+                  : bucket === "sent"
+                    ? "send"
+                    : "comments"
+            }
+          />
+          <strong>
+            {!view || cursor
+              ? t.empty
+              : view === "links"
+                ? es
+                  ? "Aún no tienes colaboradores"
+                  : "No collaborators yet"
+                : bucket === "received"
+                  ? es
+                    ? "No tienes solicitudes por revisar"
+                    : "No requests to review"
+                  : bucket === "sent"
+                    ? es
+                      ? "No tienes solicitudes enviadas pendientes"
+                      : "No pending sent requests"
+                    : es
+                      ? "El historial está vacío"
+                      : "History is empty"}
+          </strong>
+          {view && !cursor && (
+            <span>
+              {view === "links"
+                ? es
+                  ? "En Invitaciones puedes agregar a un asistente o aceptar una invitación."
+                  : "Go to Invitations to invite an assistant or accept an invitation."
+                : bucket === "sent"
+                  ? es
+                    ? "Abre una cita compartida en Agenda para proponer un cambio."
+                    : "Open a shared appointment in Agenda to suggest a change."
+                  : bucket === "received"
+                    ? es
+                      ? "Aquí podrás comparar y responder las propuestas de tus asistentes."
+                      : "Compare and respond to suggestions from your assistants here."
+                    : es
+                      ? "Aquí verás cómo se resolvieron las solicitudes."
+                      : "Resolved requests will appear here."}
+            </span>
+          )}
+        </section>
+      )}
+      {state === "ready" &&
+        kind === "links" &&
+        (["OWNER", "ASSISTANT"] as const).map((role) => {
+          const people = visible.filter(
+            (item): item is Link => !("status" in item) && item.role === role,
+          );
+          return people.length ? (
+            <section key={role}>
+              <h3>
+                {role === "OWNER"
+                  ? es
+                    ? "Mis asistentes"
+                    : "My assistants"
+                  : es
+                    ? "Personas a las que asisto"
+                    : "People I assist"}
+              </h3>
+              <ul>
+                {people.map((item) => (
+                  <li className="team-row" key={item.id}>
+                    <AppointmentIcon name="assign" />
+                    <strong>
+                      {item.alias || (role === "OWNER" ? t.assistant : t.owner)}
+                    </strong>
+                    {role === "OWNER" && item.alias && (
+                      <button
+                        type="button"
+                        onClick={() => onUseLink(item.assistantId, item.alias)}
+                      >
+                        {t.useId}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null;
+        })}
+      {state === "ready" && kind === "requests" && (
+        <ul>
+          {visible.map(
+            (item) =>
+              "status" in item && (
+                <li key={item.id} className="team-row">
+                  <div>
+                    <strong>{item.appointmentTitle || t.patch}</strong>
+                    <p>
+                      {item.alias} ·{" "}
+                      {item.role === "OWNER"
+                        ? es
+                          ? "Recibida"
+                          : "Received"
+                        : es
+                          ? "Enviada"
+                          : "Sent"}{" "}
+                      · {t.expires} {date(item.expiresAt)}
+                    </p>
+                  </div>
+                  <span className="av-status">{stateLabel(item.status)}</span>
                   <button
                     type="button"
                     onClick={() => void showDetail(item.id)}
                   >
                     {t.details}
-                  </button>{" "}
-                  {(item as Change).status === "PENDING" && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUseRequest(
-                          item.id,
-                          (item as Change).role === "OWNER"
-                            ? "reject"
-                            : "withdraw",
-                        )
-                      }
-                    >
-                      {(item as Change).role === "OWNER"
-                        ? locale === "es-MX"
-                          ? "Rechazar solicitud"
-                          : "Reject request"
-                        : locale === "es-MX"
-                          ? "Retirar solicitud"
-                          : "Withdraw request"}
-                    </button>
-                  )}
-                </>
-              )}
-            </li>
-          ))}
-      </ul>
+                    <AppointmentIcon name="forward" />
+                  </button>
+                </li>
+              ),
+          )}
+        </ul>
+      )}
       {cursor && kind && state === "ready" && (
         <button type="button" onClick={() => void load(kind, cursor)}>
           {t.more}
         </button>
       )}
       {detail && (
-        <div>
-          {detail.status === "PENDING" && (
-            <button
-              type="button"
-              disabled={approvalLocked}
-              onClick={() =>
-                onUseRequest(
-                  detail.id,
-                  detail.role === "OWNER" ? "reject" : "withdraw",
-                )
-              }
-            >
-              {detail.role === "OWNER"
-                ? locale === "es-MX"
-                  ? "Rechazar solicitud"
-                  : "Reject request"
-                : locale === "es-MX"
-                  ? "Retirar solicitud"
-                  : "Withdraw request"}
-            </button>
-          )}
-          <h4>{t.patch}</h4>
+        <div className="team-detail">
+          <button
+            type="button"
+            disabled={approvalLocked}
+            onClick={() => void load("requests")}
+          >
+            {es ? "Volver a solicitudes" : "Back to requests"}
+          </button>
+          <h3>{detail.current?.title}</h3>
           <p>
-            {t.requestId}: {detail.id}
-            <br />
-            {t.status}: {stateLabel(detail.status)}
-            <br />
-            {t.expires}: {detail.expiresAt}
+            {detail.alias} · {stateLabel(detail.status)} · {t.expires}{" "}
+            {date(detail.expiresAt)}
           </p>
+          {typeof detail.reason === "string" && <p>{detail.reason}</p>}
+          <h4>{t.patch}</h4>
           {!detail.versionMatches && (
             <p role="alert">
               {locale === "es-MX"
@@ -425,7 +461,11 @@ export function CollaborationLists({
                 : "The appointment changed since this request; review the current version."}
             </p>
           )}
-          <ReassignmentProposal patch={detail.patch} locale={locale} />
+          <ReassignmentProposal
+            patch={detail.patch}
+            targetAlias={detail.targetAlias}
+            locale={locale}
+          />
           {(
             [
               ["title", t.titleField],
@@ -434,7 +474,7 @@ export function CollaborationLists({
             ] as const
           ).map(([key, label]) =>
             typeof detail.patch?.[key] === "string" && detail.current ? (
-              <div key={key}>
+              <div key={key} className="team-change">
                 <p>
                   <strong>{label}</strong>
                 </p>
@@ -449,28 +489,56 @@ export function CollaborationLists({
               </div>
             ) : null,
           )}
-          {detail.role === "OWNER" &&
-            detail.status === "PENDING" &&
-            detail.versionMatches &&
-            approvable(detail.patch) && (
-              <ApproveChangeRequest
-                key={detail.id}
-                requestId={detail.id}
-                locale={locale}
-                onUnauthorized={onUnauthorized}
-                onLockChange={(locked) => {
-                  setApprovalLocked(locked);
-                  onLocked?.(locked);
-                }}
-                onApplied={() => {
-                  setApprovalLocked(false);
-                  onLocked?.(false);
-                  setDetail((old) =>
-                    old ? { ...old, status: "APPLIED" } : old,
-                  );
-                }}
-              />
+          <footer className="team-resolution">
+            {detail.status === "PENDING" && (
+              <button
+                type="button"
+                disabled={approvalLocked}
+                onClick={() =>
+                  onUseRequest(
+                    detail.id,
+                    detail.role === "OWNER" ? "reject" : "withdraw",
+                    [detail.current?.title, detail.alias]
+                      .filter(Boolean)
+                      .join(" · "),
+                  )
+                }
+              >
+                <AppointmentIcon
+                  name={detail.role === "OWNER" ? "cancel" : "history"}
+                />
+                {detail.role === "OWNER"
+                  ? es
+                    ? "Rechazar solicitud"
+                    : "Reject request"
+                  : es
+                    ? "Retirar solicitud"
+                    : "Withdraw request"}
+              </button>
             )}
+            {detail.role === "OWNER" &&
+              detail.status === "PENDING" &&
+              detail.versionMatches &&
+              approvable(detail.patch) && (
+                <ApproveChangeRequest
+                  key={detail.id}
+                  requestId={detail.id}
+                  locale={locale}
+                  onUnauthorized={onUnauthorized}
+                  onLockChange={(locked) => {
+                    setApprovalLocked(locked);
+                    onLocked?.(locked);
+                  }}
+                  onApplied={() => {
+                    setApprovalLocked(false);
+                    onLocked?.(false);
+                    setDetail((old) =>
+                      old ? { ...old, status: "APPLIED" } : old,
+                    );
+                  }}
+                />
+              )}
+          </footer>
         </div>
       )}
     </div>

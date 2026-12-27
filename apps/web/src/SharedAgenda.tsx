@@ -1,3 +1,5 @@
+import { TeamAction } from "./Collaboration";
+import { AppointmentIcon } from "./AppointmentIcon";
 import { SharedAcknowledge } from "./SharedAcknowledge";
 import { SharedComplete } from "./SharedComplete";
 import { useEffect, useRef, useState } from "react";
@@ -8,8 +10,14 @@ import { Comments } from "./Comments";
 import { DelegatedCreate } from "./DelegatedCreate";
 import { CivilAppointments } from "./CivilAppointments";
 
-type Link = { id: string; ownerId: string; role: "OWNER" | "ASSISTANT" };
+type Link = {
+  alias?: string;
+  id: string;
+  ownerId: string;
+  role: "OWNER" | "ASSISTANT";
+};
 type Entry = {
+  reassignmentTargets?: { id: string; alias: string }[];
   completionReported?: boolean;
   assignmentId?: string;
   assignmentCompletedAt?: string | null;
@@ -47,6 +55,12 @@ export function SharedAgenda({
   onUnauthorized(): void;
 }) {
   const t = sharedAgendaMessages[locale];
+  const es = locale === "es-MX";
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    void loadOwners();
+  }, []);
+
   const [owners, setOwners] = useState<Link[]>([]);
   const [ownersCursor, setOwnersCursor] = useState<string | null>(null);
   const [ownersState, setOwnersState] = useState<
@@ -79,6 +93,7 @@ export function SharedAgenda({
     setItems([]);
     setCursor(null);
     setDetail(null);
+    setEditing(false);
     setState("idle");
     if (!next) {
       setOwners([]);
@@ -146,6 +161,7 @@ export function SharedAgenda({
     const turn = ++generation.current;
     setState("loading");
     setDetail(null);
+    setEditing(false);
     if (!next) {
       setItems([]);
       setCursor(null);
@@ -165,6 +181,7 @@ export function SharedAgenda({
         setItems([]);
         setCursor(null);
         setDetail(null);
+        setEditing(false);
         setState("error");
         return;
       }
@@ -196,6 +213,7 @@ export function SharedAgenda({
         setItems([]);
         setCursor(null);
         setDetail(null);
+        setEditing(false);
         setState("error");
       }
     }
@@ -208,6 +226,7 @@ export function SharedAgenda({
     setItems([]);
     setCursor(null);
     setDetail(null);
+    setEditing(false);
     setState("idle");
     if (id) void load(id, kind);
   }
@@ -216,6 +235,7 @@ export function SharedAgenda({
     if (!uuid.test(id) || !uuid.test(owner)) return;
     const turn = ++generation.current;
     setDetail(null);
+    setEditing(false);
     setItems([]);
     setCursor(null);
     setState("loading");
@@ -259,6 +279,17 @@ export function SharedAgenda({
         setState("error");
         return;
       }
+      if (
+        data.reassignmentTargets !== undefined &&
+        (!Array.isArray(data.reassignmentTargets) ||
+          !data.reassignmentTargets.every(
+            (entry: { id: string; alias: string }) =>
+              uuid.test(entry?.id) &&
+              typeof entry.alias === "string" &&
+              entry.alias.trim(),
+          ))
+      )
+        throw Error();
       setDetail(data);
       setState("ready");
     } catch {
@@ -266,6 +297,7 @@ export function SharedAgenda({
         setItems([]);
         setCursor(null);
         setDetail(null);
+        setEditing(false);
         setState("error");
       }
     }
@@ -288,54 +320,41 @@ export function SharedAgenda({
   return (
     <section className="shared-agenda" aria-labelledby="shared-title">
       <h2 id="shared-title">{t.title}</h2>
-      <button type="button" onClick={() => void loadOwners()}>
-        {t.owners}
-      </button>
+      {ownersState === "error" && (
+        <button type="button" onClick={() => void loadOwners()}>
+          {t.owners}
+        </button>
+      )}
       {ownersState === "loading" && <p role="status">{t.loading}</p>}
       {ownersState === "error" && <p role="alert">{t.error}</p>}
       {ownersState === "ready" && owners.length === 0 && !ownersCursor && (
         <p>{t.noOwners}</p>
       )}
-      {ownersCursor && ownersState === "ready" && (
+      {!detail && ownersCursor && ownersState === "ready" && (
         <button type="button" onClick={() => void loadOwners(ownersCursor)}>
           {t.more}
         </button>
       )}
-      <label>
-        {t.owner}
-        <select
-          value={owner}
-          onChange={(event) => selectScope(event.target.value, view)}
-        >
-          <option value="">{t.selectOwner}</option>
-          {owners.map((item) => (
-            <option key={item.id} value={item.ownerId}>
-              {item.ownerId}
-            </option>
-          ))}
-        </select>
-      </label>
-      {owner && (
-        <CivilAppointments
-          key={`civil-${owner}`}
-          locale={locale}
-          calendarId=""
-          ownerId={owner}
-          onUnauthorized={onUnauthorized}
-        />
+      {owners.length > 0 && (
+        <label>
+          {t.owner}
+          <select
+            disabled={actionPending}
+            value={owner}
+            onChange={(event) => selectScope(event.target.value, view)}
+          >
+            <option value="">{t.selectOwner}</option>
+            {owners.map((item) => (
+              <option key={item.id} value={item.ownerId}>
+                {item.alias || t.owner}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
-      {owner && (
-        <DelegatedCreate
-          key={owner}
-          locale={locale}
-          ownerId={owner}
-          onUnauthorized={onUnauthorized}
-          onCreated={() => void load(owner, view)}
-        />
-      )}
-      {owner && (
+      {owner && !detail && (
         <>
-          <div>
+          <div className="av-filters">
             <button
               type="button"
               aria-pressed={view === "shared"}
@@ -351,18 +370,26 @@ export function SharedAgenda({
               {t.assigned}
             </button>
           </div>
-          <p>{t.listLimit}</p>
+          {cursor && <p>{t.listLimit}</p>}
         </>
       )}
       {state === "loading" && <p role="status">{t.loading}</p>}
-      {state === "error" && <p role="alert">{t.error}</p>}
+      {state === "error" && (
+        <>
+          <p role="alert">{t.error}</p>
+          <button type="button" onClick={() => void load(owner, view)}>
+            {es ? "Reintentar" : "Retry"}
+          </button>
+        </>
+      )}
       {state === "ready" && items.length === 0 && !detail && <p>{t.empty}</p>}
       {state === "ready" && (
-        <ul>
+        <ul className="team-appointments">
           {items.map((item) => (
             <li key={item.id}>
               <button type="button" onClick={() => void open(item.id)}>
                 {item.title} · {fmt(item.startsAt)}
+                <AppointmentIcon name="forward" />
               </button>
             </li>
           ))}
@@ -373,12 +400,41 @@ export function SharedAgenda({
           {t.more}
         </button>
       )}
+      {owner && !detail && (
+        <details className="av-disclosure">
+          <summary>
+            {es
+              ? "Crear una cita o consultar fechas"
+              : "Create an appointment or view dates"}
+          </summary>
+
+          <CivilAppointments
+            key={`civil-${owner}`}
+            locale={locale}
+            calendarId=""
+            ownerId={owner}
+            onUnauthorized={onUnauthorized}
+          />
+
+          <DelegatedCreate
+            key={owner}
+            locale={locale}
+            ownerId={owner}
+            onUnauthorized={onUnauthorized}
+            onCreated={() => void load(owner, view)}
+          />
+        </details>
+      )}
       {detail && state === "ready" && (
-        <article>
+        <article className="team-detail">
+          <button
+            type="button"
+            disabled={actionPending}
+            onClick={() => void load(owner, view)}
+          >
+            {es ? "Volver a las citas" : "Back to appointments"}
+          </button>
           <h3>{detail.title}</h3>
-          <p>
-            {t.id}: <code>{detail.id}</code>
-          </p>
           <p>
             {t.start}: {fmt(detail.startsAt)}
             <br />
@@ -430,7 +486,50 @@ export function SharedAgenda({
                   ? t.unavailable
                   : t.notAssigned}
           </p>
-          {ack === "pending" &&
+          {!detail.cancelledAt &&
+            !detail.completedAt &&
+            !detail.completionReported &&
+            Date.parse(detail.startsAt) > Date.now() &&
+            (editing ? (
+              <TeamAction
+                key={detail.id + ":" + detail.version}
+                locale={locale}
+                onUnauthorized={onUnauthorized}
+                onLocked={setActionPending}
+                onClose={() => setEditing(false)}
+                onScopeLost={() => {
+                  setActionPending(false);
+                  setEditing(false);
+                  setDetail(null);
+                  setState("error");
+                }}
+                context={{
+                  action: "create",
+                  id: detail.id,
+                  title: detail.title,
+                  reason: detail.reason ?? "",
+                  place: detail.place ?? "",
+                  version: detail.version,
+                  assignmentId:
+                    view === "assigned"
+                      ? detail.assignmentId
+                      : detail.assignment?.id,
+                  targets: detail.reassignmentTargets ?? [],
+                }}
+              />
+            ) : (
+              <button
+                className="primary team-suggest"
+                type="button"
+                disabled={actionPending}
+                onClick={() => setEditing(true)}
+              >
+                <AppointmentIcon name="edit" />
+                {es ? "Solicitar cambio" : "Request change"}
+              </button>
+            ))}
+          {!editing &&
+            ack === "pending" &&
             (() => {
               const assignmentId =
                 view === "assigned"
@@ -447,6 +546,7 @@ export function SharedAgenda({
                   onScopeLost={() => {
                     generation.current++;
                     setDetail(null);
+                    setEditing(false);
                     setItems([]);
                     setCursor(null);
                     setState("error");
@@ -484,7 +584,8 @@ export function SharedAgenda({
                 : "Your assignment is complete."}
             </p>
           )}
-          {ack === "acknowledged" &&
+          {!editing &&
+            ack === "acknowledged" &&
             !detail.cancelledAt &&
             !detail.completedAt &&
             !detail.completionReported &&
@@ -514,6 +615,7 @@ export function SharedAgenda({
                   onScopeLost={() => {
                     generation.current++;
                     setDetail(null);
+                    setEditing(false);
                     setItems([]);
                     setCursor(null);
                     setState("error");
@@ -542,20 +644,23 @@ export function SharedAgenda({
                 />
               );
             })()}
-          <Comments
-            key={`${owner}-${detail.id}-${detail.version}`}
-            locale={locale}
-            appointmentId={detail.id}
-            appointmentVersion={detail.version}
-            onUnauthorized={onUnauthorized}
-            onScopeLost={() => {
-              generation.current++;
-              setDetail(null);
-              setItems([]);
-              setCursor(null);
-              setState("error");
-            }}
-          />
+          {!editing && (
+            <Comments
+              key={`${owner}-${detail.id}-${detail.version}`}
+              locale={locale}
+              appointmentId={detail.id}
+              appointmentVersion={detail.version}
+              onUnauthorized={onUnauthorized}
+              onScopeLost={() => {
+                generation.current++;
+                setDetail(null);
+                setEditing(false);
+                setItems([]);
+                setCursor(null);
+                setState("error");
+              }}
+            />
+          )}
         </article>
       )}
     </section>

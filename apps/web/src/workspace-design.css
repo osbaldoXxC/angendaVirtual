@@ -1475,3 +1475,186 @@ body {
     font-size: var(--ds-type-caption);
   }
 }
+
+/* Equipo */
+.agenda-app .team-tabs button,
+.agenda-app .team-controls,
+.agenda-app .team-action h3,
+.agenda-app .team-suggest,
+.agenda-app .team-row button,
+.agenda-app .assignment-panel > button,
+.agenda-app .team-card .av-filters button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.team-card svg,
+.team-tabs svg,
+.team-suggest svg,
+.assignment-panel svg {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+.agenda-app .team-card {
+  padding: clamp(14px, 3vw, 28px);
+  min-width: 0;
+}
+.av-requests .team-card .collaboration-list .av-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+.agenda-app .team-card .team-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+  padding: clamp(28px, 5vw, 58px) 12px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.team-card .team-empty svg {
+  width: 48px;
+  height: 48px;
+  color: var(--accent);
+  padding: 10px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  border-radius: 50%;
+}
+.team-empty span {
+  max-width: 44ch;
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+.agenda-app .team-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.agenda-app .team-row > button {
+  margin-inline-start: auto;
+}
+.agenda-app .team-row > div {
+  flex: 1 1 200px;
+}
+.agenda-app .team-row p {
+  font-size: 0.88rem;
+  margin: 4px 0;
+}
+.agenda-app .team-detail,
+.agenda-app .team-action {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+  justify-items: stretch;
+}
+.agenda-app .team-detail > button,
+.agenda-app .team-action > button {
+  justify-self: start;
+}
+.agenda-app .team-action h3 {
+  justify-content: flex-start;
+  margin: 0;
+}
+.agenda-app .team-controls {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.agenda-app .team-action form {
+  width: 100%;
+  max-width: 36rem;
+  display: grid;
+  gap: 16px;
+}
+.agenda-app .team-action :is(input, select) {
+  width: 100%;
+  max-width: 100%;
+}
+.agenda-app .assignment-panel {
+  margin-block: 10px;
+}
+.agenda-app .team-card .av-action-choices {
+  margin-block: 16px;
+}
+@media (max-width: 520px) {
+  .agenda-app .team-tabs button {
+    padding-inline: 6px;
+    font-size: 0.86rem;
+    gap: 4px;
+  }
+  .av-requests .team-card .collaboration-list .av-filters button {
+    padding: 6px;
+    flex: 1 1 auto;
+    font-size: 0.8rem;
+  }
+  .av-requests .team-card .collaboration-list .av-filters svg {
+    display: none;
+  }
+  .agenda-app .team-card {
+    padding: 12px;
+  }
+}
+
+.agenda-app .team-appointments {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.agenda-app .team-appointments button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.team-appointments svg {
+  flex: none;
+  width: 18px;
+}
+.agenda-app .shared-agenda > .av-filters {
+  margin-block: 18px;
+}
+
+.agenda-app .team-resolution {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+}
+.agenda-app .team-resolution button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+}
+.agenda-app .team-resolution section {
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.av-requests .team-detail .team-change p:last-child {
+  color: var(--accent);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.agenda-app .team-detail :is(p, h3, h4) {
+  margin-block: 0;
+}
+@media (max-width: 480px) {
+  .team-resolution > *,
+  .team-resolution .team-approve {
+    width: 100%;
+  }
+}

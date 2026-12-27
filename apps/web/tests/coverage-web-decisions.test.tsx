@@ -21,7 +21,7 @@ const labels = {
   privatize: ["Hacer privada", "Make private"],
   delete: ["Eliminar", "Delete"],
   restore: ["Restaurar", "Restore"],
-  ack: ["Acusar asignación", "Acknowledge assignment"],
+  ack: ["Confirmar recibido", "Confirm receipt"],
   finish: ["Finalizar mi asignación", "Complete my assignment"],
 };
 type Operation = keyof typeof labels;
@@ -78,8 +78,8 @@ async function replay(
   const start = labels[operation][es ? 0 : 1];
   const confirm = ack
     ? es
-      ? "Confirmar acuse"
-      : "Confirm acknowledgment"
+      ? "Confirmar recepción"
+      : "Confirm reception"
     : finish
       ? es
         ? "Confirmar finalización"

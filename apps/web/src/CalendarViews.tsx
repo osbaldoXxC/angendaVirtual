@@ -193,6 +193,19 @@ export function CalendarViews({
           <h2 id="calendar-title" tabIndex={-1}>
             {es ? "Mi agenda" : "My agenda"}
           </h2>
+          {onShared && (
+            <button
+              type="button"
+              className="av-switch-agenda"
+              disabled={disabled}
+              onClick={onShared}
+              aria-label={es ? "Agenda compartida" : "Shared agenda"}
+              title={es ? "Agenda compartida" : "Shared agenda"}
+            >
+              <Glyph name="requests" />
+              <span>{es ? "Agendas compartidas" : "Shared agendas"}</span>
+            </button>
+          )}
         </div>
         <div className="calendar-heading-actions">
           {onSearch && (
@@ -229,19 +242,6 @@ export function CalendarViews({
           >
             <summary>{es ? "Más acciones" : "More actions"}</summary>
             <div className="calendar-more-panel">
-              {onShared && (
-                <button
-                  type="button"
-                  className="calendar-shared"
-                  disabled={disabled}
-                  onClick={onShared}
-                  aria-label={es ? "Agenda compartida" : "Shared agenda"}
-                  title={es ? "Agenda compartida" : "Shared agenda"}
-                >
-                  <Glyph name="requests" />
-                  <span>{es ? "Agenda compartida" : "Shared agenda"}</span>
-                </button>
-              )}
               {onAri && (
                 <button type="button" onClick={onAri}>
                   <Glyph name="assistant" />

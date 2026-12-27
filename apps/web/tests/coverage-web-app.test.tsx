@@ -28,7 +28,6 @@ import { PrivatizeAppointment } from "../src/PrivatizeAppointment";
 import { Comments } from "../src/Comments";
 import { Categories } from "../src/Categories";
 import { AssignmentPanel } from "../src/AssignmentPanel";
-import { WorkspaceNavigation } from "../src/WorkspaceNavigation";
 import { HistoricalCorrection } from "../src/HistoricalCorrection";
 import { DeletedAppointments } from "../src/DeletedAppointments";
 vi.mock("../src/http", () => ({
@@ -501,11 +500,7 @@ for (const [scenario, steps] of Object.entries(traces)) {
             break;
           case "refreshChild":
             if (variant === "assignment") {
-              expect(ui.child(AssignmentPanel)).toBeUndefined();
-              await act(async () =>
-                ui.child(WorkspaceNavigation)!.go("requests"),
-              );
-              expect(ui.child(WorkspaceNavigation)!.page).toBe("requests");
+              expect(ui.child(AssignmentPanel)?.appointmentId).toBe(id);
             }
             await act(async () => {
               if (variant === "history")

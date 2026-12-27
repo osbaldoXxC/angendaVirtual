@@ -2,7 +2,7 @@ export const acknowledgmentMessages = {
   "es-MX": {
     title: "Responsables y acuse",
     appointment: "Identificador de cita",
-    load: "Consultar responsables",
+    load: "Responsables",
     more: "Cargar más",
     loading: "Consultando…",
     empty: "No hay responsables visibles en esta página.",
@@ -12,7 +12,7 @@ export const acknowledgmentMessages = {
     pending: "Acuse pendiente",
     acknowledged: "Acusado",
     unavailable: "Acuse no disponible",
-    acknowledge: "Acusar mi asignación",
+    acknowledge: "Confirmar recibido",
     confirm: "Confirmar acuse",
     warning:
       "Solo puedes acusar tu propia asignación. El acuse no marca la cita como realizada.",
@@ -52,7 +52,7 @@ export const acknowledgmentMessages = {
   "en-US": {
     title: "Assignees and acknowledgment",
     appointment: "Appointment identifier",
-    load: "Load assignees",
+    load: "Assignees",
     more: "Load more",
     loading: "Loading…",
     empty: "No assignees are visible on this page.",

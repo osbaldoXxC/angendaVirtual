@@ -14,7 +14,7 @@ const id = "11111111-1111-4111-8111-111111111111",
   ownerId = "22222222-2222-4222-8222-222222222222",
   assistantId = "33333333-3333-4333-8333-333333333333",
   cursor = "44444444-4444-4444-8444-444444444444";
-const link = { id, ownerId, assistantId, role: "OWNER" };
+const link = { alias: "Luna", id, ownerId, assistantId, role: "OWNER" };
 const request = {
   id,
   appointmentId: ownerId,
@@ -30,6 +30,7 @@ const reassignment = {
 const current = { title: "Cita", reason: "Control", place: "Sala", version: 3 };
 const detail = {
   ...request,
+  targetAlias: "Sol",
   current,
   versionMatches: true,
   patch: { title: "Revisión", reassignment },
@@ -131,18 +132,18 @@ async function replay(
         await ui.press(t.more);
         expect(get).toHaveBeenLastCalledWith(base + "page/" + cursor);
         expect(ui.tags("li")).toHaveLength(2);
-        expect(ui.contents()).toContain(links ? t.assistant : "ARCHIVED");
+        expect(ui.contents()).toContain(links ? "Luna" : "ARCHIVED");
         break;
       case "use":
         if (links) {
           await ui.press(t.useId);
-          expect(onUseLink).toHaveBeenCalledExactlyOnceWith(assistantId);
-        } else {
-          await ui.press(use);
-          expect(onUseRequest).toHaveBeenCalledExactlyOnceWith(
-            id,
-            requester ? "withdraw" : "reject",
+          expect(onUseLink).toHaveBeenCalledExactlyOnceWith(
+            assistantId,
+            "Luna",
           );
+        } else {
+          expect(ui.button(use)).toBeUndefined();
+          expect(onUseRequest).not.toHaveBeenCalled();
         }
         break;
       case "detail":
@@ -159,8 +160,9 @@ async function replay(
         expect(proposal.patch).toEqual(value.patch);
         const markup = renderToStaticMarkup(ReassignmentProposal(proposal));
         if (action === "allowed") {
-          expect(markup).toContain(ownerId);
-          expect(markup).toContain(assistantId);
+          expect(markup).not.toContain(ownerId);
+          expect(markup).not.toContain(assistantId);
+          expect(markup).toContain("Sol");
         }
         if (
           !("reassignment" in value.patch) ||
@@ -180,6 +182,7 @@ async function replay(
             expect(onUseRequest).toHaveBeenCalledExactlyOnceWith(
               id,
               requester ? "withdraw" : "reject",
+              "Cita",
             );
           } else expect(ui.button(use)).toBeUndefined();
         } else {

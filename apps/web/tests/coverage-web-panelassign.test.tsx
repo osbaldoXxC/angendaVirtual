@@ -16,6 +16,8 @@ const at = "2026-01-01T12:00:00Z";
 const row = {
   id,
   assigneeId,
+  isMine: true,
+  alias: "Sol",
   acknowledgment: "pending",
   acknowledgedAt: null,
   completedAt: null,
@@ -34,7 +36,12 @@ async function replay(
   const locale = es ? "es-MX" : "en-US",
     t = acknowledgmentMessages[locale];
   const ui = await mount(() =>
-    AssignmentPanel({ locale, onUnauthorized, onChanged }),
+    AssignmentPanel({
+      appointmentId: key === "Invalid" ? "bad" : appointmentId,
+      locale,
+      onUnauthorized,
+      onChanged,
+    }),
   );
   const remove = mode === "remove",
     complete = mode === "complete";
@@ -51,20 +58,17 @@ async function replay(
   for (const [action] of traces[key]) {
     switch (action) {
       case "enter":
-        await ui.change(
-          t.appointment,
-          key === "Invalid" ? "bad" : appointmentId,
-        );
+        expect(ui.tags("input")).toHaveLength(0);
         expect(get).not.toHaveBeenCalled();
         break;
       case "invalid":
-        await ui.submit();
+        await ui.press(t.load);
         expect(get).not.toHaveBeenCalled();
         expect(ui.notice()).toEqual([t.error]);
         break;
       case "load":
         get.mockReturnValueOnce(list.promise);
-        await ui.submit();
+        await ui.press(t.load);
         expect(get).toHaveBeenCalledExactlyOnceWith(base);
         expect(ui.notice()).toEqual([t.loading]);
         break;
@@ -100,7 +104,8 @@ async function replay(
           ),
         );
         expect(ui.tags("li")).toHaveLength(1);
-        expect(ui.contents()).toContain(assigneeId);
+        expect(ui.contents()).not.toContain(assigneeId);
+        expect(ui.contents()).toContain(es ? "Yo" : "Me");
         break;
       case "more":
       case "stale":

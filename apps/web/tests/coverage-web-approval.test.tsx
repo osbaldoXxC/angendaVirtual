@@ -28,7 +28,7 @@ async function replay(
       onApplied,
     }),
   );
-  const ask = es ? "Solicitar código" : "Request code",
+  const ask = es ? "Aprobar solicitud" : "Approve request",
     start = es ? "Confirmar solicitud de código" : "Confirm code request",
     back = es ? "Volver" : "Back";
   const code = es ? "Código de aprobación" : "Approval code",

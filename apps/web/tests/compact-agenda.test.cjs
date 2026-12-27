@@ -126,6 +126,7 @@ test("compact agenda preserves draft values between types and saves each via its
                 role: "OWNER",
                 revision: 1,
                 assistantId: firstAssistant,
+                alias: "Sol",
                 ownerId: calendarId,
                 id,
               },
@@ -142,6 +143,7 @@ test("compact agenda preserves draft values between types and saves each via its
                 role: "OWNER",
                 revision: 2,
                 assistantId: secondAssistant,
+                alias: "Luna",
                 ownerId: calendarId,
                 id: firstAssistant,
               },
@@ -159,7 +161,9 @@ test("compact agenda preserves draft values between types and saves each via its
             version: detailVersion,
             impactToken,
             viewerLinks: { [firstAssistant]: 2 },
-            removedAssignments: [{ id, assigneeId: secondAssistant }],
+            removedAssignments: [
+              { id, alias: "Luna", assigneeId: secondAssistant },
+            ],
           },
         });
       if (
@@ -406,12 +410,8 @@ test("compact agenda preserves draft values between types and saves each via its
       exact: true,
     });
     assert.ok(await button(sharing, "Confirmar y compartir").isDisabled());
-    await sharing
-      .getByRole("checkbox", { name: /Asistente.*44444444/ })
-      .waitFor();
-    await sharing
-      .getByRole("checkbox", { name: /Asistente.*55555555/ })
-      .check();
+    await sharing.getByRole("checkbox", { name: "Sol" }).waitFor();
+    await sharing.getByRole("checkbox", { name: "Luna" }).check();
     assert.equal(visibilityWrites.length, 0);
     await button(sharing, "Confirmar y compartir").click();
     simulateListFailure = true;
@@ -441,15 +441,12 @@ test("compact agenda preserves draft values between types and saves each via its
       name: "Perderán acceso a los detalles",
     });
     await losingAccess.waitFor();
-    await losingAccess.locator("summary").first().click();
-    assert.ok(await losingAccess.locator("code").first().isVisible());
-    assert.deepEqual(await losingAccess.locator("code").allTextContents(), [
-      secondAssistant,
-    ]);
-    assert.deepEqual(
-      await privacy.locator(".av-privacy-impact code").allTextContents(),
-      [secondAssistant],
-    );
+    await losingAccess.getByText("Luna", { exact: true }).waitFor();
+    await privacy
+      .locator(".av-privacy-impact")
+      .getByText("Luna", { exact: true })
+      .waitFor();
+    assert.ok(!(await privacy.innerText()).includes(secondAssistant));
     for (const width of [320, 1366, 390]) {
       await page.setViewportSize({ width, height: 844 });
       assert.ok(
@@ -688,7 +685,6 @@ test("compact agenda preserves draft values between types and saves each via its
     await button(page, "Fechas").click();
     await width();
     await mount();
-    await page.locator(".calendar-more > summary").click();
     await button(page, "Agenda compartida").click();
     assert.equal(await button(page, "Nueva cita").count(), 0);
     await button(page, "Volver a mi agenda").click();

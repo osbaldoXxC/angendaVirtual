@@ -11,7 +11,7 @@ const get = vi.mocked(getWithSession),
 const appointmentId = "11111111-1111-4111-8111-111111111111",
   assistantId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   cursor = "33333333-3333-4333-8333-333333333333";
-const link = { id: appointmentId, assistantId, role: "OWNER" };
+const link = { alias: "Luna", id: appointmentId, assistantId, role: "OWNER" };
 const status = (code: number) => new Response(null, { status: code });
 async function replay(
   key: keyof typeof traces,
@@ -24,6 +24,14 @@ async function replay(
     onClose = vi.fn();
   const locale = es ? "es-MX" : "en-US",
     t = assignmentMessages[locale];
+  const list = Promise.withResolvers<Response>(),
+    submission = Promise.withResolvers<Response>();
+  const lookup = traces[key][0][0] === "lookup";
+  get.mockReturnValueOnce(
+    lookup
+      ? list.promise
+      : Promise.resolve(Response.json({ items: [], nextCursor: null })),
+  );
   const ui = await mount(() =>
     AssignResponsible({
       locale,
@@ -34,14 +42,15 @@ async function replay(
       onClose,
     }),
   );
-  const list = Promise.withResolvers<Response>(),
-    submission = Promise.withResolvers<Response>();
   for (const [action] of traces[key]) {
     switch (action) {
       case "lookup":
       case "self":
-        get.mockReturnValueOnce(list.promise);
-        await ui.press(action === "lookup" ? t.links : t.selectSelf);
+        if (action === "self") {
+          get.mockClear();
+          get.mockReturnValueOnce(list.promise);
+          await ui.press(t.selectSelf);
+        }
         expect(get).toHaveBeenCalledExactlyOnceWith(
           action === "lookup"
             ? "/api/v1/assistant-links/"
@@ -83,7 +92,7 @@ async function replay(
         await act(async () =>
           list.resolve(Response.json({ items: [link], nextCursor: cursor })),
         );
-        expect(ui.tags("li")).toHaveLength(1);
+        expect(ui.tags("option").slice(1)).toHaveLength(1);
         break;
       case "more":
         get.mockResolvedValueOnce(
@@ -96,10 +105,10 @@ async function replay(
         expect(get).toHaveBeenLastCalledWith(
           "/api/v1/assistant-links/page/" + cursor,
         );
-        expect(ui.tags("li")).toHaveLength(2);
+        expect(ui.tags("option").slice(1)).toHaveLength(2);
         break;
       case "pick":
-        await ui.press(t.select);
+        await ui.change(t.id, assistantId);
         expect(ui.field(t.id).value).toBe(assistantId);
         break;
       case "identify":
@@ -114,7 +123,10 @@ async function replay(
         expect(write).not.toHaveBeenCalled();
         break;
       case "manual":
-        await ui.change(t.id, noKey ? assistantId : "invalid");
+        if (noKey) {
+          get.mockResolvedValueOnce(Response.json({ ownerId: assistantId }));
+          await ui.press(t.selectSelf);
+        } else await ui.change(t.id, "invalid");
         break;
       case "invalid":
         if (noKey) vi.stubGlobal("crypto", undefined);
@@ -125,7 +137,7 @@ async function replay(
       case "review":
         await ui.submit();
         expect(ui.contents()).toContain(t.warning);
-        expect(ui.contents()).toContain(assistantId);
+        expect(ui.contents()).not.toContain(assistantId);
         expect(write).not.toHaveBeenCalled();
         break;
       case "back":

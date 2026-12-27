@@ -6,7 +6,7 @@ type Preview = {
   viewerLinks?: Record<string, number> | null;
   version: number;
   impactToken: string;
-  removedAssignments: { id: string; assigneeId: string }[];
+  removedAssignments: { id: string; assigneeId: string; alias?: string }[];
 };
 type Pending = {
   requestKey: string;
@@ -230,7 +230,10 @@ export function PrivatizeAppointment({
             <ul>
               {preview.removedAssignments.map((item) => (
                 <li key={item.id}>
-                  <code>{item.assigneeId}</code>
+                  <strong>
+                    {item.alias ??
+                      (locale === "es-MX" ? "Asistente" : "Assistant")}
+                  </strong>
                 </li>
               ))}
             </ul>

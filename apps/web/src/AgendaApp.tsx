@@ -1049,7 +1049,7 @@ export function AgendaApp({
                 <Glyph name="left" />
                 {es ? "Volver a mi agenda" : "Back to my agenda"}
               </button>
-              {sharedView && (
+              {sharedView && page === "agenda" && (
                 <SharedAgenda locale={locale} onUnauthorized={expireSession} />
               )}
             </div>
@@ -1476,6 +1476,21 @@ export function AgendaApp({
                                 </>
                               )}
                           </AppointmentRevisions>
+                          <AssignmentPanel
+                            key={appointment.id + "-" + appointment.version}
+                            appointmentId={appointment.id}
+                            locale={locale}
+                            onUnauthorized={expireSession}
+                            readOnly={
+                              appointmentLocked ||
+                              !!appointment.completedAt ||
+                              !!appointment.cancelledAt
+                            }
+                            onChanged={forActiveSession(() => {
+                              setAppointment(null);
+                              void loadAppointments();
+                            })}
+                          />
                           <Comments
                             key={`${appointment.id}-${appointment.version}`}
                             locale={locale}
@@ -1868,40 +1883,7 @@ export function AgendaApp({
             </div>
             <div className="av-tools av-requests" hidden={page !== "requests"}>
               {page === "requests" && (
-                <Collaboration
-                  active
-                  locale={locale}
-                  onUnauthorized={expireSession}
-                >
-                  <section>
-                    <SharedAgenda
-                      locale={locale}
-                      onUnauthorized={expireSession}
-                    />
-                    <details className="av-disclosure">
-                      <summary>
-                        {es
-                          ? "Responsables de una cita"
-                          : "Appointment assignees"}
-                      </summary>
-                      <AssignmentPanel
-                        locale={locale}
-                        onUnauthorized={expireSession}
-                        onChanged={forActiveSession(() => {
-                          if (
-                            !editor &&
-                            !assignOpen &&
-                            !privacyOpen &&
-                            !shareOpen &&
-                            !remindersOpen
-                          )
-                            setAppointment(null);
-                          void loadAppointments();
-                        })}
-                      />
-                    </details>
-                  </section>
-                </Collaboration>
+                <Collaboration locale={locale} onUnauthorized={expireSession} />
               )}
             </div>
           </>
