@@ -410,14 +410,11 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
     await navigate("Avisos");
     assert.equal(new URL(page.url()).search, "?seccion=avisos");
     const tabs = page.locator(".av-alerts .av-subnav");
-    await tabs.getByText("Mis recordatorios").click();
+    await tabs.getByText("Recordatorios", { exact: true }).click();
     assert.equal(await page.locator(".av-inbox").count(), 0);
-    await tabs.getByText("Asignados").click();
-    await page
-      .locator(".av-alerts")
-      .getByLabel("Identificador del propietario", { exact: true })
-      .waitFor();
-    await tabs.getByText("Buzón").click();
+    await page.locator(".av-reminder-feed").waitFor();
+    assert.equal(await page.locator(".av-alerts input").count(), 0);
+    await tabs.getByText("Notificaciones", { exact: true }).click();
     await page.getByText("Sin leer", { exact: true }).waitFor();
     await page.goBack();
     await field.waitFor();

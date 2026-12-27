@@ -1,5 +1,9 @@
 # Tablero de tareas
 
+### W02-UX · Continuación de Avisos
+
+IN_PROGRESS · Codex · base 03a7442 · mismo lease y rama W02-UX. El propietario pide unificar recordatorios, simplificar notificaciones y enlazar las acciones autorizadas. Alcance web en `apps/web/src/{AgendaApp,WorkspaceNavigation,NotificationInbox,MyReminders,ReceivedReminders,SharedAgenda,Collaboration,CollaborationLists}.tsx` y `apps/web/src/workspace-design.css`. Proyección de títulos y horarios en `apps/backend/src/reminder-http.ts`, contrato en `docs/backend/AUTORIZACIONES-API.md`. Pruebas en `apps/web/tests/{assistant-chat,alerts-flow}.test.cjs`, `apps/web/tests/coverage-web-{app,inbox,reminders}.test.tsx`, `apps/web/tests/collaboration/{notification-inbox,accessibility}.test.tsx` y `apps/backend/tests/{coverage-backend-reads,reminder-pending.integration}.test.ts`. Seguimiento en TASKS.md. Sin cambios de permisos, entrega, almacenamiento ni dependencias.
+
 ### W02-UX · Agenda y Equipo
 
 IN_PROGRESS · Implementación local verificada · Codex · Máquina A · base b6bf2e6 · lease W02-UX · 2026-12-27 22:12 UTC. Petición del propietario. Desarrollo local con autorización de ampliar las proyecciones y publicar únicamente el lease. Sin contratos congelados, dependencias nuevas ni cambios de permisos.

@@ -65,6 +65,7 @@ function approvable(patch: unknown): boolean {
 export function CollaborationLists({
   view,
   onLocked,
+  initialRequest,
   initialBucket = "received",
   active = false,
   locale,
@@ -74,6 +75,7 @@ export function CollaborationLists({
 }: {
   view?: "links" | "requests";
   onLocked?(locked: boolean): void;
+  initialRequest?: string;
   initialBucket?: "received" | "sent";
   active?: boolean;
   locale: Locale;
@@ -101,7 +103,15 @@ export function CollaborationLists({
     [],
   );
   useEffect(() => {
-    if (active) void load(view ?? "requests");
+    if (
+      active &&
+      initialRequest &&
+      uuid.test(initialRequest) &&
+      view === "requests"
+    ) {
+      setKind("requests");
+      void showDetail(initialRequest);
+    } else if (active) void load(view ?? "requests");
   }, [active, view]);
   async function load(target: "links" | "requests", next?: string) {
     if (approvalLocked) return;
@@ -218,6 +228,14 @@ export function CollaborationLists({
         setState("error");
         return;
       }
+      if (active)
+        setBucket(
+          data.status !== "PENDING"
+            ? "history"
+            : data.role === "OWNER"
+              ? "received"
+              : "sent",
+        );
       setDetail(data);
       setState("ready");
     } catch {

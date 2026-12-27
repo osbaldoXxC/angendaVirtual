@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { getWithSession } from "./http";
 import { images } from "./brand-assets";
 import type { Locale } from "./messages";
 
@@ -96,6 +98,10 @@ export function Glyph({ name }: { name: keyof typeof paths }) {
   );
 }
 type NavProps = {
+  unread?: number;
+  readIds?: Set<string>;
+  onCount?(count: number): void;
+  onUnauthorized?(): void;
   night?: boolean;
   toggleNight?: () => void;
   locale: Locale;
@@ -108,17 +114,75 @@ export function WorkspaceNavigation({
   go,
   night,
   toggleNight,
+  unread = 0,
+  readIds,
+  onCount,
+  onUnauthorized,
 }: NavProps) {
   const es = locale === "es-MX";
+  const inboxOpen = page === "alerts";
+  useEffect(() => {
+    if (inboxOpen || !readIds || !onCount) return;
+    let live = true;
+    async function update() {
+      const ids = new Set<string>();
+      const cursors = new Set<string>();
+      let path = "/api/v1/notifications/";
+      while (live) {
+        const response = await getWithSession(path);
+        if (!live) return;
+        if (response.status === 401) {
+          onUnauthorized?.();
+          return;
+        }
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (!live) return;
+        if (!Array.isArray(data.items)) throw Error();
+        for (const row of data.items) {
+          if (typeof row?.id !== "string") throw Error();
+          if (!readIds?.has(row.id)) ids.add(row.id);
+        }
+        if (data.nextCursor === null) {
+          onCount?.(ids.size);
+          return;
+        }
+        if (
+          typeof data.nextCursor !== "string" ||
+          !/^[a-f0-9-]{36}$/i.test(data.nextCursor) ||
+          cursors.has(data.nextCursor)
+        )
+          throw Error();
+        cursors.add(data.nextCursor);
+        path = "/api/v1/notifications/page/" + data.nextCursor;
+      }
+    }
+    void update().catch(() => {
+      if (live) onCount(0);
+    });
+    return () => {
+      live = false;
+    };
+  }, [inboxOpen, readIds, onCount]);
   const link = (route: WorkspacePage) => (
     <button
       type="button"
       key={route}
+      aria-description={
+        route === "alerts" && unread
+          ? unread + (es ? " sin leer" : " unread")
+          : undefined
+      }
       aria-current={route === page ? "page" : undefined}
       onClick={() => go(route)}
     >
       <Glyph name={route} />
       <span>{names[locale][route]}</span>
+      {route === "alerts" && unread > 0 && (
+        <b className="av-unread-count" aria-hidden="true">
+          {unread > 99 ? "99+" : unread}
+        </b>
+      )}
     </button>
   );
   return (

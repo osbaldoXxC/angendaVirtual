@@ -184,6 +184,10 @@ it("paginates only current confirmed work, preserving excluded rows and cursor o
     expected.push(await reminder(id, ownerId, 100 + i));
   expected.sort();
   const first = await page(owner, "/mine");
+  expect(first.items[0]).toMatchObject({
+    title: "Cita ficticia",
+    startsAt: at(3600).toISOString(),
+  });
   expect(first.items.map((row) => row.id)).toEqual(expected.slice(0, 50));
   expect(first.nextCursor).toBe(expected[49]);
   const path = "/mine/page/" + first.nextCursor;
@@ -227,6 +231,10 @@ it("rechecks owner confirmation, assignment and live link on received reminders"
       payloadDigest: "a".repeat(64),
       observedReminders: [visible],
     },
+  });
+  expect((await page(assistant, received)).items[0]).toMatchObject({
+    title: "Cita ficticia",
+    startsAt: at(3600).toISOString(),
   });
   expect((await page(assistant, received)).items.map((row) => row.id)).toEqual([
     visible,

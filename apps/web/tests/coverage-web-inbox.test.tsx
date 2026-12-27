@@ -112,7 +112,12 @@ async function replay(
   async function start(label: string, url: string) {
     pending = Promise.withResolvers<Response>();
     get.mockReturnValueOnce(pending.promise);
-    const button = ui.button(label)!;
+    const button =
+      label === view
+        ? ui
+            .tags("button")
+            .find((b) => "className" in b && b.className === "av-feed-row")!
+        : ui.button(label)!;
     expect(button.disabled).toBe(false);
     const before = get.mock.calls.length;
     await act(async () => {
@@ -160,8 +165,10 @@ async function replay(
         for (const labels of kinds)
           expect(ui.contents()).toContain(labels[es ? 2 : 1]);
         expect(
-          ui.tags("button").filter((b) => b.children === view),
-        ).toHaveLength(9);
+          ui
+            .tags("button")
+            .filter((b) => "className" in b && b.className === "av-feed-row"),
+        ).toHaveLength(10);
         expect(ui.button(more)).toBeUndefined();
         break;
       }
@@ -174,14 +181,12 @@ async function replay(
         expect(ui.contents()).toContain(title);
         if (entry.path === "assignment-progress") {
           expect(ui.contents()).toContain(
-            es ? "Versión del aviso: 2" : "Event version: 2",
+            es ? "La cita cambió" : "The appointment has changed",
           );
-          expect(ui.contents()).toContain(
-            es ? "Versión actual: 4" : "Current version: 4",
-          );
+          expect(ui.contents()).not.toContain(id);
         }
         if (entry.path === "reminder-confirmation")
-          expect(ui.contents()).toContain(es ? "Versión 3" : "Version 3");
+          expect(ui.contents()).not.toContain(cursor);
         if (entry.path === "change-request") {
           expect(ui.notice()).toContain(
             es
@@ -241,7 +246,12 @@ async function replay(
               : "Could not load the detail.",
         ]);
         expect(ui.tags("li")).toHaveLength(1);
-        expect(ui.button(view)?.disabled).toBe(false);
+        expect(
+          ui
+            .tags("button")
+            .find((b) => "className" in b && b.className === "av-feed-row")
+            ?.disabled,
+        ).toBe(false);
         break;
       }
       default:

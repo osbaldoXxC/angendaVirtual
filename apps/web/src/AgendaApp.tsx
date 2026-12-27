@@ -137,6 +137,13 @@ export function AgendaApp({
   const scope = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLElement>(null);
   const [civilRevision, refreshCivil] = useState(0);
+  const readIds = useRef(new Set<string>());
+  const [unread, setUnread] = useState(0);
+  const [alertTarget, setAlertTarget] = useState<{
+    owner: string;
+    id: string;
+  } | null>(null);
+  const [alertRequest, setAlertRequest] = useState<string>();
   const [sharedView, setSharedView] = useState(false);
   const [searchMode, setSearchMode] = useState("text");
   const [settingsPanel, setSettingsPanel] = useState<
@@ -147,6 +154,8 @@ export function AgendaApp({
 
   const searchArea = useRef<HTMLDivElement>(null);
   function go(next: WorkspacePage, target?: HTMLElement | null) {
+    setAlertTarget(null);
+    setAlertRequest(undefined);
     navigateSection(next);
     setPage(next);
     if (next === "agenda" && !target) setSharedView(false);
@@ -167,6 +176,8 @@ export function AgendaApp({
   useEffect(() => {
     if (typeof window === "undefined" || !window.addEventListener) return;
     const restore = () => {
+      setAlertTarget(null);
+      setAlertRequest(undefined);
       const next = currentSection();
       setPage(next);
       if (next === "assistant") setNluOpen(true);
@@ -274,6 +285,10 @@ export function AgendaApp({
   const clearPrivate = useCallback(() => {
     generation.current++;
     setPage(currentSection());
+    readIds.current = new Set();
+    setUnread(0);
+    setAlertTarget(null);
+    setAlertRequest(undefined);
     setSharedView(false);
     setSettingsPanel("general");
     setSearchMode("text");
@@ -566,7 +581,11 @@ export function AgendaApp({
       if (turn === generation.current) setBusy(false);
     }
   }
-  async function find(event: FormEvent | null, target = identifier) {
+  async function find(
+    event: FormEvent | null,
+    target = identifier,
+    editReminders = false,
+  ) {
     event?.preventDefault();
     revealTools();
     if (showDetail || showPendingAgendaTools) detailHeading.current?.focus();
@@ -621,6 +640,7 @@ export function AgendaApp({
         if (!snapshot || tag !== snapshot.etag)
           throw Error("Invalid cache validator");
         setAppointment(structuredClone(snapshot.body));
+        if (editReminders) setRemindersOpen(true);
         return;
       }
       if (!response.ok || response.status !== 200) {
@@ -650,6 +670,7 @@ export function AgendaApp({
         }
       }
       setAppointment(data);
+      if (editReminders) setRemindersOpen(true);
     } catch {
       if (current()) {
         detailCache.current.clear();
@@ -757,6 +778,10 @@ export function AgendaApp({
             {es ? "Ir al contenido" : "Skip to content"}
           </a>
           <WorkspaceNavigation
+            unread={unread}
+            readIds={readIds.current}
+            onCount={setUnread}
+            onUnauthorized={expireSession}
             page={page}
             locale={locale}
             go={go}
@@ -1050,7 +1075,11 @@ export function AgendaApp({
                 {es ? "Volver a mi agenda" : "Back to my agenda"}
               </button>
               {sharedView && page === "agenda" && (
-                <SharedAgenda locale={locale} onUnauthorized={expireSession} />
+                <SharedAgenda
+                  initial={alertTarget}
+                  locale={locale}
+                  onUnauthorized={expireSession}
+                />
               )}
             </div>
             <div hidden={page !== "agenda" || sharedView} className="av-agenda">
@@ -1743,6 +1772,29 @@ export function AgendaApp({
               <div className="av-tools av-alerts">
                 <NotificationInbox
                   active
+                  readIds={readIds.current}
+                  onCount={setUnread}
+                  locked={busy || appointmentLocked}
+                  onSettings={() => {
+                    setSettingsPanel("reminders");
+                    go("settings");
+                  }}
+                  onRequest={(id) => {
+                    go("requests");
+                    setAlertRequest(id);
+                  }}
+                  onOpen={(id, owner, edit) => {
+                    if (busy || appointmentLocked) return;
+                    go("agenda");
+                    if (owner) {
+                      setSharedView(true);
+                      setAlertTarget({ owner, id });
+                      return;
+                    }
+                    setOpenCalendarDetail(true);
+                    setIdentifier(id);
+                    void find(null, id, edit);
+                  }}
                   locale={locale}
                   onUnauthorized={expireSession}
                 />
@@ -1883,7 +1935,11 @@ export function AgendaApp({
             </div>
             <div className="av-tools av-requests" hidden={page !== "requests"}>
               {page === "requests" && (
-                <Collaboration locale={locale} onUnauthorized={expireSession} />
+                <Collaboration
+                  request={alertRequest}
+                  locale={locale}
+                  onUnauthorized={expireSession}
+                />
               )}
             </div>
           </>

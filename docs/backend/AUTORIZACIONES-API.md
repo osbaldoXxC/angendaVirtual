@@ -132,3 +132,7 @@ v1.52 — decisiones OP01–OP09 vigentes; referencia canónica: `docs/operacion
 Los vínculos activos devuelven `alias` de la contraparte, estable dentro de la agenda y derivado de los UUID del propietario y de la persona. No se consulta el correo. Es una etiqueta de presentación y nunca concede acceso. Las asignaciones devuelven `alias` e `isMine`, y el impacto de privatización incluye el alias del responsable. Las solicitudes incluyen `appointmentTitle` y `alias`. El detalle añade `targetAlias` cuando se propone una reasignación.
 
 Solo el detalle compartido o asignado incluye `reassignmentTargets` con pares `id, alias`. La lista queda vacía sin asignación propia vigente, si la cita empezó o si se canceló o completó. Se excluyen vínculos inactivos, personas fuera de la audiencia y responsables ya asignados. No existe un directorio general. Se mantienen las comprobaciones de autorización, revisión y aprobación del propietario al solicitar y resolver (AP1089 a AP1091).
+
+### W02-UX · Avisos
+
+Las páginas de `GET /api/v1/reminders/mine` y `GET /api/v1/reminders/received/owner/:ownerId` incluyen `title` y `startsAt` de la cita vigente en cada fila ya autorizada. El cliente ordena por `dueAt` y usa la hora de inicio para calcular la antelación. Solo el propietario puede gestionar sus recordatorios. No se habilitan entregas externas. La lectura de avisos se conserva en memoria de la sesión web, sin sincronización entre dispositivos.

@@ -41,12 +41,17 @@ export type TeamContext =
       targets: { id: string; alias: string }[];
     };
 
-export function Collaboration({ locale, onUnauthorized }: Props) {
+export function Collaboration({
+  locale,
+  onUnauthorized,
+  request,
+}: Props & { request?: string }) {
   const es = locale === "es-MX";
   const t = collaborationMessages[locale];
   const [section, setSection] = useState<"requests" | "links" | "invitations">(
     "requests",
   );
+  const [fromAlert, setFromAlert] = useState(request);
   const [context, setContext] = useState<TeamContext | null>(null);
   const [initialBucket, setInitialBucket] = useState<"received" | "sent">(
     "received",
@@ -59,6 +64,7 @@ export function Collaboration({ locale, onUnauthorized }: Props) {
         aria-pressed={selected}
         disabled={locked}
         onClick={() => {
+          setFromAlert(undefined);
           setInitialBucket("received");
           setSection(key);
           setContext(key === "invitations" ? { action: "invite" } : null);
@@ -117,6 +123,7 @@ export function Collaboration({ locale, onUnauthorized }: Props) {
             onUnauthorized={onUnauthorized}
             onLocked={setLocked}
             onClose={() => {
+              setFromAlert(undefined);
               setInitialBucket(
                 context.action === "withdraw" ? "sent" : "received",
               );
@@ -128,6 +135,7 @@ export function Collaboration({ locale, onUnauthorized }: Props) {
           section !== "invitations" && (
             <CollaborationLists
               key={section}
+              initialRequest={fromAlert}
               initialBucket={initialBucket}
               view={section}
               active

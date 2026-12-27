@@ -3,7 +3,10 @@ import { useEffect, useId, useRef, useState } from "react";
 import { getWithSession } from "./http";
 import type { Locale } from "./messages";
 import { MyReminders } from "./MyReminders";
-import { ReceivedReminders } from "./ReceivedReminders";
+import type { OpenAppointment } from "./MyReminders";
+import { Glyph } from "./WorkspaceNavigation";
+import { AppointmentIcon } from "./AppointmentIcon";
+import { collaborationListMessages } from "./collaboration-list-messages";
 
 type Item = {
   id: string;
@@ -24,18 +27,28 @@ const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function NotificationInbox({
   active = false,
+  onOpen,
+  onSettings,
+  onRequest,
+  locked,
+  readIds,
+  onCount,
   locale,
   onUnauthorized,
 }: {
   active?: boolean;
+  onOpen?: OpenAppointment;
+  onSettings?(): void;
+  onRequest?(id: string): void;
+  locked?: boolean;
+  readIds?: Set<string>;
+  onCount?(count: number): void;
   locale: Locale;
   onUnauthorized(): void;
 }) {
   const es = locale === "es-MX";
   const headingId = useId();
-  const [section, setSection] = useState<"inbox" | "mine" | "assigned">(
-    "inbox",
-  );
+  const [section, setSection] = useState<"inbox" | "reminders">("inbox");
   const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [listState, setListState] = useState<
@@ -47,12 +60,15 @@ export function NotificationInbox({
     appointmentId: string;
     status: string;
     reason: string | null;
+    targetAlias?: string;
     patch: { title?: unknown; reason?: unknown; place?: unknown };
     current: { title: string; reason: string; place: string; version: number };
     versionMatches: boolean;
   } | null>(null);
   const [detailMessage, setDetailMessage] = useState("");
   const [assigned, setAssigned] = useState<{
+    id?: string;
+    ownerId?: string;
     title: string;
     startsAt: string;
   } | null>(null);
@@ -68,15 +84,26 @@ export function NotificationInbox({
     revision: number;
     currentVersion: number;
   } | null>(null);
+  const [filter, setFilter] = useState<"all" | "unread">("all");
+  const localSeen = useRef(new Set<string>());
+  const seen = readIds ?? localSeen.current;
+  const [selected, setSelected] = useState("");
+  function mark(id: string) {
+    seen.add(id);
+    setSelected(id);
+    onCount?.(items.filter((item) => !seen.has(item.id)).length);
+  }
   const flight = useRef(false);
   const generation = useRef(0);
   useEffect(
     () => () => {
       generation.current++;
+      flight.current = false;
     },
     [],
   );
   function clearDetails() {
+    setSelected("");
     setDetail(null);
     setAssigned(null);
     setReminderInfo(null);
@@ -88,6 +115,7 @@ export function NotificationInbox({
     setCursor(null);
     clearDetails();
     setListState(state);
+    onCount?.(0);
   }
   function handleDenied(status: number) {
     if (status !== 401 && status !== 403) return false;
@@ -96,76 +124,83 @@ export function NotificationInbox({
     return true;
   }
   useEffect(() => {
-    if (active) void load();
-  }, [active]);
+    if (active && section === "inbox") void load();
+  }, [active, section]);
   async function load(next?: string) {
     if (flight.current) return;
     flight.current = true;
     setBusy(true);
     setListState("idle");
+    if (!next) {
+      setItems([]);
+      setCursor(null);
+    }
     clearDetails();
     const turn = generation.current;
     try {
-      const response = await getWithSession(
-        next
-          ? `/api/v1/notifications/page/${encodeURIComponent(next)}`
-          : "/api/v1/notifications/",
-      );
-      if (turn !== generation.current) return;
-      if (handleDenied(response.status)) return;
-      if (!response.ok) throw Error();
-      const data = await response.json();
-      if (turn !== generation.current) return;
-      if (
-        !Array.isArray(data.items) ||
-        !data.items.every(
-          (item: Item) =>
-            typeof item.id === "string" &&
-            uuid.test(item.id) &&
-            typeof item.createdAt === "string" &&
-            Number.isFinite(Date.parse(item.createdAt)) &&
-            [
-              "CHANGE_REQUEST_CREATED",
-              "CHANGE_REQUEST_REJECTED",
-              "CHANGE_REQUEST_WITHDRAWN",
-              "CHANGE_REQUEST_APPLIED",
-              "ASSIGNMENT_REASSIGNED_TO",
-              "ASSIGNMENT_REASSIGNED_FROM",
-              "ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED",
-              "ASSIGNMENT_CREATED",
-              "ASSIGNMENT_ACKNOWLEDGED",
-              "ASSIGNMENT_COMPLETED",
-            ].includes(item.kind),
-        ) ||
-        !(
-          data.nextCursor === null ||
-          (typeof data.nextCursor === "string" && uuid.test(data.nextCursor))
+      const batch: Item[] = [];
+      const visited = new Set<string>();
+      let after = next;
+      do {
+        const response = await getWithSession(
+          after
+            ? `/api/v1/notifications/page/${encodeURIComponent(after)}`
+            : "/api/v1/notifications/",
+        );
+        if (turn !== generation.current) return;
+        if (handleDenied(response.status)) return;
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (turn !== generation.current) return;
+        if (
+          !Array.isArray(data.items) ||
+          !data.items.every(
+            (item: Item) =>
+              typeof item.id === "string" &&
+              uuid.test(item.id) &&
+              typeof item.createdAt === "string" &&
+              Number.isFinite(Date.parse(item.createdAt)) &&
+              [
+                "CHANGE_REQUEST_CREATED",
+                "CHANGE_REQUEST_REJECTED",
+                "CHANGE_REQUEST_WITHDRAWN",
+                "CHANGE_REQUEST_APPLIED",
+                "ASSIGNMENT_REASSIGNED_TO",
+                "ASSIGNMENT_REASSIGNED_FROM",
+                "ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED",
+                "ASSIGNMENT_CREATED",
+                "ASSIGNMENT_ACKNOWLEDGED",
+                "ASSIGNMENT_COMPLETED",
+              ].includes(item.kind),
+          ) ||
+          !(
+            data.nextCursor === null ||
+            (typeof data.nextCursor === "string" && uuid.test(data.nextCursor))
+          )
         )
-      )
-        throw Error();
-      setItems((old) =>
-        next
-          ? [
-              ...old,
-              ...data.items.map((item: Item) => ({
-                id: item.id,
-                createdAt: item.createdAt,
-                kind: item.kind,
-              })),
-            ]
-          : data.items.map((item: Item) => ({
-              id: item.id,
-              createdAt: item.createdAt,
-              kind: item.kind,
-            })),
-      );
-      setCursor(data.nextCursor);
+          throw Error();
+        for (const { id, kind, createdAt } of data.items)
+          batch.push({ id, kind, createdAt });
+        after = data.nextCursor;
+        if (after && visited.has(after)) throw Error();
+        if (after) visited.add(after);
+      } while (active && after);
+      const all = Array.from(
+        new Map(
+          [...(next ? items : []), ...batch].map((row) => [row.id, row]),
+        ).values(),
+      ).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+      setItems(all);
+      setCursor(after ?? null);
+      onCount?.(all.filter((row) => !seen.has(row.id)).length);
       setListState("ready");
     } catch {
       if (turn === generation.current) discardInbox("error");
     } finally {
-      flight.current = false;
-      if (turn === generation.current) setBusy(false);
+      if (turn === generation.current) {
+        flight.current = false;
+        setBusy(false);
+      }
     }
   }
   async function openProgress(id: string) {
@@ -201,6 +236,7 @@ export function NotificationInbox({
         !Number.isInteger(data.currentVersion)
       )
         throw Error();
+      mark(id);
       setProgress(data);
     } catch {
       if (turn === generation.current)
@@ -208,8 +244,10 @@ export function NotificationInbox({
           es ? "No se pudo cargar el detalle." : "Could not load the detail.",
         );
     } finally {
-      flight.current = false;
-      if (turn === generation.current) setBusy(false);
+      if (turn === generation.current) {
+        flight.current = false;
+        setBusy(false);
+      }
     }
   }
   async function openReminder(id: string) {
@@ -242,6 +280,7 @@ export function NotificationInbox({
         !Number.isInteger(data.version)
       )
         throw Error();
+      mark(id);
       setReminderInfo(data);
     } catch {
       if (turn === generation.current)
@@ -249,8 +288,10 @@ export function NotificationInbox({
           es ? "No se pudo cargar el detalle." : "Could not load the detail.",
         );
     } finally {
-      flight.current = false;
-      if (turn === generation.current) setBusy(false);
+      if (turn === generation.current) {
+        flight.current = false;
+        setBusy(false);
+      }
     }
   }
   async function openAssigned(id: string) {
@@ -282,15 +323,23 @@ export function NotificationInbox({
         !Number.isFinite(Date.parse(data.startsAt))
       )
         throw Error();
-      setAssigned({ title: data.title, startsAt: data.startsAt });
+      mark(id);
+      setAssigned({
+        id: data.id,
+        ownerId: data.ownerId,
+        title: data.title,
+        startsAt: data.startsAt,
+      });
     } catch {
       if (turn === generation.current)
         setDetailMessage(
           es ? "No se pudo cargar el detalle." : "Could not load the detail.",
         );
     } finally {
-      flight.current = false;
-      if (turn === generation.current) setBusy(false);
+      if (turn === generation.current) {
+        flight.current = false;
+        setBusy(false);
+      }
     }
   }
   async function openDetail(id: string) {
@@ -332,7 +381,10 @@ export function NotificationInbox({
         typeof data.versionMatches !== "boolean"
       )
         throw Error();
+      mark(id);
       setDetail({
+        targetAlias:
+          typeof data.targetAlias === "string" ? data.targetAlias : undefined,
         id: data.id,
         appointmentId: data.appointmentId,
         status: data.status,
@@ -347,59 +399,71 @@ export function NotificationInbox({
           es ? "No se pudo cargar el detalle." : "Could not load the detail.",
         );
     } finally {
-      flight.current = false;
-      if (turn === generation.current) setBusy(false);
+      if (turn === generation.current) {
+        flight.current = false;
+        setBusy(false);
+      }
     }
   }
-  const [filter, setFilter] = useState<"all" | "unread" | "recent">("all");
-  const [seen, setSeen] = useState<Set<string>>(() => new Set());
   const visible = items.filter(
-    (item) =>
-      filter === "all" ||
-      (filter === "unread"
-        ? !seen.has(item.id)
-        : Date.parse(item.createdAt) >= Date.now() - 7 * 86400000),
+    (item) => filter === "all" || !seen.has(item.id),
   );
+  const refresh = es ? "Actualizar" : "Refresh";
+  const t = collaborationListMessages[locale];
+  const status: Record<string, string> = {
+    PENDING: t.pending,
+    APPLIED: t.applied,
+    REJECTED: t.rejected,
+    WITHDRAWN: t.withdrawn,
+    EXPIRED: t.expired,
+    STALE: t.stale,
+    CANCELLED: t.cancelled,
+  };
+  const detailRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (active && (selected || detailMessage)) detailRef.current?.focus();
+  }, [active, selected, detailMessage]);
   const inbox = (
     <section className="av-inbox" aria-labelledby={headingId}>
-      <div className="av-section-title">
-        <h2 id={headingId}>{es ? "Buzón" : "Inbox"}</h2>
-        <button type="button" disabled={busy} onClick={() => void load()}>
-          {es ? "Actualizar" : "Refresh"}
+      <h2 className="av-icon-label" id={headingId}>
+        {es ? "Buzón" : "Inbox"}
+      </h2>
+      <div className="av-feed-bar">
+        {active && (
+          <div className="av-filters">
+            {(["all", "unread"] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                disabled={busy}
+                aria-pressed={filter === key}
+                onClick={() => {
+                  setFilter(key);
+                  clearDetails();
+                }}
+              >
+                {key === "all"
+                  ? es
+                    ? "Todas"
+                    : "All"
+                  : es
+                    ? "Sin leer"
+                    : "Unread"}
+              </button>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          className="av-feed-icon"
+          title={refresh}
+          disabled={busy}
+          onClick={() => void load()}
+        >
+          <Glyph name="retry" />
+          <span className="av-icon-label">{refresh}</span>
         </button>
       </div>
-      {active && (
-        <div className="av-filters">
-          {(["all", "unread", "recent"] as const).map((key, i) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={key === filter}
-              onClick={() => {
-                clearDetails();
-                setFilter(key);
-              }}
-            >
-              {
-                (es
-                  ? ["Todos", "Sin leer", "Recientes"]
-                  : ["All", "Unread", "Recent"])[i]
-              }
-            </button>
-          ))}
-        </div>
-      )}
-      {filter !== "all" && (
-        <p>
-          {filter === "unread"
-            ? es
-              ? "Sin abrir en esta vista."
-              : "Unopened in this view."
-            : es
-              ? "Últimos siete días."
-              : "Last seven days."}
-        </p>
-      )}
       {busy && (
         <p role="status">
           {es ? "Cargando notificaciones…" : "Loading notifications…"}
@@ -417,150 +481,233 @@ export function NotificationInbox({
           {es ? "No se pudo cargar el buzón." : "Could not load the inbox."}
         </p>
       )}
-      {listState === "ready" && !visible.length && (
+      {listState === "ready" && !visible.length && !selected && active && (
+        <div className="av-feed-empty" role="status">
+          <Glyph name="alerts" />
+          <strong>{es ? "Estás al día" : "All caught up"}</strong>
+          <span>
+            {es
+              ? "No tienes notificaciones pendientes."
+              : "You have no pending notifications."}
+          </span>
+        </div>
+      )}
+      {listState === "ready" && !visible.length && !active && (
         <p role="status">
           {es ? "No hay notificaciones." : "No notifications."}
         </p>
       )}
-      <ul aria-busy={busy}>
+      <ul aria-busy={busy} className="av-notice-list">
         {visible.map((item) => (
           <li
             key={item.id}
-            onClickCapture={(e) => {
-              if ((e.target as HTMLElement).closest("button"))
-                setSeen((current) => new Set(current).add(item.id));
-            }}
+            data-unread={!seen.has(item.id)}
+            data-selected={selected === item.id}
           >
-            {item.kind === "CHANGE_REQUEST_CREATED"
-              ? es
-                ? "Solicitud nueva"
-                : "New request"
-              : item.kind === "CHANGE_REQUEST_REJECTED"
-                ? es
-                  ? "Solicitud rechazada"
-                  : "Request rejected"
-                : item.kind === "CHANGE_REQUEST_WITHDRAWN"
-                  ? es
-                    ? "Solicitud retirada"
-                    : "Request withdrawn"
-                  : item.kind === "CHANGE_REQUEST_APPLIED"
+            <button
+              type="button"
+              className="av-feed-row"
+              aria-description={
+                !seen.has(item.id) ? (es ? "Sin leer" : "Unread") : undefined
+              }
+              disabled={busy}
+              onClick={() => {
+                if (item.kind === "ASSIGNMENT_REASSIGNED_FROM") {
+                  clearDetails();
+                  mark(item.id);
+                  setDetailMessage(
+                    es
+                      ? "Ya no tienes esta asignación."
+                      : "You no longer have this assignment.",
+                  );
+                  return;
+                }
+                void (item.kind === "ASSIGNMENT_REASSIGNED_TO" ||
+                item.kind === "ASSIGNMENT_CREATED"
+                  ? openAssigned(item.id)
+                  : item.kind === "ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED"
+                    ? openReminder(item.id)
+                    : item.kind === "ASSIGNMENT_ACKNOWLEDGED" ||
+                        item.kind === "ASSIGNMENT_COMPLETED"
+                      ? openProgress(item.id)
+                      : openDetail(item.id));
+              }}
+            >
+              <AppointmentIcon
+                name={
+                  item.kind.startsWith("CHANGE")
+                    ? "comments"
+                    : item.kind === "ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED"
+                      ? "reminders"
+                      : "assign"
+                }
+              />
+              <span>
+                <strong>
+                  {item.kind === "CHANGE_REQUEST_CREATED"
                     ? es
-                      ? "Solicitud aprobada"
-                      : "Request approved"
-                    : item.kind === "ASSIGNMENT_REASSIGNED_TO" ||
-                        item.kind === "ASSIGNMENT_CREATED"
+                      ? "Solicitud nueva"
+                      : "New request"
+                    : item.kind === "CHANGE_REQUEST_REJECTED"
                       ? es
-                        ? "Nueva asignación"
-                        : "New assignment"
-                      : item.kind === "ASSIGNMENT_REASSIGNED_FROM"
+                        ? "Solicitud rechazada"
+                        : "Request rejected"
+                      : item.kind === "CHANGE_REQUEST_WITHDRAWN"
                         ? es
-                          ? "Asignación retirada"
-                          : "Assignment removed"
-                        : item.kind ===
-                            "ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED"
+                          ? "Solicitud retirada"
+                          : "Request withdrawn"
+                        : item.kind === "CHANGE_REQUEST_APPLIED"
                           ? es
-                            ? "Confirmación de recordatorios pendiente"
-                            : "Reminder confirmation pending"
-                          : item.kind === "ASSIGNMENT_ACKNOWLEDGED"
+                            ? "Solicitud aprobada"
+                            : "Request approved"
+                          : item.kind === "ASSIGNMENT_REASSIGNED_TO" ||
+                              item.kind === "ASSIGNMENT_CREATED"
                             ? es
-                              ? "Responsable enterado"
-                              : "Assignee acknowledged"
-                            : es
-                              ? "Responsable finalizó"
-                              : "Assignee completed"}{" "}
-            ·{" "}
+                              ? "Nueva asignación"
+                              : "New assignment"
+                            : item.kind === "ASSIGNMENT_REASSIGNED_FROM"
+                              ? es
+                                ? "Asignación retirada"
+                                : "Assignment removed"
+                              : item.kind ===
+                                  "ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED"
+                                ? es
+                                  ? "Confirmación de recordatorios pendiente"
+                                  : "Reminder confirmation pending"
+                                : item.kind === "ASSIGNMENT_ACKNOWLEDGED"
+                                  ? es
+                                    ? "Responsable enterado"
+                                    : "Assignee acknowledged"
+                                  : es
+                                    ? "Responsable finalizó"
+                                    : "Assignee completed"}
+                </strong>
+                <time dateTime={item.createdAt}>
+                  {new Date(item.createdAt).toLocaleString(locale, {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}
+                </time>
+              </span>
+              <span className="av-icon-label">
+                {es ? "Consultar detalle" : "View detail"}
+              </span>
+              <Glyph name="right" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div
+        ref={detailRef}
+        tabIndex={-1}
+        className="av-notice-detail"
+        aria-live="polite"
+      >
+        {detailMessage && <p role="status">{detailMessage}</p>}
+        {assigned && (
+          <p>
+            {assigned.title} ·{" "}
             {new Intl.DateTimeFormat(locale, {
               dateStyle: "medium",
               timeStyle: "short",
               hour12: true,
-            }).format(new Date(item.createdAt))}
-            {item.kind !== "ASSIGNMENT_REASSIGNED_FROM" && (
+            }).format(new Date(assigned.startsAt))}
+            {onOpen &&
+              assigned.id &&
+              assigned.ownerId &&
+              uuid.test(assigned.id) &&
+              uuid.test(assigned.ownerId) && (
+                <button
+                  disabled={locked}
+                  type="button"
+                  onClick={() => onOpen(assigned.id!, assigned.ownerId!)}
+                >
+                  {es ? "Ver cita" : "View appointment"}
+                </button>
+              )}
+          </p>
+        )}
+        {reminderInfo && (
+          <p>
+            {reminderInfo.title}
+            {onOpen && (
               <button
+                disabled={locked}
                 type="button"
-                disabled={busy}
                 onClick={() =>
-                  void (item.kind === "ASSIGNMENT_REASSIGNED_TO" ||
-                  item.kind === "ASSIGNMENT_CREATED"
-                    ? openAssigned(item.id)
-                    : item.kind === "ASSIGNMENT_REMINDERS_CONFIRMATION_REQUIRED"
-                      ? openReminder(item.id)
-                      : item.kind === "ASSIGNMENT_ACKNOWLEDGED" ||
-                          item.kind === "ASSIGNMENT_COMPLETED"
-                        ? openProgress(item.id)
-                        : openDetail(item.id))
+                  onOpen(reminderInfo.appointmentId, undefined, true)
                 }
               >
-                {es ? "Consultar detalle" : "View detail"}
+                {es ? "Ver recordatorios" : "View reminders"}
               </button>
             )}
-          </li>
-        ))}
-      </ul>
-      {detailMessage && <p role="status">{detailMessage}</p>}
-      {assigned && (
-        <p>
-          {assigned.title} ·{" "}
-          {new Intl.DateTimeFormat(locale, {
-            dateStyle: "medium",
-            timeStyle: "short",
-            hour12: true,
-          }).format(new Date(assigned.startsAt))}
-        </p>
-      )}
-      {reminderInfo && (
-        <p>
-          {reminderInfo.title} · {reminderInfo.appointmentId} ·{" "}
-          {es ? "Versión" : "Version"} {reminderInfo.version}.{" "}
-          {es
-            ? "Abre la cita y consulta sus recordatorios para confirmar."
-            : "Open the appointment and its reminders to confirm."}
-        </p>
-      )}
-      {progress && (
-        <p>
-          {es ? "Cita actual" : "Current appointment"}: {progress.title} ·{" "}
-          {es ? "Responsable" : "Assignee"}: {progress.assigneeId} ·{" "}
-          {es ? "Versión del aviso" : "Event version"}: {progress.revision} ·{" "}
-          {es ? "Versión actual" : "Current version"}: {progress.currentVersion}
-        </p>
-      )}
-      {detail && (
-        <div>
-          <p>
-            {es ? "Solicitud" : "Request"}: {detail.id} ·{" "}
-            {es ? "Cita" : "Appointment"}: {detail.appointmentId} ·{" "}
-            {detail.status}
           </p>
-          <p>{detail.reason}</p>
-          {!detail.versionMatches && (
-            <p role="alert">
-              {es
-                ? "La cita cambió desde esta solicitud."
-                : "The appointment changed since this request."}
+        )}
+        {progress && (
+          <p>
+            {progress.title}{" "}
+            {progress.revision !== progress.currentVersion &&
+              (es
+                ? "La cita cambió desde este aviso."
+                : "The appointment has changed since this notification.")}
+            {onOpen && (
+              <button
+                type="button"
+                disabled={locked}
+                onClick={() => onOpen(progress.appointmentId)}
+              >
+                {es ? "Ver cita" : "View appointment"}
+              </button>
+            )}
+          </p>
+        )}
+        {detail && (
+          <div>
+            <p>
+              <strong>{detail.current.title}</strong> ·{" "}
+              {status[detail.status] ?? t.requests}
+              {onRequest && uuid.test(detail.id) && (
+                <button type="button" onClick={() => onRequest(detail.id)}>
+                  {es ? "Ver solicitud" : "View request"}
+                </button>
+              )}
             </p>
-          )}
-          <ReassignmentProposal patch={detail.patch} locale={locale} />
-          {(
-            [
-              ["title", es ? "Título" : "Title"],
-              ["reason", es ? "Motivo" : "Reason"],
-              ["place", es ? "Lugar" : "Place"],
-            ] as const
-          ).map(([key, label]) =>
-            typeof detail.patch[key] === "string" ? (
-              <div key={key}>
-                <strong>{label}</strong>
-                <p>
-                  {es ? "Actual" : "Current"}: {detail.current[key]}
-                </p>
-                <p>
-                  {es ? "Propuesto" : "Proposed"}: {detail.patch[key] as string}
-                </p>
-              </div>
-            ) : null,
-          )}
-        </div>
-      )}
+            <p>{detail.reason}</p>
+            {!detail.versionMatches && (
+              <p role="alert">
+                {es
+                  ? "La cita cambió desde esta solicitud."
+                  : "The appointment changed since this request."}
+              </p>
+            )}
+            <ReassignmentProposal
+              targetAlias={detail.targetAlias}
+              patch={detail.patch}
+              locale={locale}
+            />
+            {(
+              [
+                ["title", es ? "Título" : "Title"],
+                ["reason", es ? "Motivo" : "Reason"],
+                ["place", es ? "Lugar" : "Place"],
+              ] as const
+            ).map(([key, label]) =>
+              typeof detail.patch[key] === "string" ? (
+                <div key={key}>
+                  <strong>{label}</strong>
+                  <p>
+                    {es ? "Actual" : "Current"}: {detail.current[key]}
+                  </p>
+                  <p>
+                    {es ? "Propuesto" : "Proposed"}:{" "}
+                    {detail.patch[key] as string}
+                  </p>
+                </div>
+              ) : null,
+            )}
+          </div>
+        )}
+      </div>
       {cursor && (
         <button type="button" disabled={busy} onClick={() => void load(cursor)}>
           {es ? "Cargar más" : "Load more"}
@@ -572,33 +719,61 @@ export function NotificationInbox({
   return (
     <>
       {active && (
-        <nav className="av-subnav" aria-label={es ? "Avisos" : "Notifications"}>
-          {(["inbox", "mine", "assigned"] as const).map((key, index) => (
+        <nav
+          className="av-subnav team-tabs"
+          aria-label={es ? "Avisos" : "Notifications"}
+        >
+          {(["inbox", "reminders"] as const).map((key) => (
             <button
-              key={key}
               type="button"
+              key={key}
               aria-pressed={section === key}
               onClick={() => {
+                if (key === section) return;
+                generation.current++;
+                flight.current = false;
+                setBusy(false);
                 clearDetails();
+                setItems([]);
+                setListState("idle");
                 setSection(key);
               }}
             >
-              {
-                (es
-                  ? ["Buzón", "Mis recordatorios", "Asignados"]
-                  : ["Inbox", "My reminders", "Assigned"])[index]
-              }
+              <AppointmentIcon
+                name={key === "inbox" ? "comments" : "reminders"}
+              />
+              {key === "inbox"
+                ? es
+                  ? "Notificaciones"
+                  : "Notifications"
+                : es
+                  ? "Recordatorios"
+                  : "Reminders"}
             </button>
           ))}
+          {onSettings && (
+            <button
+              type="button"
+              className="av-feed-icon"
+              aria-label={es ? "Configurar recordatorios" : "Reminder settings"}
+              title={es ? "Configurar recordatorios" : "Reminder settings"}
+              onClick={onSettings}
+            >
+              <Glyph name="settings" />
+            </button>
+          )}
         </nav>
       )}
-      {(!active || section === "inbox") && inbox}
-      {(!active || section === "mine") && (
-        <MyReminders locale={locale} onUnauthorized={onUnauthorized} />
-      )}
-      {(!active || section === "assigned") && (
-        <ReceivedReminders locale={locale} onUnauthorized={onUnauthorized} />
-      )}
+      {section === "inbox"
+        ? inbox
+        : onOpen && (
+            <MyReminders
+              locale={locale}
+              onUnauthorized={onUnauthorized}
+              onOpen={onOpen}
+              locked={locked}
+            />
+          )}
     </>
   );
 }

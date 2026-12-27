@@ -1658,3 +1658,222 @@ body {
     width: 100%;
   }
 }
+
+/* Avisos */
+.av-alerts .av-icon-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+  padding: 0;
+  margin: 0;
+}
+.av-rail nav button {
+  position: relative;
+}
+.av-unread-count {
+  background: var(--accent);
+  color: var(--surface);
+  font-size: 12px;
+  line-height: 20px;
+  min-width: 20px;
+  padding: 0 5px;
+  text-align: center;
+  border-radius: 20px;
+  margin-inline-start: auto;
+}
+.av-rail [aria-current="page"] .av-unread-count {
+  background: var(--surface);
+  color: var(--accent);
+}
+.av-alerts .av-subnav .av-feed-icon {
+  margin-inline-start: auto;
+}
+.av-alerts .av-feed-bar,
+.av-alerts .av-reminder-row,
+.av-alerts .av-reminder-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.av-alerts .av-feed-bar label {
+  min-width: 0;
+  margin: 0;
+}
+.av-alerts .av-feed-bar .av-filters {
+  margin: 0;
+  padding: 0;
+}
+.av-alerts .av-feed-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  margin: 0;
+  color: var(--accent);
+}
+.av-alerts .av-feed-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 44px 6px;
+  color: var(--muted);
+}
+.av-alerts .av-feed-empty strong {
+  color: var(--ink);
+  font-size: 1.08rem;
+}
+.av-alerts .av-feed-empty svg {
+  width: 54px;
+  height: 54px;
+  padding: 14px;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--tint);
+  margin-bottom: 6px;
+}
+.av-alerts .av-feed-group h3 {
+  margin: 20px 0 6px;
+  font-size: 0.94rem;
+}
+.av-alerts .av-feed-group ul {
+  padding: 0;
+  list-style: none;
+  margin: 0;
+}
+.av-alerts .av-notice-list li,
+.av-alerts .av-feed-group li {
+  display: block;
+  position: relative;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  border-block-start: 1px solid var(--border);
+}
+.av-alerts .av-notice-list {
+  margin-top: 14px;
+}
+.av-alerts .av-notice-list li::before {
+  content: none;
+}
+.av-alerts .av-notice-list li[data-unread="true"]::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 4px);
+  left: 3px;
+  width: 8px;
+  height: 8px;
+  pointer-events: none;
+  background: var(--accent);
+}
+.av-alerts .av-notice-list li[data-unread="false"] strong {
+  font-weight: 500;
+}
+.av-alerts .av-feed-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: 16px 8px 16px 18px;
+  text-align: start;
+  border: 0;
+  color: var(--ink);
+  background: none;
+}
+.av-alerts .av-feed-row > span:first-of-type {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.av-alerts .av-feed-row svg {
+  color: var(--accent);
+  flex: none;
+  width: 20px;
+}
+.av-alerts .av-feed-row strong {
+  color: var(--ink);
+  font-size: 1rem;
+}
+.av-alerts .av-feed-row :is(small, time),
+.av-alerts .av-delivery {
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.av-alerts .av-feed-row:hover,
+.av-alerts [data-selected="true"] .av-feed-row {
+  background: var(--tint);
+}
+.av-alerts .av-reminder-actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  padding: 12px;
+  background: var(--tint);
+  border-radius: 10px;
+}
+.av-alerts .av-reminder-actions button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+}
+.av-alerts .av-reminder-actions svg {
+  width: 18px;
+}
+.av-alerts .av-notice-detail:not(:empty) {
+  padding: 14px;
+  background: var(--tint);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  margin-top: 12px;
+}
+.av-alerts .av-notice-detail button {
+  display: block;
+  margin: 10px 0 0;
+}
+@media (max-width: 1000px) {
+  .av-unread-count {
+    position: absolute;
+    top: 1px;
+    right: 2px;
+    font-size: 10px;
+    line-height: 16px;
+    min-width: 16px;
+  }
+}
+@media (max-width: 550px) {
+  .av-alerts .av-subnav {
+    grid-template-columns: 1fr 1fr 44px;
+  }
+  .av-alerts .av-subnav button:first-child {
+    grid-column: auto;
+  }
+  .av-alerts .av-subnav button {
+    font-size: 13px;
+  }
+  .av-alerts .av-subnav button[aria-pressed] svg {
+    display: none;
+  }
+  .av-alerts .av-feed-row {
+    gap: 8px;
+    padding-inline: 16px 4px;
+  }
+  .av-alerts .av-feed-row strong {
+    font-size: 0.92rem;
+  }
+  .av-alerts .av-feed-bar .av-filters button {
+    padding-inline: 10px;
+  }
+}

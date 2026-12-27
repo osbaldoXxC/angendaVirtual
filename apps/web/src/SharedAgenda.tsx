@@ -48,9 +48,11 @@ const validCursor = (value: unknown): value is string | null =>
   value === null || (typeof value === "string" && uuid.test(value));
 
 export function SharedAgenda({
+  initial,
   locale,
   onUnauthorized,
 }: {
+  initial?: { owner: string; id: string } | null;
   locale: Locale;
   onUnauthorized(): void;
 }) {
@@ -58,7 +60,7 @@ export function SharedAgenda({
   const es = locale === "es-MX";
   const [editing, setEditing] = useState(false);
   useEffect(() => {
-    void loadOwners();
+    void loadOwners(undefined, initial);
   }, []);
 
   const [owners, setOwners] = useState<Link[]>([]);
@@ -84,7 +86,7 @@ export function SharedAgenda({
     },
     [],
   );
-  async function loadOwners(next?: string) {
+  async function loadOwners(next?: string, target?: typeof initial) {
     if (actionPending) return;
     const turn = ++ownerGeneration.current;
     setOwnersState("loading");
@@ -142,6 +144,14 @@ export function SharedAgenda({
       setOwners((old) => (next ? [...old, ...eligible] : eligible));
       setOwnersCursor(data.nextCursor);
       setOwnersState("ready");
+      if (target) {
+        if (eligible.some((item: Link) => item.ownerId === target.owner)) {
+          setOwner(target.owner);
+          setView("assigned");
+          void open(target.id, target.owner, "assigned");
+        } else if (data.nextCursor) void loadOwners(data.nextCursor, target);
+        else setState("error");
+      }
     } catch {
       if (turn === ownerGeneration.current) {
         setOwners([]);
@@ -230,9 +240,9 @@ export function SharedAgenda({
     setState("idle");
     if (id) void load(id, kind);
   }
-  async function open(id: string) {
+  async function open(id: string, selectedOwner = owner, kind = view) {
     if (actionPending) return;
-    if (!uuid.test(id) || !uuid.test(owner)) return;
+    if (!uuid.test(id) || !uuid.test(selectedOwner)) return;
     const turn = ++generation.current;
     setDetail(null);
     setEditing(false);
@@ -240,9 +250,9 @@ export function SharedAgenda({
     setCursor(null);
     setState("loading");
     try {
-      const root = base(owner, view);
+      const root = base(selectedOwner, kind);
       const response = await getWithSession(
-        view === "shared" ? `${root}/${id}` : `${root}/appointment/${id}`,
+        kind === "shared" ? `${root}/${id}` : `${root}/appointment/${id}`,
       );
       if (turn !== generation.current) return;
       if (response.status === 401) {
@@ -260,7 +270,7 @@ export function SharedAgenda({
       if (turn !== generation.current) return;
       if (
         data.id !== id ||
-        data.ownerId !== owner ||
+        data.ownerId !== selectedOwner ||
         !Number.isInteger(data.version) ||
         data.version < 1 ||
         typeof data.title !== "string" ||
@@ -377,7 +387,10 @@ export function SharedAgenda({
       {state === "error" && (
         <>
           <p role="alert">{t.error}</p>
-          <button type="button" onClick={() => void load(owner, view)}>
+          <button
+            type="button"
+            onClick={() => (owner ? void load(owner, view) : void loadOwners())}
+          >
             {es ? "Reintentar" : "Retry"}
           </button>
         </>
