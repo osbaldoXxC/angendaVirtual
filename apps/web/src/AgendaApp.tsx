@@ -1506,7 +1506,7 @@ export function AgendaApp({
                               )}
                           </AppointmentRevisions>
                           <AssignmentPanel
-                            key={appointment.id + "-" + appointment.version}
+                            key={`assignments-${appointment.id}-${appointment.version}`}
                             appointmentId={appointment.id}
                             locale={locale}
                             onUnauthorized={expireSession}
@@ -1521,7 +1521,7 @@ export function AgendaApp({
                             })}
                           />
                           <Comments
-                            key={`${appointment.id}-${appointment.version}`}
+                            key={`comments-${appointment.id}-${appointment.version}`}
                             locale={locale}
                             appointmentId={appointment.id}
                             appointmentVersion={appointment.version}

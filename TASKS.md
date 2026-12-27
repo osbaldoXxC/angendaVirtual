@@ -1,5 +1,11 @@
 # Tablero de tareas
 
+### W02-UX · Corrección de color individual
+
+Verificado localmente · Codex · base 38225b8 · mismo lease. Evitar duplicación de Responsables al cambiar el color. Archivos permitidos en este ajuste: `apps/web/src/AgendaApp.tsx`, `apps/web/tests/appearance.test.cjs` y `TASKS.md`.
+
+Edge en Windows reprodujo dos paneles antes del cambio. Tras separar las claves de React, tres cambios de color y la restauración conservan un panel y su consulta. `pnpm verify` PASS (8 742 Vitest, 37 omitidas y 38 Node/Edge aprobadas). Prettier dirigido PASS. Sin publicación.
+
 ### W02-UX · Continuación de Avisos
 
 IN_PROGRESS · Codex · base 03a7442 · mismo lease y rama W02-UX. El propietario pide unificar recordatorios, simplificar notificaciones y enlazar las acciones autorizadas. Alcance web en `apps/web/src/{AgendaApp,WorkspaceNavigation,NotificationInbox,MyReminders,ReceivedReminders,SharedAgenda,Collaboration,CollaborationLists}.tsx` y `apps/web/src/workspace-design.css`. Proyección de títulos y horarios en `apps/backend/src/reminder-http.ts`, contrato en `docs/backend/AUTORIZACIONES-API.md`. Pruebas en `apps/web/tests/{assistant-chat,alerts-flow}.test.cjs`, `apps/web/tests/coverage-web-{app,inbox,reminders}.test.tsx`, `apps/web/tests/collaboration/{notification-inbox,accessibility}.test.tsx` y `apps/backend/tests/{coverage-backend-reads,reminder-pending.integration,i02-coverage.integration}.test.ts`. Seguimiento en TASKS.md. Sin cambios de permisos, entrega, almacenamiento ni dependencias.

@@ -77,6 +77,10 @@ test("appearance updates the calendar and individual colors without modifying ap
         path !== "/api/v1/appointments/list"
       )
         writes.push(path);
+      if (path === "/api/v1/appointments/" + event.id + "/assignments")
+        return route.fulfill({
+          json: { items: [], revision: event.version, nextCursor: null },
+        });
       if (path === "/api/v1/appointments/" + event.id)
         return route.fulfill({ json: event });
       const items = empty
@@ -140,9 +144,22 @@ test("appearance updates the calendar and individual colors without modifying ap
     assert.equal(await css(card(event.title), "--event-color"), "#a35389");
     await card(event.title).getByRole("button").click();
     const picker = page.getByLabel("Color de esta cita");
-    await picker.fill("#aa1122");
+    const panels = page.locator(".appointment .assignment-panel");
+    const emptyAssignments = page.getByText(
+      "No hay responsables visibles en esta página.",
+    );
+    assert.equal(await panels.count(), 1);
+    await panels.getByRole("button", { name: "Responsables" }).click();
+    await emptyAssignments.waitFor({ timeout: 3000 });
+    for (const color of ["#bb3377", "#3355aa", "#aa1122"]) {
+      await picker.fill(color);
+      assert.equal(await panels.count(), 1);
+      assert.equal(await emptyAssignments.count(), 1);
+    }
     assert.equal(await css(card(event.title), "--event-color"), "#aa1122");
     await button("Usar color del grupo").click();
+    assert.equal(await panels.count(), 1);
+    assert.equal(await emptyAssignments.count(), 1);
     assert.equal(await css(card(event.title), "--event-color"), "#a35389");
     await picker.fill("#aa1122");
     await page.keyboard.press("Escape");
