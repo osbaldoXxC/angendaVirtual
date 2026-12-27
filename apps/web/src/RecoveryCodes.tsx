@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { RegenerateRecoveryCodes } from "./RegenerateRecoveryCodes";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
@@ -129,6 +130,7 @@ export function RecoveryCodes({
   return (
     <section>
       <h2>{es ? "Códigos de recuperación" : "Recovery codes"}</h2>
+      {busy && <LoadingSkeleton shape="detail" locale={locale} />}
       {!open ? (
         <button
           type="button"

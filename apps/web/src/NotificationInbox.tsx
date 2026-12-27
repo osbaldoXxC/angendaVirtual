@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { ReassignmentProposal } from "./ReassignmentProposal";
 import { useEffect, useId, useRef, useState } from "react";
 import { getWithSession } from "./http";
@@ -466,6 +467,7 @@ export function NotificationInbox({
       </div>
       {busy && (
         <p role="status">
+          <LoadingSkeleton shape={items.length ? "detail" : "list"} />
           {es ? "Cargando notificaciones…" : "Loading notifications…"}
         </p>
       )}

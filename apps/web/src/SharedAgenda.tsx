@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { TeamAction } from "./Collaboration";
 import { AppointmentIcon } from "./AppointmentIcon";
 import { SharedAcknowledge } from "./SharedAcknowledge";
@@ -335,7 +336,12 @@ export function SharedAgenda({
           {t.owners}
         </button>
       )}
-      {ownersState === "loading" && <p role="status">{t.loading}</p>}
+      {ownersState === "loading" && (
+        <p role="status">
+          <LoadingSkeleton shape="list" />
+          {t.loading}
+        </p>
+      )}
       {ownersState === "error" && <p role="alert">{t.error}</p>}
       {ownersState === "ready" && owners.length === 0 && !ownersCursor && (
         <p>{t.noOwners}</p>
@@ -383,7 +389,12 @@ export function SharedAgenda({
           {cursor && <p>{t.listLimit}</p>}
         </>
       )}
-      {state === "loading" && <p role="status">{t.loading}</p>}
+      {state === "loading" && (
+        <p role="status">
+          <LoadingSkeleton shape="list" />
+          {t.loading}
+        </p>
+      )}
       {state === "error" && (
         <>
           <p role="alert">{t.error}</p>

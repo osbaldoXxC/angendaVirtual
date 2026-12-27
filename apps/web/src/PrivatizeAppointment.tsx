@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
 import { AppointmentPrivacyDialog } from "./AppointmentPrivacyDialog";
@@ -221,7 +222,10 @@ export function PrivatizeAppointment({
       onUnauthorized={onUnauthorized}
     >
       {status && (
-        <p role={status === "loading" ? "status" : "alert"}>{t[status]}</p>
+        <p role={status === "loading" ? "status" : "alert"}>
+          {status === "loading" && <LoadingSkeleton shape="detail" />}
+          {t[status]}
+        </p>
       )}
       {preview && !pending && (
         <div className="av-privacy-impact">

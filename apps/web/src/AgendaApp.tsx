@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { ConnectionPanel } from "./ConnectionPanel";
 import { AriLogin, LoginIcon, PasswordToggle } from "./AriLogin";
 import { NluConversation, type NluTransport } from "./NluConversation";
@@ -59,6 +60,7 @@ import {
   navigateSection,
 } from "./WorkspaceNavigation";
 import "./agenda.css";
+import "./loading.css";
 import "./calendar-design.css";
 import "./appointment-form.css";
 import "./assistant-design.css";
@@ -805,7 +807,12 @@ export function AgendaApp({
         className={stage === "ready" ? "workspace" : "auth-layout"}
       >
         {stage === "login" && <AriLogin />}
-        {stage === "checking" && <p role="status">{t.checking}</p>}
+        {stage === "checking" && (
+          <p role="status">
+            <LoadingSkeleton shape="session" />
+            {t.checking}
+          </p>
+        )}
         {stage === "offline" && (
           <ConnectionPanel
             locale={locale}
@@ -1173,7 +1180,10 @@ export function AgendaApp({
                         {t.listTitle}
                       </h2>
                       {listStatus === "loading" && (
-                        <p role="status">{t.loadingList}</p>
+                        <p role="status">
+                          <LoadingSkeleton shape="list" />
+                          {t.loadingList}
+                        </p>
                       )}
                       {listStatus === "error" && (
                         <>
@@ -1293,7 +1303,10 @@ export function AgendaApp({
                         </p>
                       )}
                       {openCalendarDetail && busy && (
-                        <p role="status">{t.searching}</p>
+                        <p role="status">
+                          <LoadingSkeleton shape="detail" />
+                          {t.searching}
+                        </p>
                       )}
                       {appointment && (
                         <article className="appointment">

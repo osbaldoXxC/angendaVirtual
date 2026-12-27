@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
 import type { Locale } from "./messages";
@@ -344,6 +345,7 @@ export function CivilAppointments({
               : "Appointments without a time"}
         </h2>
       )}
+      {busy && !pending && <LoadingSkeleton shape="list" locale={locale} />}
       {message && <p role="status">{message}</p>}
       <fieldset disabled={busy || !!pending || created}>
         {(

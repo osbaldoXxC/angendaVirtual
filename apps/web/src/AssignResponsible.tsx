@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { getWithSession, post } from "./http";
 import { assignmentMessages } from "./assignment-messages";
@@ -254,7 +255,12 @@ export function AssignResponsible({
               {t.links}
             </button>
           )}
-          {linksState === "loading" && <p role="status">{t.loading}</p>}
+          {linksState === "loading" && (
+            <p role="status">
+              <LoadingSkeleton shape="field" />
+              {t.loading}
+            </p>
+          )}
           {linksState === "error" && <p role="alert">{t.linkError}</p>}
           {linksState === "ready" && links.length === 0 && !cursor && (
             <p>{t.noLinks}</p>

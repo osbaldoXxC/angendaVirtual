@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession } from "./http";
 import type { Locale } from "./messages";
@@ -96,6 +97,7 @@ export function ReminderHistory({
           ? "Historial de recordatorios cancelados"
           : "Cancelled reminder history"}
       </h4>
+      {busy && <LoadingSkeleton shape="list" locale={locale} />}
       <p>
         {es
           ? "Muestra registros cancelados; no indica por qué se cancelaron ni los reactiva."

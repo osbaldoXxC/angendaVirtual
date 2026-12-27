@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { CategoryManagement } from "./CategoryManagement";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
@@ -250,6 +251,7 @@ export function Categories({
   return (
     <section>
       <h2>{es ? "Categorías" : "Categories"}</h2>
+      {busy && !pending && <LoadingSkeleton shape="list" locale={locale} />}
       {message && <p role="status">{message}</p>}
       <fieldset disabled={busy || !!pending || review || !!managing}>
         <label>

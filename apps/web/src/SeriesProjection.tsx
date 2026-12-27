@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { postReadWithSession } from "./http";
 import type { Locale } from "./messages";
@@ -145,6 +146,7 @@ export function SeriesProjection({
   return (
     <section>
       <h4>{es ? "Proyección del borrador" : "Draft projection"}</h4>
+      {busy && <LoadingSkeleton shape="list" locale={locale} />}
       <p>
         {es
           ? "Solo muestra fechas; no crea citas ni disponibilidad."

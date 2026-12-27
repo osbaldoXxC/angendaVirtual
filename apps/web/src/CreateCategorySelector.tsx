@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession } from "./http";
 import type { Locale } from "./messages";
@@ -121,7 +122,12 @@ export function CreateCategorySelector({
           </button>
         </>
       )}
-      {compact && busy && <p role="status">{es ? "Cargando…" : "Loading…"}</p>}
+      {busy && (
+        <p role="status">
+          <LoadingSkeleton shape="field" />
+          {es ? "Cargando…" : "Loading…"}
+        </p>
+      )}
       {compact && error && !cursor && (
         <button type="button" onClick={() => void load()}>
           {es ? "Reintentar" : "Retry"}

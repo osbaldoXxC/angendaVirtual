@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { images } from "./brand-assets";
 import { AriLearningControls } from "./AriLearningControls";
 import { createLiveCapture, type LiveCapture } from "./ari-live-capture";
@@ -2443,7 +2444,12 @@ export function NluConversation({
           </div>
         ),
       )}
-      {busy && !voicePhase && <p role="status">{t.loading}</p>}
+      {busy && !voicePhase && (
+        <p role="status">
+          <LoadingSkeleton shape="reply" />
+          {t.loading}
+        </p>
+      )}
       {notice && <p role="status">{notice}</p>}
       {feedback && (
         <details className="assistant-feedback">

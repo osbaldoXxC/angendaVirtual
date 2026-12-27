@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession } from "./http";
 import type { Locale } from "./messages";
@@ -154,6 +155,7 @@ export function SelectAssignedForRequest({
           ? "Elige una de tus asignaciones vigentes para solicitar su reasignación."
           : "Choose one of your current assignments to request reassignment."}
       </p>
+      {busy && <LoadingSkeleton shape="field" locale={locale} />}
       <button type="button" disabled={busy} onClick={() => void owners()}>
         {es ? "Cargar propietarios" : "Load owners"}
       </button>

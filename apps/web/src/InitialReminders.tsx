@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
 import type { Locale } from "./messages";
@@ -274,6 +275,7 @@ export function InitialReminders({
           ? "Selección inicial de destinatarios"
           : "Initial recipient selection"}
       </h4>
+      {busy && !pending && <LoadingSkeleton shape="detail" locale={locale} />}
       <p>
         {es
           ? "Se seleccionan inicialmente tú y todos los responsables vigentes; puedes cambiar la selección antes de confirmar. Se aplican las preferencias generales de cada persona."

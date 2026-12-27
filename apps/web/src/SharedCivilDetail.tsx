@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession } from "./http";
 import type { Locale } from "./messages";
@@ -82,6 +83,7 @@ export function SharedCivilDetail({
       <button type="button" disabled={busy} onClick={() => void load()}>
         {es ? "Consultar detalles" : "Load details"}
       </button>
+      {busy && <LoadingSkeleton shape="detail" locale={locale} />}
       {error && (
         <span role="alert">
           {es

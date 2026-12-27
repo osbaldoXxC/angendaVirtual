@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { CivilAppointments, type CivilPreset } from "./CivilAppointments";
 import { AppointmentSchedule, type LocalSchedule } from "./AppointmentSchedule";
 import { CreateCategorySelector } from "./CreateCategorySelector";
@@ -643,6 +644,7 @@ export function AppointmentEditor({
         </h2>
         <p>{es ? "Mi agenda" : "My agenda"}</p>
       </header>
+      {busy && !pending && <LoadingSkeleton shape="detail" locale={locale} />}
       {civil && (
         <div className="av-tools av-civil av-civil-editor">
           <CivilAppointments

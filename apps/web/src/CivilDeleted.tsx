@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession } from "./http";
 import { CivilDeletion } from "./CivilDeletion";
@@ -83,6 +84,7 @@ export function CivilDeleted({
   return (
     <section>
       <h3>{es ? "Citas civiles eliminadas" : "Deleted civil appointments"}</h3>
+      {busy && <LoadingSkeleton shape="list" locale={locale} />}
       <p>
         {es
           ? "La restauración puede no estar disponible por fecha, cruces o protección de recuperación."

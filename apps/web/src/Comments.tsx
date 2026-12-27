@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { getWithSession, post } from "./http";
 import { appointmentIconLabel } from "./AppointmentIcon";
@@ -285,7 +286,12 @@ export function Comments({
       >
         {appointmentIconLabel("comments", t.load)}
       </button>
-      {state === "loading" && <p role="status">{t.loading}</p>}
+      {state === "loading" && (
+        <p role="status">
+          <LoadingSkeleton shape="chat" />
+          {t.loading}
+        </p>
+      )}
       {state === "error" && <p role="alert">{t.error}</p>}
       {state === "ready" && items.length === 0 && <p>{t.empty}</p>}
       {status && (

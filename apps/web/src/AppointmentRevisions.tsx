@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { appointmentIconLabel } from "./AppointmentIcon";
 import { getWithSession } from "./http";
@@ -420,7 +421,10 @@ export function AppointmentRevisions({
       </div>
       <div id={id} hidden={!open} aria-busy={busy}>
         {busy && (
-          <p role="status">{es ? "Cargando historial…" : "Loading history…"}</p>
+          <p role="status">
+            <LoadingSkeleton shape="list" />
+            {es ? "Cargando historial…" : "Loading history…"}
+          </p>
         )}
         {error && (
           <>

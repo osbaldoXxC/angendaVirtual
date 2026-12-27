@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useState, type ReactNode } from "react";
 import { AppointmentDetailDialog } from "./AppointmentDetailDialog";
 import { AppointmentIcon } from "./AppointmentIcon";
@@ -118,7 +119,10 @@ function Audience({
         </div>
       )}
       {assistants === null ? (
-        <p role="status">{es ? "Consultando accesos…" : "Checking access…"}</p>
+        <p role="status">
+          <LoadingSkeleton shape="detail" />
+          {es ? "Consultando accesos…" : "Checking access…"}
+        </p>
       ) : assistants === "error" ? (
         <div>
           <p role="alert">

@@ -1,5 +1,9 @@
 # Tablero de tareas
 
+### W02-UX · Esqueletos de carga web
+
+IN_PROGRESS · Codex · base 3c2a8d0 · mismo lease. Alcance solicitado para la web completa, estados de carga de contenido. Sin tocar W01, API ni dependencias. Rutas permitidas en `apps/web/src/{AgendaApp,AppointmentEditor,AppointmentEvents,AppointmentPrivacyDialog,AppointmentRevisions,AppointmentSearch,AriLearningControls,AssignResponsible,AssigneeFilter,AssignmentPanel,AssignmentReminderConfirmations,Availability,CalendarViews,Categories,CategoryFilter,ChatHistory,CivilAppointments,CivilAvailability,CivilCalendarDetail,CivilCompletionHistory,CivilDeleted,CivilEdit,CollaborationLists,Comments,CreateCategorySelector,CustomModalities,CustomModalityHistory,CustomModalitySelector,DateRangeSearch,DeletedAppointments,HistoricalCorrection,HistoricalCorrectionHistory,InitialReminders,LoadingSkeleton,MyReminders,NluConversation,NotificationInbox,PrivatizeAppointment,RecoveryCodes,RecurrencePreview,ReminderDialog,ReminderHistory,ReminderPanel,ReminderPreferences,SavedSeriesDrafts,SelectAssignedForRequest,SeriesProjection,SessionManager,SharedAgenda,SharedCivilDetail}.tsx`, `apps/web/src/loading.css`, `apps/web/tests/loading-skeleton.test.cjs` y `TASKS.md`. Evidencia parcial visual de AP1059–1082 con Edge, ambos temas y reducción de movimiento.
+
 ### W02-UX · Corrección de color individual
 
 Verificado localmente · Codex · base 38225b8 · mismo lease. Evitar duplicación de Responsables al cambiar el color. Archivos permitidos en este ajuste: `apps/web/src/AgendaApp.tsx`, `apps/web/tests/appearance.test.cjs` y `TASKS.md`.

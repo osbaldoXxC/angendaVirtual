@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { post } from "./http";
 import type { Locale } from "./messages";
@@ -85,6 +86,7 @@ export function CivilAvailability({
   return (
     <section>
       <h3>{es ? "Días completos ocupados" : "Busy all-day dates"}</h3>
+      {busy && <LoadingSkeleton shape="list" locale={locale} />}
       <p>
         {es
           ? "Solo fechas civiles; el fin es exclusivo. No incluye horarios ni citas de solo fecha."

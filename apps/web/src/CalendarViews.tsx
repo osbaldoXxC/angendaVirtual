@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { images } from "./brand-assets";
 import { agendaAmbience } from "../../../config/agenda-ambience";
 import { useEventStyle } from "./Appearance";
@@ -729,6 +730,9 @@ export function CalendarViews({
                         )}
                         {hours.map((hour) => (
                           <div className="calendar-week-slot" key={hour}>
+                            {loading && empty && hour === 9 + (index % 4) && (
+                              <LoadingSkeleton shape="event" />
+                            )}
                             {scheduled
                               .filter((item) => {
                                 const instant = new Date(item.startsAt);
@@ -743,6 +747,13 @@ export function CalendarViews({
                       </>
                     ) : (
                       <>
+                        {loading &&
+                          empty &&
+                          (mode === "day" ? (
+                            <LoadingSkeleton />
+                          ) : (
+                            index % 3 === 1 && <LoadingSkeleton shape="event" />
+                          ))}
                         {scheduled.map(timedEvent)}
                         {civilEvents}
                       </>

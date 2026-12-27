@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { AppointmentIcon } from "./AppointmentIcon";
 import { ReassignmentProposal } from "./ReassignmentProposal";
 import { ApproveChangeRequest } from "./ApproveChangeRequest";
@@ -315,7 +316,12 @@ export function CollaborationLists({
           ))}
         </div>
       )}
-      {state === "loading" && <p role="status">{t.loading}</p>}
+      {state === "loading" && (
+        <p role="status">
+          <LoadingSkeleton shape="list" />
+          {t.loading}
+        </p>
+      )}
       {state === "error" && (
         <>
           <p role="alert">{t.error}</p>

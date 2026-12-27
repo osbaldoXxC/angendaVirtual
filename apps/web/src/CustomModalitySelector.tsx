@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession } from "./http";
 import type { Locale } from "./messages";
@@ -68,6 +69,7 @@ export function CustomModalitySelector({
   return (
     <fieldset disabled={disabled || busy}>
       <legend>{es ? "Modalidad personalizada" : "Custom modality"}</legend>
+      {busy && <LoadingSkeleton shape="field" locale={locale} />}
       <button type="button" onClick={() => void load()}>
         {es ? "Cargar modalidades" : "Load modalities"}
       </button>

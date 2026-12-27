@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useState } from "react";
 import { getWithSession, post } from "./http";
 import type { Locale } from "./messages";
@@ -66,7 +67,12 @@ export function AriLearningControls({ locale }: { locale: Locale }) {
           ? "Puedes permitir que Ari use correcciones de citas guardadas para mejorar sus sugerencias. El aprendizaje usa categorías, sin audio ni transcripciones. Puedes pausarlo o borrar las señales de tu cuenta."
           : "You can let Ari use corrections to saved appointments to improve its suggestions. Learning uses categories, without audio or transcripts. You can pause it or erase your account's signals."}
       </p>
-      {busy && <p role="status">{es ? "Consultando…" : "Checking…"}</p>}
+      {busy && (
+        <p role="status">
+          <LoadingSkeleton shape="field" />
+          {es ? "Consultando…" : "Checking…"}
+        </p>
+      )}
       {error && (
         <p role="alert">
           {es

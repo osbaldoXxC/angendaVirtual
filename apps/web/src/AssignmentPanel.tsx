@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { AppointmentIcon } from "./AppointmentIcon";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
@@ -304,7 +305,12 @@ export function AssignmentPanel({
         <AppointmentIcon name="assign" />
         {t.load}
       </button>
-      {state === "loading" && <p role="status">{t.loading}</p>}
+      {state === "loading" && (
+        <p role="status">
+          <LoadingSkeleton shape="list" />
+          {t.loading}
+        </p>
+      )}
       {state === "error" && <p role="alert">{t.error}</p>}
       {state === "ready" && items.length === 0 && <p>{t.empty}</p>}
       {notice && (

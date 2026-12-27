@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { post } from "./http";
 import type { Locale } from "./messages";
@@ -194,6 +195,7 @@ export function MyReminders({
       )}
       {busy && !pending && (
         <p role="status">
+          <LoadingSkeleton shape="list" />
           {es ? "Cargando recordatorios…" : "Loading reminders…"}
         </p>
       )}
