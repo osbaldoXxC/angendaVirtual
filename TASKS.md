@@ -2,13 +2,18 @@
 
 ### W02-UX · Agenda y Equipo
 
-IN_PROGRESS · Codex · Máquina A · base b6bf2e6 · lease W02-UX · 2026-12-27 22:12 UTC. Petición del propietario. Desarrollo local con autorización de ampliar las proyecciones y publicar únicamente el lease. Sin contratos congelados, dependencias nuevas ni cambios de permisos.
+IN_PROGRESS · Implementación local verificada · Codex · Máquina A · base b6bf2e6 · lease W02-UX · 2026-12-27 22:12 UTC. Petición del propietario. Desarrollo local con autorización de ampliar las proyecciones y publicar únicamente el lease. Sin contratos congelados, dependencias nuevas ni cambios de permisos.
 
 - Objetivo. Agendas compartidas y acciones desde cada cita, colaboradores con alias, bandejas por rol y comparación de propuestas. AP1089–1091, autorización vigente, accesibilidad y reflujo.
 - Rutas web en `apps/web/src/` — AgendaApp.tsx, CalendarViews.tsx, Collaboration.tsx, CollaborationLists.tsx, SharedAgenda.tsx, SharedAcknowledge.tsx, AssignmentPanel.tsx, AssignResponsible.tsx, AppointmentPrivacyDialog.tsx, PrivatizeAppointment.tsx, ReassignmentProposal.tsx, SelectAssignedForRequest.tsx, ApproveChangeRequest.tsx, collaboration-messages.ts, collaboration-list-messages.ts, acknowledgment-messages.ts, assignment-messages.ts, shared-agenda-messages.ts y workspace-design.css.
 - Backend en `apps/backend/src/` — collaboration-queries.ts, shared-agenda.ts, assigned-agenda.ts, assignment-acknowledgments.ts, appointment-privacy.ts y team-directory.ts. Contrato en `docs/backend/AUTORIZACIONES-API.md`. Seguimiento en `TASKS.md`.
 - Pruebas en `apps/backend/tests/{owner-reminder-settings.integration,team-directory}.test.ts` y `apps/web/tests/{assistant-chat,compact-agenda,team-flow,calendar-navigation}.test.cjs`, `apps/web/tests/coverage-web-{app,approval,assigned,collaboration,decisions,links,panelassign,responsible,shared,visibility}.test.tsx` y `apps/web/tests/collaboration/{accessibility,actions}.test.tsx`.
 
+**Validación local** · Windows, Edge del sistema y PostgreSQL 18.7 aislado, datos ficticios. Codex implementó y verificó el flujo. El agente tester (Luna) reprodujo el recorrido y midió la cobertura sobre d12ddc6 en su propia rama. Sin publicación, CI, PR ni fusión. Se conserva el lease hasta integración autorizada.
+
+- `pnpm verify` PASS en a661613 con 8 741 pruebas Vitest aprobadas y 37 omitidas, más 37 pruebas Node y Edge aprobadas. La prueba de navegación mensual falló una vez en la base y pasó al repetirla, sin modificarla. `pnpm format:check` y `pnpm --dir apps/web build` PASS en d12ddc6. El único cambio posterior en código de prueba amplió `apps/web/tests/team-flow.test.cjs` y pasó Prettier y Edge a 320 y 1040 px.
+- `pnpm exec vitest run --config apps/backend/vitest.integration.config.mjs` PASS en d12ddc6 con 293 pruebas y 7 omitidas. Se comprobó el filtrado de destinos por vínculo, asignación y audiencia en consultas compartidas y asignadas. La aprobación y los controles de versión siguen a cargo del servidor. No se acredita aquí el cierre integral de AP1089 a AP1091.
+- Cobertura V8 PARTIAL en d12ddc6 con `pnpm exec vitest run` sobre las pruebas coverage-web-collaboration, coverage-web-links y coverage-web-shared con `--coverage` limitado a Collaboration, CollaborationLists y SharedAgenda. 299 pruebas aprobadas. Líneas 92.74%, funciones 80.61%, ramas 81%, sentencias 88.27%. No representa cobertura global. Axe, Safari y lectores de pantalla NO EJECUTADO en esta entrega.
 
 ### W01-COMPACTA · Configuración web y duración de recordatorios
 
