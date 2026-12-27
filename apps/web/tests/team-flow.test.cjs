@@ -72,7 +72,7 @@ window.show(true);`,
       if (path === "/")
         return route.fulfill({
           contentType: "text/html",
-          body: '<html lang="es"><body><div class="agenda-app" data-ready="true"><main id="av-main"></main></div></body></html>',
+          body: '<html lang="es"><body><div class="agenda-app" data-ready="true"><main class="workspace" id="av-main"></main></div></body></html>',
         });
       const list = (items) =>
         route.fulfill({ json: { items, nextCursor: null } });
@@ -139,6 +139,14 @@ window.show(true);`,
     await page.getByText("Actual: Sala A").waitFor();
     await page.getByText("Propuesto: Sala B").waitFor();
     await check();
+    await page.setViewportSize({ width: 1040, height: 690 });
+    await check();
+    assert.ok((await page.locator(".team-detail").boundingBox()).width > 500);
+    await button("Aprobar solicitud").press("Enter");
+    await button("Confirmar solicitud de código").waitFor();
+    assert.equal(writes.length, 0);
+    await button("Volver").click();
+    await page.setViewportSize({ width: 320, height: 740 });
     await button("Rechazar solicitud").click();
     await page.getByLabel("Motivo (opcional)").fill("No disponible");
     await button("Revisar acción").click();
@@ -155,6 +163,15 @@ window.show(true);`,
     await button("Retirar solicitud").waitFor();
     assert.equal(await button("Aprobar solicitud").count(), 0);
     assert.equal(await button("Rechazar solicitud").count(), 0);
+    await button("Retirar solicitud").click();
+    await button("Revisar acción").click();
+    await button("Confirmar").click();
+    await button("Cerrar").click();
+    assert.deepEqual(writes.shift(), [
+      "/api/v1/change-requests/" + sent + "/withdraw",
+      {},
+    ]);
+    assert.equal(await button("Enviadas").getAttribute("aria-pressed"), "true");
     await button("Historial").click();
     await page.getByText("El historial está vacío").waitFor();
     await page.evaluate(() => window.show(false));
