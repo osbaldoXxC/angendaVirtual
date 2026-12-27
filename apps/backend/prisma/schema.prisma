@@ -48,6 +48,7 @@ model RegistrationReservation {
 }
 
 model User {
+  colorPreferences AppointmentColorPreference[]
   id                      String               @id @db.Uuid
   recoveryInitialIssuedAt DateTime?            @map("recovery_initial_issued_at") @db.Timestamptz(3)
   calendar                Calendar?
@@ -473,6 +474,7 @@ model TimedAppointmentCategory {
 // Civil dates are stored as dates; they are not instants or local midnight.
 // CHECK constraints remain in the SQL migration because Prisma does not model them.
 model CivilAppointment {
+  colorPreferences AppointmentColorPreference[]
   id           String   @id @db.Uuid
   ownerId      String   @map("owner_id") @db.Uuid
   calendarId   String   @map("calendar_id") @db.Uuid
@@ -651,6 +653,7 @@ model TimedAppointmentHistoricalCorrection {
 }
 
 model TimedAppointment {
+  colorPreferences AppointmentColorPreference[]
   id           String    @id @db.Uuid
   ownerId      String    @map("owner_id") @db.Uuid
   calendarId   String    @map("calendar_id") @db.Uuid
@@ -773,6 +776,21 @@ model AppointmentCommentReceipt {
 
   @@id([actorId, requestKey])
   @@map("appointment_comment_receipts")
+}
+
+model AppointmentColorPreference {
+  userId  String  @map("user_id") @db.Uuid
+  target  String  @db.Text
+  color   String  @db.Text
+  timedId String? @map("timed_id") @db.Uuid
+  civilId String? @map("civil_id") @db.Uuid
+
+  user  User              @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  timed TimedAppointment? @relation(fields: [timedId, userId], references: [id, ownerId], onDelete: Cascade, onUpdate: Restrict)
+  civil CivilAppointment? @relation(fields: [civilId, userId], references: [id, ownerId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([userId, target])
+  @@map("appointment_color_preferences")
 }
 
 model GeneralReminderPreference {

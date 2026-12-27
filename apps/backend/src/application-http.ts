@@ -1,3 +1,4 @@
+import { createAppointmentColorsRouter } from "./appointment-colors.js";
 import express from "express";
 import { createIdentityHttpApp } from "./identity-http.js";
 import { createOwnedAgendaRouter } from "./owned-agenda-http.js";
@@ -141,6 +142,13 @@ export function createApplicationHttpApp(deps: {
     createReminderRouter({
       prisma: deps.appointments.prisma,
       clock: deps.appointments.clock,
+      channel: deps.identity.channel,
+    }),
+  );
+  app.use(
+    "/api/v1/appointment-colors",
+    createAppointmentColorsRouter({
+      ...deps.appointments,
       channel: deps.identity.channel,
     }),
   );

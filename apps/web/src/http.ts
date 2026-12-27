@@ -37,6 +37,15 @@ export function post(path: string, body: object): Promise<Response> {
   });
 }
 
+/** A small preference write may finish while the document reloads. */
+export function postColorChange(change: object): Promise<Response> {
+  return send("/api/v1/appointment-colors/update", {
+    method: "POST",
+    body: JSON.stringify(change),
+    keepalive: true,
+  });
+}
+
 /** Only safe reads are retried, and refresh itself is never retried. */
 async function readWithSession(path: string, body?: object): Promise<Response> {
   const read = () => (body ? post(path, body) : send(path));

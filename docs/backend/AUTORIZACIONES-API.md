@@ -136,3 +136,9 @@ Solo el detalle compartido o asignado incluye `reassignmentTargets` con pares `i
 ### W02-UX · Avisos
 
 Las páginas de `GET /api/v1/reminders/mine` y `GET /api/v1/reminders/received/owner/:ownerId` incluyen `title` y `startsAt` de la cita vigente en cada fila ya autorizada. El cliente ordena por `dueAt` y usa la hora de inicio para calcular la antelación. Solo el propietario puede gestionar sus recordatorios. No se habilitan entregas externas. La lectura de avisos se conserva en memoria de la sesión web, sin sincronización entre dispositivos.
+
+### Colores de citas por cuenta · W02-UX
+
+`GET /api/v1/appointment-colors/` devuelve `{sessionId, colors: [{target, color}]}` para la sesión autenticada. Solo incluye grupos y citas propias vigentes sin borrado. La web mantiene el resultado en RAM, lo descarta al perder la sesión y vuelve a consultarlo al recargar.
+
+`POST /api/v1/appointment-colors/update` recibe `{sessionId, target, color}` o `{sessionId, reset: true}`. El destino es un UUID de cita propia con horario o civil, o un grupo `timed`, `shared`, `civil` o `urgent`. El valor hexadecimal de seis dígitos lleva prefijo #. El valor nulo elimina la preferencia. La identidad procede del servidor. La operación no modifica la cita ni su revisión. Respuestas 204 al guardar, 400 en formato inválido, 401 si la sesión no corresponde, 404 si la cita no es accesible y 503 si no se puede confirmar la escritura.

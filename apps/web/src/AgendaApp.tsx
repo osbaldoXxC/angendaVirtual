@@ -110,8 +110,6 @@ export function AgendaApp({
   const [locale, setLocale] = useState<Locale>("es-MX");
   const [theme, setTheme] = useState<"auto" | "light" | "dark">("auto");
   const night = useDarkTheme(theme);
-  const palette = usePalette(night);
-  const { clearOverrides, reset: resetPalette } = palette;
   const t: Messages = messages[locale];
   const [stage, setStage] = useState<Stage>("checking");
   const [email, setEmail] = useState("");
@@ -122,6 +120,8 @@ export function AgendaApp({
   const [sessions, setSessions] = useState<Session[]>([]);
   const [selected, setSelected] = useState("");
   const [currentSession, setCurrentSession] = useState("");
+  const palette = usePalette(night, currentSession);
+  const { clearOverrides, resetLocal: resetPalette } = palette;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<keyof Messages | null>(null);
   const authTitle = useRef<HTMLHeadingElement>(null);

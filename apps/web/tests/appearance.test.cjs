@@ -57,6 +57,9 @@ test("appearance updates the calendar and individual colors without modifying ap
       startDate: "2026-04-15",
     };
     const writes = [];
+    const preferences = new Map();
+    let rejectSave = false;
+    const sessionId = "11111111-1111-4111-8111-111111111111";
     let empty = false;
     await page.route("https://agenda-fixture.test/**", (route) => {
       const path = new URL(route.request().url()).pathname;
@@ -71,6 +74,29 @@ test("appearance updates the calendar and individual colors without modifying ap
         )
       )
         return route.fulfill({ path: join(web, "public", path) });
+      if (path === "/api/v1/appointment-colors/") {
+        assert.equal(route.request().method(), "GET");
+        return route.fulfill({
+          json: {
+            sessionId,
+            colors: Array.from(preferences, ([target, color]) => ({
+              target,
+              color,
+            })),
+          },
+        });
+      }
+      if (path === "/api/v1/appointment-colors/update") {
+        assert.equal(route.request().method(), "POST");
+        assert.equal(route.request().headers()["x-agenda-csrf"], "1");
+        const change = route.request().postDataJSON();
+        assert.equal(change.sessionId, sessionId);
+        if (rejectSave) return route.fulfill({ status: 503 });
+        if (change.reset) preferences.clear();
+        else if (change.color === null) preferences.delete(change.target);
+        else preferences.set(change.target, change.color);
+        return route.fulfill({ status: 204 });
+      }
       if (
         route.request().method() !== "GET" &&
         path !== "/api/v1/appointment-search/" &&
@@ -95,17 +121,20 @@ test("appearance updates the calendar and individual colors without modifying ap
           items,
           nextCursor: null,
           calendarId: "agenda",
-          currentSessionId: "session",
+          currentSessionId: sessionId,
         },
       });
     });
     await page.goto("https://agenda-fixture.test/");
-    await page.addStyleTag({
-      content: outputFiles.find((f) => f.path.endsWith(".css")).text,
-    });
-    await page.addScriptTag({
-      content: outputFiles.find((f) => f.path.endsWith(".js")).text,
-    });
+    const mount = async () => {
+      await page.addStyleTag({
+        content: outputFiles.find((f) => f.path.endsWith(".css")).text,
+      });
+      await page.addScriptTag({
+        content: outputFiles.find((f) => f.path.endsWith(".js")).text,
+      });
+    };
+    await mount();
     const button = (name) => page.getByRole("button", { name, exact: true });
     const nav = (name) =>
       page
@@ -161,6 +190,42 @@ test("appearance updates the calendar and individual colors without modifying ap
     assert.equal(await panels.count(), 1);
     assert.equal(await emptyAssignments.count(), 1);
     assert.equal(await css(card(event.title), "--event-color"), "#a35389");
+    await picker.fill("#aa1122");
+    const reload = async (expected) => {
+      await page
+        .locator(".appointment-color")
+        .getByText("Guardando color…")
+        .waitFor({ state: "hidden" });
+      await page.reload();
+      await mount();
+      await nav("Agenda");
+      await card(event.title).waitFor();
+      await page.waitForFunction(
+        ({ title, expected }) =>
+          Array.from(document.querySelectorAll(".av-event")).some(
+            (el) =>
+              el.textContent.includes(title) &&
+              getComputedStyle(el).getPropertyValue("--event-color").trim() ===
+                expected,
+          ),
+        { title: event.title, expected },
+      );
+      assert.equal(await css(card(event.title), "--event-color"), expected);
+    };
+    await reload("#aa1122");
+    await card(event.title).getByRole("button").click();
+    await button("Usar color del grupo").click();
+    assert.equal(await css(card(event.title), "--event-color"), "#a35389");
+    await reload("#a35389");
+    await card(event.title).getByRole("button").click();
+    rejectSave = true;
+    await picker.fill("#bb3344");
+    await page
+      .locator(".appointment-color")
+      .getByText("No se guardó el color. Vuelve a intentarlo.")
+      .waitFor();
+    assert.equal(await css(card(event.title), "--event-color"), "#a35389");
+    rejectSave = false;
     await picker.fill("#aa1122");
     await page.keyboard.press("Escape");
     await openSettings();
