@@ -1091,7 +1091,6 @@ export function AgendaApp({
             </div>
             <div hidden={page !== "agenda" || sharedView} className="av-agenda">
               <CalendarViews
-                night={night}
                 civilRevision={civilRevision}
                 onAri={
                   nluTransport && currentSession

@@ -36,9 +36,7 @@ export function CalendarViews({
   onShared,
   onSearch,
   civilRevision,
-  night = false,
 }: {
-  night?: boolean;
   locale: Locale;
   appointments: Appointment[];
   partial: boolean;
@@ -171,7 +169,6 @@ export function CalendarViews({
   });
   const title = readableDate.format(anchor);
   const zone = timeFormat.resolvedOptions().timeZone;
-  const dayAtNight = night && mode === "day";
   function choose(date: Date) {
     setAnchor(date);
     setMode("day");
@@ -273,7 +270,7 @@ export function CalendarViews({
       </div>
       {mode === "day" && (
         <div className="av-welcome" data-ambience={ambience}>
-          {night ? (
+          {ambience === "night" ? (
             <NightLake />
           ) : (
             <img
@@ -338,11 +335,6 @@ export function CalendarViews({
               es ? "Navegación del calendario" : "Calendar navigation"
             }
           >
-            {dayAtNight && (
-              <strong className="night-schedule-heading">
-                {es ? "Mis citas" : "Schedule"}
-              </strong>
-            )}
             <div className="calendar-period">
               <button
                 type="button"
@@ -353,7 +345,7 @@ export function CalendarViews({
                 {es ? "Período anterior" : "Previous period"}
               </button>
               <strong>
-                {!night && mode === "day" && dateKey(anchor) === today
+                {mode === "day" && dateKey(anchor) === today
                   ? es
                     ? "Mis citas"
                     : "Schedule"
@@ -401,20 +393,9 @@ export function CalendarViews({
             </div>
           </div>
           <p className="calendar-range" aria-live="polite" aria-atomic="true">
-            {dayAtNight ? (
-              <>
-                <Glyph name="clock" />
-                <span title={zone}>
-                  {es && zone === "America/Mexico_City"
-                    ? "Ciudad de México"
-                    : zone.replaceAll("_", " ")}
-                </span>
-              </>
-            ) : (
-              periodFormat.format(start)
-            )}
+            {periodFormat.format(start)}
             {mode !== "day" && ` – ${periodFormat.format(addDays(end, -1))}`}
-            {!dayAtNight && mode !== "week" && (
+            {mode !== "week" && (
               <>
                 {" · "}
                 {es ? "Zona horaria" : "Time zone"}: {zone}
@@ -436,8 +417,8 @@ export function CalendarViews({
                   ? "Vista parcial. Carga más citas al final del calendario."
                   : "Partial view. Load more appointments below the calendar."}
               </p>
-            ) : empty && dayAtNight ? (
-              <div className="night-empty">
+            ) : empty && mode === "day" ? (
+              <div className="calendar-empty-day">
                 <EmptySchedule />
                 <strong>
                   {dateKey(anchor) === today

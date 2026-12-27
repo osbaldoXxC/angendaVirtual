@@ -25,7 +25,7 @@ test("appearance updates the calendar and individual colors without modifying ap
       colorScheme: "light",
     });
     page.setDefaultTimeout(6000);
-    await page.clock.setFixedTime(new Date("2026-04-15T09:00:00Z"));
+    await page.clock.setFixedTime(new Date("2026-04-15T20:00:00Z"));
     const event = {
       id: "22222222-2222-4222-8222-222222222222",
       title: "Revisión de proyecto",
@@ -157,6 +157,59 @@ test("appearance updates the calendar and individual colors without modifying ap
     assert.equal(await css(app, "--palette-accent"), brand.accent);
     assert.equal(await css(card(urgent.title), "--event-color"), brand.urgent);
     assert.equal(await css(card(civil.title), "--event-color"), brand.civil);
+    const layout = () =>
+      page.evaluate(() => {
+        const selectors = [
+          ".av-rail",
+          ".av-logo",
+          ".av-rail nav",
+          ".av-rail button",
+          ".av-rail svg",
+          "main.workspace",
+          ".calendar-heading h2",
+          ".calendar-heading-actions > *",
+          ".av-welcome",
+          ".av-welcome h3",
+          ".av-welcome p",
+          ".av-mascot",
+          ".av-calendar-layout",
+          ".av-picker",
+          ".av-picker-head",
+          ".av-picker-grid button",
+          ".calendar-surface",
+          ".calendar-toolbar",
+          ".calendar-period strong",
+          ".calendar-controls button",
+          ".calendar-range",
+          ".av-event",
+          ".calendar-empty-day",
+          ".calendar-week-scroll",
+          ".calendar-month",
+        ];
+        return Array.from(
+          document.querySelectorAll(selectors.join(",")),
+          (el) => {
+            const style = getComputedStyle(el);
+            const { x, y, width, height } = el.getBoundingClientRect();
+            return {
+              element: el.getAttribute("class") || el.tagName,
+              text: el.textContent,
+              box: [x + scrollX, y + scrollY, width, height],
+              font: style.font,
+              spacing: style.letterSpacing,
+              radius: style.borderRadius,
+            };
+          },
+        );
+      });
+    const toggle = page.getByRole("switch", { name: "Modo oscuro" });
+    const sameLayout = async () => {
+      const before = await layout();
+      const color = await css(app, "background-color");
+      await toggle.press("Enter");
+      assert.notEqual(await css(app, "background-color"), color);
+      assert.deepEqual(await layout(), before);
+    };
     const wordmark = page.locator(".av-logo > span");
     const baseLogo = await css(wordmark, "background-image");
     await openSettings();
@@ -246,12 +299,17 @@ test("appearance updates the calendar and individual colors without modifying ap
       await page.evaluate(() => document.documentElement.scrollWidth),
       320,
     );
+    const mobile = await layout();
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.waitForSelector(".agenda-app:not([data-night])");
+    assert.deepEqual(await layout(), mobile);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForSelector(".agenda-app[data-night]");
     await page.setViewportSize({ width: 1280, height: 800 });
-    const toggle = page.getByRole("switch", { name: "Modo oscuro" });
-    await toggle.click();
+    await sameLayout();
     assert.equal(await css(app, "color-scheme"), "light");
-    assert.equal(await page.locator(".night-lake").count(), 0);
-    await toggle.click();
+    assert.equal(await page.locator(".night-lake").count(), 1);
+    await sameLayout();
     assert.equal(await css(app, "color-scheme"), "dark");
     const mountain = page.locator(".night-lake > path").nth(2);
     const blue = await css(mountain, "fill");
@@ -264,9 +322,21 @@ test("appearance updates the calendar and individual colors without modifying ap
         .pathname,
       "/ari.webp",
     );
-    assert.equal(await page.locator(".night-empty").count(), 0);
+    assert.equal(await page.locator(".calendar-empty-day").count(), 0);
+    for (const [view, content] of [
+      ["Semana", ".calendar-week-scroll"],
+      ["Mes", ".calendar-month"],
+      ["Día", ".av-welcome"],
+    ]) {
+      await button(view).click();
+      await page.locator(content).waitFor();
+      await page.locator('.calendar-days[aria-busy="false"]').waitFor();
+      await sameLayout();
+    }
     empty = true;
     await button("Período siguiente").click();
+    await button("Agendar una cita").waitFor();
+    await sameLayout();
     await button("Agendar una cita").click();
     assert.equal(
       await page
@@ -275,6 +345,7 @@ test("appearance updates the calendar and individual colors without modifying ap
         .inputValue(),
       "2026-04-16",
     );
+    assert.equal(preferences.size, 0);
     assert.deepEqual(writes, []);
   } finally {
     await browser.close();

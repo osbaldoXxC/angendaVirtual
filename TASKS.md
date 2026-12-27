@@ -1,5 +1,9 @@
 # Tablero de tareas
 
+### W02-UX · Arranque y temas
+
+IN_PROGRESS · Codex · base 02ca1e1 · mismo lease. Petición del propietario. Igualar geometría y tipografía en ambos temas, preparar recursos públicos al iniciar en segundo plano y limitar trabajo tras F5 manteniendo la navegación interna y la validación de sesión. Sin cambios de contratos, permisos ni dependencias. Archivos permitidos en `apps/web/index.html`, `apps/web/src/{bootstrap.ts,preload.worker.ts,sections.ts,startup.css,main.tsx,AgendaApp.tsx,CalendarViews.tsx,appearance.css,appointment-colors.ts}`, `apps/web/tests/{appearance,startup}.test.cjs` y `TASKS.md`. Evidencia visual parcial AP180–184 y AP1059–1082.
+
 ### W02-UX · Colores por cuenta
 
 IN_PROGRESS · Codex · base 582ee9b. Por autorización expresa se traslada de W01-COMPACTA a W02-UX la reserva local de schema.prisma, migrations y application-http.ts para integrar exclusivamente colores. W01 intacta, sin publicación ni cambios de leases remotos. Archivos permitidos: apps/backend/prisma/schema.prisma, apps/backend/prisma/migrations/20261227000100_appointment_colors/migration.sql, apps/backend/src/application-http.ts, apps/backend/src/appointment-colors.ts, apps/backend/tests/appointment-colors.integration.test.ts, apps/web/src/Appearance.tsx, apps/web/src/appointment-colors.ts, apps/web/src/http.ts, apps/web/src/AgendaApp.tsx, apps/web/tests/appearance.test.cjs, docs/backend/AUTORIZACIONES-API.md y TASKS.md. Solo PostgreSQL sintético.
