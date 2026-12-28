@@ -1,3 +1,4 @@
+import { ChangeSchedule } from "./ChangeSchedule";
 import { LoadingSkeleton } from "./LoadingSkeleton";
 import { AppointmentIcon } from "./AppointmentIcon";
 import { ReassignmentProposal } from "./ReassignmentProposal";
@@ -552,36 +553,13 @@ export function CollaborationLists({
               </div>
             ) : null,
           )}
-          {detail.patch?.schedule &&
-            detail.current &&
-            (() => {
-              const schedule = detail.patch.schedule as {
-                startsAt?: unknown;
-                endsAt?: unknown;
-                timeZone?: unknown;
-              };
-              return (
-                <div className="team-change">
-                  <strong>{es ? "Horario" : "Schedule"}</strong>
-                  <p>
-                    {es ? "Actual" : "Current"}:{" "}
-                    {detail.current.startsAt ?? "—"} –{" "}
-                    {detail.current.endsAt ?? "—"} ({detail.current.timeZone})
-                  </p>
-                  <p>
-                    {es ? "Propuesto" : "Proposed"}:{" "}
-                    {String(schedule.startsAt ?? "—")} –{" "}
-                    {String(schedule.endsAt ?? "—")} (
-                    {String(schedule.timeZone ?? "—")})
-                  </p>
-                  <p>
-                    {es
-                      ? "Al aprobar se cancelarán los avisos pendientes y se solicitarán nuevos acuses. Un solapamiento impedirá aprobar."
-                      : "Approval cancels pending reminders and requests new acknowledgments. A conflict prevents approval."}
-                  </p>
-                </div>
-              );
-            })()}
+          {detail.current && (
+            <ChangeSchedule
+              current={detail.current}
+              proposed={detail.patch?.schedule}
+              locale={locale}
+            />
+          )}
           <footer className="team-resolution">
             {detail.status === "PENDING" && (
               <button

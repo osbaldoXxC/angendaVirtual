@@ -755,6 +755,13 @@ export function AppointmentEditor({
                   disabled={Boolean(pending) || busy}
                 >
                   <div className="appointment-form__section av-essentials">
+                    {mode === "create" && (
+                      <small>
+                        {locale === "es-MX"
+                          ? "Solo necesitas título, motivo y fecha. Deja la hora de inicio vacía para guardar sin hora. El lugar y la dirección son opcionales."
+                          : "Only title, reason and date are required. Leave the start time blank for a date-only appointment. Location and address are optional."}
+                      </small>
+                    )}
                     <label>
                       {t.title}
                       <input

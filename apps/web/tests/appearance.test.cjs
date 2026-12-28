@@ -223,6 +223,11 @@ test("appearance updates the calendar and individual colors without modifying ap
       });
     const toggle = page.getByRole("switch", { name: "Modo oscuro" });
     const sameLayout = async () => {
+      // Compare both themes in the same saved state, after the debounced write.
+      await page
+        .getByText("Guardando color…")
+        .first()
+        .waitFor({ state: "detached" });
       const before = await layout();
       const color = await css(app, "background-color");
       await toggle.press("Enter");

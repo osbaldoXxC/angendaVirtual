@@ -201,6 +201,9 @@ window.show(true);`,
     await button("Confirmar recibido").waitFor();
     await button("Solicitar cambio").click();
     await page.getByLabel("Nuevo lugar").fill("Sala B");
+    await page.getByLabel("Zona horaria IANA").fill("UTC");
+    await page.getByLabel("Nuevo inicio").fill("2032-05-25T13:15");
+    await page.getByLabel("Nuevo fin").fill("2032-05-25T14:15");
     await page
       .getByLabel("Proponer otro responsable")
       .selectOption({ label: "Sol 284317" });
@@ -217,6 +220,11 @@ window.show(true);`,
     assert.equal(body.appointmentId, id);
     assert.deepEqual(body.patch, {
       place: "Sala B",
+      schedule: {
+        startsAt: "2032-05-25T13:15:00+00:00",
+        endsAt: "2032-05-25T14:15:00+00:00",
+        timeZone: "UTC",
+      },
       reassignment: { assignmentId, targetAssigneeId: target },
     });
     assert.deepEqual(errors, []);

@@ -1562,10 +1562,11 @@ it
         });
       }, appointment);
     } finally {
-      await db.ownerAssistantLink.update({
-        where: { ownerId_assistantId: { ownerId, assistantId } },
-        data: { status: "ACTIVE", revision: 1 },
-      });
+      if (scenario === "revoked")
+        await db.ownerAssistantLink.updateMany({
+          where: { ownerId, assistantId, status: "REVOKED" },
+          data: { status: "ACTIVE", revision: { increment: 1 } },
+        });
       await db.reminderOutbox.deleteMany({ where: { reminderId: reminder } });
       await db.scheduledReminder.deleteMany({ where: { id: reminder } });
       await db.approvalReceipt.deleteMany({ where: { requestId: request } });

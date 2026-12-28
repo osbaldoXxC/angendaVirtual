@@ -60,7 +60,7 @@ export const editorMessages = {
       "Revisa la fecha, la hora y la zona. Si la hora se repite, indica el desplazamiento UTC de la opción que prefieras.",
     invalidRange: "El fin debe ser posterior al inicio.",
     invalid:
-      "Revisa los campos. La dirección es obligatoria en citas presenciales.",
+      "Revisa el título, el motivo y la fecha. Si indicas una hora de fin, agrega también la de inicio.",
     success: "Cambio confirmado.",
     created: "Cita creada.",
     id: "Identificador",
@@ -134,7 +134,7 @@ export const editorMessages = {
       "Check the date, time and time zone. If the hour occurs twice, enter the UTC offset for the occurrence you want.",
     invalidRange: "The end must be after the start.",
     invalid:
-      "Check the fields. An address is required for in-person appointments.",
+      "Check the title, reason and date. An end time requires a start time.",
     success: "Change confirmed.",
     created: "Appointment created.",
     id: "Identifier",

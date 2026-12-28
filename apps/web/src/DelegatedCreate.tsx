@@ -215,6 +215,13 @@ export function DelegatedCreate({
           </p>
           {message && <p role="status">{message}</p>}
           <fieldset disabled={busy || !!pending}>
+            {
+              <small>
+                {locale === "es-MX"
+                  ? "Solo necesitas título, motivo y fecha. Deja la hora de inicio vacía para guardar sin hora. El lugar y la dirección son opcionales."
+                  : "Only title, reason and date are required. Leave the start time blank for a date-only appointment. Location and address are optional."}
+              </small>
+            }
             {(
               [
                 ["title", es ? "Título" : "Title"],

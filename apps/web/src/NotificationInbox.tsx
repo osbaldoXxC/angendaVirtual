@@ -1,3 +1,4 @@
+import { ChangeSchedule } from "./ChangeSchedule";
 import { ViewPositionContext } from "./view-position";
 import { useContext } from "react";
 import { LoadingSkeleton } from "./LoadingSkeleton";
@@ -72,8 +73,21 @@ export function NotificationInbox({
     status: string;
     reason: string | null;
     targetAlias?: string;
-    patch: { title?: unknown; reason?: unknown; place?: unknown };
-    current: { title: string; reason: string; place: string; version: number };
+    patch: {
+      schedule?: unknown;
+      title?: unknown;
+      reason?: unknown;
+      place?: unknown;
+    };
+    current: {
+      startsAt?: string;
+      endsAt?: string | null;
+      timeZone?: string;
+      title: string;
+      reason: string;
+      place: string;
+      version: number;
+    };
     versionMatches: boolean;
   } | null>(null);
   const [detailMessage, setDetailMessage] = useState("");
@@ -715,6 +729,11 @@ export function NotificationInbox({
                   : "The appointment changed since this request."}
               </p>
             )}
+            <ChangeSchedule
+              current={detail.current}
+              proposed={detail.patch.schedule}
+              locale={locale}
+            />
             <ReassignmentProposal
               targetAlias={detail.targetAlias}
               patch={detail.patch}

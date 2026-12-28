@@ -30,6 +30,43 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
         });
       const a = await account(),
         b = await account();
+      const minimal = {
+        calendarId: a.calendarId,
+        title: "Consulta",
+        reason: "Revisar resultados",
+        visibility: "PRIVATE",
+        modality: "IN_PERSON",
+      };
+      expect(
+        (
+          await createOwnedTimedAppointment(
+            db,
+            a.accessToken,
+            {
+              ...minimal,
+              requestKey: randomUUID(),
+              timeZone: "UTC",
+              startsAt: "2032-03-01T12:00:00Z",
+            },
+            clock,
+          )
+        ).status,
+      ).toBe("created");
+      expect(
+        (
+          await createOwnedCivilAppointment(
+            db,
+            a.accessToken,
+            {
+              ...minimal,
+              requestKey: randomUUID(),
+              type: "DATE_ONLY",
+              startDate: "2032-03-02",
+            },
+            clock,
+          )
+        ).status,
+      ).toBe("created");
       const base = {
         calendarId: a.calendarId,
         title: "Ejemplo",
