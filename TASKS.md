@@ -1,5 +1,9 @@
 # Tablero de tareas
 
+### W02-UX · Preparar vistas antes de navegar
+
+IN_PROGRESS · Codex · base 5571f28. Petición del propietario para preparar en segundo plano las vistas principales y reducir saltos al cambiar de pestaña. Alcance: `apps/web/src/AgendaApp.tsx`, `apps/web/src/sections.ts`, `apps/web/src/bootstrap.ts`, `apps/web/tests/startup.test.cjs`, `TASKS.md`. React Activity sobre las dependencias existentes. La preparación oculta no debe activar solicitudes privadas, reproducción ni grabación. No se almacenan datos privados en disco.
+
 ### W02-UX · Escala de la interfaz web
 
 IN_PROGRESS · Codex · base 0a55351 · mismo lease. Aumentar textos y controles en toda la interfaz con paridad entre temas, sin cambiar datos ni permisos. Rutas permitidas: TASKS.md, apps/web/src/workspace-design.css, apps/web/src/ui-primitives.css, apps/web/src/calendar-design.css, apps/web/src/appointment-form.css, apps/web/src/assistant-design.css, apps/web/src/startup.css, apps/web/src/appearance.css, apps/web/src/WorkspaceNavigation.tsx, apps/web/tests/appearance.test.cjs. Pruebas de medidas y reflujo en Edge. Evidencia parcial AP1059–1082.

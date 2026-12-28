@@ -21,7 +21,9 @@ import { AppointmentVisibilityButton } from "./AppointmentVisibilityButton";
 import { HistoricalCorrection } from "./HistoricalCorrection";
 import { PrivatizeAppointment } from "./PrivatizeAppointment";
 import {
+  Activity,
   Suspense,
+  type ReactNode,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -99,6 +101,31 @@ type Appointment = EditableAppointment & {
 };
 type Challenge = { challengeId: string; attemptToken: string };
 
+// Keep a prepared, inert view. Discard private detail and forms when leaving,
+// so a later visit starts with a new authorization check.
+function PreparedView({
+  visible,
+  prepare,
+  children,
+}: {
+  visible: boolean;
+  prepare: boolean;
+  children: ReactNode;
+}) {
+  const [visit, setVisit] = useState(0);
+  const wasVisible = useRef(visible);
+  useEffect(() => {
+    if (wasVisible.current && !visible) setVisit((v) => v + 1);
+    wasVisible.current = visible;
+  }, [visible]);
+  if (!visible && !prepare) return null;
+  return (
+    <Activity key={visit} mode={visible ? "visible" : "hidden"}>
+      {children}
+    </Activity>
+  );
+}
+
 export function AgendaApp({
   onSessionChecked,
   nluTransport,
@@ -128,6 +155,19 @@ export function AgendaApp({
   const [agendaVisited, setAgendaVisited] = useState(false);
   const [colorsStarted, setColorsStarted] = useState(false);
   const showAgenda = page === "agenda" || agendaVisited;
+  const [preparedSession, setPreparedSession] = useState("");
+  const prepareViews = !!currentSession && preparedSession === currentSession;
+  useEffect(() => {
+    if (stage !== "ready" || !currentSession || typeof window === "undefined")
+      return;
+    const prepare = () => setPreparedSession(currentSession);
+    if (typeof window.requestIdleCallback === "function") {
+      const handle = window.requestIdleCallback(prepare, { timeout: 1800 });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const handle = window.setTimeout?.(prepare, 250);
+    return () => window.clearTimeout?.(handle);
+  }, [stage, currentSession]);
   const palette = usePalette(
     night,
     showAgenda || page === "settings" || colorsStarted ? currentSession : "",
@@ -302,6 +342,7 @@ export function AgendaApp({
     generation.current++;
     setPage(currentSection());
     setAgendaVisited(false);
+    setPreparedSession("");
     setColorsStarted(false);
     readIds.current = new Set();
     setUnread(0);
@@ -1031,35 +1072,38 @@ export function AgendaApp({
                 className="av-assistant"
                 hidden={page !== "assistant" && (nluOpen || page !== "agenda")}
               >
-                {nluOpen ? (
-                  <NluConversation
-                    key={currentSession}
-                    interaction="chat"
-                    active={page === "assistant"}
-                    transport={nluTransport}
-                    sessionKey={currentSession}
-                    defaultZone={defaultZone}
-                    locale={locale}
-                    onApplied={forActiveSession(() => {
-                      refreshCivil((revision) => revision + 1);
-                      detailCache.current.clear();
-                      if (
-                        !editor &&
-                        !assignOpen &&
-                        !privacyOpen &&
-                        !shareOpen &&
-                        !remindersOpen
-                      )
-                        setAppointment(null);
-                      void loadAppointments();
-                    })}
-                    onClose={forActiveSession(() => {
-                      setNluOpen(false);
-                      go("agenda");
-                    })}
-                    onUnauthorized={expireSession}
-                  />
-                ) : (
+                {(nluOpen || prepareViews) && (
+                  <PreparedView visible={nluOpen} prepare={prepareViews}>
+                    <NluConversation
+                      key={currentSession}
+                      interaction="chat"
+                      active={page === "assistant"}
+                      transport={nluTransport}
+                      sessionKey={currentSession}
+                      defaultZone={defaultZone}
+                      locale={locale}
+                      onApplied={forActiveSession(() => {
+                        refreshCivil((revision) => revision + 1);
+                        detailCache.current.clear();
+                        if (
+                          !editor &&
+                          !assignOpen &&
+                          !privacyOpen &&
+                          !shareOpen &&
+                          !remindersOpen
+                        )
+                          setAppointment(null);
+                        void loadAppointments();
+                      })}
+                      onClose={forActiveSession(() => {
+                        setNluOpen(false);
+                        go("agenda");
+                      })}
+                      onUnauthorized={expireSession}
+                    />
+                  </PreparedView>
+                )}
+                {!nluOpen && (
                   <button
                     className="av-skip"
                     type="button"
@@ -1113,52 +1157,55 @@ export function AgendaApp({
               )}
             </div>
             <div hidden={page !== "agenda" || sharedView} className="av-agenda">
-              {showAgenda && (
-                <CalendarViews
-                  rangeRevision={rangeRevision}
-                  civilRevision={civilRevision}
-                  onAri={
-                    nluTransport && currentSession
-                      ? () => go("assistant")
-                      : undefined
-                  }
-                  onShared={() => {
-                    setSharedView(true);
-                    go("agenda", content.current);
-                  }}
-                  onCreate={(date) => {
-                    revealTools();
-                    setSelectedDay(date);
-                    if (document.activeElement instanceof HTMLButtonElement)
-                      openEditor("create", document.activeElement);
-                    else setEditor("create");
-                  }}
-                  onSearch={
-                    showPendingAgendaTools
-                      ? () => go("agenda", searchArea.current)
-                      : undefined
-                  }
-                  locale={locale}
-                  appointments={appointments}
-                  partial={listStatus !== "ready" || !!cursor}
-                  disabled={
-                    busy ||
-                    editor !== null ||
-                    assignOpen ||
-                    privacyOpen ||
-                    shareOpen ||
-                    remindersOpen
-                  }
-                  onOpen={forActiveSession((id) => {
-                    const source = document.activeElement as HTMLElement | null;
-                    calendarDetailTrigger.current =
-                      source?.tagName === "BUTTON" ? source : null;
-                    setOpenCalendarDetail(true);
-                    setIdentifier(id);
-                    void find(null, id);
-                  })}
-                  onUnauthorized={expireSession}
-                />
+              {(showAgenda || prepareViews) && (
+                <Activity mode={showAgenda ? "visible" : "hidden"}>
+                  <CalendarViews
+                    rangeRevision={rangeRevision}
+                    civilRevision={civilRevision}
+                    onAri={
+                      nluTransport && currentSession
+                        ? () => go("assistant")
+                        : undefined
+                    }
+                    onShared={() => {
+                      setSharedView(true);
+                      go("agenda", content.current);
+                    }}
+                    onCreate={(date) => {
+                      revealTools();
+                      setSelectedDay(date);
+                      if (document.activeElement instanceof HTMLButtonElement)
+                        openEditor("create", document.activeElement);
+                      else setEditor("create");
+                    }}
+                    onSearch={
+                      showPendingAgendaTools
+                        ? () => go("agenda", searchArea.current)
+                        : undefined
+                    }
+                    locale={locale}
+                    appointments={appointments}
+                    partial={listStatus !== "ready" || !!cursor}
+                    disabled={
+                      busy ||
+                      editor !== null ||
+                      assignOpen ||
+                      privacyOpen ||
+                      shareOpen ||
+                      remindersOpen
+                    }
+                    onOpen={forActiveSession((id) => {
+                      const source =
+                        document.activeElement as HTMLElement | null;
+                      calendarDetailTrigger.current =
+                        source?.tagName === "BUTTON" ? source : null;
+                      setOpenCalendarDetail(true);
+                      setIdentifier(id);
+                      void find(null, id);
+                    })}
+                    onUnauthorized={expireSession}
+                  />
+                </Activity>
               )}
               <details
                 className="av-disclosure av-loaded"
@@ -1806,8 +1853,8 @@ export function AgendaApp({
                 </div>
               </details>
             </div>
-            {page === "alerts" && (
-              <div className="av-tools av-alerts">
+            <PreparedView visible={page === "alerts"} prepare={prepareViews}>
+              <div hidden={page !== "alerts"} className="av-tools av-alerts">
                 <Suspense fallback={<LoadingSkeleton locale={locale} />}>
                   <NotificationInbox
                     active
@@ -1839,7 +1886,7 @@ export function AgendaApp({
                   />
                 </Suspense>
               </div>
-            )}
+            </PreparedView>
             <div
               hidden={page !== "settings"}
               className="av-tools av-configuration"
@@ -1974,15 +2021,19 @@ export function AgendaApp({
               </button>
             </div>
             <div className="av-tools av-requests" hidden={page !== "requests"}>
-              {page === "requests" && (
+              <PreparedView
+                visible={page === "requests"}
+                prepare={prepareViews}
+              >
                 <Suspense fallback={<LoadingSkeleton locale={locale} />}>
                   <Collaboration
+                    key={alertRequest ?? "list"}
                     request={alertRequest}
                     locale={locale}
                     onUnauthorized={expireSession}
                   />
                 </Suspense>
-              )}
+              </PreparedView>
             </div>
           </>
         )}

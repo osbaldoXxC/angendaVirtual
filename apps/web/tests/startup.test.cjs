@@ -81,11 +81,28 @@ test("first entry warms public assets, navigation preserves the layout and reloa
     assert.ok(requests.includes("/ari-offline.webp"));
     assert.ok(requests.some((p) => p.includes("/Collaboration-")));
     assert.ok(!requests.includes("/api/v1/appointments/list"));
+    const preparedTeam = page.locator(".av-requests nav.team-tabs");
+    await preparedTeam.waitFor({ state: "attached" });
+    await page
+      .locator(".av-agenda .calendar-days")
+      .waitFor({ state: "attached" });
+    assert.equal(await preparedTeam.isVisible(), false);
+    assert.ok(
+      !requests.some((path) =>
+        /appointment-search|civil\/range|change-requests/.test(path),
+      ),
+    );
+    const teamNode = await preparedTeam.elementHandle();
     const rail = await page.locator(".av-rail").elementHandle();
     await nav("Agenda");
     await page.locator(".calendar-empty-day").waitFor();
     await nav("Equipo");
     await page.locator(".av-requests .team-empty").first().waitFor();
+    assert.ok(
+      await teamNode.evaluate(
+        (el) => el === document.querySelector(".av-requests nav.team-tabs"),
+      ),
+    );
     await page.goBack();
     await page.locator(".calendar-empty-day").waitFor();
     assert.ok(
@@ -103,6 +120,17 @@ test("first entry warms public assets, navigation preserves the layout and reloa
     await page.getByText("Estás al día").waitFor();
     requests.length = 0;
     await page.addInitScript(() => {
+      const idle = new Map();
+      let id = 0;
+      window.requestIdleCallback = (callback) => {
+        idle.set(++id, callback);
+        return id;
+      };
+      window.cancelIdleCallback = (key) => idle.delete(key);
+      window.resumeIdle = () => {
+        for (const callback of idle.values()) callback();
+        idle.clear();
+      };
       window.shown = false;
       new MutationObserver(() => {
         if (document.querySelector("#app-startup:not([hidden])"))
@@ -125,6 +153,10 @@ test("first entry warms public assets, navigation preserves the layout and reloa
       requests.filter((p) => p.startsWith("/api/")),
       ["/api/v1/auth/sessions", "/api/v1/notifications/"],
     );
+    await page.evaluate(() => window.resumeIdle());
+    await preparedTeam.waitFor({ state: "attached" });
+    assert.equal(await preparedTeam.isVisible(), false);
+    assert.equal(requests.filter((path) => path.startsWith("/api/")).length, 2);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
