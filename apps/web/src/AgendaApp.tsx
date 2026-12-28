@@ -1991,14 +1991,19 @@ export function AgendaApp({
                     : "Applies to Ari and new appointments in this tab."}
                 </small>
               </section>
-              {settingsPanel === "profile" && (
-                <UserProfile
+              <div hidden={settingsPanel !== "profile"}>
+                <PreparedView
+                  visible={settingsPanel === "profile" && page === "settings"}
+                  prepare={false}
                   key={currentSession}
-                  sessionId={currentSession}
-                  locale={locale}
-                  onUnauthorized={expireSession}
-                />
-              )}
+                >
+                  <UserProfile
+                    sessionId={currentSession}
+                    locale={locale}
+                    onUnauthorized={expireSession}
+                  />
+                </PreparedView>
+              </div>
               {settingsPanel === "appearance" && (
                 <AppearancePanel locale={locale} />
               )}
@@ -2073,6 +2078,7 @@ export function AgendaApp({
               >
                 <Suspense fallback={<LoadingSkeleton locale={locale} />}>
                   <Collaboration
+                    visible={page === "requests"}
                     key={alertRequest ?? "list"}
                     request={alertRequest}
                     locale={locale}

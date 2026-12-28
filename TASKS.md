@@ -1,5 +1,9 @@
 # Tablero de tareas
 
+### W02-UX · Correcciones de la auditoría de perfil y equipo
+
+IN_PROGRESS · Codex · base e69b465 · AP1059–1082. Alcance local autorizado para los cinco hallazgos. Rutas permitidas: TASKS.md, apps/web/src/{AgendaApp,Collaboration,UserProfile}.tsx, apps/web/tests/profile.test.cjs. Sin cambios de API ni permisos.
+
 ### W02-UX · Perfil y usuario único
 
 VERIFICADO LOCAL · Activación pendiente · Codex · base 6b2bdea. Usuario autoriza ampliar la reserva local W02 de schema, migraciones y application-http, añadir sharp y probar en demostración sintética. Usuario único con acceso por correo sin cambios. Solo persona titular o vínculos activos. Rutas permitidas: TASKS.md, pnpm-lock.yaml, apps/backend/package.json, apps/backend/prisma/schema.prisma, apps/backend/prisma/migrations/20261227000200_user_profiles/migration.sql, apps/backend/src/{application-http,user-profile,collaboration-queries,team-directory,appointment-privacy,assignment-acknowledgments}.ts, apps/backend/tests/{user-profile.test,user-profile.integration.test}.ts, apps/web/src/{AgendaApp.tsx,view-position.ts,UserProfile.tsx,profile.css,CollaborationLists.tsx,profile-image.ts}, apps/web/tests/profile.test.cjs, docs/backend/W02-PERFILES.md. Sin despliegue ni publicación.

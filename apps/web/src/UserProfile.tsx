@@ -34,12 +34,15 @@ export function UserProfile({
     | "error"
   >("load");
   const [retry, setRetry] = useState(0);
+  const [takenName, setTakenName] = useState<string | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const turn = useRef(0);
   const unauthorized = useRef(onUnauthorized);
   unauthorized.current = onUnauthorized;
   useEffect(() => {
     const id = ++turn.current;
+    setTakenName(null);
     setStatus("load");
     void (async () => {
       try {
@@ -77,6 +80,11 @@ export function UserProfile({
   const valid = /^[a-z][a-z0-9_]{2,23}$/.test(username);
   const changed =
     username !== (saved?.username ?? "") || photo !== saved?.photo;
+  const taken = takenName === username;
+  const canSave = !!saved && valid && changed && !busy && !taken;
+  useEffect(() => {
+    if (status === "taken") nameInput.current?.focus();
+  }, [status]);
   async function choose(input: HTMLInputElement) {
     const selected = input.files?.[0];
     input.value = "";
@@ -94,7 +102,7 @@ export function UserProfile({
   }
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!saved || !valid || !changed || busy || status === "stale") return;
+    if (!saved || !canSave) return;
     const id = turn.current;
     setStatus("saving");
     try {
@@ -106,7 +114,10 @@ export function UserProfile({
       });
       if (id !== turn.current) return;
       if (r.status === 401 || r.status === 403) return unauthorized.current();
-      if (r.status === 409) return setStatus("taken");
+      if (r.status === 409) {
+        setTakenName(username);
+        return setStatus("taken");
+      }
       if (r.status === 412) return setStatus("stale");
       if (r.status !== 204) throw Error();
       setSaved({ username, photo, version: saved.version + 1 });
@@ -242,24 +253,30 @@ export function UserProfile({
               spellCheck={false}
               placeholder="ana_lopez"
               required
-              maxLength={24}
+              ref={nameInput}
               value={username}
               disabled={busy}
               aria-describedby="name-hint"
-              aria-invalid={(!!username && !valid) || status === "taken"}
+              aria-invalid={(!!username && !valid) || taken}
               onChange={(e) => {
-                setUsername(e.target.value.replace(/^@/, "").toLowerCase());
+                const next = e.target.value.replace(/^@/, "").toLowerCase();
+                if (next !== username) setTakenName(null);
+                setUsername(next);
                 setStatus("ready");
               }}
             />
           </div>
-          <small id="name-hint">{hint}</small>
+          <small id="name-hint" aria-live="polite">
+            {username.length > 24
+              ? es
+                ? "El nombre supera los 24 caracteres. Acórtalo para guardar."
+                : "Shorten the username to 24 characters or fewer."
+              : taken && status !== "taken"
+                ? text.taken
+                : hint}
+          </small>
           <div className="profile-actions">
-            <button
-              className="primary"
-              type="submit"
-              disabled={busy || !changed || !valid || status === "stale"}
-            >
+            <button className="primary" type="submit" disabled={!canSave}>
               {es ? "Guardar cambios" : "Save changes"}
             </button>
             {changed && (

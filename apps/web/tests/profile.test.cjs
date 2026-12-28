@@ -30,7 +30,12 @@ test("profile keeps unique handles, previews a cropped WebP and shows accepted c
       upload;
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.route("**/*", (route) => {
+    let revoked = false,
+      directoryReads = 0,
+      writes = 0;
+    const save = Promise.withResolvers();
+    const directory = Promise.withResolvers();
+    await page.route("**/*", async (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
       const path = url.pathname;
@@ -42,12 +47,19 @@ test("profile keeps unique handles, previews a cropped WebP and shows accepted c
       if (path === "/api/v1/profile/") return route.fulfill({ json: profile });
       if (path === "/api/v1/profile/update") {
         const data = route.request().postDataJSON();
+        writes++;
+        if (data.username === "ana_lopez") await save.promise;
         if (data.username === "ocupado") return route.fulfill({ status: 409 });
         upload = data;
         profile = { ...profile, ...data, version: data.version + 1 };
         return route.fulfill({ status: 204 });
       }
-      if (path === "/api/v1/assistant-links/")
+      if (path === "/api/v1/assistant-links/") {
+        directoryReads++;
+        if (revoked) {
+          await directory.promise;
+          return route.fulfill({ json: { items: [], nextCursor: null } });
+        }
         return route.fulfill({
           json: {
             items: [
@@ -63,6 +75,7 @@ test("profile keeps unique handles, previews a cropped WebP and shows accepted c
             nextCursor: null,
           },
         });
+      }
       if (path.endsWith(".webp"))
         return route.fulfill({ path: join(root, "public", path) });
       return route.fulfill({
@@ -88,10 +101,21 @@ test("profile keeps unique handles, previews a cropped WebP and shows accepted c
     const btn = (name) => page.getByRole("button", { name, exact: true });
     await mount();
     const input = page.getByLabel("Nombre de usuario", { exact: true });
+    await input.focus();
+    await page.keyboard.insertText("@abcdefghijklmnopqrstuvwx");
+    assert.equal(await input.inputValue(), "abcdefghijklmnopqrstuvwx");
+    assert.ok(await btn("Guardar cambios").isEnabled());
+    await page.keyboard.insertText("y");
+    await page.getByText(/supera los 24/).waitFor();
+    assert.ok(await btn("Guardar cambios").isDisabled());
     await input.fill("ocupado");
     await btn("Guardar cambios").click();
     await page.getByText(/ya está ocupado/).waitFor();
+    assert.ok(await btn("Guardar cambios").isDisabled());
+    await input.press("Enter");
+    assert.equal(writes, 1);
     await input.fill("Ana_Lopez");
+    assert.ok(await btn("Guardar cambios").isEnabled());
     const file = page.locator(".personal-profile input[type=file]");
     await file.setInputFiles({
       name: "falso.png",
@@ -130,8 +154,17 @@ test("profile keeps unique handles, previews a cropped WebP and shows accepted c
       ]),
       [512, 512, true],
     );
+    await btn("General").click();
+    await btn("Mi perfil").click();
+    assert.equal(await input.inputValue(), "ana_lopez");
+    assert.ok(await photo.isVisible());
     await btn("Guardar cambios").click();
+    await btn("General").click();
+    await btn("Mi perfil").click();
+    assert.ok(await input.isDisabled());
+    save.resolve();
     await page.getByText("Perfil guardado.").waitFor();
+    assert.equal(await input.inputValue(), "ana_lopez");
     assert.equal(upload.username, "ana_lopez");
     assert.equal(upload.sessionId, sessionId);
     assert.ok(Buffer.from(upload.photo, "base64").length <= 131072);
@@ -151,6 +184,22 @@ test("profile keeps unique handles, previews a cropped WebP and shows accepted c
       .locator(".team-photo")
       .first()
       .evaluate((img) => img.decode());
+    revoked = true;
+    await btn("Avisos").click();
+    const reread = page.waitForRequest((r) =>
+      r.url().endsWith("/assistant-links/"),
+    );
+    await btn("Equipo").click();
+    await reread;
+    assert.equal(await page.locator(".team-photo").count(), 0);
+    assert.equal(
+      await page.getByText("@ana_lopez", { exact: true }).count(),
+      0,
+    );
+    directory.resolve();
+    await page.getByText("Aún no tienes colaboradores").waitFor();
+    assert.equal(directoryReads, 2);
+    assert.equal(await btn("Revocar acceso").count(), 0);
     await btn("Configuración").click();
     await btn("Quitar foto").click();
     await btn("Guardar cambios").click();

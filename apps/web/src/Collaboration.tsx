@@ -47,7 +47,8 @@ export function Collaboration({
   locale,
   onUnauthorized,
   request,
-}: Props & { request?: string }) {
+  visible = true,
+}: Props & { request?: string; visible?: boolean }) {
   const es = locale === "es-MX";
   const t = collaborationMessages[locale];
   const position = useContext(ViewPositionContext);
@@ -63,6 +64,13 @@ export function Collaboration({
     "received",
   );
   const [locked, setLocked] = useState(false);
+  // Never carry a directory entry or its revoke confirmation across visits.
+  useEffect(() => {
+    if (!visible && context?.action === "revoke") {
+      setContext(null);
+      setLocked(false);
+    }
+  }, [visible, context]);
   function tab(key: typeof section, label: string, selected = key === section) {
     return (
       <button
@@ -138,7 +146,8 @@ export function Collaboration({
             }}
           />
         ) : (
-          section !== "invitations" && (
+          section !== "invitations" &&
+          (section !== "links" || visible) && (
             <CollaborationLists
               key={section}
               initialRequest={fromAlert}
