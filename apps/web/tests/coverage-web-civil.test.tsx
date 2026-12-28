@@ -193,12 +193,14 @@ async function replay(
               : {
                   title: "Revisión",
                   reason: "Seguimiento",
-                  place: "Consultorio",
+                  place: omit === "place" ? " " : "Consultorio",
                   priority: "HIGH",
                   categoryIds: [category],
                   modality: mode,
                   ...(mode === "CUSTOM" ? { customModalityId: custom } : {}),
-                  ...(mode === "IN_PERSON" ? { address: "Calle 1" } : {}),
+                  ...(mode === "IN_PERSON" && omit !== "address"
+                    ? { address: "Calle 1" }
+                    : {}),
                   phoneNumber: mode === "PHONE" && !omit ? "5678" : null,
                   meetingLink: mode === "VIRTUAL" && !omit ? customLink : null,
                 }),
@@ -277,7 +279,11 @@ for (const es of [true, false]) {
     it(lang + "clear " + mode, () =>
       replay("Saved", false, { es, mode, omit: "contact" }),
     );
-  for (const omit of ["place", "reason", "title", "address", "custom"])
+  for (const omit of ["place", "address"])
+    it(lang + "optional " + omit, () =>
+      replay("Saved", false, { es, mode: "IN_PERSON", omit }),
+    );
+  for (const omit of ["reason", "title", "custom"])
     it(lang + "missing " + omit, () =>
       replay("Invalid", false, {
         es,
