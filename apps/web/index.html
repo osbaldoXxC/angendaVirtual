@@ -25,10 +25,13 @@
   <body>
     <div id="app-startup" hidden>
       <div class="startup-panel">
-        <img width="80" height="80" alt="" />
+        <div class="startup-ari" aria-hidden="true">
+          <img width="180" height="180" alt="" fetchpriority="high" />
+          <i></i><i></i><i></i>
+        </div>
         <strong>Agenda Virtual</strong>
-        <p role="status">Preparando la aplicación…</p>
-        <progress aria-label="Recursos de la aplicación"></progress>
+        <progress aria-label="Carga de Agenda Virtual"></progress>
+        <p role="status">Preparando tu agenda…</p>
         <button type="button" hidden>Reintentar</button>
       </div>
     </div>

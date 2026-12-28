@@ -1,7 +1,7 @@
 import { images } from "./brand-assets";
 
 // Only versioned public assets belong here. No user input, cookies or API routes.
-const assets = Object.values(images).filter((url) => url !== images.mark);
+const assets = Object.values(images).filter((url) => url !== images.ari);
 async function warm() {
   let done = 0;
   await Promise.all(

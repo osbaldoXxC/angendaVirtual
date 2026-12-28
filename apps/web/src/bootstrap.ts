@@ -11,7 +11,16 @@ const navigation = performance.getEntriesByType("navigation")[0] as
 const first = !navigation || navigation.type === "navigate";
 
 function show() {
-  screen.querySelector("img")!.src = images.mark;
+  const sky = window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? images.dawn
+    : images.night;
+  screen.style.setProperty("--startup-sky", 'url("' + sky + '")');
+  const ari = screen.querySelector("img")!;
+  ari.onerror = () => {
+    ari.onerror = null;
+    ari.src = images.mark;
+  };
+  ari.src = images.ari;
   screen.hidden = false;
   root.inert = true;
 }
@@ -60,7 +69,7 @@ async function start() {
       });
       await Promise.race([Promise.all([assets, sections]), budget]);
       bar.value = bar.max - 1;
-      status.textContent = "Verificando sesión…";
+
       await Promise.race([app.sessionChecked, budget]);
     }
     root.inert = false;

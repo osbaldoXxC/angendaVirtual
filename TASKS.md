@@ -1,5 +1,9 @@
 # Tablero de tareas
 
+### W02-UX · Pantalla inicial
+
+IN_PROGRESS · Codex · base 7b43fdd. Rediseñar la primera carga con los recursos existentes de Ari, manteniendo reintento, movimiento reducido y recarga selectiva. Alcance: TASKS.md, apps/web/index.html, apps/web/src/startup.css, apps/web/src/bootstrap.ts, apps/web/src/preload.worker.ts, apps/web/tests/startup.test.cjs.
+
 ### W02-UX · Actualización incremental
 
 IN_PROGRESS · Codex · base df144d4. Caché en RAM del intervalo visible por sesión, revalidación de las citas, estados de carga por fila y buzón sin filas ficticias. Alcance: TASKS.md, apps/web/src/AgendaApp.tsx, apps/web/src/CalendarViews.tsx, apps/web/src/useTimedCalendar.ts, apps/web/src/useCivilCalendar.ts, apps/web/src/NotificationInbox.tsx, apps/web/src/loading.css, apps/web/tests/loading-skeleton.test.cjs. Sin persistencia privada en disco ni cambios de permisos.

@@ -74,6 +74,31 @@ test("first entry warms public assets, navigation preserves the layout and reloa
     await page.waitForFunction(
       () => document.querySelector("#app-startup progress")?.value > 0,
     );
+    const ari = splash.locator("img");
+    await ari.evaluate((img) => img.decode());
+    assert.ok((await ari.getAttribute("src")).startsWith("/ari.webp"));
+    assert.equal(
+      await splash.getByRole("status").textContent(),
+      "Preparando tu agenda…",
+    );
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 320, height: 568 });
+    assert.equal(
+      await splash.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth &&
+          el.scrollHeight <= el.clientHeight,
+      ),
+      true,
+    );
+    assert.equal(
+      await splash
+        .locator("i")
+        .first()
+        .evaluate((el) => getComputedStyle(el).animationName),
+      "none",
+    );
+    await page.setViewportSize({ width: 1100, height: 740 });
     gate.resolve();
     await splash.waitFor({ state: "detached" });
     await page.getByText("Estás al día").waitFor();

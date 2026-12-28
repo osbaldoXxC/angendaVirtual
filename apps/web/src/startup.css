@@ -4,79 +4,153 @@
   z-index: 2147483647;
   display: grid;
   place-items: center;
+  isolation: isolate;
   overflow: auto;
-  background: radial-gradient(ellipse at 50% 38%, #fff 0%, #f1f5fe 80%);
-  color: #162e50;
+  background: #170f37;
+  color: #fff;
   font:
     1rem/1.5 "Segoe UI",
     system-ui,
     sans-serif;
-  --startup-track: #dae4f7;
-  --startup-progress: #5841c1;
+}
+#app-startup::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at center, #170e36aa, transparent 67%),
+    linear-gradient(180deg, #1009291a 45%, #10072470),
+    var(--startup-sky, none) 69% center / cover no-repeat;
 }
 #app-startup .startup-panel {
   display: grid;
   justify-items: center;
-  max-width: min(23rem, 84vw);
-  padding: 2rem 0;
   text-align: center;
+  padding: 1.5rem 0;
+  width: min(90vw, 28rem);
+  text-shadow: 0 2px 16px #10072caa;
+}
+#app-startup .startup-ari {
+  position: relative;
+  width: clamp(7.5rem, min(45vw, 27vh), 13rem);
+  aspect-ratio: 1;
+  margin-bottom: 1.15rem;
 }
 #app-startup img {
-  width: clamp(6rem, 10vw, 8rem);
-  height: auto;
+  display: block;
   object-fit: contain;
-  margin-bottom: 1rem;
-  border-radius: 22%;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 10px 21px #12052c66);
+}
+#app-startup .startup-ari i {
+  position: absolute;
+  width: 10%;
+  aspect-ratio: 1;
+  top: 19%;
+  right: 1%;
+  background: #ffdf9c;
+  clip-path: polygon(
+    50% 0,
+    62% 37%,
+    100% 50%,
+    62% 63%,
+    50% 100%,
+    38% 63%,
+    0 50%,
+    38% 37%
+  );
+}
+#app-startup .startup-ari i:nth-of-type(2) {
+  top: 42%;
+  left: -5%;
+  width: 7%;
+  background: #fff;
+  animation-delay: -1s;
+}
+#app-startup .startup-ari i:nth-of-type(3) {
+  top: 8%;
+  right: -4%;
+  width: 5%;
+  background: #fff;
+  animation-delay: -0.5s;
 }
 #app-startup strong {
-  font-size: clamp(1.85rem, 4vw, 2.4rem);
+  font:
+    700 clamp(2rem, 5.3vw, 3.2rem)/1.16 "Segoe UI",
+    system-ui,
+    sans-serif;
   letter-spacing: -0.04em;
-  line-height: 1.2;
 }
 #app-startup p {
-  font-size: 1.125rem;
-  margin: 0.65rem 0 1.35rem;
+  color: #f1ebff;
+  margin: 0.9rem 0 0;
+  font:
+    500 clamp(1rem, 1.5vw, 1.125rem)/1.5 "Segoe UI",
+    system-ui,
+    sans-serif;
 }
 #app-startup progress {
   appearance: none;
-  inline-size: min(19rem, 76vw);
-  block-size: 0.5rem;
+  inline-size: min(16rem, 65vw);
+  block-size: 6px;
+  margin-top: 1.85rem;
   border: 0;
   border-radius: 1rem;
-  background: var(--startup-track);
+  background: #ffffff38;
   overflow: hidden;
-  accent-color: var(--startup-progress);
+  box-shadow: 0 0 14px #bf95ff44;
 }
 #app-startup progress::-webkit-progress-bar {
-  background: var(--startup-track);
+  background: transparent;
 }
 #app-startup progress::-webkit-progress-value {
-  background: var(--startup-progress);
+  background: linear-gradient(90deg, #ba9cff, #fff1c9);
   border-radius: 1rem;
 }
 #app-startup progress::-moz-progress-bar {
-  background: var(--startup-progress);
+  background: #fff1c9;
 }
 #app-startup button {
-  background: #513ab4;
-  color: white;
+  margin-top: 1.25rem;
+  background: #fff;
+  color: #32215a;
   border: 0;
-  border-radius: 0.7rem;
+  border-radius: 2rem;
   font: inherit;
-  min-height: 44px;
-  padding: 0.5rem 1.25rem;
+  font-weight: 600;
+  min-height: 48px;
+  padding: 0.5rem 1.75rem;
   cursor: pointer;
 }
-@media (prefers-color-scheme: dark) {
-  #app-startup:not([hidden]) {
-    background: radial-gradient(ellipse at 50% 38%, #122b49, #061321 80%);
-    color: #f1f6ff;
-    --startup-track: #28425e;
-    --startup-progress: #a9a1ff;
+@media (prefers-reduced-motion: no-preference) {
+  #app-startup .startup-ari i {
+    animation: startup-star 1.9s ease-in-out infinite alternate;
+  }
+  #app-startup progress::-webkit-progress-value {
+    transition: width 0.18s ease;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  #app-startup progress::-webkit-progress-value {
-    transition: inline-size 0.15s ease;
+@keyframes startup-star {
+  from {
+    opacity: 0.48;
+    transform: scale(0.72);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  #app-startup .startup-ari {
+    width: 5rem;
+    margin-bottom: 0.4rem;
+  }
+  #app-startup strong {
+    font-size: 1.75rem;
+  }
+  #app-startup progress {
+    margin-top: 1rem;
   }
 }
