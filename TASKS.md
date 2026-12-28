@@ -1,5 +1,9 @@
 # Tablero de tareas
 
+### W02-UX · Evidencia de precaché y tiempo mínimo
+
+Windows, Edge, 2026-12-27 · código ef03548 · AP180–184 y AP1059–1082 PARTIAL. Codex verificó `pnpm verify` con VITEST_MAX_WORKERS=4 PASS tras un timeout en apariencia durante la primera ejecución. Tipos, lint, 8742 Vitest aprobadas, 37 omitidas y 40 Node/Edge aprobadas. Arranque único al menos 2000 ms, sesión lenta pendiente a 2100 ms, recarga rápida sin pantalla y sin skeleton de sesión. Prueba de dos navegaciones con Edge y servidor Vite aislado, Ari WebP 36130 bytes, PerformanceResourceTiming.transferSize 36430 y 0 respectivamente. Caché HTTP de imágenes versionadas solo configurada para Vite local y preview. Tester Luna en 9de1a69 verificó `pnpm format:check`, `node scripts/generate-design-tokens.mjs --check` y build PASS. Prettier de los dos archivos finales y `pnpm --dir apps/web build` PASS. Persisten advertencias de Motion y chunk principal de 657.17 kB. CI y cobertura agregada no ejecutadas. Sin publicación.
+
 ### W02-UX · Tiempo de la pantalla inicial
 
 IN_PROGRESS · Codex · base 9de1a69. Requisito del propietario de mostrar al menos dos segundos cada pantalla de espera visible y prolongarla hasta completar el arranque esencial. Mantener la recarga rápida sin pantalla. Alcance: TASKS.md, apps/web/src/bootstrap.ts, apps/web/tests/startup.test.cjs.
