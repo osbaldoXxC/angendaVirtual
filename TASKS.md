@@ -1,5 +1,9 @@
 # Tablero de tareas
 
+### W02-UX · Validación local de escala, navegación, caché e inicio
+
+2026-12-27 · Windows y Edge · feature/W02-UX-equipo · código 8dfff3c. Codex (principal) y tester Luna (formato, compilación y regresión en worktree aislado). AP180–184 y AP1059–1082 PARTIAL. `VITEST_MAX_WORKERS=4 pnpm verify` PASS (tipos, lint, 8742 Vitest aprobadas, 37 omitidas y 40 Node/Edge aprobadas). `pnpm format:check` y `pnpm --dir apps/web build` PASS. Avisos de Motion y paquete principal >500 kB. `node --test --test-concurrency=1 apps/web/tests/appearance.test.cjs apps/web/tests/loading-skeleton.test.cjs apps/web/tests/startup.test.cjs` agotó 6 s en la prueba de carga del tester mientras corría verify. Repetición aislada PASS 3/3 sin cambiar límites. Verificados paridad de temas, preparación oculta sin consultas privadas, recarga selectiva, movimiento reducido, agenda incremental, cambio de intervalo sin vacío transitorio, retirada tras 403 y buzón sin filas ficticias. Caché web solo en memoria de sesión, sin persistencia tras F5. Cobertura agregada y CI no ejecutadas. Sin PR ni publicación.
+
 ### W02-UX · Pantalla inicial
 
 IN_PROGRESS · Codex · base 7b43fdd. Rediseñar la primera carga con los recursos existentes de Ari, manteniendo reintento, movimiento reducido y recarga selectiva. Alcance: TASKS.md, apps/web/index.html, apps/web/src/startup.css, apps/web/src/bootstrap.ts, apps/web/src/preload.worker.ts, apps/web/tests/startup.test.cjs.
