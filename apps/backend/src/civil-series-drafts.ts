@@ -46,7 +46,6 @@ export async function saveCivilSeriesDraft(
     (template.modality === "CUSTOM") !== !!template.customModalityId ||
     (!!template.meetingLink && template.modality !== "VIRTUAL") ||
     (!!template.phoneNumber && template.modality !== "PHONE") ||
-    (template.modality === "IN_PERSON" && !template.address) ||
     (template.type === "ALL_DAY" && template.endDate <= template.startDate)
   )
     return { status: "invalid" };
@@ -194,7 +193,6 @@ export async function editCivilSeriesDraft(
     (template.modality === "CUSTOM") !== !!template.customModalityId ||
     (!!template.meetingLink && template.modality !== "VIRTUAL") ||
     (!!template.phoneNumber && template.modality !== "PHONE") ||
-    (template.modality === "IN_PERSON" && !template.address) ||
     (template.type === "ALL_DAY" && template.endDate <= template.startDate)
   )
     return { status: "invalid" as const };

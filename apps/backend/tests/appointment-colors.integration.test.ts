@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { readColors, updateColors } from "../src/appointment-colors.js";
 import { issueAuthenticatedSession } from "../src/session-tokens.js";
 import { createOwnedTimedAppointment } from "../src/timed-appointment-service.js";
+import { saveCivilSeriesDraft } from "../src/civil-series-drafts.js";
 import { createOwnedCivilAppointment } from "../src/civil-appointment-service.js";
 import { withSyntheticCustody } from "./collaboration-custody-fixture.js";
 
@@ -62,6 +63,30 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
               requestKey: randomUUID(),
               type: "DATE_ONLY",
               startDate: "2032-03-02",
+            },
+            clock,
+          )
+        ).status,
+      ).toBe("created");
+      const startDate = "2032-03-03";
+      expect(
+        (
+          await saveCivilSeriesDraft(
+            db,
+            a.accessToken,
+            {
+              template: {
+                ...minimal,
+                startDate,
+                type: "DATE_ONLY",
+                requestKey: randomUUID(),
+              },
+              rule: {
+                startDate,
+                frequency: "WEEKLY",
+                interval: 1,
+                end: { type: "COUNT", count: 3 },
+              },
             },
             clock,
           )
