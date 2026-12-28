@@ -14,11 +14,17 @@ import { authenticateAccessToken } from "./session-tokens.js";
 import { readAppointmentAccessToken } from "./timed-appointment-http.js";
 
 const group = z.enum(["timed", "shared", "civil", "urgent"]);
+const visual = z.literal("visual-accent");
 const change = z.union([
   z.strictObject({ sessionId: z.uuid(), reset: z.literal(true) }),
   z.strictObject({
     sessionId: z.uuid(),
-    target: z.union([group, z.uuid().toLowerCase()]),
+    target: z.literal("visual-wash"),
+    wash: z.number().int().min(0).max(12),
+  }),
+  z.strictObject({
+    sessionId: z.uuid(),
+    target: z.union([group, visual, z.uuid().toLowerCase()]),
     color: z
       .string()
       .regex(/^#[a-fA-F0-9]{6}$/)
@@ -46,7 +52,17 @@ export async function readColors(
       ORDER BY p.target`;
     const current = await authenticateAccessToken(tx, token, clock);
     return current?.sessionId === actor.sessionId
-      ? { sessionId: actor.sessionId, colors }
+      ? {
+          sessionId: actor.sessionId,
+          colors: colors.map((item) =>
+            item.target === "visual-wash"
+              ? {
+                  target: item.target,
+                  wash: parseInt(item.color.slice(-2), 16),
+                }
+              : item,
+          ),
+        }
       : null;
   });
 }
@@ -59,7 +75,14 @@ export async function updateColors(
 ) {
   const parsed = change.safeParse(body);
   if (!parsed.success) return { status: "invalid" } as const;
-  const input = parsed.data;
+  const input =
+    "wash" in parsed.data
+      ? {
+          sessionId: parsed.data.sessionId,
+          target: parsed.data.target,
+          color: "#0000" + parsed.data.wash.toString(16).padStart(2, "0"),
+        }
+      : parsed.data;
   return mutateCollaboration(prisma, async (tx, admit) => {
     const actor = await authenticateAccessToken(tx, token, clock);
     if (!actor || actor.sessionId !== input.sessionId)
@@ -70,7 +93,12 @@ export async function updateColors(
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${user}::uuid FOR UPDATE`;
     let timed: string | null = null,
       civil: string | null = null;
-    if ("target" in input && !group.safeParse(input.target).success) {
+    if (
+      "target" in input &&
+      !group.safeParse(input.target).success &&
+      !visual.safeParse(input.target).success &&
+      input.target !== "visual-wash"
+    ) {
       const id = input.target;
       const rows = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM timed_appointments

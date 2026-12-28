@@ -79,10 +79,11 @@ test("appearance updates the calendar and individual colors without modifying ap
         return route.fulfill({
           json: {
             sessionId,
-            colors: Array.from(preferences, ([target, color]) => ({
-              target,
-              color,
-            })),
+            colors: Array.from(preferences, ([target, color]) =>
+              target === "visual-wash"
+                ? { target, wash: color }
+                : { target, color },
+            ),
           },
         });
       }
@@ -94,7 +95,11 @@ test("appearance updates the calendar and individual colors without modifying ap
         if (rejectSave) return route.fulfill({ status: 503 });
         if (change.reset) preferences.clear();
         else if (change.color === null) preferences.delete(change.target);
-        else preferences.set(change.target, change.color);
+        else
+          preferences.set(
+            change.target,
+            change.target === "visual-wash" ? change.wash : change.color,
+          );
         return route.fulfill({ status: 204 });
       }
       if (
@@ -306,6 +311,8 @@ test("appearance updates the calendar and individual colors without modifying ap
       assert.equal(await css(card(event.title), "--event-color"), expected);
     };
     await reload("#aa1122");
+    assert.equal(await css(app, "--palette-accent"), "#ffffee");
+    assert.equal(await css(app, "--palette-wash"), "12%");
     await card(event.title).getByRole("button").click();
     await button("Usar color del grupo").click();
     assert.equal(await css(card(event.title), "--event-color"), "#a35389");
@@ -393,7 +400,10 @@ test("appearance updates the calendar and individual colors without modifying ap
         .inputValue(),
       "2026-04-16",
     );
-    assert.equal(preferences.size, 0);
+    assert.deepEqual(
+      [...preferences],
+      [["visual-accent", brand.swatches.forest]],
+    );
     assert.deepEqual(writes, []);
   } finally {
     await browser.close();

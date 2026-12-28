@@ -22,6 +22,19 @@ async function read(sessionId: string) {
   const values = new Map<string, string>();
   for (const item of data.colors) {
     if (
+      item?.target === "visual-wash" &&
+      Number.isInteger(item.wash) &&
+      item.wash >= 0 &&
+      item.wash <= 12
+    ) {
+      values.set(
+        item.target,
+        "#0000" + item.wash.toString(16).padStart(2, "0"),
+      );
+      continue;
+    }
+    if (item?.target === "visual-wash") throw new Error();
+    if (
       typeof item?.target !== "string" ||
       typeof item.color !== "string" ||
       !/^#[0-9a-f]{6}$/i.test(item.color)
@@ -35,6 +48,9 @@ async function read(sessionId: string) {
 export function useAppointmentColors(sessionId: string) {
   const [values, setValues] = useState(new Map<string, string>());
   const [status, setStatus] = useState<Status>("loading");
+  const timers = useRef(
+    new Map<string, { timer: ReturnType<typeof setTimeout>; color: string }>(),
+  );
   const active = useRef<{
     confirmed: Map<string, string>;
     pending: Change[];
@@ -42,6 +58,8 @@ export function useAppointmentColors(sessionId: string) {
   } | null>(null);
 
   const clearOverrides = useCallback(() => {
+    for (const timer of timers.current.values()) clearTimeout(timer.timer);
+    timers.current.clear();
     active.current = null;
     setValues(new Map());
     setStatus("loading");
@@ -63,6 +81,8 @@ export function useAppointmentColors(sessionId: string) {
     );
     return () => {
       current = false;
+      for (const timer of timers.current.values()) clearTimeout(timer.timer);
+      timers.current.clear();
       active.current = null;
     };
   }, [sessionId]);
@@ -85,23 +105,53 @@ export function useAppointmentColors(sessionId: string) {
     let failed = false;
     while (owner.pending.length) {
       const next = owner.pending.shift()!;
-      const response = await postColorChange({ sessionId, ...next }).catch(
-        () => null,
-      );
+      const payload =
+        "target" in next && next.target === "visual-wash" && next.color !== null
+          ? {
+              sessionId,
+              target: next.target,
+              wash: parseInt(next.color.slice(-2), 16),
+            }
+          : { sessionId, ...next };
+      const response = await postColorChange(payload).catch(() => null);
       if (active.current !== owner) return;
       if (response?.status === 204)
         owner.confirmed = apply(owner.confirmed, next);
       else failed = true;
     }
     owner.saving = false;
-    setValues(owner.confirmed);
-    setStatus(failed ? "failed" : "ready");
+    let preview = owner.confirmed;
+    for (const [target, item] of timers.current)
+      preview = apply(preview, { target, color: item.color });
+    setValues(preview);
+    setStatus(failed ? "failed" : timers.current.size ? "saving" : "ready");
+  }
+
+  function saveVisual(target: string, color: string) {
+    if (!active.current) return;
+    setValues((previous) => apply(previous, { target, color }));
+    setStatus("saving");
+    const previous = timers.current.get(target);
+    if (previous) clearTimeout(previous.timer);
+    const timer = setTimeout(() => {
+      timers.current.delete(target);
+      void save({ target, color });
+    }, 350);
+    timers.current.set(target, { timer, color });
+  }
+
+  function reset() {
+    for (const timer of timers.current.values()) clearTimeout(timer.timer);
+    timers.current.clear();
+    void save({ reset: true });
   }
 
   return {
     values,
     status,
     save,
+    saveVisual,
+    reset,
     clearOverrides,
     disabled: status === "loading" || status === "unavailable",
   };

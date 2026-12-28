@@ -96,7 +96,24 @@ it.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
       expect(
         (await write(a, { target: civil.appointmentId, color })).status,
       ).toBe("ok");
-      expect(await list(a)).toHaveLength(3);
+      expect(
+        (await write(a, { target: "visual-accent", color: "#123456" })).status,
+      ).toBe("ok");
+      expect((await write(a, { target: "visual-wash", wash: 12 })).status).toBe(
+        "ok",
+      );
+      expect((await write(a, { target: "visual-wash", wash: 13 })).status).toBe(
+        "invalid",
+      );
+      expect(
+        (await write(a, { target: "visual-wash", color: "#00000c" })).status,
+      ).toBe("invalid");
+      expect(await list(a)).toContainEqual({ target: "visual-wash", wash: 12 });
+      expect(await list(a)).toContainEqual({
+        target: "visual-accent",
+        color: "#123456",
+      });
+      expect(await list(a)).toHaveLength(5);
       expect(await list(a)).toContainEqual(preference);
       expect(await list(b)).toEqual([]);
       expect((await write(b, { target: "timed", color })).status).toBe("ok");

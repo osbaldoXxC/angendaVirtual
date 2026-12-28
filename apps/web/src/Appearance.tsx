@@ -59,8 +59,13 @@ export function usePalette(night: boolean, sessionId: string) {
   const preferences = useAppointmentColors(sessionId);
   const { values } = preferences;
   const colors = useMemo(() => {
-    if (!values.size) return local;
-    const merged = { ...local, overrides: values };
+    const wash = values.get("visual-wash");
+    const merged = {
+      ...local,
+      accent: values.get("visual-accent") ?? local.accent,
+      wash: wash ? parseInt(wash.slice(-2), 16) : local.wash,
+      overrides: values,
+    };
     for (const [kind] of kinds)
       merged[kind] = values.get(kind) ?? defaults[kind];
     return merged;
@@ -84,8 +89,7 @@ export function usePalette(night: boolean, sessionId: string) {
   const resetLocal = useCallback(() => setColors(defaults), []);
   function reset() {
     resetLocal();
-    if (values.size || preferences.status === "saving")
-      void preferences.save({ reset: true });
+    if (values.size || preferences.status === "saving") preferences.reset();
   }
   return { colors, setColors, style, reset, resetLocal, ...preferences };
 }
@@ -192,10 +196,10 @@ export function AppointmentColor({
 export function AppearancePanel({ locale }: { locale: Locale }) {
   const palette = useContext(PaletteContext);
   if (!palette) return null;
-  const { colors, setColors, reset } = palette;
+  const { colors, reset } = palette;
   const es = locale === "es-MX";
-  function update(patch: Partial<Palette>) {
-    setColors((current) => ({ ...current, ...patch }));
+  function updateAccent(accent: string) {
+    palette.saveVisual("visual-accent", accent);
   }
   return (
     <section className="palette-panel">
@@ -208,7 +212,7 @@ export function AppearancePanel({ locale }: { locale: Locale }) {
       <p>
         {es
           ? "Los colores de las citas se guardan en tu cuenta. El color principal y el tinte duran hasta recargar o cerrar sesión."
-          : "Appointment colors are saved to your account. The accent and tint last until you reload or sign out."}
+          : "Colors are saved to your account."}
       </p>
       <div className="palette-layout">
         <div>
@@ -221,7 +225,8 @@ export function AppearancePanel({ locale }: { locale: Locale }) {
                 aria-pressed={colors.accent === hex}
                 title={es ? spanish : english}
                 aria-label={es ? spanish : english}
-                onClick={() => update({ accent: hex })}
+                disabled={palette.disabled}
+                onClick={() => updateAccent(hex)}
               >
                 <span style={{ backgroundColor: hex }}>
                   {colors.accent === hex ? "✓" : ""}
@@ -236,7 +241,8 @@ export function AppearancePanel({ locale }: { locale: Locale }) {
                 es ? "Color principal personalizado" : "Custom accent color"
               }
               color={colors.accent}
-              onChange={(accent) => update({ accent })}
+              disabled={palette.disabled}
+              onChange={updateAccent}
             />
           </div>
           <label className="palette-range">
@@ -248,7 +254,14 @@ export function AppearancePanel({ locale }: { locale: Locale }) {
               min="0"
               max="12"
               value={colors.wash}
-              onChange={(event) => update({ wash: event.target.valueAsNumber })}
+              disabled={palette.disabled}
+              onChange={(event) =>
+                palette.saveVisual(
+                  "visual-wash",
+                  "#0000" +
+                    event.target.valueAsNumber.toString(16).padStart(2, "0"),
+                )
+              }
             />
           </label>
         </div>
