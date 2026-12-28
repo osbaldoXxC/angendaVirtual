@@ -920,27 +920,86 @@ test("T01–T05, T11, T14, T16, T17: ten automatic turns on one stream with matc
   assert.equal(handled.size, 10);
 });
 
-test("T10: a temporary STT failure does not end the session or submit an empty turn", async () => {
+test("T10: repeated failed, empty and uncertain captures stay silent and recover automatically", async () => {
   const drive = require("./fixtures/ari-call.cjs");
+  const failure = "Falló el reconocimiento de voz. Sigo escuchando.";
+  const repeat = "Sigo escuchando. ¿Puedes repetir la frase?";
+  const uncertain = {
+    status: "review_required",
+    revision: 3,
+    text: "una cita",
+    confidence: 0.32,
+  };
+  const results = [
+    { status: "unavailable" },
+    { status: "invalid" },
+    { status: "invalid" },
+    { status: "stale" },
+    { status: "review_required", revision: 2, text: " " },
+    uncertain,
+    uncertain,
+    { status: "review_required", revision: 4, text: "Hola", confidence: 0.79 },
+  ];
   let captures = 0;
   await drive({
     count: 1,
-    recover: true,
+    recover: [failure, "", "", "", "", repeat, repeat],
     configure: () => ({ status: "configured", revision: 1 }),
-    transcribe: () =>
-      ++captures === 1
-        ? { status: "unavailable" }
-        : {
-            status: "review_required",
-            revision: 4,
-            text: "Hola",
-            confidence: 0.79,
-          },
+    transcribe: () => results[captures++],
     prepare: () => ({
       status: "clarification_required",
       questions: ["¿Qué deseas hacer con tu agenda?"],
       transcriptRevision: 5,
     }),
   });
-  assert.equal(captures, 2);
+  assert.equal(captures, results.length);
+});
+
+test("T10: when streaming fails, only the next utterance uses WAV without replay", async () => {
+  const drive = require("./fixtures/ari-call.cjs");
+  let starts = 0;
+  let wav = 0;
+  const messages = [];
+  const query = "consulta mis citas de mañana";
+  const done = Promise.withResolvers();
+  await drive({
+    count: 2,
+    recover: ["Falló el reconocimiento de voz. Sigo escuchando."],
+    configure: () => ({ status: "configured", revision: 1 }),
+    streamEveryTurn: true,
+    stream: (body) => {
+      if ("revision" in body) {
+        starts++;
+        if (starts > 1) return done.promise;
+      }
+      if (starts < 2) return { status: "unavailable" };
+      if (body.action === "finish")
+        done.resolve({
+          status: "review_required",
+          text: query,
+          confidence: 0.37,
+          revision: 4,
+        });
+      return { status: "ready", text: "consulta mi citas de mañana" };
+    },
+    transcribe: () => {
+      wav++;
+      return { status: "review_required", revision: 2, text: "Hola" };
+    },
+    prepare: ({ text, revision }) => {
+      messages.push(text);
+      return {
+        status: "clarification_required",
+        questions: [
+          revision === 2
+            ? "¿Qué deseas hacer con tu agenda?"
+            : "¿Puedes aclarar el intervalo?",
+        ],
+        transcriptRevision: revision + 1,
+      };
+    },
+  });
+  assert.deepEqual(messages, ["Hola", query]);
+  assert.equal(starts, 2);
+  assert.equal(wav, 1);
 });

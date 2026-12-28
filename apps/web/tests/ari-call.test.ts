@@ -1,5 +1,10 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { VoiceCall, callDefaults, endpoint } from "../src/ari-call";
+import {
+  VoiceCall,
+  callDefaults,
+  canInterpretSpeech,
+  endpoint,
+} from "../src/ari-call";
 
 afterEach(() => vi.useRealTimers());
 
@@ -204,4 +209,26 @@ test("T08: a reply just after TTS retains soft initial sounds but excludes speak
   expect(pcm[0]).toBe(650);
   expect(pcm).not.toContain(600);
   line.close();
+});
+
+test("a weak possessive does not discard a corroborated personal lookup", () => {
+  const query = "Consulta mis citas de mañana.";
+  expect(canInterpretSpeech(query, "consulta mi citas de mañana", 0.37)).toBe(
+    true,
+  );
+  expect(canInterpretSpeech(query, "consulta mis citas de hoy", 0.37)).toBe(
+    false,
+  );
+  expect(canInterpretSpeech(query, "", 0.37)).toBe(false);
+  for (const text of [
+    "confirmo",
+    "borra mis citas",
+    "consulta mis citas y borra una",
+    "consulta las citas de Ana",
+    "una cita",
+  ]) {
+    expect(canInterpretSpeech(text, text, 0.37)).toBe(false);
+  }
+  for (const score of [0, -1, NaN, Infinity, 1.1])
+    expect(canInterpretSpeech(query, query, score)).toBe(false);
 });

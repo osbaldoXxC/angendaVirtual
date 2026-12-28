@@ -100,3 +100,57 @@ it("batches small blocks without exceeding the backend frame limit", async () =>
   await capture.finish();
   expect(sizes).toEqual([8192, 2048]);
 });
+
+it("fits a minute of real-time microphone blocks in 256 ordered packets with no missing samples", async () => {
+  const end = Promise.withResolvers<NluClickResult>();
+  const packets: Buffer[] = [];
+  const capture = createLiveCapture(
+    1,
+    new AbortController().signal,
+    async (path, body) => {
+      if (!path.endsWith("/frame")) return end.promise;
+      if ("seq" in body) expect(body.seq).toBe(packets.length);
+      if ("pcm" in body && typeof body.pcm === "string")
+        packets.push(Buffer.from(body.pcm, "base64"));
+      if ("action" in body && body.action === "finish")
+        end.resolve({ status: "review_required" });
+      return { status: "ready" };
+    },
+    vi.fn(),
+  );
+  const source = Int16Array.from({ length: 60 * 16000 }, (_, i) => i);
+  for (let start = 0; start < source.length;) {
+    const limit = start + (start ? 1024 : 704);
+    capture.frame(source.subarray(start, limit));
+    start = limit;
+    // Even when the server drains faster than the microphone.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+  expect(packets.length).toBeGreaterThan(1);
+  expect((await capture.finish())?.status).toBe("review_required");
+  expect(packets.length).toBeLessThanOrEqual(256);
+  expect(packets.every((packet) => packet.length <= 8192)).toBe(true);
+  expect(Buffer.concat(packets).equals(Buffer.from(source.buffer))).toBe(true);
+});
+
+it.each(["state", "frame", "finish"])(
+  "propagates unauthorized during %s instead of retrying",
+  async (action) => {
+    const capture = createLiveCapture(
+      1,
+      new AbortController().signal,
+      async (path, body) => {
+        if (!path.endsWith("/frame")) return new Promise<never>(() => {});
+        return {
+          status:
+            "action" in body && body.action === action
+              ? "unauthorized"
+              : "ready",
+        };
+      },
+      vi.fn(),
+    );
+    capture.frame(new Int16Array(1024));
+    expect(await capture.finish()).toEqual({ status: "unauthorized" });
+  },
+);

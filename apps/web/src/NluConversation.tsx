@@ -25,6 +25,7 @@ import { callReply } from "./ari-reply";
 import {
   VoiceCall,
   callDefaults,
+  canInterpretSpeech,
   callLabels,
   type CallState,
   type CallSession,
@@ -194,7 +195,7 @@ export interface VoiceTransport {
         revision: number;
         confidence?: number;
       }
-    | { status: "invalid" | "stale" | "unavailable" }
+    | { status: "invalid" | "stale" | "unavailable" | "unauthorized" }
   >;
   prepare(
     input: { revision: number; text: string; controls: Controls },
@@ -450,6 +451,7 @@ export function createHttpNluTransport({
                 ? { confidence: result.confidence }
                 : {}),
             };
+          if (result?.status === "unauthorized") return nluUnauthorized;
           if (result?.status === "invalid" || result?.status === "stale")
             return { status: result.status };
           return nluUnavailable;
@@ -1512,6 +1514,7 @@ export function NluConversation({
     session === "RECONNECTING";
   const [phase, setPhase] = useState<CallState>("LISTENING");
   const sessionId = useRef(0);
+  const wavNext = useRef(false);
   const [pending, setPending] = useState<{
     id: number;
     turn: number;
@@ -1524,6 +1527,7 @@ export function NluConversation({
   const [guidedRevision, setGuidedRevision] = useState<number>();
   function endSession() {
     sessionId.current++;
+    wavNext.current = false;
     if (reconnect.current !== undefined) {
       window.clearTimeout(reconnect.current);
       reconnect.current = undefined;
@@ -1802,12 +1806,15 @@ export function NluConversation({
       let hypothesis = "";
       if (!isCurrent()) return;
       if (asCall) setSession("ACTIVE");
-      live = voice.beginLive?.(access.revision, abort.signal, (partial) => {
-        if (isCurrent()) {
-          hypothesis = partial;
-          if (!asCall) setLiveTranscript(partial);
-        }
-      });
+      // A failed stream has no replay buffer. Use WAV only for the next new utterance.
+      if (asCall && wavNext.current) wavNext.current = false;
+      else
+        live = voice.beginLive?.(access.revision, abort.signal, (partial) => {
+          if (isCurrent()) {
+            hypothesis = partial;
+            if (!asCall) setLiveTranscript(partial);
+          }
+        });
       const capture = session
         ? session.listen(
             abort.signal,
@@ -1848,17 +1855,14 @@ export function NluConversation({
         keepSession = true;
         if (asCall) {
           const message = result.text.trim();
-          if (
-            !message ||
-            message.length > 1024 ||
-            (result.confidence !== undefined &&
-              (!Number.isFinite(result.confidence) ||
-                (result.confidence < callDefaults.confidence &&
-                  !/^¡?hola(?: ari)?[!.]?$/iu.test(message)) ||
-                result.confidence < 0 ||
-                result.confidence > 1))
-          ) {
-            retrySpeech();
+          if (!canInterpretSpeech(message, hypothesis, result.confidence)) {
+            resumeListening(
+              message
+                ? es
+                  ? "Sigo escuchando. ¿Puedes repetir la frase?"
+                  : "Still listening. Could you repeat that?"
+                : "",
+            );
           } else {
             setPending({
               id: sessionId.current,
@@ -1875,18 +1879,23 @@ export function NluConversation({
         }
       } else if (asCall && result?.status !== "unauthorized") {
         keepSession = true;
-        retrySpeech();
+        const unavailable = !result || result.status === "unavailable";
+        wavNext.current = !!live && unavailable;
+        resumeListening(
+          unavailable
+            ? es
+              ? "Falló el reconocimiento de voz. Sigo escuchando."
+              : "Speech recognition failed. Still listening."
+            : "",
+        );
       } else {
         setNotice(voiceText.error);
         if (result?.status === "unauthorized") onUnauthorized();
       }
-      function retrySpeech() {
+      function resumeListening(hint: string) {
+        // No TTS here: residual speaker audio could trigger another empty turn.
         session?.recover();
-        const prompt = es
-          ? "No entendí bien. ¿Puedes repetirlo?"
-          : "I couldn't hear you clearly. Could you repeat that?";
-        setNotice(prompt);
-        speaker.respond(prompt, choice!);
+        setNotice(hint);
         setListenNext(true);
       }
     } catch (error) {

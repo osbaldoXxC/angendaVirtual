@@ -19,7 +19,7 @@ La máquina de turnos de `ari-call.ts` comunica LISTENING, USER_SPEAKING, WAITIN
 
 El navegador recibe solicitudes de cancelación de eco, reducción de ruido y ganancia automática. El umbral sube durante la reproducción y su cola acústica. Se descarta la reproducción anterior cuando aparece voz sostenida. La capacidad real de separar hablantes depende del equipo.
 
-`ari-reply.ts` acepta preguntas públicas conocidas. Si una respuesta no está catalogada, Ari solicita repetir la instrucción completa sin leer texto técnico ni campos potencialmente sensibles. El horario se anuncia solo con consentimiento vigente. El saludo aislado puede procesarse con confianza baja. Para otras transcripciones de baja confianza se pide repetir. El envío por voz solo solicita interpretar. Las propuestas y confirmaciones mantienen las validaciones del backend y las aprobaciones independientes.
+`ari-reply.ts` acepta preguntas públicas conocidas. Si una respuesta no está catalogada, Ari solicita repetir la instrucción completa sin leer texto técnico ni campos potencialmente sensibles. El horario se anuncia solo con consentimiento vigente. El saludo aislado puede procesarse con confianza baja. En una prueba sintética, Vosk devolvió «consulta mis citas de mañana» con confianza mínima de 0,37 en «mis». Ari acepta también consultas personales acotadas de lectura con puntuación positiva si coinciden el parcial y el resultado final del mismo turno. Se admite la variación «mi citas» en el parcial. Si difieren las fechas, falta el parcial o se incluye otra acción, se mantiene el umbral habitual. Solo se envía el texto final a AgendaNLU. Ante otras transcripciones de baja confianza, Ari muestra una petición de repetición en pantalla y escucha de nuevo. Los resultados vacíos, inválidos u obsoletos se descartan en silencio. El envío por voz solo solicita interpretar. Las propuestas y confirmaciones mantienen las validaciones del backend y las aprobaciones independientes.
 
 ## Evidencia
 
@@ -28,10 +28,16 @@ El navegador recibe solicitudes de cancelación de eco, reducción de ruido y ga
 | T01–T05, T11, T16, T17 | Edge, diez turnos con saludo y aclaraciones, un micrófono, una interpretación por revisión, mensajes y reproducción iguales, retorno a escucha y renderizados sucesivos. |
 | T06, T08 | Unitarias de silencio, ruido, cola de eco, duración mínima, audio previo, actualización de hipótesis y pausa larga. |
 | T07, T09, T12–T15 | Edge, interrupción durante reproducción y procesamiento, respuesta tardía, silenciar, reactivar, dictado separado, finalización de pista y confirmación de propuesta. |
-| T10 | Edge, STT temporalmente no disponible, petición de repetición, una nueva intervención y cero mensajes vacíos. |
+| T10 | Edge, siete capturas consecutivas sin respuesta hablada, sin mensajes vacíos y con una sola respuesta al saludo siguiente. Otro caso interrumpe el streaming y comprueba el uso de WAV para la nueva intervención y el regreso al streaming en una consulta de agenda. |
 | T18 | Diez saludos en una llamada con PCM de voz sintetizado en RAM, cinco por streaming y cinco por WAV. Edge, Vosk español, VoiceReviewSession, AgendaNLU y síntesis local con eventos de inicio y fin. Una apertura, una respuesta por turno y cero escrituras. |
 
 El laboratorio T18 usa una pista Web Audio virtual y una base de datos de prueba con admisiones simuladas. Cada operación tiene una ejecución propia. Compartir una sola ejecución de 60 s entre los diez turnos del ensayo inicial agotaba su vigencia. Se corrigió el simulador sin cambiar los límites del servicio. No se midieron el micrófono y altavoz físicos, la latencia de red de producción ni la calidad acústica. AP411–416, AP424–425 y cobertura integral de interfaz siguen parciales.
+
+## Recuperación del reconocimiento
+
+La versión anterior hablaba tras cualquier captura fallida. Ese audio podía activar otra captura. Ahora se distingue un fallo del servicio de una frase dudosa y se usa un único aviso visual. Al recibir una frase válida se retira el aviso. Si falla el transporte en vivo, la siguiente intervención usa el flujo WAV autorizado en RAM. El usuario mantiene la llamada y el cliente vuelve a intentar el streaming después. No se reenvía el audio anterior. Una denegación de acceso no activa el reintento.
+
+El transporte inicia el envío con el primer bloque disponible. Luego agrupa muestras PCM en paquetes de hasta 8192 bytes y envía el resto al cerrar el turno. Con bloques de 1024 muestras y red rápida, enviarlos individualmente agotaba las 256 secuencias en unos 16 segundos. La prueba en `apps/web/tests/ari-live-capture.test.ts` compara las 960 000 muestras de un minuto con los paquetes recibidos y comprueba orden, tamaño y número de secuencias.
 
 ## Reproducción
 
@@ -43,8 +49,8 @@ $env:AGENDA_STT_SYNTHETIC_LAB = Join-Path $HOME ".codex/worktrees/ari-mic-lab"
 pnpm exec vitest run apps/backend/tests/nlu-text-turn.test.ts -t "T18:"
 ```
 
-Las pruebas dirigidas de captura, reglas públicas, reproducción y contratos pasaron con 114 casos y 29 omitidos en esa selección. V8 sobre ari-call, ari-live-capture, ari-reply, localVoiceFeedback y wavMicrophone registró 96,28 % de líneas, 94,44 % de funciones, 87,16 % de ramas y 94 % de sentencias. La medición excluye los componentes React y no representa la cobertura global.
+Las pruebas dirigidas de captura, reglas públicas, reproducción y contratos pasaron con 119 casos y 29 omitidos en esa selección. V8 sobre ari-call, ari-live-capture, ari-reply, localVoiceFeedback y wavMicrophone registró 97,13 % de líneas, 94,68 % de funciones, 88,05 % de ramas y 94,68 % de sentencias. La medición excluye los componentes React y no representa la cobertura global.
 
 ## Cierre local
 
-PASS en `pnpm verify` con typecheck, lint, 8766 Vitest aprobadas, 38 omitidas y 45/45 de Node y Edge. El ensayo T18 se ejecutó por separado con su indicador habilitado. PASS en formato, compilación de la aplicación y comprobación TypeScript estricta adicional con ES2024. La campaña inicial reveló que el desmontaje intentaba limpiar un temporizador inexistente en 150 casos. La limpieza ahora comprueba si hay una reconexión programada. Los 150 casos pasaron al repetirlos. CI remota y despliegue no ejecutados.
+PASS en `pnpm verify` con typecheck, lint, 8771 Vitest aprobadas, 38 omitidas y 46/46 de Node y Edge. El ensayo T18 se ejecutó por separado con su indicador habilitado. PASS en formato, compilación de la aplicación y comprobación TypeScript estricta adicional con ES2024. La campaña inicial reveló que el desmontaje intentaba limpiar un temporizador inexistente en 150 casos. La limpieza ahora comprueba si hay una reconexión programada. Los 150 casos pasaron al repetirlos. CI remota y despliegue no ejecutados.

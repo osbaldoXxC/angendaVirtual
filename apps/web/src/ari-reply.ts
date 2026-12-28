@@ -83,8 +83,6 @@ const publicLines = new Set([
   "I checked your calendar.",
   "Preparé una propuesta. Revisa los datos antes de confirmarla.",
   "Review the proposal before confirming.",
-  "No entendí bien. ¿Puedes repetirlo?",
-  "I couldn't hear you clearly. Could you repeat that?",
   "¿Puedes repetir la instrucción completa?",
   "Could you repeat the full instruction?",
   "What time would you like to go?",

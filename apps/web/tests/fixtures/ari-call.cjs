@@ -10,9 +10,10 @@ module.exports = async function drive({
   configure,
   transcribe,
   stream,
+  streamEveryTurn = false,
   prepare,
   count = 2,
-  recover = false,
+  recover = [],
 }) {
   const source = `import React from "react";
     import {createRoot} from "react-dom/client";
@@ -20,7 +21,7 @@ module.exports = async function drive({
     import {createLiveCapture} from "./src/ari-live-capture";
     let captures=0;
     const transport={close(){},voice:{
-      beginLive:(revision,signal,partial)=>window.stream && captures++%2===0
+      beginLive:(revision,signal,partial)=>window.stream && (${streamEveryTurn} || captures++%2===0)
         ?createLiveCapture(revision,signal,(_path,body)=>window.stream(body),partial)
         :undefined,
       configure:choice=>window.configure(choice),
@@ -142,19 +143,46 @@ module.exports = async function drive({
       '[data-session="ACTIVE"][data-turn="LISTENING"]',
     );
     await ready.waitFor();
-    if (recover) {
-      await page.evaluate(() => window.say());
-      await page.waitForFunction(() => window.ended.length === 1);
-      await ready.waitFor();
-      assert.equal(await page.locator(".assistant-user-message").count(), 0);
-      assert.equal(
-        await page.evaluate(() => window.spoken[0]),
-        "No entendí bien. ¿Puedes repetirlo?",
-      );
+    for (const hint of recover) {
       await page.evaluate(() => {
-        window.spoken = [];
-        window.ended = [];
+        const status = document.querySelector("[data-turn]");
+        window.turnStates = [];
+        const observer = new MutationObserver(() => {
+          window.turnStates.push(status.dataset.turn);
+          if (status.dataset.turn === "LISTENING") observer.disconnect();
+        });
+        observer.observe(status, {
+          attributes: true,
+          attributeFilter: ["data-turn"],
+        });
+        window.say();
       });
+      await page
+        .waitForFunction(
+          () => window.turnStates.includes("USER_SPEAKING"),
+          null,
+          { timeout: 5000 },
+        )
+        .catch(async (error) => {
+          throw new Error(
+            JSON.stringify(
+              await page.evaluate(() => [
+                window.turnStates,
+                document.body.innerText,
+              ]),
+            ),
+            { cause: error },
+          );
+        });
+      await ready.waitFor();
+      assert.equal(
+        await page.locator(".assistant-user-message, .assistant-reply").count(),
+        0,
+      );
+      assert.deepEqual(await page.evaluate(() => window.spoken), []);
+      assert.deepEqual(await page.evaluate(() => window.ended), []);
+      const hints = await page.getByText(/Sigo escuchando/).allTextContents();
+      assert.deepEqual(hints, hint ? [hint] : []);
     }
     for (let i = 0; i < count; i++) {
       assert.equal(
@@ -195,6 +223,7 @@ module.exports = async function drive({
         failure: window.failure,
       }));
       assert.equal(observed.failure, undefined);
+      assert.equal(await page.getByText(/Sigo escuchando/).count(), 0);
       assert.equal(observed.openings, 1);
       assert.equal(observed.spoken.length, i + 1);
       assert.deepEqual(observed.ended, observed.spoken);

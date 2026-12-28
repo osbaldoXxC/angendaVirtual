@@ -43,6 +43,33 @@ export const callLabels: Record<CallState, [string, string]> = {
   INTERRUPTED: ["Te escucho…", "Listening to you…"],
   RECOVERING: ["Recuperando audio…", "Recovering audio…"],
 };
+// Vosk reports the weakest word. A mi/mis variation should not discard a
+// complete personal lookup corroborated by the same turn's partial result.
+// Only the original final transcript may go to NLU, never the partial.
+export function canInterpretSpeech(
+  message: string,
+  partial: string,
+  confidence?: number,
+  threshold = callDefaults.confidence,
+) {
+  if (!message || message.length > 1024) return false;
+  if (confidence === undefined) return true;
+  if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1)
+    return false;
+  if (confidence >= threshold || /^¡?hola(?: ari)?[!.]?$/iu.test(message))
+    return true;
+  const normalize = (value: string) =>
+    value.trim().toLowerCase().replace(/[.?]$/u, "").replace(/\s+/gu, " ");
+  const final = normalize(message);
+  return (
+    confidence > 0 &&
+    /^(?:consulta|muestra|muéstrame|dime) (?:mis citas|mi agenda)(?: (?:de |para )?(?:hoy|mañana|pasado mañana|esta semana))?$/u.test(
+      final,
+    ) &&
+    normalize(partial).replace(/\bmi citas\b/u, "mis citas") === final
+  );
+}
+
 // Partial hypotheses are hints only. They never confirm or execute an action.
 export function endpoint(text: string, config: Settings) {
   const words = text.trim().toLowerCase();

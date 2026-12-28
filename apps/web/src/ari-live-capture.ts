@@ -42,6 +42,22 @@ export function createLiveCapture(
   let buffered = 0;
   let seq = 0;
   let ready = false;
+  let finishing = false;
+  let denied = false;
+  function stop(response?: NluClickResult) {
+    if (response?.status === "unauthorized") denied = true;
+    controller.abort();
+  }
+  // At 16 kHz the 256-frame API budget covers 60 s only with packed PCM.
+  // Start immediately, then send full packets and drain the tail on finish.
+  const packetSamples = Math.min(4096, settings.maxQueueSamples);
+  const canSend = () =>
+    !live.aborted &&
+    queue.length > 0 &&
+    (seq === 0 ||
+      finishing ||
+      buffered >= packetSamples ||
+      queue.length >= settings.maxQueueFrames);
   let sending: Promise<void> | undefined;
   let result: Promise<NluClickResult | undefined> | undefined;
   const clear = () => {
@@ -59,8 +75,8 @@ export function createLiveCapture(
       );
       result = start;
       void start.then(
-        () => {
-          if (!ready) controller.abort();
+        (response) => {
+          if (!ready || response?.status === "unauthorized") stop(response);
         },
         () => controller.abort(),
       );
@@ -75,7 +91,7 @@ export function createLiveCapture(
         ready = true;
         return;
       }
-      if (state?.status !== "waiting") break;
+      if (state?.status !== "waiting") return stop(state);
       await new Promise<void>((resolve) =>
         setTimeout(resolve, settings.pollMs),
       );
@@ -84,21 +100,20 @@ export function createLiveCapture(
   }
   async function flush() {
     if (!ready) await initialize();
-    while (!live.aborted && queue.length) {
-      // Coalesce small microphone blocks under backpressure within the 8 KiB API limit.
-      let next = queue.shift()!;
-      while (
-        next.length >= settings.coalesceSamples &&
-        queue.length &&
-        next.length + queue[0].length <= 4096
-      ) {
-        const tail = queue.shift()!;
-        const combined = new Int16Array(next.length + tail.length);
-        combined.set(next);
-        combined.set(tail, next.length);
-        next.fill(0);
-        tail.fill(0);
-        next = combined;
+    while (canSend()) {
+      const size =
+        queue[0].length < settings.coalesceSamples
+          ? queue[0].length
+          : Math.min(buffered, packetSamples);
+      const next = new Int16Array(size);
+      let offset = 0;
+      while (offset < size) {
+        const chunk = queue.shift()!;
+        const count = Math.min(chunk.length, size - offset);
+        next.set(chunk.subarray(0, count), offset);
+        if (count < chunk.length) queue.unshift(chunk.slice(count));
+        chunk.fill(0);
+        offset += count;
       }
       buffered -= next.length;
       const encoded = new Uint8Array(next.length * 2);
@@ -112,27 +127,24 @@ export function createLiveCapture(
         { action: "frame", seq, pcm },
         live,
       );
-      if (response?.status !== "ready") {
-        controller.abort();
-        return;
-      }
+      if (response?.status !== "ready") return stop(response);
       seq++;
       if (!live.aborted && typeof response.text === "string")
         partial(response.text);
     }
   }
   function pump() {
-    if (!sending)
+    if (!sending && canSend())
       sending = flush()
         .catch(() => controller.abort())
         .finally(() => {
           sending = undefined;
-          if (!live.aborted && queue.length) pump();
+          pump();
         });
   }
   return {
     frame(pcm) {
-      if (live.aborted) return;
+      if (live.aborted || finishing) return;
       if (
         !pcm.length ||
         pcm.length > 4096 ||
@@ -147,20 +159,28 @@ export function createLiveCapture(
       pump();
     },
     async finish() {
+      finishing = true;
+      pump();
       while (sending && !live.aborted) await sending;
       if (!result || !seq || live.aborted) {
         controller.abort();
-        return;
+        return denied && !signal.aborted
+          ? { status: "unauthorized" }
+          : undefined;
       }
-      if (
-        (await request(path + "/frame", { action: "finish", seq }, live))
-          ?.status !== "ready"
-      ) {
-        controller.abort();
-        return;
+      const response = await request(
+        path + "/frame",
+        { action: "finish", seq },
+        live,
+      );
+      if (response?.status !== "ready") {
+        stop(response);
+        return denied && !signal.aborted
+          ? { status: "unauthorized" }
+          : undefined;
       }
       const value = await result;
-      if (!live.aborted) return value;
+      if (!live.aborted || (denied && !signal.aborted)) return value;
     },
     cancel: () => controller.abort(),
   };
