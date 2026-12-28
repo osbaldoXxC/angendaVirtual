@@ -468,7 +468,11 @@ test("individual proposals, voice transcript review and session cleanup", async 
     await draftReason.fill("informe");
     await draftPlace.fill("oficina");
     await modality.selectOption("presencial");
-    assert.equal(await apply.isDisabled(), true);
+    assert.equal(
+      await apply.isEnabled(),
+      true,
+      "A presencial visit may have no known address",
+    );
     await draftAddress.fill("calle Pino 12");
     const beforeApply = await page.evaluate(
       () => window.calls.filter((c) => c[0] === "prepare").length,

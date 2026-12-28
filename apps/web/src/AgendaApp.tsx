@@ -1162,12 +1162,12 @@ export function AgendaApp({
               <p className="muted">{t.sessionProtected}</p>
             </div>
             {nluTransport && currentSession && (
-              <div
-                className="av-assistant"
-                hidden={page !== "assistant" && (nluOpen || page !== "agenda")}
-              >
+              <>
                 {(nluOpen || prepareViews) && (
-                  <div hidden={!nluOpen}>
+                  <div
+                    className="av-assistant"
+                    hidden={page !== "assistant" || !nluOpen}
+                  >
                     <Activity mode={nluOpen || warm ? "visible" : "hidden"}>
                       <NluConversation
                         key={currentSession}
@@ -1199,7 +1199,7 @@ export function AgendaApp({
                     </Activity>
                   </div>
                 )}
-                {!nluOpen && (
+                {!nluOpen && page === "agenda" && (
                   <button
                     className="av-skip"
                     type="button"
@@ -1208,7 +1208,7 @@ export function AgendaApp({
                     {locale === "es-MX" ? "Abrir asistente" : "Open assistant"}
                   </button>
                 )}
-              </div>
+              </>
             )}
             {page === "assistant" && (!nluTransport || !currentSession) && (
               <section className="av-panel">
