@@ -1,3 +1,4 @@
+import { sendCalendarPage } from "./agenda-cache.js";
 import type { PrismaClient } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
@@ -6,7 +7,6 @@ import {
   handleAuthPreflight,
   protectAuthRequest,
   readAuthJson,
-  sendAuthJson,
   type AuthHttpChannel,
 } from "./auth-http-boundary.js";
 import { authenticateAccessToken } from "./session-tokens.js";
@@ -163,6 +163,7 @@ export function createOwnedAppointmentSearchRouter({
               const page = rows.slice(0, pageSize);
               return {
                 status: "ok" as const,
+                actor,
                 items: page.map((row) => ({
                   id: row.id,
                   type: "TIMED",
@@ -226,6 +227,7 @@ export function createOwnedAppointmentSearchRouter({
             const page = rows.slice(0, pageSize);
             return {
               status: "ok" as const,
+              actor,
               items: page.map((row) => ({
                 id: row.id,
                 type: input.type,
@@ -254,7 +256,7 @@ export function createOwnedAppointmentSearchRouter({
             response.status(400).end();
             return;
           }
-          sendAuthJson(response, 200, {
+          sendCalendarPage(request, response, result.actor, {
             items: result.items,
             nextCursor: result.nextCursor,
           });

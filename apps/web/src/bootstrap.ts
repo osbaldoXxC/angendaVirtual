@@ -1,3 +1,4 @@
+import { enableInitialData } from "./preload-data";
 import "./startup.css";
 import { readTheme } from "./theme-preference";
 import { images } from "./brand-assets";
@@ -93,6 +94,7 @@ function finishWhenDue() {
 async function start() {
   if (first) {
     const sky = show();
+    enableInitialData();
     warmImages(sky);
   }
   try {

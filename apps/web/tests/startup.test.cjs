@@ -126,18 +126,25 @@ test("first entry warms public assets, navigation preserves the layout and reloa
     assert.ok(requests.some((p) => p.includes("preload.worker")));
     assert.ok(requests.includes("/ari-offline.webp"));
     assert.ok(requests.some((p) => p.includes("/Collaboration-")));
-    assert.ok(!requests.includes("/api/v1/appointments/list"));
+    assert.ok(requests.includes("/api/v1/appointments/list"));
     const preparedTeam = page.locator(".av-requests nav.team-tabs");
     await preparedTeam.waitFor({ state: "attached" });
     await page
       .locator(".av-agenda .calendar-days")
       .waitFor({ state: "attached" });
     assert.equal(await preparedTeam.isVisible(), false);
-    assert.ok(
-      !requests.some((path) =>
-        /appointment-search|civil\/range|change-requests/.test(path),
-      ),
-    );
+    for (const path of [
+      "appointment-search/",
+      "appointments/civil/range/",
+      "change-requests/",
+      "profile/",
+      "reminder-preferences/",
+    ]) {
+      assert.ok(
+        requests.some((p) => p.startsWith("/api/v1/" + path)),
+        path,
+      );
+    }
     const teamNode = await preparedTeam.elementHandle();
     const rail = await page.locator(".av-rail").elementHandle();
     await nav("Agenda");

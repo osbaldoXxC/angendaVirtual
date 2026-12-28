@@ -1,3 +1,4 @@
+import { sendCalendarPage } from "./agenda-cache.js";
 import type { PrismaClient } from "@prisma/client";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
@@ -188,6 +189,7 @@ export function createOwnedAgendaRouter({
           const items = rows.slice(0, parsed.data.limit);
           return {
             status: "ok" as const,
+            actor,
             calendarId: calendar.id,
             items: items.map(project),
             nextCursor:
@@ -208,7 +210,7 @@ export function createOwnedAgendaRouter({
           response.status(400).end();
           return;
         }
-        sendAuthJson(response, 200, {
+        sendCalendarPage(request, response, result.actor, {
           calendarId: result.calendarId,
           items: result.items,
           nextCursor: result.nextCursor,
