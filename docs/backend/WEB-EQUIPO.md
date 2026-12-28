@@ -1,0 +1,68 @@
+# Web Equipo: peticiones activas
+
+Inventario diferencial de la interfaz web en la rama `feature/W02-UX-parche-equipoapi`. Fuente revisada: componentes `apps/web/src` y routers montados por `apps/backend/src/application-http.ts`. Describe las llamadas que la UI de Equipo, agenda compartida, Solicitudes, Avisos y recordatorios sí dispara; no pretende enumerar rutas backend sin consumidor en estas vistas. IDs son UUID salvo donde se indique. Ejemplos son ficticios.
+
+## Transporte y requisitos comunes
+
+Las llamadas usan `getWithSession` o `post` de `apps/web/src/http.ts`: mismo origen, `credentials: same-origin`, `cache: no-store`, `redirect: error`, `Accept: application/json`. Sesión en cookie HttpOnly; no se envía token en JSON. Para POST JSON se agrega `Content-Type: application/json` y `X-Agenda-CSRF: 1`; los GET no agregan cuerpo ni ese encabezado. Tras 401, `getWithSession` intenta una sola renovación compartida mediante `POST /api/v1/auth/refresh` con `{}` y repite únicamente la lectura. Los POST de mutación no se repiten automáticamente. El backend aplica `protectAuthRequest`, comprueba sesión y alcance vigente; preflight OPTIONS sigue el método y origen web configurado. Respuestas de error sin cuerpo se anotan como tales; `503` cubre servicio/resultado no disponible según router.
+
+## Equipo: vínculos, invitaciones y agenda compartida
+
+| Operación (método/ruta) | Propósito, entrada y salida verificada |
+|---|---|
+| `GET /api/v1/assistant-links/`; `GET /api/v1/assistant-links/page/{cursor}` | Personas vinculadas para listas, filtros, destinatarios y selección de agenda. Sin query ni JSON. 200 `{items:[...],nextCursor:string|null}`; cursor opaco UUID. 400 cursor inválido, 401 sesión, 503. |
+| `POST /api/v1/assistant-invitations/` | Invitar por correo: `{email:"persona@example.test"}`. El backend valida string y responde 202 genérico si acepta la solicitud; 400 inválido, 401, 503 (incluye servicio de entrega no configurado). No revela si una cuenta existe. |
+| `POST /api/v1/assistant-invitations/accept` | Aceptar código recibido para la cuenta autenticada: `{token:"<código-ficticio-de-43-caracteres>"}`. Patrón del código: `[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]`. 204 aceptado, 400 inválido, 401 sesión, 403 denegado, 503. |
+| `POST /api/v1/assistant-links/{assistantId}/revoke` | Revocar vínculo como propietario autenticado. `{}`. 204 revocado/ya revocado; 400 ID/cuerpo, 401, 404 vínculo no visible, 503. |
+| `GET /api/v1/appointments/mine` | Consulta de citas propias usada para elegir cita al asignar responsables. Sin parámetros/cuerpo; forma de páginas según cliente de agenda. Códigos según endpoint de citas: 200, 400, 401/403, 503. |
+| `POST /api/v1/appointments/{appointmentId}/assign` | Asignar responsable desde Equipo. JSON exacto: `{assigneeId,baseVersion,requestKey}` (UUID, entero de versión, UUID idempotente). 200 con resultado de asignación; 400, 401, 404/409/412 conflicto de elegibilidad/versión, 503. |
+| `GET /api/v1/appointments/{id}/assignments`; `GET /api/v1/appointments/{id}/assignments/page/{cursor}` | Consultar responsables, acuses y avance desde el detalle. 200 `{revision,items:[{id,assigneeId,acknowledgment,acknowledgedAt,completedAt,...}],nextCursor}`; cursor UUID; 401, errores de alcance/forma y 503. |
+| `POST /api/v1/assignments/{assignmentId}/acknowledge` | Acuse del responsable: `{revision: 3}`. 200 `{revision,acknowledgedAt}`; 400, 401, 404, 412 revisión, 503. |
+| `POST /api/v1/assignments/{assignmentId}/complete` | Completar asignación propia: `{revision:3,confirmed:true}`. 200 `{revision,completedAt,appointmentCompleted:boolean}`; 400, 401, 404, 412, 503. |
+| `POST /api/v1/appointments/{appointmentId}/assignments/{assignmentId}/remove` | Retirar responsable desde panel de asignaciones; confirmación incluye `requestKey` UUID, `baseVersion` entero de revisión y `confirmed:true`. La UI conserva la misma clave al reintentar. 200 con versión nueva; 400/404/409/412, 503. |
+| `GET /api/v1/assigned-appointments/owner/{ownerId}` (y `/page/{cursor}`) | Agenda de citas asignadas que se lee al seleccionar agenda compartida. Sin query/cuerpo; 200 `{items,nextCursor}`. 400, 401, 404 sin acceso/propietario, 503. |
+| `GET /api/v1/shared-agendas/{ownerId}/appointments` | Agenda compartida de propietario elegida por `SharedAgenda`; lectura sin cuerpo. 200 paginado; errores de sesión/alcance según router compartido. |
+| `GET /api/v1/assigned-appointments/owner/{ownerId}/appointment/{id}`; `GET /api/v1/shared-agendas/{ownerId}/appointments/{id}` | Detalle de cita en las respectivas agendas. Sin query/cuerpo; respuesta detalle autorizada, 400/401/404/503 según router. |
+| `GET /api/v1/shared-agendas/{ownerId}/civil/item/{id}` | Detalle civil visible en agenda compartida. GET sin cuerpo; 200 autorizado, 400/401/404/503. |
+| `POST /api/v1/appointments/delegated/{ownerId}` | Crear cita para propietario. JSON incluye `requestKey` UUID, `title`, `reason`, `place`, `modality`, `priority`, `timeZone`, `startsAt` ISO con zona resuelta y, opcionalmente `endsAt`, `address`, `categoryIds`, `customModalityId`, `meetingLink` o `phoneNumber` según modalidad. Ejemplo ficticio: `{"requestKey":"b64f9c77-1a52-42c8-b047-21dbd27d5c91","title":"Consulta","reason":"Seguimiento","place":"Clínica","modality":"IN_PERSON","priority":"NORMAL","timeZone":"America/Mexico_City","startsAt":"2027-01-12T16:00:00.000Z"}`. `place` y `address` son opcionales en el contrato documentado para este parche. 200/201 `{id,...}`; 409 puede devolver `{code:"OVERLAP_CONFIRMATION_REQUIRED",confirmationToken}` y el reintento agrega `overlapConfirmation`; 400, 404 vínculo, 401, otros conflictos 409, 503/resultado incierto. |
+
+## Solicitudes de cambio
+
+| Operación | Contrato observado |
+|---|---|
+| `GET /api/v1/change-requests/`; `GET /api/v1/change-requests/page/{cursor}` | Bandeja propia de solicitudes, sin query/cuerpo. 200 `{items:[...],nextCursor}`; 400 cursor, 401, 404/503 según consulta. |
+| `GET /api/v1/change-requests/{id}` | Detalle autorizado de solicitud. 200 incluye solicitud, estado, `patch`, valores actuales y `versionMatches`; 400 ID, 401, 404, 503. |
+| `POST /api/v1/change-requests/` | Asistente propone cambio: `{appointmentId,requestKey,baseVersion,patch}`. `patch` puede contener `title`, `reason`, `place` no vacíos, `schedule:{startsAt,endsAt,timeZone}` y/o `reassignment:{assignmentId,targetAssigneeId}`. Para `schedule`, `startsAt` es ISO con offset, `endsAt` ISO con offset o `null`, `timeZone` zona IANA; el detalle incluye `current.startsAt`, `current.endsAt` y `current.timeZone`. Ejemplo: `{"appointmentId":"8d620a56-a15a-40c9-8aa2-e8c45495832e","requestKey":"1f2ac8ca-8c48-4e26-9f30-4e20d3485807","baseVersion":3,"patch":{"title":"Consulta de seguimiento"}}`. La pantalla crea un requestKey nuevo antes de confirmar y conserva el preparado al reintentar. 201 `{id,expiresAt}`, 200 replay, 400, 401, 404, 412 versión, 409 estado/expiración/idempotencia, 503. |
+| `POST /api/v1/change-requests/{id}/reject`; `POST /api/v1/change-requests/{id}/withdraw` | Rechazar como propietario o retirar como solicitante, respectivamente. `{}` o `{reason:"Ya no es necesario"}`; `reason` opcional, string recortado 1–4096 si viene. 204, 400, 401, 404, 412, 409, 503. |
+| `GET /api/v1/notifications/{notificationId}/change-request` | Desde Avisos obtiene detalle de solicitud asociada; 200 detalle de solicitud autorizado; 400 ID, 401, 404 si notificación/solicitud ya no está accesible, 503. |
+
+La aprobación no se ejecuta desde estas llamadas de Equipo: la UI de solicitudes dirige al flujo de aprobación existente; no se atribuye a este router una operación de aprobación.
+
+## Avisos (buzón interno)
+
+`GET /api/v1/notifications/` y `GET /api/v1/notifications/page/{cursor}` se llaman sin query/cuerpo. Devuelven `200 {items:[{id,kind,createdAt}],nextCursor}`; el cliente valida UUID, fecha ISO y los tipos de solicitud/asignación declarados en `NotificationInbox.tsx`. 400 cursor, 401 sesión, 503. La lectura no envía acuse de lectura ni cambia estado: “sin leer” es estado local de la vista.
+
+Lecturas de detalle por ID de notificación, todas GET sin cuerpo: `/assignment-progress` devuelve `{appointmentId,assigneeId,title,revision,currentVersion,kind}`; `/reminder-confirmation` devuelve `{appointmentId,title,version}` solo para confirmación pendiente vigente; `/assigned-appointment` devuelve detalle asignado tras revalidar asignación; `/change-request` devuelve la solicitud vigente. Éxito 200; 400 ID, 401, 404 no disponible/sin vínculo y 503. Los tipos `ASSIGNMENT_REASSIGNED_FROM` solo marcan leído localmente y muestran aviso; no hacen petición adicional.
+
+## Recordatorios (incluye preferencias)
+
+| Operación | Petición, validación y respuestas |
+|---|---|
+| Preferencias generales: `GET /api/v1/reminder-preferences/` | Sin parámetros/cuerpo. 200 `{offsetsMs:number[]}`. 401, 503. |
+| Preferencias generales: `POST /api/v1/reminder-preferences/update` | `{offsetsMs:[60000,3600000]}`; valores enteros únicos de 60000 a 31536000000 ms, máximo 20; vacío desactiva defaults. UI activa agrega `futureOnly:true` para aplicar solo a avisos nuevos. 200 `{offsetsMs}`; 400 inválido; 401; 409 `{code:"PENDING_REMINDERS"}` o `{code:"REMINDER_LIMIT"}`; 503. |
+| Por cita: `GET /api/v1/reminders/appointment/{appointmentId}/settings` | Lee configuración/versionado de recordatorios de esa cita. Sin query/cuerpo; 200 `{revision,defaultsMs,offsetsMs:number[]|null}`. 401, 409/412 estado/revisión, 503. |
+| Por cita: `POST /api/v1/reminders/settings` | `{appointmentId,revision,offsetsMs:[60000],saveAsDefault:false,confirmed:true,observedOffsetsMs:null,observedDefaultsMs:[60000]}`; enteros distintos 1 minuto–365 días, no posteriores al inicio, `revision` y valores observados hacen control concurrente. 200 snapshot `{revision,defaultsMs,offsetsMs}`; 400 inválido/aviso vencido, 401, 409/412 conflicto, 503. |
+| Destinatarios iniciales: `GET /api/v1/reminders/appointment/{appointmentId}/recipients` y `/page/{cursor}` | Lee propietario, responsables y revisión antes del primer envío. 200 `{ownerId,revision,items:[{id,assigneeId}],nextCursor}`. 401, 400 cursor, 404/503. |
+| Primer lote: `POST /api/v1/reminders/initial` | La UI arma y confirma `{requestKey,appointmentId,revision,recipientIds,observedRecipientIds,customOffsetMs,confirmed:true}`. IDs seleccionados UUID; intervalos adicionales son minutos convertidos a ms; `customOffsetMs:[]` usa preferencias generales salvo opción de UI correspondiente. Mantiene el mismo cuerpo/claves al reintentar. Éxito/códigos se determinan en handler de recordatorios (ver `reminder-http.ts`); no documentar envío externo: la UI declara que entrega externa está desactivada. |
+| Recordatorios propios: `GET /api/v1/reminders/mine` (y `/page/{cursor}`) | `MyReminders` carga todas las páginas. Sin query/cuerpo; items validados como `{id,appointmentId,dueAt,startsAt,title,revision}`. 401/errores de lectura como en handler. |
+| Recordatorios recibidos: `GET /api/v1/reminders/received/owner/{ownerId}` (y `/page/{cursor}`) | Una solicitud por cada vínculo de asistente que la UI conserva como disponible. Misma forma de items; 404 se omite como vínculo no disponible. |
+| Cancelar recordatorio propio: `POST /api/v1/reminders/cancel` | `{reminderId}`. 204; 400 inválido, 401, 403/404 no disponible, otros errores dejan resultado incierto y permiten repetir la misma solicitud. Solo se muestra en recordatorios de agenda propia. |
+| Panel por cita: `GET /api/v1/reminders/appointment/{appointmentId}` (y `/page/{cursor}`) | Lista de recordatorios de la cita: 200 `{items:[{id,recipientId,dueAt,revision,processedAt}],nextCursor}`; 400/401/404/503. `GET .../recipients` (y `/page/{cursor}`) entrega `{ownerId,revision,items:[{id,assigneeId}],nextCursor}`. Ambos sin query ni cuerpo. |
+| Cambios de recordatorio del panel: `POST /api/v1/reminders/create` | `{appointmentId,recipientId,revision,customOffsetMs:[60000],confirmed:true}`. 200/201 confirmación; 400 inválido/vencido, 401, 404, 409/412 versión o límite, 503. `POST /api/v1/reminders/cancel` | `{reminderId}`; 204 cancelado, 400/401/403/404/503. |
+| Confirmaciones de recordatorios de asignación: `GET /api/v1/reminders/appointment/{appointmentId}/pending-assignment-confirmations`; `POST /api/v1/reminders/confirm-assignment` | La primera consulta devuelve `{items:[{assignmentId,revision,reminders:[{id,dueAt}]}]}`. La segunda recibe `{assignmentId,requestKey,revision,customOffsetMs,mode,observedReminders?,confirmed:true}`; `mode` es `CONFIGURE`, `NONE` o `KEEP`, hasta 20 offsets distintos de 1 minuto–365 días. Respuestas 200/204 según operación; 400/401/404/409/412/503. |
+| Historial: `GET /api/v1/reminders/appointment/{appointmentId}/history` | Lectura paginada opcional desde detalle; cursor se agrega como `/page/{cursor}` según cliente. Sin cuerpo, 200 paginado, errores de autenticación/alcance del router. |
+
+## Fuentes de implementación
+
+Web: `Collaboration.tsx`, `CollaborationLists.tsx`, `AssignResponsible.tsx`, `AssignmentPanel.tsx`, `SharedAgenda.tsx`, `SharedAcknowledge.tsx`, `SharedComplete.tsx`, `DelegatedCreate.tsx`, `NotificationInbox.tsx`, `ReminderPreferences.tsx`, `ReminderDialog.tsx`, `InitialReminders.tsx`, `MyReminders.tsx`, `ReceivedReminders.tsx`, `ReminderPanel.tsx`, `AssignmentReminderConfirmations.tsx`, `http.ts`. Backend: `application-http.ts`, `assistant-invitations-http.ts`, `assistant-link-http.ts`, `appointment-change-requests-http.ts`, `assigned-agenda-http.ts`, `shared-agenda-http.ts`, `assignment-http.ts`, `internal-notifications-http.ts`, `general-reminder-preferences-http.ts`, `reminder-http.ts`, `timed-appointment-http.ts`.
+
