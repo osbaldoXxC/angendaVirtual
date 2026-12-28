@@ -2,7 +2,7 @@
 
 ### W02-UX · Optimización de arranque y escala de Ari
 
-IN_PROGRESS · 94edd19 · Codex. Mismo lease local. Archivos permitidos TASKS.md, apps/web/vite.config.ts, apps/web/src/{AgendaApp.tsx,startup.css,ui-primitives.css,interface-scale.css}, apps/web/tests/startup.test.cjs. Medición, separación de dependencias, exclusión de herramientas pendientes en el build público, escala estable y pruebas de navegación persistente. Sin publicación ni nuevas dependencias.
+IN_PROGRESS · 94edd19 · Codex. Mismo lease local. Archivos permitidos TASKS.md, apps/web/vite.config.ts, apps/web/src/{AgendaApp.tsx,startup.css,ui-primitives.css,interface-scale.css}, apps/web/tests/{startup,compact-agenda}.test.cjs. Medición, separación de dependencias, exclusión de herramientas pendientes en el build público, escala estable y pruebas de navegación persistente. Sin publicación ni nuevas dependencias.
 
 ### W02-UX · Parche de agenda y contratos web
 

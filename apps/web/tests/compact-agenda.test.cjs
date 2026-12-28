@@ -320,8 +320,11 @@ test("compact agenda preserves draft values between types and saves each via its
     const grid = page.locator(".calendar-surface");
     assert.ok((await picker.boundingBox()).x < (await grid.boundingBox()).x);
     await page.setViewportSize({ width: 390, height: 844 });
-    const hiddenPanels = page.locator(".av-agenda > details[hidden]");
-    assert.equal(await hiddenPanels.count(), 5);
+    const loaded = page.locator(".av-agenda > details.av-loaded");
+    const previewPanels = page.locator(".av-agenda > details:not(.av-loaded)");
+    assert.equal(await previewPanels.count(), 0);
+    assert.equal(await loaded.count(), 1);
+    assert.equal(await loaded.isHidden(), true);
     assert.equal(await button(page, "Buscar").count(), 0);
     await appointment.click();
     const detail = page.getByRole("dialog", { name: "Detalle de la cita" });
@@ -335,7 +338,8 @@ test("compact agenda preserves draft values between types and saves each via its
         .count(),
       0,
     );
-    assert.equal(await hiddenPanels.count(), 4);
+    assert.equal(await previewPanels.count(), 0);
+    assert.equal(await loaded.isVisible(), true);
     assert.equal(await detail.locator(".av-appointment-history li").count(), 0);
     await button(detail, "Historial").click();
     const change = detail.locator(".av-appointment-history li").filter({
@@ -486,6 +490,7 @@ test("compact agenda preserves draft values between types and saves each via its
     );
     await page.keyboard.press("Escape");
     await detail.waitFor({ state: "hidden" });
+    assert.equal(await loaded.isHidden(), true);
     await schedule.locator("button:focus", { hasText: "Consulta" }).waitFor();
     await button(page, "Día").click();
     const nav = page.getByRole("navigation", { name: "Navegación principal" });
