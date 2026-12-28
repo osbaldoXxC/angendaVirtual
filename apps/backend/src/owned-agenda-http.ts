@@ -7,7 +7,6 @@ import {
   handleAuthPreflight,
   protectAuthRequest,
   readAuthJson,
-  sendAuthJson,
   type AuthHttpChannel,
 } from "./auth-http-boundary.js";
 import { authenticateAccessToken } from "./session-tokens.js";
