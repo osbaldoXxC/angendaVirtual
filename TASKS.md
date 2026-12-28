@@ -1409,3 +1409,7 @@ Corrección local por Codex en feature/W02-UX-equipo sobre 4fc31a7. Evitar aviso
 Extensión ARI-REINTENTO en apps/web/src/ari-call.ts y apps/web/tests/ari-call.test.ts. La prueba sintética de Vosk reconoció «consulta mis citas de mañana» con confianza mínima 0,37 en «mis». Contrastar las hipótesis para consultas personales acotadas sin tocar las confirmaciones.
 
 2026-12-28 · Windows · 4fc31a7 y cambios ARI-REINTENTO. Codex, sin delegación adicional. AP411–416 y AP424–425 PARTIAL. El primer T10 de recuperación por WAV no observó un estado transitorio. Se registraron las transiciones con MutationObserver y se verificó también la vuelta al streaming. PASS en pnpm verify (8771 Vitest, 38 omitidas, 46/46 Node y Edge), pnpm format:check, TypeScript estricto ES2024 y pnpm --dir apps/web build. PASS T18 con diez saludos sintéticos. Ensayo y cobertura parcial en docs/operacion/ARI-LLAMADA.md. Equipo físico y CI remota NO EJECUTADOS.
+
+### W02 · Integración local solicitada en develop
+
+Codex integra las diferencias de feature/W02-UX-equipo (fe1103a), feature/ARI-20000-entrenamiento (220abc1) y codex/integracion-nlu (6fba799) respecto de sus bases comunes, incluidos los archivos de ambas fusiones. Resolución manual limitada a conflictos, TASKS.md, apps/web/src/ari-reply.ts y apps/web/tests/ari-reply.test.ts. Rama de preparación codex/integrar-ari-develop. Sin cambios remotos, ajustes de seguridad ni datos de usuario.

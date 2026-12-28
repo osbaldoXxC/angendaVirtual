@@ -179,7 +179,13 @@ def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None, ver
             return {'status':'split_required','questions':list(preview.questions)}
         if preview.status == 'unavailable':
             return {'status':'unavailable','questions':['La interpretación local no está disponible.']}
-        return {'status':'clarification_required','questions':list(preview.questions) or ['¿Puedes precisar qué deseas hacer?']}
+        questions = list(preview.questions) or ['¿Puedes precisar qué deseas hacer?']
+        if questions in (['¿Qué deseas hacer con tu agenda?'], ['¿Puedes precisar qué deseas hacer?']):
+            from .ari_guidance import guidance
+            prompt = guidance(masked)
+            if prompt:
+                questions = [prompt]
+        return {'status':'clarification_required','questions':questions}
     except (ValueError, TypeError, KeyError, RuntimeError, OSError, ImportError):
         return {'status':'unavailable','questions':['La interpretación local no está disponible.']}
 

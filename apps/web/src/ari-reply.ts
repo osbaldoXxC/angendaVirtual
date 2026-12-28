@@ -81,6 +81,8 @@ const publicLines = new Set([
   "¡Hola! ¿Qué deseas hacer con tu agenda?",
   "Consulté tu agenda.",
   "I checked your calendar.",
+  "Revisa cada propuesta por separado antes de confirmar.",
+  "Actualicé el borrador. Revisa la fecha y la hora antes de confirmar.",
   "Preparé una propuesta. Revisa los datos antes de confirmarla.",
   "Review the proposal before confirming.",
   "¿Puedes repetir la instrucción completa?",

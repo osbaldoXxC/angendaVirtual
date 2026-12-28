@@ -12,6 +12,14 @@ test("T03 and T17 use only public conversational questions", () => {
   expect(
     callReply("agenda", ["¿A qué hora comienza?", "¿Cuál es el motivo?"], true),
   ).toBe("¿A qué hora comienza?\n¿Cuál es el motivo?");
+  expect(
+    publicReply("Revisa cada propuesta por separado antes de confirmar."),
+  ).toBe(true);
+  expect(
+    publicReply(
+      "Actualicé el borrador. Revisa la fecha y la hora antes de confirmar.",
+    ),
+  ).toBe(true);
   for (const value of [
     "clarification_required",
     "CREATE_EVENT",
