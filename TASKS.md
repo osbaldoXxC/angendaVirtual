@@ -2,7 +2,9 @@
 
 ### W02-UX · Optimización de arranque y escala de Ari
 
-IN_PROGRESS · 94edd19 · Codex. Mismo lease local. Archivos permitidos TASKS.md, apps/web/vite.config.ts, apps/web/src/{AgendaApp.tsx,startup.css,ui-primitives.css,interface-scale.css}, apps/web/tests/{startup,compact-agenda}.test.cjs. Medición, separación de dependencias, exclusión de herramientas pendientes en el build público, escala estable y pruebas de navegación persistente. Sin publicación ni nuevas dependencias.
+2026-12-28 · Windows y Edge · cbab286. PASS en pnpm verify (tipos, lint, Vitest 8762 aprobadas y 37 omitidas, Node 43/43) y pnpm format:check en worktree de tester validacion_cinco. PASS en compilación web y tsc estricto de entrada ES2024. Paquete principal 659399 → 393468 bytes y React separado 221715 bytes. Total de módulos JS de Rollup 931332 → 878811 bytes. Escala de Ari estable en cinco ventanas. AP1073, AP1074, AP1077 y cobertura PARTIAL. Sin CI remota ni publicación.
+
+VERIFICADO LOCAL · 94edd19 · Codex. Mismo lease local. Archivos permitidos TASKS.md, apps/web/vite.config.ts, apps/web/src/{AgendaApp.tsx,startup.css,ui-primitives.css,interface-scale.css}, apps/web/tests/{startup,compact-agenda}.test.cjs y docs/backend/ARI-PETICIONES.md (inventario único solicitado). Medición, separación de dependencias, exclusión de herramientas pendientes en el build público, escala estable y pruebas de navegación persistente. Sin publicación ni nuevas dependencias.
 
 ### W02-UX · Parche de agenda y contratos web
 
