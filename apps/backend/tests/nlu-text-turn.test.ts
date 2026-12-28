@@ -2,7 +2,7 @@ import { NluReviewSession } from "../src/nlu-review-session.js";
 import { correction } from "../src/voice-learning.js";
 import { VoiceReviewSession } from "../src/voice-review-session.js";
 import { bindRunningStt, VoicePrivacy } from "../src/stt-running-job.js";
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { execFile } from "node:child_process";
@@ -22,7 +22,10 @@ import {
   pythonTextInference,
   type TextInference,
 } from "../src/nlu-python-worker.js";
-import { pythonWavTranscription } from "../src/stt-python-worker.js";
+import {
+  pythonWavTranscription,
+  pythonLiveTranscription,
+} from "../src/stt-python-worker.js";
 
 const cancel = "Cancela la cita «📅 Revisión»";
 const candidate = {
@@ -52,6 +55,7 @@ async function configureVoice(voice: VoiceReviewSession, token: string) {
 
 async function syntheticWav(
   utterance:
+    | "greeting"
     | "refusal"
     | "tomorrow"
     | "dictated"
@@ -100,17 +104,19 @@ try {
       env: {
         ...process.env,
         AGENDA_SYNTHETIC_UTTERANCE:
-          utterance === "completion"
-            ? "completa la cita titulada revisión"
-            : utterance === "civil"
-              ? "agenda revisión mañana sin hora para revisar facturas en oficina modalidad virtual"
-              : utterance === "natural"
-                ? "agenda revisión mañana a las tres y media de la tarde en oficina para revisar facturas modalidad virtual"
-                : utterance === "dictated"
-                  ? "crea una cita titulada revisión mañana a las tres y media de la tarde para revisar facturas en oficina modalidad virtual"
-                  : utterance === "tomorrow"
-                    ? "Consulta mis citas de mañana"
-                    : "Envía un correo personal a mi amiga",
+          utterance === "greeting"
+            ? "Hola"
+            : utterance === "completion"
+              ? "completa la cita titulada revisión"
+              : utterance === "civil"
+                ? "agenda revisión mañana sin hora para revisar facturas en oficina modalidad virtual"
+                : utterance === "natural"
+                  ? "agenda revisión mañana a las tres y media de la tarde en oficina para revisar facturas modalidad virtual"
+                  : utterance === "dictated"
+                    ? "crea una cita titulada revisión mañana a las tres y media de la tarde para revisar facturas en oficina modalidad virtual"
+                    : utterance === "tomorrow"
+                      ? "Consulta mis citas de mañana"
+                      : "Envía un correo personal a mi amiga",
       },
     },
   );
@@ -1381,6 +1387,129 @@ describe("NLU text job to server turn", () => {
       }
     },
     20000,
+  );
+  it.runIf(process.env.AGENDA_ARI_CALL_LAB === "1")(
+    "T18: Edge PCM through Vosk, AgendaNLU and local speech in one call",
+    async () => {
+      const drive = createRequire(import.meta.url)(
+        "../../web/tests/fixtures/ari-call.cjs",
+      );
+      const lab = process.env.AGENDA_STT_SYNTHETIC_LAB!;
+      const python = join(lab, "venv", "Scripts", "python.exe");
+      const source = resolve("packages/agenda_nlu/src");
+      const recognize = pythonWavTranscription(
+        python,
+        source,
+        join(lab, "vosk-model-small-es-0.42"),
+      );
+      const infer = pythonTextInference(python, source, lab);
+      const { db, ticket, token, clock, active, state } = fixture();
+      const voice = new VoiceReviewSession(
+        db,
+        ticket,
+        clock,
+        undefined,
+        undefined,
+        true,
+      );
+      const wav = await syntheticWav("greeting");
+      const samples = Array.from(
+        new Int16Array(wav.buffer, wav.byteOffset + 44, (wav.length - 44) / 2),
+      );
+      wav.fill(0);
+      let turns = 0;
+      // Each admission gets a new dispatch, never a 60-second lease shared across a call.
+      function admit(kind: "STT" | "NLU") {
+        active.kind = kind;
+        ticket.jobId = randomUUID();
+        ticket.executionToken = generateOpaqueToken();
+        active.deadline = ticket.deadline = Date.now() + 60_000;
+        return { ...ticket };
+      }
+      const live = pythonLiveTranscription(
+        python,
+        source,
+        join(lab, "vosk-model-small-es-0.42"),
+      );
+      let channel: PassThrough | undefined;
+      let partial = "";
+      let streams = 0,
+        recordings = 0;
+      try {
+        await drive({
+          samples,
+          count: 10,
+          configure: () => voice.configure(token, { ...silent, notices: true }),
+          stream: async (body: {
+            revision?: number;
+            action?: string;
+            pcm?: string;
+          }) => {
+            if (body.revision) {
+              const input = new PassThrough();
+              channel = input;
+              partial = "";
+              streams++;
+              return voice.transcribe(
+                admit("STT"),
+                token,
+                body.revision,
+                () => input,
+                (audio, execution) =>
+                  live(audio, execution, (text) => {
+                    partial = text;
+                  }),
+              );
+            }
+            if (!channel) return { status: "waiting" };
+            if (body.action === "frame")
+              channel.write(Buffer.from(body.pcm!, "base64"));
+            if (body.action === "finish") {
+              channel.end();
+              channel = undefined;
+            }
+            return { status: "ready", text: partial };
+          },
+          transcribe: async (audio: Buffer, revision: number) => {
+            recordings++;
+            return voice.transcribe(
+              admit("STT"),
+              token,
+              revision,
+              () => Readable.from([audio]),
+              recognize,
+            );
+          },
+          prepare: async (input: {
+            text: string;
+            revision: number;
+            controls: readonly unknown[];
+          }) => {
+            expect(input.text).toBe("hola");
+            const response = await voice.prepareReviewed(
+              admit("NLU"),
+              token,
+              input,
+              infer,
+            );
+            expect(response).toMatchObject({
+              status: "clarification_required",
+              questions: ["¿Qué deseas hacer con tu agenda?"],
+            });
+            turns++;
+            return response;
+          },
+        });
+        expect(turns).toBe(10);
+        expect(state.writes).toBe(0);
+        expect([streams, recordings]).toEqual([5, 5]);
+      } finally {
+        channel?.destroy();
+        samples.fill(0);
+        voice.close();
+      }
+    },
+    180000,
   );
   it.runIf(process.env.AGENDA_SYNTHETIC_BROWSER_MODEL === "1")(
     "connects the offline form to the local INT8 worker without writes",

@@ -44,15 +44,15 @@ test("an unfinished sentence spans natural pauses; changing partials must stabil
   audio(400, 3200);
   partial("agenda una cita para");
   audio(2300);
-  expect(line.state).toBe("pausing");
+  expect(line.state).toBe("WAITING_END");
   audio(300, 3200);
   partial("agenda una cita para mañana.");
   audio(800);
   partial("agenda una cita para mañana a las tres.");
   audio(200);
-  expect(line.state).toBe("pausing");
+  expect(line.state).toBe("WAITING_END");
   audio(300);
-  expect(line.state).toBe("processing");
+  expect(line.state).toBe("TRANSCRIBING");
   // 3.8 s before the last partial, one observation block and 450 ms rounded up to 20 ms blocks.
   expect((await turn.result).size).toBe(44 + (3800 + 20 + 460) * 32);
   line.close();
@@ -65,7 +65,7 @@ test("noise, clicks, prolonged silence and residual speaker echo never start STT
   audio(2000, 300);
   audio(60, 8000);
   audio(200);
-  expect(line.state).toBe("listening");
+  expect(line.state).toBe("LISTENING");
   line.playback(true);
   audio(5000, 900);
   expect(stop).not.toHaveBeenCalled();
@@ -87,13 +87,13 @@ test("barge-in stops playback once, retains onset and re-arms without overlappin
   expect(stop).toHaveBeenCalledOnce();
   expect(frames).toHaveBeenCalledTimes(10);
   line.playback(false);
-  expect(line.state).toBe("capturing");
+  expect(line.state).toBe("USER_SPEAKING");
   audio(1800);
   await turn.result;
   line.playback(true);
   const next = listen();
   line.playback(false);
-  expect(line.state).toBe("listening");
+  expect(line.state).toBe("LISTENING");
   line.close();
   await expect(next.result).rejects.toMatchObject({ name: "AbortError" });
 });
@@ -149,7 +149,7 @@ test("processing and playback watchdogs are configurable and cancelled on close"
   line.playback(true);
   vi.advanceTimersByTime(100);
   expect(stop).toHaveBeenCalledOnce();
-  expect(line.state).toBe("listening");
+  expect(line.state).toBe("LISTENING");
   audio(500, 5000);
   audio(1800);
   await turn.result;
@@ -169,4 +169,39 @@ test("limits fail closed and partials never constitute a confirmation", async ()
   audio(400, 5000);
   await expect(turn.result).rejects.toThrow(/limit/);
   expect(disconnected).toHaveBeenCalledOnce();
+});
+
+test("T06: 200 ms onset with 300 ms pre-roll and a 900 ms endpoint", async () => {
+  const { line, listen, audio } = setup();
+  const turn = listen(undefined, false);
+  audio(1500);
+  audio(180, 3000);
+  expect(line.state).toBe("LISTENING");
+  audio(20, 3000);
+  expect(line.state).toBe("USER_SPEAKING");
+  audio(880);
+  expect(line.state).toBe("WAITING_END");
+  audio(20);
+  expect((await turn.result).size).toBe(44 + 1400 * 32);
+  expect(line.state).toBe("TRANSCRIBING");
+  line.processing();
+  expect(line.state).toBe("PROCESSING");
+  line.settled();
+  expect(line.state).toBe("LISTENING");
+  line.close();
+});
+test("T08: a reply just after TTS retains soft initial sounds but excludes speaker output", async () => {
+  const { line, listen, audio } = setup();
+  line.playback(true);
+  const turn = listen(undefined, false);
+  audio(800, 600);
+  line.playback(false);
+  audio(100, 650);
+  audio(300, 5000);
+  audio(900);
+  const data = await (await turn.result).arrayBuffer();
+  const pcm = new Int16Array(data, 44);
+  expect(pcm[0]).toBe(650);
+  expect(pcm).not.toContain(600);
+  line.close();
 });

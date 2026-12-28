@@ -8,11 +8,12 @@ export const callDefaults = {
   noiseAdaptation: 0.08,
   echoRms: 0.038,
   echoTailMs: 220,
-  onsetMs: 120,
-  interruptMs: 155,
-  completeMs: 850,
-  pauseMs: 1750,
-  unfinishedMs: 3200,
+  preRollMs: 300,
+  onsetMs: 200,
+  interruptMs: 200,
+  completeMs: 900,
+  pauseMs: 900,
+  unfinishedMs: 2500,
   partialStableMs: 450,
   maxTurnMs: 60_000,
   processingMs: 45_000,
@@ -21,9 +22,27 @@ export const callDefaults = {
   confidence: 0.85,
 };
 type Settings = typeof callDefaults;
+export type CallSession =
+  "IDLE" | "CONNECTING" | "ACTIVE" | "RECONNECTING" | "ENDING" | "ENDED";
 export type CallState =
-  "listening" | "capturing" | "pausing" | "processing" | "speaking" | "closed";
-
+  | "LISTENING"
+  | "USER_SPEAKING"
+  | "WAITING_END"
+  | "TRANSCRIBING"
+  | "PROCESSING"
+  | "ASSISTANT_SPEAKING"
+  | "INTERRUPTED"
+  | "RECOVERING";
+export const callLabels: Record<CallState, [string, string]> = {
+  LISTENING: ["Escuchando…", "Listening…"],
+  USER_SPEAKING: ["Te escucho…", "Listening to you…"],
+  WAITING_END: ["Te escucho…", "Listening to you…"],
+  TRANSCRIBING: ["Transcribiendo…", "Transcribing…"],
+  PROCESSING: ["Procesando…", "Processing…"],
+  ASSISTANT_SPEAKING: ["Ari está hablando…", "Ari is speaking…"],
+  INTERRUPTED: ["Te escucho…", "Listening to you…"],
+  RECOVERING: ["Recuperando audio…", "Recovering audio…"],
+};
 // Partial hypotheses are hints only. They never confirm or execute an action.
 export function endpoint(text: string, config: Settings) {
   const words = text.trim().toLowerCase();
@@ -53,9 +72,11 @@ type Turn = {
 export class VoiceCall {
   readonly config: Settings;
   private readonly lifetime = new AbortController();
-  private stateValue: CallState = "listening";
+  private stateValue: CallState = "LISTENING";
   private turn?: Turn;
   private chunks: Int16Array[] = [];
+  private prior: Int16Array[] = [];
+  private priorSamples = 0;
   private onset: Int16Array[] = [];
   private samples = 0;
   private onsetSamples = 0;
@@ -73,12 +94,14 @@ export class VoiceCall {
     private readonly stopOutput: () => void,
     private readonly disconnected: (error: Error) => void,
     options: Partial<Settings> = {},
+    private readonly changed: (state: CallState) => void = () => {},
   ) {
     this.config = { ...callDefaults, ...options };
     const c = this.config;
     if (
       Object.values(c).some((v) => !Number.isFinite(v) || v <= 0) ||
       ![256, 512, 1024, 2048, 4096].includes(c.frameSize) ||
+      c.preRollMs > 60_000 ||
       c.maxTurnMs > 60_000 ||
       c.confidence > 1 ||
       c.noiseAdaptation > 1 ||
@@ -91,7 +114,7 @@ export class VoiceCall {
       throw new RangeError("Invalid call settings");
   }
   get state() {
-    return this.stateValue;
+    return this.lifetime.signal.aborted ? "closed" : this.stateValue;
   }
 
   async connect() {
@@ -110,16 +133,21 @@ export class VoiceCall {
   }
   private transition(state: CallState) {
     clearTimeout(this.timeout);
+    if (this.stateValue !== state) this.changed(state);
     this.stateValue = state;
-    if (state === "processing" || state === "speaking") {
+    if (
+      state === "TRANSCRIBING" ||
+      state === "PROCESSING" ||
+      state === "ASSISTANT_SPEAKING"
+    ) {
       this.timeout = setTimeout(
         () => {
-          if (state === "speaking") {
+          if (state === "ASSISTANT_SPEAKING") {
             this.stopOutput();
             this.playback(false);
           } else this.fail(new Error("Call processing timeout"));
         },
-        state === "processing"
+        state !== "ASSISTANT_SPEAKING"
           ? this.config.processingMs
           : this.config.playbackMs,
       );
@@ -128,12 +156,41 @@ export class VoiceCall {
   playback(active: boolean) {
     if (this.lifetime.signal.aborted) return;
     if (this.speaking && !active) this.echoTail = this.config.echoTailMs * 16;
+    if (active) this.clearPrior();
     this.speaking = active;
-    if (!this.samples) this.transition(active ? "speaking" : "listening");
+    if (!this.samples)
+      this.transition(active ? "ASSISTANT_SPEAKING" : "LISTENING");
+  }
+  processing() {
+    if (!this.lifetime.signal.aborted) this.transition("PROCESSING");
+  }
+  recover() {
+    if (!this.lifetime.signal.aborted) {
+      this.interrupt = undefined;
+      this.transition("RECOVERING");
+    }
   }
   settled() {
     this.interrupt = undefined;
-    if (this.stateValue === "processing") this.transition("listening");
+    if (this.stateValue === "PROCESSING" || this.stateValue === "TRANSCRIBING")
+      this.transition("LISTENING");
+  }
+  private clearPrior() {
+    for (const pcm of this.prior) pcm.fill(0);
+    this.prior = [];
+    this.priorSamples = 0;
+  }
+  private remember(pcm: Int16Array) {
+    this.prior.push(pcm.slice());
+    this.priorSamples += pcm.length;
+    const limit = Math.floor(this.config.preRollMs * 16);
+    while (this.priorSamples > limit) {
+      const first = this.prior.shift()!;
+      const cut = Math.min(first.length, this.priorSamples - limit);
+      if (cut < first.length) this.prior.unshift(first.slice(cut));
+      first.fill(0);
+      this.priorSamples -= cut;
+    }
   }
   private clearOnset() {
     for (const chunk of this.onset) chunk.fill(0);
@@ -147,11 +204,12 @@ export class VoiceCall {
     this.chunks = [];
     this.samples = this.quiet = this.stable = 0;
     this.lastText = "";
+    this.clearPrior();
     this.clearOnset();
   }
   close(reason: Error = new DOMException("Call ended", "AbortError")) {
     if (this.lifetime.signal.aborted) return;
-    this.transition("closed");
+    clearTimeout(this.timeout);
     this.interrupt = undefined;
     this.lifetime.abort();
     this.turn?.reject(reason);
@@ -168,7 +226,7 @@ export class VoiceCall {
       throw new DOMException("Turn unavailable", "AbortError");
     this.interrupt = interrupt;
     this.waitForRelease = false;
-    this.transition(this.speaking ? "speaking" : "listening");
+    this.transition(this.speaking ? "ASSISTANT_SPEAKING" : "LISTENING");
     let turn!: Turn;
     const result = new Promise<Blob>((resolve, reject) => {
       const cancel = () => {
@@ -202,16 +260,22 @@ export class VoiceCall {
     else this.chunks.push(pcm.slice());
   }
   private acceptOnset() {
-    if (this.speaking) this.stopOutput();
+    if (this.speaking) {
+      this.transition("INTERRUPTED");
+      this.stopOutput();
+    }
     this.speaking = false;
-    this.transition("capturing");
+    this.transition("USER_SPEAKING");
+    if (this.priorSamples + this.onsetSamples <= this.config.maxTurnMs * 16)
+      for (const pcm of this.prior) this.append(pcm);
+    this.clearPrior();
     for (const pcm of this.onset) this.append(pcm);
     this.clearOnset();
   }
   private finish(manual = false) {
     const turn = this.turn!;
     this.waitForRelease = manual;
-    this.transition("processing");
+    this.transition("TRANSCRIBING");
     // Live STT already owns a bounded copy. Only the WAV fallback needs the recording.
     turn.resolve(
       turn.frame ? new Blob() : encodeWav(this.chunks, this.samples),
@@ -243,6 +307,12 @@ export class VoiceCall {
     }
     if (!this.samples) {
       if (!voiced) {
+        // Keep the beginning of a short reply even during the post-TTS guard.
+        // The higher onset threshold still applies, and playback itself is excluded.
+        if (!this.speaking && this.turn) {
+          for (const frame of this.onset) this.remember(frame);
+          this.remember(pcm);
+        }
         if (!echo) this.noise += c.noiseAdaptation * (rms - this.noise);
         this.clearOnset();
         this.waitForRelease = false;
@@ -254,6 +324,7 @@ export class VoiceCall {
       if (this.onsetSamples < (echo ? c.interruptMs : c.onsetMs) * 16) return;
       if (!this.turn) {
         // Replace the old request synchronously before delivering the first syllable.
+        this.transition("INTERRUPTED");
         const restart = this.interrupt;
         this.interrupt = undefined;
         restart?.();
@@ -266,7 +337,7 @@ export class VoiceCall {
     } else {
       this.append(pcm);
       this.quiet = voiced ? 0 : this.quiet + pcm.length;
-      this.transition(voiced ? "capturing" : "pausing");
+      this.transition(voiced ? "USER_SPEAKING" : "WAITING_END");
     }
 
     const text = this.turn!.text().trim();

@@ -1,3 +1,4 @@
+import { publicReply } from "./ari-reply";
 import type { VoicePreferences } from "./VoicePrivacyPanel";
 
 /** Fixed public Spanish notices played only by an on-device browser voice. */
@@ -24,7 +25,7 @@ export type VoiceNotice =
   | "overlap";
 export type Playback = "idle" | "playing" | "paused" | "unavailable";
 
-const notices: Record<VoiceNotice, string> = {
+export const notices: Readonly<Record<VoiceNotice, string>> = {
   askAfternoon:
     "¿Por la mañana o por la tarde? También puedes decir la hora completa.",
   clarifyConfirm:
@@ -260,23 +261,51 @@ export function createLocalVoiceFeedback(onState: (state: Playback) => void) {
       document.visibilityState !== "visible"
     )
       return;
-    if (ownValue(preferences, "time") !== true)
-      return play("confirmVisit", preferences.rate, onSpoken);
-    let time: string;
-    try {
-      time = new Intl.DateTimeFormat("es-MX", {
-        timeZone,
-        dateStyle: "long",
-        timeStyle: "short",
-      }).format(new Date(startsAt));
-    } catch {
-      return play("confirmVisit", preferences.rate, onSpoken);
-    }
     playText(
-      "La cita sería el " + time + ". ¿Confirmas la cita?",
+      confirmationText(startsAt, timeZone, preferences),
       preferences.rate,
       onSpoken,
     );
   }
-  return { play, confirmTime, pause, resume, stop: () => finish("idle") };
+  function respond(text: string, preferences: VoicePreferences) {
+    if (
+      ownValue(preferences, "notices") !== true ||
+      typeof document === "undefined" ||
+      document.visibilityState !== "visible" ||
+      !publicReply(text)
+    )
+      return;
+    finish("idle");
+    playText(text, preferences.rate);
+  }
+  return {
+    play,
+    respond,
+    confirmTime,
+    pause,
+    resume,
+    stop: () => finish("idle"),
+  };
+}
+
+export function confirmationText(
+  startsAt: string,
+  timeZone: string,
+  preferences: VoicePreferences,
+) {
+  if (
+    ownValue(preferences, "time") !== true ||
+    ownValue(preferences, "notices") !== true
+  )
+    return notices.confirmVisit;
+  try {
+    const time = new Intl.DateTimeFormat("es-MX", {
+      timeZone,
+      dateStyle: "long",
+      timeStyle: "short",
+    }).format(new Date(startsAt));
+    return "La cita sería el " + time + ". ¿Confirmas la cita?";
+  } catch {
+    return notices.confirmVisit;
+  }
 }

@@ -671,12 +671,19 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
     await mic.click();
     await startCall.click();
     await page.waitForFunction(() => window.hasSamples);
-    await composer.getByRole("button", { name: "Terminar grabación" }).click();
+    assert.equal(await page.locator(".assistant-composer").count(), 0);
+    await page.waitForFunction(() =>
+      document.querySelector("[data-turn=USER_SPEAKING]"),
+    );
+    await page.evaluate(() => {
+      window.syntheticTrack.enabled = false;
+    });
     const finishReply = async () => {
       const stop = button("Terminar respuesta");
       await stop.waitFor({ timeout: 6000 });
       await page.evaluate(() => {
         window.hasSamples = false;
+        window.syntheticTrack.enabled = true;
       });
       await page.waitForFunction(() => window.hasSamples);
       await page.evaluate(() => {
@@ -871,4 +878,69 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
   } finally {
     await browser.close();
   }
+});
+
+test("T01–T05, T11, T14, T16, T17: ten automatic turns on one stream with matching speech", async () => {
+  const drive = require("./fixtures/ari-call.cjs");
+  let configured = 0,
+    heard = 0;
+  const handled = new Set();
+  await drive({
+    count: 10,
+    configure: ({ handsFree }) => {
+      assert.equal(handsFree, true);
+      configured++;
+      return { status: "configured", revision: 1 };
+    },
+    transcribe: (wav, revision) => {
+      assert.equal(revision, 1);
+      assert.equal(wav.toString("ascii", 0, 4), "RIFF");
+      heard++;
+      return {
+        status: "review_required",
+        text: heard === 1 ? "Hola" : "Agenda taller",
+        revision: heard * 2,
+      };
+    },
+    prepare: ({ revision, text }) => {
+      assert.equal(text, heard === 1 ? "Hola" : "Agenda taller");
+      assert.equal(handled.has(revision), false);
+      handled.add(revision);
+      return {
+        status: "clarification_required",
+        questions: [
+          heard === 1 ? "¿Qué deseas hacer con tu agenda?" : "¿En qué lugar?",
+        ],
+        transcriptRevision: revision + 1,
+      };
+    },
+  });
+  assert.equal(configured, 1);
+  assert.equal(heard, 10);
+  assert.equal(handled.size, 10);
+});
+
+test("T10: a temporary STT failure does not end the session or submit an empty turn", async () => {
+  const drive = require("./fixtures/ari-call.cjs");
+  let captures = 0;
+  await drive({
+    count: 1,
+    recover: true,
+    configure: () => ({ status: "configured", revision: 1 }),
+    transcribe: () =>
+      ++captures === 1
+        ? { status: "unavailable" }
+        : {
+            status: "review_required",
+            revision: 4,
+            text: "Hola",
+            confidence: 0.79,
+          },
+    prepare: () => ({
+      status: "clarification_required",
+      questions: ["¿Qué deseas hacer con tu agenda?"],
+      transcriptRevision: 5,
+    }),
+  });
+  assert.equal(captures, 2);
 });

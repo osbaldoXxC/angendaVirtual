@@ -12,6 +12,7 @@ export type VisitVoice = {
   call: boolean;
   muted?: boolean;
   line?: () => VoiceCall | Promise<VoiceCall>;
+  respond?: (text: string) => void;
   speak: (prompt: VoiceNotice, onSpoken?: () => void) => void;
   stop: () => void;
 };
@@ -19,6 +20,8 @@ export type VisitVoice = {
 export function VisitVoiceTurn({
   voice,
   prompt,
+  question,
+  confirmation,
   es,
   answer,
   confirm,
@@ -27,6 +30,8 @@ export function VisitVoiceTurn({
 }: {
   voice: VisitVoice;
   prompt: VoiceNotice;
+  question?: string;
+  confirmation?: string;
   es: boolean;
   answer?: (text: string, revision: number) => boolean;
   confirm?: (audio: Blob) => Promise<void>;
@@ -50,7 +55,8 @@ export function VisitVoiceTurn({
     session.stop();
     setPhase("idle");
     if (session.muted) return;
-    session.speak(prompt);
+    if (session.call && session.respond && question) session.respond(question);
+    else session.speak(prompt);
     if (session.call && prompt !== "reviewVisit") void listen();
     return () => {
       window.clearTimeout(autoStart.current);
@@ -58,7 +64,7 @@ export function VisitVoiceTurn({
       current.current?.abort();
       current.current = undefined;
     };
-  }, [prompt, voice.muted]);
+  }, [prompt, question, voice.muted]);
   useEffect(() => {
     if (phase !== "retry" || !voice.call || voice.muted || disabled) return;
     autoStart.current = window.setTimeout(
@@ -137,23 +143,24 @@ export function VisitVoiceTurn({
             voice.privacyRevision,
           );
       if (!live()) return;
+      session?.settled();
       if (
         result?.status !== "review_required" ||
         typeof result.revision !== "number" ||
         typeof result.text !== "string"
       )
         throw Error();
-      voice.onRevision(result.revision);
       if (
         latest.current.voice.call &&
-        (result.confidence === undefined ||
-          !Number.isFinite(result.confidence) ||
+        result.confidence !== undefined &&
+        (!Number.isFinite(result.confidence) ||
           result.confidence < callDefaults.confidence ||
           result.confidence > 1)
       ) {
         setPhase("retry");
         return;
       }
+      voice.onRevision(result.revision);
       const accepted = latest.current.answer?.(result.text, result.revision);
       setPhase(accepted ? "idle" : "retry");
     } catch (error) {
@@ -176,26 +183,13 @@ export function VisitVoiceTurn({
   if (prompt === "reviewVisit") return null;
   return (
     <div className="visit-voice">
-      {partial && (
+      {confirmation && <p className="assistant-reply">{confirmation}</p>}
+      {!voice.call && partial && (
         <p aria-live="off">
           <strong>{es ? "Transcripción en vivo" : "Live transcript"}</strong>{" "}
           {partial}
         </p>
       )}
-      {voice.call &&
-        (phase === "opening" ||
-          phase === "recording" ||
-          phase === "processing") && (
-          <p role="status">
-            {phase === "processing"
-              ? es
-                ? "Procesando…"
-                : "Processing…"
-              : es
-                ? "Escuchando…"
-                : "Listening…"}
-          </p>
-        )}
       {confirm && (
         <p>
           {es

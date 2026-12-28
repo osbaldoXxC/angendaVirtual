@@ -21,11 +21,20 @@ import {
 } from "./NluWeekdayClarification";
 import type { Locale } from "./messages";
 import { getWithSession, post } from "./http";
-import { VoiceCall, callDefaults } from "./ari-call";
+import { callReply } from "./ari-reply";
+import {
+  VoiceCall,
+  callDefaults,
+  callLabels,
+  type CallState,
+  type CallSession,
+} from "./ari-call";
 import { startWavCapture } from "./wavMicrophone";
 import { VoicePrivacyPanel, type VoicePreferences } from "./VoicePrivacyPanel";
 import {
   createLocalVoiceFeedback,
+  confirmationText,
+  notices,
   type Playback,
   type VoiceNotice,
 } from "./localVoiceFeedback";
@@ -1496,15 +1505,37 @@ export function NluConversation({
   const stopCapture = useRef<(() => void) | undefined>(undefined);
   const proposalSource = useRef<"text" | "voice">("text");
   const textContinuation = useRef<string | undefined>(undefined);
-  const [call, setCall] = useState(false);
+  const [session, setSession] = useState<CallSession>("IDLE");
+  const call =
+    session === "CONNECTING" ||
+    session === "ACTIVE" ||
+    session === "RECONNECTING";
+  const [phase, setPhase] = useState<CallState>("LISTENING");
+  const sessionId = useRef(0);
+  const [pending, setPending] = useState<{
+    id: number;
+    turn: number;
+    message: string;
+    revision: number;
+    controls?: Controls;
+  }>();
+  const consumed = useRef(-1);
+  const reconnect = useRef<number | undefined>(undefined);
+  const [guidedRevision, setGuidedRevision] = useState<number>();
+  function endSession() {
+    sessionId.current++;
+    if (reconnect.current !== undefined) {
+      window.clearTimeout(reconnect.current);
+      reconnect.current = undefined;
+    }
+    setPending(undefined);
+    setGuidedRevision(undefined);
+    setSession((previous) => (previous === "IDLE" ? "IDLE" : "ENDING"));
+  }
+  useEffect(() => {
+    if (session === "ENDING") setSession("ENDED");
+  }, [session]);
   const [callMuted, setCallMuted] = useState(false);
-  const autoTranscript = useRef<
-    | {
-        revision: number;
-        controls?: Controls;
-      }
-    | undefined
-  >(undefined);
   const callStart = useRef(0);
   const [clarifyVoice, setClarifyVoice] = useState(false);
   useEffect(() => {
@@ -1534,21 +1565,49 @@ export function NluConversation({
     line.current = undefined;
     current?.close();
   }
-  async function openLine() {
-    const current = new VoiceCall(speaker.stop, (error) => {
-      if (line.current !== current) return;
-      line.current = undefined;
-      if (error.name === "NoSpeechError") {
-        setListenNext(true);
+  function reconnectLine() {
+    const id = sessionId.current;
+    if (reconnect.current !== undefined) {
+      window.clearTimeout(reconnect.current);
+      reconnect.current = undefined;
+    }
+    generation.current++;
+    controller.current?.abort();
+    hangUp();
+    setPending(undefined);
+    setSession("RECONNECTING");
+    setPhase("RECOVERING");
+    setBusy(false);
+    setVoicePhase(undefined);
+    setLiveTranscript("");
+    setListenNext(false);
+    reconnect.current = window.setTimeout(() => {
+      reconnect.current = undefined;
+      if (id !== sessionId.current || document.visibilityState !== "visible")
         return;
-      }
-      reset();
-      setPrivacy(undefined);
-      setNotice(voiceText.error);
-    });
+      if (navigator.onLine === false) return;
+      setSession("ACTIVE");
+      setListenNext(true);
+    }, callDefaults.retryMs);
+  }
+  async function openLine() {
+    const id = sessionId.current;
+    const current = new VoiceCall(
+      speaker.stop,
+      () => {
+        if (line.current === current && id === sessionId.current)
+          reconnectLine();
+      },
+      {},
+      (next) => {
+        if (line.current === current && id === sessionId.current)
+          setPhase(next);
+      },
+    );
     line.current = current;
     try {
       await current.connect();
+      if (line.current === current) setPhase("LISTENING");
       return current;
     } catch (error) {
       if (line.current === current) hangUp();
@@ -1558,18 +1617,22 @@ export function NluConversation({
   useEffect(() => {
     if (!call || callMuted) hangUp();
     if (!call) return;
-    const offline = () => {
-      reset();
-      setPrivacy(undefined);
-      setNotice(voiceText.error);
+    const online = () => {
+      if (session === "RECONNECTING") reconnectLine();
     };
-    window.addEventListener("offline", offline);
-    return () => window.removeEventListener("offline", offline);
-  }, [call, callMuted]);
+    window.addEventListener("offline", reconnectLine);
+    window.addEventListener("online", online);
+    return () => {
+      window.removeEventListener("offline", reconnectLine);
+      window.removeEventListener("online", online);
+    };
+  }, [session, callMuted]);
   useEffect(() => {
     if (callReceipt === undefined) return;
     setCallReceipt(undefined);
     if (active && call && privacy && document.visibilityState === "visible") {
+      reply(notices[callReceipt]);
+      setNotice("");
       if (privacy.notices) speaker.play(callReceipt, privacy.rate);
       setListenNext(true);
     }
@@ -1591,11 +1654,11 @@ export function NluConversation({
     stopCapture.current = undefined;
     transport.close();
     privacyRevision.current = undefined;
-    setCall(false);
+    endSession();
     setCallMuted(false);
     setListenNext(false);
     setCallReceipt(undefined);
-    autoTranscript.current = undefined;
+    setPending(undefined);
     setClarifyVoice(false);
     setTranscriptRevision(undefined);
     setVoicePhase(undefined);
@@ -1631,6 +1694,11 @@ export function NluConversation({
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => {
       feedbackScope.current++;
+      sessionId.current++;
+      if (reconnect.current !== undefined) {
+        window.clearTimeout(reconnect.current);
+        reconnect.current = undefined;
+      }
       generation.current++;
       hangUp();
       speaker.stop();
@@ -1672,18 +1740,19 @@ export function NluConversation({
     const continuing = asCall && (call || interrupt);
     if (interrupt) {
       controller.current?.abort();
-      autoTranscript.current = undefined;
+      setPending(undefined);
       setTranscriptRevision(undefined);
       setCallReceipt(undefined);
       setLiveTranscript("");
     }
     if (continuing) {
       setListenNext(false);
-      setNotice("");
-      setQuestions([]);
     } else {
       reset();
-      setCall(asCall);
+      if (asCall) {
+        setSession("CONNECTING");
+        setPhase("LISTENING");
+      }
       callStart.current = turns.length;
     }
     if (choice.notices) {
@@ -1695,17 +1764,23 @@ export function NluConversation({
       }
     }
     setOptions(false);
-    setText("");
+    if (!asCall) setText("");
     const token = ++generation.current;
     const abort = new AbortController();
     controller.current = abort;
+    const id = sessionId.current;
     const isCurrent = () =>
-      token === generation.current && !abort.signal.aborted;
+      id === sessionId.current &&
+      token === generation.current &&
+      !abort.signal.aborted;
     setBusy(true);
     setVoicePhase("permission");
     let keepSession = false;
     let live: LiveCapture | undefined;
     try {
+      // Acquire the device from the gesture, but attach no stream consumer until consent is current.
+      const session = asCall ? (line.current ?? (await openLine())) : undefined;
+      if (!isCurrent()) return;
       const access =
         continuing && privacyRevision.current
           ? { status: "configured" as const, revision: privacyRevision.current }
@@ -1725,12 +1800,12 @@ export function NluConversation({
       }
       privacyRevision.current = access.revision;
       let hypothesis = "";
-      const session = asCall ? (line.current ?? (await openLine())) : undefined;
       if (!isCurrent()) return;
+      if (asCall) setSession("ACTIVE");
       live = voice.beginLive?.(access.revision, abort.signal, (partial) => {
         if (isCurrent()) {
           hypothesis = partial;
-          setLiveTranscript(partial);
+          if (!asCall) setLiveTranscript(partial);
         }
       });
       const capture = session
@@ -1747,10 +1822,17 @@ export function NluConversation({
       if (isCurrent()) {
         stopCapture.current = capture.stop;
         setVoicePhase("recording");
+        if (asCall && views.length) setBusy(false);
       }
       const audio = await capture.result;
       if (!isCurrent()) return;
       stopCapture.current = undefined;
+      if (asCall) {
+        setBusy(true);
+        setViews([]);
+        setOverlap({});
+        setAlternatives({});
+      }
       setVoicePhase("transcribing");
       const result = live
         ? await live.finish()
@@ -1764,34 +1846,58 @@ export function NluConversation({
         result.revision > 0
       ) {
         keepSession = true;
-        setText(result.text);
-        setTranscriptRevision(result.revision);
         if (asCall) {
+          const message = result.text.trim();
           if (
-            typeof result.confidence === "number" &&
-            result.confidence >= callDefaults.confidence &&
-            result.confidence <= 1 &&
-            result.text.trim()
-          )
-            autoTranscript.current = { revision: result.revision };
-          else {
-            hangUp();
-            setCall(false);
-            if (choice.notices) speaker.play("review", choice.rate);
+            !message ||
+            message.length > 1024 ||
+            (result.confidence !== undefined &&
+              (!Number.isFinite(result.confidence) ||
+                (result.confidence < callDefaults.confidence &&
+                  !/^¡?hola(?: ari)?[!.]?$/iu.test(message)) ||
+                result.confidence < 0 ||
+                result.confidence > 1))
+          ) {
+            retrySpeech();
+          } else {
+            setPending({
+              id: sessionId.current,
+              turn: token,
+              message,
+              revision: result.revision,
+            });
           }
+        } else {
+          setText(result.text);
+          setTranscriptRevision(result.revision);
+          if (choice.notices && document.visibilityState === "visible")
+            speaker.play("review", choice.rate);
         }
-        if (!asCall && choice.notices && document.visibilityState === "visible")
-          speaker.play("review", choice.rate);
-      } else setNotice(voiceText.error);
+      } else if (asCall && result?.status !== "unauthorized") {
+        keepSession = true;
+        retrySpeech();
+      } else {
+        setNotice(voiceText.error);
+        if (result?.status === "unauthorized") onUnauthorized();
+      }
+      function retrySpeech() {
+        session?.recover();
+        const prompt = es
+          ? "No entendí bien. ¿Puedes repetirlo?"
+          : "I couldn't hear you clearly. Could you repeat that?";
+        setNotice(prompt);
+        speaker.respond(prompt, choice!);
+        setListenNext(true);
+      }
     } catch (error) {
       if (isCurrent()) {
         if (
           asCall &&
-          error instanceof DOMException &&
-          error.name === "NoSpeechError"
+          privacyRevision.current &&
+          !(error instanceof DOMException && error.name === "NotAllowedError")
         ) {
           keepSession = true;
-          setListenNext(true);
+          reconnectLine();
         } else if (
           error instanceof DOMException &&
           error.name === "NotAllowedError"
@@ -1808,7 +1914,7 @@ export function NluConversation({
       if (isCurrent()) {
         if (asCall && !keepSession) {
           hangUp();
-          setCall(false);
+          endSession();
           setPrivacy(undefined);
           privacyRevision.current = undefined;
           transport.close();
@@ -1826,12 +1932,13 @@ export function NluConversation({
     if (
       !active ||
       !call ||
+      session !== "ACTIVE" ||
+      pending ||
       !listenNext ||
       callMuted ||
       busy ||
       history.loading ||
       !privacy ||
-      views.length ||
       clarify ||
       stepClarification ||
       text.trim() ||
@@ -1842,6 +1949,8 @@ export function NluConversation({
   }, [
     active,
     call,
+    session,
+    pending,
     listenNext,
     callMuted,
     busy,
@@ -1854,23 +1963,22 @@ export function NluConversation({
     transcriptRevision,
   ]);
 
-  // The capture transport only returns a final transcript. Notes keep their
-  // existing manual review; a call sends that final result once after capture.
+  // Call transcripts never enter the editable dictation buffer.
   useEffect(() => {
     if (
-      call &&
-      !callMuted &&
-      !busy &&
-      !clarify &&
-      transcriptRevision !== undefined &&
-      autoTranscript.current?.revision === transcriptRevision &&
-      text.trim()
-    ) {
-      const controls = autoTranscript.current.controls;
-      autoTranscript.current = undefined;
-      void prepare(text, transcriptRevision, controls);
-    }
-  }, [call, callMuted, busy, clarify, transcriptRevision, text]);
+      !pending ||
+      session !== "ACTIVE" ||
+      busy ||
+      history.loading ||
+      pending.id !== sessionId.current ||
+      pending.turn !== generation.current ||
+      consumed.current === pending.turn
+    )
+      return;
+    consumed.current = pending.turn;
+    setPending(undefined);
+    void prepare(pending.message, pending.revision, pending.controls);
+  }, [pending, session, busy, history.loading]);
 
   async function prepare(
     message: string,
@@ -1899,6 +2007,10 @@ export function NluConversation({
     else {
       if (!voice || !privacy) return;
       speaker.stop();
+      if (call) {
+        line.current?.processing();
+        setGuidedRevision(undefined);
+      }
       setTranscriptRevision(undefined);
       setText("");
       setClarify(false);
@@ -1966,6 +2078,7 @@ export function NluConversation({
       )
         setFeedback("ready");
       if (
+        !call &&
         revision !== undefined &&
         !(
           chat &&
@@ -1989,25 +2102,58 @@ export function NluConversation({
               : "clarify",
         );
       }
+      if (call && revision !== undefined && privacy) {
+        if (
+          result.status === "clarification_required" &&
+          visitDraft(message, result.questions) &&
+          "transcriptRevision" in result &&
+          typeof result.transcriptRevision === "number" &&
+          Number.isSafeInteger(result.transcriptRevision) &&
+          result.transcriptRevision > revision
+        ) {
+          setGuidedRevision(result.transcriptRevision);
+          setQuestions(result.questions);
+          setClarify(true);
+          return;
+        }
+        if (result.status !== "review") {
+          const response =
+            result.status === "unavailable"
+              ? es
+                ? "¿Puedes repetir la instrucción completa?"
+                : "Could you repeat the full instruction?"
+              : callReply(message, result.questions, es);
+          reply(response);
+          speaker.respond(response, privacy);
+          setListenNext(true);
+          return;
+        }
+      }
       if (result.status === "review") {
         proposalSource.current = revision === undefined ? "text" : "voice";
-        if (revision === undefined || chat)
-          reply(
-            result.views.length
-              ? es
-                ? "Preparé una propuesta. Revisa los datos antes de confirmarla."
-                : "Review the proposal before confirming."
-              : es
-                ? "Consulté tu agenda."
-                : "I checked your calendar.",
-          );
-        if (call && revision !== undefined && !result.views.length)
+        const summary = result.views.length
+          ? es
+            ? "Preparé una propuesta. Revisa los datos antes de confirmarla."
+            : "Review the proposal before confirming."
+          : es
+            ? "Consulté tu agenda."
+            : "I checked your calendar.";
+        const guided =
+          call &&
+          result.views.length === 1 &&
+          !result.answers?.length &&
+          result.views[0].scope === "OWN" &&
+          result.views[0].action === "CREATE_EVENT" &&
+          voice?.confirm;
+        if (!guided && (revision === undefined || chat)) reply(summary);
+        if (call && revision !== undefined && privacy && !guided) {
+          speaker.respond(summary, privacy);
           setListenNext(true);
+        }
         setAnswers(result.answers ?? []);
         setViews(result.views);
         setNow(Date.now());
       } else if (result.status === "unavailable") {
-        if (call && revision !== undefined) setListenNext(true);
         setNotice(t.unavailable);
         if (revision === undefined) {
           if (chat) reply(t.unavailable);
@@ -2018,8 +2164,6 @@ export function NluConversation({
           reply(result.questions.join("\n"), true);
           if (!chat) setText(message);
         }
-        if (call && revision !== undefined && result.status === "unsupported")
-          setListenNext(true);
         setQuestions(result.questions);
         const next =
           "transcriptRevision" in result
@@ -2042,17 +2186,7 @@ export function NluConversation({
         )
           setStepClarification({ text: sentText, steps: result.steps });
         else setStepClarification(undefined);
-        const freeReply =
-          call &&
-          revision !== undefined &&
-          !hasSteps &&
-          !canRestore &&
-          (result.status === "clarification_required" ||
-            result.status === "split_required");
-        if (freeReply) setListenNext(true);
-        setClarify(
-          result.status === "clarification_required" && !hasSteps && !freeReply,
-        );
+        setClarify(result.status === "clarification_required" && !hasSteps);
         if (
           revision !== undefined &&
           typeof next === "number" &&
@@ -2067,8 +2201,12 @@ export function NluConversation({
       }
     } catch {
       if (token === generation.current && !abort.signal.aborted) {
-        if (call && revision !== undefined) setListenNext(true);
-        setNotice(t.unavailable);
+        if (call && revision !== undefined && privacy) {
+          const response = callReply(message, [], es);
+          reply(response);
+          speaker.respond(response, privacy);
+          setListenNext(true);
+        } else setNotice(t.unavailable);
         if (revision === undefined) {
           if (chat) reply(t.unavailable);
           else setText(message);
@@ -2078,6 +2216,16 @@ export function NluConversation({
       if (token === generation.current) setBusy(false);
     }
   }
+  // An explicit proposal action takes ownership of the current turn.
+  // In particular, never interpret a new utterance as an implicit approval.
+  function stopFreeTurn() {
+    if (!call || voicePhase !== "recording") return;
+    generation.current++;
+    controller.current?.abort();
+    setVoicePhase(undefined);
+    stopCapture.current = undefined;
+    setLiveTranscript("");
+  }
   async function click(
     view: NluView,
     action: "confirm" | "discard" | "confirm-overlap",
@@ -2085,6 +2233,7 @@ export function NluConversation({
     liveResult?: NluClickResult,
   ) {
     if (busy || !supportedView(view) || view.expiresAt <= Date.now()) return;
+    stopFreeTurn();
     speaker.stop();
     const token = ++generation.current;
     const abort = new AbortController();
@@ -2147,15 +2296,21 @@ export function NluConversation({
           "startsAt" in fields &&
           (fields.visibility === "PRIVATE" || fields.visibility === "SHARED")
         ) {
-          autoTranscript.current = {
+          setPending({
+            id: sessionId.current,
+            turn: token,
+            message: revised,
             revision: result.revision,
             controls: [
               { timeZone: fields.timeZone, visibility: fields.visibility },
             ],
-          };
-        } else setCall(false);
-        setText(revised ?? result.text);
-        setTranscriptRevision(result.revision);
+          });
+        } else if (call) {
+          setListenNext(true);
+        } else {
+          setText(result.text);
+          setTranscriptRevision(result.revision);
+        }
         setNotice(
           es
             ? revised
@@ -2170,7 +2325,13 @@ export function NluConversation({
         typeof result.confirmationToken === "string" &&
         /^[0-9a-f]{64}$/.test(result.confirmationToken)
       ) {
-        if (proposalSource.current === "voice") announce("overlap");
+        if (proposalSource.current === "voice") {
+          if (call) {
+            reply(notices.overlap);
+            setListenNext(true);
+          }
+          announce("overlap");
+        }
         const choices = result.alternatives
           ?.filter(
             (time) =>
@@ -2258,6 +2419,7 @@ export function NluConversation({
       return;
     const command = reviseAriTime(fields, "", startsAt);
     if (!command) return;
+    stopFreeTurn();
     const abort = new AbortController();
     controller.current = abort;
     const token = ++generation.current;
@@ -2297,7 +2459,8 @@ export function NluConversation({
     !busy &&
     !stepClarification &&
     lastTurn &&
-    (!lastTurn.voice || transcriptRevision !== undefined)
+    (!lastTurn.voice ||
+      (call ? guidedRevision : transcriptRevision) !== undefined)
       ? visitDraft(lastTurn.message, questions)
       : null;
   const voiceTurn =
@@ -2305,9 +2468,10 @@ export function NluConversation({
       ? {
           transport: transport.voice,
           privacyRevision: privacyRevision.current,
-          onRevision: setTranscriptRevision,
+          onRevision: call ? setGuidedRevision : setTranscriptRevision,
+          respond: (value: string) => speaker.respond(value, privacy),
           call,
-          muted: callMuted,
+          muted: callMuted || session === "RECONNECTING",
           line: () => line.current ?? openLine(),
           speak: announce,
           stop: speaker.stop,
@@ -2351,24 +2515,27 @@ export function NluConversation({
       {call && (
         <div className="ari-call-bar">
           <strong>{es ? "En llamada con Ari" : "On a call with Ari"}</strong>
-          {voicePhase === "permission" && (
-            <span role="status">
-              {es ? "Conectando el micrófono…" : "Connecting microphone…"}
-            </span>
-          )}
-          {playback === "playing" && (
-            <span role="status">
-              {es ? "Ari está hablando…" : "Ari is speaking…"}
-            </span>
-          )}
+          <span role="status" data-session={session} data-turn={phase}>
+            {callMuted
+              ? es
+                ? "Micrófono silenciado"
+                : "Microphone muted"
+              : session === "CONNECTING"
+                ? es
+                  ? "Conectando el micrófono…"
+                  : "Connecting microphone…"
+                : session === "RECONNECTING"
+                  ? es
+                    ? "Reconectando…"
+                    : "Reconnecting…"
+                  : callLabels[phase][es ? 0 : 1]}
+          </span>
           <button
             type="button"
             aria-pressed={callMuted}
-            disabled={
-              busy && voicePhase !== "recording" && voicePhase !== "permission"
-            }
             onClick={() => {
               if (voicePhase === "recording" || voicePhase === "permission") {
+                setSession("ACTIVE");
                 generation.current++;
                 controller.current?.abort();
                 stopCapture.current = undefined;
@@ -2402,7 +2569,7 @@ export function NluConversation({
           </button>
         </div>
       )}
-      {liveTranscript && (
+      {!call && liveTranscript && (
         <p className="assistant-transcript-hint" aria-live="off">
           <strong>{es ? "Transcripción en vivo" : "Live transcript"}</strong>{" "}
           {liveTranscript}
@@ -2415,6 +2582,7 @@ export function NluConversation({
           (!!privacy && playback !== "idle")) && (
           <VoicePrivacyPanel
             compact={chat}
+            inCall={call}
             startOnEnable={micPrompt}
             onCall={
               chat && !call && !text.trim() && !history.loading && !views.length
@@ -2443,6 +2611,7 @@ export function NluConversation({
         )}
       {transport.voice &&
         privacy &&
+        !call &&
         (!chat || voicePhase || transcriptRevision !== undefined) && (
           <div className="assistant-recording">
             {!chat && (
@@ -2478,7 +2647,7 @@ export function NluConversation({
             )}
           </div>
         )}
-      {!visit && transcriptRevision !== undefined && (
+      {!call && !visit && transcriptRevision !== undefined && (
         <p className="assistant-transcript-hint" role="status">
           {voiceText.review}
         </p>
@@ -2497,7 +2666,7 @@ export function NluConversation({
           </p>
         )}
       {turns.map((turn, index) =>
-        call && (index < callStart.current || !!views.length) ? null : (
+        call && index < callStart.current ? null : (
           <div className="assistant-turn" key={index}>
             <p className="assistant-user-message">
               {turn.voice && (
@@ -2511,9 +2680,11 @@ export function NluConversation({
               {turn.message}
             </p>
             {turn.reply &&
-              ((chat &&
-                (index < turns.length - 1 ||
-                  (turn.clarification && !questions.length))) ||
+              (call ||
+                (turn.voice && chat && !questions.length) ||
+                (chat &&
+                  (index < turns.length - 1 ||
+                    (turn.clarification && !questions.length))) ||
                 (views.length > 0 && !questions.length)) && (
                 <p className="assistant-reply" role="status">
                   {turn.reply}
@@ -2614,7 +2785,9 @@ export function NluConversation({
             setText(lastTurn.message);
             window.requestAnimationFrame(() => instruction.current?.focus());
           }}
-          onReview={(command) => void prepare(command)}
+          onReview={(command) =>
+            void prepare(command, call ? guidedRevision : transcriptRevision)
+          }
         />
       )}
       {!visit &&
@@ -2735,6 +2908,19 @@ export function NluConversation({
                     view.scope === "OWN" &&
                     !overlap[view.proposalId] && (
                       <VisitVoiceTurn
+                        confirmation={
+                          call
+                            ? clarifyVoice
+                              ? notices.clarifyConfirm
+                              : detail && "startsAt" in detail && privacy
+                                ? confirmationText(
+                                    detail.startsAt,
+                                    detail.timeZone,
+                                    privacy,
+                                  )
+                                : notices.confirmVisit
+                            : undefined
+                        }
                         voice={{
                           ...voiceTurn,
                           speak: (prompt, done) =>
@@ -2843,7 +3029,7 @@ export function NluConversation({
           );
         })}
       <div ref={chatEnd} className="assistant-end" />
-      {!visit && !(call && views.length) && (
+      {!call && !visit && (
         <form
           className="assistant-composer"
           onSubmit={(event) => {
@@ -3021,7 +3207,7 @@ export function NluConversation({
         <ChatHistory
           locale={locale}
           history={history}
-          busy={busy}
+          busy={busy || call}
           clear={() => {
             reset();
             setTurns([]);

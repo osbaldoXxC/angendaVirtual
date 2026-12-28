@@ -46,7 +46,7 @@ export async function startWavCapture(
           ? {
               echoCancellation: true,
               noiseSuppression: true,
-              autoGainControl: false,
+              autoGainControl: true,
             }
           : {}),
       },
