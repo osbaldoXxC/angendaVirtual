@@ -47,7 +47,7 @@ test("skeletons follow real loads, reduced motion, navigation and errors", async
           body: '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div>',
         });
       if (
-        /^\/(ari\.webp|agenda-mark\.webp|agenda-virtual\.webp|ari-landscapes\/[\w-]+\.webp)$/.test(
+        /^\/(ari-compact\.webp|agenda-mark\.webp|agenda-virtual\.webp|ari-landscapes\/[\w-]+\.webp)$/.test(
           path,
         )
       )
@@ -130,7 +130,9 @@ test("skeletons follow real loads, reduced motion, navigation and errors", async
       );
     };
     await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
-    await waitForShape("session");
+    await page.getByText("Comprobando sesión…").waitFor({ state: "attached" });
+    assert.equal(await visible.count(), 0);
+    assert.equal(await page.locator(".topbar").count(), 0);
     session();
     await page.locator(".calendar-days .av-skeleton").first().waitFor();
     calendar();

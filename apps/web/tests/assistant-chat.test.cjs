@@ -56,7 +56,7 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
           body: '<!doctype html><html lang="es"><body><div id="root"></div></body></html>',
         });
       if (
-        endpoint === "/ari.webp" ||
+        endpoint === "/ari-compact.webp" ||
         endpoint === "/agenda-virtual.webp" ||
         endpoint === "/agenda-mark.webp"
       )

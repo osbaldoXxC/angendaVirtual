@@ -12,6 +12,18 @@ let ready: () => void;
 export const sessionChecked = new Promise<void>((resolve) => {
   ready = resolve;
 });
+let checking = true;
+let listener: ((busy: boolean) => void) | undefined;
+export function watchSession(update: (busy: boolean) => void) {
+  listener = update;
+  update(checking);
+}
+function reportSession(busy = false) {
+  if (!busy) ready();
+  if (checking === busy) return;
+  checking = busy;
+  listener?.(busy);
+}
 createRoot(root).render(
-  <AgendaApp nluTransport={nluTransport} onSessionChecked={ready!} />,
+  <AgendaApp nluTransport={nluTransport} onSessionChecked={reportSession} />,
 );

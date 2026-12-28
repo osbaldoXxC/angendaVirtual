@@ -26,7 +26,7 @@ test("first entry warms public assets, navigation preserves the layout and reloa
     const requests = [],
       errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    const gate = Promise.withResolvers();
+    let gate = Promise.withResolvers();
     const origin = "https://startup.test";
     await page.route("**/*", async (route) => {
       const url = new URL(route.request().url());
@@ -76,7 +76,12 @@ test("first entry warms public assets, navigation preserves the layout and reloa
     );
     const ari = splash.locator("img");
     await ari.evaluate((img) => img.decode());
-    assert.ok((await ari.getAttribute("src")).startsWith("/ari.webp"));
+    assert.equal(await ari.evaluate((img) => img.naturalWidth), 512);
+    assert.equal(
+      await page.locator(".topbar, .av-skeleton[data-shape=session]").count(),
+      0,
+    );
+    assert.ok((await ari.getAttribute("src")).startsWith("/ari-compact.webp"));
     assert.equal(
       await splash.getByRole("status").textContent(),
       "Preparando tu agenda…",
@@ -182,6 +187,18 @@ test("first entry warms public assets, navigation preserves the layout and reloa
     await preparedTeam.waitFor({ state: "attached" });
     assert.equal(await preparedTeam.isVisible(), false);
     assert.equal(requests.filter((path) => path.startsWith("/api/")).length, 2);
+    gate = Promise.withResolvers();
+    requests.length = 0;
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await splash.waitFor();
+    assert.equal(
+      await page.locator(".topbar, .av-skeleton[data-shape=session]").count(),
+      0,
+    );
+    assert.ok(!requests.some((p) => p.includes("preload.worker")));
+    gate.resolve();
+    await page.getByText("Estás al día").waitFor();
+    await splash.waitFor({ state: "detached" });
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

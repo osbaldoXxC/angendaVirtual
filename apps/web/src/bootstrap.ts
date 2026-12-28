@@ -11,6 +11,7 @@ const navigation = performance.getEntriesByType("navigation")[0] as
 const first = !navigation || navigation.type === "navigate";
 
 function show() {
+  if (!screen.isConnected) document.body.prepend(screen);
   const sky = window.matchMedia("(prefers-color-scheme: dark)").matches
     ? images.dawn
     : images.night;
@@ -20,61 +21,67 @@ function show() {
     ari.onerror = null;
     ari.src = images.mark;
   };
-  ari.src = images.ari;
+  if (!ari.hasAttribute("src")) ari.src = images.ari;
   screen.hidden = false;
   root.inert = true;
+  return sky;
 }
 
-function warmImages() {
-  return new Promise<void>((resolve) => {
-    let worker: Worker;
-    try {
-      worker = new Worker(new URL("./preload.worker.ts", import.meta.url), {
-        type: "module",
-        name: "agenda-assets",
-      });
-    } catch {
-      resolve();
-      return;
-    }
-    const finish = () => {
-      worker.terminate();
-      resolve();
-    };
-    worker.onerror = finish;
+function warmImages(sky: string) {
+  try {
+    const worker = new Worker(new URL("./preload.worker.ts", import.meta.url), {
+      type: "module",
+      name: "agenda-assets",
+    });
+    const stop = () => worker.terminate();
+    worker.onerror = stop;
     worker.onmessage = ({ data }) => {
-      bar.max = data.total + 2;
-      bar.value = data.done;
-      if (data.done === data.total) finish();
+      if (!started) {
+        bar.max = data.total + 1;
+        bar.value = data.done;
+      }
+      if (data.done === data.total) stop();
     };
-    stopWorker = finish;
-  });
+    worker.postMessage(sky);
+  } catch {
+    // Optional public artwork can still load on demand.
+  }
 }
-let stopWorker: (() => void) | undefined;
+
+let started = false;
+let delayed: number | undefined;
+function sessionChanged(checking: boolean) {
+  window.clearTimeout(delayed);
+  if (checking) {
+    if (screen.hidden || !screen.isConnected) {
+      // Fast session renewals need no visual interruption.
+      delayed = window.setTimeout(() => {
+        bar.removeAttribute("value");
+        show();
+      }, 250);
+    }
+    return;
+  }
+  started = true;
+  root.inert = false;
+  screen.remove();
+}
+
 async function start() {
-  if (first) show();
-  const assets = first ? warmImages() : undefined;
-  const sections = first
-    ? import("./sections")
-        .then((module) => module.preloadSections())
-        .catch(() => undefined)
-    : undefined;
-  let timer: number | undefined;
+  if (first) {
+    const sky = show();
+    warmImages(sky);
+  }
   try {
     const app = await import("./main");
-    if (first) {
-      // Optional preloads must never trap the user on the splash.
-      const budget = new Promise<void>((resolve) => {
-        timer = window.setTimeout(resolve, 6000);
-      });
-      await Promise.race([Promise.all([assets, sections]), budget]);
-      bar.value = bar.max - 1;
-
-      await Promise.race([app.sessionChecked, budget]);
-    }
-    root.inert = false;
-    screen.remove();
+    app.watchSession(sessionChanged);
+    // Keep optional downloads out of the path to the first interactive view.
+    if (first)
+      void import("./sections")
+        .then((module) => module.preloadSections())
+        .catch(() => undefined);
   } catch {
+    window.clearTimeout(delayed);
     show();
     status.textContent =
       "No se pudo iniciar la aplicación. Comprueba tu conexión.";
@@ -82,9 +89,6 @@ async function start() {
     retry.hidden = false;
     retry.onclick = () => location.reload();
     retry.focus();
-  } finally {
-    clearTimeout(timer);
-    stopWorker?.();
   }
 }
 void start();

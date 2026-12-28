@@ -131,7 +131,7 @@ export function AgendaApp({
   nluTransport,
   showPendingAgendaTools = false,
 }: {
-  onSessionChecked?(): void;
+  onSessionChecked?(checking: boolean): void;
   nluTransport?: NluTransport;
   showPendingAgendaTools?: boolean;
 } = {}) {
@@ -141,7 +141,7 @@ export function AgendaApp({
   const t: Messages = messages[locale];
   const [stage, setStage] = useState<Stage>("checking");
   useEffect(() => {
-    if (stage !== "checking") onSessionChecked?.();
+    onSessionChecked?.(stage === "checking");
   }, [stage, onSessionChecked]);
   const [email, setEmail] = useState("");
   const [visiblePassword, setVisiblePassword] = useState(false);
@@ -860,7 +860,7 @@ export function AgendaApp({
           />
         </>
       )}
-      {stage !== "ready" && (
+      {stage !== "ready" && stage !== "checking" && (
         <header className="topbar">
           <div className="brand">
             <AgendaLogo />
@@ -876,8 +876,7 @@ export function AgendaApp({
       >
         {stage === "login" && <AriLogin />}
         {stage === "checking" && (
-          <p role="status">
-            <LoadingSkeleton shape="session" />
+          <p role="status" className="av-skeleton-label">
             {t.checking}
           </p>
         )}

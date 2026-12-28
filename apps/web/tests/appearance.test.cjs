@@ -69,7 +69,7 @@ test("appearance updates the calendar and individual colors without modifying ap
           body: '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div>',
         });
       if (
-        /^\/(ari\.webp|agenda-mark\.webp|agenda-virtual\.webp|ari-landscapes\/[\w-]+\.webp)$/.test(
+        /^\/(ari-compact\.webp|agenda-mark\.webp|agenda-virtual\.webp|ari-landscapes\/[\w-]+\.webp)$/.test(
           path,
         )
       )
@@ -342,7 +342,7 @@ test("appearance updates the calendar and individual colors without modifying ap
     assert.equal(
       new URL(await page.locator(".av-mascot").getAttribute("src"), page.url())
         .pathname,
-      "/ari.webp",
+      "/ari-compact.webp",
     );
     assert.equal(await page.locator(".calendar-empty-day").count(), 0);
     for (const [view, content] of [
