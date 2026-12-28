@@ -405,6 +405,24 @@ test("appearance updates the calendar and individual colors without modifying ap
       [["visual-accent", brand.swatches.forest]],
     );
     assert.deepEqual(writes, []);
+    await openSettings();
+    await page.getByLabel("Color principal personalizado").fill("#123456");
+    await page.getByRole("slider").press("End");
+    // Flush pending writes before the debounce when the page hides.
+    const accentSaved = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/appointment-colors/update") &&
+        response.request().postDataJSON().target === "visual-accent",
+    );
+    const washSaved = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/appointment-colors/update") &&
+        response.request().postDataJSON().target === "visual-wash",
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+    await Promise.all([accentSaved, washSaved]);
+    assert.equal(preferences.get("visual-accent"), "#123456");
+    assert.equal(preferences.get("visual-wash"), 12);
   } finally {
     await browser.close();
   }
