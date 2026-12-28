@@ -70,14 +70,12 @@ async function replay(
           );
         }
         await act(async () =>
-          ui
-            .child(AppointmentSchedule)!
-            .change({
-              day: "2030-03-01",
-              from: omit === "startsAt" ? "" : "09:00",
-              until: es ? "10:00" : "",
-              endDay: "",
-            }),
+          ui.child(AppointmentSchedule)!.change({
+            day: "2030-03-01",
+            from: omit === "startsAt" ? "" : "09:00",
+            until: es ? "10:00" : "",
+            endDay: "",
+          }),
         );
         await ui.change(es ? "Modalidad" : "Modality", mode);
         await ui.change(es ? "Prioridad" : "Priority", "URGENT");
