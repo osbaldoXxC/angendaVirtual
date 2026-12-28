@@ -47,7 +47,7 @@ function editorInstant(value: string | null | undefined, timeZone: string) {
 }
 
 // Match both offsets on a daylight-saving transition. Never choose silently between two instants.
-function resolveTime(wall: string, zone: string) {
+export function resolveTime(wall: string, zone: string) {
   const time = Date.parse(wall + "Z");
   if (!Number.isFinite(time)) return "";
   const offsets = new Set<string>();

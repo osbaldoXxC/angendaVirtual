@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { CreateCategorySelector } from "./CreateCategorySelector";
 import { CustomModalitySelector } from "./CustomModalitySelector";
+import { resolveTime, timeZones } from "./AppointmentEditor";
+import { AppointmentSchedule, type LocalSchedule } from "./AppointmentSchedule";
 import { post } from "./http";
 import type { Locale } from "./messages";
 export function DelegatedCreate({
@@ -24,9 +26,13 @@ export function DelegatedCreate({
     phoneNumber: "",
     modality: "IN_PERSON",
     priority: "NORMAL",
-    timeZone: "",
-    startsAt: "",
-    endsAt: "",
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  });
+  const [schedule, setSchedule] = useState<LocalSchedule>({
+    day: "",
+    from: "",
+    until: "",
+    endDay: "",
   });
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [customModalityId, setCustomModalityId] = useState("");
@@ -129,7 +135,8 @@ export function DelegatedCreate({
       !draft.reason.trim() ||
       !draft.place.trim() ||
       !draft.timeZone.trim() ||
-      !draft.startsAt.trim() ||
+      !schedule.day ||
+      !schedule.from ||
       (draft.modality === "CUSTOM" && !customModalityId) ||
       (draft.modality === "IN_PERSON" && !draft.address.trim())
     ) {
@@ -137,6 +144,31 @@ export function DelegatedCreate({
         es
           ? "Completa los campos requeridos."
           : "Complete the required fields.",
+      );
+      return;
+    }
+    const instant = (day: string, time: string) =>
+      resolveTime(
+        day + "T" + time + (time.length === 5 ? ":00" : ""),
+        draft.timeZone,
+      );
+    const startsAt = instant(schedule.day, schedule.from);
+    const endsAt = schedule.until
+      ? instant(schedule.endDay || schedule.day, schedule.until)
+      : "";
+    if (!startsAt || (schedule.until && !endsAt)) {
+      setMessage(
+        es
+          ? "Esa hora no existe o se repite en la zona elegida. Elige otra hora."
+          : "This time is missing or ambiguous in this time zone. Choose another time.",
+      );
+      return;
+    }
+    if (endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) {
+      setMessage(
+        es
+          ? "El fin debe ser posterior al inicio."
+          : "The end must be after the start.",
       );
       return;
     }
@@ -155,8 +187,8 @@ export function DelegatedCreate({
       priority: draft.priority,
       ...(categoryIds.length ? { categoryIds } : {}),
       timeZone: draft.timeZone,
-      startsAt: draft.startsAt,
-      ...(draft.endsAt.trim() ? { endsAt: draft.endsAt } : {}),
+      startsAt,
+      ...(endsAt ? { endsAt } : {}),
     };
     setPending(body);
     void send(body);
@@ -178,8 +210,8 @@ export function DelegatedCreate({
         <>
           <p>
             {es
-              ? "Se creará como compartida. Escribe horas con zona y desplazamiento explícitos, por ejemplo 2026-12-12T09:00:00-06:00 y America/Guatemala."
-              : "The appointment will be shared. Enter timestamps with an explicit offset and an IANA time zone."}
+              ? "El propietario y todos sus asistentes actuales y futuros podrán ver esta cita."
+              : "The owner and all current and future assistants will see this appointment."}
           </p>
           {message && <p role="status">{message}</p>}
           <fieldset disabled={busy || !!pending}>
@@ -189,17 +221,6 @@ export function DelegatedCreate({
                 ["reason", es ? "Motivo" : "Reason"],
                 ["place", es ? "Lugar" : "Place"],
                 ["address", es ? "Dirección" : "Address"],
-                ["timeZone", es ? "Zona IANA" : "IANA time zone"],
-                [
-                  "startsAt",
-                  es ? "Inicio con desplazamiento" : "Start with offset",
-                ],
-                [
-                  "endsAt",
-                  es
-                    ? "Fin con desplazamiento (opcional)"
-                    : "End with offset (optional)",
-                ],
               ] as const
             ).map(([key, label]) => (
               <label key={key}>
@@ -210,6 +231,27 @@ export function DelegatedCreate({
                 />
               </label>
             ))}
+            <label>
+              {es ? "Zona horaria" : "Time zone"}
+              <select
+                value={draft.timeZone}
+                onChange={(e) => update("timeZone", e.target.value)}
+              >
+                {Array.from(new Set([...timeZones, draft.timeZone])).map(
+                  (zone) => (
+                    <option key={zone} value={zone}>
+                      {zone.replaceAll("_", " ")}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            <AppointmentSchedule
+              locale={locale}
+              value={schedule}
+              change={setSchedule}
+              removeEnd={false}
+            />
             <label>
               {es ? "Modalidad" : "Modality"}
               <select

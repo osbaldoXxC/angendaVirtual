@@ -207,6 +207,13 @@ function Audience({
           {es
             ? "Todos los asistentes actuales y futuros"
             : "All current and future assistants"}
+          {choice === "all" && (
+            <small>
+              {es
+                ? "También podrán verla quienes acepten una invitación más adelante."
+                : "Anyone who accepts a later invitation will also see it."}
+            </small>
+          )}
         </label>
       )}
     </>

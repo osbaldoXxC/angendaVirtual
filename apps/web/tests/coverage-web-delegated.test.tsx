@@ -1,6 +1,7 @@
 import { act } from "react";
 import { it, expect, vi } from "vitest";
 import { mount } from "./coverage-web-controls";
+import { AppointmentSchedule } from "../src/AppointmentSchedule";
 import { DelegatedCreate } from "../src/DelegatedCreate";
 import { CreateCategorySelector } from "../src/CreateCategorySelector";
 import { CustomModalitySelector } from "../src/CustomModalitySelector";
@@ -24,8 +25,7 @@ const labels = {
   title: ["Título", "Title"],
   reason: ["Motivo", "Reason"],
   place: ["Lugar", "Place"],
-  timeZone: ["Zona IANA", "IANA time zone"],
-  startsAt: ["Inicio con desplazamiento", "Start with offset"],
+  timeZone: ["Zona horaria", "Time zone"],
 };
 const endsAt = "2030-03-01T10:00:00-06:00";
 async function replay(
@@ -62,15 +62,26 @@ async function replay(
         expect(ui.button(create)).toBeDefined();
         break;
       case "fill":
-        for (const [k, v] of Object.entries(values))
+        for (const [k, v] of Object.entries(values)) {
+          if (k === "startsAt") continue;
           await ui.change(
             labels[k as keyof typeof labels][es ? 0 : 1],
             omit === k ? "" : v,
           );
+        }
+        await act(async () =>
+          ui
+            .child(AppointmentSchedule)!
+            .change({
+              day: "2030-03-01",
+              from: omit === "startsAt" ? "" : "09:00",
+              until: es ? "10:00" : "",
+              endDay: "",
+            }),
+        );
         await ui.change(es ? "Modalidad" : "Modality", mode);
         await ui.change(es ? "Prioridad" : "Priority", "URGENT");
         if (es) {
-          await ui.change("Fin con desplazamiento", endsAt);
           await act(async () =>
             ui.child(CreateCategorySelector)!.onChange([category]),
           );

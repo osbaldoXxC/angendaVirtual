@@ -176,6 +176,27 @@ window.show(true);`,
     await page.getByText("El historial está vacío").waitFor();
     await page.evaluate(() => window.show(false));
     await page.getByLabel("Agenda de").selectOption({ label: "Luna 425172" });
+    const disclosure = page.getByText("Crear una cita o consultar fechas", {
+      exact: true,
+    });
+    await disclosure.click();
+    const create = button("Crear cita para este propietario");
+    await create.click();
+    const editor = page.locator("section").filter({ has: create }).last();
+    await editor.getByLabel("Título", { exact: true }).fill("Prueba");
+    await editor.getByLabel("Motivo", { exact: true }).fill("Revisión");
+    await editor.getByLabel("Lugar", { exact: true }).fill("Oficina");
+    await editor.getByLabel("Dirección", { exact: true }).fill("Calle 1");
+    await editor.getByLabel("Fecha", { exact: true }).fill("2030-03-01");
+    await editor.getByLabel("Hora de inicio").fill("10:00");
+    await editor.getByLabel("Hora de fin").fill("09:00");
+    await editor
+      .getByRole("button", { name: "Crear cita", exact: true })
+      .click();
+    await editor.getByText("El fin debe ser posterior al inicio.").waitFor();
+    await check();
+    assert.equal(writes.length, 0);
+    await disclosure.click();
     await page.getByRole("button", { name: /Visita de obra/ }).click();
     await button("Confirmar recibido").waitFor();
     await button("Solicitar cambio").click();

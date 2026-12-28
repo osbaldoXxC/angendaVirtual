@@ -433,12 +433,17 @@ export function TeamAction({
           {action === "accept" && (
             <label>
               {t.token}
+              <small>
+                {es
+                  ? "Usa el código recibido en el correo de esta cuenta. Vence a las 48 horas y solo sirve una vez."
+                  : "Use the code sent to this account’s email. It expires in 48 hours and works once."}
+              </small>
               <input
                 type="password"
                 required
                 autoComplete="off"
                 value={token}
-                onChange={(e) => setToken(e.target.value)}
+                onChange={(e) => setToken(e.target.value.trim())}
               />
             </label>
           )}
