@@ -26,6 +26,10 @@ test("first entry warms public assets, navigation preserves the layout and reloa
     const requests = [],
       errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    const main = built.output.find((file) => file.name === "main");
+    assert.ok(Buffer.byteLength(main.code) < 500_000);
+    assert.ok(main.imports.some((path) => path.includes("react-runtime-")));
+    const mainGate = Promise.withResolvers();
     let gate = Promise.withResolvers();
     const origin = "https://startup.test";
     await page.route("**/*", async (route) => {
@@ -33,6 +37,7 @@ test("first entry warms public assets, navigation preserves the layout and reloa
       if (url.origin !== origin) return route.abort();
       const path = url.pathname;
       requests.push(path);
+      if (path === "/" + main.fileName) await mainGate.promise;
       if (path.startsWith("/api/")) {
         if (path === "/api/v1/auth/sessions") await gate.promise;
         return route.fulfill({
@@ -78,12 +83,19 @@ test("first entry warms public assets, navigation preserves the layout and reloa
         attributeFilter: ["hidden"],
       });
     });
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(origin + "/?seccion=avisos", {
       waitUntil: "domcontentloaded",
     });
     const splash = page.locator("#app-startup");
     await splash.waitFor();
     assert.equal(await page.locator("#root").evaluate((el) => el.inert), true);
+    const mascot = splash.locator("img");
+    await mascot.evaluate((img) => img.decode());
+    const beforeMain = await mascot.boundingBox();
+    mainGate.resolve();
+    await page.locator(".agenda-app").waitFor({ state: "attached" });
+    assert.deepEqual(await mascot.boundingBox(), beforeMain);
     await page.waitForFunction(
       () => document.querySelector("#app-startup progress")?.value > 0,
     );
@@ -145,6 +157,8 @@ test("first entry warms public assets, navigation preserves the layout and reloa
         path,
       );
     }
+    const scripts = () => requests.filter((url) => url.endsWith(".js"));
+    const warmedScripts = scripts();
     const teamNode = await preparedTeam.elementHandle();
     const rail = await page.locator(".av-rail").elementHandle();
     await nav("Agenda");
@@ -175,6 +189,7 @@ test("first entry warms public assets, navigation preserves the layout and reloa
     await nav("Equipo");
     await page.locator(".av-requests .team-empty").first().waitFor();
     assert.equal(reads(), before);
+    assert.deepEqual(scripts(), warmedScripts);
     assert.ok(
       await teamNode.evaluate(
         (el) => el === document.querySelector(".av-requests nav.team-tabs"),

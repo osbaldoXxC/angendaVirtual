@@ -1,5 +1,9 @@
 # Tablero de tareas
 
+### W02-UX · Optimización de arranque y escala de Ari
+
+IN_PROGRESS · 94edd19 · Codex. Mismo lease local. Archivos permitidos TASKS.md, apps/web/vite.config.ts, apps/web/src/{AgendaApp.tsx,startup.css,ui-primitives.css,interface-scale.css}, apps/web/tests/startup.test.cjs. Medición, separación de dependencias, exclusión de herramientas pendientes en el build público, escala estable y pruebas de navegación persistente. Sin publicación ni nuevas dependencias.
+
 ### W02-UX · Parche de agenda y contratos web
 
 2026-12-28 · Windows, Edge y PostgreSQL sintético. AP1073–AP1077 y cobertura agregada PARTIAL. Subáreas aisladas de implementación (citas, horarios, visual), inventario (acceso, agendaapi, equipoapi, ariapi) y campaña consolidada (tester validacion_cinco). Codex integró y verificó el parche. Sin telemetría de consumo por modelo.

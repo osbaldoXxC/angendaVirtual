@@ -140,12 +140,14 @@ function PreparedView({
 export function AgendaApp({
   onSessionChecked,
   nluTransport,
-  showPendingAgendaTools = false,
+  showPendingAgendaTools: previewTools = false,
 }: {
   onSessionChecked?(checking: boolean): void;
   nluTransport?: NluTransport;
   showPendingAgendaTools?: boolean;
 } = {}) {
+  // Preview-only panels stay available to development and test harnesses.
+  const showPendingAgendaTools = import.meta.env?.PROD ? false : previewTools;
   const [locale, setLocale] = useState<Locale>("es-MX");
   const [theme, updateTheme] = useState<ThemePreference>(readTheme);
   function setTheme(value: ThemePreference) {
@@ -1850,113 +1852,107 @@ export function AgendaApp({
                   </div>
                 </AppointmentDetailDialog>
               </details>
-              <details
-                className="av-disclosure"
-                hidden={!showPendingAgendaTools}
-              >
-                <summary>{es ? "Buscar citas" : "Search appointments"}</summary>
-                <div
-                  className="av-tools av-search"
-                  ref={searchArea}
-                  tabIndex={-1}
-                >
-                  <div className="av-filters">
-                    {[
-                      ["text", es ? "Texto" : "Text"],
-                      ["dates", es ? "Fechas" : "Dates"],
-                    ].map(([mode, label]) => (
-                      <button
-                        type="button"
-                        key={mode}
-                        aria-pressed={searchMode === mode}
-                        onClick={() => setSearchMode(mode)}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  <div hidden={searchMode !== "text"}>
-                    <AppointmentSearch
-                      key={`text-${searchEpoch}`}
-                      locale={locale}
-                      openDisabled={
-                        busy ||
-                        editor !== null ||
-                        assignOpen ||
-                        privacyOpen ||
-                        shareOpen ||
-                        remindersOpen
-                      }
-                      onOpenTimed={forActiveSession((id) => {
-                        setIdentifier(id);
-                        void find(null, id);
-                      })}
-                      onUnauthorized={expireSession}
-                    />
-                  </div>
-                  <div hidden={searchMode !== "dates"}>
-                    <DateRangeSearch
-                      key={`range-${searchEpoch}`}
-                      locale={locale}
-                      openDisabled={
-                        busy ||
-                        editor !== null ||
-                        assignOpen ||
-                        privacyOpen ||
-                        shareOpen ||
-                        remindersOpen
-                      }
-                      onOpenTimed={forActiveSession((id) => {
-                        setIdentifier(id);
-                        void find(null, id);
-                      })}
-                      onUnauthorized={expireSession}
-                    />
-                  </div>
-                </div>
-              </details>
-              <details
-                className="av-disclosure"
-                hidden={!showPendingAgendaTools}
-              >
-                <summary>{es ? "Disponibilidad" : "Availability"}</summary>
-                <div className="av-tools">
-                  <Availability
-                    locale={locale}
-                    onUnauthorized={expireSession}
-                  />
-                </div>
-              </details>
-              <details
-                className="av-disclosure"
-                hidden={!showPendingAgendaTools}
-              >
-                <summary>{es ? "Papelera" : "Trash"}</summary>
-                <div className="av-tools">
-                  <DeletedAppointments
-                    locale={locale}
-                    onUnauthorized={expireSession}
-                    onChanged={() => void loadAppointments()}
-                  />
-                </div>
-              </details>
-              <details
-                className="av-disclosure av-civil"
-                hidden={!showPendingAgendaTools}
-              >
-                <summary>
-                  {es
-                    ? "Citas sin hora, de día completo y series"
-                    : "Date-only, all-day and recurring appointments"}
-                </summary>
-                <div tabIndex={-1} className="av-tools av-civil">
-                  <CivilAppointments
-                    locale={locale}
-                    calendarId={calendarId}
-                    onUnauthorized={expireSession}
-                  />
-                </div>
-              </details>
+              {showPendingAgendaTools && (
+                <>
+                  <details className="av-disclosure">
+                    <summary>
+                      {es ? "Buscar citas" : "Search appointments"}
+                    </summary>
+                    <div
+                      className="av-tools av-search"
+                      ref={searchArea}
+                      tabIndex={-1}
+                    >
+                      <div className="av-filters">
+                        {[
+                          ["text", es ? "Texto" : "Text"],
+                          ["dates", es ? "Fechas" : "Dates"],
+                        ].map(([mode, label]) => (
+                          <button
+                            type="button"
+                            key={mode}
+                            aria-pressed={searchMode === mode}
+                            onClick={() => setSearchMode(mode)}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <div hidden={searchMode !== "text"}>
+                        <AppointmentSearch
+                          key={`text-${searchEpoch}`}
+                          locale={locale}
+                          openDisabled={
+                            busy ||
+                            editor !== null ||
+                            assignOpen ||
+                            privacyOpen ||
+                            shareOpen ||
+                            remindersOpen
+                          }
+                          onOpenTimed={forActiveSession((id) => {
+                            setIdentifier(id);
+                            void find(null, id);
+                          })}
+                          onUnauthorized={expireSession}
+                        />
+                      </div>
+                      <div hidden={searchMode !== "dates"}>
+                        <DateRangeSearch
+                          key={`range-${searchEpoch}`}
+                          locale={locale}
+                          openDisabled={
+                            busy ||
+                            editor !== null ||
+                            assignOpen ||
+                            privacyOpen ||
+                            shareOpen ||
+                            remindersOpen
+                          }
+                          onOpenTimed={forActiveSession((id) => {
+                            setIdentifier(id);
+                            void find(null, id);
+                          })}
+                          onUnauthorized={expireSession}
+                        />
+                      </div>
+                    </div>
+                  </details>
+                  <details className="av-disclosure">
+                    <summary>{es ? "Disponibilidad" : "Availability"}</summary>
+                    <div className="av-tools">
+                      <Availability
+                        locale={locale}
+                        onUnauthorized={expireSession}
+                      />
+                    </div>
+                  </details>
+                  <details className="av-disclosure">
+                    <summary>{es ? "Papelera" : "Trash"}</summary>
+                    <div className="av-tools">
+                      <DeletedAppointments
+                        locale={locale}
+                        onUnauthorized={expireSession}
+                        onChanged={() => void loadAppointments()}
+                      />
+                    </div>
+                  </details>
+                  <details className="av-disclosure av-civil">
+                    <summary>
+                      {es
+                        ? "Citas sin hora, de día completo y series"
+                        : "Date-only, all-day and recurring appointments"}
+                    </summary>
+                    <div tabIndex={-1} className="av-tools av-civil">
+                      <CivilAppointments
+                        locale={locale}
+                        calendarId={calendarId}
+                        onUnauthorized={expireSession}
+                      />
+                    </div>
+                  </details>
+                </>
+              )}
             </div>
             <PreparedView
               visible={page === "alerts"}

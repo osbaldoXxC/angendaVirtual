@@ -73,6 +73,19 @@ const unavailableApi: Plugin = {
 export default defineConfig({
   esbuild: { jsx: "automatic" },
   plugins: [unavailableApi, brandCache],
+  build: {
+    rollupOptions: {
+      output: {
+        // Keep the framework cacheable across UI changes. Vite preloads static
+        // imports alongside main without mounting a second React tree.
+        onlyExplicitManualChunks: true,
+        manualChunks(id) {
+          if (/[/]node_modules[/](react|react-dom|scheduler)[/]/.test(id))
+            return "react-runtime";
+        },
+      },
+    },
+  },
   server: {
     host: "127.0.0.1",
     ...(tlsKey && tlsCert
