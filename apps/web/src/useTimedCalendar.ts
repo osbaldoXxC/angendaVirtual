@@ -18,7 +18,13 @@ export function useTimedCalendar(
   refreshKey: unknown,
   onUnauthorized: () => void,
 ) {
-  const [items, setItems] = useState<Item[]>([]);
+  // Keep only the currently displayed interval while refreshing it. The
+  // snapshot is presentation-only until the server confirms the new page.
+  const range = start + "/" + end;
+  const [page, setPage] = useState<{ range: string; items: Item[] } | null>(
+    null,
+  );
+  const snapshot = page?.range === range ? page.items : undefined;
   const [cursor, setCursor] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const generation = useRef(0),
@@ -42,8 +48,14 @@ export function useTimedCalendar(
       );
       if (turn !== generation.current) return;
       if (response.status === 401) {
+        setPage(null);
+        setCursor(null);
         unauthorized.current();
         return;
+      }
+      if (response.status === 403) {
+        setPage(null);
+        setCursor(null);
       }
       if (!response.ok) throw Error();
       const data = await response.json();
@@ -70,18 +82,27 @@ export function useTimedCalendar(
         )
       )
         throw Error();
-      setItems((old) => (next ? [...old, ...data.items] : data.items));
+      setPage((old) => ({
+        range,
+        items:
+          next && old?.range === range
+            ? [...old.items, ...data.items]
+            : data.items,
+      }));
       setCursor(data.nextCursor);
       setState("ready");
     } catch {
-      if (turn === generation.current) setState("error");
+      if (turn === generation.current) {
+        if (!next) setPage(null);
+        setState("error");
+      }
     } finally {
       if (active.current === turn) active.current = null;
     }
   }
   useEffect(() => {
     const turn = ++generation.current;
-    setItems([]);
+    setPage((old) => (old?.range === range ? old : null));
     setCursor(null);
     void load(turn);
     return () => {
@@ -90,12 +111,13 @@ export function useTimedCalendar(
   }, [start, end, refreshKey]);
   function refresh() {
     const turn = ++generation.current;
-    setItems([]);
+
     setCursor(null);
     void load(turn);
   }
   return {
-    items,
+    items: state === "loading" && !cursor ? [] : (snapshot ?? []),
+    snapshot,
     cursor,
     state,
     refresh,

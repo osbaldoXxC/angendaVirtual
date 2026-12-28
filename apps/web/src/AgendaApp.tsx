@@ -464,17 +464,23 @@ export function AgendaApp({
     };
   }
 
+  const [creation, setCreation] = useState<"timed" | "civil" | null>(null);
   const [rangeRevision, refreshRange] = useState(0);
   const loadAppointments = useCallback(
-    async (next?: string, initial = false) => {
+    async (
+      next?: string,
+      initial = false,
+      created: "timed" | "civil" | null = null,
+    ) => {
       if (activeTurn !== generation.current) return;
+      if (!next) setCreation(created);
       if (!next && !initial) refreshRange((value) => value + 1);
       const request = ++listRequest.current;
       const current = () =>
         activeTurn === generation.current && request === listRequest.current;
       setListStatus("loading");
       if (!next) {
-        setAppointments([]);
+        if (!created) setAppointments([]);
         setCursor(null);
         setCalendarId("");
       }
@@ -1160,6 +1166,8 @@ export function AgendaApp({
               {(showAgenda || prepareViews) && (
                 <Activity mode={showAgenda ? "visible" : "hidden"}>
                   <CalendarViews
+                    key={currentSession}
+                    creation={creation}
                     rangeRevision={rangeRevision}
                     civilRevision={civilRevision}
                     onAri={
@@ -1253,7 +1261,9 @@ export function AgendaApp({
                       </h2>
                       {listStatus === "loading" && (
                         <p role="status">
-                          <LoadingSkeleton shape="list" />
+                          <LoadingSkeleton
+                            shape={creation || cursor ? "event" : "list"}
+                          />
                           {t.loadingList}
                         </p>
                       )}
@@ -1277,6 +1287,7 @@ export function AgendaApp({
                             <button
                               type="button"
                               disabled={
+                                listStatus === "loading" ||
                                 editor !== null ||
                                 assignOpen ||
                                 privacyOpen ||
@@ -1728,7 +1739,7 @@ export function AgendaApp({
                           onCivilCreated={forActiveSession(() => {
                             refreshCivil((revision) => revision + 1);
                             setEditor(null);
-                            void loadAppointments();
+                            void loadAppointments(undefined, false, "civil");
                           })}
                           onPeople={() => go("requests")}
                           calendarId={calendarId}
@@ -1737,7 +1748,11 @@ export function AgendaApp({
                           onUnauthorized={expireSession}
                           onChanged={forActiveSession(() => {
                             setAppointment(null);
-                            void loadAppointments();
+                            void loadAppointments(
+                              undefined,
+                              false,
+                              editor === "create" ? "timed" : null,
+                            );
                           })}
                         />
                       )}
@@ -1855,8 +1870,9 @@ export function AgendaApp({
             </div>
             <PreparedView visible={page === "alerts"} prepare={prepareViews}>
               <div hidden={page !== "alerts"} className="av-tools av-alerts">
-                <Suspense fallback={<LoadingSkeleton locale={locale} />}>
+                <Suspense fallback={null}>
                   <NotificationInbox
+                    expectedUnread={unread}
                     active
                     readIds={readIds.current}
                     onCount={setUnread}

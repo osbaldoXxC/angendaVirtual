@@ -1,5 +1,9 @@
 # Tablero de tareas
 
+### W02-UX · Actualización incremental
+
+IN_PROGRESS · Codex · base df144d4. Caché en RAM del intervalo visible por sesión, revalidación de las citas, estados de carga por fila y buzón sin filas ficticias. Alcance: TASKS.md, apps/web/src/AgendaApp.tsx, apps/web/src/CalendarViews.tsx, apps/web/src/useTimedCalendar.ts, apps/web/src/useCivilCalendar.ts, apps/web/src/NotificationInbox.tsx, apps/web/src/loading.css, apps/web/tests/loading-skeleton.test.cjs. Sin persistencia privada en disco ni cambios de permisos.
+
 ### W02-UX · Preparar vistas antes de navegar
 
 IN_PROGRESS · Codex · base 5571f28. Petición del propietario para preparar en segundo plano las vistas principales y reducir saltos al cambiar de pestaña. Alcance: `apps/web/src/AgendaApp.tsx`, `apps/web/src/sections.ts`, `apps/web/src/bootstrap.ts`, `apps/web/tests/startup.test.cjs`, `TASKS.md`. React Activity sobre las dependencias existentes. La preparación oculta no debe activar solicitudes privadas, reproducción ni grabación. No se almacenan datos privados en disco.

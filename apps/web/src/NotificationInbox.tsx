@@ -28,6 +28,7 @@ const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function NotificationInbox({
   active = false,
+  expectedUnread = 0,
   onOpen,
   onSettings,
   onRequest,
@@ -38,6 +39,7 @@ export function NotificationInbox({
   onUnauthorized,
 }: {
   active?: boolean;
+  expectedUnread?: number;
   onOpen?: OpenAppointment;
   onSettings?(): void;
   onRequest?(id: string): void;
@@ -55,6 +57,7 @@ export function NotificationInbox({
   const [listState, setListState] = useState<
     "idle" | "ready" | "denied" | "error"
   >("idle");
+  const [loadingList, setLoadingList] = useState(false);
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState<{
     id: string;
@@ -131,11 +134,8 @@ export function NotificationInbox({
     if (flight.current) return;
     flight.current = true;
     setBusy(true);
-    setListState("idle");
-    if (!next) {
-      setItems([]);
-      setCursor(null);
-    }
+    setLoadingList(true);
+    if (listState !== "ready") setListState("idle");
     clearDetails();
     const turn = generation.current;
     try {
@@ -200,6 +200,7 @@ export function NotificationInbox({
     } finally {
       if (turn === generation.current) {
         flight.current = false;
+        setLoadingList(false);
         setBusy(false);
       }
     }
@@ -424,6 +425,10 @@ export function NotificationInbox({
   useEffect(() => {
     if (active && (selected || detailMessage)) detailRef.current?.focus();
   }, [active, selected, detailMessage]);
+  const missing =
+    !loadingList ||
+    !!cursor ||
+    expectedUnread > items.filter((row) => !seen.has(row.id)).length;
   const inbox = (
     <section className="av-inbox" aria-labelledby={headingId}>
       <h2 className="av-icon-label" id={headingId}>
@@ -466,8 +471,10 @@ export function NotificationInbox({
         </button>
       </div>
       {busy && (
-        <p role="status">
-          <LoadingSkeleton shape={items.length ? "detail" : "list"} />
+        <p role="status" className={missing ? undefined : "av-skeleton-label"}>
+          {missing && (
+            <LoadingSkeleton shape={loadingList ? "event" : "detail"} />
+          )}
           {es ? "Cargando notificaciones…" : "Loading notifications…"}
         </p>
       )}
@@ -735,6 +742,8 @@ export function NotificationInbox({
                 generation.current++;
                 flight.current = false;
                 setBusy(false);
+                setLoadingList(false);
+                setCursor(null);
                 clearDetails();
                 setItems([]);
                 setListState("idle");

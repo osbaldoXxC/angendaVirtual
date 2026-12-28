@@ -37,6 +37,7 @@ export function CalendarViews({
   onSearch,
   rangeRevision,
   civilRevision,
+  creation,
 }: {
   locale: Locale;
   appointments: Appointment[];
@@ -50,6 +51,7 @@ export function CalendarViews({
   onSearch?: () => void;
   rangeRevision?: number;
   civilRevision?: number;
+  creation?: "timed" | "civil" | null;
 }) {
   const eventStyle = useEventStyle();
   const [civilId, setCivilId] = useState<string | null>(null);
@@ -99,7 +101,21 @@ export function CalendarViews({
   const loading = timed.state === "loading" || civil.state === "loading";
   const failed = timed.state === "error" || civil.state === "error";
   const hasMore = Boolean(timed.cursor || civil.cursor);
-  const empty = !timed.items.length && !civil.items.length;
+  const timedRows = timed.snapshot ?? timed.items;
+  const civilRows = civil.snapshot ?? civil.items;
+  const empty = !timedRows.length && !civilRows.length;
+  const [adding, setAdding] = useState<typeof creation>(null);
+  useEffect(() => {
+    setAdding(creation);
+  }, [rangeRevision, creation]);
+  useEffect(() => {
+    if (!loading) setAdding(null);
+  }, [loading]);
+  const pendingRow =
+    (timed.state === "loading" &&
+      (timed.snapshot === undefined || !!timed.cursor || adding === "timed")) ||
+    (civil.state === "loading" &&
+      (civil.snapshot === undefined || !!civil.cursor || adding === "civil"));
   const periodFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
   const timeFormat = new Intl.DateTimeFormat(locale, {
     dateStyle: "short",
@@ -120,7 +136,7 @@ export function CalendarViews({
   const matches = (day: Date) => {
     const next = addDays(day, 1),
       key = dateKey(day);
-    const scheduled = timed.items
+    const scheduled = timedRows
       .filter((item) => {
         const at = new Date(item.startsAt);
         return item.endsAt
@@ -128,7 +144,7 @@ export function CalendarViews({
           : at >= day && at < next;
       })
       .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
-    const allDay = civil.items.filter((item) =>
+    const allDay = civilRows.filter((item) =>
       item.type === "DATE_ONLY"
         ? item.startDate === key
         : item.startDate <= key && !!item.endDate && key < item.endDate,
@@ -406,7 +422,13 @@ export function CalendarViews({
           </p>
           <div role="status" aria-atomic="true">
             {loading ? (
-              <p>{es ? "Cargando citas…" : "Loading appointments…"}</p>
+              pendingRow ? (
+                <p>{es ? "Cargando citas…" : "Loading appointments…"}</p>
+              ) : (
+                <span className="av-skeleton-label">
+                  {es ? "Actualizando citas…" : "Refreshing appointments…"}
+                </span>
+              )
             ) : failed ? (
               <p>
                 {es
@@ -453,6 +475,7 @@ export function CalendarViews({
               </p>
             ) : null}
           </div>
+          {mode !== "day" && pendingRow && <LoadingSkeleton shape="event" />}
           {mode === "month" && (
             <div className="calendar-weekdays" aria-hidden="true">
               {Array.from({ length: 7 }, (_, index) => {
@@ -513,7 +536,11 @@ export function CalendarViews({
                     <button
                       type="button"
                       aria-haspopup="dialog"
-                      disabled={disabled || civilPending}
+                      disabled={
+                        disabled ||
+                        civilPending ||
+                        (civil.state === "loading" && !civil.cursor)
+                      }
                       onClick={() => setCivilId(item.id)}
                     >
                       {item.title}
@@ -615,7 +642,10 @@ export function CalendarViews({
                         type="button"
                         aria-haspopup="dialog"
                         data-calendar-appointment={item.id}
-                        disabled={disabled}
+                        disabled={
+                          disabled ||
+                          (timed.state === "loading" && !timed.cursor)
+                        }
                         onClick={() => onOpen(item.id)}
                       >
                         {item.title}
@@ -713,9 +743,6 @@ export function CalendarViews({
                         )}
                         {hours.map((hour) => (
                           <div className="calendar-week-slot" key={hour}>
-                            {loading && empty && hour === 9 + (index % 4) && (
-                              <LoadingSkeleton shape="event" />
-                            )}
                             {scheduled
                               .filter((item) => {
                                 const instant = new Date(item.startsAt);
@@ -730,15 +757,11 @@ export function CalendarViews({
                       </>
                     ) : (
                       <>
-                        {loading &&
-                          empty &&
-                          (mode === "day" ? (
-                            <LoadingSkeleton />
-                          ) : (
-                            index % 3 === 1 && <LoadingSkeleton shape="event" />
-                          ))}
                         {scheduled.map(timedEvent)}
                         {civilEvents}
+                        {mode === "day" && pendingRow && (
+                          <LoadingSkeleton shape="event" />
+                        )}
                       </>
                     )}
                   </li>

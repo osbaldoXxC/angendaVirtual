@@ -36,6 +36,8 @@ test("skeletons follow real loads, reduced motion, navigation and errors", async
     }
     const session = hold("/api/v1/auth/sessions");
     const calendar = hold("/api/v1/appointment-search/");
+    let hasNotice = false;
+    let denyCalendar = false;
     await page.route("https://agenda-fixture.test/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
       if (path === "/")
@@ -50,6 +52,39 @@ test("skeletons follow real loads, reduced motion, navigation and errors", async
       )
         return route.fulfill({ path: join(web, "public", path) });
       await gates.get(path);
+      if (path === "/api/v1/appointment-search/") {
+        if (denyCalendar) return route.fulfill({ status: 403 });
+        const more = !!route.request().postDataJSON().cursor;
+        return route.fulfill({
+          json: {
+            items: [
+              {
+                id: more ? "second" : "first",
+                title: more ? "Nueva cita" : "Cena con amigos",
+                priority: "NORMAL",
+                startsAt: "2026-04-15T20:00:00Z",
+                endsAt: null,
+                cancelledAt: null,
+                completedAt: null,
+              },
+            ],
+            nextCursor: more ? null : "more",
+          },
+        });
+      }
+      if (path === "/api/v1/notifications/" && hasNotice)
+        return route.fulfill({
+          json: {
+            items: [
+              {
+                id: "5135bbf0-2262-4366-9398-54ed634dd573",
+                kind: "CHANGE_REQUEST_CREATED",
+                createdAt: "2026-04-15T07:00:00Z",
+              },
+            ],
+            nextCursor: null,
+          },
+        });
       if (path === "/api/v1/reminders/mine")
         return route.fulfill({ status: 503 });
       return route.fulfill({
@@ -97,6 +132,23 @@ test("skeletons follow real loads, reduced motion, navigation and errors", async
     await page.locator(".calendar-days .av-skeleton").first().waitFor();
     calendar();
     await visible.first().waitFor({ state: "hidden" });
+    const dinner = button("Cena con amigos");
+    await dinner.waitFor();
+    const more = hold("/api/v1/appointment-search/");
+    await button("Más citas con hora").click();
+    await waitForShape("event");
+    assert.equal(await visible.count(), 1);
+    assert.ok(await dinner.isVisible());
+    more();
+    await button("Nueva cita").waitFor();
+    const update = hold("/api/v1/appointment-search/");
+    await page.getByText("Más acciones", { exact: true }).first().click();
+    await button("Actualizar citas con hora").click();
+    await page.locator('.calendar-days[aria-busy="true"]').waitFor();
+    assert.ok(await dinner.isVisible());
+    assert.equal(await visible.count(), 0);
+    update();
+    await page.locator('.calendar-days[aria-busy="false"]').waitFor();
     const requests = hold("/api/v1/change-requests/");
     await nav("Equipo");
     await waitForShape("list");
@@ -104,7 +156,10 @@ test("skeletons follow real loads, reduced motion, navigation and errors", async
     await visible.first().waitFor({ state: "hidden" });
     const notices = hold("/api/v1/notifications/");
     await nav("Avisos");
-    await waitForShape("list");
+    await page
+      .locator('.av-inbox ul[aria-busy="true"]')
+      .waitFor({ state: "attached" });
+    assert.equal(await visible.count(), 0);
     await page.setViewportSize({ width: 320, height: 740 });
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth),
@@ -121,8 +176,30 @@ test("skeletons follow real loads, reduced motion, navigation and errors", async
       reducedMotion: "no-preference",
       colorScheme: "light",
     });
-    const refresh = hold("/api/v1/notifications/");
     await button("Notificaciones").click();
+    await page.getByText("Estás al día").waitFor();
+    const empty = hold("/api/v1/notifications/");
+    await button("Actualizar").click();
+    await page
+      .locator('.av-inbox ul[aria-busy="true"]')
+      .waitFor({ state: "attached" });
+    assert.ok(await page.getByText("Estás al día").isVisible());
+    assert.equal(await visible.count(), 0);
+    empty();
+    await page
+      .locator('.av-inbox ul[aria-busy="false"]')
+      .waitFor({ state: "attached" });
+    hasNotice = true;
+    const badge = page.waitForResponse((r) =>
+      r.url().endsWith("/notifications/"),
+    );
+    await nav("Agenda");
+    await badge;
+    await page.waitForFunction(() =>
+      document.querySelector(".av-rail nav")?.textContent.includes("1"),
+    );
+    const refresh = hold("/api/v1/notifications/");
+    await nav("Avisos");
     const row = page.locator(".av-inbox .av-skeleton-row").first();
     await row.waitFor();
     assert.equal(
@@ -130,7 +207,15 @@ test("skeletons follow real loads, reduced motion, navigation and errors", async
       "av-skeleton-pulse",
     );
     refresh();
-    await page.getByText("Estás al día").waitFor();
+    await page.locator(".av-notice-list li").first().waitFor();
+    await nav("Agenda");
+    denyCalendar = true;
+    await page.setViewportSize({ width: 1280, height: 850 });
+    if (!(await button("Actualizar citas con hora").isVisible()))
+      await page.getByText("Más acciones", { exact: true }).first().click();
+    await button("Actualizar citas con hora").click();
+    await page.getByText("No se pudieron cargar todas las citas.").waitFor();
+    assert.equal(await dinner.count(), 0);
     assert.equal(await visible.count(), 0);
   } finally {
     await browser.close();
