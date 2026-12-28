@@ -2,7 +2,9 @@
 
 ### W02-UX · Correcciones de la auditoría de perfil y equipo
 
-IN_PROGRESS · Codex · base e69b465 · AP1059–1082. Alcance local autorizado para los cinco hallazgos. Rutas permitidas: TASKS.md, apps/web/src/{AgendaApp,Collaboration,UserProfile}.tsx, apps/web/tests/profile.test.cjs. Sin cambios de API ni permisos.
+VERIFICADO LOCAL · Codex · base e69b465 · AP1059–1082. Alcance local autorizado para los cinco hallazgos. Rutas permitidas: TASKS.md, apps/web/src/{AgendaApp,Collaboration,UserProfile}.tsx, apps/web/tests/profile.test.cjs. Sin cambios de API ni permisos.
+
+2026-12-27 · Windows y Edge · cf8004d · AP1059–1082 y cobertura agregada PARTIAL. Codex principal ejecutó `pnpm verify` PASS (tipos, lint, Vitest 8744 aprobadas y 37 omitidas, Node/Edge 41 aprobadas). Tester Luna en rama aislada ejecutó `pnpm format:check`, `pnpm --dir apps/web build` y `node --test --test-concurrency=1 apps/web/tests/profile.test.cjs apps/web/tests/team-flow.test.cjs` PASS 2/2. Advertencias de Motion y paquete >500 kB. Regresión con respuestas controladas para revocación al volver, guardado demorado, borrador con foto, usuario ocupado y pegado con arroba. Sin prueba simultánea entre dos usuarios reales, CI, PR ni publicación.
 
 ### W02-UX · Perfil y usuario único
 
