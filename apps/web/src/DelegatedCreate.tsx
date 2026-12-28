@@ -57,7 +57,7 @@ export function DelegatedCreate({
     const turn = generation.current;
     try {
       const response = await post(
-        `/api/v1/appointments/delegated/${encodeURIComponent(ownerId)}`,
+        `/api/v1/appointments/${body.type === "DATE_ONLY" ? "delegated-civil" : "delegated"}/${encodeURIComponent(ownerId)}`,
         {
           ...body,
           ...(confirmation ? { overlapConfirmation: confirmation } : {}),
@@ -133,12 +133,9 @@ export function DelegatedCreate({
       !globalThis.crypto?.randomUUID ||
       !draft.title.trim() ||
       !draft.reason.trim() ||
-      !draft.place.trim() ||
       !draft.timeZone.trim() ||
       !schedule.day ||
-      !schedule.from ||
-      (draft.modality === "CUSTOM" && !customModalityId) ||
-      (draft.modality === "IN_PERSON" && !draft.address.trim())
+      (draft.modality === "CUSTOM" && !customModalityId)
     ) {
       setMessage(
         es
@@ -152,11 +149,14 @@ export function DelegatedCreate({
         day + "T" + time + (time.length === 5 ? ":00" : ""),
         draft.timeZone,
       );
-    const startsAt = instant(schedule.day, schedule.from);
+    const startsAt = schedule.from ? instant(schedule.day, schedule.from) : "";
     const endsAt = schedule.until
       ? instant(schedule.endDay || schedule.day, schedule.until)
       : "";
-    if (!startsAt || (schedule.until && !endsAt)) {
+    if (
+      (schedule.from && !startsAt) ||
+      (schedule.until && (!schedule.from || !endsAt))
+    ) {
       setMessage(
         es
           ? "Esa hora no existe o se repite en la zona elegida. Elige otra hora."
@@ -186,9 +186,9 @@ export function DelegatedCreate({
       ...(draft.modality === "CUSTOM" ? { customModalityId } : {}),
       priority: draft.priority,
       ...(categoryIds.length ? { categoryIds } : {}),
-      timeZone: draft.timeZone,
-      startsAt,
-      ...(endsAt ? { endsAt } : {}),
+      ...(startsAt
+        ? { timeZone: draft.timeZone, startsAt, ...(endsAt ? { endsAt } : {}) }
+        : { type: "DATE_ONLY", startDate: schedule.day }),
     };
     setPending(body);
     void send(body);

@@ -165,9 +165,7 @@ export function CivilEdit({
       !globalThis.crypto?.randomUUID ||
       !draft.title.trim() ||
       !draft.reason.trim() ||
-      !draft.place.trim() ||
-      (draft.modality === "CUSTOM" && !draft.customModalityId) ||
-      (draft.modality === "IN_PERSON" && !draft.address.trim())
+      (draft.modality === "CUSTOM" && !draft.customModalityId)
     ) {
       setMessage(es ? "Revisa los datos." : "Check the details.");
       return;

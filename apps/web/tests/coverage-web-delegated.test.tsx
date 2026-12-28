@@ -73,7 +73,7 @@ async function replay(
           ui.child(AppointmentSchedule)!.change({
             day: "2030-03-01",
             from: omit === "startsAt" ? "" : "09:00",
-            until: es ? "10:00" : "",
+            until: es && omit !== "startsAt" ? "10:00" : "",
             endDay: "",
           }),
         );
@@ -112,18 +112,40 @@ async function replay(
       case "send":
         write.mockReturnValueOnce(submission.promise);
         await ui.press(create);
-        expect(write).toHaveBeenCalledExactlyOnceWith(base, {
-          requestKey: expect.stringMatching(/^[a-f0-9-]{36}$/),
-          ...values,
-          modality: mode,
-          priority: "URGENT",
-          ...(es ? { endsAt, categoryIds: [category] } : {}),
-          ...(mode === "CUSTOM" ? { customModalityId: custom } : {}),
-          ...(mode === "IN_PERSON" ? { address: "Calle 1" } : {}),
-          meetingLink:
-            mode === "VIRTUAL" && !omit ? "https://example.test/a" : null,
-          phoneNumber: mode === "PHONE" && !omit ? "1234" : null,
-        });
+        expect(write).toHaveBeenCalledExactlyOnceWith(
+          omit === "startsAt"
+            ? "/api/v1/appointments/delegated-civil/" + ownerId
+            : base,
+          {
+            requestKey: expect.stringMatching(/^[a-f0-9-]{36}$/),
+            ...Object.fromEntries(
+              Object.entries(values).filter(
+                ([key]) =>
+                  omit !== "startsAt" ||
+                  !["timeZone", "startsAt"].includes(key),
+              ),
+            ),
+            ...(omit === "place" ? { place: "" } : {}),
+            ...(omit === "startsAt"
+              ? { type: "DATE_ONLY", startDate: "2030-03-01" }
+              : {}),
+            modality: mode,
+            priority: "URGENT",
+            ...(es
+              ? {
+                  ...(omit === "startsAt" ? {} : { endsAt }),
+                  categoryIds: [category],
+                }
+              : {}),
+            ...(mode === "CUSTOM" ? { customModalityId: custom } : {}),
+            ...(mode === "IN_PERSON" && omit !== "address"
+              ? { address: "Calle 1" }
+              : {}),
+            meetingLink:
+              mode === "VIRTUAL" && !omit ? "https://example.test/a" : null,
+            phoneNumber: mode === "PHONE" && !omit ? "1234" : null,
+          },
+        );
         expect(ui.button(open)?.disabled).toBe(true);
         break;
       case "expired":
@@ -214,7 +236,9 @@ for (const es of [true, false]) {
     it(lang + mode, () => replay("Saved", es, mode));
   for (const mode of ["PHONE", "VIRTUAL"])
     it(lang + "empty " + mode, () => replay("Saved", es, mode, "contact"));
-  for (const omit of [...Object.keys(values), "custom", "address"])
+  for (const omit of ["place", "startsAt", "address"])
+    it(lang + "optional " + omit, () => replay("Saved", es, "IN_PERSON", omit));
+  for (const omit of ["title", "reason", "timeZone", "custom"])
     it(lang + "missing " + omit, () =>
       replay("Invalid", es, omit === "custom" ? "CUSTOM" : "IN_PERSON", omit),
     );

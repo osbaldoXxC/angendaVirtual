@@ -211,10 +211,8 @@ export function CivilAppointments({
       (!ownerId && !calendarId.trim()) ||
       !draft.title.trim() ||
       !draft.reason.trim() ||
-      !draft.place.trim() ||
       !draft.startDate ||
       (draft.modality === "CUSTOM" && !customModalityId) ||
-      (draft.modality === "IN_PERSON" && !draft.address.trim()) ||
       (draft.type === "ALL_DAY" &&
         (!draft.endDate || draft.endDate <= draft.startDate))
     ) {

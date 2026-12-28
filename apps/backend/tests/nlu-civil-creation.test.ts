@@ -51,6 +51,21 @@ function allDay(
 }
 
 describe("civil NLU literal input", () => {
+  it("accepts an in-person civil appointment without an address", () => {
+    const item = dateOnly();
+    const text = item.text.replace("modalidad virtual", "modalidad presencial");
+    const candidate = fields(text, {
+      EVENT_TITLE: "📅 Visita",
+      DATE: "2028-05-20",
+      EVENT_TYPE: "sin hora",
+      REASON: "revisar cuentas",
+      LOCATION: "oficina",
+      MODALITY: "presencial",
+    });
+    expect(
+      checkedCivilFields(text, candidate.prediction, controls, clock()),
+    ).toMatchObject({ type: "DATE_ONLY", modality: "IN_PERSON" });
+  });
   it("requires the exact priority after a Unicode title and cross-checks the separate controls", () => {
     const item = dateOnly();
     const text = item.text + " con prioridad ALTA.";

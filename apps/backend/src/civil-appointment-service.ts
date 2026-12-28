@@ -16,7 +16,7 @@ const common = {
   requestKey: z.uuid(),
   title: text,
   reason: text,
-  place: text,
+  place: z.string().trim().max(4096).default(""),
   address: text.optional(),
   modality: z
     .enum(["IN_PERSON", "VIRTUAL", "PHONE", "CUSTOM"])
@@ -88,7 +88,6 @@ export async function createOwnedCivilAppointment(
     (input.modality === "CUSTOM") !== !!input.customModalityId ||
     (!!input.meetingLink && input.modality !== "VIRTUAL") ||
     (!!input.phoneNumber && input.modality !== "PHONE") ||
-    (input.modality === "IN_PERSON" && !input.address) ||
     (input.type === "ALL_DAY" && input.endDate <= input.startDate)
   )
     return { status: "invalid" };

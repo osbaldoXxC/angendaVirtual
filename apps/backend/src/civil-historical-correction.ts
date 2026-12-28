@@ -12,7 +12,7 @@ const schema = z.strictObject({
   baseHistoricalRevision: z.number().int().min(0).max(2147483646),
   title: text,
   reason: text,
-  place: text,
+  place: z.string().trim().max(4096).default(""),
   address: text.nullable().optional(),
   meetingLink: text.nullable().optional(),
   phoneNumber: text.nullable().optional(),
@@ -117,7 +117,6 @@ export async function correctPastCivil(
     const phoneNumber =
       input.phoneNumber === undefined ? row.phone_number : input.phoneNumber;
     if (
-      (row.modality === "IN_PERSON" && !address) ||
       (meetingLink && row.modality !== "VIRTUAL") ||
       (phoneNumber && row.modality !== "PHONE")
     )

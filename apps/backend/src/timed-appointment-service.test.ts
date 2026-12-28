@@ -64,6 +64,15 @@ describe("timed appointment overlap confirmation", () => {
     vi.mocked(holdRpoWriteAuthority).mockResolvedValue(true);
   });
 
+  it("accepts an unspecified place and in-person address", async () => {
+    const { create, write } = fixture(() => []);
+    const { place: _place, ...withoutPlace } = request;
+    await expect(
+      create({ ...withoutPlace, modality: "IN_PERSON" }),
+    ).resolves.toMatchObject({ status: "created" });
+    expect(write).toHaveBeenCalled();
+  });
+
   it("checks a start-only appointment without inventing an end and saves when there are no conflicts", async () => {
     const { create, lookupOverlaps, write } = fixture(() => []);
 

@@ -138,7 +138,6 @@ export function HistoricalCorrection({
       !globalThis.crypto?.randomUUID ||
       !title.trim() ||
       !reason.trim() ||
-      !place.trim() ||
       !justification.trim()
     ) {
       setMessage(
