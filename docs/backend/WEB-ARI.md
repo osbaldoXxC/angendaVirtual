@@ -1,5 +1,7 @@
 # Ari web: peticiones accesibles
 
+[Volver al índice de funciones y encabezados HTTP](WEB-API.md)
+
 Alcance revisado en `apps/web/src` y contrastado con `apps/backend/src/ml-coordinator-http.ts`, `ml-coordinator.ts` y `nlu-history.ts`. Inventario de rutas que el cliente puede invocar desde Ari, chat, controles de aprendizaje o voz; no describe rutas internas del servidor. IDs de ejemplo son ficticios y UUID válidos de muestra.
 
 ## Activación y transporte común
@@ -7,7 +9,7 @@ Alcance revisado en `apps/web/src` y contrastado con `apps/backend/src/ml-coordi
 - El transporte de Ari solo se crea si `VITE_AGENDA_NLU_TEXT === "1"` (`main.tsx`). Si falta, la vista no ofrece Ari y no se emiten sus peticiones.
 - Voz requiere además `VITE_AGENDA_NLU_VOICE === "1"`; `createHttpNluTransport` usa esa bandera por defecto. Las rutas de voz solo se montan en backend web cuando el runtime tiene transcriptor/voz disponible. `feedbackEnabled` tiene valor por defecto `false` y `main.tsx` no lo activa; por ello la UI no muestra envío de valoración ni el transporte ofrece `feedback` en esta integración.
 - `getWithSession` y `post` usan `credentials: same-origin`, `cache: no-store`, `redirect: error`, `Accept: application/json`. POST JSON añade `Content-Type: application/json` y `X-Agenda-CSRF: 1`. La sesión usa cookies HttpOnly; no se manda token en JSON. Lecturas `getWithSession` pueden hacer refresh tras 401 y repetir solo la lectura. Las mutaciones no se repiten automáticamente.
-- En voz, el helper equivalente usa los mismos credenciales, cache, redirect, Accept y CSRF; su `Content-Type` es JSON o `audio/wav`. El servidor exige protección de origen/CSRF en métodos protegidos. Las rutas aceptan OPTIONS de preflight; no son llamadas funcionales emitidas por este cliente.
+- En voz, el helper equivalente usa las mismas credenciales, cache, redirect, Accept y CSRF; su `Content-Type` es JSON o `audio/wav`. El servidor exige protección de origen/CSRF en métodos protegidos. Las rutas aceptan OPTIONS de preflight; no son llamadas funcionales emitidas por este cliente.
 - Las rutas NLU se montan bajo `/api/v1/ml`. Ejemplos de cuerpo abajo muestran JSON efectivamente enviado, con UUID ficticios.
 
 ## Texto y propuesta NLU
@@ -19,7 +21,6 @@ Alcance revisado en `apps/web/src` y contrastado con `apps/backend/src/ml-coordi
 | `GET /api/v1/ml/{id}` | Consulta el mismo job; UUID del recibo 201, sin query/cuerpo. Ari inicia polling a 1 s (RUNNING) o 2 s (WAITING), hasta 120 s; errores de red/5xx retroceden hasta 5 s. | 200 estado `WAITING`, `RUNNING`, `CANCEL_REQUESTED`, `STOP_REQUIRED`, `CANCELLED`, `EXPIRED`, `SUCCEEDED` o `FAILED`; al tener resultado publicado, `SUCCEEDED` incluye `result`. 400 ID inválido; 401; 404; 503. |
 | `POST /api/v1/ml/{id}/cancel` | Cancela al cerrar/reemplazar turno o al abortar; JSON `{}`. | 200 `{status:"cancelled"}` o 202 `{status:"cancellation-pending"}`; 400/401/404/503. El cliente ignora el cuerpo. |
 | `POST /api/v1/ml/{id}/click` | Confirmar, descartar o confirmar solapamiento. Ej.: `{"action":"confirm","proposalId":"22222222-2222-4222-8222-222222222222"}`; `{"action":"discard","proposalId":"…"}`; `{"action":"confirm-overlap","proposalId":"…","confirmationToken":"token-recibido"}`. | 200 con estado de acción, posible token/alternativas; 401; 503. El cliente requiere `status` string, otros errores quedan como no disponible. |
-| `POST /api/v1/ml/{id}/feedback` | **No activo en la integración web actual**: solo existiría si `feedbackEnabled` es true. El cuerpo de interfaz previsto es `{"rating":"positive","reason":"clarity"}`; rating `positive`/`negative`, reason opcional `accuracy`/`completeness`/`clarity`. | No se envía con el default y configuración de `main.tsx`. En runtime habilitado: 204; 400 inválido; 401; 404; 409 conflicto duplicado distinto; 503. |
 
 La respuesta NLU publicada puede ser `review` (vistas/propuestas y respuestas), `clarification_required` o `unsupported`/`split_required` (preguntas). El cliente comprueba estado/estructura mínima antes de mostrarla; no confirma una mutación al recibir una propuesta.
 
@@ -62,4 +63,4 @@ Todas las peticiones de voz usan ID de sesión efímero devuelto al configurar. 
 | `POST /api/v1/ml/voice/{id}/live/{turn}` | Solo si el servidor comunica `live:true`. JSON inicial `{"revision":3,"proposalId":"22222222-2222-4222-8222-222222222222"}` (proposalId opcional). | Respuesta de control/turno; errores se traducen a no disponible. |
 | `POST /api/v1/ml/voice/{id}/live/{turn}/frame` | JSON por solicitud: `{"action":"state"}`; `{"action":"frame","seq":0,"pcm":"<base64 PCM ficticio>"}`; o `{"action":"finish","seq":1}`. Secuencia acotada, PCM base64, frames mantenidos temporalmente en RAM y cola local acotada a 12. | 200 estados `waiting`/`ready` y texto parcial cuando llega; 400/401/503. La ruta frame se usa para consultar estado, transmitir frames y finalizar. |
 
-La búsqueda de rutas considera llamadas emitidas por componentes de Ari y su transporte; no incluye endpoints de voz o aprendizaje que no estén montados según capacidades del runtime, ni rutas de otras funciones de agenda/equipo. No se ejecutaron pruebas ni se afirma disponibilidad de backend en ejecución.
+La búsqueda de rutas considera llamadas emitidas por componentes de Ari y su transporte; no incluye endpoints de voz o aprendizaje que no estén montados según capacidades del runtime, ni rutas de otras funciones de agenda/equipo. La disponibilidad de voz en cada sesión depende de las capacidades anunciadas por el servidor.

@@ -1,8 +1,8 @@
 # Web: agenda propia
 
-Inventario contrastado contra la web y las rutas montadas en el contrato de `68167dd38de6d2389e32ac0adbb914f2636fc6e4`. Incluye operaciones de agenda propia que la interfaz habilita con `showPendingAgendaTools=false`. Se excluyen pantallas de recordatorios, equipos, agenda delegada, búsqueda/listados históricos de herramientas pendientes y administración de catálogos. Los ejemplos son ficticios y usan UUID válidos como forma (`00000000-0000-4000-8000-000000000001`). El backend autentica y autoriza cada llamada; los identificadores del cliente no otorgan acceso.
+[Volver al índice de funciones y encabezados HTTP](WEB-API.md)
 
-El transporte común de sesión, CSRF y respuestas está en la guía HTTP web. Aquí se indican únicamente método, ruta, cuerpo cuando aplica, éxito y errores específicos de cada operación. Una mutación lleva `requestKey` UUID, no se reintenta automáticamente y debe repetirse con el mismo cuerpo tras resultado incierto.
+Los ejemplos usan datos ficticios. El servidor comprueba el acceso a cada cita. Consulta los [encabezados comunes y el flujo de caché](WEB-API.md). Cuando se requiere `requestKey`, conserva la clave y el cuerpo ante un resultado incierto.
 
 ## Calendario con hora y cita
 
@@ -35,13 +35,20 @@ El calendario consulta fechas civiles con fin exclusivo. Los dos tipos son `DATE
 | `POST /api/v1/appointments/civil/:id/cancel` | `{"requestKey":"00000000-0000-4000-8000-000000000009","baseVersion":2,"confirmed":true}` | `200 {version}`; `400/401/404/409/412/503`. |
 | `POST /api/v1/appointments/civil/:id/complete` | Igual forma que cancelar, con clave nueva. | `200 {version}`; `400/401/404/409/412/503`. |
 | `POST /api/v1/appointments/civil/:id/delete` | Igual forma que cancelar, con clave nueva. | `200 {version}`; `400/401/404/409/412/503`. |
-| `GET /api/v1/appointments/civil/:id/completion` | Historial de finalización mostrado junto a revisiones. | `200 {completion:null|{actorId,version,completedAt}}`; `400/401/404/503`. |
+| `GET /api/v1/appointments/civil/:id/completion` | Historial de finalización mostrado junto a revisiones. | `200 {completion:null o {actorId,version,completedAt}}`; `400/401/404/503`. |
 | `POST /api/v1/appointments/civil/:id/share` | `{"requestKey":"00000000-0000-4000-8000-000000000010","baseVersion":2,"viewers":[{"linkId":"00000000-0000-4000-8000-000000000011","revision":1}],"confirmed":true}`. El formulario envía `viewers` solo si se seleccionó audiencia; omite la propiedad para la opción de audiencia completa. | `200 {version}`; `400/401/404/409/412/503`. |
 | `POST /api/v1/appointments/civil/:id/privatize` | `{"requestKey":"00000000-0000-4000-8000-000000000012","baseVersion":2,"confirmed":true}` | `200 {version}`; `400/401/404/409/412/503`. |
 
-La interfaz no monta restauración, papelera ni corrección histórica civil en este flujo. El detalle sí muestra revisiones y correcciones históricas registradas. La acción de corregir pasado está montada solo para cita con hora; ambos tipos tienen rutas backend de historial de corrección.
+Los selectores consultan los catálogos activos con GET sin cuerpo. Todas las rutas devuelven `200 {items,nextCursor}`. Usar hasta diez identificadores activos en `categoryIds` y seleccionar `customModalityId` para la modalidad personalizada.
 
-Los selectores de formularios leen catálogos activos sin exponer su administración: `GET /api/v1/categories/` y `/page/:cursor`, y `GET /api/v1/custom-modalities/me` y `/page/:cursor`; cada ruta devuelve `{items,nextCursor}`. Los IDs seleccionados aparecen en `categoryIds` y `customModalityId` al crear/editar. Modalidad usa `IN_PERSON|VIRTUAL|PHONE|CUSTOM`; prioridad `LOW|NORMAL|HIGH|URGENT`; categoría permite como máximo diez IDs activos. Las rutas POST para crear, editar o retirar categorías/modalidades existen, pero su panel está oculto con `showPendingAgendaTools=false`.
+| Ruta | Uso |
+|---|---|
+| `GET /api/v1/categories/` y `GET /api/v1/categories/page/:cursor` | Categorías propias. |
+| `GET /api/v1/categories/owner/:ownerId[/page/:cursor]` | Categorías al crear por delegación. |
+| `GET /api/v1/custom-modalities/me[/page/:cursor]` | Modalidades propias. |
+| `GET /api/v1/custom-modalities/:ownerId[/page/:cursor]` | Modalidades de la agenda vinculada. |
+
+Modalidades base `IN_PERSON`, `VIRTUAL`, `PHONE` y `CUSTOM`. Prioridad `LOW`, `NORMAL`, `HIGH` o `URGENT`.
 
 Los colores de calendario son preferencias de presentación. `GET /api/v1/appointment-colors/` devuelve `{sessionId,colors:[{target,color}]}`. `POST /api/v1/appointment-colors/update` acepta `{"sessionId":"00000000-0000-4000-8000-000000000022","target":"civil","color":"#336699"}`; para quitar un color usa `color:null` y para reiniciar `{"sessionId":"00000000-0000-4000-8000-000000000022","reset":true}`. Éxito `204`; errores `400/401/404/503`.
 
@@ -53,15 +60,33 @@ Los colores de calendario son preferencias de presentación. `GET /api/v1/appoin
 | `GET /api/v1/appointments/:id/privatization-preview` | Preparar impacto de privatización; sin JSON. | `200 {version,impactToken,...}`; `400/401/403/404/409/503`. |
 | `POST /api/v1/appointments/:id/privatize` | `{"requestKey":"00000000-0000-4000-8000-000000000014","baseVersion":3,"impactToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","confirmed":true}`; el valor ilustrativo se reemplaza por el token exacto del preview vigente. | `200 {version}`; `409` puede ser `IMPACT_CHANGED`, `STATE_CONFLICT` o `IDEMPOTENCY_CONFLICT`; `400/401/404/412/503`. |
 | `POST /api/v1/appointments/:id/assign` | `{"requestKey":"00000000-0000-4000-8000-000000000015","baseVersion":3,"assigneeId":"00000000-0000-4000-8000-000000000011"}` | `200 {version}`; `400/401/404/409/412/503`. |
-| `GET /api/v1/appointments/:id/assignments[ /page/:cursor ]` | Panel de responsables del propietario; cursor UUID opcional en ruta. | `200 {items,nextCursor}`; `400/401/404/503`. |
+| `GET /api/v1/appointments/:id/assignments[/page/:cursor]` | Panel de responsables del propietario; cursor UUID opcional en ruta. | `200 {items,nextCursor}`; `400/401/404/503`. |
 | `POST /api/v1/appointments/:id/assignments/:assignmentId/remove` | `{"requestKey":"00000000-0000-4000-8000-000000000016","baseVersion":3,"confirmed":true}` | `200 {version}`; `400/401/404/409/412/503`. |
-| `GET /api/v1/appointments/:id/comments[ /page/:cursor ]` | Comentarios del detalle, cursor UUID opcional. | `200 {items,nextCursor}` con autor, texto, versión y fechas; `400/401/404/503`. |
+| `GET /api/v1/appointments/:id/comments[/page/:cursor]` | Comentarios del detalle, cursor UUID opcional. | `200 {items,nextCursor}` con autor, texto, versión y fechas; `400/401/404/503`. |
 | `POST /api/v1/appointments/:id/comments` | `{"requestKey":"00000000-0000-4000-8000-000000000017","appointmentVersion":3,"text":"Nota ficticia"}` | `201 {id,version}`; replay `200`; `400/401/404/409/412/503`, incluido `COMMENT_UNAVAILABLE`. |
 | `POST /api/v1/appointments/:id/comments/:commentId/edit` | `{"requestKey":"00000000-0000-4000-8000-000000000018","appointmentVersion":3,"commentVersion":1,"text":"Nota corregida"}` | `200 {id,version}`; `400/401/404/409/412/503`. |
 | `POST /api/v1/appointments/:id/comments/:commentId/delete` | `{"requestKey":"00000000-0000-4000-8000-000000000019","appointmentVersion":3,"commentVersion":1,"confirmed":true}` | `200 {id,version}`; `400/401/404/409/412/503`. |
-| `GET /api/v1/appointments/:id/revisions[ /page/:cursor ]` | Historial de revisiones de cita con hora; cursor entero de versión en ruta. Civil usa `/api/v1/appointments/civil/:id/revisions[ /page/:cursor ]`. | `200 {items,nextCursor}`; `400/401/404/503`. |
-| `GET /api/v1/appointments/:id/historical-corrections` | Preparar formulario de corrección de cita pasada/completada. Civil usa prefijo `/civil/:id` para lectura de historial/preparación backend. | `200` revisión histórica y versión actual; `400/401/404/503`. |
+| `GET /api/v1/appointments/:id/revisions[/page/:cursor]` | Historial de revisiones de cita con hora; cursor entero de versión en ruta. Civil usa `GET /api/v1/appointments/civil/:id/revisions[/page/:cursor]`. | `200 {items,nextCursor}`; `400/401/404/503`. |
+| `GET /api/v1/appointments/:id/historical-corrections` | Preparar formulario de corrección de cita pasada/completada. | `200` revisión histórica y versión actual; `400/401/404/503`. |
 | `POST /api/v1/appointments/:id/historical-corrections` | `{"requestKey":"00000000-0000-4000-8000-000000000020","baseVersion":3,"baseHistoricalRevision":1,"title":"Título corregido","reason":"Motivo actualizado","place":"","justification":"Corrección factual","confirmed":true}` | `200 {historicalRevision}`; `400/401/404/409/412/503`. El formulario web de corrección está montado para citas con hora. |
-| `GET /api/v1/appointments/:id/historical-corrections/history[ /page/:cursor ]` | Historial paginado de correcciones; cursor entero de revisión. Civil usa `/api/v1/appointments/civil/:id/historical-corrections/history[ /page/:cursor ]`. | `200 {items,nextCursor}`; `400/401/404/503`. |
+| `GET /api/v1/appointments/:id/historical-corrections/history[/page/:cursor]` | Historial paginado de correcciones; cursor entero de revisión. Civil usa `GET /api/v1/appointments/civil/:id/historical-corrections/history[/page/:cursor]`. | `200 {items,nextCursor}`; `400/401/404/503`. |
 
-`AppointmentEvents.tsx` no está montado por `AgendaApp` ni por el detalle civil en el contrato revisado; por tanto `GET /api/v1/appointments/:id/events[ /page/:cursor ]`, aunque exista en backend, no se presenta como petición accesible desde la web predeterminada.
+## Repetición de citas sin hora
+
+La opción «Repetir cita sin hora» permite revisar las fechas y guardar un borrador. Guardar el borrador no activa la serie.
+
+### POST /api/v1/appointments/civil/recurrence-preview
+
+Enviar la regla y la ventana para consultar fechas. La respuesta 200 contiene `occurrences` con `date` y `ordinal`, y `nextOrdinal` para continuar cuando tenga valor. El intervalo debe ser un entero positivo. Se admite `DAILY`, `WEEKLY`, `MONTHLY` o `YEARLY`. Como alternativas a un número de repeticiones se admite `{"type":"NEVER"}` o `{"type":"UNTIL","date":"2032-04-01"}` en `end` de la regla.
+
+```json
+{"rule":{"startDate":"2032-03-03","frequency":"WEEKLY","interval":1,"end":{"type":"COUNT","count":3}},"window":{"start":"2032-03-03","end":"2032-04-01","nextOrdinal":0,"maxOccurrences":50,"maxScanned":1000}}
+```
+
+### POST /api/v1/civil-series-drafts/
+
+Guardar la plantilla de la cita y la regla revisada. Responde 201 al crear o 200 al repetir la petición, con `id` y `state` igual a `DRAFT`. El cliente maneja 400 por datos inválidos, 401 por sesión, 404 por calendario inaccesible y 409 por conflicto.
+
+```json
+{"template":{"calendarId":"00000000-0000-4000-8000-000000000002","requestKey":"00000000-0000-4000-8000-000000000024","type":"DATE_ONLY","startDate":"2032-03-03","title":"Revisión","reason":"Revisar avances","place":"","visibility":"PRIVATE","modality":"IN_PERSON","priority":"NORMAL"},"rule":{"startDate":"2032-03-03","frequency":"WEEKLY","interval":1,"end":{"type":"COUNT","count":3}}}
+```

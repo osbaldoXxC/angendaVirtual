@@ -1,5 +1,7 @@
 # Acceso web: peticiones observadas
 
+[Volver al índice de funciones y encabezados HTTP](WEB-API.md)
+
 Inventario de llamadas de autenticación, registro, recuperación, sesiones, perfil y colores presentes en `apps/web/src` y rutas correspondientes del backend. Los ejemplos son ficticios. Los cuerpos se envían como JSON; `{}` indica objeto vacío. No hay query parameters en estas operaciones.
 
 ## Transporte común
@@ -37,11 +39,11 @@ Las rutas de auth se montan bajo `/api/v1/auth` (`application-http.ts`). POST es
 | POST `/api/v1/auth/password/reset/start` | Solicitar restablecimiento por email válido. | `{"email":"ana.ejemplo@example.test"}` | 202 aceptación genérica; 400 email/cuerpo inválido; 503 servicio/IP no disponible. |
 | POST `/api/v1/auth/password/reset/confirm` | Aplicar código y nueva contraseña válida a email. | `{"email":"ana.ejemplo@example.test","code":"ABCD2345","password":"Otra-clave-ficticia-2026!"}` | 204 cambio aplicado; 400 entrada inválida; 403 código/solicitud no válida; 422 contraseña comprometida; 503 indisponibilidad. La UI impone espera local de 120 s antes de volver a solicitar código; no es parámetro enviado. |
 | GET `/api/v1/auth/recovery-codes/status` | Consultar si ya se inicializaron códigos; sesión autenticada. | Sin cuerpo/query. | 200 `{"initialized":false}` o true; 401 no autorizado; 503 error interno. |
-| POST `/api/v1/auth/recovery-codes/initialize` | Emitir una vez diez códigos; sesión autenticada, confirmación explícita en UI. | `{}` | 201 `{"codes":[…]}` con 10 valores opacos distintos; 400 cuerpo no vacío/inválido; 401 no autorizado; 409 ya emitidos; 503 error interno. |
+| POST `/api/v1/auth/recovery-codes/initialize` | Emitir una vez diez códigos; sesión autenticada, confirmación explícita en UI. | `{}` | 201 `{"codes":["<código 1>","<código 2>","<código 3>","<código 4>","<código 5>","<código 6>","<código 7>","<código 8>","<código 9>","<código 10>"]}` con 10 valores opacos distintos; 400 cuerpo no vacío/inválido; 401 no autorizado; 409 ya emitidos; 503 error interno. |
 | POST `/api/v1/auth/reauth/start` | Comenzar reautenticación con contraseña actual y UUID idempotente `requestId`; sesión autenticada. Ruta condicional a servicio `reauth`. | `{"password":"Clave-ficticia-2026!","requestId":"44444444-4444-4444-8444-444444444444"}` | 202 `challengeId`; 400 inválido; 401 sesión/contraseña rechazada; 409 desafío expirado; 404 si ruta no montada; 503 servicio/IP. |
 | POST `/api/v1/auth/reauth/resend` | Reenviar código: `challengeId` UUID y UUID idempotente `requestId`. Ruta condicional. | `{"challengeId":"55555555-5555-4555-8555-555555555555","requestId":"66666666-6666-4666-8666-666666666666"}` | 202; 400 inválido; 404 si no montada; 503 servicio/IP. UI aplica espera de 120 s. |
 | POST `/api/v1/auth/reauth/verify` | Verificar código contra desafío autenticado. | `{"challengeId":"55555555-5555-4555-8555-555555555555","code":"ABCD2345"}` | 200 `{"proof":"…"}`; 400 entrada inválida; 401 no autorizado; 404 si no montada; 503 error interno. |
-| POST `/api/v1/auth/recovery-codes/regenerate` | Consumir prueba de reautenticación para emitir diez códigos nuevos; sesión autenticada. Ruta condicional a servicio `reauth`. | `{"proof":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}` | 200 `{"codes":[…]}`; 400 prueba inválida; 401 no autorizado; 404 si no montada; 503 error interno. |
+| POST `/api/v1/auth/recovery-codes/regenerate` | Consumir prueba de reautenticación para emitir diez códigos nuevos; sesión autenticada. Ruta condicional a servicio `reauth`. | `{"proof":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}` | 200 `{"codes":["<código 1>","<código 2>","<código 3>","<código 4>","<código 5>","<código 6>","<código 7>","<código 8>","<código 9>","<código 10>"]}`; 400 prueba inválida; 401 no autorizado; 404 si no montada; 503 error interno. |
 
 ## Perfil y colores de citas
 
