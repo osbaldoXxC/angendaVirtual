@@ -1,3 +1,4 @@
+import { PasswordReset } from "./PasswordReset";
 import { UserProfile } from "./UserProfile";
 import { ViewPositionContext, type ViewPosition } from "./view-position";
 import { Collaboration, NotificationInbox, SharedAgenda } from "./sections";
@@ -87,6 +88,7 @@ type Stage =
   | "checking"
   | "login"
   | "register"
+  | "reset"
   | "code"
   | "selection"
   | "ready"
@@ -441,6 +443,7 @@ export function AgendaApp({
     if (
       (stage === "login" && (email || password || busy)) ||
       stage === "register" ||
+      stage === "reset" ||
       stage === "code" ||
       stage === "selection"
     ) {
@@ -909,6 +912,17 @@ export function AgendaApp({
             signIn={() => setStage("login")}
           />
         )}
+        {stage === "reset" && (
+          <PasswordReset
+            locale={locale}
+            initialEmail={email}
+            back={(address) => {
+              setEmail(address);
+              setPassword("");
+              setStage("login");
+            }}
+          />
+        )}
         {stage === "register" && (
           <Registration
             locale={locale}
@@ -977,6 +991,22 @@ export function AgendaApp({
                   {busy ? t.signingIn : t.signIn}
                   {!busy && <LoginIcon name="arrow" />}
                 </button>
+                <p className="ari-register">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setPassword("");
+                      setVisiblePassword(false);
+                      setNotice(null);
+                      setStage("reset");
+                    }}
+                  >
+                    {locale === "es-MX"
+                      ? "¿Olvidaste tu contraseña?"
+                      : "Forgot your password?"}
+                  </button>
+                </p>
                 <p className="ari-register">
                   {locale === "es-MX" ? "¿No tienes cuenta?" : "New here?"}{" "}
                   <button

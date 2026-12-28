@@ -1,5 +1,9 @@
 # Tablero de tareas
 
+### W02-AUTH-RESET · Recuperación web por correo
+
+IN_PROGRESS · Codex · 2026-12-28 · base b1fa653 · A04/W02. Ticket local dedicado en W02. Conservar verificación en dispositivos nuevos, registro, aprobación y reautenticación. Incorporar restablecimiento por código nuevo solicitado expresamente, sin otorgar sesión. Archivos permitidos: TASKS.md, apps/backend/src/{email-password-reset,connected-application,identity-admission,recovery-http,resend-identity-mail}.ts, apps/backend/prisma/schema.prisma, apps/backend/prisma/migrations/20261228000100_email_password_reset/migration.sql, apps/backend/tests/email-password-reset.integration.test.ts, apps/web/src/{AgendaApp,PasswordReset}.tsx, apps/web/tests/password-reset.test.cjs, docs/backend/CODIGO-CORREO-Y-RECUPERACION.md y, solo con autorización de activación, el lanzador local agenda-w02-ux-307584751/agenda-24h.cjs. Sin publicación.
+
 ### W02-UX · Flujo de agenda compartida
 
 VERIFICADO LOCAL · Codex · base 691e107 · A06/W02. El usuario autoriza corregir propietario y asistente, reingreso solo por nueva invitación aceptada, demostración local con códigos sin correo externo y reinicio de sus API. Rutas permitidas: TASKS.md, apps/backend/src/{assistant-invitations,assistant-link-revocation,collaboration-mutation}.ts, apps/backend/tests/shared-flow.integration.test.ts, apps/web/src/{AppointmentEditor,AppointmentPrivacyDialog,DelegatedCreate,Collaboration}.tsx, apps/web/tests/{coverage-web-delegated.test.tsx,team-flow.test.cjs}, docs/backend/AUTORIZACIONES-API.md y lanzador local temporal agenda-w02-ux-307584751/agenda-24h.cjs. El usuario indica su .env local ignorado en angenda vitual para configurar RESEND_API_KEY y el remitente de prueba de Resend, sin envíos. Sin publicación ni cambios de permisos, esquema o configuración de seguridad.

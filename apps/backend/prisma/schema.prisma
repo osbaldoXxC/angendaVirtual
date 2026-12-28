@@ -133,7 +133,20 @@ model VerifiedDevice {
   @@map("verified_devices")
 }
 
+model EmailPasswordReset {
+  userId String @id @map("user_id") @db.Uuid
+  id String @unique @db.Uuid
+  digest String @db.Char(64)
+  issuedAt DateTime @map("issued_at") @db.Timestamptz(3)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  attempts Int @default(0)
+  credential UserCredential @relation(fields: [userId], references: [userId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@map("email_password_resets")
+}
+
 model UserCredential {
+  emailPasswordReset EmailPasswordReset?
   verifiedDevices VerifiedDevice[]
   userId       String   @id @map("user_id") @db.Uuid
   localPart    String   @map("local_part") @db.Text

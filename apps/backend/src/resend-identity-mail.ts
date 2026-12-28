@@ -13,8 +13,15 @@ type InvitationMail = {
   expiresAt: Date;
   idempotencyKey: string;
 };
-type Kind = "register" | "login" | "recovery" | "invitation" | "approval";
+type Kind =
+  | "passwordReset"
+  | "register"
+  | "login"
+  | "recovery"
+  | "invitation"
+  | "approval";
 const subjects: Record<Kind, string> = {
+  passwordReset: "Restablece la contraseña de Agenda",
   register: "Verifica tu correo de Agenda",
   login: "Código de acceso a Agenda",
   recovery: "Código de seguridad de Agenda",
@@ -62,9 +69,11 @@ export function createResendIdentityMail(config: {
     if (!("code" in mail ? codePattern : tokenPattern).test(secret))
       throw new TypeError("Invalid mail secret");
     const text =
-      kind === "invitation"
-        ? `Recibiste una invitación a Agenda. Introduce este código en la aplicación:\n\n${secret}\n\nSi no esperabas esta invitación, ignora este correo.`
-        : `Tu código de Agenda es:\n\n${secret}\n\nSi no solicitaste este código, ignora este correo. No lo compartas.`;
+      kind === "passwordReset"
+        ? `Tu código para restablecer la contraseña de Agenda es ${secret}. Vence en 10 minutos y solo funciona una vez. Si no lo solicitaste, ignora este mensaje. No lo compartas.`
+        : kind === "invitation"
+          ? `Recibiste una invitación a Agenda. Introduce este código en la aplicación:\n\n${secret}\n\nSi no esperabas esta invitación, ignora este correo.`
+          : `Tu código de Agenda es:\n\n${secret}\n\nSi no solicitaste este código, ignora este correo. No lo compartas.`;
     // Never log requests, secrets, recipient, provider responses or API keys.
     // A 2xx means provider acceptance, not inbox delivery. No automatic retry:
     // timeout is uncertain and must be reconciled by the caller's durable policy.
@@ -88,6 +97,7 @@ export function createResendIdentityMail(config: {
     return "accepted";
   }
   return {
+    passwordReset: (mail: IdentityCodeMail) => send("passwordReset", mail),
     registration: (mail: IdentityCodeMail) => send("register", mail),
     login: (mail: IdentityCodeMail) => send("login", mail),
     recovery: (mail: IdentityCodeMail) => send("recovery", mail),

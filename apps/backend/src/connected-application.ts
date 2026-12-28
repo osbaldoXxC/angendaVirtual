@@ -1,3 +1,4 @@
+import { createEmailPasswordReset } from "./email-password-reset.js";
 import type { PrismaClient } from "@prisma/client";
 import { createApplicationHttpApp } from "./application-http.js";
 import type { AuthHttpChannel } from "./auth-http-boundary.js";
@@ -39,6 +40,10 @@ import {
  * by permissive defaults or fake delivery. Both clients use the same database,
  * while the channel (and its transport protections) is chosen by the host. */
 export type ConnectedApplicationDependencies = {
+  passwordReset?: {
+    admit: import("./email-password-reset.js").ResetAdmission;
+    provider?: RecoveryReauthDependencies["provider"];
+  };
   prisma: PrismaClient;
   clock: () => Date;
   channel: AuthHttpChannel;
@@ -130,7 +135,21 @@ export function createConnectedApplication(
             device,
           ),
       },
-      recovery: { prisma, clock, reauth },
+      recovery: {
+        prisma,
+        clock,
+        reauth,
+        emailReset: deps.passwordReset
+          ? createEmailPasswordReset({
+              prisma,
+              clock,
+              readVerifiedRange: registration.readVerifiedRange,
+              hmacKey: recovery.hmacKey,
+              provider: deps.passwordReset.provider ?? recovery.provider,
+              admit: deps.passwordReset.admit,
+            })
+          : undefined,
+      },
       sessions: { prisma, clock },
       registration: registrationService,
     },
@@ -188,6 +207,9 @@ export function createResendConnectedApplication(
     login: { ...login, provider: mail.login },
     registration: { ...registration, provider: mail.registration },
     recovery: { ...recovery, provider: mail.recovery },
+    passwordReset: base.passwordReset
+      ? { ...base.passwordReset, provider: mail.passwordReset }
+      : undefined,
     invitationDelivery: invitation
       ? { ...invitation, provider: mail.invitation }
       : undefined,
@@ -252,6 +274,7 @@ export function createResendPostgresAdmissionApplication(
       ? { ...invitation, admit: gate.admitInvitation }
       : undefined,
     recovery: { ...recovery, admit: gate.admitRecovery },
+    passwordReset: { admit: gate.admitPasswordReset },
     approval:
       approval && approvalGate
         ? { hmacKey: approval.hmacKey, admit: approvalGate }

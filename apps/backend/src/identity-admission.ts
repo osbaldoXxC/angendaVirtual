@@ -44,6 +44,7 @@ export function createIdentityAdmission({
   reserveLogin: LoginStartDependencies["reserveAdmission"];
   admitLoginResend: LoginResendDependencies["admit"];
   admitRecovery: RecoveryReauthDependencies["admit"];
+  admitPasswordReset: import("./email-password-reset.js").ResetAdmission;
   admitRegistration: RegistrationServiceDependencies["admit"];
   admitInvitation: AssistantInvitationDependencies["admit"];
 } {
@@ -246,6 +247,12 @@ export function createIdentityAdmission({
           })
         : Promise.resolve(false);
     },
+    admitPasswordReset: (identity, ip, operation) =>
+      admit(
+        operation === "start" ? "recovery-start" : "recovery-resend",
+        "password-reset:" + emailKey(identity),
+        ip,
+      ),
     admitRecovery: (input) => {
       const user = uuid.safeParse(input.userId);
       if (!user.success) return Promise.resolve(false);
