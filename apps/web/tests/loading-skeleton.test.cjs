@@ -38,6 +38,7 @@ test("skeletons follow real loads, reduced motion, navigation and errors", async
     const calendar = hold("/api/v1/appointment-search/");
     let hasNotice = false;
     let denyCalendar = false;
+    let paginated = true;
     await page.route("https://agenda-fixture.test/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
       if (path === "/")
@@ -54,6 +55,8 @@ test("skeletons follow real loads, reduced motion, navigation and errors", async
       await gates.get(path);
       if (path === "/api/v1/appointment-search/") {
         if (denyCalendar) return route.fulfill({ status: 403 });
+        if (route.request().postDataJSON().rangeStart.startsWith("2026-04-16"))
+          return route.fulfill({ json: { items: [], nextCursor: null } });
         const more = !!route.request().postDataJSON().cursor;
         return route.fulfill({
           json: {
@@ -68,7 +71,7 @@ test("skeletons follow real loads, reduced motion, navigation and errors", async
                 completedAt: null,
               },
             ],
-            nextCursor: more ? null : "more",
+            nextCursor: more || !paginated ? null : "more",
           },
         });
       }
@@ -147,6 +150,7 @@ test("skeletons follow real loads, reduced motion, navigation and errors", async
     await page.locator('.calendar-days[aria-busy="true"]').waitFor();
     assert.ok(await dinner.isVisible());
     assert.equal(await visible.count(), 0);
+    paginated = false;
     update();
     await page.locator('.calendar-days[aria-busy="false"]').waitFor();
     const requests = hold("/api/v1/change-requests/");
@@ -209,6 +213,31 @@ test("skeletons follow real loads, reduced motion, navigation and errors", async
     refresh();
     await page.locator(".av-notice-list li").first().waitFor();
     await nav("Agenda");
+    await page.evaluate(() => {
+      window.emptyFrames = 0;
+      new MutationObserver((records) => {
+        for (const record of records)
+          for (const added of record.addedNodes) {
+            if (
+              added instanceof Element &&
+              added.matches(".calendar-empty-day")
+            )
+              window.emptyFrames++;
+          }
+      }).observe(document.querySelector(".calendar-surface"), {
+        childList: true,
+        subtree: true,
+      });
+    });
+    const anotherDay = hold("/api/v1/appointment-search/");
+    await button("Período siguiente").click();
+    await page.locator('.calendar-days[aria-busy="true"]').waitFor();
+    assert.equal(await dinner.count(), 0);
+    assert.equal(await page.evaluate(() => window.emptyFrames), 0);
+    anotherDay();
+    await page.locator(".calendar-empty-day").waitFor();
+    await button("Período anterior").click();
+    await dinner.waitFor();
     denyCalendar = true;
     await page.setViewportSize({ width: 1280, height: 850 });
     if (!(await button("Actualizar citas con hora").isVisible()))

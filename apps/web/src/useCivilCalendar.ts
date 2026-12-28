@@ -113,8 +113,12 @@ export function useCivilCalendar(
   return {
     items: state === "loading" && !cursor ? [] : (snapshot ?? []),
     snapshot,
-    cursor,
-    state,
+    cursor: snapshot ? cursor : null,
+    // The new interval renders before its request effect runs.
+    state:
+      state === "ready" && snapshot === undefined
+        ? ("loading" as const)
+        : state,
     refresh: () => {
       const turn = ++generation.current;
       flight.current = false;
