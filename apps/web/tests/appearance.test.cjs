@@ -157,6 +157,20 @@ test("appearance updates the calendar and individual colors without modifying ap
     assert.equal(await css(app, "--palette-accent"), brand.accent);
     assert.equal(await css(card(urgent.title), "--event-color"), brand.urgent);
     assert.equal(await css(card(civil.title), "--event-color"), brand.civil);
+    assert.ok(parseFloat(await css(app, "font-size")) >= 18);
+    assert.ok(
+      parseFloat(await css(button("Nueva cita").first(), "font-size")) >= 16,
+    );
+    assert.ok(
+      parseFloat(
+        await css(page.locator(".av-rail nav button").first(), "height"),
+      ) >= 48,
+    );
+    assert.ok(
+      parseFloat(
+        await css(card(event.title).getByRole("button"), "font-size"),
+      ) >= 18,
+    );
     const layout = () =>
       page.evaluate(() => {
         const selectors = [
@@ -298,6 +312,14 @@ test("appearance updates the calendar and individual colors without modifying ap
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth),
       320,
+    );
+    assert.ok(parseFloat(await css(app, "font-size")) >= 16);
+    assert.ok(
+      await page
+        .locator(".av-rail nav button")
+        .evaluateAll((buttons) =>
+          buttons.every((el) => el.scrollWidth <= el.clientWidth),
+        ),
     );
     const mobile = await layout();
     await page.emulateMedia({ colorScheme: "light" });

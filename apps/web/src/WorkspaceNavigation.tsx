@@ -168,6 +168,7 @@ export function WorkspaceNavigation({
     <button
       type="button"
       key={route}
+      aria-label={names[locale][route]}
       aria-description={
         route === "alerts" && unread
           ? unread + (es ? " sin leer" : " unread")
@@ -177,7 +178,18 @@ export function WorkspaceNavigation({
       onClick={() => go(route)}
     >
       <Glyph name={route} />
-      <span>{names[locale][route]}</span>
+      {(route === "settings" && es) || (route === "alerts" && !es) ? (
+        <>
+          <span className="av-long-name">{names[locale][route]}</span>
+          <span
+            aria-hidden="true"
+            className="av-short-name"
+            data-label={es ? "Ajustes" : "Alerts"}
+          />
+        </>
+      ) : (
+        <span>{names[locale][route]}</span>
+      )}
       {route === "alerts" && unread > 0 && (
         <b className="av-unread-count" aria-hidden="true">
           {unread > 99 ? "99+" : unread}

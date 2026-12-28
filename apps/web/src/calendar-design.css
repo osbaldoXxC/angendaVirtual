@@ -28,7 +28,7 @@
   margin-bottom: 18px;
 }
 .calendar-heading h2 {
-  font-size: 1.7rem;
+  font-size: 1.875rem;
   letter-spacing: -0.04em;
   margin: 0;
 }
@@ -45,7 +45,7 @@
   background: none;
   border: 0;
   padding-inline: 10px;
-  font-size: 13px;
+  font-size: 0.9375rem;
 }
 .av-welcome {
   background-color: var(--ds-color-banner-base);
@@ -59,7 +59,7 @@
   margin-bottom: var(--ds-space-lg);
 }
 .av-welcome h3 {
-  font-size: 1.4rem;
+  font-size: 1.5rem;
   letter-spacing: -0.025em;
   margin: 0;
 }
@@ -69,11 +69,11 @@
   font-size: var(--ds-type-body);
 }
 .av-welcome button {
-  min-height: 36px;
+  min-height: 2.5rem;
   margin-top: 12px;
   border: 0;
   color: var(--accent);
-  font-size: 13px;
+  font-size: 0.9375rem;
   padding: 6px 14px;
 }
 .av-welcome .av-mascot {
@@ -141,7 +141,7 @@
 }
 .av-picker-head strong {
   margin-right: auto;
-  font-size: 16px;
+  font-size: 1.0625rem;
 }
 .av-picker-head button,
 .av-picker-grid button,
@@ -153,7 +153,7 @@
   padding: 0 8px;
   border-radius: 24px;
   background: none;
-  min-height: 36px;
+  min-height: 2.5rem;
   min-width: 32px;
 }
 .av-picker-head button {
@@ -176,12 +176,12 @@
   font-weight: 600;
   color: var(--muted);
   text-transform: capitalize;
-  font-size: 12px;
+  font-size: 0.875rem;
   padding: 10px 0 4px;
 }
 .av-picker-grid button {
   font-weight: 500;
-  width: 36px;
+  width: min(2.35rem, 100%);
   padding: 0;
 }
 .av-picker-grid button[aria-pressed="true"],
@@ -207,7 +207,7 @@
   font-size: 0;
 }
 .calendar-views .calendar-period .calendar-today {
-  font-size: 13px;
+  font-size: 0.9375rem;
   margin-left: 6px;
 }
 .calendar-previous::before,
@@ -226,7 +226,7 @@
   border-radius: 22px;
 }
 .calendar-views .calendar-controls button {
-  font-size: 13px;
+  font-size: 0.9375rem;
   min-width: 58px;
   padding-inline: 12px;
 }
@@ -236,7 +236,7 @@
 }
 .calendar-range,
 .calendar-surface [role="status"] p {
-  font-size: 13px;
+  font-size: 0.9375rem;
   color: var(--muted);
   margin: 6px 0 14px;
 }
@@ -291,7 +291,7 @@
   column-gap: 12px;
   position: relative;
   background: var(--tint);
-  padding: 12px 16px;
+  padding: 0.85rem 1rem;
   border-radius: 14px;
   margin-top: 9px;
   text-align: left;
@@ -302,14 +302,14 @@
   font-weight: 650;
   grid-row: 1/3;
   text-align: center;
-  max-width: 95px;
-  font-size: 14px;
+  max-width: 6.5rem;
+  font-size: 1rem;
   font-variant-numeric: tabular-nums;
 }
 .calendar-event .av-event button {
   padding: 0;
   border: none;
-  font-size: 16px;
+  font-size: 1.0625rem;
   line-height: 1.4;
   min-height: 0;
   background: transparent;
@@ -332,7 +332,7 @@
   outline-offset: 2px;
 }
 .av-event small {
-  font-size: 13px;
+  font-size: 0.9375rem;
   color: var(--muted);
 }
 .av-event em {
@@ -357,11 +357,11 @@
 }
 .calendar-month .av-event time {
   display: block;
-  font-size: 11px;
+  font-size: 0.8125rem;
   text-align: left;
 }
 .calendar-month .av-event button {
-  font-size: 12px;
+  font-size: 0.875rem;
 }
 .calendar-data-controls {
   display: flex;
@@ -374,7 +374,7 @@
   background: none;
   border-color: transparent;
   color: var(--accent);
-  font-size: 12px;
+  font-size: 0.875rem;
 }
 .calendar-data-controls p {
   margin: 0;
@@ -507,10 +507,10 @@
     margin: 0;
   }
   .av-welcome h3 {
-    font-size: 16px;
+    font-size: 1.0625rem;
   }
   .av-welcome p {
-    font-size: 13px;
+    font-size: 0.9375rem;
   }
   .av-welcome button {
     margin-top: 6px;
@@ -531,27 +531,27 @@
     justify-content: space-between;
   }
   .calendar-views .calendar-period strong {
-    font-size: 15px;
+    font-size: 1rem;
   }
   .calendar-views .calendar-range {
-    font-size: 11px;
+    font-size: 0.8125rem;
     margin: 8px 0;
   }
   .calendar-event .av-event {
-    grid-template-columns: 66px 1fr;
+    grid-template-columns: 4.65rem minmax(0, 1fr);
     padding: 10px;
     column-gap: 8px;
   }
   .av-event > time,
   .av-event small {
-    font-size: 12px;
+    font-size: 0.875rem;
   }
   .av-event em {
     float: none;
     display: flex;
   }
   .calendar-views .av-event button {
-    font-size: 15px;
+    font-size: 1rem;
   }
   .av-picker-grid button {
     min-width: 0;
@@ -562,7 +562,7 @@
     gap: 0;
   }
   .calendar-data-controls button {
-    font-size: 12px;
+    font-size: 0.875rem;
     padding-inline: 6px;
   }
 }

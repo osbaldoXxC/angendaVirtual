@@ -153,8 +153,8 @@
   margin-top: 4px;
   padding-inline: clamp(6px, 0.75vw, 13px);
   gap: clamp(6px, 0.68vw, 12px);
-  font-size: clamp(0.93rem, 1.07vw, 1.17rem);
-  min-height: 48px;
+  font-size: 1rem;
+  min-height: 3rem;
   border-radius: 10px;
 }
 .av-theme-switch i {

@@ -1,5 +1,9 @@
 # Tablero de tareas
 
+### W02-UX · Escala de la interfaz web
+
+IN_PROGRESS · Codex · base 0a55351 · mismo lease. Aumentar textos y controles en toda la interfaz con paridad entre temas, sin cambiar datos ni permisos. Rutas permitidas: TASKS.md, apps/web/src/workspace-design.css, apps/web/src/ui-primitives.css, apps/web/src/calendar-design.css, apps/web/src/appointment-form.css, apps/web/src/assistant-design.css, apps/web/src/startup.css, apps/web/src/appearance.css, apps/web/src/WorkspaceNavigation.tsx, apps/web/tests/appearance.test.cjs. Pruebas de medidas y reflujo en Edge. Evidencia parcial AP1059–1082.
+
 ### W02-UX · Arranque y temas
 
 IN_PROGRESS · Codex · base 02ca1e1 · mismo lease. Petición del propietario. Igualar geometría y tipografía en ambos temas, preparar recursos públicos al iniciar en segundo plano y limitar trabajo tras F5 manteniendo la navegación interna y la validación de sesión. Sin cambios de contratos, permisos ni dependencias. Archivos permitidos en `apps/web/index.html`, `apps/web/src/{bootstrap.ts,preload.worker.ts,sections.ts,startup.css,main.tsx,AgendaApp.tsx,CalendarViews.tsx,appearance.css,appointment-colors.ts}`, `apps/web/tests/{appearance,startup}.test.cjs`, `apps/web/tests/coverage-web-entry.test.tsx` y `TASKS.md`. Evidencia visual parcial AP180–184 y AP1059–1082.
