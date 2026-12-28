@@ -1,5 +1,9 @@
 # Tablero de tareas
 
+### W02-UX · Flujo de agenda compartida
+
+IN_PROGRESS · Codex · base 691e107 · A06/W02. El usuario autoriza corregir propietario y asistente, reingreso solo por nueva invitación aceptada, demostración local con códigos sin correo externo y reinicio de sus API. Rutas permitidas: TASKS.md, apps/backend/src/{assistant-invitations,assistant-link-revocation,collaboration-mutation}.ts, apps/backend/tests/shared-flow.integration.test.ts, apps/web/src/{AppointmentEditor,AppointmentPrivacyDialog,DelegatedCreate,Collaboration}.tsx, apps/web/tests/{coverage-web-delegated.test.tsx,team-flow.test.cjs}, docs/backend/AUTORIZACIONES-API.md y lanzador local temporal agenda-w02-ux-307584751/agenda-24h.cjs. El usuario indica su .env local ignorado en angenda vitual para configurar RESEND_API_KEY y el remitente de prueba de Resend, sin envíos. Sin publicación ni cambios de permisos, esquema o configuración de seguridad.
+
 ### W02-UX · Correcciones de la auditoría de perfil y equipo
 
 VERIFICADO LOCAL · Codex · base e69b465 · AP1059–1082. Alcance local autorizado para los cinco hallazgos. Rutas permitidas: TASKS.md, apps/web/src/{AgendaApp,Collaboration,UserProfile}.tsx, apps/web/tests/profile.test.cjs. Sin cambios de API ni permisos.

@@ -8,7 +8,7 @@ No endpoints implementados. IDs y actor de sesión; validar ámbito por objeto. 
 |---|---|
 | POST /owners/register | Registro propietario, verificación obligatoria de correo antes de habilitar acceso |
 | POST /assistant-invitations | Propietario emite invitación por correo limitada a su alcance |
-| POST /assistant-invitations/accept | Consumo autenticado por destinatario con correo verificado coincidente; un solo uso propuesto |
+| POST /assistant-invitations/accept | Consumo autenticado por destinatario con correo verificado coincidente; un solo uso, vigencia de 48 horas |
 | POST /events/:id/change-requests | Solicitud inmutable; devuelve 202 y estado PENDING |
 | GET /change-requests | Bandeja autorizada, paginada |
 | GET /change-requests/:id | Detalle autorizado |
@@ -142,3 +142,11 @@ Las páginas de `GET /api/v1/reminders/mine` y `GET /api/v1/reminders/received/o
 `GET /api/v1/appointment-colors/` devuelve `{sessionId, colors: [{target, color}]}` para la sesión autenticada. Solo incluye grupos y citas propias vigentes sin borrado. La web mantiene el resultado en RAM, lo descarta al perder la sesión y vuelve a consultarlo al recargar.
 
 `POST /api/v1/appointment-colors/update` recibe `{sessionId, target, color}` o `{sessionId, reset: true}`. El destino es un UUID de cita propia con horario o civil, o un grupo `timed`, `shared`, `civil` o `urgent`. El valor hexadecimal de seis dígitos lleva prefijo #. El valor nulo elimina la preferencia. La identidad procede del servidor. La operación no modifica la cita ni su revisión. Respuestas 204 al guardar, 400 en formato inválido, 401 si la sesión no corresponde, 404 si la cita no es accesible y 503 si no se puede confirmar la escritura.
+
+## Invitaciones y revocación de asistentes
+
+Emisión y aceptación usan la escritura verificada de A06. El envío se solicita después de confirmar la escritura. Un 202 no garantiza entrega. Solo el correo verificado destinatario puede consumir la invitación una vez. La revocación conserva el historial del trabajo completado y retira el acceso incluso si la cita sigue activa. Solo el trabajo pendiente puede volver al propietario.
+
+Para reingresar se requiere una invitación emitida después de la última revocación y su aceptación explícita. La revisión nueva invalida las selecciones y asignaciones anteriores. Las citas para todos los asistentes actuales y futuros vuelven a estar visibles. La aprobación de cambios exige al propietario original y un código vigente.
+
+En la demostración local los códigos se muestran en el equipo de prueba. El servidor con envío usa RESEND_API_KEY y RESEND_FROM solo en backend. El remitente de prueba de Resend permite enviar únicamente a la dirección de la cuenta del proveedor. Para otros destinatarios se requiere un dominio verificado.
