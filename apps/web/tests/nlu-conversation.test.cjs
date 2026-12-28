@@ -675,7 +675,7 @@ test("individual proposals, voice transcript review and session cleanup", async 
       }
       if (base.includes("modalidad presencial")) {
         await response.fill("El lugar es la oficina.");
-        assert.equal(await apply.isDisabled(), true);
+        assert.equal(await apply.isEnabled(), true);
       }
       await response.fill(answer);
       const expected = base + ". " + answer;
