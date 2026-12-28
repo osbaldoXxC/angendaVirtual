@@ -57,3 +57,46 @@ describe("Ari live capture", () => {
     expect(connection?.aborted).toBe(true);
   });
 });
+
+it("discards delayed STT results after abort even if the adapter ignores its signal", async () => {
+  const done = Promise.withResolvers<NluClickResult>();
+  const finishing = Promise.withResolvers<void>();
+  const controller = new AbortController();
+  const capture = createLiveCapture(
+    1,
+    controller.signal,
+    async (path, body) => {
+      if (!path.endsWith("/frame")) return done.promise;
+      if ("action" in body && body.action === "finish") finishing.resolve();
+      return { status: "ready" };
+    },
+    vi.fn(),
+  );
+  capture.frame(new Int16Array(1024));
+  const result = capture.finish();
+  await finishing.promise;
+  controller.abort();
+  done.resolve({ status: "review_required", text: "late", revision: 3 });
+  expect(await result).toBeUndefined();
+});
+
+it("batches small blocks without exceeding the backend frame limit", async () => {
+  const done = Promise.withResolvers<NluClickResult>();
+  const sizes: number[] = [];
+  const capture = createLiveCapture(
+    1,
+    new AbortController().signal,
+    async (path, body) => {
+      if (!path.endsWith("/frame")) return done.promise;
+      if ("pcm" in body && typeof body.pcm === "string")
+        sizes.push(atob(body.pcm).length);
+      if ("action" in body && body.action === "finish")
+        done.resolve({ status: "review_required", text: "hola", revision: 3 });
+      return { status: "ready" };
+    },
+    vi.fn(),
+  );
+  for (let i = 0; i < 5; i++) capture.frame(new Int16Array(1024));
+  await capture.finish();
+  expect(sizes).toEqual([8192, 2048]);
+});

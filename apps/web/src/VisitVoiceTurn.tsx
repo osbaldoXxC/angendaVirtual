@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { NluClickResult, VoiceTransport } from "./NluConversation";
+import { callDefaults, type VoiceCall } from "./ari-call";
 import type { VoiceNotice } from "./localVoiceFeedback";
 import { startWavCapture } from "./wavMicrophone";
 import { Glyph } from "./WorkspaceNavigation";
@@ -10,6 +11,7 @@ export type VisitVoice = {
   onRevision: (revision: number) => void;
   call: boolean;
   muted?: boolean;
+  line?: () => VoiceCall | Promise<VoiceCall>;
   speak: (prompt: VoiceNotice, onSpoken?: () => void) => void;
   stop: () => void;
 };
@@ -48,21 +50,23 @@ export function VisitVoiceTurn({
     session.stop();
     setPhase("idle");
     if (session.muted) return;
-    let disposed = false;
-    session.speak(prompt, () => {
-      if (!disposed && session.call && prompt !== "reviewVisit")
-        autoStart.current = window.setTimeout(() => {
-          if (!disposed) void listen();
-        }, 420);
-    });
+    session.speak(prompt);
+    if (session.call && prompt !== "reviewVisit") void listen();
     return () => {
-      disposed = true;
       window.clearTimeout(autoStart.current);
       session.stop();
       current.current?.abort();
       current.current = undefined;
     };
   }, [prompt, voice.muted]);
+  useEffect(() => {
+    if (phase !== "retry" || !voice.call || voice.muted || disabled) return;
+    autoStart.current = window.setTimeout(
+      () => void listen(),
+      callDefaults.retryMs,
+    );
+    return () => window.clearTimeout(autoStart.current);
+  }, [phase, voice.call, voice.muted, disabled]);
   async function listen() {
     window.clearTimeout(autoStart.current);
     if (
@@ -72,23 +76,44 @@ export function VisitVoiceTurn({
       document.visibilityState !== "visible"
     )
       return;
-    voice.stop();
+    if (!voice.call) voice.stop();
     const abort = new AbortController();
     current.current = abort;
     const live = () =>
       !abort.signal.aborted && document.visibilityState === "visible";
     setPhase("opening");
     try {
+      const line = voice.call ? voice.line?.() : undefined;
+      const session = line instanceof Promise ? await line : line;
+      if (!live()) return;
       const intended = latest.current.liveConfirmation;
+      let hypothesis = "";
       const stream = voice.transport.beginLive?.(
         voice.privacyRevision,
         abort.signal,
         (text) => {
-          if (live()) setPartial(text);
+          if (live()) {
+            hypothesis = text;
+            setPartial(text);
+          }
         },
         intended?.proposalId,
       );
-      const capture = await startWavCapture(abort.signal, true, stream?.frame);
+      const capture = session
+        ? session.listen(
+            abort.signal,
+            stream?.frame,
+            () => hypothesis,
+            latest.current.confirm
+              ? undefined
+              : () => {
+                  if (!live()) return;
+                  abort.abort();
+                  current.current = undefined;
+                  void listen();
+                },
+          )
+        : await startWavCapture(abort.signal, true, stream?.frame);
       if (live()) {
         finish.current = capture.stop;
         setPhase("recording");
@@ -121,7 +146,10 @@ export function VisitVoiceTurn({
       voice.onRevision(result.revision);
       if (
         latest.current.voice.call &&
-        (result.confidence === undefined || result.confidence < 0.85)
+        (result.confidence === undefined ||
+          !Number.isFinite(result.confidence) ||
+          result.confidence < callDefaults.confidence ||
+          result.confidence > 1)
       ) {
         setPhase("retry");
         return;
@@ -130,14 +158,11 @@ export function VisitVoiceTurn({
       setPhase(accepted ? "idle" : "retry");
     } catch (error) {
       if (live()) {
-        setPhase("retry");
-        if (
-          latest.current.voice.call &&
-          error instanceof Error &&
-          error.name === "NoSpeechError"
-        ) {
-          autoStart.current = window.setTimeout(() => void listen(), 420);
-        }
+        setPhase(
+          error instanceof DOMException && error.name === "NotAllowedError"
+            ? "idle"
+            : "retry",
+        );
       }
     } finally {
       if (current.current === abort) {

@@ -179,7 +179,7 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
               },
             });
           }
-          if (body.text === "Agenda taller" && body.revision === 20) {
+          if (body.text === "Agenda taller" && body.revision === 21) {
             automaticallyPrepared++;
             return route.fulfill({
               json: {
@@ -592,7 +592,9 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
         configurable: true,
         value: {
           getVoices: () => [{ lang: "es-MX", localService: true }],
-          cancel() {},
+          cancel() {
+            window.cancelledSpeech = (window.cancelledSpeech ?? 0) + 1;
+          },
           speak(u) {
             window.notices.push(u.text);
             if (window.ariSyntheticTurnEndedAt !== undefined) {
@@ -602,7 +604,10 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
               delete window.ariSyntheticTurnEndedAt;
             }
             u.onstart?.();
-            queueMicrotask(() => u.onend?.());
+            if (window.holdNextSpeech) {
+              window.holdNextSpeech = false;
+              window.lateEnd = u.onend;
+            } else queueMicrotask(() => u.onend?.());
           },
         },
       });
@@ -757,19 +762,82 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
       },
       {
         status: "review_required",
-        text: "Agenda taller",
+        text: "Consulta anterior",
         revision: 20,
         confidence: 0.96,
       },
+      {
+        status: "review_required",
+        text: "Agenda taller",
+        revision: 21,
+        confidence: 0.96,
+      },
     );
+    await page.evaluate(() => {
+      window.holdNextSpeech = true;
+      // An adapter may deliver a late reply even after its AbortSignal fires.
+      const original = window.fetch;
+      window.fetch = (url, init) => {
+        if (
+          String(url).endsWith("/prepare") &&
+          JSON.parse(init.body).text === "Consulta anterior"
+        ) {
+          window.fetch = original;
+          window.oldSignal = init.signal;
+          return new Promise((resolve) => {
+            window.releaseReply = () =>
+              resolve(
+                Response.json({
+                  status: "unsupported",
+                  questions: ["Respuesta obsoleta"],
+                }),
+              );
+          });
+        }
+        return original(url, init);
+      };
+    });
     await button("Reactivar micrófono").click();
     await page
       .getByText("Solo puedo ayudarte con tu agenda.", { exact: true })
       .first()
       .waitFor();
+    // The assistant is still speaking. Send the second utterance on the same track.
+    await page.waitForFunction(() => !!window.lateEnd);
+    const cancellations = await page.evaluate(() => {
+      const track = window.syntheticTrack;
+      window.interruptTrack = track;
+      track.enabled = true;
+      setTimeout(() => {
+        track.enabled = false;
+      }, 900);
+      return window.cancelledSpeech ?? 0;
+    });
+    await page.waitForFunction(
+      (n) => window.cancelledSpeech > n,
+      cancellations,
+    );
+    await page.evaluate(() => window.lateEnd());
+    await page.waitForFunction(() => !!window.releaseReply);
+    await page.evaluate(() => {
+      const track = window.syntheticTrack;
+      track.enabled = true;
+      setTimeout(() => {
+        track.enabled = false;
+      }, 900);
+    });
+    await page.waitForFunction(() => window.oldSignal.aborted);
+    await page.evaluate(() => window.releaseReply());
     await page
       .getByText("¿En qué lugar?", { exact: true })
       .waitFor({ timeout: 7000 });
+    assert.equal(
+      await page.evaluate(
+        () => window.interruptTrack === window.syntheticTrack,
+      ),
+      true,
+    );
+    assert.equal(await page.getByText("Respuesta obsoleta").count(), 0);
     assert.equal(automaticallyPrepared, 1);
     await button("Finalizar llamada").click();
     assert.equal(confirmationCount, 4);

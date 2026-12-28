@@ -12,7 +12,13 @@ export type LiveCapture = {
   cancel(): void;
 };
 
-const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 100));
+export const streamDefaults = {
+  admissionChecks: 30,
+  pollMs: 100,
+  maxQueueSamples: 12 * 4096,
+  maxQueueFrames: 192,
+  coalesceSamples: 256,
+};
 
 /** Deliver audio in order, with a bounded in-memory queue while STT is admitted. */
 export function createLiveCapture(
@@ -21,11 +27,19 @@ export function createLiveCapture(
   request: RequestLive,
   partial: (text: string) => void,
   proposalId?: string,
+  settings = streamDefaults,
 ): LiveCapture {
+  if (
+    Object.values(settings).some((v) => !Number.isSafeInteger(v) || v < 1) ||
+    settings.maxQueueSamples > 12 * 4096 ||
+    settings.maxQueueFrames > 192
+  )
+    throw new RangeError("Invalid stream limits");
   const controller = new AbortController();
   const live = AbortSignal.any([signal, controller.signal]);
   const path = "live/" + crypto.randomUUID();
   const queue: Int16Array[] = [];
+  let buffered = 0;
   let seq = 0;
   let ready = false;
   let sending: Promise<void> | undefined;
@@ -33,6 +47,7 @@ export function createLiveCapture(
   const clear = () => {
     for (const frame of queue) frame.fill(0);
     queue.length = 0;
+    buffered = 0;
   };
   live.addEventListener("abort", clear, { once: true });
   async function initialize() {
@@ -50,21 +65,42 @@ export function createLiveCapture(
         () => controller.abort(),
       );
     }
-    for (let attempt = 0; attempt < 30 && !live.aborted; attempt++) {
+    for (
+      let attempt = 0;
+      attempt < settings.admissionChecks && !live.aborted;
+      attempt++
+    ) {
       const state = await request(path + "/frame", { action: "state" }, live);
       if (state?.status === "ready") {
         ready = true;
         return;
       }
       if (state?.status !== "waiting") break;
-      await pause();
+      await new Promise<void>((resolve) =>
+        setTimeout(resolve, settings.pollMs),
+      );
     }
     controller.abort();
   }
   async function flush() {
     if (!ready) await initialize();
     while (!live.aborted && queue.length) {
-      const next = queue.shift()!;
+      // Coalesce small microphone blocks under backpressure within the 8 KiB API limit.
+      let next = queue.shift()!;
+      while (
+        next.length >= settings.coalesceSamples &&
+        queue.length &&
+        next.length + queue[0].length <= 4096
+      ) {
+        const tail = queue.shift()!;
+        const combined = new Int16Array(next.length + tail.length);
+        combined.set(next);
+        combined.set(tail, next.length);
+        next.fill(0);
+        tail.fill(0);
+        next = combined;
+      }
+      buffered -= next.length;
       const encoded = new Uint8Array(next.length * 2);
       const view = new DataView(encoded.buffer);
       next.forEach((value, index) => view.setInt16(index * 2, value, true));
@@ -87,18 +123,26 @@ export function createLiveCapture(
   }
   function pump() {
     if (!sending)
-      sending = flush().finally(() => {
-        sending = undefined;
-        if (!live.aborted && queue.length) pump();
-      });
+      sending = flush()
+        .catch(() => controller.abort())
+        .finally(() => {
+          sending = undefined;
+          if (!live.aborted && queue.length) pump();
+        });
   }
   return {
     frame(pcm) {
       if (live.aborted) return;
-      if (queue.length >= 12) {
+      if (
+        !pcm.length ||
+        pcm.length > 4096 ||
+        buffered + pcm.length > settings.maxQueueSamples ||
+        queue.length >= settings.maxQueueFrames
+      ) {
         controller.abort();
         return;
       }
+      buffered += pcm.length;
       queue.push(pcm.slice());
       pump();
     },
@@ -115,7 +159,8 @@ export function createLiveCapture(
         controller.abort();
         return;
       }
-      return await result;
+      const value = await result;
+      if (!live.aborted) return value;
     },
     cancel: () => controller.abort(),
   };
