@@ -11,11 +11,12 @@ from .experimental_cli import _preview_rules, _segments, _REFERENCE, preview_tex
 from .quoted_reference import CANCEL, COMPLETE, cancellation_candidate, completion_title, missing_title
 from .scope_policy import REFUSAL, rejects_request
 from .explicit_date import explicit_date
-from .query_patterns import (AVAILABILITY, DAY_QUERY, MISSING_DAY, RANGE_QUERY, WEEKDAY_QUERY, WEEKDAY_NAME,
+from .query_patterns import (AVAILABILITY, DAY_QUERY, MISSING_DAY, MISSING_OWN_AVAILABILITY_DAY, OWN_AVAILABILITY, RANGE_QUERY, WEEKDAY_QUERY, WEEKDAY_NAME,
                              filtered_query)
 
 
 _QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|«[^»\n]*»')
+_BATCH_REFERENCE = re.compile(r'\b(?:la anterior|el anterior|esa propuesta|ese horario|la siguiente)\b', re.I)
 _CREATE = re.compile(r'^\s*'+SPOKEN_CREATE_VERB+r'\b', re.I)
 _CREATION_WEEKDAY = re.compile(
     r'\b(?:el\s+(?:pr[oó]ximo\s+)?|este\s+|pr[oó]ximo\s+)('+WEEKDAY_NAME+r')'
@@ -40,6 +41,16 @@ def _valid_day(value):
     if not value[0].isdigit():
         return True
     return explicit_date(value) is not None
+
+
+def _matches_crf_date(prediction, match):
+    entities = prediction.get("entities")
+    if prediction.get("entity_source") != "crf" or not isinstance(entities, list) or len(entities) != 1:
+        return False
+    entity = entities[0]
+    start, end = match.span(1)
+    return (isinstance(entity, dict) and type(entity.get("start")) is int and type(entity.get("end")) is int
+            and entity == {"label": "DATE", "start": start, "end": end, "text": match[1]})
 
 
 def interpret(text: str, model: Path) -> dict:
@@ -78,12 +89,21 @@ def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None, ver
         if spans is None:
             return {'status':'clarification_required','questions':['¿Puedes separar claramente las instrucciones?']}
         if len(spans)>1:
-            if any(_REFERENCE.search(text[start:end]) or re.search(r'\b(?:la anterior|el anterior|esa propuesta|ese horario|la siguiente)\b', text[start:end], re.I) for start,end in spans[1:]):
-                return {'status':'clarification_required',
-                        'questions':['¿A qué cita o propuesta se refiere cada instrucción?']}
-            return {'status':'multiple','steps':[{'start':start,'end':end,
-                    'result':_interpret(text[start:end],model,infer,previewer,dialogue=dialogue,
-                                        verify_dates=verify_dates)} for start,end in spans]}
+            for index, (start, end) in enumerate(spans):
+                unquoted_segment = masked[start:end]
+                rejection = dialogue_kind(unquoted_segment) == 'REJECT_ACTION'
+                dependent = index > 0 and (_REFERENCE.search(unquoted_segment) or _BATCH_REFERENCE.search(unquoted_segment))
+                if rejection or dependent:
+                    return {'status':'clarification_required',
+                            'questions':['¿A qué cita o propuesta se refiere cada instrucción?']}
+            steps = []
+            for start, end in spans:
+                result = _interpret(text[start:end], model, infer, previewer, dialogue=dialogue,
+                                    verify_dates=verify_dates)
+                if result['status'] == 'unsupported':
+                    return result
+                steps.append({'start': start, 'end': end, 'result': result})
+            return {'status': 'multiple', 'steps': steps}
         kind = dialogue_kind(text)
         if kind:
             prompt = "¿Puedes aclarar a qué cita o propuesta te refieres?"
@@ -94,6 +114,8 @@ def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None, ver
                               if kind=="REJECT_ACTION" else
                               "¿A qué cita corresponde ese dato? Incluye la instrucción original junto con la respuesta.")
             return {"status":"clarification_required","questions":[prompt]}
+        if MISSING_OWN_AVAILABILITY_DAY.fullmatch(text.strip()):
+            return {'status':'clarification_required','questions':['¿De qué día quieres ver tus citas para revisar tu disponibilidad?']}
         if MISSING_DAY.fullmatch(text.strip()):
             return {'status':'clarification_required','questions':['¿Qué día quieres consultar?']}
         weekday=weekday_question(masked)
@@ -112,7 +134,8 @@ def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None, ver
             if prediction.get('intent') != 'COMPLETE_EVENT':
                 return {'status':'clarification_required','questions':['¿Quieres marcar esa cita como realizada?']}
             return {'status':'candidate','candidate':{'intent':'COMPLETE_EVENT','title':title}}
-        availability = AVAILABILITY.fullmatch(text.strip())
+        own_availability = OWN_AVAILABILITY.fullmatch(text)
+        availability = own_availability or AVAILABILITY.fullmatch(text.strip())
         filtered = filtered_query(text.strip()) if not availability else None
         if filtered and (filtered['invalid_title'] or not filtered.get('date')):
             return {'status':'clarification_required','questions':[
@@ -136,9 +159,15 @@ def _interpret(text, model, infer, previewer=preview_text, *, dialogue=None, ver
             if prediction.get("intent") != expected:
                 if through:
                     return {"status":"clarification_required","questions":["¿Quieres consultar tus citas en ese intervalo?"]}
+                if own_availability:
+                    return {"status": "clarification_required",
+                            "questions": ["¿Quieres consultar tu disponibilidad para ese día?"]}
                 prompt = ("¿Quieres consultar la disponibilidad de la agenda delegada para ese día?"
                           if availability else "¿Quieres consultar las citas de tu agenda para ese día?")
                 return {"status": "clarification_required", "questions": [prompt]}
+            if own_availability and not _matches_crf_date(prediction, own_availability):
+                return {"status": "clarification_required",
+                        "questions": ["¿Qué fecha exacta quieres consultar en tu agenda?"]}
             candidate = {"intent": expected, "dateText": date_value}
             if through:
                 candidate["throughText"] = through

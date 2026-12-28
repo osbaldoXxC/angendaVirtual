@@ -2,13 +2,15 @@
 import re
 from datetime import time
 
-from .spanish_times import normalize_duration, normalize_time
+from .spanish_times import HOUR_12_PATTERN, normalize_duration, normalize_time
 from .explicit_date import EXPLICIT_DATE_PATTERN, explicit_date
 from .relative_dates import FUTURE_RELATIVE_PATTERN
 
 
-CLOCK = (r'(?:[0-9]{2}:[0-9]{2}|(?:una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|[1-9]|1[0-2])'
-         r'(?:\s+y\s+(?:cuarto|media))?(?:\s+de\s+la\s+(?:ma[ñn]ana|tarde|noche))?)')
+_DAYPART_WORD = r'(?:ma[ñn]ana|tarde|noche)'
+_DAYPART = r'\s+de\s+la\s+' + _DAYPART_WORD
+CLOCK = (r'(?:[0-9]{2}:[0-9]{2}|' + HOUR_12_PATTERN +
+         r'(?:\s+en\s+punto' + _DAYPART + r'|(?:\s+y\s+(?:cuarto|media))?(?:' + _DAYPART + r')?))')
 DURATION = (r'(?:media\s+hora|(?:un\s+)?cuarto\s+de\s+hora|(?:una\s+hora|1\s+hora|'
             r'(?:[2-9]|[1-9][0-9]{1,2}|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\s+horas)'
             r'(?:\s+y\s+(?:media|cuarto|(?:[2-9]|[1-9][0-9]|quince|veinte|treinta|cuarenta|cuarenta\s+y\s+cinco)\s+minutos))?'
@@ -40,7 +42,10 @@ _UNCLEAR = re.compile(r'\b(?:con|sin|entre|tambi[eé]n|despu[eé]s|calendario|re
                       r'horas?|minutos?|semanas?|d[ií]as?|presencial|virtual|telef[oó]nica|'
                       r'diaria|semanal|mensualmente|privado|compartido)\b|(?:^|\s)(?:el|la|a|de|y|por)$',re.I)
 _REASON = r'\s+para\s+'+_FIELD
-_PLACE = r'\s+en\s+'+_FIELD
+# A dangling clock modifier cannot supply the location in either field order.
+_CLOCK_AS_PLACE = (r'punto(?:\s+(?:(?:de|por)\s+la\s+' + _DAYPART_WORD +
+                   r'|[ap]\.?\s*m\.?)(?!\w)|(?=\s+(?:para|modalidad|direcci[oó]n)\b|\.?$))')
+_PLACE = r'\s+en\s+(?!'+_CLOCK_AS_PLACE+r')'+_FIELD
 _MODE = r'\s+modalidad\s+(presencial|virtual|telef[oó]nica)'
 _ADDRESS = r'\s+direcci[oó]n\s+'+_FIELD
 DICTATED_DETAILS = _REASON+_PLACE+_MODE+'(?:'+_ADDRESS+r')?\.?'
@@ -53,14 +58,21 @@ ANSWER = re.compile(_ANSWER_HEADER+r'(El\s+(?:motivo'+_REPLY_FIELD+'|lugar'+_REP
                     r'(?:,\s+direcci[oó]n\s+'+_FIELD+r')?)\.?)',re.I)
 _DISCARD = re.compile(r'(?:no,\s*)?(?:cancela|descarta|anula|rechazo|no\s+acepto|no\s+confirmes)'
                       r'\s+(?:la|esa|esta)\s+propuesta\b[^;\r\n]*',re.I)
+_NEGATED_CONFIRM = re.compile(r'(?:no(?:,\s*|\s+))?no\s+confirmo'
+                              r'(?:\s+(?:la|esa|esta)\s+propuesta)?[.!]?', re.I)
+_CONFIRM = re.compile(r"(?:s[ií],?\s+)?(?:confirmo|acepto)(?:\s+(?:la|esa|esta)\s+propuesta)?[.!]?", re.I)
 _ANSWER_AMBIGUITY = re.compile(r'\b(?:con|sin|entre|y|tambi[eé]n|despu[eé]s|pero|salvo|excepto|'
                                r'presencial|virtual|telef[oó]nica|si|pendiente|por\s+definir)\b',re.I)
 
 
 def dialogue_kind(text):
-    if _DISCARD.fullmatch(text.strip()):
+    """Recognize an explicit standalone proposal reply or data response."""
+    text = text.strip()
+    if _DISCARD.fullmatch(text) or _NEGATED_CONFIRM.fullmatch(text):
         return "REJECT_ACTION"
-    if re.fullmatch(_REPLY+r'[^;\r\n]+',text.strip(),re.I):
+    if _CONFIRM.fullmatch(text):
+        return "CONFIRM_ACTION"
+    if re.fullmatch(_REPLY+r'[^;\r\n]+',text,re.I):
         return "PROVIDE_INFORMATION"
     return None
 

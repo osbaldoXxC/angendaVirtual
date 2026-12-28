@@ -1,0 +1,6 @@
+{
+  "input_sha256": "cc8f0f6e4acab4e59d8b41adaca352dff969797dabb409325f6c8b05851e68be",
+  "crf_sha256": "b7c07f0357c5a80b585bbce679609bf49ebda236867b96f215d140a992b0b744",
+  "profile": "spanish-context-v1",
+  "train": 2529
+}

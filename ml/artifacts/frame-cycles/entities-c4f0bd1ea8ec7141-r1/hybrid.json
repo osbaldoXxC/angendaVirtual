@@ -1,0 +1,6 @@
+{
+  "input_sha256": "c4f0bd1ea8ec7141f224e903b8455b7859b5159204ce9d69e65fe7176307b1fb",
+  "crf_sha256": "1436f37a6eedd66b5220b4c91af593232acaa5f284f010579041d1ce723d469c",
+  "train": 2148,
+  "training_policy": "rejections-intent-only-v1"
+}

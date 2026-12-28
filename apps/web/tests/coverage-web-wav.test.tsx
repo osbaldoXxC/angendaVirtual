@@ -141,7 +141,8 @@ for (const [scenario, steps] of Object.entries(traces)) {
             break;
           }
           case "limit":
-            feed(new Float32Array(960001).fill(1));
+            // A full minute is valid. A longer recording must never be truncated.
+            feed(new Float32Array(960000).fill(1));
             expect((await capture!.result).size).toBe(44 + 960000 * 2);
             expect(close).toHaveBeenCalledOnce();
             break;

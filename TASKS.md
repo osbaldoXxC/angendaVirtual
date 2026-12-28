@@ -1413,3 +1413,9 @@ Extensión ARI-REINTENTO en apps/web/src/ari-call.ts y apps/web/tests/ari-call.t
 ### W02 · Integración local solicitada en develop
 
 Codex integra las diferencias de feature/W02-UX-equipo (fe1103a), feature/ARI-20000-entrenamiento (220abc1) y codex/integracion-nlu (6fba799) respecto de sus bases comunes, incluidos los archivos de ambas fusiones. Resolución manual limitada a conflictos, TASKS.md, apps/web/src/ari-reply.ts y apps/web/tests/ari-reply.test.ts. Rama de preparación codex/integrar-ari-develop. Sin cambios remotos, ajustes de seguridad ni datos de usuario.
+
+Compatibilidad comprobada en la primera verificación. Se incluyen apps/backend/tests/{ml-local-dispatch.test.ts,nlu-local-session.test.ts,nlu-voice-fixture.ts,voice-local-adapter.test.ts,nlu-voice-disposal.test.ts,nlu-query-context.test.ts} para el contrato vigente de ejecución en milisegundos, y apps/web/tests/coverage-web-wav.test.tsx para los dos lados del límite WAV. Se conserva el rechazo de audio excesivo sin truncarlo.
+
+La comprobación de integridad de los datos de entrenamiento detectó conversión automática de LF a CRLF en Windows. Se incluye .gitattributes para preservar los bytes versionados de ml/artifacts/**/*.jsonl sin modificar los valores ni las huellas registradas. Se aplica el formato del repositorio a los cinco archivos importados que señaló Prettier.
+
+2026-12-28 · Windows · integración de 2983098 con 6fba799. PASS en pnpm verify (typecheck, lint, 8832 Vitest y 49 omitidas, 50/50 de Node y Edge), pnpm format:check, pnpm --dir apps/web build, T18 aislado (Edge con pista sintética, Vosk y AgendaNLU) y python -m unittest discover -s packages/agenda_nlu/tests con el entorno local de NLU y UTF-8 (578 casos, 8 omitidos, sin fallos). AP411–416 y AP424–425 PARTIAL. Sin micrófono físico, CI remota, publicación ni cobertura global nueva. Integración local autorizada, sin rebase ni cambios en main.
