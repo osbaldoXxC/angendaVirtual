@@ -91,7 +91,7 @@ export function usePalette(night: boolean, sessionId: string) {
     resetLocal();
     if (values.size || preferences.status === "saving") preferences.reset();
   }
-  return { colors, setColors, style, reset, resetLocal, ...preferences };
+  return { ...preferences, colors, setColors, style, reset, resetLocal };
 }
 type Appearance = ReturnType<typeof usePalette>;
 export const PaletteContext = createContext<Appearance | null>(null);
@@ -196,22 +196,26 @@ export function AppointmentColor({
 export function AppearancePanel({ locale }: { locale: Locale }) {
   const palette = useContext(PaletteContext);
   if (!palette) return null;
-  const { colors, reset } = palette;
+  const { colors, reset, saveVisual } = palette;
   const es = locale === "es-MX";
   function updateAccent(accent: string) {
-    palette.saveVisual("visual-accent", accent);
+    saveVisual("visual-accent", accent);
   }
   return (
     <section className="palette-panel">
       <header>
         <h2>{es ? "Apariencia" : "Appearance"}</h2>
-        <button type="button" disabled={colors === defaults} onClick={reset}>
+        <button
+          type="button"
+          disabled={palette.disabled || !palette.values.size}
+          onClick={reset}
+        >
           {es ? "Restablecer colores" : "Reset colors"}
         </button>
       </header>
       <p>
         {es
-          ? "Los colores de las citas se guardan en tu cuenta. El color principal y el tinte duran hasta recargar o cerrar sesión."
+          ? "El color principal, el tinte de fondo y los colores de las citas se guardan en tu cuenta."
           : "Colors are saved to your account."}
       </p>
       <div className="palette-layout">
