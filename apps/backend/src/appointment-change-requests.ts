@@ -171,6 +171,8 @@ export async function createAppointmentChangeRequest(
       events[0].starts_at <= now
     )
       return { status: "state-conflict" };
+    if (input.patch.schedule && new Date(input.patch.schedule.startsAt) <= now)
+      return { status: "state-conflict" };
     if (events[0].version !== input.baseVersion)
       return { status: "version-conflict" };
     const requestId = randomUUID();

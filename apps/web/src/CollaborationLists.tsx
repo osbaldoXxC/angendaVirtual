@@ -25,9 +25,22 @@ type Change = {
   role: "OWNER" | "REQUESTER";
   status: string;
   expiresAt: string;
-  current?: { title: string; reason: string; place: string; version: number };
+  current?: {
+    title: string;
+    reason: string;
+    place: string;
+    version: number;
+    startsAt?: string;
+    endsAt?: string | null;
+    timeZone?: string;
+  };
   versionMatches?: boolean;
-  patch?: { title?: unknown; reason?: unknown; place?: unknown };
+  patch?: {
+    title?: unknown;
+    reason?: unknown;
+    place?: unknown;
+    schedule?: unknown;
+  };
 };
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -39,6 +52,17 @@ function approvable(patch: unknown): boolean {
     entries.every(([key, value]) => {
       if (["title", "reason", "place"].includes(key))
         return typeof value === "string" && value.trim().length > 0;
+      if (key === "schedule") {
+        if (!value || typeof value !== "object" || Array.isArray(value))
+          return false;
+        const schedule = value as Record<string, unknown>;
+        return (
+          Object.keys(schedule).length === 3 &&
+          typeof schedule.startsAt === "string" &&
+          (schedule.endsAt === null || typeof schedule.endsAt === "string") &&
+          typeof schedule.timeZone === "string"
+        );
+      }
       if (
         key !== "reassignment" ||
         !value ||
@@ -528,6 +552,36 @@ export function CollaborationLists({
               </div>
             ) : null,
           )}
+          {detail.patch?.schedule &&
+            detail.current &&
+            (() => {
+              const schedule = detail.patch.schedule as {
+                startsAt?: unknown;
+                endsAt?: unknown;
+                timeZone?: unknown;
+              };
+              return (
+                <div className="team-change">
+                  <strong>{es ? "Horario" : "Schedule"}</strong>
+                  <p>
+                    {es ? "Actual" : "Current"}:{" "}
+                    {detail.current.startsAt ?? "—"} –{" "}
+                    {detail.current.endsAt ?? "—"} ({detail.current.timeZone})
+                  </p>
+                  <p>
+                    {es ? "Propuesto" : "Proposed"}:{" "}
+                    {String(schedule.startsAt ?? "—")} –{" "}
+                    {String(schedule.endsAt ?? "—")} (
+                    {String(schedule.timeZone ?? "—")})
+                  </p>
+                  <p>
+                    {es
+                      ? "Al aprobar se cancelarán los avisos pendientes y se solicitarán nuevos acuses. Un solapamiento impedirá aprobar."
+                      : "Approval cancels pending reminders and requests new acknowledgments. A conflict prevents approval."}
+                  </p>
+                </div>
+              );
+            })()}
           <footer className="team-resolution">
             {detail.status === "PENDING" && (
               <button

@@ -50,6 +50,7 @@ export const applyApprovedTextChange: ApprovalMutation = async (
   const patch = storedChangeRequestPatchSchema.safeParse(request.patch);
   if (!patch.success) return "denied";
   const reassignment = patch.data.reassignment;
+  const schedule = patch.data.schedule;
   const links = await tx.$queryRaw<
     Array<{ assistant_id: string; status: string; revision: number }>
   >`
@@ -68,12 +69,14 @@ export const applyApprovedTextChange: ApprovalMutation = async (
       place: string;
       visibility: string;
       starts_at: Date;
+      ends_at: Date | null;
+      time_zone: string;
       deleted_at: Date | null;
       cancelled_at: Date | null;
       completed_at: Date | null;
     }>
   >`
-    SELECT version, title, reason, place, visibility, starts_at, deleted_at, cancelled_at, completed_at
+    SELECT version, title, reason, place, visibility, starts_at, ends_at, time_zone, deleted_at, cancelled_at, completed_at
     FROM timed_appointments WHERE id = ${request.appointment_id}::uuid AND owner_id = ${scope.ownerId}::uuid AND agenda_viewer_allowed(viewer_links, owner_id, ${request.requester_id}::uuid) AND agenda_viewer_allowed(viewer_links, owner_id, ${reassignment?.targetAssigneeId ?? request.requester_id}::uuid) FOR UPDATE
   `;
   const assignments = await tx.$queryRaw<
@@ -150,7 +153,28 @@ export const applyApprovedTextChange: ApprovalMutation = async (
   const destination = reassignment
     ? links.find((item) => item.assistant_id === reassignment.targetAssigneeId)
     : undefined;
-  if (!changed && !reassignment) return "denied";
+  const scheduleChanged =
+    !!schedule &&
+    (appointment.starts_at.getTime() !== Date.parse(schedule.startsAt) ||
+      (appointment.ends_at?.getTime() ?? null) !==
+        (schedule.endsAt ? Date.parse(schedule.endsAt) : null) ||
+      appointment.time_zone !== schedule.timeZone);
+  if (!changed && !reassignment && !scheduleChanged) return "denied";
+  if (scheduleChanged && schedule) {
+    const start = new Date(schedule.startsAt),
+      end = schedule.endsAt ? new Date(schedule.endsAt) : null;
+    if (start <= now) return "denied";
+    const [overlap] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM timed_appointments WHERE owner_id = ${scope.ownerId}::uuid
+        AND id <> ${request.appointment_id}::uuid AND deleted_at IS NULL AND cancelled_at IS NULL AND (
+          (ends_at IS NULL AND ${end}::timestamptz IS NULL AND starts_at = ${start}) OR
+          (ends_at IS NULL AND ${end}::timestamptz IS NOT NULL AND starts_at >= ${start} AND starts_at < ${end}) OR
+          (ends_at IS NOT NULL AND ${end}::timestamptz IS NULL AND ${start} >= starts_at AND ${start} < ends_at) OR
+          (ends_at IS NOT NULL AND ${end}::timestamptz IS NOT NULL AND starts_at < ${end} AND ends_at > ${start})
+        ) LIMIT 1
+    `;
+    if (overlap) return "denied";
+  }
   if (reassignment) {
     if (
       !source ||
@@ -177,6 +201,17 @@ export const applyApprovedTextChange: ApprovalMutation = async (
   `;
   if (uncertain) return "denied";
   const version = scope.baseVersion + 1;
+  if (scheduleChanged) {
+    await tx.$executeRaw`
+      UPDATE reminder_outbox o SET cancelled_at = ${now} FROM scheduled_reminders r
+      WHERE o.reminder_id = r.id AND r.owner_id = ${scope.ownerId}::uuid AND r.appointment_id = ${request.appointment_id}::uuid
+        AND o.dispatched_at IS NULL AND o.cancelled_at IS NULL
+    `;
+    await tx.$executeRaw`
+      UPDATE scheduled_reminders SET cancelled_at = ${now} WHERE owner_id = ${scope.ownerId}::uuid
+        AND appointment_id = ${request.appointment_id}::uuid AND processed_at IS NULL AND cancelled_at IS NULL
+    `;
+  }
   if (source) {
     // Cancel only the removed person's pending reminders. The replacement's
     // preferences require a separate, explicit owner confirmation.
@@ -205,7 +240,9 @@ export const applyApprovedTextChange: ApprovalMutation = async (
   `;
   await tx.$executeRaw`
     UPDATE timed_appointments SET title = ${proposed.title}, reason = ${proposed.reason},
-      place = ${proposed.place}, version = ${version}
+      place = ${proposed.place}, starts_at = ${scheduleChanged && schedule ? new Date(schedule.startsAt) : appointment.starts_at},
+      ends_at = ${scheduleChanged && schedule ? (schedule.endsAt ? new Date(schedule.endsAt) : null) : appointment.ends_at},
+      time_zone = ${scheduleChanged && schedule ? schedule.timeZone : appointment.time_zone}, version = ${version}
     WHERE id = ${request.appointment_id}::uuid AND owner_id = ${scope.ownerId}::uuid AND version = ${scope.baseVersion}
   `;
   let newAssignmentId: string | null = null;

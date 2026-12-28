@@ -1406,3 +1406,195 @@ it
     }
   },
 );
+
+it
+  .runIf(process.env.AGENDA_TEST_PREPARED === "1")
+  .each(["valid", "overlap", "stale", "revoked"])(
+  "applies a proposed schedule with owner approval: %s",
+  async (scenario) => {
+    const appointment = randomUUID(),
+      reminder = randomUUID(),
+      conflict = randomUUID();
+    const proposed = {
+      startsAt: at(10800).toISOString(),
+      endsAt: at(14400).toISOString(),
+      timeZone: "UTC",
+    };
+    await db.timedAppointment.create({
+      data: {
+        ...sample,
+        id: appointment,
+        ownerId,
+        calendarId,
+        visibility: "SHARED",
+        timeZone: "UTC",
+        startsAt: at(7200),
+        createdAt,
+      },
+    });
+    let request = randomUUID();
+    try {
+      await withAssignment(async (assignmentId) => {
+        await db.scheduledReminder.create({
+          data: {
+            id: reminder,
+            ownerId,
+            appointmentId: appointment,
+            recipientId: ownerId,
+            revision: 1,
+            createdAt,
+            confirmedAt: createdAt,
+            dueAt: at(1800),
+            outbox: { create: { id: randomUUID(), createdAt } },
+          },
+        });
+        await withSyntheticCustody(async (guarded) => {
+          const created = await createAppointmentChangeRequest(
+            guarded,
+            assistant,
+            {
+              appointmentId: appointment,
+              baseVersion: 1,
+              requestKey: randomUUID(),
+              patch: { schedule: proposed },
+            },
+            clock,
+          );
+          if (created.status !== "created") throw Error(created.status);
+          request = created.requestId;
+          const detail = await queryOwnChangeRequests(guarded, owner, clock, {
+            kind: "detail",
+            id: request,
+          });
+          expect(detail).toMatchObject({
+            status: "ok",
+            items: [
+              {
+                patch: { schedule: proposed },
+                current: { startsAt: at(7200), endsAt: null, timeZone: "UTC" },
+                versionMatches: true,
+              },
+            ],
+          });
+          let code = "";
+          const service = createApprovalChallengeService({
+            prisma: guarded,
+            clock,
+            hmacKey: randomBytes(32),
+            admit: async () => true,
+            provider: async (mail) => {
+              code = mail.code;
+              return "accepted";
+            },
+            apply: applyApprovedChange,
+          });
+          const challenge = await service.start(owner, request, randomUUID());
+          if (challenge.status !== "created") throw Error(challenge.status);
+          if (scenario === "overlap")
+            await db.timedAppointment.create({
+              data: {
+                ...sample,
+                id: conflict,
+                ownerId,
+                calendarId,
+                visibility: "PRIVATE",
+                timeZone: "UTC",
+                startsAt: at(12000),
+                createdAt,
+              },
+            });
+          if (scenario === "stale")
+            await db.timedAppointment.update({
+              where: { id: appointment },
+              data: { version: 2 },
+            });
+          if (scenario === "revoked")
+            await db.ownerAssistantLink.update({
+              where: { ownerId_assistantId: { ownerId, assistantId } },
+              data: { status: "REVOKED", revision: 2 },
+            });
+          const key = randomUUID();
+          expect(
+            await service.approve(
+              assistant,
+              request,
+              challenge.challengeId,
+              key,
+              code,
+            ),
+          ).toBe("denied");
+          const result = await service.approve(
+            owner,
+            request,
+            challenge.challengeId,
+            key,
+            code,
+          );
+          expect(result).toBe(scenario === "valid" ? "applied" : "denied");
+          const saved = await db.timedAppointment.findUniqueOrThrow({
+            where: { id: appointment },
+          });
+          expect(saved.startsAt).toEqual(
+            scenario === "valid" ? at(10800) : at(7200),
+          );
+          const savedReminder = await db.scheduledReminder.findUniqueOrThrow({
+            where: { id: reminder },
+            include: { outbox: true },
+          });
+          expect(!!savedReminder.cancelledAt).toBe(scenario === "valid");
+          expect(!!savedReminder.outbox?.cancelledAt).toBe(
+            scenario === "valid",
+          );
+          const ack = await db.appointmentAcknowledgment.findUnique({
+            where: { assignmentId_revision: { assignmentId, revision: 2 } },
+          });
+          expect(!!ack).toBe(scenario === "valid");
+          if (scenario === "valid")
+            expect(
+              await service.approve(
+                owner,
+                request,
+                challenge.challengeId,
+                key,
+                code,
+              ),
+            ).toBe("replayed");
+        });
+      }, appointment);
+    } finally {
+      await db.ownerAssistantLink.update({
+        where: { ownerId_assistantId: { ownerId, assistantId } },
+        data: { status: "ACTIVE", revision: 1 },
+      });
+      await db.reminderOutbox.deleteMany({ where: { reminderId: reminder } });
+      await db.scheduledReminder.deleteMany({ where: { id: reminder } });
+      await db.approvalReceipt.deleteMany({ where: { requestId: request } });
+      await db.approvalStartReceipt.deleteMany({
+        where: { requestId: request },
+      });
+      await db.approvalChallenge.deleteMany({ where: { requestId: request } });
+      await db.internalNotificationOutbox.deleteMany({
+        where: { notification: { changeRequestId: request } },
+      });
+      await db.internalNotification.deleteMany({
+        where: { changeRequestId: request },
+      });
+      await db.appointmentChangeRequestAudit.deleteMany({
+        where: { requestId: request },
+      });
+      await db.appointmentChangeRequest.deleteMany({
+        where: { id: request || "00000000-0000-4000-8000-000000000000" },
+      });
+      await db.timedAppointmentRevision.deleteMany({
+        where: { appointmentId: appointment },
+      });
+      await db.timedAppointmentAudit.deleteMany({
+        where: { appointmentId: appointment },
+      });
+      await db.timedAppointment.deleteMany({
+        where: { id: { in: [appointment, conflict] } },
+      });
+    }
+  },
+  30000,
+);

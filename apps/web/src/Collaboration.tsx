@@ -1,3 +1,4 @@
+import { resolveTime } from "./AppointmentEditor";
 import { ViewPositionContext } from "./view-position";
 import { useContext } from "react";
 import { AppointmentIcon } from "./AppointmentIcon";
@@ -196,6 +197,11 @@ export function TeamAction({
     [reason, setReason] = useState(""),
     [place, setPlace] = useState("");
   const [targetAssigneeId, setTargetAssigneeId] = useState("");
+  const [scheduleStart, setScheduleStart] = useState("");
+  const [scheduleEnd, setScheduleEnd] = useState("");
+  const [scheduleZone, setScheduleZone] = useState(
+    Intl.DateTimeFormat().resolvedOptions().timeZone,
+  );
   const target = appointment?.targets.find(
     (item) => item.id === targetAssigneeId,
   );
@@ -224,6 +230,7 @@ export function TeamAction({
     if (
       appointment &&
       !targetAssigneeId &&
+      !scheduleStart &&
       !changes.some(
         ([, current, value]) => value.trim() && value.trim() !== current,
       )
@@ -265,7 +272,17 @@ export function TeamAction({
       (title.trim() ||
         reason.trim() ||
         place.trim() ||
+        scheduleStart ||
         (target && uuid.test(assignmentId) && uuid.test(targetAssigneeId))) &&
+      ((!scheduleStart && !scheduleEnd) ||
+        (scheduleStart &&
+          resolveTime(scheduleStart + ":00", scheduleZone) &&
+          (!scheduleEnd ||
+            (resolveTime(scheduleEnd + ":00", scheduleZone) &&
+              Date.parse(resolveTime(scheduleEnd + ":00", scheduleZone)) >
+                Date.parse(
+                  resolveTime(scheduleStart + ":00", scheduleZone),
+                ))))) &&
       ((!assignmentId && !targetAssigneeId) ||
         (target && uuid.test(assignmentId) && uuid.test(targetAssigneeId))) &&
       typeof globalThis.crypto?.randomUUID === "function"
@@ -286,6 +303,17 @@ export function TeamAction({
               : {}),
             ...(place.trim() && place.trim() !== appointment?.place
               ? { place: place.trim() }
+              : {}),
+            ...(scheduleStart
+              ? {
+                  schedule: {
+                    startsAt: resolveTime(scheduleStart + ":00", scheduleZone),
+                    endsAt: scheduleEnd
+                      ? resolveTime(scheduleEnd + ":00", scheduleZone)
+                      : null,
+                    timeZone: scheduleZone,
+                  },
+                }
               : {}),
             ...(assignmentId && targetAssigneeId
               ? { reassignment: { assignmentId, targetAssigneeId } }
@@ -464,6 +492,39 @@ export function TeamAction({
                   />
                 </label>
               ))}
+              <fieldset>
+                <legend>
+                  {es ? "Proponer horario" : "Suggest a schedule"}
+                </legend>
+                <label>
+                  {es ? "Zona horaria IANA" : "IANA time zone"}
+                  <input
+                    value={scheduleZone}
+                    onChange={(e) => setScheduleZone(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {es ? "Nuevo inicio" : "New start"}
+                  <input
+                    type="datetime-local"
+                    value={scheduleStart}
+                    onChange={(e) => setScheduleStart(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {es ? "Nuevo fin (opcional)" : "New end (optional)"}
+                  <input
+                    type="datetime-local"
+                    value={scheduleEnd}
+                    onChange={(e) => setScheduleEnd(e.target.value)}
+                  />
+                </label>
+                <small>
+                  {es
+                    ? "Las horas inexistentes o ambiguas no se aceptan."
+                    : "Missing or ambiguous local times are not accepted."}
+                </small>
+              </fieldset>
               {appointment.assignmentId && appointment.targets.length > 0 && (
                 <label>
                   {es
@@ -518,6 +579,12 @@ export function TeamAction({
                       {label} · {current} → <strong>{value.trim()}</strong>
                     </p>
                   ),
+              )}
+              {scheduleStart && (
+                <p>
+                  {es ? "Horario propuesto" : "Proposed schedule"}:{" "}
+                  {scheduleStart} – {scheduleEnd || "—"} ({scheduleZone})
+                </p>
               )}
               <ReassignmentProposal
                 patch={prepared.body.patch}
