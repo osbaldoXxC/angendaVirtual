@@ -1,3 +1,4 @@
+import { UserProfile } from "./UserProfile";
 import { ViewPositionContext, type ViewPosition } from "./view-position";
 import { Collaboration, NotificationInbox, SharedAgenda } from "./sections";
 import { readTheme, saveTheme, type ThemePreference } from "./theme-preference";
@@ -211,7 +212,7 @@ export function AgendaApp({
   const [sharedView, setSharedView] = useState(false);
   const [searchMode, setSearchMode] = useState("text");
   const [settingsPanel, setSettingsPanel] = useState<
-    "general" | "appearance" | "reminders" | "catalogs" | "security"
+    "general" | "profile" | "appearance" | "reminders" | "catalogs" | "security"
   >("general");
   const [selectedDay, setSelectedDay] = useState("");
   const actionPanel = useRef<HTMLDivElement>(null);
@@ -1936,6 +1937,7 @@ export function AgendaApp({
                 {(
                   [
                     ["general", "General"],
+                    ["profile", es ? "Mi perfil" : "My profile"],
                     ["appearance", es ? "Apariencia" : "Appearance"],
                     ["reminders", es ? "Recordatorios" : "Reminders"],
                     ["catalogs", es ? "Organización" : "Organization"],
@@ -1989,6 +1991,14 @@ export function AgendaApp({
                     : "Applies to Ari and new appointments in this tab."}
                 </small>
               </section>
+              {settingsPanel === "profile" && (
+                <UserProfile
+                  key={currentSession}
+                  sessionId={currentSession}
+                  locale={locale}
+                  onUnauthorized={expireSession}
+                />
+              )}
               {settingsPanel === "appearance" && (
                 <AppearancePanel locale={locale} />
               )}

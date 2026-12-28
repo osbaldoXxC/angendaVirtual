@@ -6,6 +6,12 @@ export type ViewPosition = {
   team?: "requests" | "links" | "invitations";
   alerts?: "inbox" | "reminders";
   filter?: "all" | "unread";
-  settings?: "general" | "appearance" | "reminders" | "catalogs" | "security";
+  settings?:
+    | "profile"
+    | "general"
+    | "appearance"
+    | "reminders"
+    | "catalogs"
+    | "security";
 };
 export const ViewPositionContext = createContext<ViewPosition | null>(null);

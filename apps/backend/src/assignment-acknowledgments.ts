@@ -64,6 +64,7 @@ export async function listAppointmentAssignments(
       Array<{
         id: string;
         assignee_id: string;
+        username: string | null;
         created_at: Date;
         completed_at: Date | null;
         completed_revision: number | null;
@@ -71,8 +72,9 @@ export async function listAppointmentAssignments(
         acknowledged_at: Date | null;
       }>
     >`
-      SELECT x.id, x.assignee_id, x.created_at, x.completed_at, x.completed_revision, k.revision AS ack_revision, k.acknowledged_at
+      SELECT p.username, x.id, x.assignee_id, x.created_at, x.completed_at, x.completed_revision, k.revision AS ack_revision, k.acknowledged_at
       FROM appointment_assignments x
+      LEFT JOIN user_profiles p ON p.user_id=x.assignee_id
       LEFT JOIN appointment_acknowledgments k ON k.assignment_id = x.id AND k.revision = ${appointment.version}
       LEFT JOIN owner_assistant_links l ON l.owner_id = x.owner_id AND l.assistant_id = x.assignee_id
       WHERE x.owner_id = ${scope.owner_id}::uuid AND x.appointment_id = ${target.data}::uuid
@@ -91,7 +93,7 @@ export async function listAppointmentAssignments(
       items: page.map((row) => ({
         id: row.id,
         assigneeId: row.assignee_id,
-        alias: teamAlias(scope.owner_id, row.assignee_id),
+        alias: teamAlias(scope.owner_id, row.assignee_id, row.username),
         isMine: row.assignee_id === actor.userId,
         createdAt: row.created_at,
         completedAt:

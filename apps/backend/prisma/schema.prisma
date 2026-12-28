@@ -47,7 +47,19 @@ model RegistrationReservation {
   @@map("registration_reservations")
 }
 
+model UserProfile {
+  userId String @id @map("user_id") @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  username String @unique @db.VarChar(24)
+  version Int @default(1)
+  photo Bytes?
+  thumbnail Bytes?
+
+  @@map("user_profiles")
+}
+
 model User {
+  profile UserProfile?
   colorPreferences AppointmentColorPreference[]
   id                      String               @id @db.Uuid
   recoveryInitialIssuedAt DateTime?            @map("recovery_initial_issued_at") @db.Timestamptz(3)

@@ -8,6 +8,7 @@ import { collaborationListMessages } from "./collaboration-list-messages";
 import type { Locale } from "./messages";
 
 type Link = {
+  thumbnail?: string;
   id: string;
   alias?: string;
   ownerId: string;
@@ -406,7 +407,21 @@ export function CollaborationLists({
               <ul>
                 {people.map((item) => (
                   <li className="team-row" key={item.id}>
-                    <AppointmentIcon name="assign" />
+                    {item.thumbnail &&
+                    typeof item.thumbnail === "string" &&
+                    item.thumbnail.length <= 21848 &&
+                    /^[A-Za-z0-9+/]+=*$/.test(item.thumbnail) ? (
+                      <img
+                        className="team-photo"
+                        width="48"
+                        height="48"
+                        decoding="async"
+                        alt=""
+                        src={"data:image/webp;base64," + item.thumbnail}
+                      />
+                    ) : (
+                      <AppointmentIcon name="assign" />
+                    )}
                     <strong>
                       {item.alias || (role === "OWNER" ? t.assistant : t.owner)}
                     </strong>

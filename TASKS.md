@@ -1,5 +1,9 @@
 # Tablero de tareas
 
+### W02-UX · Perfil y usuario único
+
+IN_PROGRESS · Codex · base 6b2bdea. Usuario autoriza ampliar la reserva local W02 de schema, migraciones y application-http, añadir sharp y probar en demostración sintética. Usuario único con acceso por correo sin cambios. Solo persona titular o vínculos activos. Rutas permitidas: TASKS.md, pnpm-lock.yaml, apps/backend/package.json, apps/backend/prisma/schema.prisma, apps/backend/prisma/migrations/20261227000200_user_profiles/migration.sql, apps/backend/src/{application-http,user-profile,collaboration-queries,team-directory,appointment-privacy,assignment-acknowledgments}.ts, apps/backend/tests/{user-profile.test,user-profile.integration.test}.ts, apps/web/src/{AgendaApp.tsx,view-position.ts,UserProfile.tsx,profile.css,CollaborationLists.tsx,profile-image.ts}, apps/web/tests/profile.test.cjs, docs/backend/W02-PERFILES.md. Sin despliegue ni publicación.
+
 ### W02-UX · Verificación de navegación y tema
 
 2026-12-27 · Windows, Edge · código ce95631 · AP180–184 y AP1059–1082 PARTIAL. Codex principal ejecutó `pnpm verify` (VITEST_MAX_WORKERS=4) PASS con tipos, lint, 8742 Vitest aprobadas, 37 omitidas y 40 Node/Edge aprobadas. Se corrigió la revalidación ante cambio de sesión y se sincronizó la comprobación de responsables con la llegada del detalle. Tester Luna verificó `pnpm format:check` y `pnpm --dir apps/web build` PASS en worktree aislado (avisos Motion y paquete principal 657.74 kB). Edge verificó selección y borrado de cookie de tema, ausencia de esqueletos en cuatro vistas, navegación interna sin remontar Equipo y recuperación de mes tras bloqueo y validación de la misma sesión. La cookie pública __Host-agenda-theme dura hasta 365 días, Secure y SameSite Strict, sin datos de cuenta. Datos privados purgados al ocultar y revalidados al volver. Sin CI, cobertura agregada, PR ni publicación.

@@ -21,7 +21,12 @@ const names = [
 ];
 
 // Stable within one agenda. Never derive a label from login credentials.
-export function teamAlias(owner: string, person: string) {
+export function teamAlias(
+  owner: string,
+  person: string,
+  username?: string | null,
+) {
+  if (username) return "@" + username;
   const bytes = createHash("sha256")
     .update(owner + ":" + person)
     .digest();
