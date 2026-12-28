@@ -447,8 +447,7 @@ export function AgendaApp({
       return;
     }
     if (document.visibilityState === "visible") {
-      if (stage === "checking" || stage === "offline" || stage === "login")
-        void checkSession();
+      void checkSession();
     } else {
       if (stage === "ready")
         resume.current = {

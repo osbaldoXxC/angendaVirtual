@@ -269,6 +269,7 @@ test("appearance updates the calendar and individual colors without modifying ap
     const emptyAssignments = page.getByText(
       "No hay responsables visibles en esta página.",
     );
+    await picker.waitFor();
     assert.equal(await panels.count(), 1);
     await panels.getByRole("button", { name: "Responsables" }).click();
     await emptyAssignments.waitFor({ timeout: 3000 });
