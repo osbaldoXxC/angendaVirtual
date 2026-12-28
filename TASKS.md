@@ -1,5 +1,14 @@
 # Tablero de tareas
 
+### W02-UX · Parche de agenda y contratos web
+
+IN_PROGRESS · 1412e73 · Codex. Alcance local del lease W02-UX. Archivos permitidos según subárea, solo archivos afectados por estas funciones en las rutas indicadas, sin publicación.
+- Documentación de peticiones activas en docs/backend/WEB-{ACCESO,AGENDA,EQUIPO,ARI,API}.md, TASKS.md. Lectura y redacción en paralelo con aislamiento por documento.
+- Citas opcionales y validaciones en apps/web/src/{AppointmentEditor,DelegatedCreate,CivilAppointments,CivilEdit,HistoricalCorrection,AgendaApp,CalendarViews,SharedAgenda,NluCreationDraft}.tsx, apps/web/src/{editor-messages,messages}.ts, apps/backend/src/{timed-appointment*,civil-appointment*,delegated-*,historical-correction*,civil-historical-correction*,nlu-*}.ts, apps/backend/prisma/migrations/20261228000200_optional_location/migration.sql bajo autorización.
+- Solicitudes de horario con aprobación en apps/backend/src/{approval-*,appointment-change-requests*,change-request-patch,collaboration-queries,internal-notifications*}.ts y apps/web/src/{Collaboration,CollaborationLists,ApproveChangeRequest,SharedAgenda,NotificationInbox,ChangeSchedule}.tsx y apps/web/src/collaboration*-messages.ts.
+- Preferencias, precarga y caché en apps/web/src/{Appearance,AgendaApp,CalendarViews,UserProfile,ReminderPreferences,NotificationInbox,Collaboration,CollaborationLists,SessionManager}.tsx, apps/web/src/{appointment-colors,bootstrap,main,sections,http,agenda-cache,preload-data}.ts*, apps/backend/src/{appointment-colors*,timed-appointment*,civil-appointment*,agenda-cache*}.ts. Pruebas afectadas bajo apps/{web,backend}/tests/ para estas áreas. Contratos de BD y caché persistente sujetos a confirmación.
+
+
 ### W02-AUTH-RESET · Recuperación web por correo
 
 VERIFICADO LOCAL · Codex · 2026-12-28 · base b1fa653 · A04/W02. Ticket local dedicado en W02. Conservar verificación en dispositivos nuevos, registro, aprobación y reautenticación. Incorporar restablecimiento por código nuevo solicitado expresamente, sin otorgar sesión. Archivos permitidos: TASKS.md, apps/backend/src/{email-password-reset,connected-application,identity-admission,recovery-http,resend-identity-mail}.ts, apps/backend/prisma/schema.prisma, apps/backend/prisma/migrations/20261228000100_email_password_reset/migration.sql, apps/backend/tests/email-password-reset.integration.test.ts, apps/web/src/{AgendaApp,PasswordReset}.tsx, apps/web/tests/password-reset.test.cjs, docs/backend/CODIGO-CORREO-Y-RECUPERACION.md y, solo con autorización de activación, el lanzador local agenda-w02-ux-307584751/agenda-24h.cjs. Sin publicación.
