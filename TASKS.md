@@ -1,5 +1,9 @@
 # Tablero de tareas
 
+### W02-UX · Verificación de navegación y tema
+
+2026-12-27 · Windows, Edge · código ce95631 · AP180–184 y AP1059–1082 PARTIAL. Codex principal ejecutó `pnpm verify` (VITEST_MAX_WORKERS=4) PASS con tipos, lint, 8742 Vitest aprobadas, 37 omitidas y 40 Node/Edge aprobadas. Se corrigió la revalidación ante cambio de sesión y se sincronizó la comprobación de responsables con la llegada del detalle. Tester Luna verificó `pnpm format:check` y `pnpm --dir apps/web build` PASS en worktree aislado (avisos Motion y paquete principal 657.74 kB). Edge verificó selección y borrado de cookie de tema, ausencia de esqueletos en cuatro vistas, navegación interna sin remontar Equipo y recuperación de mes tras bloqueo y validación de la misma sesión. La cookie pública __Host-agenda-theme dura hasta 365 días, Secure y SameSite Strict, sin datos de cuenta. Datos privados purgados al ocultar y revalidados al volver. Sin CI, cobertura agregada, PR ni publicación.
+
 ### W02-UX · Navegación estable, tema y carga por sección
 
 IN_PROGRESS · Codex · base 846e7c2. Petición expresa para suprimir esqueletos fuera de Agenda, conservar vistas internas y mantener la preferencia claro/oscuro en cookie web accesible exclusiva de presentación. Excepción autorizada solo para ese valor público. Conservar sesión HttpOnly, revalidación y purga privada al ocultar. Alcance: TASKS.md, apps/web/src/{AgendaApp.tsx,LoadingSkeleton.tsx,theme-preference.ts,bootstrap.ts,WorkspaceNavigation.tsx,CalendarViews.tsx,NotificationInbox.tsx,Collaboration.tsx,ReminderPreferences.tsx,view-position.ts}, apps/web/tests/{loading-skeleton,appearance,startup,calendar-navigation}.test.cjs.
