@@ -133,6 +133,29 @@ def slots(path):
     return model, (path.parent / "robust.json").exists()
 
 
+def corrected_inputs(examples, tagger, model):
+    if int(model["stage"]) < 18:
+        return examples
+    from ari_variants import repair
+    result = []
+    for entry, found, masked in examples:
+        text = entry["texto"]
+        fixed = repair(text)
+        if fixed == text:
+            result.append((entry,found,masked))
+            continue
+        # A correction is used only as evidence, never to replace a literal field.
+        matches, masked = extract(tagger,fixed)
+        restored = []
+        start = 0
+        for key,value in matches:
+            pos = fixed.index(value,start)
+            start = pos+len(value)
+            restored.append((key,text[pos:start]))
+        result.append((entry,restored,masked))
+    return result
+
+
 def inputs(rows, tagger):
     return [(r["entrada"], *extract(tagger, r["entrada"]["texto"])) for r in rows]
 
@@ -244,6 +267,9 @@ def fit(train, examples, stage, path):
 
 def classify(model, examples):
     stage = int(model["stage"])
+    if stage >= 18:
+        from ari_variants import repair
+        examples = [(dict(entry,texto=repair(entry["texto"])),found,masked) for entry,found,masked in examples]
     x, _ = vectorize(examples, stage, model)
     scores = x @ model["weights"] + model["bias"]
     names = model["names"].tolist()
@@ -302,6 +328,10 @@ def decoded(examples, pred, stage):
     if stage < 8:
         return examples
     from ari_variants import literal_slots
+    if stage >= 17:
+        from ari_variants import surface_form
+        return [(entry,surface_form(entry,guess,literal_slots(entry,found,guess)),masked)
+                for (entry,found,masked),guess in zip(examples,pred,strict=True)]
     if stage >= 14:
         from ari_variants import boundaries
         return [(entry,boundaries(entry,guess,literal_slots(entry,found,guess)),masked)
@@ -332,6 +362,8 @@ def decoded(examples, pred, stage):
 
 def evaluate(rows, examples, model, folder, tag):
     started = time.perf_counter()
+    if int(model["stage"]) >= 18:
+        examples = corrected_inputs(examples,slots(folder/"literal.crfsuite"),model)
     truth = list(map(label, rows))
     pred = classify(model, examples)
     examples = decoded(examples,pred,int(model["stage"]))
@@ -463,6 +495,8 @@ def interpret_batch(model, tagger, entries):
     from agenda_nlu.experimental_cli import preview_text
     from functools import partial
     examples = [(e, *extract(tagger, e["texto"])) for e in entries]
+    if model is not None:
+        examples = corrected_inputs(examples,tagger,model)
     predicted = classify(model, examples)
     results = []
     stage = int(model["stage"]) if model is not None else 0
@@ -765,10 +799,22 @@ def main():
     cli = argparse.ArgumentParser()
     cli.add_argument("kit", type=Path)
     cli.add_argument("out", type=Path)
-    cli.add_argument("operation", choices=["develop","freeze","final","extend","freeze2","final2","spoken","freeze3","sealed"])
+    cli.add_argument("operation", choices=["develop","freeze","final","extend","freeze2","final2","spoken","freeze3","sealed","robust","freeze4","audit"])
+    cli.add_argument("--digest")
     args = cli.parse_args()
     kit, out = args.kit, args.out
     out.mkdir(exist_ok=True)
+    if args.operation == "audit":
+        return audit(kit,out,args.digest)
+    if (out/"selection4.json").exists():
+        raise ValueError("Audit campaign closed")
+    if args.operation == "freeze4":
+        return select_audit(out)
+    if args.operation == "robust":
+        for version in (17,18):
+            benchmark(kit,out,version)
+            robustness(out,version)
+        return
     if args.operation == "sealed":
         return sealed_test(kit, out)
     if (out/"selection3.json").exists():
@@ -777,7 +823,7 @@ def main():
         return lock_third(out)
     if args.operation == "spoken":
         train_spoken(kit, out)
-        for version in (10,*sorted(CHANGES)):
+        for version in range(10,17):
             benchmark(kit,out,version)
         return
     if args.operation == "final2":
@@ -810,6 +856,8 @@ def main():
 
 
 CHANGES = {
+    18: 'Transposiciones únicas fuera de comillas para clasificación y extracción, pesos v11',
+    17: 'Conservar identificadores numéricos y convenciones literales de 01 durante las correcciones',
     16: 'Descarte de borrador pendiente frente a negación, ubicación frente a búsqueda, pesos v11',
     15: 'Veto explícito de negaciones antes de generar un borrador, pesos v11',
     14: 'Reservar frente a separar, avisos, responsables, recurrencias y límites de actividad, pesos v11',
@@ -896,6 +944,7 @@ def conversations(model, tagger, folder):
             entries.append(dict(texto=text,contexto=context))
             expected.append((target,values))
         examples = [(entry,*extract(tagger,entry["texto"])) for entry in entries]
+        examples = corrected_inputs(examples,tagger,model)
         guesses = classify(model,examples)
         for i, ((entry, found, _), guess, (target,values)) in enumerate(zip(
                 decoded(examples,guesses,int(model["stage"])),guesses,expected,strict=True)):
@@ -921,7 +970,7 @@ def conversations(model, tagger, folder):
 def lock_third(out):
     import shutil
     rows = []
-    for version in (10,*sorted(CHANGES)):
+    for version in range(10,17):
         folder = out/f"v{version}"
         row = summarize(folder)
         row["minimum"] = quality(row)
@@ -987,6 +1036,112 @@ def sealed_test(kit, out):
             results = interpret_batch(model,tagger,[r["entrada"] for r in split(kit,3)+split(kit,4)])
             save(folder/"turns.json", dict(counts=Counter(r["result"]["status"] for r in results),
                  questions=Counter(q for r in results for q in r["result"].get("questions",[]))))
+
+
+
+
+def perturb(rows):
+    """One interior transposition per validation utterance when a command token is available."""
+    import copy
+    rng = random.Random(7239)
+    cases = copy.deepcopy(rows)
+    for row in cases:
+        entry = row["entrada"]
+        text = entry["texto"]
+        values = list(row["objetivo"]["entidades_literales"].values())
+        positions = []
+        for hit in re.finditer(r"\b[^\W\d_]{6,}\b",text):
+            for j in range(hit.start()+1,hit.end()-2):
+                if text[j]!=text[j+1]:
+                    positions.append(j)
+        rng.shuffle(positions)
+        for j in positions:
+            changed = text[:j]+text[j:j+2][::-1]+text[j+2:]
+            if all(v in changed for v in values):
+                entry["texto"]=changed
+                break
+    return cases
+
+
+def robustness(out, version):
+    folder = out/f"v{version}"
+    tagger = slots(folder/"literal.crfsuite")
+    with np.load(folder/"head.npz",allow_pickle=False) as model:
+        if not (folder/"typos.json").exists():
+            dev = read(out/"blind/dev2.jsonl")+read(out/"blind/dev3.jsonl")
+            rows = perturb(dev)
+            save(folder/"perturbations.json",dict(changed=sum(x!=y for x,y in zip(dev,rows,strict=True))))
+            evaluate(rows,inputs(rows,tagger),model,folder,"typos")
+        if not (folder/"conversations.json").exists():
+            conversations(model,tagger,folder)
+
+
+def select_audit(out):
+    import shutil
+    rows = []
+    for version in (17,18):
+        folder = out/f"v{version}"
+        row = summarize(folder)
+        dialogue = load(folder/"conversations.json")
+        row["dialogues"] = dialogue["exact"]/dialogue["trials"]
+        row["minimum"] = min(quality(row),row["dialogues"])
+        for tag in ("dev2","dev3","typos"):
+            score = load(folder/f"{tag}.json")
+            row[tag] = dict(accuracy=score["accuracy"],macro_f1=score["macro_f1"],entity_f1=score["entities"]["f1"])
+            row["minimum"] = min(row["minimum"],*row[tag].values())
+        rows.append(row)
+    best = max(rows,key=lambda row:row["minimum"])
+    folder = out/best["name"]
+    hashes = fingerprints(folder)
+    if best["minimum"] < .8 or best["sha256"] != hashes["head.npz"]:
+        raise ValueError("Insufficient validation evidence")
+    backup = out/("frozen-"+folder.name)
+    backup.mkdir(exist_ok=True)
+    for name in hashes:
+        source = Path(__file__).with_name(name) if name.endswith(".py") else folder/name
+        shutil.copyfile(source,backup/name)
+    shutil.copyfile(folder/"robust.json",backup/"robust.json")
+    save(out/"selection4.json",dict(best=folder.name,hashes=hashes,iterations=rows))
+    with (ROOT/"ARI_PROGRESS.md").open("a",encoding="utf8") as log:
+        for row in rows:
+            log.write(f"\n- {row['name']} · propuestas {row['proposals']:.2%}, negativos {row['denied']}, "
+                      f"diálogos {row['dialogues']:.2%}, validación con erratas {row['typos']['accuracy']:.2%}, "
+                      f"F1 macro {row['typos']['macro_f1']:.2%}, entidades {row['typos']['entity_f1']:.2%}.\n")
+        log.write(f"\nÚltima selección cerrada antes de auditar 300 ejemplos independientes, {folder.name}.\n")
+
+
+def audit(kit, out, digest):
+    selection = load(out/"selection4.json")
+    folder = out/selection["best"]
+    if fingerprints(folder)!=selection["hashes"]:
+        raise ValueError("Different candidate")
+    path = out/"blind/audit.jsonl"
+    if hashlib.sha256(path.read_bytes()).hexdigest()!=digest:
+        raise ValueError("Different audit data")
+    tagger = slots(folder/"literal.crfsuite")
+    with np.load(folder/"head.npz",allow_pickle=False) as model:
+        if not (folder/"audit-checkpoint.json").exists():
+            combined = split(kit,1)+split(kit,2)+load(out/"v11/additional.json")+split(kit,3)+split(kit,4)
+            for tag in ("dev2","dev3","final","fresh","sealed"):
+                combined.extend(read(out/f"blind/{tag}.jsonl"))
+            seen = {normalize(r["entrada"]["texto"]) for r in combined}
+            rows = read(path)
+            texts = {normalize(r["entrada"]["texto"]) for r in rows}
+            if len(texts)!=300 or len(rows)!=300 or seen & texts or set(Counter(map(label,rows)).values())!={6}:
+                raise ValueError("Duplicated or unbalanced audit")
+            encoded = inputs(rows,tagger)
+            report = evaluate(rows,encoded,model,folder,"audit")
+            checkpoint(folder,report,85000,"Auditoría final sin reajuste","audit")
+            encoded = corrected_inputs(encoded,tagger,model)
+            predicted = decoded(encoded,classify(model,encoded),int(model["stage"]))
+            pairs = [(set(r["objetivo"]["entidades_literales"].items()),set(e))
+                     for r,(_,e,_) in zip(rows,predicted,strict=True)]
+            save(folder/"audit-all-entities.json",dict(sha256=digest,tp=sum(len(g&e) for g,e in pairs),
+                 fp=sum(len(e-g) for g,e in pairs),fn=sum(len(g-e) for g,e in pairs)))
+        if not (folder/"turns.json").exists():
+            results = interpret_batch(model,tagger,[r["entrada"] for r in split(kit,3)+split(kit,4)])
+            save(folder/"turns.json",dict(counts=Counter(r["result"]["status"] for r in results),
+                questions=Counter(q for r in results for q in r["result"].get("questions",[]))))
 
 
 if __name__ == "__main__":

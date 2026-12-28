@@ -1339,3 +1339,77 @@ def veto(text):
         r"(?:agend\w*|program\w*|cre(?:a|e)\w*|registr\w*|anot\w*|borr\w*|elimin\w*|"
         r"cancel\w*|modifi\w*|muev\w*|compart\w*|confirm\w*|ejecut\w*|guard\w*)|"
         r"ni se te ocurra|abstente de|evita (?:crear|borrar|agendar|modificar))\b",normalize(text)))
+
+
+def surface_form(entry, intent, found):
+    """Restore literal spans under the source annotation guidelines, before creating any draft."""
+    if intent == "dialogo.multiple":
+        return found
+    text = entry["texto"]
+    fields = dict(boundaries(entry,intent,found))
+    if "hora" in fields:
+        clock = CLOCK.search(text)
+        if clock:
+            fields["hora"] = clock[0]
+    if "lugar" in fields:
+        fields["lugar"] = fields["lugar"].removeprefix("en ")
+    if "canal" in fields:
+        fields["canal"] = re.sub(r"^(?:por|con|v[ií]a) (?:una )?", "", fields["canal"],flags=re.I)
+    if "anticipacion" in fields:
+        fields["anticipacion"] = fields["anticipacion"].removesuffix(" antes")
+    if "cita" in fields:
+        title = fields["cita"]
+        tail = text.partition(title)[2]
+        if re.search(r"\b(?:grupo|sal[oó]n|piso|equipo|turno|local|edificio|zona|proyecto|fase|clase|ruta|m[oó]dulo|serie|nivel|c[oó]digo|aula|curso|grado|bloque|taller|cliente|lote|pedido|expediente|caso|sala|mesa|sector|parte|plan|sesi[oó]n|evento|reuni[oó]n|cita)$",title,re.I):
+            number=re.match(r"\s+(?:#\s*)?\d+[a-zA-Z]?\b(?!:|\s+de )",tail)
+            if number:
+                fields["cita"]=title+number[0]
+    return [(k,v) for k,v in fields.items() if v and v in text]
+
+
+def spelling_table():
+    """Only unique internal transpositions of known vocabulary. Do not rewrite entities."""
+    vocab = set(normalize(PATTERNS+" "+SPOKEN).split())
+    vocab.update("""
+    agenda agendar agéndame calendario calendarios evento eventos actividades actividad compromisos
+    compromisos anteriores ingreso organizador encargado encargada encargados asignación asignaciones
+    recepción recibido recibida enterado enterada resolver resuelto realizada atendida ocurrió
+    terminado terminada finalizada cumplida entregada ocurrió indicar indicación información instrucción
+    instrucciones corregir corregida compromiso propuesta propuestas pendientes guardes horario
+    confirmar confirma revisa autorizar acceso denegar habilitar activa desactiva desactivar activado
+    permiso autorizado computadora cuenta autorización permitido permitido mensajes comentarios
+    seguimiento anterior siguiente primero segundo tercer completo completa todavía mañana durante
+    documentos llevar llevará datos equipo retirar elimínalo eliminado eliminada eliminados eliminadas
+    quitados quitadas quitar borrar cancelar cancela alertes alarmas avisos recordatorios alertas
+    notificaciones notificación avísame etiqueta conversación conversaciones nombre cambiar configura
+    responsable responsables historial edición detalles encuentra encontrar consulta recorre escribe
+    agrega agregar entrega revisa aprueba apruebo acepto acepta efecto público archiva papelera
+    asunto aplicar quiero puedo procede procedas modifica actualizado ocupada ocupados horario
+    disponibilidad guardado detalles proyecto sistema modificar compartida compartir comparte general
+    seguimiento tareas revisiones cita horario cancelación calendario aparta bloquea disponible
+    reunión rechazo dictado micrófono consentimiento entrenamiento detenlo asistente respuesta
+    """.split())
+    known = {normalize(w) for w in vocab}
+    table = defaultdict(set)
+    for word in known:
+        if len(word)<5 or not word.isalpha():
+            continue
+        for i in range(1,len(word)-2):
+            variant=word[:i]+word[i:i+2][::-1]+word[i+2:]
+            if variant not in known:
+                table[variant].add(word)
+    return {k:next(iter(v)) for k,v in table.items() if len(v)==1}
+
+
+REPAIRS = spelling_table()
+
+
+def repair(text):
+    def replace(m):
+        if not m[0][0].isalpha():
+            return m[0]
+        word = REPAIRS.get(normalize(m[0]))
+        if not word or len(word)!=len(m[0]):
+            return m[0]
+        return word.capitalize() if m[0][0].isupper() else word
+    return re.sub(r'["“«][^"”»]*["”»]|\b[^\W\d_]{5,}\b',replace,text)

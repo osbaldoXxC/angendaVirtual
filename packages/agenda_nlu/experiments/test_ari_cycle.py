@@ -104,3 +104,13 @@ class AriCycleTest(unittest.TestCase):
                 row, = interpret_batch({"stage":15}, None, [entry])
             self.assertNotIn("candidate",row["result"])
             self.assertEqual(row["result"]["status"],"clarification_required")
+
+    def test_transposition_is_evidence_only(self):
+        from ari_variants import repair, surface_form
+        self.assertEqual(repair('Desatciva el aviso de «Calnedario»'), 'Desactiva el aviso de «Calnedario»')
+        entry = dict(texto="Agenda la reunión del equipo 52 mañana a las 13:10 para revisar costos.")
+        fields = surface_form(entry, "cita.crear_hora", [("cita","la reunión del equipo"),
+                      ("fecha","mañana"),("hora","a las 13:10"),("motivo","revisar costos")])
+        self.assertEqual(dict(fields)["cita"],"la reunión del equipo 52")
+        self.assertEqual(dict(fields)["hora"],"a las 13:10")
+        self.assertTrue(all(v in entry["texto"] for _,v in fields))
