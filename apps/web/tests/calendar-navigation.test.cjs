@@ -67,7 +67,7 @@ const showList = async (page) =>
 const moreActions = async (page) =>
   page.locator(".appointment-actions summary").press("Enter");
 
-test("monthly navigation localizes weekdays, uses memory-only theme and adapts without dropping dates", async (t) => {
+test("monthly navigation localizes weekdays, respects the selected theme and adapts without dropping dates", async (t) => {
   const browser = await chromium.launch({ channel: "msedge", headless: true });
   try {
     t.diagnostic("Microsoft Edge " + browser.version());

@@ -1,4 +1,7 @@
+import { createContext, useContext } from "react";
 import type { Locale } from "./messages";
+
+export const ShowSkeletons = createContext(true);
 
 type Shape =
   "session" | "list" | "detail" | "field" | "chat" | "reply" | "event";
@@ -11,6 +14,12 @@ export function LoadingSkeleton({
   shape?: Shape;
   locale?: Locale;
 }) {
+  if (!useContext(ShowSkeletons))
+    return locale ? (
+      <span role="status" className="av-skeleton-label">
+        {locale === "es-MX" ? "Cargando…" : "Loading…"}
+      </span>
+    ) : null;
   const rows =
     shape === "list" || shape === "chat" || shape === "session"
       ? 3

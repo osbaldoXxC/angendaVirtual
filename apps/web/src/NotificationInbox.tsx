@@ -1,3 +1,5 @@
+import { ViewPositionContext } from "./view-position";
+import { useContext } from "react";
 import { LoadingSkeleton } from "./LoadingSkeleton";
 import { ReassignmentProposal } from "./ReassignmentProposal";
 import { useEffect, useId, useRef, useState } from "react";
@@ -29,6 +31,7 @@ const uuid =
 export function NotificationInbox({
   active = false,
   expectedUnread = 0,
+  visiblePage = true,
   onOpen,
   onSettings,
   onRequest,
@@ -40,6 +43,7 @@ export function NotificationInbox({
 }: {
   active?: boolean;
   expectedUnread?: number;
+  visiblePage?: boolean;
   onOpen?: OpenAppointment;
   onSettings?(): void;
   onRequest?(id: string): void;
@@ -51,7 +55,10 @@ export function NotificationInbox({
 }) {
   const es = locale === "es-MX";
   const headingId = useId();
-  const [section, setSection] = useState<"inbox" | "reminders">("inbox");
+  const position = useContext(ViewPositionContext);
+  const [section, setSection] = useState<"inbox" | "reminders">(
+    position?.alerts ?? "inbox",
+  );
   const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [listState, setListState] = useState<
@@ -88,7 +95,15 @@ export function NotificationInbox({
     revision: number;
     currentVersion: number;
   } | null>(null);
-  const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [filter, setFilter] = useState<"all" | "unread">(
+    position?.filter ?? "all",
+  );
+  useEffect(() => {
+    if (position) {
+      position.alerts = section;
+      position.filter = filter;
+    }
+  }, [position, section, filter]);
   const localSeen = useRef(new Set<string>());
   const seen = readIds ?? localSeen.current;
   const [selected, setSelected] = useState("");
@@ -130,6 +145,17 @@ export function NotificationInbox({
   useEffect(() => {
     if (active && section === "inbox") void load();
   }, [active, section]);
+  // Returning to a mounted inbox needs a read only when the badge changed.
+  useEffect(() => {
+    if (
+      active &&
+      visiblePage &&
+      section === "inbox" &&
+      listState === "ready" &&
+      expectedUnread > items.filter((row) => !seen.has(row.id)).length
+    )
+      void load();
+  }, [visiblePage, expectedUnread]);
   async function load(next?: string) {
     if (flight.current) return;
     flight.current = true;

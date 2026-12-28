@@ -1,3 +1,5 @@
+import { ViewPositionContext } from "./view-position";
+import { useContext } from "react";
 import { LoadingSkeleton } from "./LoadingSkeleton";
 import { images } from "./brand-assets";
 import { agendaAmbience } from "../../../config/agenda-ambience";
@@ -57,8 +59,14 @@ export function CalendarViews({
   const [civilId, setCivilId] = useState<string | null>(null);
   const [civilPending, setCivilPending] = useState(false);
   const es = locale === "es-MX";
-  const [anchor, setAnchor] = useState(() => dayStart(new Date()));
-  const [mode, setMode] = useState<ViewMode>("day");
+  const position = useContext(ViewPositionContext);
+  const [anchor, setAnchor] = useState(
+    () => position?.calendar?.anchor ?? dayStart(new Date()),
+  );
+  const [mode, setMode] = useState<ViewMode>(position?.calendar?.mode ?? "day");
+  useEffect(() => {
+    if (position) position.calendar = { mode, anchor };
+  }, [position, mode, anchor]);
   const [ambience, setAmbience] = useState(() => agendaAmbience(new Date()));
   useEffect(() => {
     const timer = setInterval(

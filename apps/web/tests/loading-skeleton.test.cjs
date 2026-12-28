@@ -14,7 +14,9 @@ test("skeletons follow real loads, reduced motion, navigation and errors", async
     format: "iife",
     platform: "browser",
     jsx: "automatic",
-    define: { "import.meta.env": "{}" },
+    define: {
+      "import.meta.env": JSON.stringify({ VITE_AGENDA_NLU_TEXT: "1" }),
+    },
   });
   const browser = await chromium.launch({ channel: "msedge", headless: true });
   try {
@@ -157,7 +159,12 @@ test("skeletons follow real loads, reduced motion, navigation and errors", async
     await page.locator('.calendar-days[aria-busy="false"]').waitFor();
     const requests = hold("/api/v1/change-requests/");
     await nav("Equipo");
-    await waitForShape("list");
+    await page
+      .locator(".av-requests")
+      .getByText("Consultando…")
+      .first()
+      .waitFor();
+    assert.equal(await page.locator(".av-requests .av-skeleton").count(), 0);
     requests();
     await visible.first().waitFor({ state: "hidden" });
     const notices = hold("/api/v1/notifications/");
@@ -174,7 +181,8 @@ test("skeletons follow real loads, reduced motion, navigation and errors", async
     const reminders = hold("/api/v1/reminders/mine");
     await button("Recordatorios").click();
     notices();
-    await page.locator(".av-reminder-feed .av-skeleton").waitFor();
+    await page.getByText("Cargando recordatorios…").waitFor();
+    assert.equal(await page.locator(".av-alerts .av-skeleton").count(), 0);
     reminders();
     await page.getByText(/No se pudieron cargar los recordatorios/).waitFor();
     assert.equal(await visible.count(), 0);
@@ -206,14 +214,33 @@ test("skeletons follow real loads, reduced motion, navigation and errors", async
     );
     const refresh = hold("/api/v1/notifications/");
     await nav("Avisos");
-    const row = page.locator(".av-inbox .av-skeleton-row").first();
-    await row.waitFor();
-    assert.equal(
-      await row.evaluate((el) => getComputedStyle(el).animationName),
-      "av-skeleton-pulse",
-    );
+    await page
+      .locator('.av-inbox ul[aria-busy="true"]')
+      .waitFor({ state: "attached" });
+    assert.equal(await page.locator(".av-inbox .av-skeleton").count(), 0);
     refresh();
     await page.locator(".av-notice-list li").first().waitFor();
+    const history = hold("/api/v1/appointments/mine");
+    await nav("Ari");
+    await page.getByText("Cargando conversación…").waitFor();
+    assert.equal(await page.locator(".av-assistant .av-skeleton").count(), 0);
+    history();
+    const settings = hold("/api/v1/reminder-preferences/");
+    await nav("Configuración");
+    await button("Recordatorios").click();
+    await page.getByText("Actualizando…", { exact: true }).waitFor();
+    assert.equal(
+      await page.locator(".av-configuration .av-skeleton").count(),
+      0,
+    );
+    settings();
+    await nav("Avisos");
+    await page.locator(".av-notice-list li").first().waitFor();
+    await nav("Configuración");
+    assert.equal(
+      await button("Recordatorios").getAttribute("aria-pressed"),
+      "true",
+    );
     await nav("Agenda");
     await page.evaluate(() => {
       window.emptyFrames = 0;

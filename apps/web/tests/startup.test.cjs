@@ -162,6 +162,33 @@ test("first entry warms public assets, navigation preserves the layout and reloa
       requests.filter((p) => p === "/api/v1/auth/sessions").length,
       1,
     );
+    const reads = () =>
+      requests.filter((p) => p === "/api/v1/change-requests/").length;
+    const before = reads();
+    await nav("Equipo");
+    await page.locator(".av-requests .team-empty").first().waitFor();
+    assert.equal(reads(), before);
+    assert.ok(
+      await teamNode.evaluate(
+        (el) => el === document.querySelector(".av-requests nav.team-tabs"),
+      ),
+    );
+    await nav("Agenda");
+    await page.getByRole("button", { name: "Mes", exact: true }).click();
+    await page.locator('.calendar-month[aria-busy="false"]').waitFor();
+    const visibility = (state) =>
+      page.evaluate((value) => {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          value,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, state);
+    await visibility("hidden");
+    await page.locator(".workspace").waitFor({ state: "detached" });
+    await visibility("visible");
+    await page.locator('.calendar-month[aria-busy="false"]').waitFor();
+    assert.equal(await splash.count(), 0);
     await nav("Avisos");
     await page.getByText("Estás al día").waitFor();
     requests.length = 0;

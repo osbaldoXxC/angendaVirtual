@@ -224,6 +224,31 @@ test("appearance updates the calendar and individual colors without modifying ap
       assert.notEqual(await css(app, "background-color"), color);
       assert.deepEqual(await layout(), before);
     };
+    const themeCookie = async () =>
+      (await page.context().cookies()).find(
+        (c) => c.name === "__Host-agenda-theme",
+      );
+    await nav("Configuración");
+    const selector = page.getByLabel(/^Tema/);
+    await selector.selectOption("light");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.reload();
+    await mount();
+    await selector.waitFor({ state: "attached" });
+    assert.equal(await selector.inputValue(), "light");
+    assert.equal(await css(app, "color-scheme"), "light");
+    const saved = await themeCookie();
+    assert.ok(saved.secure && saved.sameSite === "Strict" && saved.expires > 0);
+    await toggle.press("Enter");
+    await page.reload();
+    await mount();
+    await selector.waitFor({ state: "attached" });
+    assert.equal(await selector.inputValue(), "dark");
+    await selector.selectOption("auto");
+    assert.equal(await themeCookie(), undefined);
+    await page.emulateMedia({ colorScheme: "light" });
+    await nav("Agenda");
+    await card(event.title).waitFor();
     const wordmark = page.locator(".av-logo > span");
     const baseLogo = await css(wordmark, "background-image");
     await openSettings();

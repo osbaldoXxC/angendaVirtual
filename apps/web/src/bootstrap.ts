@@ -1,4 +1,5 @@
 import "./startup.css";
+import { readTheme } from "./theme-preference";
 import { images } from "./brand-assets";
 
 const screen = document.querySelector<HTMLElement>("#app-startup")!;
@@ -14,9 +15,13 @@ const minimumVisibleMs = 2000;
 let hideAfter = 0;
 function show() {
   if (!screen.isConnected) document.body.prepend(screen);
-  const sky = window.matchMedia("(prefers-color-scheme: dark)").matches
-    ? images.dawn
-    : images.night;
+  const theme = readTheme();
+  const sky =
+    theme === "dark" ||
+    (theme === "auto" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches)
+      ? images.dawn
+      : images.night;
   screen.style.setProperty("--startup-sky", 'url("' + sky + '")');
   const ari = screen.querySelector("img")!;
   ari.onerror = () => {
@@ -59,6 +64,7 @@ let delayed: number | undefined;
 function sessionChanged(checking: boolean) {
   window.clearTimeout(delayed);
   if (checking) {
+    if (started && document.visibilityState === "hidden") return;
     if (screen.hidden || !screen.isConnected) {
       // Fast session renewals need no visual interruption.
       delayed = window.setTimeout(() => {

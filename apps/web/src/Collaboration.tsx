@@ -1,3 +1,5 @@
+import { ViewPositionContext } from "./view-position";
+import { useContext } from "react";
 import { AppointmentIcon } from "./AppointmentIcon";
 import { ReassignmentProposal } from "./ReassignmentProposal";
 import { useState, useRef, useEffect, type FormEvent } from "react";
@@ -48,9 +50,13 @@ export function Collaboration({
 }: Props & { request?: string }) {
   const es = locale === "es-MX";
   const t = collaborationMessages[locale];
+  const position = useContext(ViewPositionContext);
   const [section, setSection] = useState<"requests" | "links" | "invitations">(
-    "requests",
+    request ? "requests" : (position?.team ?? "requests"),
   );
+  useEffect(() => {
+    if (position) position.team = section;
+  }, [position, section]);
   const [fromAlert, setFromAlert] = useState(request);
   const [context, setContext] = useState<TeamContext | null>(null);
   const [initialBucket, setInitialBucket] = useState<"received" | "sent">(

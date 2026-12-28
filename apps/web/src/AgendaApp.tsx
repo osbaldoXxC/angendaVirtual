@@ -1,5 +1,7 @@
+import { ViewPositionContext, type ViewPosition } from "./view-position";
 import { Collaboration, NotificationInbox, SharedAgenda } from "./sections";
-import { LoadingSkeleton } from "./LoadingSkeleton";
+import { readTheme, saveTheme, type ThemePreference } from "./theme-preference";
+import { LoadingSkeleton, ShowSkeletons } from "./LoadingSkeleton";
 import { ConnectionPanel } from "./ConnectionPanel";
 import { AriLogin, LoginIcon, PasswordToggle } from "./AriLogin";
 import { NluConversation, type NluTransport } from "./NluConversation";
@@ -101,8 +103,8 @@ type Appointment = EditableAppointment & {
 };
 type Challenge = { challengeId: string; attemptToken: string };
 
-// Keep a prepared, inert view. Discard private detail and forms when leaving,
-// so a later visit starts with a new authorization check.
+// Prepare in the background without effects. After the first visit the
+// surrounding hidden panel preserves the mounted view until session lock.
 function PreparedView({
   visible,
   prepare,
@@ -112,15 +114,13 @@ function PreparedView({
   prepare: boolean;
   children: ReactNode;
 }) {
-  const [visit, setVisit] = useState(0);
-  const wasVisible = useRef(visible);
+  const [visited, setVisited] = useState(visible);
   useEffect(() => {
-    if (wasVisible.current && !visible) setVisit((v) => v + 1);
-    wasVisible.current = visible;
+    if (visible) setVisited(true);
   }, [visible]);
-  if (!visible && !prepare) return null;
+  if (!visible && !visited && !prepare) return null;
   return (
-    <Activity key={visit} mode={visible ? "visible" : "hidden"}>
+    <Activity mode={visible || visited ? "visible" : "hidden"}>
       {children}
     </Activity>
   );
@@ -136,7 +136,11 @@ export function AgendaApp({
   showPendingAgendaTools?: boolean;
 } = {}) {
   const [locale, setLocale] = useState<Locale>("es-MX");
-  const [theme, setTheme] = useState<"auto" | "light" | "dark">("auto");
+  const [theme, updateTheme] = useState<ThemePreference>(readTheme);
+  function setTheme(value: ThemePreference) {
+    saveTheme(value);
+    updateTheme(value);
+  }
   const night = useDarkTheme(theme);
   const t: Messages = messages[locale];
   const [stage, setStage] = useState<Stage>("checking");
@@ -151,6 +155,10 @@ export function AgendaApp({
   const [sessions, setSessions] = useState<Session[]>([]);
   const [selected, setSelected] = useState("");
   const [currentSession, setCurrentSession] = useState("");
+  const [position, setPosition] = useState<ViewPosition>({});
+  const resume = useRef<{ session: string; position: ViewPosition } | null>(
+    null,
+  );
   const [page, setPage] = useState<WorkspacePage>(currentSection);
   const [agendaVisited, setAgendaVisited] = useState(false);
   const [colorsStarted, setColorsStarted] = useState(false);
@@ -210,8 +218,8 @@ export function AgendaApp({
 
   const searchArea = useRef<HTMLDivElement>(null);
   function go(next: WorkspacePage, target?: HTMLElement | null) {
+    if (next === page && !target && !(next === "agenda" && sharedView)) return;
     setAlertTarget(null);
-    setAlertRequest(undefined);
     navigateSection(next);
     setPage(next);
     if (next === "agenda" && !target) setSharedView(false);
@@ -233,7 +241,6 @@ export function AgendaApp({
     if (typeof window === "undefined" || !window.addEventListener) return;
     const restore = () => {
       setAlertTarget(null);
-      setAlertRequest(undefined);
       const next = currentSection();
       setPage(next);
       if (next === "assistant") setNluOpen(true);
@@ -350,6 +357,7 @@ export function AgendaApp({
     setAlertRequest(undefined);
     setSharedView(false);
     setSettingsPanel("general");
+    setPosition({});
     setSearchMode("text");
     setSelectedDay("");
     setPreferredZone("");
@@ -382,6 +390,7 @@ export function AgendaApp({
   }, [clearOverrides]);
   useEffect(() => {
     if (stage === "login") resetPalette();
+    if (stage !== "checking") resume.current = null;
   }, [stage, resetPalette]);
   const checkSession = useCallback(async () => {
     clearPrivate();
@@ -414,6 +423,11 @@ export function AgendaApp({
       setPage(currentSection());
       setNluOpen(currentSection() === "assistant");
       setActiveTurn(turn);
+      if (resume.current?.session === data.currentSessionId) {
+        setPosition(resume.current.position);
+        setSettingsPanel(resume.current.position.settings ?? "general");
+      }
+      resume.current = null;
       setCurrentSession(data.currentSessionId);
       setNotice(null);
       setStage("ready");
@@ -432,8 +446,15 @@ export function AgendaApp({
       if (document.visibilityState !== "visible") setVisiblePassword(false);
       return;
     }
-    if (document.visibilityState === "visible") void checkSession();
-    else {
+    if (document.visibilityState === "visible") {
+      if (stage === "checking" || stage === "offline" || stage === "login")
+        void checkSession();
+    } else {
+      if (stage === "ready")
+        resume.current = {
+          session: currentSession,
+          position: { ...position, settings: settingsPanel },
+        };
       clearPrivate();
       setStage("checking");
     }
@@ -1078,7 +1099,7 @@ export function AgendaApp({
                 hidden={page !== "assistant" && (nluOpen || page !== "agenda")}
               >
                 {(nluOpen || prepareViews) && (
-                  <PreparedView visible={nluOpen} prepare={prepareViews}>
+                  <Activity mode={nluOpen ? "visible" : "hidden"}>
                     <NluConversation
                       key={currentSession}
                       interaction="chat"
@@ -1106,7 +1127,7 @@ export function AgendaApp({
                       })}
                       onUnauthorized={expireSession}
                     />
-                  </PreparedView>
+                  </Activity>
                 )}
                 {!nluOpen && (
                   <button
@@ -1871,6 +1892,7 @@ export function AgendaApp({
               <div hidden={page !== "alerts"} className="av-tools av-alerts">
                 <Suspense fallback={null}>
                   <NotificationInbox
+                    visiblePage={page === "alerts"}
                     expectedUnread={unread}
                     active
                     readIds={readIds.current}
@@ -1972,7 +1994,7 @@ export function AgendaApp({
                 <AppearancePanel locale={locale} />
               )}
               <div hidden={settingsPanel !== "reminders"}>
-                {page === "settings" && (
+                {settingsPanel === "reminders" && (
                   <ReminderPreferences
                     active={settingsPanel === "reminders"}
                     locale={locale}
@@ -2057,6 +2079,12 @@ export function AgendaApp({
     </div>
   );
   return (
-    <PaletteContext.Provider value={palette}>{app}</PaletteContext.Provider>
+    <PaletteContext.Provider value={palette}>
+      <ViewPositionContext.Provider value={position}>
+        <ShowSkeletons.Provider value={page === "agenda"}>
+          {app}
+        </ShowSkeletons.Provider>
+      </ViewPositionContext.Provider>
+    </PaletteContext.Provider>
   );
 }
