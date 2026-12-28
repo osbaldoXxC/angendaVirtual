@@ -1819,6 +1819,27 @@ export function NluConversation({
       setNotice(t.unavailable);
       return;
     }
+    const current = views.length === 1 ? views[0] : undefined;
+    const draft = current?.fields;
+    if (
+      chat &&
+      revision === undefined &&
+      !revisedControls &&
+      proposalSource.current === "text" &&
+      current?.scope === "OWN" &&
+      current.action === "CREATE_EVENT" &&
+      current.expiresAt > Date.now() &&
+      supportedView(current) &&
+      draft &&
+      "startsAt" in draft &&
+      (draft.visibility === "PRIVATE" || draft.visibility === "SHARED")
+    ) {
+      const updated = reviseAriTime(draft, message);
+      if (updated) {
+        await chooseAlternative(current, undefined, updated);
+        return;
+      }
+    }
     setOptions(false);
     if (revision === undefined || chat) {
       setTurns((previous) => [
@@ -1930,7 +1951,11 @@ export function NluConversation({
           reply(
             result.views.length
               ? es
-                ? "Preparé una propuesta. Revisa los datos antes de confirmarla."
+                ? result.views.length > 1
+                  ? "Revisa cada propuesta por separado antes de confirmar."
+                  : revisedControls
+                    ? "Actualicé el borrador. Revisa la fecha y la hora antes de confirmar."
+                    : "Preparé una propuesta. Revisa los datos antes de confirmarla."
                 : "Review the proposal before confirming."
               : es
                 ? "Consulté tu agenda."
@@ -2167,26 +2192,31 @@ export function NluConversation({
     }
   }
   const lastTurn = turns.at(-1);
-  async function chooseAlternative(view: NluView, startsAt: string) {
+  async function chooseAlternative(
+    view: NluView,
+    startsAt?: string,
+    correction?: string,
+  ) {
     const fields = view.fields;
     const choose = transport.voice?.chooseAlternative;
     const voiceProposal = proposalSource.current === "voice";
     if (
       busy ||
-      (voiceProposal && !choose) ||
+      view.expiresAt <= Date.now() ||
+      (voiceProposal && (!choose || !startsAt || correction)) ||
       !fields ||
       !("startsAt" in fields) ||
       (fields.visibility !== "PRIVATE" && fields.visibility !== "SHARED")
     )
       return;
-    const command = reviseAriTime(fields, "", startsAt);
+    const command = correction ?? reviseAriTime(fields, "", startsAt);
     if (!command) return;
     const abort = new AbortController();
     controller.current = abort;
     const token = ++generation.current;
     setBusy(true);
     const result = voiceProposal
-      ? await choose!(view.proposalId, startsAt, abort.signal)
+      ? await choose!(view.proposalId, startsAt!, abort.signal)
       : await transport.click(
           { action: "discard", proposalId: view.proposalId },
           abort.signal,
@@ -2210,7 +2240,7 @@ export function NluConversation({
     setViews([]);
     setOverlap({});
     setAlternatives({});
-    void prepare(command, result?.revision, [
+    void prepare(command, voiceProposal ? result?.revision : undefined, [
       { timeZone: fields.timeZone, visibility: fields.visibility },
     ]);
   }
