@@ -506,7 +506,9 @@ export function AppointmentEditor({
       (!draft.title.trim() ||
         !draft.reason.trim() ||
         !draft.timeZone.trim() ||
-        (mode === "edit" ? !draft.startsAt.trim() : !schedule.day) ||
+        (mode === "edit"
+          ? !draft.startsAt.trim()
+          : !schedule.day && !draft.startsAt.trim()) ||
         (draft.modality === "CUSTOM" && !customModalityId) ||
         (mode === "edit" &&
           appointment?.endsAt &&

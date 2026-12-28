@@ -911,7 +911,7 @@ export function AgendaApp({
           </a>
           <WorkspaceNavigation
             unread={unread}
-            readIds={readIds.current}
+            readIds={warm ? undefined : readIds.current}
             onCount={setUnread}
             onUnauthorized={expireSession}
             page={page}
@@ -2161,6 +2161,11 @@ export function AgendaApp({
                     visible={page === "requests"}
                     key={alertRequest ?? "list"}
                     request={alertRequest}
+                    onApplied={forActiveSession(() => {
+                      detailCache.current.clear();
+                      if (!appointmentLocked && !editor) setAppointment(null);
+                      if (agendaVisited) void loadAppointments();
+                    })}
                     locale={locale}
                     onUnauthorized={expireSession}
                   />

@@ -92,6 +92,7 @@ function approvable(patch: unknown): boolean {
 export function CollaborationLists({
   view,
   onLocked,
+  onApplied,
   initialRequest,
   initialBucket = "received",
   active = false,
@@ -102,6 +103,7 @@ export function CollaborationLists({
 }: {
   view?: "links" | "requests";
   onLocked?(locked: boolean): void;
+  onApplied?(): void;
   initialRequest?: string;
   initialBucket?: "received" | "sent";
   active?: boolean;
@@ -601,6 +603,7 @@ export function CollaborationLists({
                     onLocked?.(locked);
                   }}
                   onApplied={() => {
+                    onApplied?.();
                     setApprovalLocked(false);
                     onLocked?.(false);
                     setDetail((old) =>

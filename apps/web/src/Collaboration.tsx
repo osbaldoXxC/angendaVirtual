@@ -48,8 +48,9 @@ export function Collaboration({
   locale,
   onUnauthorized,
   request,
+  onApplied,
   visible = true,
-}: Props & { request?: string; visible?: boolean }) {
+}: Props & { request?: string; onApplied?(): void; visible?: boolean }) {
   const es = locale === "es-MX";
   const t = collaborationMessages[locale];
   const position = useContext(ViewPositionContext);
@@ -152,6 +153,7 @@ export function Collaboration({
             <CollaborationLists
               key={section}
               initialRequest={fromAlert}
+              onApplied={onApplied}
               initialBucket={initialBucket}
               view={section}
               active
