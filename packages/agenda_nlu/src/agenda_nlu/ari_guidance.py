@@ -1,4 +1,5 @@
 """Clarification only. Never return an action, user data or a permission."""
+from functools import lru_cache
 import hashlib
 import io
 import re
@@ -24,7 +25,8 @@ def normalize(text):
     return re.sub("[^a-z0-9]+", " ", plain).strip()
 
 
-def predict(path, normalized):
+@lru_cache(maxsize=1)
+def _load(path, modified_ns, size):
     """Optional lab artifact. Verify bytes before decoding non-pickle arrays."""
     with path.open("rb") as stream:
         raw = stream.read(3_000_001)
@@ -34,7 +36,7 @@ def predict(path, normalized):
     from sklearn.feature_extraction.text import TfidfVectorizer
 
     with np.load(io.BytesIO(raw), allow_pickle=False) as artifact:
-        scores = artifact["bias"].copy()
+        parts = []
         weights = artifact["weights"]
         offset = 0
         for i, (kind, ng) in enumerate((("word", (1, 2)), ("char_wb", (3, 5)))):
@@ -43,17 +45,35 @@ def predict(path, normalized):
                                   sublinear_tf=True, dtype=np.float32)
             vec.idf_ = artifact[f"idf{i}"]
             end = offset + len(terms)
-            scores += (vec.transform([normalized]) @ weights[:, offset:end].T)[0]
+            parts.append((vec, weights[:, offset:end].T))
             offset = end
-        # Fixed abstention heuristic. This margin is not a calibrated probability.
-        if scores.max() - np.partition(scores, -2)[-2] < 2:
-            return None
-        return str(artifact["names"][scores.argmax()])
+        return artifact["names"], artifact["bias"], parts
+
+
+def predict(path, normalized):
+    # Only model parameters are reused. Never cache user text or predictions.
+    stat = path.stat()
+    model = _load(path, stat.st_mtime_ns, stat.st_size)
+    if model is None:
+        return None
+    import numpy as np
+    names, bias, parts = model
+    scores = bias.copy()
+    for vec, weights in parts:
+        scores += (vec.transform([normalized]) @ weights)[0]
+    # Fixed abstention heuristic. This margin is not a calibrated probability.
+    if scores.max() - np.partition(scores, -2)[-2] < 2:
+        return None
+    return str(names[scores.argmax()])
 
 
 def guidance(text):
     plain = normalize(text)
     phrase = re.sub(r"^(?:oye |hola )?(?:ari )?(?:porfa |por favor )?", "", plain)
+    if re.fullmatch(r"no (?:la )?(?:borres|elimines) (?:solo |mejor |nada mas )?cancelala", phrase):
+        return "¿Qué cita quieres revisar para cancelar sin eliminarla?"
+    if re.fullmatch(r"no (?:la )?canceles (?:solo |mejor |nada mas )?(?:borrala|eliminala)", phrase):
+        return "¿Qué cita quieres revisar para eliminar y qué impacto tendría?"
     if re.match(r"^(?:no (?:la |lo )?(?:borres|canceles|muevas|guardes|cambies)|mejor no)\b", phrase):
         return "¿Quieres dejar la cita como está o descartar un borrador pendiente?"
     if re.fullmatch(r"(?:quita|borra|cambia|mueve) (?:eso|esa|la otra|la de la tarde)", phrase):

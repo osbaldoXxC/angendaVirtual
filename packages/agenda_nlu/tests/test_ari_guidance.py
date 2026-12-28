@@ -15,6 +15,8 @@ class AriGuidanceTest(unittest.TestCase):
         for text, marker in [
             ("Oye Ari, chécame mi agenda porfa", "día"),
             ("No la borres", "descartar"),
+            ("No la borres, solo cancélala.", "cancelar sin eliminarla"),
+            ("No la canceles, mejor elimínala", "impacto"),
             ("Quita eso", "cita"),
             ("Quise decir martes", "corregir"),
             ("Tengo consulta mañana tempranito", "hora"),
