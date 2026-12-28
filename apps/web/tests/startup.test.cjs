@@ -65,6 +65,19 @@ test("first entry warms public assets, navigation preserves the layout and reloa
         .locator(".av-rail nav")
         .getByRole("button", { name, exact: true })
         .click();
+    await page.addInitScript(() => {
+      new MutationObserver(() => {
+        const visible = !!document.querySelector("#app-startup:not([hidden])");
+        if (visible) window.shownAt ??= performance.now();
+        else if (window.shownAt !== undefined)
+          window.dismissedAt ??= performance.now();
+      }).observe(document, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["hidden"],
+      });
+    });
     await page.goto(origin + "/?seccion=avisos", {
       waitUntil: "domcontentloaded",
     });
@@ -106,6 +119,9 @@ test("first entry warms public assets, navigation preserves the layout and reloa
     await page.setViewportSize({ width: 1100, height: 740 });
     gate.resolve();
     await splash.waitFor({ state: "detached" });
+    assert.ok(
+      await page.evaluate(() => window.dismissedAt - window.shownAt >= 2000),
+    );
     await page.getByText("Estás al día").waitFor();
     assert.ok(requests.some((p) => p.includes("preload.worker")));
     assert.ok(requests.includes("/ari-offline.webp"));
@@ -196,6 +212,9 @@ test("first entry warms public assets, navigation preserves the layout and reloa
       0,
     );
     assert.ok(!requests.some((p) => p.includes("preload.worker")));
+    await page.waitForFunction(() => performance.now() - window.shownAt > 2100);
+    assert.ok(await splash.isVisible());
+    assert.equal(await page.locator("#root").evaluate((el) => el.inert), true);
     gate.resolve();
     await page.getByText("Estás al día").waitFor();
     await splash.waitFor({ state: "detached" });

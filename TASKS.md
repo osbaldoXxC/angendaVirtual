@@ -1,5 +1,9 @@
 # Tablero de tareas
 
+### W02-UX · Tiempo de la pantalla inicial
+
+IN_PROGRESS · Codex · base 9de1a69. Requisito del propietario de mostrar al menos dos segundos cada pantalla de espera visible y prolongarla hasta completar el arranque esencial. Mantener la recarga rápida sin pantalla. Alcance: TASKS.md, apps/web/src/bootstrap.ts, apps/web/tests/startup.test.cjs.
+
 ### W02-UX · Una sola espera de sesión y precaché pública
 
 IN_PROGRESS · Codex · base b363169. Evitar doble pantalla en arranque y revalidación, derivar WebP compacto solo web, precargar sin bloquear, entregar únicamente recursos públicos versionados con caché HTTP. Alcance: TASKS.md, scripts/generate-design-tokens.mjs, apps/web/public/ari-compact.webp, apps/web/vite.config.ts, apps/web/src/{AgendaApp.tsx,main.tsx,startup.css,bootstrap.ts,preload.worker.ts,brand-assets.ts}, apps/web/tests/{startup,appearance,ari-login,assistant-chat,loading-skeleton}.test.cjs. Sin cambios de TLS, cookies, permisos ni almacenamiento privado.

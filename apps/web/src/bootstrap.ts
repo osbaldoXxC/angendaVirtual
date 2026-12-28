@@ -10,6 +10,8 @@ const navigation = performance.getEntriesByType("navigation")[0] as
   PerformanceNavigationTiming | undefined;
 const first = !navigation || navigation.type === "navigate";
 
+const minimumVisibleMs = 2000;
+let hideAfter = 0;
 function show() {
   if (!screen.isConnected) document.body.prepend(screen);
   const sky = window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -24,6 +26,10 @@ function show() {
   if (!ari.hasAttribute("src")) ari.src = images.ari;
   screen.hidden = false;
   root.inert = true;
+  hideAfter = performance.now() + minimumVisibleMs;
+  requestAnimationFrame(() => {
+    if (screen.isConnected) hideAfter = performance.now() + minimumVisibleMs;
+  });
   return sky;
 }
 
@@ -60,6 +66,17 @@ function sessionChanged(checking: boolean) {
         show();
       }, 250);
     }
+    return;
+  }
+  finishWhenDue();
+}
+
+// Count the load itself towards the minimum. A later session check cancels
+// this timer so a previous success can never reveal a still-locked screen.
+function finishWhenDue() {
+  const remaining = hideAfter - performance.now();
+  if (remaining > 0) {
+    delayed = window.setTimeout(finishWhenDue, Math.ceil(remaining));
     return;
   }
   started = true;
