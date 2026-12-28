@@ -1,0 +1,152 @@
+metodo,ruta_normalizada,seccion_W02,lineas_fuente,uso_o_condicion,accion_en_lenguaje_natural,estado_en_version_destino
+POST,/api/v1/auth/login,2. Cuenta,142,Gestión en interfaz de cuenta,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/auth/login/verify,2. Cuenta,143,Gestión en interfaz de cuenta,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/auth/login/resend,2. Cuenta,144,Gestión en interfaz de cuenta,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/auth/register,2. Cuenta,145,Gestión en interfaz de cuenta,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/auth/email/resend,2. Cuenta,146,Gestión en interfaz de cuenta,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/auth/email/verify,2. Cuenta,147,Gestión en interfaz de cuenta,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/auth/refresh,2. Cuenta,"153,287",Gestión en interfaz de cuenta,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/auth/logout,2. Cuenta,154,Gestión en interfaz de cuenta,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/auth/sessions,2. Cuenta,155,Gestión en interfaz de cuenta,Sin inferir del transporte,W02 modifica lectura o caché. Conservar el contrato de b6bf2e6
+POST,/api/v1/auth/sessions/:id/revoke,2. Cuenta,156,Gestión en interfaz de cuenta,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/auth/sessions/revoke-others,2. Cuenta,157,Gestión en interfaz de cuenta,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/auth/sessions/current/label,2. Cuenta,158,Gestión en interfaz de cuenta,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/auth/password/reset/start,2. Cuenta,164,Gestión en interfaz de cuenta,Sin inferir del transporte,"Solo W02, ausente en b6bf2e6. No invocar"
+POST,/api/v1/auth/password/reset/confirm,2. Cuenta,165,Gestión en interfaz de cuenta,Sin inferir del transporte,"Solo W02, ausente en b6bf2e6. No invocar"
+GET,/api/v1/auth/recovery-codes/status,2. Cuenta,166,Gestión en interfaz de cuenta,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/auth/recovery-codes/initialize,2. Cuenta,167,Gestión en interfaz de cuenta,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/auth/reauth/start,2. Cuenta,168,Requiere servicio reauth,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/auth/reauth/resend,2. Cuenta,169,Requiere servicio reauth,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/auth/reauth/verify,2. Cuenta,170,Requiere servicio reauth,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/auth/recovery-codes/regenerate,2. Cuenta,171,Requiere servicio reauth,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/profile/,2. Cuenta,177,Gestión en interfaz de cuenta,Sin inferir del transporte,"Solo W02, ausente en b6bf2e6. No invocar"
+POST,/api/v1/profile/update,2. Cuenta,178,Gestión en interfaz de cuenta,Sin inferir del transporte,"Solo W02, ausente en b6bf2e6. No invocar"
+GET,/api/v1/appointment-colors/,2. Cuenta,"179,238",Función web documentada,Sin inferir del transporte,"Solo W02, ausente en b6bf2e6. No invocar"
+POST,/api/v1/appointment-colors/update,2. Cuenta,"180,238",Función web documentada,Sin inferir del transporte,"Solo W02, ausente en b6bf2e6. No invocar"
+POST,/api/v1/appointments/list,3. Citas,196,Función web documentada,Sin inferir del transporte,W02 modifica lectura o caché. Conservar el contrato de b6bf2e6
+GET,/api/v1/appointments/mine,3. Citas,"197,297,370",Contexto del titular obtenido por cliente,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointment-search/,3. Citas,198,Función web documentada,Sin inferir del transporte,W02 modifica lectura o caché. Conservar el contrato de b6bf2e6
+GET,/api/v1/appointments/:id,3. Citas,199,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/,3. Citas,200,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/:id/edit,3. Citas,201,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/:id/cancel,3. Citas,202,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/:id/complete,3. Citas,203,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/appointments/:id/deletion-preview,3. Citas,204,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/:id/delete,3. Citas,205,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/:id/restore,3. Citas,207,Desde detalle tras borrar. Sin papelera general en este modo,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/appointments/civil/range/:start/:end,3. Citas,215,Función web documentada,Sin inferir del transporte,W02 modifica lectura o caché. Conservar el contrato de b6bf2e6
+GET,/api/v1/appointments/civil/range/:start/:end/:cursor,3. Citas,215,Función web documentada,Sin inferir del transporte,W02 modifica lectura o caché. Conservar el contrato de b6bf2e6
+GET,/api/v1/appointments/civil/:id,3. Citas,216,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/civil,3. Citas,217,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/civil/:id/edit,3. Citas,218,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/civil/:id/dates,3. Citas,219,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/civil/:id/cancel,3. Citas,220,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/civil/:id/complete,3. Citas,221,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/civil/:id/delete,3. Citas,222,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/appointments/civil/:id/completion,3. Citas,223,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/civil/:id/share,3. Citas,224,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/civil/:id/privatize,3. Citas,225,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/categories/,3. Citas,231,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/categories/page/:cursor,3. Citas,231,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/categories/owner/:ownerId,3. Citas,232,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/categories/owner/:ownerId/page/:cursor,3. Citas,232,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/custom-modalities/me,3. Citas,233,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/custom-modalities/me/page/:cursor,3. Citas,233,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/custom-modalities/:ownerId,3. Citas,234,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/custom-modalities/:ownerId/page/:cursor,3. Citas,234,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/:id/share,3. Citas,244,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/appointments/:id/privatization-preview,3. Citas,245,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/:id/privatize,3. Citas,246,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/:id/assign,3. Citas,"247,298",Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/appointments/:id/assignments,3. Citas,"248,299",Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/appointments/:id/assignments/page/:cursor,3. Citas,"248,299",Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/:id/assignments/:assignmentId/remove,3. Citas,"249,302",Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/appointments/:id/comments,3. Citas,250,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/appointments/:id/comments/page/:cursor,3. Citas,250,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/:id/comments,3. Citas,251,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/:id/comments/:commentId/edit,3. Citas,252,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/:id/comments/:commentId/delete,3. Citas,253,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/appointments/:id/revisions,3. Citas,254,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/appointments/:id/revisions/page/:cursor,3. Citas,254,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/appointments/civil/:id/revisions,3. Citas,254,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/appointments/civil/:id/revisions/page/:cursor,3. Citas,254,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/appointments/:id/historical-corrections,3. Citas,255,Formulario de corrección con hora,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/:id/historical-corrections,3. Citas,256,Formulario de corrección con hora,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/appointments/:id/historical-corrections/history,3. Citas,257,Consultar historial,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/appointments/:id/historical-corrections/history/page/:cursor,3. Citas,257,Consultar historial,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/appointments/civil/:id/historical-corrections/history,3. Citas,257,Consultar historial,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/appointments/civil/:id/historical-corrections/history/page/:cursor,3. Citas,257,Consultar historial,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/civil/recurrence-preview,3. Citas,263,Solo vista previa,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/civil-series-drafts/,3. Citas,271,Solo borrador,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/assistant-links/,4. Equipo y avisos,293,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/assistant-links/page/:cursor,4. Equipo y avisos,293,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/assistant-invitations/,4. Equipo y avisos,294,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/assistant-invitations/accept,4. Equipo y avisos,295,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/assistant-links/:assistantId/revoke,4. Equipo y avisos,296,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/assignments/:assignmentId/acknowledge,4. Equipo y avisos,300,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/assignments/:assignmentId/complete,4. Equipo y avisos,301,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/assigned-appointments/owner/:ownerId,4. Equipo y avisos,303,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/assigned-appointments/owner/:ownerId/page/:cursor,4. Equipo y avisos,303,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/shared-agendas/:ownerId/appointments,4. Equipo y avisos,304,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/shared-agendas/:ownerId/appointments/page/:cursor,4. Equipo y avisos,304,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/assigned-appointments/owner/:ownerId/appointment/:id,4. Equipo y avisos,305,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/shared-agendas/:ownerId/appointments/:id,4. Equipo y avisos,305,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/shared-agendas/:ownerId/civil/item/:id,4. Equipo y avisos,306,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/delegated/:ownerId,4. Equipo y avisos,307,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/shared-agendas/:ownerId/civil/:start/:end,4. Equipo y avisos,308,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/shared-agendas/:ownerId/civil/:start/:end/:cursor,4. Equipo y avisos,308,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/appointments/delegated-civil/:ownerId,4. Equipo y avisos,309,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/change-requests/,4. Equipo y avisos,315,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/change-requests/page/:cursor,4. Equipo y avisos,315,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/change-requests/:id,4. Equipo y avisos,316,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/change-requests/,4. Equipo y avisos,317,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/change-requests/:id/reject,4. Equipo y avisos,318,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/change-requests/:id/withdraw,4. Equipo y avisos,318,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/notifications/:notificationId/change-request,4. Equipo y avisos,"319,328",Función web documentada,Sin inferir del transporte,W02 modifica consumo o paginación en web
+POST,/api/v1/approval/:requestId/start,4. Equipo y avisos,320,Requiere servicio approval y flujo del propietario,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/approval/:requestId/resend,4. Equipo y avisos,321,Requiere servicio approval y flujo del propietario,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/approval/:requestId/approve,4. Equipo y avisos,322,Requiere servicio approval y flujo del propietario,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/notifications/,4. Equipo y avisos,326,Función web documentada,Sin inferir del transporte,W02 modifica consumo o paginación en web
+GET,/api/v1/notifications/page/:cursor,4. Equipo y avisos,326,Función web documentada,Sin inferir del transporte,W02 modifica consumo o paginación en web
+GET,/api/v1/notifications/:notificationId/assignment-progress,4. Equipo y avisos,328,Función web documentada,Sin inferir del transporte,W02 modifica consumo o paginación en web
+GET,/api/v1/notifications/:notificationId/reminder-confirmation,4. Equipo y avisos,328,Función web documentada,Sin inferir del transporte,W02 modifica consumo o paginación en web
+GET,/api/v1/notifications/:notificationId/assigned-appointment,4. Equipo y avisos,328,Función web documentada,Sin inferir del transporte,W02 modifica consumo o paginación en web
+GET,/api/v1/reminder-preferences/,4. Equipo y avisos,334,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/reminder-preferences/update,4. Equipo y avisos,335,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/reminders/appointment/:appointmentId/settings,4. Equipo y avisos,336,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/reminders/settings,4. Equipo y avisos,337,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/reminders/appointment/:appointmentId/recipients,4. Equipo y avisos,338,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/reminders/appointment/:appointmentId/recipients/page/:cursor,4. Equipo y avisos,338,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/reminders/initial,4. Equipo y avisos,339,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/reminders/mine,4. Equipo y avisos,340,Función web documentada,Sin inferir del transporte,W02 modifica consumo o paginación en web
+GET,/api/v1/reminders/mine/page/:cursor,4. Equipo y avisos,340,Función web documentada,Sin inferir del transporte,W02 modifica consumo o paginación en web
+GET,/api/v1/reminders/received/owner/:ownerId,4. Equipo y avisos,341,Función web documentada,Sin inferir del transporte,W02 modifica consumo o paginación en web
+GET,/api/v1/reminders/received/owner/:ownerId/page/:cursor,4. Equipo y avisos,341,Función web documentada,Sin inferir del transporte,W02 modifica consumo o paginación en web
+POST,/api/v1/reminders/cancel,4. Equipo y avisos,"342,344",Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/reminders/appointment/:appointmentId,4. Equipo y avisos,343,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/reminders/appointment/:appointmentId/page/:cursor,4. Equipo y avisos,343,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/reminders/create,4. Equipo y avisos,344,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+GET,/api/v1/reminders/appointment/:appointmentId/pending-assignment-confirmations,4. Equipo y avisos,345,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/reminders/confirm-assignment,4. Equipo y avisos,345,Función web documentada,Sin inferir del transporte,Sin alta o baja detectada en diff de rutas. No verificado en ejecución
+POST,/api/v1/ml/,5. Ari,371,Transporte de Ari. Requiere texto habilitado,Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime"
+GET,/api/v1/ml/:id,5. Ari,372,Transporte de Ari. Requiere texto habilitado,Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime"
+POST,/api/v1/ml/:id/cancel,5. Ari,373,Transporte de Ari. Requiere texto habilitado,Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime"
+POST,/api/v1/ml/:id/click,5. Ari,374,Transporte de Ari. Requiere texto habilitado,Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime"
+GET,/api/v1/ml/history/recent/:ownerId,5. Ari,384,Solo modo chat con texto habilitado,Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime, chat y propietario autorizado"
+GET,/api/v1/ml/history/:ownerId/:conversationId,5. Ari,385,Solo modo chat con texto habilitado,Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime, chat y propietario autorizado"
+POST,/api/v1/ml/history/rename,5. Ari,386,Solo modo chat con texto habilitado,Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime, chat y propietario autorizado"
+POST,/api/v1/ml/history/delete,5. Ari,387,Solo modo chat con texto habilitado,Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime, chat y propietario autorizado"
+GET,/api/v1/ml/voice/learning,5. Ari,397,"Panel de aprendizaje. Verificar montaje, enabled y available",Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime, web y VOICE, opciones, available y consentimiento para aprender. Sin servicio 503"
+POST,/api/v1/ml/voice/learning,5. Ari,398,"Panel de aprendizaje. Verificar montaje, enabled y available",Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime, web y VOICE, opciones, available y consentimiento para aprender. Sin servicio 503"
+POST,/api/v1/ml/voice/configure,5. Ari,406,"Texto, voz y capacidad del servidor",Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime, web y VOICE, runtime de voz y revisión vigente"
+POST,/api/v1/ml/voice/:id/transcribe/:revision,5. Ari,407,"Texto, voz y capacidad del servidor",Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime, web y VOICE, runtime de voz y revisión vigente"
+POST,/api/v1/ml/voice/:id/prepare,5. Ari,408,"Texto, voz y capacidad del servidor",Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime, web y VOICE, runtime de voz y revisión vigente"
+POST,/api/v1/ml/voice/:id/confirm/:revision/:proposalId,5. Ari,409,"Texto, voz y capacidad del servidor",Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime, web y VOICE, runtime de voz y revisión vigente"
+POST,/api/v1/ml/voice/:id/click,5. Ari,410,"Texto, voz y capacidad del servidor",Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime, web y VOICE, runtime de voz y revisión vigente"
+POST,/api/v1/ml/voice/:id/alternative,5. Ari,411,"Texto, voz y capacidad del servidor",Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime, web y VOICE, runtime de voz y revisión vigente"
+POST,/api/v1/ml/voice/:id/correction,5. Ari,412,"Texto, voz y capacidad del servidor y consentimiento explícito",Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime, web y VOICE, runtime de voz y revisión vigente"
+POST,/api/v1/ml/voice/:id/revoke,5. Ari,413,"Texto, voz y capacidad del servidor",Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime, web y VOICE, runtime de voz y revisión vigente"
+POST,/api/v1/ml/voice/:id/live/:turn,5. Ari,414,"Texto, voz y capacidad del servidor y live activo",Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime, web y VOICE, runtime de voz y revisión vigente"
+POST,/api/v1/ml/voice/:id/live/:turn/frame,5. Ari,415,"Texto, voz y capacidad del servidor y live activo",Sin inferir del transporte,"Requiere sesión, VITE_AGENDA_NLU_TEXT y mlTextRuntime, web y VOICE, runtime de voz y revisión vigente"
+POST,/api/v1/ml/:id/feedback,Fuera del CSV,,,,Oculto. feedbackEnabled false en cliente y requiere textRuntime.feedback
+GET,/api/v1/ml/history/:ownerId,Fuera del CSV,,,,Alternativa backend. El cliente usa recent y detalle
