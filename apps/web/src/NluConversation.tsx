@@ -161,7 +161,7 @@ export interface VoiceTransport {
     signal: AbortSignal,
   ): Promise<NluClickResult | undefined>;
   beginLive?(
-    revision: number,
+    revision: number | Promise<number | undefined>,
     signal: AbortSignal,
     partial: (text: string) => void,
     proposalId?: string,
@@ -287,7 +287,7 @@ export function createHttpNluTransport({
   }
 
   const revokeVoice = (id: string) => {
-    void post(`${nluRoot}voice/${id}/revoke`, {}).catch(() => {});
+    return post(`${nluRoot}voice/${id}/revoke`, {}).catch(() => {});
   };
 
   function close() {
@@ -326,6 +326,8 @@ export function createHttpNluTransport({
       });
       if (signal.aborted || voiceId !== id) return;
       if (response.status === 401) return nluUnauthorized;
+      if (response.status === 503 && /^live\/[^/]+$/.test(operation))
+        return nluUnavailable;
       if (
         response.status === 400 ||
         response.status === 413 ||
@@ -377,9 +379,11 @@ export function createHttpNluTransport({
               revokeVoice(value.id);
               return nluUnavailable;
             }
-            if (voiceId) revokeVoice(voiceId);
+            const previous = voiceId;
             voiceId = value.id;
             liveSupported = value.live === true;
+            if (previous) await revokeVoice(previous);
+            if (voiceId !== value.id || signal.aborted) return nluUnavailable;
             return {
               status: "configured",
               revision: value.revision,
@@ -1785,31 +1789,41 @@ export function NluConversation({
       // Acquire the device from the gesture, but attach no stream consumer until consent is current.
       const session = asCall ? (line.current ?? (await openLine())) : undefined;
       if (!isCurrent()) return;
-      const access =
-        continuing && privacyRevision.current
-          ? { status: "configured" as const, revision: privacyRevision.current }
-          : await voice.configure(
-              { ...choice, ...(asCall ? { handsFree: true } : {}) },
-              abort.signal,
-            );
+      const authorize = async () => {
+        const access = await voice.configure(
+          { ...choice, ...(asCall ? { handsFree: true } : {}) },
+          abort.signal,
+        );
+        if (
+          !isCurrent() ||
+          access.status !== "configured" ||
+          !Number.isSafeInteger(access.revision) ||
+          access.revision <= 0 ||
+          document.visibilityState !== "visible"
+        )
+          return;
+        privacyRevision.current = access.revision;
+        return access.revision;
+      };
+      // An aborted POST can still occupy the old channel on the server.
+      // Attach listen() synchronously on interruption so that the new channel
+      // receives the first syllable as soon as it is authorized.
+      const revision = interrupt
+        ? authorize().catch(() => undefined)
+        : continuing && privacyRevision.current
+          ? privacyRevision.current
+          : await authorize();
       if (!isCurrent()) return;
-      if (
-        access.status !== "configured" ||
-        !Number.isSafeInteger(access.revision) ||
-        access.revision <= 0 ||
-        document.visibilityState !== "visible"
-      ) {
+      if (!revision || document.visibilityState !== "visible") {
         setNotice(voiceText.error);
         return;
       }
-      privacyRevision.current = access.revision;
       let hypothesis = "";
-      if (!isCurrent()) return;
       if (asCall) setSession("ACTIVE");
       // A failed stream has no replay buffer. Use WAV only for the next new utterance.
       if (asCall && wavNext.current) wavNext.current = false;
       else
-        live = voice.beginLive?.(access.revision, abort.signal, (partial) => {
+        live = voice.beginLive?.(revision, abort.signal, (partial) => {
           if (isCurrent()) {
             hypothesis = partial;
             if (!asCall) setLiveTranscript(partial);
@@ -1841,9 +1855,13 @@ export function NluConversation({
         setAlternatives({});
       }
       setVoicePhase("transcribing");
-      const result = live
-        ? await live.finish()
-        : await voice.transcribe(audio, abort.signal, access.revision);
+      const currentRevision = await revision;
+      if (!isCurrent()) return;
+      const result = !currentRevision
+        ? undefined
+        : live
+          ? await live.finish()
+          : await voice.transcribe(audio, abort.signal, currentRevision);
       if (!isCurrent()) return;
       if (
         result?.status === "review_required" &&
@@ -1881,6 +1899,9 @@ export function NluConversation({
         keepSession = true;
         const unavailable = !result || result.status === "unavailable";
         wavNext.current = !!live && unavailable;
+        // A restarted service no longer knows this channel. Reauthorize
+        // before the next utterance, without replaying any failed audio.
+        if (unavailable) privacyRevision.current = undefined;
         resumeListening(
           unavailable
             ? es

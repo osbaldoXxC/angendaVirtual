@@ -11,6 +11,7 @@ module.exports = async function drive({
   transcribe,
   stream,
   streamEveryTurn = false,
+  interruptFirst = false,
   prepare,
   count = 2,
   recover = [],
@@ -184,6 +185,10 @@ module.exports = async function drive({
       const hints = await page.getByText(/Sigo escuchando/).allTextContents();
       assert.deepEqual(hints, hint ? [hint] : []);
     }
+    if (interruptFirst) {
+      await page.evaluate(() => window.say());
+      await page.locator('[data-turn="PROCESSING"]').waitFor();
+    }
     for (let i = 0; i < count; i++) {
       assert.equal(
         await page
@@ -229,7 +234,7 @@ module.exports = async function drive({
       assert.deepEqual(observed.ended, observed.spoken);
       assert.equal(
         await page.locator(".assistant-user-message").count(),
-        i + 1,
+        i + 1 + Number(interruptFirst),
         JSON.stringify(observed),
       );
       const replies = await page.locator(".assistant-reply").allTextContents();

@@ -22,7 +22,7 @@ export const streamDefaults = {
 
 /** Deliver audio in order, with a bounded in-memory queue while STT is admitted. */
 export function createLiveCapture(
-  revision: number,
+  revision: number | Promise<number | undefined>,
   signal: AbortSignal,
   request: RequestLive,
   partial: (text: string) => void,
@@ -37,7 +37,7 @@ export function createLiveCapture(
     throw new RangeError("Invalid stream limits");
   const controller = new AbortController();
   const live = AbortSignal.any([signal, controller.signal]);
-  const path = "live/" + crypto.randomUUID();
+  let path = "live/" + crypto.randomUUID();
   const queue: Int16Array[] = [];
   let buffered = 0;
   let seq = 0;
@@ -67,27 +67,42 @@ export function createLiveCapture(
   };
   live.addEventListener("abort", clear, { once: true });
   async function initialize() {
-    if (!result) {
-      const start = request(
-        path,
-        { revision, ...(proposalId ? { proposalId } : {}) },
-        live,
-      );
-      result = start;
-      void start.then(
-        (response) => {
-          if (!ready || response?.status === "unauthorized") stop(response);
-        },
-        () => controller.abort(),
-      );
-    }
+    // Buffer the onset while the replacement channel is authorized. A
+    // revoked worker may still hold the account slot until it has stopped.
+    const replacing = typeof revision !== "number";
+    const current = replacing ? await revision : revision;
+    if (live.aborted || !current) return stop();
     for (
       let attempt = 0;
       attempt < settings.admissionChecks && !live.aborted;
       attempt++
     ) {
+      if (!result) {
+        if (attempt) path = "live/" + crypto.randomUUID();
+        const start = request(
+          path,
+          { revision: current, ...(proposalId ? { proposalId } : {}) },
+          live,
+        );
+        result = start;
+        void start.then(
+          (response) => {
+            // Only retry rejected admission. Never replay PCM or confirmations.
+            if (
+              !ready &&
+              replacing &&
+              !proposalId &&
+              response?.status === "unavailable"
+            ) {
+              result = undefined;
+            } else if (!ready || response?.status === "unauthorized")
+              stop(response);
+          },
+          () => controller.abort(),
+        );
+      }
       const state = await request(path + "/frame", { action: "state" }, live);
-      if (state?.status === "ready") {
+      if (state?.status === "ready" && result) {
         ready = true;
         return;
       }
