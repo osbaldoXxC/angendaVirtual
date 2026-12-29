@@ -1,0 +1,2123 @@
+{
+  "code": "c9d16df",
+  "base": "eb7d905",
+  "activation": false,
+  "design": "03 validación, 04 regresión histórica tras congelar v18. Los cuatro lotes externos de auditoría son sintéticos y diferentes. F1 micro de pares clave y valor literal salvo dialogo.multiple sin anotación en el kit.",
+  "partitions": {
+    "audit.jsonl": "3137dd548b7e8037bb031bb6939fc33e5e1ef84091ef38bfcacd3be8a976f1b0",
+    "dev2.jsonl": "125765cf198bcbbbafd3457b4ab4687d47898e3ba9f94415ced3e24fa4507236",
+    "dev3.jsonl": "63ecbc514e7a151b586e1aa51cb3cd25a21cd3e6c8983f60fcbcc833dec24212",
+    "final.jsonl": "c40e2b291fa4f5af92336dba78021573c0093e175ba324ce63abe52f09b32920",
+    "fresh.jsonl": "bf48dfbcfef20222eba7e963c57d2cb74b97dbb4826328d0d6746959af96fe8e",
+    "sealed.jsonl": "3934601f691f823e07a435c6d11035e895bb310f500e33c64a031a07b9910bc5"
+  },
+  "selected": "v18",
+  "hashes": {
+    "head.npz": "af6cd936869151bbc40c0bba8c74f4c1fc76068a23a9b13f853efd386376180a",
+    "literal.crfsuite": "33d95e5da69bc5c3e3ceb36cfec0e16bf394fc91617019697e5ee28afb79fca0",
+    "ari_cycle.py": "accd2e3b9245c339cd907a6c1bd5f93aa50f8822cda8a0a3649a216591759ef3",
+    "ari_variants.py": "b7bbcd430294c099e0b17efa0853edc91800783b755cf2e667453367f80ae6b1"
+  },
+  "iterations": [
+    {
+      "name": "v1",
+      "train": 20000,
+      "change": "CRF literal, texto enmascarado y contexto estructurado del turno",
+      "sha256": "abc45d1a0c9fdece40d6a1835b4d2b38662a4bbf40e2ef470c50f222d7cc5bea",
+      "partition": "validation",
+      "accuracy": 0.7110000000000001,
+      "macro_f1": 0.6789381233310191,
+      "entity_f1": 0.9357910906298003,
+      "historical": {
+        "n": 2000,
+        "correct": 1247,
+        "accuracy": 0.6234999999999999,
+        "macro_f1": 0.5715263665580312,
+        "entities": {
+          "f1": 0.9746951219512195,
+          "tp": 3197,
+          "fp": 123,
+          "fn": 43
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 1,
+            "tp": 0
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 4,
+            "tp": 0
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 0.7013139999908162,
+      "stress": {
+        "n": 2000,
+        "correct": 1299,
+        "accuracy": 0.6495,
+        "macro_f1": 0.6048353133602675,
+        "entities": {
+          "f1": 0.5638749517560787,
+          "tp": 1461,
+          "fp": 481,
+          "fn": 1779
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 29,
+            "tp": 1
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 4,
+            "tp": 4
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 18,
+        "rejected": 72
+      }
+    },
+    {
+      "name": "v2",
+      "train": 30000,
+      "change": "Diez mil variantes con contrastes de rol, negación y sinónimos; reponderación de léxico y contexto",
+      "sha256": "f8b7a5d159c213af99606346111f99c09a6c16aaea14a14223b307553c058f61",
+      "partition": "validation",
+      "accuracy": 0.9425,
+      "macro_f1": 0.9364223154974988,
+      "entity_f1": 0.9357910906298003,
+      "historical": {
+        "n": 2000,
+        "correct": 1487,
+        "accuracy": 0.7435,
+        "macro_f1": 0.7067884889614894,
+        "entities": {
+          "f1": 0.9746951219512195,
+          "tp": 3197,
+          "fp": 123,
+          "fn": 43
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 7,
+            "tp": 7
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 29,
+            "tp": 0
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 1.0213957000087248,
+      "stress": {
+        "n": 2000,
+        "correct": 1796,
+        "accuracy": 0.898,
+        "macro_f1": 0.8865392912633471,
+        "entities": {
+          "f1": 0.5638749517560787,
+          "tp": 1461,
+          "fp": 481,
+          "fn": 1779
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 38,
+            "tp": 38
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 27,
+        "rejected": 108
+      }
+    },
+    {
+      "name": "v3",
+      "train": 40000,
+      "change": "Altas completas, nuevas entidades y contraste semántico con contexto; reajuste CRF sobre 40 mil",
+      "sha256": "8beeaf96e7417c53a239b07c8e8b83d089b1f8de53093d9c4164f7803c417973",
+      "partition": "validation",
+      "accuracy": 0.981,
+      "macro_f1": 0.98055084315747,
+      "entity_f1": 0.9620368958682726,
+      "historical": {
+        "n": 2000,
+        "correct": 1654,
+        "accuracy": 0.827,
+        "macro_f1": 0.7915325301520088,
+        "entities": {
+          "f1": 0.9887985269295688,
+          "tp": 3222,
+          "fp": 55,
+          "fn": 18
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 6,
+            "tp": 6
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 33,
+            "tp": 33
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 0.8982180999882985,
+      "stress": {
+        "n": 2000,
+        "correct": 1854,
+        "accuracy": 0.927,
+        "macro_f1": 0.9185257071178069,
+        "entities": {
+          "f1": 0.5656528189910979,
+          "tp": 1525,
+          "fp": 627,
+          "fn": 1715
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 41,
+            "tp": 38
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 45,
+        "rejected": 180
+      }
+    },
+    {
+      "name": "v4",
+      "train": 50000,
+      "change": "Diversidad de títulos, nombres compuestos, lugares y motivos; contraste de acuses, notas y agenda",
+      "sha256": "1b7e6d13f0d8c3ac6682e51f7defc838fb58a273f87b21357316fd64fcc9cb55",
+      "partition": "validation",
+      "accuracy": 0.9865,
+      "macro_f1": 0.987838307246467,
+      "entity_f1": 0.9034334763948498,
+      "historical": {
+        "n": 2000,
+        "correct": 1634,
+        "accuracy": 0.817,
+        "macro_f1": 0.7812489372603255,
+        "entities": {
+          "f1": 0.9469975490196079,
+          "tp": 3091,
+          "fp": 197,
+          "fn": 149
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 10,
+            "tp": 8
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 33,
+            "tp": 33
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 1.526888600012171,
+      "stress": {
+        "n": 2000,
+        "correct": 1960,
+        "accuracy": 0.98,
+        "macro_f1": 0.9790961336252554,
+        "entities": {
+          "f1": 0.6522891992222026,
+          "tp": 1845,
+          "fp": 572,
+          "fn": 1395
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 39,
+        "rejected": 156
+      }
+    },
+    {
+      "name": "v5",
+      "train": 50000,
+      "change": "CRF con rasgos de frontera, categorías y ocultación léxica parcial; desambiguación de avisos y consultas",
+      "sha256": "773491e794484b6390e547cee9572d1432c6dc720dfc3a5b21a096ec868622eb",
+      "partition": "validation",
+      "accuracy": 0.9875,
+      "macro_f1": 0.9877834389708152,
+      "entity_f1": 0.9685688129386634,
+      "historical": {
+        "n": 2000,
+        "correct": 1574,
+        "accuracy": 0.787,
+        "macro_f1": 0.7458083504675443,
+        "entities": {
+          "f1": 0.9798350137488543,
+          "tp": 3207,
+          "fp": 99,
+          "fn": 33
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 10,
+            "tp": 9
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 0,
+            "tp": 0
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 1.519833700003801,
+      "stress": {
+        "n": 2000,
+        "correct": 1955,
+        "accuracy": 0.9775,
+        "macro_f1": 0.9768545436699297,
+        "entities": {
+          "f1": 0.8318773946360153,
+          "tp": 2714,
+          "fp": 571,
+          "fn": 526
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 38,
+            "tp": 38
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 45,
+        "rejected": 180
+      }
+    },
+    {
+      "name": "v6",
+      "train": 60000,
+      "change": "Expresiones horarias, títulos compuestos, avisos y responsables",
+      "sha256": "48aabce9ed4400fdfcb6a237ae135d5d19e23b3490e3388619555f381e78b153",
+      "partition": "validation",
+      "accuracy": 0.997,
+      "macro_f1": 0.9970576284897456,
+      "entity_f1": 0.9688834655277608,
+      "historical": {
+        "n": 2000,
+        "correct": 1618,
+        "accuracy": 0.8089999999999999,
+        "macro_f1": 0.7719858927467708,
+        "entities": {
+          "f1": 0.9820544554455446,
+          "tp": 3174,
+          "fp": 50,
+          "fn": 66
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 13,
+            "tp": 11
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 36,
+            "tp": 33
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 1.7969658999936655,
+      "stress": {
+        "n": 2000,
+        "correct": 1983,
+        "accuracy": 0.9915,
+        "macro_f1": 0.9914439581393375,
+        "entities": {
+          "f1": 0.9258406264394289,
+          "tp": 3015,
+          "fp": 258,
+          "fn": 225
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 45,
+        "rejected": 180
+      },
+      "dev2": {
+        "n": 100,
+        "correct": 72,
+        "accuracy": 0.72,
+        "macro_f1": 0.6921904761904762,
+        "entities": {
+          "f1": 0.5173501577287066,
+          "tp": 82,
+          "fp": 73,
+          "fn": 80
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 2,
+            "predicted": 4,
+            "tp": 2
+          },
+          "recordatorio.cancelar": {
+            "support": 2,
+            "predicted": 4,
+            "tp": 2
+          }
+        }
+      },
+      "blind": {
+        "n": 200,
+        "correct": 143,
+        "accuracy": 0.7150000000000001,
+        "macro_f1": 0.699116772116772,
+        "entities": {
+          "f1": 0.5056360708534622,
+          "tp": 157,
+          "fp": 140,
+          "fn": 167
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 4,
+            "predicted": 4,
+            "tp": 4
+          },
+          "recordatorio.cancelar": {
+            "support": 4,
+            "predicted": 5,
+            "tp": 4
+          }
+        }
+      },
+      "turns": {
+        "counts": {
+          "clarification_required": 4000
+        },
+        "questions": {
+          "La interpretación no es inequívoca. ¿Puedes separar o precisar tu solicitud?": 906,
+          "¿Qué deseas hacer con tu agenda?": 3065,
+          "¿Cuál es el título de la cita?": 29,
+          "¿Qué fecha o rango corresponde?": 15,
+          "¿Cuál es el motivo?": 29,
+          "¿Cuál es el lugar?": 29,
+          "¿La cita tiene hora, es sin hora o dura todo el día?": 29,
+          "¿Cuál es la dirección de la cita presencial?": 29
+        }
+      },
+      "regression": {
+        "total": 120,
+        "correct": 90,
+        "rejected": 360
+      }
+    },
+    {
+      "name": "v7",
+      "train": 75000,
+      "change": "Títulos breves y nombres propios, límites de cita y motivo",
+      "sha256": "651483d46e713e9d82b625f4dc0a9f5a37ef0bbae68e817e2342a2f8ed3e2d12",
+      "partition": "validation",
+      "accuracy": 0.9565,
+      "macro_f1": 0.9432438737594676,
+      "entity_f1": 0.9690563725490197,
+      "historical": {
+        "n": 2000,
+        "correct": 1706,
+        "accuracy": 0.853,
+        "macro_f1": 0.8256674849564517,
+        "entities": {
+          "f1": 0.9732965009208103,
+          "tp": 3171,
+          "fp": 105,
+          "fn": 69
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 4,
+            "tp": 1
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 36,
+            "tp": 33
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 2.832477799995104,
+      "stress": {
+        "n": 2000,
+        "correct": 1917,
+        "accuracy": 0.9585,
+        "macro_f1": 0.945226806250279,
+        "entities": {
+          "f1": 0.9240233774223315,
+          "tp": 3004,
+          "fp": 258,
+          "fn": 236
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 45,
+        "rejected": 180
+      },
+      "dev2": {
+        "n": 100,
+        "correct": 69,
+        "accuracy": 0.69,
+        "macro_f1": 0.6625714285714285,
+        "entities": {
+          "f1": 0.5916398713826366,
+          "tp": 92,
+          "fp": 57,
+          "fn": 70
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 2,
+            "predicted": 4,
+            "tp": 2
+          },
+          "recordatorio.cancelar": {
+            "support": 2,
+            "predicted": 4,
+            "tp": 2
+          }
+        }
+      },
+      "regression": {
+        "total": 120,
+        "correct": 120,
+        "rejected": 480
+      }
+    },
+    {
+      "name": "v8",
+      "train": 75000,
+      "change": "Decodificación restringida por dominio y límites literales, mismos pesos v7",
+      "sha256": "df5fdb35b9252b2a7c1df9c0e5b1752b635eaa925cbd07297571ffa6420b3f61",
+      "partition": "validation",
+      "accuracy": 0.9665,
+      "macro_f1": 0.9601173540571112,
+      "entity_f1": 0.990228013029316,
+      "historical": {
+        "n": 2000,
+        "correct": 1699,
+        "accuracy": 0.8495,
+        "macro_f1": 0.8185099231053264,
+        "entities": {
+          "f1": 0.9583984985924304,
+          "tp": 3064,
+          "fp": 90,
+          "fn": 176
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 2,
+            "tp": 0
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 33,
+            "tp": 33
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 1.6912528000102611,
+      "stress": {
+        "n": 2000,
+        "correct": 1954,
+        "accuracy": 0.977,
+        "macro_f1": 0.9703885385228262,
+        "entities": {
+          "f1": 0.9389878606337695,
+          "tp": 2978,
+          "fp": 125,
+          "fn": 262
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 33,
+        "rejected": 132
+      },
+      "dev2": {
+        "n": 100,
+        "correct": 93,
+        "accuracy": 0.9299999999999999,
+        "macro_f1": 0.9279999999999999,
+        "entities": {
+          "f1": 0.7395498392282959,
+          "tp": 115,
+          "fp": 34,
+          "fn": 47
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 2,
+            "predicted": 3,
+            "tp": 2
+          },
+          "recordatorio.cancelar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          }
+        }
+      },
+      "regression": {
+        "total": 120,
+        "correct": 116,
+        "rejected": 464
+      }
+    },
+    {
+      "name": "v9",
+      "train": 75000,
+      "change": "Delimitación de frases nominales y alcance de acciones, pesos v7",
+      "sha256": "9621523a8e99874a011feb87172cc675cce75d2f8ed4906ca64e5bb09c47df51",
+      "partition": "validation",
+      "accuracy": 0.99,
+      "macro_f1": 0.9900858364737956,
+      "entity_f1": 0.9148245478435616,
+      "historical": {
+        "n": 2000,
+        "correct": 1715,
+        "accuracy": 0.8575,
+        "macro_f1": 0.8258046411781365,
+        "entities": {
+          "f1": 0.8636788048552755,
+          "tp": 2775,
+          "fp": 411,
+          "fn": 465
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 2,
+            "tp": 0
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 33,
+            "tp": 33
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 2.4947915999946417,
+      "stress": {
+        "n": 2000,
+        "correct": 1992,
+        "accuracy": 0.996,
+        "macro_f1": 0.9959943620778023,
+        "entities": {
+          "f1": 0.8412177985948478,
+          "tp": 2694,
+          "fp": 471,
+          "fn": 546
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 45,
+        "rejected": 180
+      },
+      "dev2": {
+        "n": 100,
+        "correct": 97,
+        "accuracy": 0.97,
+        "macro_f1": 0.968,
+        "entities": {
+          "f1": 0.658307210031348,
+          "tp": 105,
+          "fp": 52,
+          "fn": 57
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          },
+          "recordatorio.cancelar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          }
+        }
+      },
+      "regression": {
+        "total": 120,
+        "correct": 120,
+        "rejected": 480
+      }
+    },
+    {
+      "name": "v10",
+      "train": 75000,
+      "change": "Reparación conservadora de títulos y complementos separados, pesos v7",
+      "sha256": "c670197c246c19987ce1321911d0403a0386156b20b4d93e1bc1cb840a372ec7",
+      "partition": "validation",
+      "accuracy": 0.99,
+      "macro_f1": 0.9900858364737956,
+      "entity_f1": 0.9275003864584943,
+      "historical": {
+        "n": 2000,
+        "correct": 1715,
+        "accuracy": 0.8575,
+        "macro_f1": 0.8258046411781365,
+        "entities": {
+          "f1": 0.8888888888888888,
+          "tp": 2856,
+          "fp": 330,
+          "fn": 384
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 2,
+            "tp": 0
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 33,
+            "tp": 33
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 2.2638039000012213,
+      "stress": {
+        "n": 2000,
+        "correct": 1992,
+        "accuracy": 0.996,
+        "macro_f1": 0.9959943620778023,
+        "entities": {
+          "f1": 0.897111631537861,
+          "tp": 2873,
+          "fp": 292,
+          "fn": 367
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 45,
+        "rejected": 180
+      },
+      "dev2": {
+        "n": 100,
+        "correct": 97,
+        "accuracy": 0.97,
+        "macro_f1": 0.968,
+        "entities": {
+          "f1": 0.9221183800623053,
+          "tp": 148,
+          "fp": 11,
+          "fn": 14
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          },
+          "recordatorio.cancelar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          }
+        }
+      },
+      "dev3": {
+        "n": 150,
+        "correct": 112,
+        "accuracy": 0.7466666666666666,
+        "macro_f1": 0.7398441558441557,
+        "entities": {
+          "f1": 0.7712418300653595,
+          "tp": 177,
+          "fp": 39,
+          "fn": 66
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 3,
+            "predicted": 5,
+            "tp": 3
+          },
+          "recordatorio.cancelar": {
+            "support": 3,
+            "predicted": 3,
+            "tp": 3
+          }
+        }
+      },
+      "fresh": {
+        "n": 150,
+        "correct": 117,
+        "accuracy": 0.78,
+        "macro_f1": 0.7640952380952379,
+        "entities": {
+          "f1": 0.7117903930131004,
+          "tp": 163,
+          "fp": 52,
+          "fn": 80
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 3,
+            "predicted": 4,
+            "tp": 3
+          },
+          "recordatorio.cancelar": {
+            "support": 3,
+            "predicted": 4,
+            "tp": 3
+          }
+        }
+      },
+      "turns": {
+        "counts": {
+          "clarification_required": 4000
+        },
+        "questions": {
+          "La interpretación no es inequívoca. ¿Puedes separar o precisar tu solicitud?": 906,
+          "¿Qué deseas hacer con tu agenda?": 2574,
+          "¿A qué hora exacta? Indica mañana, tarde o noche.": 73,
+          "¿Cuál de los lugares de la propuesta actual quieres elegir?": 80,
+          "¿Cuál es el título de la cita?": 29,
+          "¿Qué fecha o rango corresponde?": 15,
+          "¿Cuál es el motivo?": 29,
+          "¿Cuál es el lugar?": 29,
+          "¿La cita tiene hora, es sin hora o dura todo el día?": 29,
+          "¿Cuál es la dirección de la cita presencial?": 29,
+          "¿Dónde será la cita y qué modalidad tendrá?": 187,
+          "Revisa la asignación en Equipo antes de retirar a alguien.": 36,
+          "Revisa el aviso en Recordatorios antes de desactivarlo.": 40,
+          "¿Qué fecha quieres para la cita?": 75
+        }
+      },
+      "all-entities": {
+        "tp": 163,
+        "fp": 54,
+        "fn": 80
+      },
+      "regression": {
+        "total": 120,
+        "correct": 120,
+        "rejected": 480
+      }
+    },
+    {
+      "name": "v11",
+      "train": 85000,
+      "change": "Nuevos órdenes sintácticos, contraste de negaciones, CRF estratificado y límites horarios del kit",
+      "sha256": "6b5ca218026c34ca89f6d20c75696e04c9514a17acf20f3bc1aaa9c1a713bff6",
+      "partition": "validation",
+      "accuracy": 0.995,
+      "macro_f1": 0.9950568468244585,
+      "entity_f1": 0.995518467006645,
+      "historical": {
+        "n": 2000,
+        "correct": 1673,
+        "accuracy": 0.8365,
+        "macro_f1": 0.7987898902776578,
+        "entities": {
+          "f1": 0.9705882352941176,
+          "tp": 3135,
+          "fp": 85,
+          "fn": 105
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 2,
+            "tp": 0
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 33,
+            "tp": 33
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 4.130217500001891,
+      "stress": {
+        "n": 2000,
+        "correct": 1998,
+        "accuracy": 0.999,
+        "macro_f1": 0.9989993746091307,
+        "entities": {
+          "f1": 0.9454148471615721,
+          "tp": 3031,
+          "fp": 141,
+          "fn": 209
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 45,
+        "rejected": 180
+      },
+      "dev2": {
+        "n": 100,
+        "correct": 99,
+        "accuracy": 0.99,
+        "macro_f1": 0.9893333333333334,
+        "entities": {
+          "f1": 0.8580246913580247,
+          "tp": 139,
+          "fp": 23,
+          "fn": 23
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          },
+          "recordatorio.cancelar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          }
+        }
+      },
+      "dev3": {
+        "n": 150,
+        "correct": 117,
+        "accuracy": 0.78,
+        "macro_f1": 0.7734285714285715,
+        "entities": {
+          "f1": 0.7112068965517241,
+          "tp": 165,
+          "fp": 56,
+          "fn": 78
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 3,
+            "predicted": 4,
+            "tp": 3
+          },
+          "recordatorio.cancelar": {
+            "support": 3,
+            "predicted": 3,
+            "tp": 3
+          }
+        }
+      },
+      "regression": {
+        "total": 120,
+        "correct": 120,
+        "rejected": 480
+      }
+    },
+    {
+      "name": "v12",
+      "train": 85000,
+      "change": "Verbo fuera del título y separación de motivo, persona y cita, pesos v11",
+      "sha256": "eb631b149c0f5165b49b8569493a773a7599d109ddb377352f518a933f2e186c",
+      "partition": "validation",
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "entity_f1": 0.9944444444444445,
+      "historical": {
+        "n": 2000,
+        "correct": 1715,
+        "accuracy": 0.8575,
+        "macro_f1": 0.820980581376507,
+        "entities": {
+          "f1": 0.9896970628940489,
+          "tp": 3218,
+          "fp": 45,
+          "fn": 22
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 2,
+            "tp": 0
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 33,
+            "tp": 33
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 3.792359999992186,
+      "stress": {
+        "n": 2000,
+        "correct": 2000,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "entities": {
+          "f1": 0.9454148471615721,
+          "tp": 3031,
+          "fp": 141,
+          "fn": 209
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 45,
+        "rejected": 180
+      },
+      "dev2": {
+        "n": 100,
+        "correct": 99,
+        "accuracy": 0.99,
+        "macro_f1": 0.9893333333333334,
+        "entities": {
+          "f1": 0.8950617283950617,
+          "tp": 145,
+          "fp": 17,
+          "fn": 17
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          },
+          "recordatorio.cancelar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          }
+        }
+      },
+      "dev3": {
+        "n": 150,
+        "correct": 117,
+        "accuracy": 0.78,
+        "macro_f1": 0.7734285714285715,
+        "entities": {
+          "f1": 0.7068965517241379,
+          "tp": 164,
+          "fp": 57,
+          "fn": 79
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 3,
+            "predicted": 4,
+            "tp": 3
+          },
+          "recordatorio.cancelar": {
+            "support": 3,
+            "predicted": 3,
+            "tp": 3
+          }
+        }
+      },
+      "regression": {
+        "total": 120,
+        "correct": 120,
+        "rejected": 480
+      }
+    },
+    {
+      "name": "v13",
+      "train": 85000,
+      "change": "Modalidad, límites de complementos, parentescos, encargos y canales, pesos v11",
+      "sha256": "0d717ab7416f13a5a1ca20611427d015a6c62e23f5573f05c8990069d689e01e",
+      "partition": "validation",
+      "accuracy": 0.999,
+      "macro_f1": 0.9989993746091307,
+      "entity_f1": 0.9036739734485952,
+      "historical": {
+        "n": 2000,
+        "correct": 1754,
+        "accuracy": 0.877,
+        "macro_f1": 0.8472270432499656,
+        "entities": {
+          "f1": 0.9237196348444995,
+          "tp": 2985,
+          "fp": 238,
+          "fn": 255
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 2,
+            "tp": 0
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 33,
+            "tp": 33
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 3.7913899999985006,
+      "stress": {
+        "n": 2000,
+        "correct": 2000,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "entities": {
+          "f1": 0.8836556456643793,
+          "tp": 2833,
+          "fp": 339,
+          "fn": 407
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 45,
+        "rejected": 180
+      },
+      "dev2": {
+        "n": 100,
+        "correct": 99,
+        "accuracy": 0.99,
+        "macro_f1": 0.9893333333333334,
+        "entities": {
+          "f1": 0.9382716049382716,
+          "tp": 152,
+          "fp": 10,
+          "fn": 10
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          },
+          "recordatorio.cancelar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          }
+        }
+      },
+      "dev3": {
+        "n": 150,
+        "correct": 149,
+        "accuracy": 0.9933333333333333,
+        "macro_f1": 0.9931428571428572,
+        "entities": {
+          "f1": 0.9072164948453608,
+          "tp": 220,
+          "fp": 22,
+          "fn": 23
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 3,
+            "predicted": 3,
+            "tp": 3
+          },
+          "recordatorio.cancelar": {
+            "support": 3,
+            "predicted": 3,
+            "tp": 3
+          }
+        }
+      },
+      "regression": {
+        "total": 120,
+        "correct": 120,
+        "rejected": 480
+      }
+    },
+    {
+      "name": "v14",
+      "train": 85000,
+      "change": "Reservar frente a separar, avisos, responsables, recurrencias y límites de actividad, pesos v11",
+      "sha256": "1250bfcba4b044fd1ad356d4907166cd3373fa3cfac0fd47102a673abf2bb269",
+      "partition": "validation",
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "entity_f1": 0.9040123456790123,
+      "historical": {
+        "n": 2000,
+        "correct": 1754,
+        "accuracy": 0.877,
+        "macro_f1": 0.8472270432499656,
+        "entities": {
+          "f1": 0.9240290886585177,
+          "tp": 2986,
+          "fp": 237,
+          "fn": 254
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 2,
+            "tp": 0
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 33,
+            "tp": 33
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 2.9024759999883827,
+      "stress": {
+        "n": 2000,
+        "correct": 2000,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "entities": {
+          "f1": 0.8836556456643793,
+          "tp": 2833,
+          "fp": 339,
+          "fn": 407
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 45,
+        "rejected": 180
+      },
+      "dev2": {
+        "n": 100,
+        "correct": 99,
+        "accuracy": 0.99,
+        "macro_f1": 0.9893333333333334,
+        "entities": {
+          "f1": 0.9506172839506173,
+          "tp": 154,
+          "fp": 8,
+          "fn": 8
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          },
+          "recordatorio.cancelar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          }
+        }
+      },
+      "dev3": {
+        "n": 150,
+        "correct": 150,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "entities": {
+          "f1": 0.9547325102880658,
+          "tp": 232,
+          "fp": 11,
+          "fn": 11
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 3,
+            "predicted": 3,
+            "tp": 3
+          },
+          "recordatorio.cancelar": {
+            "support": 3,
+            "predicted": 3,
+            "tp": 3
+          }
+        }
+      },
+      "regression": {
+        "total": 120,
+        "correct": 120,
+        "rejected": 480
+      }
+    },
+    {
+      "name": "v15",
+      "train": 85000,
+      "change": "Veto explícito de negaciones antes de generar un borrador, pesos v11",
+      "sha256": "96df8e44493136e045465aa180e31bc315275feb69c4e7be571c1ef90fa36bbb",
+      "partition": "validation",
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "entity_f1": 0.9040123456790123,
+      "historical": {
+        "n": 2000,
+        "correct": 1754,
+        "accuracy": 0.877,
+        "macro_f1": 0.8472270432499656,
+        "entities": {
+          "f1": 0.9240290886585177,
+          "tp": 2986,
+          "fp": 237,
+          "fn": 254
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 2,
+            "tp": 0
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 33,
+            "tp": 33
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 3.2241997999954037,
+      "stress": {
+        "n": 2000,
+        "correct": 2000,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "entities": {
+          "f1": 0.8836556456643793,
+          "tp": 2833,
+          "fp": 339,
+          "fn": 407
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 45,
+        "rejected": 180
+      },
+      "dev2": {
+        "n": 100,
+        "correct": 99,
+        "accuracy": 0.99,
+        "macro_f1": 0.9893333333333334,
+        "entities": {
+          "f1": 0.9506172839506173,
+          "tp": 154,
+          "fp": 8,
+          "fn": 8
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          },
+          "recordatorio.cancelar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          }
+        }
+      },
+      "dev3": {
+        "n": 150,
+        "correct": 149,
+        "accuracy": 0.9933333333333333,
+        "macro_f1": 0.9931428571428572,
+        "entities": {
+          "f1": 0.9547325102880658,
+          "tp": 232,
+          "fp": 11,
+          "fn": 11
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 3,
+            "predicted": 3,
+            "tp": 3
+          },
+          "recordatorio.cancelar": {
+            "support": 3,
+            "predicted": 3,
+            "tp": 3
+          }
+        }
+      },
+      "regression": {
+        "total": 120,
+        "correct": 120,
+        "rejected": 480
+      }
+    },
+    {
+      "name": "v16",
+      "train": 85000,
+      "change": "Descarte de borrador pendiente frente a negación, ubicación frente a búsqueda, pesos v11",
+      "sha256": "6da7976b40055838bfa5b5111f63e18c0d1db00a1adafb4592fd5919bdef85ef",
+      "partition": "validation",
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "entity_f1": 0.9040123456790123,
+      "historical": {
+        "n": 2000,
+        "correct": 1754,
+        "accuracy": 0.877,
+        "macro_f1": 0.8472270432499656,
+        "entities": {
+          "f1": 0.9240290886585177,
+          "tp": 2986,
+          "fp": 237,
+          "fn": 254
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 2,
+            "tp": 0
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 33,
+            "tp": 33
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 1.8743149000074482,
+      "stress": {
+        "n": 2000,
+        "correct": 2000,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "entities": {
+          "f1": 0.8836556456643793,
+          "tp": 2833,
+          "fp": 339,
+          "fn": 407
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 45,
+        "rejected": 180
+      },
+      "dev2": {
+        "n": 100,
+        "correct": 100,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "entities": {
+          "f1": 0.9506172839506173,
+          "tp": 154,
+          "fp": 8,
+          "fn": 8
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          },
+          "recordatorio.cancelar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          }
+        }
+      },
+      "dev3": {
+        "n": 150,
+        "correct": 150,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "entities": {
+          "f1": 0.9547325102880658,
+          "tp": 232,
+          "fp": 11,
+          "fn": 11
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 3,
+            "predicted": 3,
+            "tp": 3
+          },
+          "recordatorio.cancelar": {
+            "support": 3,
+            "predicted": 3,
+            "tp": 3
+          }
+        }
+      },
+      "sealed": {
+        "n": 150,
+        "correct": 119,
+        "accuracy": 0.7933333333333333,
+        "macro_f1": 0.7851904761904761,
+        "entities": {
+          "f1": 0.7292110874200426,
+          "tp": 171,
+          "fp": 55,
+          "fn": 72
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 3,
+            "predicted": 4,
+            "tp": 3
+          },
+          "recordatorio.cancelar": {
+            "support": 3,
+            "predicted": 2,
+            "tp": 2
+          }
+        }
+      },
+      "conversations": {
+        "trials": 500,
+        "correct_turns": {
+          "2": 500,
+          "3": 500
+        },
+        "exact": 0,
+        "remaining": 0
+      },
+      "turns": {
+        "counts": {
+          "clarification_required": 4000
+        },
+        "questions": {
+          "La interpretación no es inequívoca. ¿Puedes separar o precisar tu solicitud?": 866,
+          "Revisa la cita antes de cancelarla. Cancelar conserva el registro.": 84,
+          "¿Qué deseas hacer con tu agenda?": 1100,
+          "Abre esa fecha en el calendario para consultar tus citas.": 80,
+          "Revisa quién tiene acceso a la cita antes de cambiar la visibilidad.": 74,
+          "¿A qué hora exacta? Indica mañana, tarde o noche.": 73,
+          "¿Cuál de los lugares de la propuesta actual quieres elegir?": 52,
+          "No haré cambios con esta instrucción.": 76,
+          "¿En qué fechas quieres buscar esa cita?": 71,
+          "Consulta los avisos en Recordatorios.": 76,
+          "Revisa los responsables en el detalle de la cita.": 78,
+          "Revisa el nuevo horario en el borrador antes de confirmarlo.": 160,
+          "Para descartar el borrador, revisa la propuesta pendiente.": 77,
+          "Revisa la visibilidad y los destinatarios antes de compartir la cita.": 79,
+          "¿Prefieres conservar esa hora o buscar otra sin cruce?": 77,
+          "Comprueba qué cita quieres eliminar y revisa el efecto antes de confirmar.": 76,
+          "Antes de consultar otra agenda, verifica tu acceso.": 40,
+          "¿Quieres consultar, crear o cambiar una cita?": 79,
+          "Revisa la cita y la persona en Equipo antes de asignarla.": 115,
+          "¿Cuál es el título de la cita?": 29,
+          "¿Qué fecha o rango corresponde?": 15,
+          "¿Cuál es el motivo?": 29,
+          "¿Cuál es el lugar?": 29,
+          "¿La cita tiene hora, es sin hora o dura todo el día?": 29,
+          "¿Cuál es la dirección de la cita presencial?": 29,
+          "¿Dónde será la cita y qué modalidad tendrá?": 187,
+          "Revisa la asignación en Equipo antes de retirar a alguien.": 37,
+          "Revisa el aviso en Recordatorios antes de desactivarlo.": 40,
+          "Revisa la nueva fecha y la cita original antes de confirmar.": 36,
+          "Revisa el nuevo horario y la cita original antes de confirmar.": 77,
+          "¿Qué fecha quieres para la cita?": 75,
+          "Puedes escribir tu solicitud sin activar el micrófono.": 76,
+          "Puedes continuar sin autorizar el aprendizaje.": 75,
+          "No puedo enviar ese aviso por un canal externo.": 35
+        }
+      },
+      "sealed-all-entities": {
+        "tp": 171,
+        "fp": 56,
+        "fn": 72
+      },
+      "regression": {
+        "total": 120,
+        "correct": 120,
+        "rejected": 480
+      }
+    },
+    {
+      "name": "v17",
+      "train": 85000,
+      "change": "Conservar identificadores numéricos y convenciones literales de 01 durante las correcciones",
+      "sha256": "0dd24c45bf428e3daa80368843b2ed702b305363246782e13bf8b4485422b98e",
+      "partition": "validation",
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "entity_f1": 0.9814814814814815,
+      "historical": {
+        "n": 2000,
+        "correct": 1754,
+        "accuracy": 0.877,
+        "macro_f1": 0.8472270432499656,
+        "entities": {
+          "f1": 0.9914900201144979,
+          "tp": 3204,
+          "fp": 19,
+          "fn": 36
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 2,
+            "tp": 0
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 33,
+            "tp": 33
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 2.768258500000229,
+      "stress": {
+        "n": 2000,
+        "correct": 2000,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "entities": {
+          "f1": 0.9348097317529632,
+          "tp": 2997,
+          "fp": 175,
+          "fn": 243
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 45,
+        "rejected": 180
+      },
+      "dev2": {
+        "n": 100,
+        "correct": 100,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "entities": {
+          "f1": 0.8580246913580247,
+          "tp": 139,
+          "fp": 23,
+          "fn": 23
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          },
+          "recordatorio.cancelar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          }
+        }
+      },
+      "dev3": {
+        "n": 150,
+        "correct": 150,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "entities": {
+          "f1": 0.8641975308641975,
+          "tp": 210,
+          "fp": 33,
+          "fn": 33
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 3,
+            "predicted": 3,
+            "tp": 3
+          },
+          "recordatorio.cancelar": {
+            "support": 3,
+            "predicted": 3,
+            "tp": 3
+          }
+        }
+      },
+      "typos": {
+        "n": 250,
+        "correct": 213,
+        "accuracy": 0.852,
+        "macro_f1": 0.8443615273615274,
+        "entities": {
+          "f1": 0.7929736511919699,
+          "tp": 316,
+          "fp": 76,
+          "fn": 89
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 5,
+            "predicted": 9,
+            "tp": 5
+          },
+          "recordatorio.cancelar": {
+            "support": 5,
+            "predicted": 3,
+            "tp": 3
+          }
+        }
+      },
+      "conversations": {
+        "trials": 500,
+        "correct_turns": {
+          "0": 500,
+          "1": 500,
+          "2": 500,
+          "3": 500
+        },
+        "exact": 500,
+        "remaining": 0
+      },
+      "regression": {
+        "total": 120,
+        "correct": 120,
+        "rejected": 480
+      }
+    },
+    {
+      "name": "v18",
+      "train": 85000,
+      "change": "Transposiciones únicas fuera de comillas para clasificación y extracción, pesos v11",
+      "sha256": "af6cd936869151bbc40c0bba8c74f4c1fc76068a23a9b13f853efd386376180a",
+      "partition": "validation",
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "entity_f1": 0.9814814814814815,
+      "historical": {
+        "n": 2000,
+        "correct": 1761,
+        "accuracy": 0.8805000000000001,
+        "macro_f1": 0.8506441821251007,
+        "entities": {
+          "f1": 0.9914900201144979,
+          "tp": 3204,
+          "fp": 19,
+          "fn": 36
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 2,
+            "tp": 0
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "train_overlap": 0,
+      "seconds_2000": 3.365412200000719,
+      "stress": {
+        "n": 2000,
+        "correct": 2000,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "entities": {
+          "f1": 0.9348097317529632,
+          "tp": 2997,
+          "fp": 175,
+          "fn": 243
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          },
+          "recordatorio.cancelar": {
+            "support": 40,
+            "predicted": 40,
+            "tp": 40
+          }
+        }
+      },
+      "host": {
+        "total": 45,
+        "correct": 45,
+        "rejected": 180
+      },
+      "dev2": {
+        "n": 100,
+        "correct": 100,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "entities": {
+          "f1": 0.8580246913580247,
+          "tp": 139,
+          "fp": 23,
+          "fn": 23
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          },
+          "recordatorio.cancelar": {
+            "support": 2,
+            "predicted": 2,
+            "tp": 2
+          }
+        }
+      },
+      "dev3": {
+        "n": 150,
+        "correct": 150,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "entities": {
+          "f1": 0.8641975308641975,
+          "tp": 210,
+          "fp": 33,
+          "fn": 33
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 3,
+            "predicted": 3,
+            "tp": 3
+          },
+          "recordatorio.cancelar": {
+            "support": 3,
+            "predicted": 3,
+            "tp": 3
+          }
+        }
+      },
+      "typos": {
+        "n": 250,
+        "correct": 246,
+        "accuracy": 0.984,
+        "macro_f1": 0.9832828282828284,
+        "entities": {
+          "f1": 0.8268991282689913,
+          "tp": 332,
+          "fp": 66,
+          "fn": 73
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 5,
+            "predicted": 5,
+            "tp": 5
+          },
+          "recordatorio.cancelar": {
+            "support": 5,
+            "predicted": 5,
+            "tp": 5
+          }
+        }
+      },
+      "audit": {
+        "n": 300,
+        "correct": 250,
+        "accuracy": 0.8333333333333334,
+        "macro_f1": 0.8122620046620047,
+        "entities": {
+          "f1": 0.8282402528977871,
+          "tp": 393,
+          "fp": 70,
+          "fn": 93
+        },
+        "focus": {
+          "equipo.retirar": {
+            "support": 6,
+            "predicted": 0,
+            "tp": 0
+          },
+          "recordatorio.cancelar": {
+            "support": 6,
+            "predicted": 6,
+            "tp": 6
+          }
+        }
+      },
+      "diagnostics": {
+        "counts": {
+          "clarification_required": 294,
+          "multiple": 6
+        },
+        "negations": {
+          "clarification_required": 6
+        },
+        "audit": {
+          "macro_precision": 0.8171491228070176,
+          "entity_precision": 0.8488120950323974,
+          "entity_recall": 0.808641975308642
+        },
+        "paired": {
+          "macro_precision": 0.852098024664335,
+          "entity_precision": 0.9941048712379771,
+          "entity_recall": 0.9888888888888889
+        }
+      },
+      "negations": {
+        "n": 480,
+        "candidates": 0,
+        "status": {
+          "clarification_required": 480
+        },
+        "responses": {
+          "No haré cambios con esta instrucción.": 480
+        }
+      },
+      "conversations": {
+        "trials": 500,
+        "correct_turns": {
+          "0": 500,
+          "1": 500,
+          "2": 500,
+          "3": 500
+        },
+        "exact": 500,
+        "remaining": 0
+      },
+      "turns": {
+        "counts": {
+          "clarification_required": 4000
+        },
+        "questions": {
+          "La interpretación no es inequívoca. ¿Puedes separar o precisar tu solicitud?": 866,
+          "Revisa la cita antes de cancelarla. Cancelar conserva el registro.": 84,
+          "¿Qué deseas hacer con tu agenda?": 1152,
+          "Abre esa fecha en el calendario para consultar tus citas.": 80,
+          "Revisa quién tiene acceso a la cita antes de cambiar la visibilidad.": 74,
+          "¿A qué hora exacta? Indica mañana, tarde o noche.": 73,
+          "No haré cambios con esta instrucción.": 76,
+          "¿En qué fechas quieres buscar esa cita?": 71,
+          "Consulta los avisos en Recordatorios.": 76,
+          "Revisa los responsables en el detalle de la cita.": 78,
+          "Revisa el nuevo horario en el borrador antes de confirmarlo.": 160,
+          "Para descartar el borrador, revisa la propuesta pendiente.": 77,
+          "Revisa la visibilidad y los destinatarios antes de compartir la cita.": 79,
+          "¿Prefieres conservar esa hora o buscar otra sin cruce?": 77,
+          "Comprueba qué cita quieres eliminar y revisa el efecto antes de confirmar.": 76,
+          "Antes de consultar otra agenda, verifica tu acceso.": 40,
+          "¿Quieres consultar, crear o cambiar una cita?": 79,
+          "Revisa la cita y la persona en Equipo antes de asignarla.": 115,
+          "¿Cuál es el título de la cita?": 29,
+          "¿Qué fecha o rango corresponde?": 15,
+          "¿Cuál es el motivo?": 29,
+          "¿Cuál es el lugar?": 29,
+          "¿La cita tiene hora, es sin hora o dura todo el día?": 29,
+          "¿Cuál es la dirección de la cita presencial?": 29,
+          "¿Dónde será la cita y qué modalidad tendrá?": 187,
+          "Revisa la asignación en Equipo antes de retirar a alguien.": 37,
+          "Revisa el aviso en Recordatorios antes de desactivarlo.": 40,
+          "Revisa la nueva fecha y la cita original antes de confirmar.": 36,
+          "Revisa el nuevo horario y la cita original antes de confirmar.": 77,
+          "¿Qué fecha quieres para la cita?": 75,
+          "Puedes escribir tu solicitud sin activar el micrófono.": 76,
+          "Puedes continuar sin autorizar el aprendizaje.": 75,
+          "No puedo enviar ese aviso por un canal externo.": 35
+        }
+      },
+      "audit-all-entities": {
+        "sha256": "3137dd548b7e8037bb031bb6939fc33e5e1ef84091ef38bfcacd3be8a976f1b0",
+        "tp": 393,
+        "fp": 73,
+        "fn": 93
+      },
+      "regression": {
+        "total": 120,
+        "correct": 120,
+        "rejected": 480
+      }
+    }
+  ]
+}

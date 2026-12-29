@@ -264,6 +264,8 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
       }
       if (endpoint.endsWith("/click")) {
         actions.push(request.postDataJSON());
+        if (request.postDataJSON().action === "discard")
+          return route.fulfill({ json: { status: "discarded" } });
         return route.fulfill({ json: { status: "created" } });
       }
       return route.fulfill({
@@ -358,6 +360,19 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
         width,
       );
     }
+    await field.fill("quise decir a las 14:30");
+    await field.press("Enter");
+    await page
+      .getByText(
+        "Actualicé el borrador. Revisa la fecha y la hora antes de confirmar.",
+        { exact: true },
+      )
+      .waitFor();
+    assert.deepEqual(actions, [{ action: "discard", proposalId: id }]);
+    assert.match(requests.at(-1), /«Taller» el 2028-05-20 a las 14:30/);
+    assert.deepEqual(controls.at(-1), [
+      { timeZone: "America/Mexico_City", visibility: "PRIVATE" },
+    ]);
     const before = loads;
     await Promise.all([
       page.waitForResponse(
@@ -371,7 +386,10 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
       confirm.click(),
     ]);
     await page.getByText("Operación aplicada.", { exact: true }).waitFor();
-    assert.deepEqual(actions, [{ action: "confirm", proposalId: id }]);
+    assert.deepEqual(actions, [
+      { action: "discard", proposalId: id },
+      { action: "confirm", proposalId: id },
+    ]);
     assert.equal(await confirm.count(), 0);
     assert.ok(loads > before);
     await page.getByRole("button", { name: "Cerrar", exact: true }).click();
@@ -581,7 +599,10 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
       corrected[0].text,
       "Crea una cita titulada «Acta de nacimiento» mañana a las 11:15, motivo: acta de nacimiento, lugar: Registro público, modalidad: presencial, dirección: Calle Azul 10",
     );
-    assert.deepEqual(actions, [{ action: "confirm", proposalId: id }]);
+    assert.deepEqual(actions, [
+      { action: "discard", proposalId: id },
+      { action: "confirm", proposalId: id },
+    ]);
     await button("Opciones del mensaje").click();
     await button("Desactivar voz").click();
     await button("Opciones del mensaje").click();

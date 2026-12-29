@@ -26,7 +26,10 @@ export function AriLearningControls({ locale }: { locale: Locale }) {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState(false);
   const [confirmErase, setConfirmErase] = useState(false);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
+    setError(false);
+    setBusy(true);
     let active = true;
     void getWithSession(path)
       .then(readResult)
@@ -42,7 +45,7 @@ export function AriLearningControls({ locale }: { locale: Locale }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [retry]);
   async function change(action: "enable" | "pause" | "erase") {
     if (busy) return;
     setBusy(true);
@@ -51,6 +54,8 @@ export function AriLearningControls({ locale }: { locale: Locale }) {
       setState(await readResult(await post(path, { action })));
       setConfirmErase(false);
     } catch {
+      setState(undefined);
+      setConfirmErase(false);
       setError(true);
     } finally {
       setBusy(false);
@@ -72,6 +77,13 @@ export function AriLearningControls({ locale }: { locale: Locale }) {
           {es
             ? "No se pudo verificar el aprendizaje. Inténtalo de nuevo."
             : "Could not verify learning. Please try again."}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setRetry((value) => value + 1)}
+          >
+            {es ? "Consultar estado" : "Check status"}
+          </button>
         </p>
       )}
       {state && !state.available && (
