@@ -46,10 +46,23 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
     const restaurant =
       "quiero una cita para mañana a las diez en un restaurante";
     let loads = 0;
+    let expiredAccess = false;
+    let renewals = 0;
     await page.route("**/*", (route) => {
       const request = route.request(),
         url = new URL(request.url());
       const endpoint = url.pathname;
+      if (expiredAccess && endpoint === "/api/v1/auth/refresh") {
+        renewals++;
+        expiredAccess = false;
+        return route.fulfill({ status: 204 });
+      }
+      if (
+        expiredAccess &&
+        (endpoint === "/api/v1/auth/sessions" ||
+          endpoint === "/api/v1/ml/voice/configure")
+      )
+        return route.fulfill({ status: 401 });
       if (endpoint === "/")
         return route.fulfill({
           contentType: "text/html",
@@ -659,7 +672,19 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
         return stream;
       };
     });
+    // Access expired while the chat remained open. One click should renew
+    // the same session and reach the live call without a page navigation.
+    const beforeCall = voiceRequests.filter((p) =>
+      p.endsWith("/configure"),
+    ).length;
+    expiredAccess = true;
     await startCall.click();
+    await page.locator('[data-session="ACTIVE"]').waitFor();
+    assert.equal(renewals, 1);
+    assert.equal(
+      voiceRequests.filter((p) => p.endsWith("/configure")).length,
+      beforeCall + 1,
+    );
     await page.waitForFunction(
       () =>
         window.silentTrack?.readyState === "ended" &&

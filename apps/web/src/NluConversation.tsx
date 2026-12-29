@@ -180,9 +180,10 @@ export interface VoiceTransport {
   configure(
     preferences: VoicePreferences & { handsFree?: true },
     signal: AbortSignal,
+    expectedSession?: string,
   ): Promise<
     | { status: "configured"; revision: number; corrections?: boolean }
-    | { status: "unavailable" }
+    | { status: "unavailable" | "unauthorized" }
   >;
   transcribe(
     audio: Blob,
@@ -361,11 +362,29 @@ export function createHttpNluTransport({
               )
             : undefined;
         },
-        async configure(settings, signal) {
+        async configure(settings, signal, expectedSession) {
           const expected = generation;
           if (signal.aborted) return nluUnavailable;
           try {
+            if (settings.handsFree) {
+              // Renew expired access through the existing safe read. Never
+              // replay a voice POST or carry consent into a different session.
+              const session = await getWithSession("/api/v1/auth/sessions");
+              if (expected !== generation || signal.aborted)
+                return nluUnavailable;
+              if (session.status === 401) return nluUnauthorized;
+              if (!session.ok) return nluUnavailable;
+              const current = await session.json();
+              if (expected !== generation || signal.aborted)
+                return nluUnavailable;
+              if (
+                !expectedSession ||
+                current?.currentSessionId !== expectedSession
+              )
+                return nluUnauthorized;
+            }
             const response = await post(`${nluRoot}voice/configure`, settings);
+            if (response.status === 401) return nluUnauthorized;
             if (!response.ok) return nluUnavailable;
             const value = await response.json();
             if (
@@ -1790,10 +1809,19 @@ export function NluConversation({
       const session = asCall ? (line.current ?? (await openLine())) : undefined;
       if (!isCurrent()) return;
       const authorize = async () => {
-        const access = await voice.configure(
-          { ...choice, ...(asCall ? { handsFree: true } : {}) },
-          abort.signal,
-        );
+        const access = asCall
+          ? await voice.configure(
+              { ...choice, handsFree: true },
+              abort.signal,
+              sessionKey,
+            )
+          : await voice.configure(choice, abort.signal);
+        if (isCurrent() && access.status === "unauthorized") {
+          reset();
+          setPrivacy(undefined);
+          onUnauthorized();
+          return;
+        }
         if (
           !isCurrent() ||
           access.status !== "configured" ||
@@ -1815,7 +1843,14 @@ export function NluConversation({
           : await authorize();
       if (!isCurrent()) return;
       if (!revision || document.visibilityState !== "visible") {
-        setNotice(voiceText.error);
+        if (asCall && document.visibilityState === "visible") {
+          setMicPrompt(true);
+          setNotice(
+            es
+              ? "No se pudo conectar la llamada con Ari. Vuelve a intentarlo."
+              : "Could not connect the call with Ari. Please try again.",
+          );
+        } else setNotice(voiceText.error);
         return;
       }
       let hypothesis = "";
